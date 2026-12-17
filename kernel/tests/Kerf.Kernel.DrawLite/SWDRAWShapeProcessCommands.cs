@@ -31,7 +31,7 @@ namespace Kerf.Kernel.DrawLite;
 /// <para>
 /// OCCT's operators write into the shape they process (tolerances, pcurves, the modifiers' vertices), and in DRAWEXE
 /// every variable holding the input's sub-shapes sees it. The library never writes into a caller's shape (decision
-/// 8702), so Draw-lite runs the sequence as decision 960's in-place commands: on an unfrozen copy of the input
+/// 1022), so Draw-lite runs the sequence as decision 960's in-place commands: on an unfrozen copy of the input
 /// (<see cref="SWDRAWShapeFixCommands.InPlace"/>, reading the unfrozen results), where ShapeProcess works in place as
 /// OCCT's does, then rebinds every variable sharing a changed sub-shape; the copy's unchanged sub-shapes are the
 /// input's own again, so OCCT's test <c>result == Shape</c> holds as in DRAWEXE.

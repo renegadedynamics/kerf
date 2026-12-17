@@ -89,6 +89,17 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode UnitMissing { get; } = new("exchange.unit-missing");
 
     /// <summary>
+    /// The warning of a STEP read some of whose edges or vertices came out with tolerances above the read's largest,
+    /// <c>read.maxprecision.val</c> (1 mm; Kerf's decision 3380): <c>exchange.tolerance-grown</c>. Where the data's edges
+    /// don't lie on its surfaces (a surface cut short of its face, as Kerf's own writer did before decision 3379, Swarf's
+    /// request 67, or an outside writer does), the read grows the tolerances until they reach, and the shape checks as
+    /// valid while its edges are that far off it: its volume and boxes may be wrong by as much. It carries
+    /// <c>count</c>, the edges and vertices past it, <c>largest</c>, the largest tolerance, and <c>limit</c>, the read's
+    /// largest, in millimeters.
+    /// </summary>
+    public static DiagnosticCode ToleranceGrown { get; } = new("exchange.tolerance-grown");
+
+    /// <summary>
     /// The warning of a read some of whose parts declare a length unit converted from another but given no name (a
     /// <c>CONVERSION_BASED_UNIT('', …)</c>): <c>exchange.unit-unnamed</c> (decision 2815), one for each size of such
     /// a unit, naming its parts, its <c>millimetres</c> value that size. Their lengths are converted by its factor, rightly;

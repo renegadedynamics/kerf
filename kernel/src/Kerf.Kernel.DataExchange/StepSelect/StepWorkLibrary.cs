@@ -66,7 +66,7 @@ internal class StepWorkLibrary : WorkLibrary
 
     // The model to read into: the one given, or a new one for the protocol when there is none, as IFSelect_WorkSession
     // gives (OCCT 8's library read into the null model, so XSControl_Reader::ReadFile failed on STEP; Kerf decision
-    // 16822)
+    // 1506)
     private static StepModel ModelFor(InterfaceModel model, Protocol protocol)
     {
         if (model is StepModel || protocol is not StepProtocol aProtocol)

@@ -11,10 +11,10 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// What is said of an input or result whose tolerance is loose (decisions 81002 to 81004): an offset whose tolerance grew far past
+/// What is said of an input or result whose tolerance is loose (decisions 3146 to 3148): an offset whose tolerance grew far past
 /// the one asked (<c>offset.tolerance-grown</c>), a Boolean of a solid whose tolerance outweighs its size in the check
 /// (<c>boolean.loose-input</c>), and a Boolean's result past a rule that only such an input's tolerance excuses, which fails.
-/// A shell offset from a turned Bezier came out 0.83 loose where 1e-4 was asked (decision 81001), and the check passed a common
+/// A shell offset from a turned Bezier came out 0.83 loose where 1e-4 was asked (decision 3145), and the check passed a common
 /// of -71 with its box; the inputs here are loosened by hand, as nothing Kerf makes now is.
 /// </summary>
 public class LooseInputTests
@@ -97,7 +97,7 @@ public class LooseInputTests
     // Review 2's block of 100 whose one far corner vertex is loose (as STEP files' often are), with a box of 50 inside it: its
     // tolerance reaches only that vertex's ball, so a common grown on every face past the tool and a fuse missing a cube at the
     // opposite corner, which review 1's reach (the block's area times the tolerance, 3000 at 0.05) excused, said only by
-    // boolean.loose-input, fail (decision 81004)
+    // boolean.loose-input, fail (decision 3148)
     [Theory]
     [InlineData(0.05, 0.2, 14)]
     [InlineData(0.2, 0.5, 22)]

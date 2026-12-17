@@ -72,7 +72,7 @@ public class HealingTests
     }
 
     // A vertex kept stays a vertex where the faces either side are merged and its edges run on in one line; the rest is
-    // simplified as without it (decision 83007)
+    // simplified as without it (decision 3406)
     [Fact]
     public void A_kept_vertex_is_not_merged_away()
     {

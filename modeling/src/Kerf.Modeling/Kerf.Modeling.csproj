@@ -12,6 +12,8 @@
     <InternalsVisibleTo Include="Kerf.Modeling.Tests" />
     <Using Include="Kerf.Topology" />
     <Using Include="Kerf.Geometry" />
+    <!-- The layer's own argument exceptions (LayerArgumentException and kin, decision 3368) -->
+    <Using Include="Kerf.Layers" />
   </ItemGroup>
 
   <!-- The kernel, called directly (unit 10B): the kernel's projects (KerfKernelRoot), which pack as the package dependencies -->

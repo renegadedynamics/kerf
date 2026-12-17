@@ -1,5 +1,5 @@
-// Tags on vertices, edges and faces put on directly, the Tagged selector, and what keeps or refuses them (decisions 83001 to
-// 83004)
+// Tags on vertices, edges and faces put on directly, the Tagged selector, and what keeps or refuses them (decisions 3400 to
+// 3403)
 using Kerf.Geometry;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -46,9 +46,9 @@ public class TagTests
     public void Any_other_text_is_the_caller_s_mistake(string tag)
     {
         var cube = Cube();
-        Assert.Throws<ArgumentException>(() => cube.WithTag(tag, Top(cube)));
-        Assert.Throws<ArgumentException>(() => cube.Tagged(tag));
-        Assert.Throws<ArgumentException>(() => new Selector.Tagged(tag));
+        KerfAssert.Throws<ArgumentException>(() => cube.WithTag(tag, Top(cube)));
+        KerfAssert.Throws<ArgumentException>(() => cube.Tagged(tag));
+        KerfAssert.Throws<ArgumentException>(() => new Selector.Tagged(tag));
     }
 
     [Fact]
@@ -102,13 +102,13 @@ public class TagTests
     {
         var cube = Cube();
         var other = new Box(3, 3, 3);
-        Assert.Throws<ArgumentException>(() => cube.WithTag("A", Top(other)));
-        Assert.Throws<ArgumentException>(() => cube.WithTag("A", cube.Solids()[0]));
-        Assert.Throws<ArgumentException>(() => cube.WithTag("A"));
-        Assert.Throws<ArgumentException>(() => cube.TagsOf(Top(other)));
+        KerfAssert.Throws<ArgumentException>(() => cube.WithTag("A", Top(other)));
+        KerfAssert.Throws<ArgumentException>(() => cube.WithTag("A", cube.Solids()[0]));
+        KerfAssert.Throws<ArgumentException>(() => cube.WithTag("A"));
+        KerfAssert.Throws<ArgumentException>(() => cube.TagsOf(Top(other)));
         // The same face, but where a moved copy has it: not the original's
         var moved = cube.Moved(Placement.Translation(new Vector3D(0, 0, 5)));
-        Assert.Throws<ArgumentException>(() => cube.WithTag("A", Top(moved)));
+        KerfAssert.Throws<ArgumentException>(() => cube.WithTag("A", Top(moved)));
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public class TagTests
     [Fact]
     public void A_clean_that_changes_nothing_gives_back_the_object_tags_and_all_and_one_that_changes_it_refuses_them()
     {
-        // The rule (decision 83003): a step's result carries tags only where its shape is a tagged input's, placed or not;
+        // The rule (decision 3402): a step's result carries tags only where its shape is a tagged input's, placed or not;
         // as carrying them through the step's record would give, and the same every time
         var cube = Cube();
         var tagged = cube.WithTag("T", Top(cube));

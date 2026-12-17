@@ -42,7 +42,7 @@ public class TutorialExamplesTests
         Assert.Equal(ModelingDiagnostics.FilletFailed, tooLarge.Error!.Code);
         Assert.StartsWith("The fillet with a radius of 20", shown);
         // Reading a failure's value is a programmer's error
-        Assert.Contains("modeling.fillet-failed", Assert.Throws<InvalidOperationException>(() => tooLarge.Value).Message);
+        Assert.Contains("modeling.fillet-failed", Assert.ThrowsAny<InvalidOperationException>(() => tooLarge.Value).Message);
     }
 
     [Fact]

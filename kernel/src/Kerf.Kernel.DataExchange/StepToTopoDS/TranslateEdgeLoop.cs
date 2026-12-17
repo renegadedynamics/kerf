@@ -149,7 +149,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
     /// <remarks>
     /// Reads <c>ReadSurfaceCurveMode</c> and, for the pcurves' check, <c>ReadSameParamMode</c> in the model's
     /// <see cref="StepModel.InternalParameters"/> (OCCT: the static read.stdsameparameter.mode, decision
-    /// 13003). Needs <see cref="ShapeAlgo.Init"/>.
+    /// 1246). Needs <see cref="ShapeAlgo.Init"/>.
     /// </remarks>
     public void Init(StepFaceBound faceBound, in Face face, Surface geomSurf, StepSurface stepSurf, bool sameSense,
                      ImportTool aTool, NMTool nmTool, in Factors localFactors)

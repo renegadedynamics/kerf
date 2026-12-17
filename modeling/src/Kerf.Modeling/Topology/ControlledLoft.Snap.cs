@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 internal static partial class ControlledLoft
 {
     // How close to its face, as a fraction of the hold, a Curvature end's section is brought where it lies off a B-spline
-    // or Bézier face, and within which a piece is left exactly as given (decision 90215): a tenth of what the proof was
+    // or Bézier face, and within which a piece is left exactly as given (decision 3221): a tenth of what the proof was
     // measured to need (stage 9: a thousandth of the hold off the hardest faces measured is proved)
     private const double SnapWithin = 1e-4;
 
@@ -16,7 +16,7 @@ internal static partial class ControlledLoft
     private const int MostSnapRefinements = 8;
 
     /// <summary>
-    /// The end's edge brought onto its faces (decision 90215): for each Curvature end, each piece of each loop's section
+    /// The end's edge brought onto its faces (decision 3221): for each Curvature end, each piece of each loop's section
     /// whose run's faces are all B-spline or Bézier faces and which lies further than <see cref="SnapWithin"/> of the hold
     /// from them (but within the hold) is replaced by a curve through its points moved onto them, at the piece's own
     /// parameters: within the section's plane (so its cap and its normal stay valid) for a planar section, else to the

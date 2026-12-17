@@ -1,5 +1,5 @@
 // Kerf: the distance band of a freeform surface (B-spline, Bézier, extrusion, revolution, offset), certified by
-// subdivision with second-order bounds (decision 89608).
+// subdivision with second-order bounds (decision 3230).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 namespace Kerf.Engine.Intersection.EdgeFace;
@@ -15,7 +15,7 @@ internal interface ISurfaceSide
 }
 
 /// <summary>
-/// The band of a freeform face's surface S′ (decision 89608): the curve's points within T of S′ are in, none further than
+/// The band of a freeform face's surface S′ (decision 3230): the curve's points within T of S′ are in, none further than
 /// 1.03T. A piece is out where every cell of S′ (a patch, or a part of one) lies further than T from its hull (support
 /// functions along the boxes' axes, the line between the centroids and the cell's normal; an offset cell is its basis's
 /// hull moved along its normal cone); in where its ends' feet on S′, joined by a straight track in the surface's
@@ -35,7 +35,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     // The most cells kept with one surface
     private const long MaxKept = 20_000;
 
-    // The work units of a step here, at about what it costs beside a halving of decision 89605 (1 to 2 µs a unit): a search
+    // The work units of a step here, at about what it costs beside a halving of decision 3227 (1 to 2 µs a unit): a search
     // on a patch for a foot, a cell's parts made (a cell compared is a glance)
     private const int FootUnits = 3, MakeUnits = 16, MakeOffsetUnits = 64;
 
@@ -159,7 +159,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     {
         // Making a cell's parts is patch cuts (and an offset's normal cones): counted at what making costs (about 35 µs,
         // 150 µs for an offset, at 1 to 2 µs a unit) the first time a call asks for them, whether made now or kept by an
-        // earlier call, so a call's work doesn't depend on what was kept (decision 89605); and again each time they are
+        // earlier call, so a call's work doesn't depend on what was kept (decision 3227); and again each time they are
         // made again past the kept bound, so no search can outrun the work limit
         bool first = _asked.Add(c);
         if (c.Quarters is { } kept)
@@ -535,7 +535,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         return Witness(state.Piece, state.Hull.Slack) ? Decision.Inside : Decision.Halve;
     }
 
-    // The witness of decision 89608: the ends' feet, a straight track between them within one C1 region, and the bound
+    // The witness of decision 3230: the ends' feet, a straight track between them within one C1 region, and the bound
     private bool Witness(Piece piece, double slack)
     {
         double margin = slack + _surfaceSlack;
@@ -743,7 +743,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     // far flank, 0.3T off, beside the true one 0.01T off, and read the far flank's side). Either its normals lie within 45° of
     // the axis: two local nearest points of x on opposite sides would lie (d₁ + d₂)·sin α apart across the axis and
     // (d₁ + d₂)·cos α apart along it, a slope over 1 the part's tan α can't make between them, unless the part's projection
-    // wraps round x (decision 89608's limit); or it curves gently beside the reach: φ = |S − x|² convex over the part for x
+    // wraps round x (decision 3230's limit); or it curves gently beside the reach: φ = |S − x|² convex over the part for x
     // within the reach, κ ≤ λmax(S″) / σ²min(J) with κ·1.03T < 1, as the cut lemma's test has it (Convex; a pole's parts,
     // whose cross product comes to nought, never are)
     private bool Gentle(Cell c) => c.Gentle ??= c.Normal is { Valid: true } n && n.CosHalf > Math.Sqrt(0.5) || Convex([c], _upper + c.Slack + _surfaceSlack, whole: false);
@@ -975,7 +975,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     /// <summary>
     /// Whether the cells the last <see cref="Judge"/> compared within its reach (every foot of the piece's points lies on
     /// one) are at most a few dozen and one piece in track parameters (<see cref="Joined"/>; review 7's M1): the signed
-    /// distance is then continuous along the piece (decision 89608). Where they aren't (a ramp's two turns, both near), the
+    /// distance is then continuous along the piece (decision 3230). Where they aren't (a ramp's two turns, both near), the
     /// nearest point may jump from one to the other without the signed distance passing nought.
     /// </summary>
     internal bool JudgedJoined() => _judgedNear is { } near && near.Count <= RegionCells && Joined(near);
@@ -1135,7 +1135,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
     /// <summary>
     /// Whether, for every point x of the piece (the exact curve within its blur), S′ ∩ B(x, 1.06T) is connected (decision
-    /// 89608): the cells within 1.06T of the piece span a parameter rectangle D within one C1 region, over which
+    /// 3230): the cells within 1.06T of the piece span a parameter rectangle D within one C1 region, over which
     /// φ = |S − x|² is convex, its Hessian 2(JᵀJ + (S − x)·S″) positive: in parameters scaled by the largest speeds αU, αV,
     /// σ²min(J) ≥ (|S_u × S_v|min / αUαV)² / 2 and |(S − x)·S″[h, h]| ≤ 1.06T·λmax of S″'s bound. The sublevel set
     /// {φ ≤ (1.06T)²} is then convex in D, so connected; halved while it can't be told, up to a limit.

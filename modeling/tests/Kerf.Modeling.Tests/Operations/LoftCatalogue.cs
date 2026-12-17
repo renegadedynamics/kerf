@@ -1,4 +1,4 @@
-// A catalogue of lofts without tags or rails (decisions 89501 to 89507: such lofts build the poles they built
+// A catalogue of lofts without tags or rails (decisions 3280 to 3286: such lofts build the poles they built
 // before L2, apart from those whose consecutive sections have different numbers of corners, which automatic corner
 // matching changes). Shared, by file, with the probe that recorded the base build's hashes
 // (kerf-tools/work/loftguides-proto/catalogue), so it uses the public API only.
@@ -76,7 +76,7 @@ public static class LoftCatalogue
             new ModelLoftOptions { Connectors = [new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(2))] });
         yield return new("seams", () => [Regular(3, 10, 0), Regular(4, 10, 20)],
             new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0), new SectionPoint.Vertex(1)] });
-        // The end conditions under each rule that takes them, recorded on the base of L5 (loft ends: decisions 89701 on),
+        // The end conditions under each rule that takes them, recorded on the base of L5 (loft ends: decisions 3255 on),
         // which must leave every loft that asks for neither of its new conditions as it was
         foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
         {
@@ -108,11 +108,19 @@ public static class LoftCatalogue
     private static IEnumerable<Face> TubeFaces() =>
         global::Kerf.Modeling.Operations.Extrude(Holed(Circle(10, 0), Circle(4, 0)), 20).Value.Faces().ToList();
 
-    /// <summary>A hash of a shape's B-spline faces' poles, weights and knots, in face order.</summary>
+    /// <summary>
+    /// A hash of a shape's B-spline faces' poles, weights and knots, in face order; then, after a slash where it has any, a
+    /// hash of its planes', cylinders' and cones' kind, frame (origin, axis, x direction, handedness), radius and semi-angle
+    /// (review 1 of SW1, S2: a Straight loft's faces are plain since decision 3377, and the B-splines' hash alone passed
+    /// any change to them). The part before the slash is the hash before 3377, unchanged.
+    /// </summary>
     public static string PolesHash(IEnumerable<Face> faces)
     {
         using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        using var plain = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var anyPlain = false;
         void Add(double d) => sha.AppendData(BitConverter.GetBytes(d));
+        void AddPlain(double d) => plain.AppendData(BitConverter.GetBytes(d));
         foreach (var face in faces)
             if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
             {
@@ -131,7 +139,19 @@ public static class LoftCatalogue
                 foreach (var k in b.VKnotSequence)
                     Add(k);
             }
-        return Convert.ToHexString(sha.GetHashAndReset())[..16];
+            else if (surface is ElementarySurface e and (PlaneSurface or CylindricalSurface or ConicalSurface))
+            {
+                anyPlain = true;
+                AddPlain(e switch { PlaneSurface => 1, CylindricalSurface => 2, _ => 3 });
+                var frame = e.CoordinateSystem;
+                foreach (var v in new[] { frame.Origin.X, frame.Origin.Y, frame.Origin.Z, frame.ZDirection.X, frame.ZDirection.Y, frame.ZDirection.Z,
+                                          frame.XDirection.X, frame.XDirection.Y, frame.XDirection.Z, frame.IsRightHanded ? 1 : -1 })
+                    AddPlain(v);
+                AddPlain(e switch { CylindricalSurface c => c.Radius, ConicalSurface c => c.ReferenceRadius, _ => 0 });
+                AddPlain(e is ConicalSurface cone ? cone.SemiAngle.Radians : 0);
+            }
+        var hash = Convert.ToHexString(sha.GetHashAndReset())[..16];
+        return anyPlain ? hash + "/" + Convert.ToHexString(plain.GetHashAndReset())[..16] : hash;
     }
 
     /// <summary>The case built: its hash, or the failure's code.</summary>

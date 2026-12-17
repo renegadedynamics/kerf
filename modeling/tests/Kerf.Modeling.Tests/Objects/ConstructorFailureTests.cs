@@ -270,7 +270,7 @@ public class ConstructorFailureTests
             // Decision 3034: an argument the kernel refuses, or one the object refuses up front (a helix's pitch of 0, review
             // 1's finding 9), is the caller's broken precondition, thrown as it is by the constructor and Make alike, never a
             // failure
-            Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(thrown));
+            Assert.Equal(Whose.Caller, Diagnostic.Whose(thrown));
             var again = Assert.Throws<TargetInvocationException>(() => make.Invoke(null, BindingFlags.OptionalParamBinding, null, c.Failing, null)).InnerException!;
             Assert.Equal(thrown.GetType(), again.GetType());
             Assert.Equal(thrown.Message, again.Message);
@@ -318,20 +318,20 @@ public class ConstructorFailureTests
     public void Arguments_wrong_on_their_own_are_still_argument_errors()
     {
         // Where the line is drawn (decision 2008): what the constructor checks before building, on the arguments alone
-        Assert.Throws<ArgumentException>(() => new Wedge(-1, 10, 10, (2, 2), (8, 8)));
-        Assert.Throws<ArgumentException>(() => new RegularPolygon(1, 2));
-        Assert.Throws<ArgumentException>(() => new Triangle(sideA: 1));
-        Assert.Throws<ArgumentException>(() => new Polyline(new Point3D(0, 0, 0)));
-        Assert.Throws<ArgumentException>(() => new Spline(new Point3D(0, 0, 0)));
-        Assert.Throws<ArgumentException>(() => new Bezier(new Point3D(0, 0, 0)));
-        Assert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], [1.0, 2.0]));
-        Assert.Throws<ArgumentException>(() => new PolarLine(new Point3D(0, 0, 0), 1.0));
-        Assert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, 1, Angle.FromDegrees(90)));
-        Assert.Throws<ArgumentException>(() => new RectangleRounded(10, 4, -1));
-        Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), -1));
-        Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 3, selector: _ => []));
-        Assert.Throws<ArgumentNullException>(() => new ConvexPolyhedron(null!));
-        Assert.Throws<ArgumentException>(() => Wedge.Make(-1, 10, 10, (2, 2), (8, 8)));
+        KerfAssert.Throws<ArgumentException>(() => new Wedge(-1, 10, 10, (2, 2), (8, 8)));
+        KerfAssert.Throws<ArgumentException>(() => new RegularPolygon(1, 2));
+        KerfAssert.Throws<ArgumentException>(() => new Triangle(sideA: 1));
+        KerfAssert.Throws<ArgumentException>(() => new Polyline(new Point3D(0, 0, 0)));
+        KerfAssert.Throws<ArgumentException>(() => new Spline(new Point3D(0, 0, 0)));
+        KerfAssert.Throws<ArgumentException>(() => new Bezier(new Point3D(0, 0, 0)));
+        KerfAssert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], [1.0, 2.0]));
+        KerfAssert.Throws<ArgumentException>(() => new PolarLine(new Point3D(0, 0, 0), 1.0));
+        KerfAssert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, 1, Angle.FromDegrees(90)));
+        KerfAssert.Throws<ArgumentException>(() => new RectangleRounded(10, 4, -1));
+        KerfAssert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), -1));
+        KerfAssert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 3, selector: _ => []));
+        KerfAssert.Throws<ArgumentNullException>(() => new ConvexPolyhedron(null!));
+        KerfAssert.Throws<ArgumentException>(() => Wedge.Make(-1, 10, 10, (2, 2), (8, 8)));
     }
 
     [Fact]

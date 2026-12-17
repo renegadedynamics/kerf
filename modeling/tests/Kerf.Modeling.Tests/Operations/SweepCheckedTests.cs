@@ -33,7 +33,7 @@ public class SweepCheckedTests
     [Fact]
     public void A_shell_swept_round_a_bend_tighter_than_its_profile_fails()
     {
-        // Measured before it is built (kernel decision 86004): the profile reaches past the bend's centre
+        // Measured before it is built (kernel decision 3384): the profile reaches past the bend's centre
         var made = Sweep(Wide(), Bend(), new ModelSweepOptions { Clean = false });
         Assert.True(made.IsFailure);
         Assert.Equal(ModelingDiagnostics.SweepTooTight, made.Error!.Code);

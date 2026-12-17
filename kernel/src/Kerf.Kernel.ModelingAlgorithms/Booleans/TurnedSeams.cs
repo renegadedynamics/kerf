@@ -14,11 +14,11 @@ namespace Kerf.Booleans;
 
 /// <summary>
 /// The inputs of a split with each periodic face whose seam lies near the other side, within a hundred times their
-/// tolerances and not crossing it, given its seam again where it lies far from them (decision 90321, placeholder). A
+/// tolerances and not crossing it, given its seam again where it lies far from them (decision 3350). A
 /// periodic face's seam is only where its parameters close, not a feature of the solid: the face on the same surface,
 /// bounded by the same edges, with its seam elsewhere, is the same face. A plane a few tolerances from a seam leaves a sliver
 /// between them narrower than a tolerance, which the pave filler can't hold: it grows the seam's vertices onto the plane, or
-/// takes the seam for a common part of the two, and the split comes out wrong (decision 90303). The seam moved away, the
+/// takes the seam for a common part of the two, and the split comes out wrong (decision 3346). The seam moved away, the
 /// plane crosses an ordinary face.
 /// </summary>
 /// <remarks>
@@ -29,7 +29,7 @@ namespace Kerf.Booleans;
 /// iso-line chosen, its image in the history. So the face's points and the surface's parameters are exactly what they were.
 /// Single-face periodic bodies only: two periodic faces sharing an edge, both remade, don't share it after, and the shape
 /// isn't valid, so nothing is moved for any body of the operation: one such body anywhere in it (a filleted pin) stops the
-/// turning of every body in it (decision 90321's known limit). Each image in the history is its own shape's (decision 90325).
+/// turning of every body in it (decision 3350's known limit). Each image in the history is its own shape's (decision 3354).
 /// </remarks>
 internal static class TurnedSeams
 {
@@ -70,7 +70,7 @@ internal static class TurnedSeams
     /// <param name="fuzzyValue">The fuzzy value of the operation.</param>
     /// <param name="alongPlanes">For a cut, common or fuse: only a seam that runs along a plane face of the other side,
     /// within the face's box, over two samples or more, is moved, and spheres are left to the turning made again (decision
-    /// 2820); not a seam that touches a face at a point, nor one near a curved face (decision 90322).</param>
+    /// 2820); not a seam that touches a face at a point, nor one near a curved face (decision 3351).</param>
     internal static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turn(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue,
                                                                                 bool alongPlanes = false)
     {
@@ -142,7 +142,7 @@ internal static class TurnedSeams
 
         // First the spheres whose seam is near the other side and whose poles lie on it: turned, poles and seam both away from
         // it (decision 2820's turning). A plane through a sphere's axis has its poles; turned only about the axis, the seam
-        // moves and the poles stay, and the plane's crossing at them, its tolerance grown, kept a wedge (decision 90305's
+        // moves and the poles stay, and the plane's crossing at them, its tolerance grown, kept a wedge (decision 3348's
         // sphere split by a B-spline square)
         if (!alongPlanes)
         {
@@ -865,7 +865,7 @@ internal static class TurnedSeams
         var replaced = new List<(Shape Old, Shape New)>();
         var wrapped = new List<Edge>();
         // Each closed edge's old vertex and the vertex that restarts it at the new seam; the new seam's pieces and their range
-        // across (decision 90325)
+        // across (decision 3354)
         var restarts = new List<(Vertex Old, Vertex New)>();
         var madeSeams = new List<(Edge Seam, double From, double To)>();
         foreach ((Edge edge, bool closed, bool degenerate, Edge onFace) in edgesOf)
@@ -1200,7 +1200,7 @@ internal static class TurnedSeams
             reshape.Remove(vertex.Oriented(Orientation.Forward));
         }
 
-        // Where they came from, each image with its own shape (decision 90325; review 3's F2, review 4's F3): recorded as
+        // Where they came from, each image with its own shape (decision 3354; review 3's F2, review 4's F3): recorded as
         // modified once the pass is applied, over the removals above. A new seam or vertex otherwise reads as made by the
         // operation (Select.New and Select.Last listed the moved seam), and crossed, every old with every new, a cylinder's top
         // seam end had the bottom's new vertex for an image. A closed edge's restart is its old vertex moved, where that is
@@ -1239,7 +1239,7 @@ internal static class TurnedSeams
             }
             if (!found)
             {
-                // The nearest piece: its image doesn't overlap the old seam, so 90325's invariant can't hold for it, by
+                // The nearest piece: its image doesn't overlap the old seam, so 3354's invariant can't hold for it, by
                 // construction; it is reached only where the old seam lies where the face has a gap at the new one
                 (Edge nearest, double _, double _) = oldRanges.MinBy(r => -Overlap(from, to, r.From, r.To, acrossPeriod));
                 images.Add((nearest, image));

@@ -1,4 +1,4 @@
-// Patch (decisions 87003 to 87006, 87008 to 87010) and Operations.Enclose (decision 87007): the variant sweep of lane PA's brief, each
+// Patch (decisions 3313 to 3316, 3318 to 3320) and Operations.Enclose (decision 3317): the variant sweep of lane PA's brief, each
 // patch measured by the test itself (its face's validity, area, and how far the face's boundary is from the loop), the
 // refusals by code, the scales, the threads, and collapsed corners used downstream (Enclose, a Boolean cut, an offset and a
 // mesh: the review's ruling 3, which sent two- and three-sided loops to the plate when the offset refused them).
@@ -135,8 +135,8 @@ public class PatchTests(ITestOutputHelper output)
     public void A_non_planar_pentagon_of_lines_is_filled_where_the_plate_is_off_its_boundary()
     {
         // Its plate at degree 3 left its middle to the curves' starts (reviews 2 and 3); at degree 2, the plate of a loop
-        // with nothing asked tangent (decision 87012), its corners are 3.2e-3 off at its finest: the plate alone refuses
-        // it, with the figure. The variational fill, first for five sides (decision 90001), is within the tolerance
+        // with nothing asked tangent (decision 3322), its corners are 3.2e-3 off at its finest: the plate alone refuses
+        // it, with the figure. The variational fill, first for five sides (decision 3327), is within the tolerance
         var plate = Patch.Make(Pentagon().Select(e => (IShape)e), new PatchOptions { VariationalFirst = false });
         Assert.False(plate.IsSuccess);
         output.WriteLine(plate.Error!.Message);
@@ -177,7 +177,7 @@ public class PatchTests(ITestOutputHelper output)
         // Five splines bowed up and out round a star, the loop from 0 to 2.7 high, its corners sharp. Review 1 accepted its
         // degree-3 plate, dipping to -1.96, which moved with the curves' starts (review 3); a plate is degree 2 now unless a
         // face is asked tangent, which doesn't fit the corners within the tolerance at its finest: refused, with the figure,
-        // and a point in its middle doesn't change that (decision 87012)
+        // and a point in its middle doesn't change that (decision 3322)
         foreach (var options in new[] { PatchOptions.Default, new PatchOptions { Points = [P(0, 0, -1.96)] } })
         {
             var made = Patch.Make(SplineLoop(5).Select(e => (IShape)e), options);
@@ -255,7 +255,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         // Turned a half-wave, each ring is itself with z made -z, so any sound surface has its middle at z = 0. The kernel's
         // plate at degree 3 puts it where rounding does (-6.1 for A = 2, k = 2; review 1 found +1.16 and -1.32 for the last
-        // two): the ring lies on a circle, a conic, so the plate is made at degree 2 (decision 87010, lane PLATEBULGE)
+        // two): the ring lies on a circle, a conic, so the plate is made at degree 2 (decision 3320, lane PLATEBULGE)
         var made = Patch.Make([Wave(amplitude, k)]);
         if (!made.IsSuccess)
         {
@@ -379,7 +379,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         // Review 2 (M1): rounded squares just past the conic gate came out 0.1 to 1.5 mm off where symmetry puts their
         // middle, the kernel's plate at degree 3 leaning on the boundary's least part. Each loop here is exactly symmetric:
-        // turned by 180/k degrees it is itself with z made -z, so a sound surface has its middle at 0 (decision 87011)
+        // turned by 180/k degrees it is itself with z made -z, so a sound surface has its middle at 0 (decision 3321)
         var words = name.Split(' ');
         double Value(string key) => double.Parse(words.Single(w => w.StartsWith(key, StringComparison.Ordinal))[key.Length..], System.Globalization.CultureInfo.InvariantCulture);
         var loop = words[0] == "superellipse"
@@ -497,7 +497,7 @@ public class PatchTests(ITestOutputHelper output)
     [InlineData(9, 100)]
     public void A_cap_tangent_to_a_sphere_is_the_sphere(double z0, double scale)
     {
-        // The owner (decision 87013): a rim asked tangent all round to faces on one sphere is closed by the sphere itself,
+        // The owner (decision 3323): a rim asked tangent all round to faces on one sphere is closed by the sphere itself,
         // trimmed by the rim on the side away from them, where the plate was the paraboloid its rim gives (16 off the sphere
         // at z0 = 2, 1.33 at 6, 0.056 at 9; lane PLATEBULGE). Exact: with the face below, the whole sphere's volume
         var (rim, below) = SphereRim(z0, scale);
@@ -519,7 +519,7 @@ public class PatchTests(ITestOutputHelper output)
     public void A_great_circle_with_its_face_below_is_closed_by_the_hemisphere_above()
     {
         // The loop divides the sphere into two halves of one size; which is the patch is settled by the face asked tangent,
-        // which lies below along the whole loop: the half above (decision 87013)
+        // which lies below along the whole loop: the half above (decision 3323)
         var (rim, below) = SphereRim(0);
         var made = Patch.Make([rim], new PatchOptions { TangentTo = [below] });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
@@ -532,7 +532,7 @@ public class PatchTests(ITestOutputHelper output)
     public void A_loop_on_a_sphere_with_nothing_tangent_is_the_smaller_part_of_the_sphere()
     {
         // The octant's three quarter circles: an eighth of the sphere, exact, where the plate was off its corners
-        // (decision 87013)
+        // (decision 3323)
         double h = 10 / Math.Sqrt(2);
         Edge[] octant = [new ThreePointArc(P(10, 0, 0), P(h, h, 0), P(0, 10, 0)).Edges()[0], new ThreePointArc(P(0, 10, 0), P(0, h, h), P(0, 0, 10)).Edges()[0],
                          new ThreePointArc(P(0, 0, 10), P(h, 0, h), P(10, 0, 0)).Edges()[0]];
@@ -550,7 +550,7 @@ public class PatchTests(ITestOutputHelper output)
     public void A_filleted_cube_corners_rim_with_nothing_tangent_is_its_sphere(double radius)
     {
         // Review 3's cube of 20, every edge filleted: the corner sphere's three edges, given alone, lie on that sphere, so
-        // the patch is the corner itself, exact (decision 87013)
+        // the patch is the corner itself, exact (decision 3323)
         Part box = new Box(20, 20, 20);
         var faces = Fillet(box, box.Edges(), radius).Value.Faces().ToList();
         var corner = faces.Where(f => f.ToSurface().Value.TryGetSphere(out _)).MaxBy(f => { var q = f.Center(); return q.X + q.Y + q.Z; });
@@ -566,7 +566,7 @@ public class PatchTests(ITestOutputHelper output)
     public void A_loop_halving_a_sphere_with_nothing_tangent_is_refused_as_ambiguous()
     {
         // A tennis ball's seam: a loop on the sphere that the point reflection through its center carries onto itself, so
-        // the two regions it divides the sphere into are congruent, and nothing says which is the patch (decision 87013)
+        // the two regions it divides the sphere into are congruent, and nothing says which is the patch (decision 3323)
         var seam = new Spline([.. Enumerable.Range(0, 128).Select(i =>
         {
             double t = 2 * Math.PI * i / 128;
@@ -584,7 +584,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         // The equator in two halves, one asked tangent to a quarter of the sphere below it, the other to a quarter above: the
         // region away from the first is the region towards the second. Neither is the patch: refused, saying where
-        // (decision 87013)
+        // (decision 3323)
         Part sphere = new Sphere(10);
         var quarters = (sphere - new Box(40, 40, 40).Moved(Placement.Translation(new Vector3D(-20, 0, 0)))) ; // x > 0 half
         var right = quarters.Faces().Single(f => f.ToSurface().Value.TryGetSphere(out _));
@@ -649,7 +649,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         // Review 4 (M1): a tilted rim's cap holds the sphere's seam, which splits the rim on the cap, and the cap was
         // measured against half the rim (17 to 22Â° and 0.3 to 13.6 mm, all false) and refused. Each part of the rim is now
-        // measured against the patch's edges along it: the sphere, exact (decision 87013)
+        // measured against the patch's edges along it: the sphere, exact (decision 3323)
         var (rim, below, normal) = TiltedSphereRim(tx, ty, z0);
         var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [below] });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
@@ -847,7 +847,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         // Review 4 (M2): the report's edges and faces follow the patch's rigid moves and mirrors, as an object's other
         // positions do (decision 3120); review 5 (S1): its patch edges are the moved patch's own edges, not copies
-        // coincident with them (decision 87016)
+        // coincident with them (decision 3326)
         var (rim, below) = SphereRim(2);
         var patch = new Patch([rim], new PatchOptions { TangentTo = [below] });
         var place = Placement.Translation(new Vector3D(5, -3, 7)) * Placement.Rotation(Angle.FromDegrees(20), Angle.FromDegrees(30), Angle.FromDegrees(40));
@@ -878,7 +878,7 @@ public class PatchTests(ITestOutputHelper output)
     public void A_window_in_a_cylinders_wall_is_closed_by_the_cylinder(double scale)
     {
         // A tube of radius 10 with a hole cut through one side of its wall: the hole's rim asked tangent to the wall gives
-        // the wall's own surface over the hole, exact (decision 87013)
+        // the wall's own surface over the hole, exact (decision 3323)
         Part tube = new Cylinder(10 * scale, 30 * scale) - new Cylinder(9 * scale, 40 * scale);
         var holed = tube - new Box(10 * scale, 6 * scale, 8 * scale).Moved(Placement.Translation(new Vector3D(10 * scale, 0, 0)));
         var wall = holed.Faces().Where(f => f.ToSurface().Value.TryGetCylinder(out var c) && Math.Abs(c.Radius - 10 * scale) < 1e-9 * scale).Single();
@@ -897,7 +897,7 @@ public class PatchTests(ITestOutputHelper output)
     public void A_cylinders_end_bounds_no_region_of_it_and_is_left_to_the_plate()
     {
         // The rim of a cylinder's end asked tangent to its side: the cylinder beyond the rim is unbounded, so no region of it
-        // is a patch; the plate is tried, which can't turn square to its plane, and is refused so (decision 87013)
+        // is a patch; the plate is tried, which can't turn square to its plane, and is refused so (decision 3323)
         Part cylinder = new Cylinder(5, 10);
         var wall = cylinder.Faces().Single(f => f.ToSurface().Value.TryGetCylinder(out _));
         var rim = wall.Edges().Where(e => !e.IsSeam(wall)).MaxBy(e => e.Center().Z);
@@ -916,7 +916,7 @@ public class PatchTests(ITestOutputHelper output)
         // Review 3 (S1): the sphere's top asked of a cap tangent along its rim: the point and the tangency's paraboloid
         // disagree, and the plate settles between them by how the rim is sampled, asymmetric by 10 times its tolerance at
         // z0 = 2 and accepted. Built again from another sampling it moves almost as much (0.85 to 0.94 of it), so it is
-        // refused past half its tolerance; a shallow cap, which the point barely pulls, is accepted (decision 87012)
+        // refused past half its tolerance; a shallow cap, which the point barely pulls, is accepted (decision 3322)
         var (rim, below) = SphereRim(z0);
         var made = Patch.Make([rim], new PatchOptions { TangentTo = [below], Points = [P(0, 0, 10)] });
         output.WriteLine(made.IsSuccess ? $"cap at {z0} with its apex: accepted" : $"cap at {z0} with its apex: {made.Error!.Message}");
@@ -945,7 +945,7 @@ public class PatchTests(ITestOutputHelper output)
         // Its far edge bowed out: a plate, tangent along the seam
         var mid = new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2) + off + new Vector3D(1.5, 0, 0);
         Edge[] bowed = [seam, Line(b, b + off), Spline(b + off, mid, a + off), Line(a + off, a)];
-        // (decision 87012: built again from another sampling, its inside moves 1.1e-3, eleven times its tolerance, so it is
+        // (decision 3322: built again from another sampling, its inside moves 1.1e-3, eleven times its tolerance, so it is
         // refused as not settled; were it settled, a plate tangent along the seam)
         var made = Patch.Make([.. bowed.Select(e => (IShape)e)], new PatchOptions { TangentTo = [side], AngularTolerance = Angle.FromDegrees(0.05) });
         if (made.IsSuccess)
@@ -973,7 +973,7 @@ public class PatchTests(ITestOutputHelper output)
     public void A_cone_frustums_top_patched_tangent_to_its_side_is_the_cones_tip()
     {
         // The frustum's side lies on a cone whose apex is 10 above its top: the rim asked tangent to it is closed by the cone
-        // itself, up to its apex (decision 87013; a dome-shaped plate before)
+        // itself, up to its apex (decision 3323; a dome-shaped plate before)
         Part cone = new Cone(10, 5, 10);
         var side = cone.Faces().Single(f => f.ToSurface().Value.TryGetCone(out _));
         var rim = side.Edges().Where(e => !e.IsSeam(side)).MaxBy(e => e.Center().Z);
@@ -1035,7 +1035,7 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void An_edge_leaving_the_plane_of_the_face_its_neighbor_is_asked_tangent_to_fails_naming_the_corner()
     {
-        // Decision 90001, reason 2: the box top's front edge asked tangent to the top, then a line down from its end: a
+        // Decision 3327, reason 2: the box top's front edge asked tangent to the top, then a line down from its end: a
         // surface along both has the line's way in its tangent plane at that corner, which the top's plane hasn't
         Part box = new Box(20, 20, 10);
         var top = box.Faces().MaxBy(f => f.Center().Z);
@@ -1092,12 +1092,12 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void Arguments_wrong_on_their_own_throw()
     {
-        Assert.Throws<ArgumentNullException>(() => new Patch(null!));
-        Assert.Throws<ArgumentException>(() => new Patch([]));
-        Assert.Throws<ArgumentException>(() => new Patch([new Box(1, 1, 1)]));
-        Assert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { Tolerance = 0 }));
-        Assert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { MaxDegree = 2 }));
-        Assert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { MaxSegments = 0 }));
+        KerfAssert.Throws<ArgumentNullException>(() => new Patch(null!));
+        KerfAssert.Throws<ArgumentException>(() => new Patch([]));
+        KerfAssert.Throws<ArgumentException>(() => new Patch([new Box(1, 1, 1)]));
+        KerfAssert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { Tolerance = 0 }));
+        KerfAssert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { MaxDegree = 2 }));
+        KerfAssert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { MaxSegments = 0 }));
     }
 
     // ---- Scales, gaps, threads ----
@@ -1181,7 +1181,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         // The kernel's Coons patches of the pillow's loops, three sides and two, each with collapsed corners: they enclose a
         // valid solid that takes a cut and a closed mesh, but an offset refuses the point a collapsed corner makes. So
-        // Patch sends two- and three-sided loops to the plate (ruling 3, decision 87004)
+        // Patch sends two- and three-sided loops to the plate (ruling 3, decision 3314)
         var (top, bottom) = PillowLoops();
         var faces = new List<Face> { Surfaces.Coons(top).Value.Shape, Surfaces.Coons(bottom).Value.Shape };
         for (int i = 0; i < 3; i++)
@@ -1224,7 +1224,7 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void Two_and_three_sided_loops_are_never_collapsed_Coons_patches()
     {
-        // A plate (two sides) or the variational fill (three, decision 90001), never a Coons patch with a collapsed corner,
+        // A plate (two sides) or the variational fill (three, decision 3327), never a Coons patch with a collapsed corner,
         // or refused loudly (review 2: one is unsettled)
         var (top, bottom) = PillowLoops();
         foreach (var loop in new[] { top, [top[0], bottom[0]] })
@@ -1260,7 +1260,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         var made = Enclose([Line(P(0, 0, 0), P(1, 0, 0))]);
         Assert.Equal(ModelingDiagnostics.NoFaces, made.Error!.Code);
-        Assert.Throws<ArgumentNullException>(() => Enclose(null!));
+        KerfAssert.Throws<ArgumentNullException>(() => Enclose(null!));
     }
 
     [Fact]
@@ -1298,14 +1298,14 @@ public class PatchTests(ITestOutputHelper output)
     [InlineData(-1.0)]
     public void A_time_limit_not_positive_is_refused(double seconds)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
     }
 
     [Fact]
     public void A_time_limit_past_the_longest_says_the_longest()
     {
         // Review 3 (N3): it said 49 days; the longest a cancellation source takes is 4294967294 ms, about 49.7
-        var refused = Assert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromDays(50) }));
+        var refused = KerfAssert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromDays(50) }));
         Assert.Contains("4294967294 ms", refused.Message);
         Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromMilliseconds(4294967294) });
     }
@@ -1376,7 +1376,7 @@ public class PatchTests(ITestOutputHelper output)
             faces.Add(ShapeFactory.FromWire(wall, planarOnly: true).Value);
         }
         faces.Add(ShapeFactory.FromWire(Wire.FromEdges([.. Enumerable.Range(0, 4).Select(i => Line(floor[i], floor[(i + 1) % 4]))]).Value, planarOnly: true).Value);
-        // The kernel's plate, as a patch of four lines is off its corners at degree 2 (decision 87012)
+        // The kernel's plate, as a patch of four lines is off its corners at degree 2 (decision 3322)
         Face Roof(Point3D through) => Surfaces.Fill([.. Enumerable.Range(0, 4).Select(i => new FillConstraint(Line(roof[i], roof[(i + 1) % 4])))],
                                                     FillOptions.Default with { Points = [through] }).Value.Shape;
         var made = Enclose([.. faces, Roof(P(5, 5, -5))]);
@@ -1424,7 +1424,7 @@ public class PatchTests(ITestOutputHelper output)
     public void The_reported_deviation_is_the_largest_found_densely(double amplitude, int k, double x, double y, double z)
     {
         // Review 1's rings, with points and without: 65 samples an edge missed the largest between them (1.79e-4 reported
-        // as 5.4e-5). Now 128 an edge and each local largest refined (decision 87008): what is reported is no less than the
+        // as 5.4e-5). Now 128 an edge and each local largest refined (decision 3318): what is reported is no less than the
         // review's 2000 samples find, and within the tolerance, or refused
         var options = double.IsNaN(x) ? PatchOptions.Default : new PatchOptions { Points = [P(x, y, z)] };
         var made = Patch.Make([Wave(amplitude, k)], options);
@@ -1478,7 +1478,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         // Review 1: under 0.05 the rim was refused as crossing itself, the refinement running into the corner two edges
         // share. At each vertex the edges are now left out of the search as far as each stays in a cone about the way it
-        // leaves, where they can't meet (decision 87009)
+        // leaves, where they can't meet (decision 3319)
         Part box = new Box(20, 20, 10);
         var vertical = box.Edges().Where(e => Math.Abs(e.FirstVertex.Point.Z - e.LastVertex.Point.Z) > 1).ToList();
         Part rounded = kind == "fillet" ? Fillet(box, vertical, size).Value : Chamfer(box, vertical, size).Value;
@@ -1525,9 +1525,9 @@ public class PatchTests(ITestOutputHelper output)
     public void Spherical_caps_of_splines_are_the_sphere_or_refused_loudly(int sides, double degrees)
     {
         // Splines through points of great circles: where they lie on the sphere within the tolerance, the patch is the sphere
-        // (decision 87013); where they don't, the plate, of degree 2 with nothing tangent, is off its corners (decision
-        // 87012: 3 sides at 35°, 1.6e-3 at its finest), and refused with the figure; a loop the variational fill applies
-        // to is that fill (decision 90001: three sides at 50°)
+        // (decision 3323); where they don't, the plate, of degree 2 with nothing tangent, is off its corners (decision
+        // 3322: 3 sides at 35°, 1.6e-3 at its finest), and refused with the figure; a loop the variational fill applies
+        // to is that fill (decision 3327: three sides at 50°)
         var made = Patch.Make(SphericalCap(sides, degrees).Select(e => (IShape)e));
         if (made.IsSuccess && made.Value.Report.Construction == PatchConstruction.Variational)
         {
@@ -1552,9 +1552,9 @@ public class PatchTests(ITestOutputHelper output)
     public static TheoryData<string> ThreeSided() => [.. ThreeSidedCases.Keys];
 
     // Review 1's seven curved three-sided loops, and what each gives today: the sphere, the variational fill (decision
-    // 90001: the nearly flat loop, the cap at 50° and the star, which the plate refused as off their boundaries), or a
+    // 3327: the nearly flat loop, the cap at 50° and the star, which the plate refused as off their boundaries), or a
     // refusal by code. Ruling 3
-    // (decision 87004) keeps them from collapsed-corner Coons patches; were that to change (PatchBuilder.CoonsFor), these
+    // (decision 3314) keeps them from collapsed-corner Coons patches; were that to change (PatchBuilder.CoonsFor), these
     // would be its cases
     private static readonly Dictionary<string, (Func<List<Edge>> Loop, DiagnosticCode? Refused)> ThreeSidedCases = new()
     {
@@ -1583,7 +1583,7 @@ public class PatchTests(ITestOutputHelper output)
             return;
         }
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        // The octant's arcs and the caps at 20° and 35° lie on one sphere: that sphere (decision 87013); the rest the fill
+        // The octant's arcs and the caps at 20° and 35° lie on one sphere: that sphere (decision 3323); the rest the fill
         bool sphere = name is "octant" or "cap at 20" or "cap at 35";
         Assert.Equal(sphere ? PatchConstruction.Quadric : PatchConstruction.Variational, made.Value.Report.Construction);
         Assert.Equal(3, made.Value.Report.Sides);
@@ -1646,7 +1646,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(open.Error.TryGetValue("tolerance", out var join) && join == 1e-5);
     }
 
-    // ---- The variational fill (decision 90001) ----
+    // ---- The variational fill (decision 3327) ----
 
     private static readonly PatchOptions Fill = new() { VariationalFirst = true };
 
@@ -1965,7 +1965,7 @@ public class PatchTests(ITestOutputHelper output)
         if (scale >= 1e3)
         {
             // At 1000 times the size the tolerance is still 1e-4, a part in 1e8 of the loop: the fill is 1.9 T off its boundary
-            // at its finest grid (the penalties' precision floor, decision 90001), and the plate further. Refused loudly, both
+            // at its finest grid (the penalties' precision floor, decision 3327), and the plate further. Refused loudly, both
             // reasons said
             Assert.False(made.IsSuccess);
             output.WriteLine(made.Error!.Message);

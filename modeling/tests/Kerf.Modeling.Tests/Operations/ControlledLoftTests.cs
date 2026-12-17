@@ -464,7 +464,7 @@ public class ControlledLoftTests
         Assert.InRange(made.Report.PairingDeviation, 0, 1e-5);
         Assert.InRange(SurfacePairing(solid), 0, 1e-5);
         Assert.Equal(before, SurfacePairing(Built(Make(sections, new ModelLoftOptions { Pairing = LoftPairing.Parameter })).Part.Solids().Single()), 1e-3);
-        // The sections are kept: the faces' ends lie within the fit's 1e-8 mm of them (decision 90101; the far pair, 2.2e5
+        // The sections are kept: the faces' ends lie within the fit's 1e-8 mm of them (decision 3308; the far pair, 2.2e5
         // from the origin, within its rounding floor, 1e-13 of that)
         Assert.InRange(FacesOffEnds(solid, sections), 0, name.EndsWith("origin", StringComparison.Ordinal) ? 3e-8 : 1e-8);
         var figures = LoftMeasure.Measure(solid, sections, false, new Dictionary<int, EndCondition>(), []);
@@ -537,7 +537,7 @@ public class ControlledLoftTests
     public void Where_the_tolerance_can_t_be_met_the_loft_is_built_as_its_curves_were_made_and_warned_of()
     {
         // Two closed Béziers of degree 9: composed exactly either was of degree 27, past the kernel's 25, and fell back
-        // (0.035 of a face); fitted (decision 90101), they pair evenly at degree 9, within 1e-8 mm of the curves run evenly
+        // (0.035 of a face); fitted (decision 3308), they pair evenly at degree 9, within 1e-8 mm of the curves run evenly
         Wire Loop(double z, double turn)
         {
             var points = Enumerable.Range(0, 9).Select(i => OnCircle(8 + 3 * Math.Cos(3 * i * 40 * Math.PI / 180), i * 40 + turn, z)).Append(OnCircle(11, turn, z)).ToArray();
@@ -571,10 +571,11 @@ public class ControlledLoftTests
         }
     }
 
-    // Five ellipses turning a third of a turn: their loft paired evenly can't be proved free of folds; a line and a
-    // rational Bézier (a D, its end weights 1 and 2 or 3) between ellipses: the D's curve is reparametrized by a Möbius map
-    // to unit end weights, so its face can't be evened and warns in the first try too
-    private static List<Wire> FiveEllipses() => [E(0, 0, 12, 4), E(10, 30, 10, 5), E(20, 60, 9, 6), E(30, 90, 12, 4), E(40, 120, 8, 3)];
+    // Five ellipses turning a third of a turn (or, `turn` 1.5, half a turn); a line and a rational Bézier (a D, its end
+    // weights 1 and 2 or 3) between ellipses: the D's curve is reparametrized by a Möbius map to unit end weights, so its
+    // face can't be evened and warns in the first try too. Paired evenly, the half turn can't be proved free of folds and
+    // crossings; the third of a turn, and the D among ellipses, are since decision 3422
+    private static List<Wire> FiveEllipses(double turn = 1) => [E(0, 0, 12, 4), E(10, 30 * turn, 10, 5), E(20, 60 * turn, 9, 6), E(30, 90 * turn, 12, 4), E(40, 120 * turn, 8, 3)];
 
     private static Wire D(double z, double endWeight)
     {
@@ -584,11 +585,11 @@ public class ControlledLoftTests
 
     [Theory]
     // sections, the volume by arc length (and so as built when the loft paired evenly is refused)
-    [InlineData("five ellipses", 6034.316275585365)]
-    [InlineData("D, ellipse, D, ellipses", 5741.758898471836)]
+    [InlineData("five ellipses, half a turn", 6051.9529795459075)]
     public void Where_the_loft_paired_evenly_is_refused_the_loft_as_made_is_built_and_warned_of_once_with_why(string name, double volume)
     {
-        List<Wire> sections = name == "five ellipses" ? FiveEllipses() : [D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3)];
+        Assert.Equal("five ellipses, half a turn", name);
+        var sections = FiveEllipses(1.5);
         var byLength = Loft(sections.Select(w => (Shape)w));
         var result = Loft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -602,6 +603,25 @@ public class ControlledLoftTests
         Assert.Equal(result.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
         Assert.Equal(1, warning.Values.Single(x => x.Name == "fell-back").Value);
         Assert.Contains("couldn't be proved free of folds and crossings, so it is built with its curves as made", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // Refused paired evenly before decision 3422 (patches of a face that the crossing search couldn't part, which the face
+    // is proved one-to-one across), so built as made by arc length (6,034.3163 and 5,741.7589); now built paired evenly.
+    // Checked independently once (lane LNP's probe): cut square to the loft every 2 or 4 mm, no cut's outline (100 points
+    // an edge) crosses itself
+    [InlineData("five ellipses", 6017.19947329296)]
+    [InlineData("D, ellipse, D, ellipses", 5761.614883838298)]
+    public void Where_the_loft_paired_evenly_is_proved_it_is_built_so(string name, double volume)
+    {
+        List<Wire> sections = name == "five ellipses" ? FiveEllipses() : [D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3)];
+        var result = Loft(sections.Select(w => (Shape)w), Throughout);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var solid = result.Value.Part.Solids().Single();
+        Assert.True(solid.IsValid);
+        Assert.Equal(volume, solid.Volume, volume * 1e-9);
+        Assert.Equal(LoftPairing.ArcLengthThroughout, result.Value.Report.Pairing);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Values.Any(v => v.Name == "fell-back"));
     }
 
     [Fact]
@@ -620,37 +640,15 @@ public class ControlledLoftTests
         Assert.DoesNotContain(warning.Values, x => x.Name == "fell-back");
     }
 
-    // A hash of every B-spline face's poles, weights and knots, in the solid's face order: the faces to the bit
-    internal static string PolesHash(Solid solid)
-    {
-        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        void Add(double d) => sha.AppendData(BitConverter.GetBytes(d));
-        foreach (var face in solid.Faces())
-            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
-            {
-                var (poles, weights) = (b.ControlPoints, b.Weights);
-                for (int i = 0; i < poles.RowCount; i++)
-                    for (int j = 0; j < poles.ColumnCount; j++)
-                    {
-                        var p = poles[i, j];
-                        Add(p.X);
-                        Add(p.Y);
-                        Add(p.Z);
-                        Add(weights[i, j]);
-                    }
-                foreach (var k in b.UKnotSequence)
-                    Add(k);
-                foreach (var k in b.VKnotSequence)
-                    Add(k);
-            }
-        return Convert.ToHexString(sha.GetHashAndReset())[..16];
-    }
+    // A hash of every B-spline face's poles, weights and knots, in the solid's face order: the faces to the bit; then, after a
+    // slash, its plain faces' (LoftCatalogue.PolesHash)
+    internal static string PolesHash(Solid solid) => LoftCatalogue.PolesHash(solid.Faces());
 
     [Theory]
     // The default, by arc length, to the bit as at 6f16d17d7 (decision 3050): its faces' poles, weights and knots, its
-    // volume and its warning, as 6f16d17d7 built them
-    [InlineData(false, "0609615DC29745F0", 3635.0311327227473)]
-    [InlineData(true, "EDAC00082BB9B162", 3485.2424800473473)]
+    // volume and its warning, as 6f16d17d7 built them (after the slash, its planar caps: review 1 of SW1, S2)
+    [InlineData(false, "0609615DC29745F0/BFE0CB35EAE6ECD3", 3635.0311327227473)]
+    [InlineData(true, "EDAC00082BB9B162/BFE0CB35EAE6ECD3", 3485.2424800473473)]
     public void By_arc_length_the_turned_ellipses_are_as_they_were_to_the_bit(bool normalEnds, string hash, double volume)
     {
         var options = normalEnds ? new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() } : new ModelLoftOptions();
@@ -709,7 +707,7 @@ public class ControlledLoftTests
         ModelLoftOptions With(params LoftConnector[] connectors) => new() { Seams = [new SectionPoint.Vertex(0), new SectionPoint.Vertex(0)], Connectors = [.. connectors] };
         var sections = new Shape[] { Square(16, 0), Square(16, 20) };
         // Two connectors from one vertex of the first section: the face between their ends on the second closes to it
-        // there (decision 89507), a triangle, where they were refused before
+        // there (decision 3286), a triangle, where they were refused before
         var meet = Loft(sections, With(new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(1)), new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(2))));
         Assert.True(meet.IsSuccess, meet.Error?.Message);
         Assert.True(((Shape)meet.Value.Part.Solids().Single()).IsValid);
@@ -806,7 +804,7 @@ public class ControlledLoftTests
         Assert.Equal(5249.05566807618, throughout.Part.Solids().Single().Volume, 1e-6);
         foreach (var made in new[] { byLength, byParameter })
             Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [blob, Circle(8, 25)]), 0, 1e-11);
-        // Reparametrized, the section's curve is a fit within 1e-8 mm (decision 90101)
+        // Reparametrized, the section's curve is a fit within 1e-8 mm (decision 3308)
         Assert.InRange(FacesOffEnds(throughout.Part.Solids().Single(), [blob, Circle(8, 25)]), 0, 1e-8);
     }
 
@@ -820,7 +818,7 @@ public class ControlledLoftTests
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [slot, Circle(8, 25)]), 0, 1e-11);
         // A dodecagon to a triangle: every vertex of each splits the other, but the triangle's corners are joined to three
-        // of the dodecagon's (decision 89505), so 12 faces round, not 15
+        // of the dodecagon's (decision 3284), so 12 faces round, not 15
         var dodecagon = ShapeFactory.Polygon([.. Enumerable.Range(0, 12).Select(i => OnCircle(10, 30 * i + 15, 0))], closed: true).Value;
         Assert.Equal(12, Built(Make([dodecagon, Triangle(8, 20)], new ModelLoftOptions())).Report.LateralFaceCount);
     }
@@ -889,14 +887,14 @@ public class ControlledLoftTests
     [Fact]
     public void Misuse_throws_before_anything_is_built()
     {
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0)]));
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Closed = true }));
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0)] }));
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0), ShapeFactory.Line(P(0, 0, 20), P(1, 0, 20)).Value]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(double.NaN));
-        Assert.Throws<ArgumentException>(() => new SectionCondition.Tangent([]));
-        Assert.Throws<ArgumentNullException>(() => new ModelLoftOptions { Start = null! });
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0)]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Closed = true }));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0)] }));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0), ShapeFactory.Line(P(0, 0, 20), P(1, 0, 20)).Value]));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(0));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(double.NaN));
+        KerfAssert.Throws<ArgumentException>(() => new SectionCondition.Tangent([]));
+        KerfAssert.Throws<ArgumentNullException>(() => new ModelLoftOptions { Start = null! });
     }
 
     // ---- The record ----

@@ -18,11 +18,11 @@ public sealed class OcctPathSwitch
 }
 
 /// <summary>
-/// Decision 90228 (review 1's probes P1, P2 and P9): the stable path against exact fractions where the adaptor's third
+/// Decision 3166 (review 1's probes P1, P2 and P9): the stable path against exact fractions where the adaptor's third
 /// derivative is weakest (uniform simple knots, periodic curves) and outside the domain (extrapolation), each case
 /// also evaluated on OCCT's path in the same process (<c>BSplCLib.SetOcctAtEveryDegree</c>). Each asserts the stable
 /// path's worst under a bound per path near its measured worst, and never above OCCT's error on the same case.
-/// Decision 90227: a Segment that makes weights of both signs takes the stable path, and is right.
+/// Decision 3165: a Segment that makes weights of both signs takes the stable path, and is right.
 /// </summary>
 public partial class HighDegreeDerivativesTests
 {
@@ -176,7 +176,7 @@ public partial class HighDegreeDerivativesTests
     /// Checks one case: per path, the stable path's worst under <paramref name="bounds"/> and not above twice OCCT's,
     /// unless both are at the rounding's level (under 1e-12, the stable path's own); prints both. Twice: the one case
     /// where the stable path measured above OCCT's is the adaptor's D3 on a periodic non-rational degree-15 curve,
-    /// 7.5e-12 against 6.1e-12 (the cache differences the span's rounded Bezier poles three times, decision 90228).
+    /// 7.5e-12 against 6.1e-12 (the cache differences the span's rounded Bezier poles three times, decision 3166).
     /// </summary>
     private void Judge(string name, (double[] Stable, double[] Occt) r, double[] bounds, List<string> bad,
                        string[]? paths = null, double floor = 1e-12)
@@ -273,7 +273,7 @@ public partial class HighDegreeDerivativesTests
         // review 2, B1 (its R2_B and R2_E): neighboring spans 10 to 1000 times apart in length, inside the domain. The
         // adaptors' cache took its derivative poles by differencing the span's Bezier poles, which a short span between
         // long ones holds close together at the size of the long spans' geometry: up to 2e6 times OCCT's D3. It now
-        // differences the exact de Boor poles and converts each order (decision 90231)
+        // differences the exact de Boor poles and converts each order (decision 3169)
         _state = ReviewSeed;
         var bad = new List<string>();
         // (the review's grid, degrees 6 to 20, ratios 3 to 1000, weights to 10 and 100, measured all within twice OCCT's
@@ -291,7 +291,7 @@ public partial class HighDegreeDerivativesTests
     [Fact]
     public void Either_side_of_the_exact_construction_threshold_derivatives_are_never_worse_than_OCCTs()
     {
-        // decision 90231: the caches build a span's derivative poles from the exact de Boor poles only where a local
+        // decision 3169: the caches build a span's derivative poles from the exact de Boor poles only where a local
         // knot interval is more than 3 times the span (BernsteinForm.ExactSpanRatio), else by differences of its Bezier
         // poles (round 5's cheaper way): spans 2.9 and 3.1 times shorter than their neighbors take one way each
         _state = ReviewSeed;
@@ -391,7 +391,7 @@ public partial class HighDegreeDerivativesTests
         Judge($"unequal-2D degree {degree} ratio {ratio} spread 1e{spread}", (stable, occt), UnequalBounds, bad);
     }
 
-    /// <summary>Unequal spans, curves, per path (decision 90231): measured 4.9e-12, 3.3e-12, 4.9e-12 (round 5's cache:
+    /// <summary>Unequal spans, curves, per path (decision 3169): measured 4.9e-12, 3.3e-12, 4.9e-12 (round 5's cache:
     /// D3 up to 1.6e-4 on the review's grid).</summary>
     private static readonly double[] UnequalBounds = [1e-11, 1e-11, 1e-11];
 
@@ -399,7 +399,7 @@ public partial class HighDegreeDerivativesTests
     public void Unequal_spans_surface_derivatives_are_bounded_and_never_worse_than_OCCTs()
     {
         // review 2, B1 on surfaces: spans alternating in length in both directions (ratio 10 to 1000); the cache's
-        // derivatives along the larger degree and across both difference exact de Boor poles now (decision 90231)
+        // derivatives along the larger degree and across both difference exact de Boor poles now (decision 3169)
         _state = ReviewSeed;
         var bad = new List<string>();
         (int, int, double)[] shapes = [(20, 3, 0), (3, 20, 2), (15, 16, 0), (8, 3, 1), (10, 10, 2)];
@@ -450,7 +450,7 @@ public partial class HighDegreeDerivativesTests
     }
 
     /// <summary>
-    /// Unequal spans, surfaces, per path (decision 90231): measured 2.4e-12, 1.1e-12, 1.4e-12. Before the cache took its
+    /// Unequal spans, surfaces, per path (decision 3169): measured 2.4e-12, 1.1e-12, 1.4e-12. Before the cache took its
     /// local parameter's rounded span middle into account, the adaptor was 7.0e-12 (D0, D1) and 1.2e-10 (D2) on spans
     /// near u or v = 2 (ulp(2) over a half span of 5e-4).
     /// </summary>
@@ -469,10 +469,10 @@ public partial class HighDegreeDerivativesTests
     {
         // review 1, P1: degree 8 to 25, Bezier and 3 spans, weights 1, 1 .. 100 .. 1 and 1 .. 10^4 .. 1, at u from
         // -0.3 to 1.3 (up to 1.2 span lengths out). Outside [0, 1] the Bernstein form's terms alternate in sign, so the
-        // adaptors evaluate the geometry there (decision 90230); OCCT's power form is far worse there. Review 2 (S1):
+        // adaptors evaluate the geometry there (decision 3168); OCCT's power form is far worse there. Review 2 (S1):
         // also an end span that is a Bezier span (interior multiplicity = degree), which the geometry extrapolates by
         // the Bernstein form (BohmBezier, as a Bezier curve): at the rounding's level, up to about 7e-12 where OCCT's
-        // is 2e-13 to 3e-12, so for that shape the factor of 2 applies above 1e-11 (decision 90231)
+        // is 2e-13 to 3e-12, so for that shape the factor of 2 applies above 1e-11 (decision 3169)
         _state = ReviewSeed;
         var bad = new List<string>();
         foreach (int degree in new[] { 8, 15, 20, 25 })
@@ -501,11 +501,11 @@ public partial class HighDegreeDerivativesTests
     }
 
     /// <summary>
-    /// Extrapolated, per path (decisions 90228, 90230): measured worst 2.6e-11 (geometry), 2.0e-12 (adaptor D0 .. D2),
+    /// Extrapolated, per path (decisions 3166, 3168): measured worst 2.6e-11 (geometry), 2.0e-12 (adaptor D0 .. D2),
     /// 7.5e-12 (adaptor D3), all on the 3-span degree-25 curve with weights to 10^4. OCCT's geometry is 2e-5 to 4e-3
     /// off there, its adaptor 3e-10 to 7e-8. Round 4's adaptors extrapolated their span's Bernstein form, whose terms
     /// alternate outside [0, 1] (2.4e-8 / 5.3e-8, up to 29 times OCCT's adaptor); off the span they now evaluate the
-    /// geometry (90230), so the factor against OCCT is the usual 2.
+    /// geometry (3168), so the factor against OCCT is the usual 2.
     /// </summary>
     private static readonly double[] ExtrapolatedBounds = [1e-10, 1e-11, 3e-11];
 
@@ -574,7 +574,7 @@ public partial class HighDegreeDerivativesTests
         Conclude(bad);
     }
 
-    /// <summary>Periodic, per path (measured worst, round 4: see decision 90228).</summary>
+    /// <summary>Periodic, per path (measured worst, round 4: see decision 3166).</summary>
     private static readonly double[] PeriodicBounds = [5e-12, 5e-12, 3e-11];          // measured 6.7e-13, 6.7e-13, 9.7e-12
     private static readonly double[] PeriodicWeightedBounds = [1e-11, 1e-11, 3e-10];  // measured 2.9e-12, 2.3e-12, 1.1e-10
 
@@ -607,13 +607,13 @@ public partial class HighDegreeDerivativesTests
         Conclude(bad);
     }
 
-    /// <summary>Uniform simple knots, per path (measured worst, round 4: see decision 90228).</summary>
+    /// <summary>Uniform simple knots, per path (measured worst, round 4: see decision 3166).</summary>
     private static readonly double[] UniformBounds = [5e-12, 5e-12, 2e-11];  // measured 1.1e-12, 6.9e-13, 5.2e-12
 
     [Fact]
     public void A_segment_whose_weights_change_sign_takes_the_stable_path_and_is_right()
     {
-        // review 1, S4 (decision 90227): weights alternating 1 / 3.99 (within the weight gate: OCCT's Segment, to the
+        // review 1, S4 (decision 3165): weights alternating 1 / 3.99 (within the weight gate: OCCT's Segment, to the
         // bit), then the piece [0.9, -0.1], whose weights run from negative to positive (the curve has a pole in it);
         // the piece takes the stable path by rule (a weight at zero or below), and its values are right against exact
         // fractions on its own poles and weights, away from the pole
@@ -650,7 +650,7 @@ public partial class HighDegreeDerivativesTests
             => DerivativesInSpan(h, flat.Select(Q.Of).ToArray(), degree, Q.Of(s), 0, degree)[0][3].ToDouble();
     }
 
-    /// <summary>A piece with weights of both signs, per path (measured worst, round 4: see decision 90227).</summary>
+    /// <summary>A piece with weights of both signs, per path (measured worst, round 4: see decision 3165).</summary>
     private static readonly double[] SignChangeBounds = [2e-12, 2e-12, 2e-12];  // measured 5.2e-13, 2.6e-13, 5.1e-13
 
     [Fact]

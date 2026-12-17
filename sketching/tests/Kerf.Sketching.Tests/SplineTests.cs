@@ -30,8 +30,8 @@ public class SplineTests
         Assert.Equal(new Point2D(5, 10), sketch.Position("s.p1"));
         Assert.Equal(new Point2D(25, 8), sketch.Position("s.p3"));
         Assert.Equal(new Point2D(30, 0), sketch.Position("s.end"));
-        Assert.Throws<ArgumentException>(() => sketch.Position("s.p4"));
-        Assert.Throws<ArgumentException>(() => sketch.Position("s.p0"));
+        KerfAssert.Throws<ArgumentException>(() => sketch.Position("s.p4"));
+        KerfAssert.Throws<ArgumentException>(() => sketch.Position("s.p0"));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class SplineTests
         var parabola = (SketchSpline)new ConstrainedSketch().Spline("q", [new(0, 0), new(10, 20), new(20, 0)], degree: 2).Entity("q");
         Near(5, parabola.Evaluate(0.25).X, 1e-14);
         Near(7.5, parabola.Evaluate(0.25).Y, 1e-14);
-        Assert.Throws<ArgumentOutOfRangeException>(() => parabola.Evaluate(1.5));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => parabola.Evaluate(1.5));
     }
 
     // ---- Freedoms ----
@@ -271,20 +271,20 @@ public class SplineTests
     public void What_a_spline_does_not_take_is_refused_with_why()
     {
         var sketch = new ConstrainedSketch().Spline("s", Greville).Line("l", new(0, 0), new(10, 0)).Arc("a", new(0, 0), new(5, 0), new(0, 5));
-        Assert.Contains("only at its ends", Assert.Throws<ArgumentException>(() => sketch.Tangent("t", "s", "l")).Message);
-        Assert.Contains("only at its ends", Assert.Throws<ArgumentException>(() => sketch.Tangent("t", "a", "s")).Message);
-        Assert.Contains("isn't a line's, arc's, elliptical arc's or spline's start or end", Assert.Throws<ArgumentException>(() => sketch.Tangent("t", "s.p1", "l.end")).Message);
-        Assert.Contains("same spline", Assert.Throws<ArgumentException>(() => sketch.Tangent("t", "s.start", "s.end")).Message);
-        Assert.Contains("(a spline)", Assert.Throws<ArgumentException>(() => sketch.Equal("e", "s", "l")).Message);
-        Assert.Contains("(a spline)", Assert.Throws<ArgumentException>(() => sketch.Midpoint("m", "l.start", "s")).Message);
-        Assert.Contains("is a spline", Assert.Throws<ArgumentException>(() => sketch.Length("len", "s", 3)).Message);
-        Assert.Contains("is a spline", Assert.Throws<ArgumentException>(() => sketch.Radius("r", "s", 3)).Message);
-        Assert.Contains("is a spline", Assert.Throws<ArgumentException>(() => sketch.Concentric("k", "s", "a")).Message);
-        Assert.Contains("a spline, not a point", Assert.Throws<ArgumentException>(() => sketch.Distance("d", "s", "l.start", 3)).Message);
-        Assert.Throws<ArgumentOutOfRangeException>(() => sketch.Spline("bad", Greville, degree: 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => sketch.Spline("bad", Greville, degree: 10));
-        Assert.Contains("at least 4 control points", Assert.Throws<ArgumentException>(() => sketch.Spline("bad", [new(0, 0), new(1, 1), new(2, 0)])).Message);
-        Assert.Throws<ArgumentException>(() => sketch.Spline("bad", [new(0, 0), new(double.NaN, 1), new(2, 0), new(3, 0)]));
+        Assert.Contains("only at its ends", KerfAssert.Throws<ArgumentException>(() => sketch.Tangent("t", "s", "l")).Message);
+        Assert.Contains("only at its ends", KerfAssert.Throws<ArgumentException>(() => sketch.Tangent("t", "a", "s")).Message);
+        Assert.Contains("isn't a line's, arc's, elliptical arc's or spline's start or end", KerfAssert.Throws<ArgumentException>(() => sketch.Tangent("t", "s.p1", "l.end")).Message);
+        Assert.Contains("same spline", KerfAssert.Throws<ArgumentException>(() => sketch.Tangent("t", "s.start", "s.end")).Message);
+        Assert.Contains("(a spline)", KerfAssert.Throws<ArgumentException>(() => sketch.Equal("e", "s", "l")).Message);
+        Assert.Contains("(a spline)", KerfAssert.Throws<ArgumentException>(() => sketch.Midpoint("m", "l.start", "s")).Message);
+        Assert.Contains("is a spline", KerfAssert.Throws<ArgumentException>(() => sketch.Length("len", "s", 3)).Message);
+        Assert.Contains("is a spline", KerfAssert.Throws<ArgumentException>(() => sketch.Radius("r", "s", 3)).Message);
+        Assert.Contains("is a spline", KerfAssert.Throws<ArgumentException>(() => sketch.Concentric("k", "s", "a")).Message);
+        Assert.Contains("a spline, not a point", KerfAssert.Throws<ArgumentException>(() => sketch.Distance("d", "s", "l.start", 3)).Message);
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => sketch.Spline("bad", Greville, degree: 0));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => sketch.Spline("bad", Greville, degree: 10));
+        Assert.Contains("at least 4 control points", KerfAssert.Throws<ArgumentException>(() => sketch.Spline("bad", [new(0, 0), new(1, 1), new(2, 0)])).Message);
+        KerfAssert.Throws<ArgumentException>(() => sketch.Spline("bad", [new(0, 0), new(double.NaN, 1), new(2, 0), new(3, 0)]));
     }
 
     // ---- Into a face and a solid ----

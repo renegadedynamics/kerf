@@ -549,10 +549,10 @@ public class TaperRoundedTests
     {
         var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var corner = square.Vertices()[0];
-        Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, TaperCorners.Sharp, at: [corner]));
-        Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, at: [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))]));
-        Assert.Throws<ArgumentException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), RoundedCorners = [corner], Clean = false }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), TaperCorners = (TaperCorners)7, Clean = false }));
+        KerfAssert.Throws<ArgumentException>(() => Tapered(square, 2, -10, TaperCorners.Sharp, at: [corner]));
+        KerfAssert.Throws<ArgumentException>(() => Tapered(square, 2, -10, at: [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))]));
+        KerfAssert.Throws<ArgumentException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), RoundedCorners = [corner], Clean = false }));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), TaperCorners = (TaperCorners)7, Clean = false }));
     }
 
     [Fact]
@@ -710,7 +710,7 @@ public class TaperRoundedTests
             Assert.Equal(Kerf.DiagnosticCode.InvalidResult, thick.Error!.Code);
             Assert.Contains("its faces cross each other where an offset cone runs on towards its apex", thick.Error.Message);
             // What was made is carried, and is the wrong solid. Its eight edges down the corners grew to 1.79 (vertices to 2.1):
-            // the faces' figure (148.82 to 148.84 before the edge strips, decision 90401, placeholder) moved by 0.47 with the
+            // the faces' figure (148.82 to 148.84 before the edge strips, decision 3407) moved by 0.47 with the
             // point it was taken about; closed on the edges' curves 145.52 to 145.64, still 0.13 apart as the faces cross;
             // a mesh of it holds 121.9. None is the exact 145.952
             Assert.True(thick.TryGetInvalid(out var made));

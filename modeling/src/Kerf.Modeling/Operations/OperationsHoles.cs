@@ -172,8 +172,8 @@ public static partial class Operations
     // placement is a value, never null
     private static List<Placement> Arguments(Part part, IEnumerable<Placement> at)
     {
-        ArgumentNullException.ThrowIfNull(part);
-        ArgumentNullException.ThrowIfNull(at);
+        LayerArgumentNullException.ThrowIfNull(part);
+        LayerArgumentNullException.ThrowIfNull(at);
         return at.ToList();
     }
 

@@ -30,7 +30,7 @@ namespace Kerf.Engine.HiddenLines;
 /// <remarks>
 /// <para>
 /// A working object (a transient), as OCCT's. Its edge and face data are classes, one instance per index (decision
-/// 10602); OCCT's pointers to them, and to their curves, surfaces and min-max boxes, are references to the instances
+/// 1092); OCCT's pointers to them, and to their curves, surfaces and min-max boxes, are references to the instances
 /// (the min-max boxes are reached through their owners). The projector is kept in a box that the curves and surfaces
 /// share (decision 1093). OCCT's file-scope rejection table (<c>TableauRejection</c>, malloc'ed rows) is a private
 /// class with growable arrays; OCCT's global intersection counters are static fields with OCCT's behaviour (traces

@@ -10,7 +10,7 @@ internal static partial class ControlledLoft
     private sealed class Piece
     {
         private const int Cells = 32;
-        // The most cells a centerline's table cut at its knots takes (decision 90241): past it, this many even cells
+        // The most cells a centerline's table cut at its knots takes (decision 3289): past it, this many even cells
         private const int MostCells = 4096;
         private static readonly double[] GaussX = [-0.9602898564975363, -0.7966664774136267, -0.5255324099163290, -0.1834346424956498, 0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363];
         private static readonly double[] GaussW = [0.1012285362903763, 0.2223810344533745, 0.3137066458778873, 0.3626837833783620, 0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
@@ -27,16 +27,16 @@ internal static partial class ControlledLoft
         // A line's and a circle's speed is constant, so its arc length is its parameter's, scaled
         private bool EvenSpeed => Kind == PieceKind.Line || Curve.Kind == CurveKind.Circle;
         /// <summary>
-        /// Whether its arc length is tabulated on cells cut at its B-spline's knots and halved to rounding (decision 90241): a
+        /// Whether its arc length is tabulated on cells cut at its B-spline's knots and halved to rounding (decision 3289): a
         /// centerline's, whose length is the loft's λ. Else (a section's, a rail's) on 32 even cells, as before.
         /// </summary>
         public bool ByKnots { get; init; }
         private double[]? _arc;
         // The cells' ends, the way the loft runs, where the table is cut at knots and halved; null for 32 even cells
         private double[]? _cuts;
-        // Whether each cell of _cuts lies within one span (cut at the knots; decision 90247): only there do the inversion's
+        // Whether each cell of _cuts lies within one span (cut at the knots; decision 3295): only there do the inversion's
         // relative stop and its loud check apply. Not on the MostCells even cells past MostCells knots, which run across
-        // knots as a rail's 32 do (on a degree-1 centerline of more than 4096 spans, across corners), so stay as before 90245
+        // knots as a rail's 32 do (on a degree-1 centerline of more than 4096 spans, across corners), so stay as before 3293
         private bool _bySpans;
 
         public Piece Measured()
@@ -60,11 +60,11 @@ internal static partial class ControlledLoft
             return this;
         }
 
-        // A B-spline's cells for its table (decision 90241), before they are halved: the 32 even cells cut again at every
+        // A B-spline's cells for its table (decision 3289), before they are halved: the 32 even cells cut again at every
         // knot between its ends, so that no rule runs across a knot, where the curve may be only C1 or C2. Past MostCells,
         // MostCells even cells (BySpans false: those run across knots). Null for any other curve.
         // Two cuts are one only within a few units in the last place of the larger (an even cut computed with rounding on a
-        // knot), not within 1e-12 of the stretch as before (review 1 of decision 90241, S1): knots crowded at an end (k⁸ on
+        // knot), not within 1e-12 of the stretch as before (review 1 of decision 3289, S1): knots crowded at an end (k⁸ on
         // 97 spans: the first three within 1e-12 of 0, the first span 1.3e-16 wide yet holding a quarter of a mm) were
         // dropped, so one cell ran across several spans, where one rule over part of it isn't monotone and the inversion
         // couldn't be right. A cell a few ulps wide, the only kind this adds on ordinary knots, is harmless.
@@ -96,7 +96,7 @@ internal static partial class ControlledLoft
         }
 
         // The table on cells cut at the knots, each halved until Gauss's rule over it agrees with the rule over its halves to
-        // 1e-14 of the piece's length (and the halves kept), at most 12 times, and once each past MostCells (decision 90241).
+        // 1e-14 of the piece's length (and the halves kept), at most 12 times, and once each past MostCells (decision 3289).
         // The table is then the arc length to rounding, and, more to the point, so is the coordinate between its cuts, one
         // rule over part of a cell: the loft's λ is smooth in t. On 32 even cells it wasn't, at a high degree: the rule's
         // error, different in each cell, put a kink in λ at every cut, so in the loft as defined along λ, and the fit, which
@@ -123,8 +123,8 @@ internal static partial class ControlledLoft
             {
                 var middle = (a + b) / 2;
                 // A cell a unit in the last place wide can't be halved (its middle rounds to an end): it is kept whole, so the
-                // cuts stay strictly in order (review 2 of decision 90246, N1: halving on made duplicate cuts, zero-width
-                // cells, on knots a few ulps apart; harmless, but not what 90241 says). Its arc is the rule over it, as before
+                // cuts stay strictly in order (review 2 of decision 3294, N1: halving on made duplicate cuts, zero-width
+                // cells, on knots a few ulps apart; harmless, but not what 3289 says). Its arc is the rule over it, as before
                 if (middle == a || middle == b)
                 {
                     atCuts.Add(b);
@@ -176,7 +176,7 @@ internal static partial class ControlledLoft
             return Curve.Evaluate(t);
         }
 
-        // The kernel's MinimalTwist law on the piece's curve, carried along it once (review 1 of decision 89802: a centerline
+        // The kernel's MinimalTwist law on the piece's curve, carried along it once (review 1 of decision 3233: a centerline
         // asks for its frames many times)
         private CurveFrameLaw? _frames;
 
@@ -188,14 +188,14 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// The unit tangent the way the loft runs round the section. Where the curve stops (its speed vanishes: coincident
-        /// poles, decision 90501), the tangent as the curve leaves the place, on the side the piece lies at its ends and the
+        /// poles, decision 3304), the tangent as the curve leaves the place, on the side the piece lies at its ends and the
         /// way the loft runs elsewhere (<see cref="Leaving"/>).
         /// </summary>
         public Vector3D Tangent(double t) => Leaving(t, t == T1 ? -Math.Sign(T1 - T0) : Math.Sign(T1 - T0));
 
         /// <summary>
         /// The unit tangent the way the loft runs, as the limit from one side of <paramref name="t"/> (<paramref name="side"/>
-        /// +1: greater parameters; −1: smaller) (decision 90501). Where the speed is more than 1e-12 of the piece's mean speed,
+        /// +1: greater parameters; −1: smaller) (decision 3304). Where the speed is more than 1e-12 of the piece's mean speed,
         /// the first derivative, as before. Where it is less (the curve stops), the first derivative of the curve that doesn't
         /// vanish there (its reach over the piece more than 1e-6 of the largest's), from that side (evaluated a few ulps in: where a B-spline's top derivative jumps at a knot), turned
         /// the way the curve moves there: C(t + h) − C(t) ≈ Dⁿ hⁿ / n!, so moving forward in the parameter the curve runs
@@ -261,7 +261,7 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// The parameter at a coordinate (arc length or parameter) from where the loft enters the edge: within the cell of
-        /// the table that holds the coordinate, always (decision 90240).
+        /// the table that holds the coordinate, always (decision 3288).
         /// </summary>
         public double TAt(double coordinate, LoftPairing pairing)
         {
@@ -281,7 +281,7 @@ internal static partial class ControlledLoft
                 else
                     hi = middle;
             }
-            // Newton's method within the cell from a straight guess, safeguarded (decision 90240): the cell brackets the
+            // Newton's method within the cell from a straight guess, safeguarded (decision 3288): the cell brackets the
             // parameter (its start falls short of the coordinate, its end reaches it), each step narrows the bracket by the
             // sign of its miss, and a step that would leave it bisects it instead. Unguarded, a step from a cell where the
             // speed varies much (a long high-degree B-spline's clamped end, over 32 even cells) left the curve, and Newton
@@ -303,16 +303,16 @@ internal static partial class ControlledLoft
                 else
                     past = t;
                 // (Newton's step, and its test of convergence, as before: where no step leaves the cell, t is as it was.) The
-                // test is also relative to the cell on a centerline's knot-cut table (review 1 of 90240, S1): absolute alone,
+                // test is also relative to the cell on a centerline's knot-cut table (review 1 of 3288, S1): absolute alone,
                 // it took a first step under 1e-15 as converged in a cell narrower than that (knots crowded at an end, a cell
                 // 8e-15 wide holding 0.17 mm), so gave the cell's start for every coordinate in it. The relative part is 1e-6
                 // of the cell, so on a cell wider than 1e-9 of the parameter's scale it follows from the absolute one and
-                // nothing changes (decision 90246: at 1e-12 it moved deep degree-25 cells' t by rounding, and a marginal loft
+                // nothing changes (decision 3294: at 1e-12 it moved deep degree-25 cells' t by rounding, and a marginal loft
                 // that built at 7.47e-8 against 7.48e-8 was refused at 3.03e-7); a step that rounding can't take ends it too.
                 // Sections and rails (even cells, no knot cuts), and a centerline past MostCells knots (even cells too), keep the
-                // absolute test alone, as before 90245 (decision 90247). Where the loop ends only because rounding can't take the
+                // absolute test alone, as before 3293 (decision 3295). Where the loop ends only because rounding can't take the
                 // step, t didn't converge but ran out of digits: one ulp of t may hold more than 1e-9 of the length (knots
-                // 1e6 + 1e-5·k: 0.37 mm), so the miss is measured as where the loop ran out of steps (review 2 of 90246, S2)
+                // 1e6 + 1e-5·k: 0.37 mm), so the miss is measured as where the loop ran out of steps (review 2 of 3294, S2)
                 var step = miss / Speed(t) * Math.Sign(T1 - T0);
                 var next = t - step;
                 var resolved = Math.Abs(step) <= 1e-6 * Math.Abs(tb - ta);
@@ -331,15 +331,15 @@ internal static partial class ControlledLoft
         }
 
         // Fails, as `modeling.loft-failed`, where the inversion didn't settle (60 steps, or a step rounding can't take in a cell it
-        // can't resolve; decision 90247) and what it gives misses the coordinate
-        // by more than 1e-9 of the length (review 1 of decision 90240, S1): a parameter so far off would make the loft
+        // can't resolve; decision 3295) and what it gives misses the coordinate
+        // by more than 1e-9 of the length (review 1 of decision 3288, S1): a parameter so far off would make the loft
         // something else than what was asked, and its bounds measured on it a figure not about the user's loft. Where it
         // settled, the miss is the last step's, under rounding, so it isn't measured again (no cost on any ordinary loft).
-        // Only on a centerline's knot-cut table, where each cell is one span (decisions 90246, 90247), not on the MostCells
+        // Only on a centerline's knot-cut table, where each cell is one span (decisions 3294, 3295), not on the MostCells
         // even cells past MostCells knots: on those, as on the 32 even cells of a section or a rail, a cell may run across a
         // degree-1 rail's corner, where the table itself is off (a single rule over a kink: LoftEndsTests' rail tabulates
         // 30.55 for its 30 mm) and the inversion gives a t without settling (0.052 mm off), so a miss there isn't a sign of
-        // a wrong t on the table's own terms; making it right is cutting those tables at knots (lane FA's report, 90504)
+        // a wrong t on the table's own terms; making it right is cutting those tables at knots (lane FA's report, 3307)
         private void Missed(double coordinate, double length, double miss)
         {
             if (Math.Abs(miss) <= 1e-9 * length)
@@ -378,7 +378,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// Fails, as an internal error, where a parameter the loft asks of a curve lies off its stretch [t0, t1] by more than
-    /// rounding (decision 90242): a curve evaluated there is the curve extrapolated, and what the loft builds or measures on
+    /// rounding (decision 3290): a curve evaluated there is the curve extrapolated, and what the loft builds or measures on
     /// it isn't the loft's. This is how a wrong inversion of the arc length reached the frame law and hung it.
     /// </summary>
     private static void OnPiece(double t, double t0, double t1, string what)
@@ -408,18 +408,18 @@ internal static partial class ControlledLoft
         /// <summary>
         /// Which way along <see cref="Normal"/> the loft lies from an end's section: +1 at the first (the loft runs on from
         /// it), −1 at the last (it arrives), 0 elsewhere. The faces a Tangent or Curvature end carries on lie the other way
-        /// (decision 89729).
+        /// (decision 3275).
         /// </summary>
         public int Side { get; set; }
         /// <summary>Whether this is a Curvature end's section: the faces holding a point of it must agree in their bending
-        /// across it as well as in their normals (decision 89732).</summary>
+        /// across it as well as in their normals (decision 3278).</summary>
         public bool Bending { get; set; }
         public required double Flatness { get; init; }
         public required double Size { get; init; }
         /// <summary>Which of its face's holes this is (its inner wire, from 0); -1 for a section's outer wire.</summary>
         public int Hole { get; init; } = -1;
         /// <summary>
-        /// An open section (decision 88003): its fractions run from its start, which is its seam, to its end, and nothing
+        /// An open section (decision 3251): its fractions run from its start, which is its seam, to its end, and nothing
         /// wraps round it.
         /// </summary>
         public bool Open { get; init; }
@@ -429,7 +429,7 @@ internal static partial class ControlledLoft
         /// <summary>Where the seam is, as a coordinate from the first piece's start.</summary>
         public double Seam { get; set; }
         /// <summary>
-        /// The centerline's frame where it crosses the section (decision 89802): its origin on the centerline, its third axis
+        /// The centerline's frame where it crosses the section (decision 3233): its origin on the centerline, its third axis
         /// the centerline's tangent the loft's way; null without a centerline. Sections are compared, and their seams
         /// chosen, in these frames rather than turned plane to plane.
         /// </summary>
@@ -447,7 +447,7 @@ internal static partial class ControlledLoft
         // The lengths round it, each way of measuring, made once (running the other way round keeps them)
         private double _arcLength = -1, _parameterLength = -1;
 
-        /// <summary>The section's pieces replaced by the same pieces brought onto an end's faces (decision 90215): each at
+        /// <summary>The section's pieces replaced by the same pieces brought onto an end's faces (decision 3221): each at
         /// its own parameters, within the hold of the one it replaces, so the centre, normal, flatness and size are kept.
         /// <see cref="Vertices"/>, <see cref="Centroid"/> and <see cref="Straight"/> are left as given (review 3's N2): each is
         /// within the hold of what the moved pieces would give (a vertex connector projects the given vertex onto the moved
@@ -498,7 +498,7 @@ internal static partial class ControlledLoft
             Reversed = true;
         }
 
-        /// <summary>An open section run from its other end (decision 88003); its normal is set from the loft's way after.</summary>
+        /// <summary>An open section run from its other end (decision 3251); its normal is set from the loft's way after.</summary>
         public void Reverse()
         {
             Pieces = [.. Enumerable.Reverse(Pieces).Select(p => p.Reversed())];
@@ -562,6 +562,91 @@ internal static partial class ControlledLoft
             return corners;
         }
 
+        /// <summary>
+        /// Its smooth joins (decision 3376): the vertices of a closed section of two pieces or more where the pieces meet
+        /// tangent, not at a corner, and the shape changes there: its curvature jumps (a rounded rectangle's eight, line to
+        /// arc). A vertex within one curve marks nothing of the shape, only where it was cut, so isn't one: between two arcs
+        /// of one circle, two lines in line, or two pieces of a spline chain continuous in curvature (review 1 of SW1, B1: a
+        /// circle drawn as four arcs and one drawn as three were twisted to join their cuts). Nor is a one-piece loop's vertex.
+        /// </summary>
+        public bool[] SmoothJoins()
+        {
+            var corners = Corners();
+            var joins = new bool[corners.Length];
+            if (Open || Pieces.Count < 2)
+                return joins;
+            // The curvature is compared as a vector (its size and the way it bends), three ways: against the curvature
+            // itself, where the jump must be a tenth of the larger side's or more (line to arc is the whole of it; review 2
+            // of SW1, S4: a circle drawn as cubic Béziers of unequal spans jumps by about 1 % to 6 %, a near-circle oval by
+            // its radii's ratio less one); against the section's size, 1e-4 of a turn's bending over the section's
+            // length, a floor where both sides are near straight; and against the feature's size (review 3 of SW1, S6):
+            // the jump times the shorter feature's length either side must be a degree or more, so a tangent sliver (an
+            // import's gap closed by a 1 µm line between arcs, a 100 % jump) isn't a join, where a slot's or a rounded
+            // rectangle's sides turn tens of degrees. A feature runs from the vertex to the next where the curvature
+            // jumps by the first two tests (or a corner), whatever pieces it is drawn in, so a side cut into two lines
+            // near its end is still the whole side (review 4 of SW1, S7). All three are ratios, so none moves with the
+            // section's scale. A NaN (a piece with a degenerate end handle, whose curvature there is unbounded) fails
+            // every `<=` and so counts, deliberately (review 3 of SW1, N4)
+            var n = Pieces.Count;
+            var length = Pieces.Sum(x => x.ArcLength);
+            var jumps = new double[n];
+            var breaks = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                var (before, here) = (Pieces[(i - 1 + n) % n], Pieces[i]);
+                var (bendBefore, bendHere) = (Bend(before, before.T1), Bend(here, here.T0));
+                jumps[i] = (bendBefore - bendHere).Magnitude;
+                breaks[i] = corners[i] || (!(jumps[i] * length <= SmoothJoinJump)
+                    && !(jumps[i] <= SmoothJoinShare * Math.Max(bendBefore.Magnitude, bendHere.Magnitude)));
+            }
+            // The feature's length after vertex i (from it to the next break) and before it (back to the one before)
+            double After(int i)
+            {
+                var sum = 0.0;
+                for (int k = 0; k < n; k++)
+                {
+                    sum += Pieces[(i + k) % n].ArcLength;
+                    if (breaks[(i + k + 1) % n])
+                        break;
+                }
+                return sum;
+            }
+            double Before(int i)
+            {
+                var sum = 0.0;
+                for (int k = 1; k <= n; k++)
+                {
+                    sum += Pieces[(i - k + n) % n].ArcLength;
+                    if (breaks[(i - k + n) % n])
+                        break;
+                }
+                return sum;
+            }
+            for (int i = 0; i < n; i++)
+                joins[i] = !corners[i] && breaks[i] && !(jumps[i] * Math.Min(Before(i), After(i)) < SmoothJoinTurn);
+            return joins;
+        }
+
+        // The least jump in curvature, times the section's length, that makes a smooth join (decision 3376)
+        private const double SmoothJoinJump = 2 * Math.PI * 1e-4;
+
+        // The least jump in curvature, as a share of the larger curvature either side, that makes a smooth join (decision
+        // 3376; review 2 of SW1, S4)
+        private const double SmoothJoinShare = 0.1;
+
+        // The least turn (radians) the shorter feature at a smooth join makes away from the other's curvature: a degree
+        // (decision 3376; review 3 of SW1, S6; review 4, S7)
+        private const double SmoothJoinTurn = Math.PI / 180;
+
+        // A piece's curvature vector at t: towards the center of its osculating circle, one over its radius long, the same
+        // whichever way its parameter runs
+        private static Vector3D Bend(Piece piece, double t)
+        {
+            var d = piece.Curve.Derivatives(t, 2);
+            var speed2 = d.FirstDerivative.Dot(d.FirstDerivative);
+            return (d.SecondDerivative - d.FirstDerivative * (d.SecondDerivative.Dot(d.FirstDerivative) / speed2)) / speed2;
+        }
+
         public double CoordinateOf(double fraction, LoftPairing pairing) => Seam + fraction * Length(pairing);
 
         public double FractionOf(double coordinate, LoftPairing pairing)
@@ -621,7 +706,7 @@ internal static partial class ControlledLoft
     private static double Angle(Vector3D a, Vector3D b) => Math.Atan2(a.Cross(b).Magnitude, a.Dot(b));
 
     /// <summary>
-    /// A section as the loft reads it: its outer wire, and a face's holes (decision 88001), each its edges chained in order,
+    /// A section as the loft reads it: its outer wire, and a face's holes (decision 3249), each its edges chained in order,
     /// closed, with its centre and normal.
     /// </summary>
     private static (Section Outer, List<Section> Holes) ReadLoops(Shape given, int index) => ReadLoops(given, index, false);
@@ -637,7 +722,7 @@ internal static partial class ControlledLoft
             return (ReadWire(face.OuterWire().ValueOrFailure(), given, index, -1), holes);
         }
         if (!given.TryAs(out Wire wire))
-            throw new ArgumentException($"Section {index} is a {given.Type}, where a loft takes wires and faces.", "sections");
+            throw new LayerArgumentException($"Section {index} is a {given.Type}, where a loft takes wires and faces.", "sections");
         return (ReadWire(wire, given, index, -1, surface), []);
     }
 
@@ -666,7 +751,7 @@ internal static partial class ControlledLoft
             pieces.Add(new Piece { Edge = edge, Curve = curve, Basis = basis, Kind = kind, T0 = forward ? a : b, T1 = forward ? b : a, ByKnots = byKnots }.Measured());
             vertices.Add(forward ? edge.FirstVertex : edge.LastVertex);
         }
-        // Closed: each edge ends where the next begins. A surface loft takes an open section too (decision 88003): its last
+        // Closed: each edge ends where the next begins. A surface loft takes an open section too (decision 3251): its last
         // edge's end apart from its first's start, every other edge meeting the next
         var size0 = pieces.Max(p => p.At(p.T0).DistanceTo(pieces[0].At(pieces[0].T0)));
         var isOpen = false;

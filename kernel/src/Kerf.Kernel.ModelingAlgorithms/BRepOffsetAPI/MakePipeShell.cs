@@ -60,8 +60,8 @@ internal class MakePipeShell : MakeSweep
         _pipe.Set(biNormal);
     }
 
-    /// <summary>Kerf (decision 86001): a trihedron law of the caller's own, copied onto each edge.</summary>
-    /// <summary>Kerf (decisions 86009, 86018): <see cref="MakeSolid"/> orients the solid by its first cap, or the sign of its
+    /// <summary>Kerf (decision 3381): a trihedron law of the caller's own, copied onto each edge.</summary>
+    /// <summary>Kerf (decisions 3389, 3398): <see cref="MakeSolid"/> orients the solid by its first cap, or the sign of its
     /// volume, where OCCT casts a ray from infinity (Kerf's sweeps set it; OCCT's API leaves it off).</summary>
     internal bool OrientsByCaps
     {
@@ -74,18 +74,18 @@ internal class MakePipeShell : MakeSweep
         _pipe.Set(law);
     }
 
-    /// <summary>Kerf (decision 86001): the frames the sweep placed its sections in, <paramref name="per"/> + 1 to each law.</summary>
+    /// <summary>Kerf (decision 3381): the frames the sweep placed its sections in, <paramref name="per"/> + 1 to each law.</summary>
     internal List<List<Transform3D>> LawFrames(int per) => _pipe.LawFrames(per);
 
     internal List<List<Vector3D?>> LawTangents(int per) => _pipe.LawTangents(per);
 
-    /// <summary>Kerf (decision 86002): the spine's length, as the location law measures it.</summary>
+    /// <summary>Kerf (decision 3382): the spine's length, as the location law measures it.</summary>
     internal double SpineLength() => _pipe.SpineLength();
 
     /// <summary>Kerf: the laws prepared (sections placed, corners treated) without building.</summary>
     internal void PrepareOnly() => _pipe.PrepareOnly();
 
-    /// <summary>Kerf (decision 86006): the swept faces, with the path's edge each follows and whether its parameters are exchanged.</summary>
+    /// <summary>Kerf (decision 3386): the swept faces, with the path's edge each follows and whether its parameters are exchanged.</summary>
     internal List<(Face Face, int Path, bool PathAlongU)> SweptFaces() => _pipe.SweptFaces();
 
     /// <summary>The Darboux trihedron on <paramref name="spineSupport"/>; false if the spine isn't on it.</summary>
@@ -215,7 +215,7 @@ internal class MakePipeShell : MakeSweep
     }
 
     /// <summary>
-    /// Kerf (decision 86005): the treatment of the spine's corners, with the smallest turn, in radians, that is treated as a
+    /// Kerf (decision 3385): the treatment of the spine's corners, with the smallest turn, in radians, that is treated as a
     /// corner (OCCT's 1e-2 by default: smaller turns are made continuous by tilting the section).
     /// </summary>
     internal void SetTransitionMode(global::Kerf.Construction.TransitionMode mode, double cornerAngle)
@@ -279,10 +279,10 @@ internal class MakePipeShell : MakeSweep
     /// <summary>Each profile, in order, where the sweep ought to pass through it (Kerf, decision 2917).</summary>
     internal List<Shape> PlacedSections() => _pipe.PlacedSections();
 
-    /// <summary>Kerf (decision 86004): the location law, once prepared.</summary>
+    /// <summary>Kerf (decision 3384): the location law, once prepared.</summary>
     internal LocationLaw? Location => _pipe.Location;
 
-    /// <summary>Kerf (decision 86004): each section in the coordinates of the frame it is carried in.</summary>
+    /// <summary>Kerf (decision 3384): each section in the coordinates of the frame it is carried in.</summary>
     internal List<Shape> LocalSections() => _pipe.LocalSections();
 
     /// <summary>The approximation error of the swept surfaces.</summary>

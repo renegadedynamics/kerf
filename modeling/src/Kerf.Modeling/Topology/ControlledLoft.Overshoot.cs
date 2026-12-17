@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 
 internal static partial class ControlledLoft
 {
-    // Past these shares of the largest section's size a loft warns that it strays past its sections (decision 85006): a
+    // Past these shares of the largest section's size a loft warns that it strays past its sections (decision 3301): a
     // Smooth loft bulges a few per cent between its sections as a matter of course (a vase of three circles 3.7%), so it
     // warns past five per cent; the other rules past what rounding leaves
     private const double SmoothOvershoot = 5e-2;
@@ -19,7 +19,7 @@ internal static partial class ControlledLoft
     private const int RefinedPeaks = 4;
 
     /// <summary>
-    /// How far the loft strays past its sections between neighbors (decision 85006), as a share of the largest section's
+    /// How far the loft strays past its sections between neighbors (decision 3301), as a share of the largest section's
     /// size. Each cell (a span, a column, an interval of the column's u) is first proved from its poles, where it can be:
     /// with the poles' rational weights constant along the span, every point is a convex combination over the active
     /// poles of their ways along the span, so in each coordinate it keeps between the span's two section points where every way keeps between
@@ -133,7 +133,7 @@ internal static partial class ControlledLoft
             if (found.F > best.Excess)
                 best = (found.F, found.X, measure.AlongSpan(s, found.X).At, s, measure);
         }
-        // Each span's own figure (decision 90361): its candidates' largest, the worst span's the refined one
+        // Each span's own figure (decision 3206): its candidates' largest, the worst span's the refined one
         var each = new double[spans];
         var lengths = new double[spans];
         for (int s = 0; s < spans; s++)
@@ -310,7 +310,7 @@ internal static partial class ControlledLoft
             if (excess > 0 && bent is { } ends && BendExcess(bends![s]!, v[s], v[s + 1], p, at, ends, size) is { } inFrame)
                 excess = Math.Min(excess, inFrame);
             // Beside rails, what the rails' maps carry the sections to is the maker's, and allowed in their shares
-            // (decision 89504; review 1, S2): only what the loft adds beyond it counts
+            // (decision 3283; review 1, S2): only what the loft adds beyond it counts
             if (excess > 0 && railAllowance is not null)
                 excess = Math.Max(0, excess - railAllowance(s, _u, at));
             return excess;
@@ -407,7 +407,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The warning that the loft strays past its sections by more than its rule's share (decision 85006): where, by how
+    /// The warning that the loft strays past its sections by more than its rule's share (decision 3301): where, by how
     /// much, the twist between the span's sections where it turns more than a tenth of a degree, and for a NoOvershoot
     /// loft with an end condition, the largest weight of each that keeps its end span within its sections, where that
     /// span doesn't bend (round a bend no weight is promised to).
@@ -431,7 +431,7 @@ internal static partial class ControlledLoft
                 : rule == LoftInterpolation.Smooth
                     ? " A smooth loft bends through all its sections at once, so sections close together beside ones far apart, or an end condition's weight, carry it out: NoOvershoot keeps between them."
                     : "";
-        // A curvature end's quintic end span (decision 89711) is the cause where it is one (decision 89721): named, and the
+        // A curvature end's quintic end span (decision 3265) is the cause where it is one (decision 3267): named, and the
         // loft built again with its curvature ends' weights at a half, a quarter and a tenth, the largest the pole proof
         // keeps within its sections given (at most three more builds, only where it warns). The weight reaches only the end
         // span of a NoOvershoot loft (its other spans are Fritsch and Carlson's, set by the sections), so where the loft
@@ -484,7 +484,7 @@ internal static partial class ControlledLoft
         if (rule == LoftInterpolation.NoOvershoot)
             foreach (var (end, condition, name) in new[] { (0, options.Start, "start"), (k - 1, options.End, "end") })
             {
-                // Not for a curvature end (decision 89711): its span is a quintic, which Fritsch and Carlson's box doesn't
+                // Not for a curvature end (decision 3265): its span is a quintic, which Fritsch and Carlson's box doesn't
                 // keep within its sections at any weight
                 if (!conditioned.Contains(end) || condition is SectionCondition.Curvature || WeightOf(condition) is not { } weight || Turns(end == 0 ? 0 : k - 2))
                     continue;

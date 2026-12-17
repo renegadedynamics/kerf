@@ -9,7 +9,7 @@ public static partial class ModelShapeOperations
         /// them by it (<see cref="ModelShape.Tagged(string)"/>, <see cref="Selector.Tagged"/>). A tag may be on many
         /// sub-shapes, and a sub-shape may carry many tags; tagging one again with the tag it has changes nothing. The tags
         /// stay with this object and its placed copies (<c>Moved</c>, <c>Located</c>), not with what operations build from it
-        /// (decision 83003).
+        /// (decision 3402).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="tag"/> or <paramref name="subShapes"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text (1 to 32 letters, digits, '-' and '_',
@@ -18,7 +18,7 @@ public static partial class ModelShapeOperations
         public T WithTag(string tag, params IEnumerable<IShape> subShapes)
         {
             TagTable.Checked(tag, nameof(tag));
-            ArgumentNullException.ThrowIfNull(subShapes);
+            LayerArgumentNullException.ThrowIfNull(subShapes);
             return (T)shape.WithTagsCore(subShapes.Select(s => (tag, s)), nameof(subShapes));
         }
 
@@ -32,7 +32,7 @@ public static partial class ModelShapeOperations
         public T WithTag<TSub>(string tag, params IEnumerable<TSub> subShapes) where TSub : IShape
         {
             TagTable.Checked(tag, nameof(tag));
-            ArgumentNullException.ThrowIfNull(subShapes);
+            LayerArgumentNullException.ThrowIfNull(subShapes);
             return (T)shape.WithTagsCore(subShapes.Select(s => (tag, (IShape)s)), nameof(subShapes));
         }
 
@@ -44,7 +44,7 @@ public static partial class ModelShapeOperations
 
         /// <summary>
         /// A copy carrying <paramref name="tag"/> on the point at <paramref name="fraction"/> of <paramref name="edge"/>'s arc
-        /// length from its start, as it runs (decision 84006): a point the edge passes through that is no vertex, and doesn't
+        /// length from its start, as it runs (decision 3416): a point the edge passes through that is no vertex, and doesn't
         /// split it. <see cref="ModelShape.TaggedPoints(string)"/> finds it, with its edge and fraction; <c>Tagged</c>, which
         /// gives vertices, edges and faces, doesn't. Kept by placed copies and carried by <c>FindRegions</c> and
         /// <c>FillOutline</c> to the piece of the edge that holds the point, as other tags are.

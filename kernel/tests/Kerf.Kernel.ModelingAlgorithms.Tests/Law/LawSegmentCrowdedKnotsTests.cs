@@ -6,7 +6,7 @@ using Kerf.Engine.Foundation;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 90422: a B-spline law's <c>Segment</c> on knots closer than Epsilon(1.0) (k⁸ from 0 over 100 spans: five
+/// Decision 3153: a B-spline law's <c>Segment</c> on knots closer than Epsilon(1.0) (k⁸ from 0 over 100 spans: five
 /// gaps below 2.2e-16). Its eps merged the bound inserted at 0 with the last of them, and the segment lost their spans.
 /// Checked against de Boor's algorithm on the poles and knots as given.
 /// </summary>

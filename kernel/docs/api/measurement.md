@@ -34,7 +34,7 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     // The same for many points of one face, its wires sampled once for them all (decision 3025); safe between threads, and
     // kept only by its holder: hold one while asking a face many points, then let it go
     public static FaceParameterClassifier ParameterClassifier(Face face, double tolerance = Tolerances.Linear);
-    // Kerf (decisions 89601 to 89606): every place an edge meets a face within T, each a crossing, touch or stretch with
+    // Kerf (decisions 3223 to 3228): every place an edge meets a face within T, each a crossing, touch or stretch with
     // its extent, certified by subdivision on the tolerance band, not sampled; never a partial answer (see below)
     public static Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(Edge edge, Face face, MeetingOptions? options = null);
     // BRepIntCurveSurface_Inter: where a line meets the faces, sorted along the line
@@ -133,14 +133,14 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   adaptive figure is kept where the two agree: a torus's volume at 0.1 was 12.7% out, a plane bounded by a Bézier's area
   at 0.1 nought, and an extruded ellipse's area from 0.05 up 20.6% out, silently (decision 3094).
 - Volume, area, centre and moments are those the faces bound with every edge closed across its tolerance (decisions
-  90401, 90402): a face is integrated within its curves on its surface, and where an edge's tolerance grew (above 1e-7,
+  3407, 3408): a face is integrated within its curves on its surface, and where an edge's tolerance grew (above 1e-7,
   used by two faces) the ruled strip from each face's boundary along it to the edge's curve in space, and the tetrahedra
   at its ends to its vertices, are added, integrated to a hundredth of the tolerance of the whole. So the figure is the
   same about every point; the faces alone moved with it (a plate of holes at a scale of 1e-3 split by a tilted plane,
   edges 1.85e-5, measured 5e-4 to 9e-4 low). Edges within 1e-7 add nothing, and such shapes measure as before. A shape
   holding a solid or a closed shell beside faces that don't close (an edge one face uses and no other) fails
   `measurement.accuracy-unconfirmed` where they move the volume by more than the tolerance over its extent (decision
-  90403: NIST's CTC-05 and its loose face, 1.06%); open faces or shells alone keep OCCT's convention, their cones about
+  3409: NIST's CTC-05 and its loose face, 1.06%); open faces or shells alone keep OCCT's convention, their cones about
   the origin of the shape's frame. The engine's own callers (the Boolean check, `IntegrateVolumeOrThrow`) read the faces'
   figure, as before.
 - A frozen shape's volume with the default options, at no placement, is kept with its shape and read back by the next
@@ -159,7 +159,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   where it gave the edge's whole rest, shorter than asked. From outside the range, or along a periodic curve, it walks as
   OCCT does.
 
-## Where an edge meets a face (decisions 89601 to 89606, 89608 and 89609)
+## Where an edge meets a face (decisions 3223 to 3228, 3230 and 3231)
 
 `edge.FindMeetings(face, options)` gives every place where the edge's curve comes within `MeetingOptions.Tolerance`
 T of the face as trimmed, its edges included. Left unset, T is the caller's default: 1e-7 here, 1e-6 for Kerf.Modeling's
@@ -193,7 +193,7 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   by that curve's exact 3D form); between them, a run near the surface is wholly in the face or wholly out, and one call
   of the point classifier says which. A run along one of the face's own edges (or an edge shared with it) is in at
   once. Nothing is sampled, and OCCT's curve–surface intersection isn't used.
-- **Freeform faces and offset curves** (decisions 89608 and 89609). B-spline, Bézier, extrusion and revolution faces
+- **Freeform faces and offset curves** (decisions 3230 and 3231). B-spline, Bézier, extrusion and revolution faces
   and offset faces over them are taken as exact rational Bézier patches over the face's parameter box; a piece is out
   where every patch part is further than T from its hull, in where a straight track between its ends' feet on the
   surface keeps it within 1.03T by a second-order bound. Seams and poles are handled (a part at a pole is halved only
@@ -217,7 +217,7 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   curve passes between two sheets within about 2T of each other. **A known limit:** a surface that winds round an axis
   within a few T of the curve (a feature about 1T to 3.5T across, such as a ramp of that radius with its turns within
   about 2T) can give a wrong answer, and is not refused: one crossing reported as a `Touch`, or two as one `Crossing`,
-  with no flag. See decision 89608 for the detail; the fix is planned for 0.13.0. A
+  with no flag. See decision 3230 for the detail; the fix is planned for 0.13.0. A
   `Crossing` away from the face's bounding edges and vertices is never `NearTolerance`, and its distance is no more than
   its located crossing's reach. A curve lying along the surface is a `Stretch` where its run is longer than `StretchLength`; a shorter one,
   or one whose walk runs out of its budget, is a `Touch` with `MayBeTwoCrossings` and the warning.

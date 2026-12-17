@@ -1001,7 +1001,7 @@ internal sealed partial class AnalyticCirc2d3Tan
     /// <summary>
     /// Adds a candidate circle if it touches the three arguments as their qualifiers ask, within the tolerance, and
     /// isn't a solution already: with the qualifiers it has, and the tangency points where it touches (Kerf decision
-    /// 17101).
+    /// 1540).
     /// </summary>
     private void AddSolution(in Circle2D sol, in CircleContact a1, in CircleContact a2, in CircleContact a3, double tolerance)
     {

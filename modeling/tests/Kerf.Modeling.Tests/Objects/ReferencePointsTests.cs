@@ -1,4 +1,4 @@
-// Points fixed in space from geometry and numbers (decisions 84001 and 84002), and the variant sweep the brief asks: each
+// Points fixed in space from geometry and numbers (decisions 3411 and 3412), and the variant sweep the brief asks: each
 // fraction at the ends, the middle and 1e-12 from an end, on every kind of curve, reversed, across a seam, tiny and huge
 using Kerf.Geometry;
 using Kerf.Construction;
@@ -90,8 +90,8 @@ public class ReferencePointsTests
     public void A_fraction_outside_0_to_1_is_the_caller_s_mistake(double fraction)
     {
         var edge = Curve("line", 1);
-        Assert.Throws<ArgumentException>(() => ReferencePoints.Along(edge, fraction));
-        Assert.Throws<ArgumentException>(() => ReferencePoints.Between(edge, edge.StartPoint(), edge.EndPoint(), fraction));
+        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Along(edge, fraction));
+        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Between(edge, edge.StartPoint(), edge.EndPoint(), fraction));
     }
 
     [Theory]
@@ -165,7 +165,7 @@ public class ReferencePointsTests
         // A disc's box corners are outside it
         var disc = new Cylinder(5, 2).Faces().GroupBy(Axis3D.ZAxis).Last()[0];
         Assert.Equal(ModelingDiagnostics.PointOutsideFace, ReferencePoints.OnFace(disc, 0, 0).Error!.Code);
-        Assert.Throws<ArgumentException>(() => ReferencePoints.OnFace(top, -0.1, 0.5));
+        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.OnFace(top, -0.1, 0.5));
     }
 
     // Inside a curved trimmed face is by the distance from the face, within 1e-6, not by the kernel's point classifier,
@@ -204,10 +204,10 @@ public class ReferencePointsTests
         Assert.Equal(P(6, 2, 3), ReferencePoints.Cylindrical(axis, new Vector3D(2, 0, 7), 5, Angle.Zero, 0));
         var p = ReferencePoints.Cylindrical(axis, x, 5, Angle.FromDegrees(30), 1);
         Assert.Equal(0, p.DistanceTo(P(1 + 5 * Math.Cos(Math.PI / 6), 2 + 5 * Math.Sin(Math.PI / 6), 4)), 12);
-        Assert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, new Vector3D(0, 0, 2), 5, Angle.Zero, 0));
-        Assert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, new Vector3D(0, 0, 0), 5, Angle.Zero, 0));
-        Assert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, x, -1, Angle.Zero, 0));
-        Assert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, x, 1, Angle.Zero, double.PositiveInfinity));
+        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, new Vector3D(0, 0, 2), 5, Angle.Zero, 0));
+        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, new Vector3D(0, 0, 0), 5, Angle.Zero, 0));
+        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, x, -1, Angle.Zero, 0));
+        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, x, 1, Angle.Zero, double.PositiveInfinity));
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public class ReferencePointsTests
         var p = ReferencePoints.Spherical(axis, x, 2, Angle.FromDegrees(45), Angle.FromDegrees(30));
         Assert.Equal(2, p.DistanceTo(P(0, 0, 0)), 12);
         Assert.Equal(1, p.Z, 12);
-        Assert.Throws<ArgumentException>(() => ReferencePoints.Spherical(axis, x, 5, Angle.Zero, Angle.FromDegrees(90.000001)));
+        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Spherical(axis, x, 5, Angle.Zero, Angle.FromDegrees(90.000001)));
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public class ReferencePointsTests
         Assert.Equal(expected, found);
     }
 
-    // Intersection (decisions 89601 to 89607): the one point, or how many there are; review 5's M7 (a touch 9.5e-7 off a
+    // Intersection (decisions 3223 to 3229): the one point, or how many there are; review 5's M7 (a touch 9.5e-7 off a
     // cylinder inside the tolerance, along 10 mm) is a stretch, never nothing
     [Fact]
     public void Intersection_gives_the_one_crossing_and_counts_the_rest()

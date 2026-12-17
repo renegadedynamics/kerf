@@ -49,7 +49,7 @@ internal sealed class MyRootFunction : FunctionWithDerivative
     /// <param name="x0">The parameter the length is measured from.</param>
     /// <param name="l">The length.</param>
     /// <param name="tol">The tolerance.</param>
-    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 90341).</param>
+    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 3172).</param>
     public void Init(double x0, double l, double tol, bool relative = false)
     {
         _x0 = x0;

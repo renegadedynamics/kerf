@@ -35,7 +35,7 @@ public class LoftEndsAdversarialTests
     }
 
     [Theory]
-    // Review 11's ring2 with both faces given, and round 11's backstop (decision 89732): the two hold every point of the
+    // Review 11's ring2 with both faces given, and round 11's backstop (decision 3278): the two hold every point of the
     // equator and meet G1, bending differently, which a Curvature end can follow on one side only. Each told by the side
     // test's steps, the loft bends as the one beyond, in either order, rising or falling; not refused as disagreeing
     [InlineData(true, true, 1.0)]
@@ -55,7 +55,7 @@ public class LoftEndsAdversarialTests
     }
 
     [Theory]
-    // Review 11's S2: given only the face on the loft's own side (ring2 ONLY-UNDER), refused by decision 89729 though right
+    // Review 11's S2: given only the face on the loft's own side (ring2 ONLY-UNDER), refused by decision 3275 though right
     // before it; followed again since round 10, with the warning
     [InlineData(true, true, 1.0)]
     [InlineData(false, true, 1e-3)]
@@ -100,7 +100,7 @@ public class LoftEndsAdversarialTests
     }
 
     [Theory]
-    // Review 11's S2 and decision 89732: a cylinder boss (radius 10 s, its top edge at z = 10 s filleted 2 s), the loft
+    // Review 11's S2 and decision 3278: a cylinder boss (radius 10 s, its top edge at z = 10 s filleted 2 s), the loft
     // rising from the fillet's lower edge (z = 8 s). Given the fillet face alone (under the loft), it is followed, with
     // the warning; given every face, the fillet (under) and the wall (beyond) meet G1 only, and the loft bends as the wall,
     // with no warning
@@ -122,7 +122,7 @@ public class LoftEndsAdversarialTests
         Assert.InRange(angle, 0, 1e-7);
         if (curvature)
             Assert.InRange(bending, 0, 1e-6);
-        // The fillet named either way: followed alone, or passed over beside the wall (decision 89733: every face is read
+        // The fillet named either way: followed alone, or passed over beside the wall (decision 3279: every face is read
         // along each run, where round 11 named it only where its order put it first)
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft);
         Assert.Contains(all ? "passed over" : "continues", warning.Message);
@@ -131,7 +131,7 @@ public class LoftEndsAdversarialTests
 
     [Theory]
     // Review 11's S2 (b): a tube's side given, the loft's next section a circle beside the tube and below its top, so the
-    // loft leaves the top downward, over the tube: refused for its fold, as before decision 89729, and the warning says
+    // loft leaves the top downward, over the tube: refused for its fold, as before decision 3275, and the warning says
     // which way the loft leaves and what to give
     [InlineData(true, 1.0)]
     [InlineData(false, 1e-3)]
@@ -203,7 +203,7 @@ public class LoftEndsAdversarialTests
     // which said F lay beyond: F was taken and the loft bent as F, 3e-6 off B (16 lofts). Round 11 told F's side by its
     // edge B borders and refused the tilted ones. Now B's edge within the hold distance says B lies beyond, F's (with its
     // slot's edge within it too, a sliver, or alone, under the loft) that it is passed over: the loft carries on B,
-    // bending or tilted (decision 89733)
+    // bending or tilted (decision 3279)
     [InlineData(1.5, 0.9, 1.0, false, true)]
     [InlineData(1.0, 0.6, 1.0, false, false)]
     [InlineData(1.5, 0.9, 1e4, false, false)]
@@ -237,7 +237,7 @@ public class LoftEndsAdversarialTests
     // Review 12's orientation check: the strip under the loft (a hold distance wide, the section 0.6 of one in) reversed,
     // wound clockwise, or both. Its edges' sides are read through the face's orientation and the edges': both within the
     // hold distance, it is narrower than the tolerance, passed over, and the loft carries on B, bending or tilted
-    // (decision 89733; round 11 refused the tilted ones), whichever way the strip is made
+    // (decision 3279; round 11 refused the tilted ones), whichever way the strip is made
     [InlineData("reversed", false)]
     [InlineData("clockwise", false)]
     [InlineData("both", false)]

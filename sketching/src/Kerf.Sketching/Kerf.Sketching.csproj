@@ -12,6 +12,13 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Kerf.Sketching.Tests" />
     <Using Include="Kerf.Geometry" />
+    <!-- The layer's own argument exceptions (LayerArgumentException and kin, decision 3368) -->
+    <Using Include="Kerf.Layers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The layers' own argument exceptions, one source in each layer, which Diagnostic.Whose tells as the caller's (decision 3368) -->
+    <Compile Include="$(KerfModelingRoot)src/Kerf.Modeling/Kernel/LayerArgumentErrors.cs" Link="LayerArgumentErrors.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -115,7 +115,7 @@ internal sealed class BezierSurfaceGrid : GeomGridEvalGrid.ISurfaceEvaluator
             for (int j = 0; j < nbV; ++j)
             {
                 double v = vParams.Value(vParams.Lower() + j);
-                // Kerf (decision 90231): off [0, 1] the Bernstein form's terms alternate; a stable-path cache is not extrapolated (as the adaptors, decision 90230)
+                // Kerf (decision 3169): off [0, 1] the Bernstein form's terms alternate; a stable-path cache is not extrapolated (as the adaptors, decision 3168)
                 if (cache.ExtrapolatesBernstein(u, v))
                 {
                     result.SetValue(i + 1, j + 1, _geom.EvalD0(u, v));

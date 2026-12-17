@@ -6,7 +6,7 @@ using Kerf.Engine.Geometry;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The plate's isotropic kernel and its regularised solves (decisions 89005 and 89006): Kerf's departures from OCCT's
+/// The plate's isotropic kernel and its regularised solves (decisions 3333 and 3334): Kerf's departures from OCCT's
 /// Plate_Plate.
 /// </summary>
 public class PlateKernelTests
@@ -46,7 +46,7 @@ public class PlateKernelTests
     {
         // a strip 100 by 1, 160 points along its long sides and 3 across each end (the long sides alone lie on a conic, the
         // pair of lines, which leaves the quadratic free): the kernel over the larger half side, the polynomial basis over
-        // each; a strip 1,000 long, spaced 1.27, meets its points to 2e-8 (decision 89005)
+        // each; a strip 1,000 long, spaced 1.27, meets its points to 2e-8 (decision 3333)
         double Centre(double degrees, out double residual)
         {
             double c = Math.Cos(degrees * Math.PI / 180), s = Math.Sin(degrees * Math.PI / 180);

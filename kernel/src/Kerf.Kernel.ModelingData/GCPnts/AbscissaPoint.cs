@@ -41,7 +41,7 @@ internal sealed class AbscissaPoint
     /// <summary>The length of the curve with the given tolerance.</summary>
     /// <param name="c">The curve.</param>
     /// <param name="tol">The tolerance.</param>
-    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 90341).</param>
+    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 3172).</param>
     public static double Length(CurveAdaptorBase c, double tol, bool relative = false)
     {
         return AbscissaPoint.Length(c, c.FirstParameter(), c.LastParameter(), tol, relative);
@@ -70,7 +70,7 @@ internal sealed class AbscissaPoint
     /// <param name="u1">The first parameter.</param>
     /// <param name="u2">The second parameter.</param>
     /// <param name="tol">The tolerance.</param>
-    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 90341).</param>
+    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 3172).</param>
     public static double Length(CurveAdaptorBase c, double u1, double u2, double tol, bool relative = false)
     {
         return LengthCore(c, u1, u2, tol, relative);
@@ -107,7 +107,7 @@ internal sealed class AbscissaPoint
     /// <param name="abscissa">The distance along the curve.</param>
     /// <param name="u0">The parameter it is measured from.</param>
     /// <param name="relative">Kerf: the tolerance of the lengths integrated is relative to the length where that is more
-    /// than 1; the search's parametric tolerance stays <paramref name="tol"/> (decision 90341).</param>
+    /// than 1; the search's parametric tolerance stays <paramref name="tol"/> (decision 3172).</param>
     public AbscissaPoint(double tol, CurveAdaptorBase c, double abscissa, double u0, bool relative = false)
     {
         AdvComputeCore(tol, c, abscissa, u0, relative);

@@ -914,7 +914,7 @@ public sealed partial class BezierSurface : BoundedSurface
         CheckMutable();
         bool rat = (_uRational || _vRational);
 
-        // Kerf (decision 90225): on the stable path (BSplCLib.TakesStablePath of the larger degree) the patch's poles by
+        // Kerf (decision 3163): on the stable path (BSplCLib.TakesStablePath of the larger degree) the patch's poles by
         // blossoming in each direction, not through OCCT's power basis (PLib.UTrimming/VTrimming)
         if (global::Kerf.Engine.Geometry.Splines.BSplCLib.TakesStablePath(Math.Max(UDegree, VDegree), rat ? _weights.AsSpan() : default))
         {

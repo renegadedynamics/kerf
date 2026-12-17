@@ -1,5 +1,5 @@
 // ITEM24 (decision 3075): a curve composed with a strictly increasing cubic map is the same curve, of three times its
-// degree; the map is proved increasing from its poles. ONELOFT (decision 90101): the loft's curve is that composition
+// degree; the map is proved increasing from its poles. ONELOFT (decision 3308): the loft's curve is that composition
 // fitted, at a lower degree where it can be, within a proved 1e-8 mm, with the continuity the knots carry and its ends
 // kept exactly.
 namespace Kerf.Modeling.Tests.Topology;
@@ -34,7 +34,7 @@ public class LoftReparametrizationTests
 
     /// <summary>
     /// The exact composition C(φ(u)), of degree 3p (decision 3075's loft curve, now the measure a fit is proved against,
-    /// decision 90101): its Bézier pieces between the map's knots and where the map reaches the curve's, joined C0.
+    /// decision 3308): its Bézier pieces between the map's knots and where the map reaches the curve's, joined C0.
     /// </summary>
     internal static HCurve Exact(HCurve curve, LoftMap map)
     {
@@ -73,7 +73,7 @@ public class LoftReparametrizationTests
         }
     }
 
-    // ONELOFT (decision 90101): the loft's curve is a fit at the column's degree, raised only where that can't come within
+    // ONELOFT (decision 3308): the loft's curve is a fit at the column's degree, raised only where that can't come within
     // 1e-8 mm on the composition's own spans; at 3p, whose space holds the composition, it always can
     public static TheoryData<string, int> Fits => new()
     {

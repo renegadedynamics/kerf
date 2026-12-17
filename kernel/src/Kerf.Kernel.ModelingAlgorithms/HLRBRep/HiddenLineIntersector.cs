@@ -387,7 +387,7 @@ internal sealed class HiddenLineIntersector
 
     /// <summary>
     /// The intersection of the line L with the loaded surface, up to the parameter P on the line. Kerf (decision
-    /// 59005): with <paramref name="enough"/>, a surface sampled by a polyhedron may stop being searched once
+    /// 3068): with <paramref name="enough"/>, a surface sampled by a polyhedron may stop being searched once
     /// <paramref name="enough"/> holds for a point stored; the points stored are then the whole search's first ones, so
     /// a caller that reads them in order and stops at the first for which <paramref name="enough"/> holds reads the same.
     /// </summary>

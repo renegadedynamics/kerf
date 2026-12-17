@@ -12,7 +12,9 @@ public static class BooleanDiagnostics
     public static DiagnosticCode Failed { get; } = new("boolean.failed");
 
     /// <summary>
-    /// A warning: the first result's faces had more gaps in their boundaries inside a vertex's tolerance than its inputs', so
+    /// An info (<see cref="Severity.Info"/>, decisions 3371 and 3373) where it closed them exactly (its value <c>exact</c> 1),
+    /// or where gaps are left and every one is within tolerance (<c>gaps-left</c> more than 0 and
+    /// <c>gaps-left-within-tolerance</c> equal to it), else a warning: the first result's faces had more gaps in their boundaries inside a vertex's tolerance than its inputs', so
     /// it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; the message
     /// says how many gaps, and whether one of those ways closed them or the first result stands (decision 3022):
     /// <c>boolean.made-again-closed</c>. A face crossed almost tangentially, as a thin feature grazing a curved face, is the
@@ -20,19 +22,32 @@ public static class BooleanDiagnostics
     /// gap at all (made from the inputs as given, or with their spheres turned where <c>boolean.retried-with-spheres-turned</c>
     /// says so, valid, checked, with the first's volume and area to 1e-6: as sure as a Boolean never made again), else 0
     /// (the first stands, or gaps remain); <c>gaps</c>, the first result's gaps; <c>input-gaps</c>, its inputs';
-    /// <c>gaps-left</c>, the result's. Of the Boolean as made here: a caller that makes it again may carry more than one.
+    /// <c>gaps-left</c>, the result's; <c>gaps-left-within-tolerance</c>, equal to <c>gaps-left</c> where each gap left is no
+    /// longer than a tenth of its vertex's tolerance and the result passes the exact check, else 0 (decision 3365). Of the Boolean as made here: a caller that makes it again may carry more than one.
     /// </summary>
     public static DiagnosticCode MadeAgainClosed { get; } = new("boolean.made-again-closed");
 
     /// <summary>
     /// An error: an object's face and a tool's, each of a closed solid, cross at an angle inside both, and the result as made
-    /// has no edge there, so a piece of it is missing (decision 89101, placeholder): <c>boolean.section-edge-lost</c>. Where two
+    /// has no edge there, so a piece of it is missing (decision 3342): <c>boolean.section-edge-lost</c>. Where two
     /// solids' boundaries cross so, a common, a cut and a fuse each have their boundary along the crossing. The message names
     /// the faces and the point; its value <c>edges</c> is how many such edges are missing. Run whether or not the result is
     /// checked, as no later step can: the crossings are the operation's own. A crossing a hair from a vertex of a face crossed
     /// almost tangentially is the usual cause, as a thin shell's rim met by a box's top tilted 0.001 degree a hair from its seam.
     /// </summary>
     public static DiagnosticCode SectionEdgeLost { get; } = new("boolean.section-edge-lost");
+
+    /// <summary>
+    /// An error: a section of faces one of which isn't elementary (a B-spline, Bezier, offset, extruded or revolved surface)
+    /// is proved incomplete near a tangential contact, carrying the section as made (decision 3359):
+    /// <c>boolean.section-contact-missed</c>. The faces were found within their tolerances of each other, their normals
+    /// parallel, inside both and clear of their edges, at a point that no edge or vertex of the section comes near, so a curve
+    /// or a point of the section is missing there.
+    /// Kerf doesn't yet trace a tangential contact on such faces: a NURBS cylinder lying on a plane came back as the two ends
+    /// of its line of contact, a paraboloid touching a plane at its apex as nothing. The message names the point; its value
+    /// <c>contacts</c> is how many pairs of faces were found to touch so.
+    /// </summary>
+    public static DiagnosticCode SectionContactMissed { get; } = new("boolean.section-contact-missed");
 
     /// <summary>A warning: the result wasn't simplified, as merging its faces would have moved its boundary; it is the result as
     /// made, which the check judged (decision 2823): <c>boolean.not-simplified</c>.</summary>
@@ -63,11 +78,11 @@ public static class BooleanDiagnostics
 
     /// <summary>
     /// A warning: an input's tolerance is loose beside the smallest input solid, so the result may be wrong anywhere within ten
-    /// times that tolerance of the inputs' surfaces, and the check of it can't see an error that close (decision 81003):
+    /// times that tolerance of the inputs' surfaces, and the check of it can't see an error that close (decision 3147):
     /// <c>boolean.loose-input</c>. A fuse, cut, common or section says it (a split or partition doesn't), checked or not, where ten times the inputs' largest tolerance, the depth the
     /// check's points must lie inside a solid, passes a thousandth of the cube root of the smallest input solid's box, the
     /// depth it asks of a sound input. Its values: <c>tolerance</c>, the inputs' largest, and <c>size</c>, that cube root. A
-    /// shell whose edges were 0.83 loose, with walls 0.5 thick, took a common 71 short of nothing as right (decision 81001).
+    /// shell whose edges were 0.83 loose, with walls 0.5 thick, took a common 71 short of nothing as right (decision 3145).
     /// </summary>
     public static DiagnosticCode LooseInput { get; } = new("boolean.loose-input");
 

@@ -31,7 +31,7 @@ internal static class IntegrationSpans
 
     /// <summary>The breaks of <paramref name="curve"/> over [<paramref name="first"/>, <paramref name="last"/>], sorted, with
     /// both ends; just the ends where the curve has no spans.</summary>
-    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot is kept, however close to the next (decision 90381): a
+    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot is kept, however close to the next (decision 3149): a
     /// length's own Gauss loop integrates any interval, and a span of 1e-20 can hold a pole's worth of the curve.</remarks>
     public static double[] OfCurve(Curve3D? curve, double first, double last, bool everyKnot = false)
     {
@@ -41,7 +41,7 @@ internal static class IntegrationSpans
     }
 
     /// <summary>
-    /// How near breaks may be and both stay, every distinct knot of <paramref name="curve"/> kept (decision 90381): the usual
+    /// How near breaks may be and both stay, every distinct knot of <paramref name="curve"/> kept (decision 3149): the usual
     /// 1e-12, or less than half the least gap between its knots where they crowd closer than that (knots k⁸ from 0 put nine
     /// spans and a tenth of the length in [0, 2e-12]), so such knots aren't merged and the Gauss points don't straddle them.
     /// Curves whose knots are 2e-12 or more apart get 1e-12, as before.
@@ -125,7 +125,7 @@ internal static class IntegrationSpans
     }
 
     /// <summary>The breaks of a 2D <paramref name="curve"/> (a pcurve) over [<paramref name="first"/>, <paramref name="last"/>].</summary>
-    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot is kept, as the 3D curve's (decision 90425).</remarks>
+    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot is kept, as the 3D curve's (decision 3156).</remarks>
     public static double[] OfCurve(Curve2D? curve, double first, double last, bool everyKnot = false)
     {
         var breaks = new List<double>();
@@ -133,7 +133,7 @@ internal static class IntegrationSpans
         return Finish(breaks, first, last, everyKnot ? ApartKeeping(curve) : Apart);
     }
 
-    /// <summary>As <see cref="ApartKeeping(Curve3D?)"/>, for a pcurve (decision 90425).</summary>
+    /// <summary>As <see cref="ApartKeeping(Curve3D?)"/>, for a pcurve (decision 3156).</summary>
     internal static double ApartKeeping(Curve2D? curve) => Math.Min(Apart, LeastKnotGap(curve) / 2);
 
     private static double LeastKnotGap(Curve2D? curve)
@@ -161,7 +161,7 @@ internal static class IntegrationSpans
 
     /// <summary>The breaks of <paramref name="surface"/> in U (<paramref name="isU"/>) or V over [<paramref name="first"/>,
     /// <paramref name="last"/>].</summary>
-    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot is kept, however close to the next (decision 90421):
+    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot is kept, however close to the next (decision 3152):
     /// the gap below which breaks merge is <see cref="ApartKeeping(Surface?, bool)"/>.</remarks>
     public static double[] OfSurface(Surface? surface, bool isU, double first, double last, bool everyKnot = false)
     {
@@ -171,7 +171,7 @@ internal static class IntegrationSpans
     }
 
     /// <summary>
-    /// How near a surface's breaks in U (<paramref name="isU"/>) or V may come and both stay (decision 90421): as
+    /// How near a surface's breaks in U (<paramref name="isU"/>) or V may come and both stay (decision 3152): as
     /// <see cref="ApartKeeping(Curve3D?)"/>, the usual 1e-12, or less than half the least gap between the knots of the
     /// surface (or of the basis surface or curve its parametrization in that direction comes from) where they crowd closer.
     /// </summary>
@@ -236,7 +236,7 @@ internal static class IntegrationSpans
     };
 
     /// <summary>The sorted union of <paramref name="a"/> and <paramref name="b"/>, each sorted, without repeats closer than
-    /// the integration's least interval (or <paramref name="apart"/>, decision 90381).</summary>
+    /// the integration's least interval (or <paramref name="apart"/>, decision 3149).</summary>
     public static double[] Merge(ReadOnlySpan<double> a, ReadOnlySpan<double> b, double apart = Apart)
     {
         var all = new List<double>(a.Length + b.Length);

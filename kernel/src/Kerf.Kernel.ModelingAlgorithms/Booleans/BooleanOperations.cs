@@ -45,7 +45,7 @@ public sealed record BooleanOptions
     /// of <see cref="BooleanVolumes"/>: true by default. The validity check costs about 15% of a small Boolean; a caller that checks
     /// a later step can leave it out. Left out, a common, cut or fuse of solids can still fail: one whose result lost an edge
     /// where the inputs' faces cross is proved wrong, not merely unchecked, and fails with
-    /// <c>boolean.section-edge-lost</c>, carrying the result as made for <c>TryGetInvalid</c> (decision 89101, placeholder).</summary>
+    /// <c>boolean.section-edge-lost</c>, carrying the result as made for <c>TryGetInvalid</c> (decision 3342).</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>
@@ -115,7 +115,7 @@ public static class BooleanOperations
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // Its checks share their faces' work (decision 3124, placeholder)
+        // Its checks share their faces' work (decision 3124)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
         if (made.IsFailure)
@@ -301,6 +301,12 @@ public static class BooleanOperations
         {
             return WithWarnings(Result<ShapeWithHistory<Shape>>.Invalid(built, wrong, result.Diagnostics), warnings);
         }
+        // A tangential contact the intersector didn't trace, on faces that aren't elementary: proved, not suspected (decision
+        // 3359); checked or not, as a section is an end result no later check sees whole
+        if (result.TryGetValue(out built) && SectionContacts.Find(arguments, tools, built.Shape, options.FuzzyTolerance) is { } missed)
+        {
+            return WithWarnings(Result<ShapeWithHistory<Shape>>.Invalid(built, missed, result.Diagnostics), warnings);
+        }
         return WithWarnings(result, warnings);
     }
 
@@ -420,7 +426,7 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(tools);
         KernelArgumentNullException.ThrowIfNull(arguments);
         // A periodic face's seam that runs within a few tolerances of the other side is moved away from it first: the sliver
-        // between them is narrower than a tolerance, and the pave filler can't hold it (decisions 90303 and 90321, placeholders).
+        // between them is narrower than a tolerance, and the pave filler can't hold it (decisions 3346 and 3350).
         // The history runs from the shapes as given, through the new seams; a bug met in the turning fails the split (review 4's S1)
         Diagnostic? fault = null;
         var turned = turnSeams ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, alongPlanes: false, out fault) : null;
@@ -435,7 +441,7 @@ public static class BooleanOperations
         {
             result = ThroughTurning(result, seamed.History);
         }
-        // A checked split's pieces of each solid are all of it, and none is two pieces left as one (decision 90301, placeholder)
+        // A checked split's pieces of each solid are all of it, and none is two pieces left as one (decision 3344)
         if (options is not { CheckResult: false } && result.TryGetValue(out ShapeWithHistory<Shape>? built) && CheckSplit(arguments, tools, built) is { } wrong)
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(built, wrong, result.Diagnostics);
@@ -457,7 +463,7 @@ public static class BooleanOperations
 
     /// <summary>
     /// The error if <paramref name="split"/>, a split of <paramref name="arguments"/> by <paramref name="tools"/>, isn't the
-    /// solids divided (decisions 90301, 90304, 90305 and 90306, placeholders); null otherwise. It fails where:
+    /// solids divided (decisions 3344, 3347, 3348 and 3349); null otherwise. It fails where:
     /// <list type="bullet">
     /// <item>a solid's pieces, by the split's history and as they lie in the result, don't close where the split changed them
     /// (a piece missing a face), don't sum to its volume, to 2e-6 of it, or one is inside out;</item>
@@ -587,7 +593,7 @@ public static class BooleanOperations
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() =>
         {
             Result<ShapeWithHistory<Shape>> solids = RunSolids(operation, arguments, tools, options, progress, cancellationToken);
-            // An input loose beside the solids, which the check can't see past, says so, checked or not (decision 81003)
+            // An input loose beside the solids, which the check can't see past, says so, checked or not (decision 3147)
             if (BooleanVolumes.LooseInput(arguments, tools) is { } loose)
             {
                 warnings.Add(loose);
@@ -609,13 +615,13 @@ public static class BooleanOperations
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         // The check and the attempts made again obey the operation's token, as the Boolean itself does (decision 1855)
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // The check and those of the attempts made again share their faces' work (decision 3124, placeholder)
+        // The check and those of the attempts made again share their faces' work (decision 3124)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         // A periodic face's seam that runs within a few tolerances along a plane face of the other inputs is moved away from it
         // first, as a split's is: the sliver between them is narrower than a tolerance, and a cut, common or fuse by a box
         // whose face is 1e-4 rad from a torus's seam lost it, wrong by the sliver and within the check's band. Only along
         // planes: near curved faces (spheres a hair apart, crossing cylinders of one radius) the turning made again of decision
-        // 2820 judges, and moved first they came out wrong or changed (decision 90322, placeholder). The check and the ways
+        // 2820 judges, and moved first they came out wrong or changed (decision 3351). The check and the ways
         // made again work from the inputs as given; the history runs from them, through the new seams. A bug met in the turning
         // fails the operation: made as given it can be wrong, and nothing would judge it (review 4's S1)
         Diagnostic? fault = null;
@@ -803,9 +809,16 @@ public static class BooleanOperations
             }
         }
         // Kerf (decision 3022, the owner's perf decision 5): it says so, as this is slow, and its author may want to know why
-        return best.TryGetValue(out ShapeWithHistory<Shape>? kept) && kept is not null
-            ? Result<ShapeWithHistory<Shape>>.Success(kept, [.. best.Diagnostics, MadeAgainSaid(gaps, given, open, remade, refused)])
-            : best;
+        if (!best.TryGetValue(out ShapeWithHistory<Shape>? kept) || kept is null)
+        {
+            return best;
+        }
+        // A way kept whose gaps left are each within a tenth of its vertex's tolerance, and which is valid to the exact check, is
+        // vouched for (decision 3365): it has passed every check one with none passes, its measures close each gap (decision
+        // 2257), and no edge is further from its faces than its tolerance. Said by its own value; exact keeps decision 3088's
+        // meaning, no gap at all. The exact check runs only here, on a way kept with gaps all within tolerance
+        bool within = remade && open > 0 && GapsWithinTolerance(kept.Shape) && kept.Shape.Validate(ExactlyChecked).IsValid;
+        return Result<ShapeWithHistory<Shape>>.Success(kept, [.. best.Diagnostics, MadeAgainSaid(gaps, given, open, remade, refused, within)]);
     }
 
     /// <summary>
@@ -813,12 +826,60 @@ public static class BooleanOperations
     /// <paramref name="gaps"/>, its inputs' (<paramref name="given"/>), the result's (<paramref name="left"/>), and whether a way
     /// was kept (<paramref name="remade"/>) or one that left fewer was turned away (<paramref name="refused"/>). Its values say
     /// what the words do, for a program (decision 3088): <c>exact</c> is 1 only where a way was kept and its faces have no
-    /// gap at all, as a count equal to the inputs' can't tell their gaps from new ones.
+    /// gap at all, as a count equal to the inputs' can't tell their gaps from new ones; <c>gaps-left-within-tolerance</c> equals
+    /// <c>gaps-left</c> where <paramref name="within"/> vouches for the gaps left (decision 3365). It is an info
+    /// (<see cref="Severity.Info"/>, decisions 3371 and 3373) where <c>exact</c> is 1, or where gaps are left and every one
+    /// is within tolerance: the result is as sure as one never made again, or its gaps close inside their vertices with a
+    /// margin of ten and it passes the exact check, so nothing needs attention but that it was slow; else a warning.
     /// </summary>
-    internal static Diagnostic MadeAgainSaid(int gaps, int given, int left, bool remade, bool refused) =>
-        Diagnostic.Warning(BooleanDiagnostics.MadeAgainClosed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+    internal static Diagnostic MadeAgainSaid(int gaps, int given, int left, bool remade, bool refused, bool within = false)
+    {
+        int exact = remade && left == 0 ? 1 : 0, leftWithin = within ? left : 0;
+        // The owner's rule (decision 3373), on the values a program reads: exact, or gaps left and all of them vouched for
+        bool info = exact == 1 || (left > 0 && leftWithin == left);
+        return (info ? Diagnostic.Info : (Func<DiagnosticCode, string, Diagnostic>)Diagnostic.Warning)(BooleanDiagnostics.MadeAgainClosed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"The first result had {Count(gaps, "gap")} in its faces' boundaries inside a vertex's tolerance, where its inputs had {given}, so it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; {(remade ? $"one of those ways left {left}, was valid, passed the check and had the first's volume and area, and is the result" : refused ? "a way that left fewer wasn't valid, failed the check or hadn't the first's volume or area, so the first stands" : "none of those ways left fewer, so the first stands")}. A face crossed almost tangentially, as a thin feature grazing a curved face, is the usual cause."))
-            .WithValue("exact", remade && left == 0 ? 1 : 0).WithValue("gaps", gaps).WithValue("input-gaps", given).WithValue("gaps-left", left);
+            .WithValue("exact", exact).WithValue("gaps", gaps).WithValue("input-gaps", given).WithValue("gaps-left", left)
+            .WithValue("gaps-left-within-tolerance", leftWithin);
+    }
+
+    // The exact check a way kept with its gaps within tolerance passes to be vouched for (decision 3365)
+    private static readonly ValidationOptions ExactlyChecked = new() { Exact = true };
+
+    // The shortest gap the made-again path counts (GapClosures.Of's default: the model's precision), one value for the count
+    // of gaps and for the reading of those left (decision 3365), so the two read the same gaps
+    private const double SmallestGapCounted = double.NaN;
+
+    /// <summary>
+    /// Whether every gap <paramref name="shape"/>'s faces have left (<see cref="GapClosures"/>) is no longer than a tenth of
+    /// its vertex's tolerance (decision 3365): the two curves on the face end inside that vertex with a margin of ten, so the
+    /// boundary is closed as the tolerance it already has says, and its measures, which close each gap, read it so.
+    /// </summary>
+    private static bool GapsWithinTolerance(Shape shape)
+    {
+        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            if (GapClosures.Of(face, SmallestGapCounted) is not { } arcs)
+            {
+                continue;
+            }
+            var surface = new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor(face, false);
+            foreach (Edge arc in arcs)
+            {
+                if (Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(arc, face, out double first, out double last) is not { } curve)
+                {
+                    return false;
+                }
+                Kerf.Geometry.Point2D a = curve.Value(first), b = curve.Value(last);
+                if (!(surface.Value(a.X, a.Y).DistanceTo(surface.Value(b.X, b.Y)) <= 0.1 * Kerf.Engine.Topology.Brep.Tool.Tolerance(arc)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 
     private static readonly MassOptions SameVolumeMeasured = new() { Tolerance = 1e-8 };
 
@@ -831,7 +892,7 @@ public static class BooleanOperations
         int gaps = 0;
         for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
-            gaps += GapClosures.Of(ShapeCasts.Face(faces.Current()))?.Count ?? 0;
+            gaps += GapClosures.Of(ShapeCasts.Face(faces.Current()), SmallestGapCounted)?.Count ?? 0;
         }
         return gaps;
     }
@@ -852,7 +913,7 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(tools);
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // Its checks share their faces' work (decision 3124, placeholder)
+        // Its checks share their faces' work (decision 3124)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         return InexactFits.Watched(() => Again(kind, arguments, tools, options, cancellationToken) is { } again
             ? ClosedAtTheSource(kind, arguments, tools, options, again, cancellationToken)
@@ -1155,7 +1216,7 @@ public static class BooleanOperations
             s_building?.Invoke();
             bool done = operation.IsDone && !operation.HasErrors;
             // Every crossing of an object's face and a tool's at an angle is an edge of a common's, cut's or fuse's result as
-            // made, checked or not, as no later step has the crossings (decision 89101, placeholder)
+            // made, checked or not, as no later step has the crossings (decision 3342)
             if (done && operation is BooleanOperation boolean && RuleOf(boolean) is not null)
             {
                 lost = SectionEdgesLost.Find(boolean, operation.InternalShape(), options.FuzzyTolerance);
@@ -1198,7 +1259,7 @@ public static class BooleanOperations
         {
             result = WithWarnings(result, [Diagnostic.Warning(BooleanDiagnostics.NotSimplified, "The result wasn't simplified: merging its faces would have moved its boundary.")]);
         }
-        // A result that lost a crossing is proved wrong, and carried as an invalid one is, to be made again (decision 89101, placeholder)
+        // A result that lost a crossing is proved wrong, and carried as an invalid one is, to be made again (decision 3342)
         if (lost is not null && result.TryGetValue(out ShapeWithHistory<Shape>? partial))
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(partial, lost, result.Diagnostics);

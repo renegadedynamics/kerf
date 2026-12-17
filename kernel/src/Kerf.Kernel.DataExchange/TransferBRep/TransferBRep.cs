@@ -18,7 +18,7 @@ namespace Kerf.Engine.Exchange.Framework.Transfer;
 /// </summary>
 /// <remarks>
 /// The shapes these services get from binders are the transfer's own: the readers publish what they return (decision
-/// 12407). <c>BRepCheck</c> (declared by OCCT, its body commented out) is left out.
+/// 1205). <c>BRepCheck</c> (declared by OCCT, its body commented out) is left out.
 /// </remarks>
 internal static class TransferBRep
 {

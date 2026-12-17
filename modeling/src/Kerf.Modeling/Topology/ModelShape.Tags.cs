@@ -5,7 +5,7 @@ namespace Kerf.Modeling;
 
 public abstract partial class ModelShape
 {
-    // ---- Tags (decisions 83001 to 83005) ----
+    // ---- Tags (decisions 3400 to 3404) ----
 
     /// <summary>
     /// The tags on this object's own vertices, edges and faces, in ordinal order: those put on it
@@ -78,14 +78,14 @@ public abstract partial class ModelShape
 
     /// <summary>
     /// The sub-shapes carrying <paramref name="tag"/> (of <paramref name="kind"/> only, if given), in this object's order;
-    /// or, where there are none, the error saying why (decision 83004: the whole object of that kind is asked, whatever a
+    /// or, where there are none, the error saying why (decision 3403: the whole object of that kind is asked, whatever a
     /// selector's earlier steps narrowed).
     /// </summary>
     internal bool TryTagged(string tag, ShapeKind? kind, out ShapeList<Shape> found, out Diagnostic error)
     {
         found = new ShapeList<Shape>([], this);
         error = null!;
-        // On points along edges only (decision 84006): no sub-shape carries it, and TaggedPoints finds them
+        // On points along edges only (decision 3416): no sub-shape carries it, and TaggedPoints finds them
         if (TagsHere is { } marked && !marked.Placed.ContainsKey(tag) && marked.Marks.TryGetValue(tag, out var marks))
         {
             error = Diagnostic.Error(ModelingDiagnostics.TagNotFound,
@@ -138,7 +138,7 @@ public abstract partial class ModelShape
     }
 
     /// <summary>
-    /// The points carrying <paramref name="tag"/> (decision 84006): its tagged vertices first, in the order
+    /// The points carrying <paramref name="tag"/> (decision 3416): its tagged vertices first, in the order
     /// <see cref="Vertices()"/> gives them, then the points along edges it is on that are no vertex (a sketch's points at a
     /// fraction, <c>WithTag(tag, edge, fraction)</c>), in the order tagged. A loft reads a section's tagged points by this.
     /// </summary>
@@ -186,14 +186,14 @@ public abstract partial class ModelShape
             .WithIds(tag).WithValue("matches", points.Length));
     }
 
-    /// <summary>A copy with <paramref name="tag"/> on the point at <paramref name="fraction"/> along <paramref name="edge"/> (decision 84006).</summary>
+    /// <summary>A copy with <paramref name="tag"/> on the point at <paramref name="fraction"/> along <paramref name="edge"/> (decision 3416).</summary>
     internal ModelShape WithMarkCore(string tag, IShape edge, double fraction, string paramName)
     {
         TagTable.Checked(tag, nameof(tag));
         ReferencePoints.CheckFraction(fraction, nameof(fraction));
         var sub = OwnSubShape(edge, paramName);
         if (sub.Type != ShapeKind.Edge)
-            throw new ArgumentException("A point at a fraction is put on an edge.", paramName);
+            throw new LayerArgumentException("A point at a fraction is put on an edge.", paramName);
         var table = _tags is { } own && own.AnswersFor(_shape) ? own : TagTable.Empty;
         var sources = _tagSources;
         if (_tags is { } stale && !stale.AnswersFor(_shape))
@@ -212,19 +212,19 @@ public abstract partial class ModelShape
     /// <summary>A vertex, edge or face of this object, as given; else the argument's misuse.</summary>
     private Shape OwnSubShape(IShape subShape, string paramName)
     {
-        ArgumentNullException.ThrowIfNull(subShape, paramName);
+        LayerArgumentNullException.ThrowIfNull(subShape, paramName);
         var sub = subShape.AsShape();
         if (sub.IsDefault || sub.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
-            throw new ArgumentException($"A tag is put on a vertex, edge or face, not a {TopoUtil.KindName(sub).ToLowerInvariant()}.", paramName);
+            throw new LayerArgumentException($"A tag is put on a vertex, edge or face, not a {TopoUtil.KindName(sub).ToLowerInvariant()}.", paramName);
         if (this.IsEmpty || !TopoUtil.Entities(_shape, sub.Type).Any(s => s.IsSame(sub)))
-            throw new ArgumentException($"The {Kind(sub.Type)} isn't one of this {GetType().Name}'s (as it is now, where it is placed).", paramName);
+            throw new LayerArgumentException($"The {Kind(sub.Type)} isn't one of this {GetType().Name}'s (as it is now, where it is placed).", paramName);
         return sub;
     }
 
     /// <summary>A copy with the tags given added (each a tag and a vertex, edge or face of this object).</summary>
     internal ModelShape WithTagsCore(IEnumerable<(string Tag, IShape SubShape)> tags, string paramName)
     {
-        ArgumentNullException.ThrowIfNull(tags, paramName);
+        LayerArgumentNullException.ThrowIfNull(tags, paramName);
         var table = _tags is { } own && own.AnswersFor(_shape) ? own : TagTable.Empty;
         var sources = _tagSources;
         // A table this object no longer answers for is of what it was made from: not carried, as before
@@ -238,7 +238,7 @@ public abstract partial class ModelShape
             any = true;
         }
         if (!any)
-            throw new ArgumentException("Nothing was given to tag.", paramName);
+            throw new LayerArgumentException("Nothing was given to tag.", paramName);
         var copy = (ModelShape)MemberwiseClone();
         copy._tags = table;
         copy._tagSources = sources;
@@ -268,7 +268,7 @@ public abstract partial class ModelShape
 
     /// <summary>
     /// The tags of this object after the step that made it, which took in the tagged objects <paramref name="taken"/>
-    /// (decision 83003): its own tags where its shape is still the one they were put on, or a placement of it; else those of
+    /// (decision 3402): its own tags where its shape is still the one they were put on, or a placement of it; else those of
     /// the one object taken in whose shape it is (an operation that gave back what it was given); else none, and every tag
     /// of what it was made from is refused as not carried. Changes this object: called as it is made.
     /// </summary>
@@ -331,7 +331,7 @@ public abstract partial class ModelShape
 }
 
 /// <summary>
-/// A point a tag is on (<see cref="ModelShape.TaggedPoints(string)"/>; decision 84006): a vertex of the object, or a point
+/// A point a tag is on (<see cref="ModelShape.TaggedPoints(string)"/>; decision 3416): a vertex of the object, or a point
 /// along one of its edges that is no vertex.
 /// </summary>
 /// <param name="Point">Where it is.</param>

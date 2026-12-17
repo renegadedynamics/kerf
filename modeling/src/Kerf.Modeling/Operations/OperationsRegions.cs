@@ -49,7 +49,7 @@ public static partial class Operations
     /// <inheritdoc cref="FindRegions{T}(IEnumerable{T}, Frame3D?)"/>
     /// <remarks>
     /// Tags on the vertices and edges of the curves given as objects (a <see cref="Curve"/> from a constrained sketch's
-    /// solution, or one tagged with <c>WithTag</c>) are carried to the faces' (decision 83005): every piece of a tagged edge
+    /// solution, or one tagged with <c>WithTag</c>) are carried to the faces' (decision 3404): every piece of a tagged edge
     /// carries its tags, and a vertex where tagged ends meet carries all of theirs; edges aren't joined across a tagged
     /// vertex. A tagged vertex or edge in none of the faces (a tail) is warned of with
     /// <see cref="ModelingDiagnostics.TagLost"/>, and changes nothing of them. Tags travel on objects: kernel edges and wires
@@ -69,18 +69,18 @@ public static partial class Operations
     private static Result<Sketch> FindRegionsOf(IEnumerable<Shape> curves, List<IShape> given, Frame3D? frame) =>
         Failures.Carrying(() =>
         {
-            ArgumentNullException.ThrowIfNull(curves);
+            LayerArgumentNullException.ThrowIfNull(curves);
             var inputs = new List<(Shape Curve, Edge[] Edges)>();
             foreach (var item in curves)
             {
                 if (item.IsDefault)
-                    throw new ArgumentNullException(nameof(curves), "A curve is null.");
+                    throw new LayerArgumentNullException(nameof(curves), "A curve is null.");
                 if (item.IsEdge())
                     inputs.Add((item, [(Edge)item]));
                 else if ((item.IsWire() || item.IsCompound()) && item.AllFaces().Length == 0)
                     inputs.Add((item, [.. item.AllEdges()]));
                 else
-                    throw new ArgumentException($"Unable to make regions from a {TopoUtil.KindName(item)}", nameof(curves));
+                    throw new LayerArgumentException($"Unable to make regions from a {TopoUtil.KindName(item)}", nameof(curves));
             }
             if (inputs.All(i => i.Edges.Length == 0))
                 return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions, "There are no curves to make regions from."));
@@ -91,7 +91,7 @@ public static partial class Operations
 
             // Each curve's edges, free-form ones cut where they turn through a right angle, with the curve each piece is of
             var pieces = new List<(Edge Edge, int Curve)>();
-            // The tags on what was given, and each tagged edge and vertex's pieces where it was cut (decision 83005)
+            // The tags on what was given, and each tagged edge and vertex's pieces where it was cut (decision 3404)
             var tagged = TaggedSources(given);
             var cut = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
             for (int i = 0; i < inputs.Count; i++)
@@ -136,7 +136,7 @@ public static partial class Operations
                 return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions,
                     $"The {Counted(inputs.Count, "curve")} enclose no region: no closed loop is made of them."), warnings);
 
-            // What each tagged vertex and edge given became, step by step: cut, split, in a region (decision 83005)
+            // What each tagged vertex and edge given became, step by step: cut, split, in a region (decision 3404)
             var traced = new RegionImages(cut);
             if (tagged.Count > 0)
                 traced.Then(split.History, Compound.Create(regions.Select(f => (Shape)f)));
@@ -155,7 +155,7 @@ public static partial class Operations
 
             // Edges on one line, circle or spline that meet where no other edge does are joined: a tail's end on a frame's side,
             // the pieces a free-form curve was cut into. Not across a tagged vertex, nor a tagged edge's ends, so what the tags
-            // name stays (decision 83005); untagged curves are joined as ever
+            // name stays (decision 3404); untagged curves are joined as ever
             var regionsJoined = tagged.Count == 0 ? RegionEdgesJoined : RegionEdgesJoined with { KeptShapes = [.. traced.KeptVertices(tagged)] };
             var joined = Compound.Create(regions.Select(f => (Shape)f)).Simplify(regionsJoined);
             if (!joined.TryKeep(out var unified))
@@ -190,10 +190,10 @@ public static partial class Operations
     private static List<Face> Regions(Shape split, HashSet<Shape> border) =>
         [.. split.AllFaces().Where(f => !f.AllEdges().Any(e => border.Contains(e)))];
 
-    // ---- tags (decision 83005) ----
+    // ---- tags (decision 3404) ----
 
     // Where nothing given carried tags and some of it was kernel edges or wires, which carry none, a result that says so when
-    // a tag is asked of it: the likeliest mistake is giving a tagged curve's edges, not the curve (decision 83005)
+    // a tag is asked of it: the likeliest mistake is giving a tagged curve's edges, not the curve (decision 3404)
     private static Sketch UntaggedFromEdges(Sketch sketch, List<IShape> given, string step) =>
         given.Count > 0 && given.All(g => g is ModelShape)
             ? sketch

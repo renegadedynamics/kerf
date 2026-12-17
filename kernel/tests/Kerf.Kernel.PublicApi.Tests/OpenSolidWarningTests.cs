@@ -11,7 +11,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// <summary>
 /// A Boolean with an open solid (a half-space, bounded by one face) builds its result from the split faces, as OCCT does,
 /// once the solid builder has said it couldn't close the open solid's splits; that warning, which only sent the Boolean
-/// that way, is no longer the result's (decision 82001). The same warning from a closed solid's splits still
+/// that way, is no longer the result's (decision 3355). The same warning from a closed solid's splits still
 /// is (Kerf.Modeling's BooleanClosedTests).
 /// </summary>
 public class OpenSolidWarningTests

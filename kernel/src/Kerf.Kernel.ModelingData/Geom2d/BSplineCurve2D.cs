@@ -371,7 +371,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     }
 
     /// <summary>Raises the multiplicities of the knots of indexes I1 to I2 to M.</summary>
-    /// <remarks>Kerf: with no tolerance beyond a unit in the last place, as BSplineCurve3D (decision 90502).</remarks>
+    /// <remarks>Kerf: with no tolerance beyond a unit in the last place, as BSplineCurve3D (decision 3305).</remarks>
     internal void IncreaseMultiplicity(int i1, int i2, int M)
     {
         CheckMutable();
@@ -791,7 +791,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     // Precision::PConfusion() as a constant, for the default argument of Segment.
     private const double Precision_PConfusion = 1.0e-7 * 0.01;
 
-    // A bound on |C'| between two parameters of one span, for SegmentBounds (decision 90424); on a periodic curve,
+    // A bound on |C'| between two parameters of one span, for SegmentBounds (decision 3155); on a periodic curve,
     // a bound over the whole curve from the wrapped poles
     private double SegmentSlope(double lo, double hi) => _periodic
         ? SegmentBounds.PeriodicSlope(_flatKnots, _deg, _poles.Length(),
@@ -838,7 +838,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
             ddu = du;
         }
 
-        // Kerf (decision 90424): a bound outside the knot range by no more than OCCT's eps is the end knot, as OCCT merges it,
+        // Kerf (decision 3155): a bound outside the knot range by no more than OCCT's eps is the end knot, as OCCT merges it,
         // whatever eps comes to below: capped, it no longer reached the end knot and InsertKnots refused the bound
         double epsOcct = Max(Epsilon(Max(Max(Math.Abs(u1), Math.Abs(u2)), Max(Math.Abs(FirstParameter), Math.Abs(LastParameter)))), tolerance);
         u1 = SegmentBounds.Clamp(u1, FirstParameter, LastParameter, epsOcct, _periodic);
@@ -874,7 +874,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
 
         double eps = Max(Epsilon(absUMax), tolerance);
 
-        // Kerf (decision 90424, superseding 90382's least gap anywhere): at most half the gaps of the spans next to each bound,
+        // Kerf (decision 3155, superseding 3150's least gap anywhere): at most half the gaps of the spans next to each bound,
         // and a bound moves onto a knot within that only if the segment's end moves by less than 1e-7. Wider, inserting U1
         // merged it with the last knot within eps rather than the knot it stands on (knots k⁸ from 0 have twenty within 1e-9
         // of it: the segment of [0, 1] lost its first span and was 1.3 off), and a bound within half a crowded gap of a knot

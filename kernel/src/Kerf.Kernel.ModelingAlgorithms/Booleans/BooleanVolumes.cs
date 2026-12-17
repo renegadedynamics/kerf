@@ -82,7 +82,7 @@ public static class BooleanVolumes
     private const double OverlapDepth = 1e-3;
 
     // How far below zero, as a part of the larger input's volume, a solid's measured volume may be from the measure's noise
-    // alone; past it the solid is turned inside out (decision 81004)
+    // alone; past it the solid is turned inside out (decision 3148)
     private const double NegativeNoise = 1e-9;
 
     // Above this tolerance in a result, surfaces nearly touched: a hundred times the usual (decision 1924)
@@ -180,7 +180,7 @@ public static class BooleanVolumes
     private static Diagnostic? Afterwards(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result) =>
         Membrane(rule, arguments, tools, result) ?? (AllSolids(arguments) && AllSolids(tools) && AllSolids([result]) ? Loose(arguments, tools, result) : null);
 
-    // Whether the proofs after the points' were asked already, and passed (decision 3030, placeholder)
+    // Whether the proofs after the points' were asked already, and passed (decision 3030)
     private static Diagnostic? Judged(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
                                       bool remade, out bool askedAfter)
     {
@@ -198,8 +198,7 @@ public static class BooleanVolumes
         var outcome = new Measure();
         outcome.Add(result);
         // Its classifiers are destroyed when it's done, so their extrema's nodes go back to the budget at once (decision 3023);
-        // what it built for its faces goes on to the operation's next check only where it was done to the end (decision 3124,
-        // placeholder)
+        // what it built for its faces goes on to the operation's next check only where it was done to the end (decision 3124)
         using var shared = new Shared(arguments, tools, result, remade, BooleanChecks.ForACheck());
         Diagnostic? verdict = Read(rule, shared.Reading, Judging(rule, arguments, tools, result, fuzzyValue, outcome, shared),
                                    () => Afterwards(rule, arguments, tools, result),
@@ -224,7 +223,7 @@ public static class BooleanVolumes
         }
     }
 
-    // Kerf (decision 3030, placeholder): a distance a check reads is the value its search found, which the truth may be below
+    // Kerf (decision 3030): a distance a check reads is the value its search found, which the truth may be below
     // by the search's uncertainty (its allowance: a thousandth of the value where a pair is proved only so far, and the gap
     // between a face's edges' curves and its own boundary, decision 2949), or further where the search couldn't prove it the
     // least (measurement.distance-unproven, decisions 2736 and 2792). A point is deep only where the least it is proved to be
@@ -263,7 +262,7 @@ public static class BooleanVolumes
             $"The {Name(rule)}'s result can't be shown right: how far its points lie from the shapes' boundaries isn't proved closely enough to tell, and with each such distance read the way that counts most against the result, {said}"));
     }
 
-    // How a check reads a distance whose search found more than it proved (decision 3030, placeholder): first so that a refusal
+    // How a check reads a distance whose search found more than it proved (decision 3030): first so that a refusal
     // rests on proved figures alone, then, where that passed and a figure was unsure, at the values found
     internal sealed class Reading
     {
@@ -291,7 +290,7 @@ public static class BooleanVolumes
                                        Measure outcome, Shared shared)
     {
         // A common that made nothing breaks no rule of volume: only a point in both can prove it wrong, a point of the grid or
-        // of an input's face as an empty cut's are (decision 81004: the cylinder shelled with its top and side open, its seam
+        // of an input's face as an empty cut's are (decision 3148: the cylinder shelled with its top and side open, its seam
         // 10.5 loose, had an empty common with a box over half of it, 314 being right, passed so)
         if (rule == BooleanKind.Intersect && outcome.Count == 0)
         {
@@ -337,7 +336,7 @@ public static class BooleanVolumes
 
         double size = Math.Max(a.Sum, b.Sum);
         // A solid of the result turned inside out, its volume negative past the measure's own noise, is never right, however
-        // small (decision 81004: a shell 2 thick less a box whose top was 1e-5 below its rim, the ring between thinner than
+        // small (decision 3148: a shell 2 thick less a box whose top was 1e-5 below its rim, the ring between thinner than
         // the shell's tolerance, made a solid of -0.0316)
         if (outcome.Count > 0 && outcome.Smallest < -NegativeNoise * size)
         {
@@ -363,7 +362,7 @@ public static class BooleanVolumes
                 _ => null,
             }) ?? ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
               ?? ProvedInsideTools(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
-              // Kerf (decision 81004): a common of loose inputs, which those proofs ask only as deep as the loose tolerance, is asked
+              // Kerf (decision 3148): a common of loose inputs, which those proofs ask only as deep as the loose tolerance, is asked
               // at a sound input's depth for a point in both inputs and out of it: what only that tolerance could excuse isn't
               // shown right (the bowl shelled 2 at a thousandth of its size, its common with a box 1e-3 above its floor 1% short
               // after a retry with a fuzzy value, said only by boolean.loose-input)
@@ -378,7 +377,7 @@ public static class BooleanVolumes
         negative = outcome.Count > 0 && outcome.Smallest < -margin;
         if ((r >= least - margin && r <= most + margin && !negative) || !shared.Trustworthy)
         {
-            // Kerf (decision 81004): excused only by an input's tolerance loose beside the inputs (as boolean.loose-input says),
+            // Kerf (decision 3148): excused only by an input's tolerance loose beside the inputs (as boolean.loose-input says),
             // past what the fuzzy value excuses, the result isn't shown right: the points can still prove it wrong, and where they
             // don't, it fails, as nothing vouches for it. A shell whose edges were 0.83 loose, walls 0.5 thick, had a common of
             // -71 and a cut 71 larger than its object excused so (the margin 62 grown to 60,394)
@@ -407,7 +406,7 @@ public static class BooleanVolumes
         return Diagnostic.Error(DiagnosticCode.InvalidResult, Message(rule, a, b, outcome, negative, least, most));
     }
 
-    // Whether a result past a rule is excused only by an input's loose tolerance (decision 81004), or null where it isn't so: the
+    // Whether a result past a rule is excused only by an input's loose tolerance (decision 3148), or null where it isn't so: the
     // inputs loose as boolean.loose-input says (IsLoose, its gate), and the result past the margin the fuzzy value grows. Past
     // it by more than the tolerance's reach (ToleranceReach, returned) it can't be right; within it, it could be
     private static (double Reach, bool Past)? ExcusedByLooseInput(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, in Measure outcome,
@@ -505,7 +504,7 @@ public static class BooleanVolumes
         // A cut's result is asked whether it still holds a point in both; a common of nearly nothing, whether it holds one at all
         // (decision 2822: spheres of radius 100, 1e-6 to 5e-6 apart, the second's axis along y and its seam at -z, had a
         // common of 9e-10 that passed, its faces' points all within the offset of the other's boundary)
-        // (asked of loose inputs at a sound input's depth, decision 81004, a common is asked for a point in both inputs and
+        // (asked of loose inputs at a sound input's depth, decision 3148, a common is asked for a point in both inputs and
         // deep out of it, whatever its size)
         bool missing = plainDepth && rule == BooleanKind.Intersect && !shared.Result.Box.IsEmpty;
         bool sliver = rule == BooleanKind.Intersect && !shared.Result.Box.IsEmpty && !missing;
@@ -543,7 +542,7 @@ public static class BooleanVolumes
                 // tolerances (decision 2433): a result's tolerance says where its own boundary is unsure, not where the inputs
                 // overlap, and #1496's tubes, bent at 24 and 24.5, had a cut that removed nothing with a vertex of 0.25, whose ten
                 // times took a depth of 2.5 in walls 3 thick, so no point could be asked and the success passed
-                // Kerf (decision 81004): asked of an empty common of loose inputs, the depth a sound input's, the tolerance left out:
+                // Kerf (decision 3148): asked of an empty common of loose inputs, the depth a sound input's, the tolerance left out:
                 // an emptiness only the loose tolerance could excuse isn't shown right
                 depth = plainDepth ? OverlapDepth * size + MarginOfTolerance * fuzzyValue
                     : OverlapDepth * size + MarginOfTolerance * ((classifyResult is null ? shared.LargestTolerance : shared.InputTolerance) + fuzzyValue);
@@ -784,7 +783,7 @@ public static class BooleanVolumes
                 }
                 catch (Exception failed)
                 {
-                    // What a face's classifier made before it failed may be part made: not handed on (decision 3124, placeholder)
+                    // What a face's classifier made before it failed may be part made: not handed on (decision 3124)
                     shared.Fail();
                     points.Add((default, isArgument, failed));
                     pointSides.Add(other);
@@ -1296,7 +1295,7 @@ public static class BooleanVolumes
             $"The result's edges' tolerance, {Figure(tolerance)}, grown from its inputs' {Figure(inputs)}, is {Figure(tolerance / size)} of its size, {Figure(size)}: nothing of it can be shown right."));
     }
 
-    // The warning that an input's tolerance is loose beside the smallest input solid (decision 81003): the depth the check's
+    // The warning that an input's tolerance is loose beside the smallest input solid (decision 3147): the depth the check's
     // points must lie inside, ten times the tolerance, passes the depth asked of a sound input, a thousandth of the solid's size
     // (IsLoose); null where it isn't, or there is no solid. One gate for every layer, checked or not: the size is the cube
     // root of the smallest solid's box, which needs no volume measured (a box holds more than its solid, so a thin solid's
@@ -1319,7 +1318,7 @@ public static class BooleanVolumes
     }
 
     // Whether a tolerance is loose beside a solid of the given size (the cube root of its box): ten times it, the depth the
-    // check's points must lie inside, passes a thousandth of the size, the depth asked of a sound input (decision 81003)
+    // check's points must lie inside, passes a thousandth of the size, the depth asked of a sound input (decision 3147)
     private static bool IsLoose(double tolerance, double size) =>
         double.IsFinite(size) && MarginOfTolerance * tolerance > OverlapDepth * size;
 
@@ -1785,7 +1784,7 @@ public static class BooleanVolumes
     // inputs' box are asked what the operation says of them, and two that disagree, deep in or out of all three, prove it wrong
     // (decision 1924). A point outside a shape's box is outside it, and further from it than its distance to the box, so neither
     // needs a classifier; and of the inputs only what decides the operation's answer is asked (unit 13K)
-    // Kerf (decision 81004): asked of a result of loose inputs past a rule (plainDepth), whatever the result's tolerance, at a
+    // Kerf (decision 3148): asked of a result of loose inputs past a rule (plainDepth), whatever the result's tolerance, at a
     // sound input's depth, the tolerance left out, and only the grid
     private static Diagnostic? ProvedByPoints(BooleanKind rule, Shared shared, double fuzzyValue, double smallerVolume, bool plainDepth = false)
     {
@@ -2267,7 +2266,7 @@ public static class BooleanVolumes
     // would. Held by the check and dropped with it, nothing kept after (the owner's ruling for the bottle lane). One thread's:
     // the check asks its 2D classifiers on its own thread, and another thread asking is given a new one of its own, unshared,
     // which answers as the shared one would
-    // Kerf (decision 3124, placeholder): inside an operation's scope (BooleanChecks) a check is given the operation's work, and
+    // Kerf (decision 3124): inside an operation's scope (BooleanChecks) a check is given the operation's work, and
     // a face's classifier an earlier check of the operation handed on is taken from it before one is made; those that may be
     // handed on go back to it when the check ends cleanly
     internal sealed class FaceClassifiers(CheckWork? work = null)
@@ -2340,7 +2339,7 @@ public static class BooleanVolumes
             {
                 tool.Destroy();
             }
-            // Kerf (decision 3124, placeholder): what it built for its faces, to the operation's next check, where the check ran
+            // Kerf (decision 3124): what it built for its faces, to the operation's next check, where the check ran
             // to its end, no classification failed, nothing was reported to the scopes an operation warns from meanwhile, and
             // the settings are still those the work was made under
             if (_work is { } work && _done && !_failed && !_intersectors.Failed && ScopeReports.Count == _reports && work.Fits())
@@ -2349,7 +2348,7 @@ public static class BooleanVolumes
             }
         }
 
-        // Kerf (decision 3124, placeholder): the work of the operation the check is made in (BooleanChecks), where it fits; the
+        // Kerf (decision 3124): the work of the operation the check is made in (BooleanChecks), where it fits; the
         // reports made before the check; whether the check ran to its end, and whether a classification failed in it
         private readonly CheckWork? _work = work;
         private readonly long _reports = ScopeReports.Count;
@@ -2383,7 +2382,7 @@ public static class BooleanVolumes
 
         public Classified Result => _result ??= new Classified(result, _intersectors, Reading);
 
-        // How its distances are read (decision 3030, placeholder)
+        // How its distances are read (decision 3030)
         public Reading Reading { get; } = new();
 
         public ResultBoundary Boundary => _boundary ??= new ResultBoundary(result, FaceClassifiers);
@@ -2456,7 +2455,7 @@ public static class BooleanVolumes
         }
 
         // Within the margin of an edge, so under its tolerance: the larger tolerance excuses, so where only the least the distance
-        // is proved to be is within it, the first reading takes it (decision 3030, placeholder) and the second, the most
+        // is proved to be is within it, the first reading takes it (decision 3030) and the second, the most
         // against the result, takes the value found, as the check did; no distance, within it, as before
         private bool Near(KeptDistances.Reach? distance, double margin)
         {
@@ -2581,7 +2580,7 @@ public static class BooleanVolumes
                 }
                 catch (Exception) when (intersectors.Fail())
                 {
-                    // Never: the filter marks the intersectors and lets the exception go on (decision 3124, placeholder)
+                    // Never: the filter marks the intersectors and lets the exception go on (decision 3124)
                     throw;
                 }
             }
@@ -2612,7 +2611,7 @@ public static class BooleanVolumes
         }
 
         // Further than the depth from each of the shape's shells: a point at least that far from the box is, without a distance.
-        // Excusing is the other way about: where a point that is deep is let off (decision 3030, placeholder)
+        // Excusing is the other way about: where a point that is deep is let off (decision 3030)
         public bool Deep(in Point3D point, double depth, bool excusing = false)
         {
             BoundingBox box = Box;
@@ -2682,8 +2681,8 @@ public static class BooleanVolumes
     private static readonly Vector3D[] Beside =
         [new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1)];
 
-    // Each shell's distance read where a scope keeps them (decision 3046, placeholder), searched for otherwise; one unsure (its
-    // found value at least the depth, the least it is proved to be not) is read as the reading says (decision 3030, placeholder)
+    // Each shell's distance read where a scope keeps them (decision 3046), searched for otherwise; one unsure (its
+    // found value at least the depth, the least it is proved to be not) is read as the reading says (decision 3030)
     private static bool Deep(in Point3D point, Shape shape, double depth, Reading reading, bool excusing = false)
     {
         s_pointsAsked++;
@@ -2733,7 +2732,7 @@ public static class BooleanVolumes
         // A tool's overlaps only make its sum larger, so this bound stays true; the object's largest solid is what's sure of it
         BooleanKind.Cut => (a.Largest - b.Sum, a.Sum),
         BooleanKind.Fuse => (Math.Max(a.Largest, b.Largest), a.Sum + b.Sum),
-        _ => throw new KernelArgumentOutOfRangeException(nameof(rule)),
+        _ => throw KernelFaults.Marked(new KernelArgumentOutOfRangeException(nameof(rule))),
     };
 
     private static string Message(BooleanKind rule, in Measure a, in Measure b, in Measure result, bool negative, double least, double most)

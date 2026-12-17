@@ -1,5 +1,4 @@
-// Kerf: the intersection walks that went to their bound of points, for the operation running them to warn of (decision 3019,
-// placeholder). Not a port of an OCCT file.
+// Kerf: the intersection walks that went to their bound of points, for the operation running them to warn of (decision 3019). Not a port of an OCCT file.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Geometry;
@@ -8,7 +7,7 @@ namespace Kerf.Engine.Foundation;
 
 /// <summary>
 /// The walks along an intersection line (<c>IntWalk_PWalking</c>) that went to their bound of 250,000 points without seeing
-/// their line close, for the operation running them to warn of: <c>geometry.walk-at-bound</c> (decision 3019, placeholder).
+/// their line close, for the operation running them to warn of: <c>geometry.walk-at-bound</c> (decision 3019).
 /// Such a walk went round its line again and again, or along one far longer than its step; where it came back on its own
 /// start it is cut to its first round, and where it didn't it is kept as OCCT keeps it, a line that everything after it is
 /// slow on. Either way the operation says so.

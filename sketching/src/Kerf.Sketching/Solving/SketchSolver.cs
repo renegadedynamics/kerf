@@ -569,7 +569,7 @@ internal static partial class SketchSolver
             : [.. diagnosis.Warnings, .. SidesChosen(system, outcome), .. (error is null ? LinesShrunk(system, outcome.X) : [])];
         if (Degenerated(system.Sketch) is { } degenerated)
             warnings = warnings.Add(degenerated);
-        // Points found after solving (decision 84007): only where the sketch has any
+        // Points found after solving (decision 3417): only where the sketch has any
         var (derivedValues, derivedWarnings) = SketchSolution.FindDerived(solved);
         warnings = warnings.AddRange(derivedWarnings);
         // The solution holds the result's diagnostics, the same list in the same order: one set, read from either

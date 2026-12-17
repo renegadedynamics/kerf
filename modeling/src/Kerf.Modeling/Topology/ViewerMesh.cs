@@ -67,7 +67,7 @@ public static class MeshOptionsExtensions
         if (given is null)
             return MeshOptions.For(shape);
         if (given.LinearDeflection is null && given.IsRelative)
-            throw new ArgumentException("A relative deflection must be given: set LinearDeflection with IsRelative, as the default is a distance.", "tolerances");
+            throw new LayerArgumentException("A relative deflection must be given: set LinearDeflection with IsRelative, as the default is a distance.", "tolerances");
         if (given.LinearDeflection is not null && given.AngularDeflection is not null)
             return given;
         var defaults = given.LinearDeflection is null ? MeshOptions.For(shape) : new MeshOptions { LinearDeflection = given.LinearDeflection, AngularDeflection = Angle.FromRadians(0.2) };

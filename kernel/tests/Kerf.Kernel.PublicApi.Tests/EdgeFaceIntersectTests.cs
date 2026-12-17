@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Where an edge meets a face (decisions 89601 to 89606): every place within the tolerance T is in a meeting and every
+/// Where an edge meets a face (decisions 3223 to 3228): every place within the tolerance T is in a meeting and every
 /// meeting is within 1.1T, checked against a dense referee of the exact distance, with review 5's failing inputs (M5 to
 /// M7, S13, S14) among them.
 /// </summary>
@@ -730,7 +730,7 @@ public class EdgeFaceIntersectTests
         Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", starved.Diagnostics[0].Message);
         // Review 3's S1: a limit that covers the reading (about 22,500 units here) and the classifier's making (5,000) but
         // not the 51 runs fails in the face, saying a larger limit may answer, and the default answers (the runs need
-        // about 39,000; decision 89902)
+        // about 39,000; decision 3341)
         var tight = row.FindMeetings(plate, Options with { WorkLimit = 32_000 });
         Assert.False(tight.IsSuccess);
         Assert.Contains("near the edge curve's parameter", tight.Diagnostics[0].Message);
@@ -757,7 +757,7 @@ public class EdgeFaceIntersectTests
     public void Poffast_wobbles_over_plates_of_thousands_of_holes_answer_under_the_default_limit()
     {
         // Review 3's S1 rows, unsettled under the default limit while each classifier call counted a third of the face's
-        // edges: the classifier's trees make a call a few microseconds and its count follows that (decision 89901). A
+        // edges: the classifier's trees make a call a few microseconds and its count follows that (decision 3340). A
         // B-spline wobbling 0.2T to 2.2T over the bottom strip between the holes: one run in the face for every two spans
         // Each plate's tight limit is past its reading and the classifier's making (about 54,000 and 110,000 units) and
         // short of its runs (about 77,000 and 133,000)
@@ -833,7 +833,7 @@ public class EdgeFaceIntersectTests
         }
     }
 
-    // ---- Freeform faces and offset curves (decisions 89608 and 89609)
+    // ---- Freeform faces and offset curves (decisions 3230 and 3231)
 
     private static BSplineSurface Wave()
     {
@@ -1577,7 +1577,7 @@ public class EdgeFaceIntersectTests
         Assert.True(Math.Abs(Math.Sqrt(((q.X - c.X) * (q.X - c.X)) + ((q.Y - c.Y) * (q.Y - c.Y)) + ((q.Z - c.Z) * (q.Z - c.Z))) - 1.2) <= tolerance, $"{q}");
     }
 
-    // Review 8's M2, a stated limit of decision 89608 (the owner's ruling: documented in 0.12.0, the sound fix in 0.13.0): a
+    // Review 8's M2, a stated limit of decision 3230 (the owner's ruling: documented in 0.12.0, the sound fix in 0.13.0): a
     // ramp wound round its axis within a few T of the curve (its turns 1.5T apart, its radius 0.05T to 6T) isn't excluded.
     // The cells near a vertical segment a few T off the axis hold a whole turn and are joined, so a piece holding both a
     // crossing and the jump between turns is read by its alike ends: a segment crossing one turn can come back a touch, one
@@ -1598,7 +1598,7 @@ public class EdgeFaceIntersectTests
         Assert.True(wrong > 0, "the stated limit no longer gives a wrong kind: flip this to the skipped test below (0.13.0)");
     }
 
-    [Fact(Skip = "Known limit (decision 89608, review 8's M2): a ramp wound within a few T of the curve can give a wrong kind; the sound fix is in 0.13.0")]
+    [Fact(Skip = "Known limit (decision 3230, review 8's M2): a ramp wound within a few T of the curve can give a wrong kind; the sound fix is in 0.13.0")]
     public void A_segment_through_a_ramp_wound_within_a_few_T_of_it_crosses_each_turn_once_or_is_refused()
     {
         foreach (var (rad, from, to, crossings) in TightRampSegments())
@@ -1650,7 +1650,7 @@ public class EdgeFaceIntersectTests
         return answer;
     }
 
-    // Review 10's S1, a stated limit of decision 89608: lines the lane's base 58a96641d answered and the continuity check
+    // Review 10's S1, a stated limit of decision 3230: lines the lane's base 58a96641d answered and the continuity check
     // of a piece read by its ends (review 7's M1, review 8's M1) now refuses at the work limit. On the cubic-semicircle
     // sphere's 0.51 inward offset, 2° from its pole, the crossing's piece at the resolution is read by its ends with
     // 24,000 units of 201,800 left, and showing the cells near it one piece (NearJoined) quarters the pole's fan down to
@@ -1676,7 +1676,7 @@ public class EdgeFaceIntersectTests
         Assert.True(refused > 0, "the stated limit no longer refuses: flip this to the skipped test below");
     }
 
-    [Fact(Skip = "Known limit (decision 89608, review 10's S1): refused at the work limit near an inward offset sphere's pole; listed for 0.13.0")]
+    [Fact(Skip = "Known limit (decision 3230, review 10's S1): refused at the work limit near an inward offset sphere's pole; listed for 0.13.0")]
     public void Lines_near_an_inward_offset_spheres_pole_cross_it_as_many_times_as_they_do()
     {
         foreach (var (tolerance, p, dir, crossings) in SemicircleSphereLines())

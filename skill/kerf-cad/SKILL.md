@@ -7,19 +7,19 @@ description: Build CAD models in C# with Kerf.Modeling, the .NET port of build12
 
 Kerf.Modeling is build123d's API in C# (.NET 10), over Kerf's kernel, a managed port of Open CASCADE 8.0.1. Same
 objects and operations as build123d, .NET names, algebra mode only. Packages are on nuget.org (`Kerf.Modeling`,
-0.11.0).
+0.12.1).
 
 **Read the user guide before writing anything beyond a few lines:** [references/guide.md](references/guide.md). For
 any build123d name you need, look in [references/name-map.md](references/name-map.md). Read them; don't guess names.
 What an error or warning code means: [references/diagnostics.md](references/diagnostics.md). Code written for Kerf
-0.10 or earlier: [references/renames-0.11.0.tsv](references/renames-0.11.0.tsv) lists every renamed name, old to new.
+0.11: [references/renames-0.12.0.tsv](references/renames-0.12.0.tsv) lists every name 0.12.0 renamed or removed, old to new.
 
 ## Setup: a single file, run with `dotnet run`
 
 Work in a folder of your own. Write `model.cs`:
 
 ```csharp
-#:package Kerf.Modeling@0.11.0
+#:package Kerf.Modeling@0.12.1
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;
@@ -86,7 +86,7 @@ PublishAot=false` avoids an unneeded package and its NuGet warning. Needs the .N
 ## Constrained sketches
 
 For a sketch drawn roughly and solved from constraints and dimensions (horizontal, tangent, a length of 40, ...), add
-`#:package Kerf.Sketching@0.11.0` and build a `ConstrainedSketch(Frame3D.XY)`; `Solve()` returns a
+`#:package Kerf.Sketching@0.12.1` and build a `ConstrainedSketch(Frame3D.XY)`; `Solve()` returns a
 `Result<SketchSolution>` whose `Edges()` feed `FillOutline` or `FindRegions`
 (`FillOutline(solution.Edges().Select(e => (Shape)e.Edge))`), and which reports the degrees of freedom, what's free,
 and conflicting or redundant constraints by name. Lines, circles, arcs, ellipses and splines; `Project(id, edge)`

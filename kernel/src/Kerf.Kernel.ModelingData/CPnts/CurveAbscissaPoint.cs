@@ -152,7 +152,7 @@ internal sealed class CurveAbscissaPoint
         return Math.Abs(theLength.Value());
     }
 
-    /// <summary>Kerf: the length of the curve between U1 and U2 to the relative tolerance (decision 90341), and how many
+    /// <summary>Kerf: the length of the curve between U1 and U2 to the relative tolerance (decision 3172), and how many
     /// subintervals the integration ended on.</summary>
     /// <exception cref="ConstructionErrorException">The integration fails.</exception>
     public static double SettledLength(CurveAdaptorBase c, double u1, double u2, double tol, out int subintervals)
@@ -175,7 +175,7 @@ internal sealed class CurveAbscissaPoint
     /// <param name="u1">The first parameter.</param>
     /// <param name="u2">The second parameter.</param>
     /// <param name="tol">The tolerance.</param>
-    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 90341).</param>
+    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 3172).</param>
     public static double Length(CurveAdaptorBase c, double u1, double u2, double tol, bool relative = false)
     {
         MyGaussFunction fg = new();
@@ -301,7 +301,7 @@ internal sealed class CurveAbscissaPoint
     /// <param name="u2">The second parameter.</param>
     /// <param name="tol">The tolerance.</param>
     /// <param name="relative">Kerf: the tolerances of the lengths, here and in <see cref="AdvPerform"/>, are relative to
-    /// the length where that is more than 1 (decision 90341).</param>
+    /// the length where that is more than 1 (decision 3172).</param>
     public void Init(CurveAdaptorBase c, double u1, double u2, double tol, bool relative = false)
     {
         _relative = relative;

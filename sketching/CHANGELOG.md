@@ -4,6 +4,49 @@ All notable changes to the Kerf.Sketching package. It is versioned with Kerf fro
 2538; its previews were 0.1.0-preview.N), and depends on Kerf.Modeling. Versions follow [SemVer](https://semver.org); before 1.0 a minor version
 may break the API.
 
+## 0.12.1
+
+No changes of its own: 0.12.0's code, depending on Kerf.Modeling 0.12.1, and so taking its two fixes (see
+Kerf.Modeling's CHANGELOG).
+
+## 0.12.0
+
+0.12.0 gives a sketch's points and curves tags that carry on to the faces made from it, and points found on a curve
+after each solve. A sketch solves as before, to the bit. Its argument exceptions are Kerf's own types, the caller's by
+`Diagnostic.Whose` (see Kerf.Modeling's CHANGELOG). Each entry under "In detail" names its decision.
+
+### New
+
+- **Tags:** `ConstrainedSketch.Tag`, `Untag` and `Tags`; `SketchSolution.ToCurve()` makes the solved edges into one
+  Kerf.Modeling `Curve` carrying them, for `Operations.FindRegions` to carry on to the faces; the warning
+  `sketching.tag-not-on-curve`.
+- **Points found after solving:** `ConstrainedSketch.PointAlong` and `PointBetween`, by arc length, taking no part in
+  the solve; `SketchSolution.DerivedPosition(id)` asks without throwing; the warning `sketching.derived-point-failed`.
+
+### Breaking changes
+
+- **Argument exceptions:** what Kerf.Sketching throws for a bad argument is its own type, derived from
+  .NET's argument exception it was, with the same message, so code catching those still catches it; `Diagnostic.Whose`
+  calls it `Whose.Caller`. Only a test of the exact type sees the change: use `Assert.ThrowsAny`, or test `Whose`.
+
+### In detail
+
+- **Tags on a sketch's points and curves** (decision 3405): `ConstrainedSketch.Tag("seam", "bottom.start")`,
+  `Untag` and `Tags`, kept through every change and solve. `SketchSolution.ToCurve()` (and `ToCurve(ids)`) makes the
+  solved edges into one Kerf.Modeling `Curve` carrying them, a curve's tag on its edge and a point's on the vertex of
+  every edge end joined to it by `Coincident`, for `Operations.FindRegions` to carry on to the faces; made once, so
+  asked again it is the same object. `SketchEdge.Tags` gives an edge's own, only to read: `Edges()` carry no tags into
+  `FindRegions`; give it `ToCurve(ids)`. A tag with nothing to be on (a center, a
+  spline's inner control point, a curve left out) is a warning, `sketching.tag-not-on-curve`, with the tag and the
+  point or curve as its ids.
+- **Points found after solving** (decision 3417; the guide's section 10, "Points found after solving"):
+  `ConstrainedSketch.PointAlong(id, curve, fraction)` and `PointBetween(id, curve, from, to, fraction)` add a point found
+  on a curve by arc length after each solve, given by `Position` and `GlobalPoint`, taking no part in the solve (the
+  solution is the same with or without them) and `DerivedPoints` lists them. Tagged, it is a tagged point of
+  `ToCurve()`'s curve, for `FindRegions` to carry on. One whose ends aren't on the curve once solved is the warning
+  `sketching.derived-point-failed`, and `Position` or `GlobalPoint` of it throws `InvalidOperationException`, saying
+  why; `SketchSolution.DerivedPosition(id)` asks without throwing, a `Result<Point2D>`.
+
 ## 0.11.0
 
 0.11.0 is the API release, the one rename before 1.0. The public names follow one set of rules (the full list, old to

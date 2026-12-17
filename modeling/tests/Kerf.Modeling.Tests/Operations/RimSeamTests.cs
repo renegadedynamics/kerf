@@ -1,5 +1,5 @@
 // A thin bowl's rim cut by a box whose top lies in the rim's plane, tilted 0.001 degree across the rim's seam (BOOLFLOOR
-// review, S1; kernel decision 89101). OCCT took the wall's crossing with the box's top for the rim's edge, as the crossing a
+// review, S1; kernel decision 3342). OCCT took the wall's crossing with the box's top for the rim's edge, as the crossing a
 // hair from the seam's vertex had grown it, and dropped the sliver above the rim: a Boolean right in its tolerances, wrong
 // by up to half, with no word. Each such cut is now right or fails boolean.section-edge-lost.
 using Kerf.Booleans;
@@ -140,6 +140,35 @@ public class RimSeamTests
         ModelRightOrLost(shell, tool, want);
     }
 
+    // The same with a second tool touching the first face to face, on its end x = 50, outside the shell (kernel decision
+    // 3424): the check reads the pieces the touching tools share where they lie, and still finds the rim's lost section.
+    // Right or loud, as with the one tool, and the same way as with it
+    [Theory]
+    [InlineData(1e-4)]
+    [InlineData(1e-3)]
+    [InlineData(1e-2)]
+    public void A_turned_shells_rim_crossed_near_its_seam_by_touching_tools_is_cut_right_or_fails_loudly(double z0)
+    {
+        Part shell = TurnedShell(2);
+        Part tool = Wedge(-7, 0.001, z0);
+        Part touching = Placement.Translation(55, 0, 0) * new Box(10, 10, 20);
+        double want = Math.Tan(0.001 * Math.PI / 180) * Sliver(40, 42, z0);
+
+        var one = BooleanOperations.Cut([(KShape)shell.Shape], [(KShape)tool.Shape]);
+        var two = BooleanOperations.Cut([(KShape)shell.Shape], [(KShape)tool.Shape, (KShape)touching.Shape]);
+
+        Assert.Equal(RightOrLost(one, want), RightOrLost(two, want));
+        var model = shell.Subtract([tool, touching]);
+        if (model.TryGetValue(out var value))
+        {
+            Assert.Equal(want, value.Volume, 0.02 * want);
+        }
+        else
+        {
+            Assert.Equal(BooleanDiagnostics.SectionEdgeLost, model.Error!.Code);
+        }
+    }
+
     // With a fuzzy value of 1e-4 the check was blind to the same case, as it took ten of the fuzzy value, 1e-3, for an edge's
     // reach, and the whole sliver, under 8.7e-4 thick, lies within that of the rim (review 1, S1): the fuzzy value is now added
     // once. Unchecked and checked alike, right or loud
@@ -206,7 +235,7 @@ public class RimSeamTests
         Part box = ReviewBox(d, aboutZ, deg);
 
         // At 0.01 degree the box's bottom, near parallel to the floor, also loses the floor's wedge, which no section shows
-        // (decision 89101) but the volume rules catch
+        // (decision 3342) but the volume rules catch
         bool loose = deg > 0.001;
         RightOrLost(BooleanOperations.Cut([(KShape)shell.Shape], [(KShape)box.Shape]), want, loose);
         ModelRightOrLost(shell, box, want, loose);
@@ -230,7 +259,7 @@ public class RimSeamTests
 
     // OCCT #1643's lofts, which share their first section: cut one way the cut removed nothing, and its section through the
     // middle of their sides is lost; made the other way round it's right, and its section along the shared section's edge,
-    // approximated within its own tolerance, is that edge, not a lost one (decision 89101's clearance takes the section's
+    // approximated within its own tolerance, is that edge, not a lost one (decision 3342's clearance takes the section's
     // tolerance too)
     [Fact]
     public void The_lofts_cut_the_other_way_round_is_right_and_its_section_along_their_shared_edge_isnt_lost()

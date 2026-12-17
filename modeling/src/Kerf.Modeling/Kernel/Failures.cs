@@ -64,7 +64,7 @@ internal static class Failures
     /// Whether an exception is a failure (<see cref="Failed"/>): what the layer's best-effort paths catch. Since 0.11 the
     /// kernel throws no expected failure (its members return results, kernel decisions 3008 and 3010) and an argument
     /// exception is the caller's broken precondition, so the kernel's refusals of arguments are no longer read here (decision
-    /// 60004). The kernel's own failures a few of its members still let out where the geometry can't be made (unit MOB's
+    /// 3034). The kernel's own failures a few of its members still let out where the geometry can't be made (unit MOB's
     /// list) are Kerf's bugs (<see cref="Diagnostic.Whose(Exception)"/>) and reach the caller as they were thrown.
     /// </summary>
     internal static bool IsFailure(Exception e) => e is ModelingException;
@@ -123,7 +123,7 @@ internal static class Failures
     internal static bool IsTurningFault(Diagnostic d) => d.IsError && d.Code == DiagnosticCode.EngineFault && d.TryGetValue("turning", out _);
 
     /// <summary>As <see cref="Get{T}"/>, for a kernel sweep, which the layer runs in the frame asked and no other (kernel
-    /// decision 86003), so it has no word of another frame to raise.</summary>
+    /// decision 3383), so it has no word of another frame to raise.</summary>
     internal static T GetSwept<T>(Result<T> result, Func<string> what) => Get(result, what);
 
     /// <summary>
@@ -453,7 +453,7 @@ internal static class Failures
             return value;
         // What the object already carries came from the step too (a copy of an input, an object made inside it)
         var history = WarningHistory.Of(log.Raised, [.. log.Inputs, made.WarningsHeld], log.Met);
-        // Its tags as the step leaves them: carried only where it is what it was given, placed or not (decision 83003)
+        // Its tags as the step leaves them: carried only where it is what it was given, placed or not (decision 3402)
         return (T)(object)made.WithWarnings(history).TagsAfterStep(log.Tagged);
     }
 
@@ -499,7 +499,7 @@ internal static class Failures
         WarningLog.Collector log;
         using (log = WarningLog.Open())
             made = WarningsOnFailure(log, operation);
-        if (made is not ModelShape && !outer && log.Raised.Count > 0)
+        if (made is not ModelShape && !outer && WarningLog.NeedAttention(log.Raised))
             throw WarningLog.NotCarried(log.Raised);
         return Carried(made, log);
     }
@@ -518,7 +518,7 @@ internal static class Failures
         WarningLog.Collector log;
         using (log = WarningLog.Open())
             made = WarningsOnFailure(log, operation);
-        if (log.Raised.Count > 0)
+        if (WarningLog.NeedAttention(log.Raised))
             throw WarningLog.NotCarried(log.Raised);
         return made;
     }
@@ -526,8 +526,7 @@ internal static class Failures
     // The operation's value, or its failure as a result
     private static Result<T> TryCore<T>(Func<T> operation)
     {
-        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 3124,
-        // placeholder)
+        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 3124)
         using var checks = BooleanChecks.Use();
         try
         {

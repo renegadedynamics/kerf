@@ -442,7 +442,7 @@ public static partial class FaceExtensions
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find derivative on empty face");
             if (uOrder < 0 || vOrder < 0 || uOrder + vOrder == 0)
-                throw new ArgumentException("orders must not be negative and must not both be zero");
+                throw new LayerArgumentException("orders must not be negative and must not both be zero");
             double scale = 1.0;
             if (normalize)
             {
@@ -468,7 +468,7 @@ public static partial class FaceExtensions
             var pnt = point;
             var (uv, separation) = self.ParametersOf(pnt, Constants.Tolerance);
             if (separation > Constants.Tolerance)
-                throw new ArgumentException($"point ({point.Describe()}) is {separation} from the face's surface");
+                throw new LayerArgumentException($"point ({point.Describe()}) is {separation} from the face's surface");
             double u = uv.X, v = uv.Y;
             var (uMin, uMax, vMin, vMax) = self.ParameterRange();
             if (surface.IsUPeriodic)
@@ -552,7 +552,7 @@ public static partial class FaceExtensions
         /// the tolerance, or it is within an edge's or a vertex's own tolerance of the boundary (the larger of the two there,
         /// as a solid's classifier has it). The shorthand of the kernel's <c>IsOnFace</c>, whose result is a failure where the point can't be
         /// decided. Before 0.12 a point more than 1e-12 off the face was off it whatever the tolerance (kernel decision
-        /// 89201); build123d's <c>Face.is_inside</c>, which classifies the face as a solid, still differs so, as does a face
+        /// 3336); build123d's <c>Face.is_inside</c>, which classifies the face as a solid, still differs so, as does a face
         /// wrapped in a shell of its own here.
         /// </summary>
         /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):
@@ -644,7 +644,7 @@ public static partial class FaceExtensions
         public ShapeList<IShape2D> ProjectToShape(Shape targetObject, Vector3D direction)
         {
             if (targetObject.TryAs<Vertex>(out _))
-                throw new ArgumentException("projection to a vertex is not supported");
+                throw new LayerArgumentException("projection to a vertex is not supported");
             var maxDimension = TopologyUtils.FindMaxDimension([self, targetObject]);
             var extruded = TopoUtil.Extrude(self, direction * maxDimension);
             var intersected = new List<IShape2D>();
@@ -669,11 +669,11 @@ public static partial class FaceExtensions
     {
         var inner = innerWires?.Select(w => w).ToList() ?? [];
         if (!outerWire.IsClosed || inner.Any(w => !w.IsClosed))
-            throw new ArgumentException("Face can only be created with closed wires");
+            throw new LayerArgumentException("Face can only be created with closed wires");
         if (surface is null)
             return TopoUtil.MakeFaceFromWires(outerWire, inner);
         if (surface.Value.IsEmpty)
-            throw new ArgumentException("Can't build a face on an empty surface");
+            throw new LayerArgumentException("Can't build a face on an empty surface");
         return TopoUtil.MakeFaceOnSurface(surface.Value, outerWire, inner);
     }
 

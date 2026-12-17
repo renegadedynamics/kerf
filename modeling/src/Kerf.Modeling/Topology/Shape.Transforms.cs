@@ -27,7 +27,7 @@ internal static class ShapeTransforms
     private static void CheckScale(double factor)
     {
         if (factor == 0 || !double.IsFinite(factor))
-            throw new ArgumentException($"A scale factor must be finite and not zero: this one is {factor}.");
+            throw new LayerArgumentException($"A scale factor must be finite and not zero: this one is {factor}.");
     }
 
     // Zero is allowed only along an axis the shape has no extent on: a sketch in XY scaled by (2, 1, 0)
@@ -37,7 +37,7 @@ internal static class ShapeTransforms
         {
             Vector3D size = shape.BoxWithWarnings().Size;
             if (factors.X == 0 && size.X > Constants.Tolerance || factors.Y == 0 && size.Y > Constants.Tolerance || factors.Z == 0 && size.Z > Constants.Tolerance)
-                throw new ArgumentException($"A scale factor of zero would collapse this shape: {factors.X}, {factors.Y}, {factors.Z} on a size of {size.X}, {size.Y}, {size.Z}.");
+                throw new LayerArgumentException($"A scale factor of zero would collapse this shape: {factors.X}, {factors.Y}, {factors.Z} on a size of {size.X}, {size.Y}, {size.Z}.");
         }
         if (factors.X != 0)
             CheckScale(factors.X);
@@ -311,7 +311,7 @@ public static partial class ModelShapeOperations
 
         /// <summary>
         /// A copy mirrored about <paramref name="mirrorPlane"/>, without the original (the plane is written out: decision
-        /// 67009, the owner's Q5). A transformation, as a move is: the same step, which still made every face of it
+        /// 3122, the owner's Q5). A transformation, as a move is: the same step, which still made every face of it
         /// (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>). <see cref="Operations.Mirror(Part, Frame3D)"/> is a
         /// copying step, whose faces are its own. For what was derived from what, both are copies alike: what they copy placed
         /// again (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).

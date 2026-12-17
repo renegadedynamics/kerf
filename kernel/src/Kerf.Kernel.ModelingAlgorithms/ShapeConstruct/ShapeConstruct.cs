@@ -296,7 +296,7 @@ internal static partial class ShapeConstruct
             catch (Exception caught) when (Refusal.IsFailure(caught))
             {
                 // a lower continuity is tried; a failure at C0 gives up, where OCCT retried C0 without end (decision
-                // 16505)
+                // 1432)
                 if (cnt == 0)
                 {
                     break;

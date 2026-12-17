@@ -738,7 +738,7 @@ internal abstract class LocationLaw : Transient
     }
 
     /// <summary>The path's own derivative at <paramref name="param"/> on the law of rank <paramref name="index"/> (Kerf,
-    /// decision 86001): along the path, where the frame's third axis may not be (a constant binormal tilts it); null for a
+    /// decision 3381): along the path, where the frame's third axis may not be (a constant binormal tilts it); null for a
     /// law without a curve.</summary>
     internal Vector3D? Tangent(int index, double param)
     {

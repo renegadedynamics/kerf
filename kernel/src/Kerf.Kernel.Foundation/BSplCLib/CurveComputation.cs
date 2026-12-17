@@ -1551,13 +1551,13 @@ internal static class CurveComputation
             && (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(degree)
                 || global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, isRational, dc_poles, degree + 1, dimension)))
         {
-            // Kerf (decisions 90221, 90224): on the stable path the cache holds the span's Bezier poles (its de Boor
+            // Kerf (decisions 3159, 3162): on the stable path the cache holds the span's Bezier poles (its de Boor
             // poles with both span ends inserted to multiplicity degree, convex combinations only), homogeneous for a
             // rational curve; a power basis loses up to 3^degree times the rounding there however its coefficients
             // are computed
             if (!exact.IsEmpty)
             {
-                // Kerf (decision 90231): the exact local de Boor poles (in the cache's row layout, a weight column of 1
+                // Kerf (decision 3169): the exact local de Boor poles (in the cache's row layout, a weight column of 1
                 // where the weights are all equal) and the 2 · degree local knots, from which the cache takes its
                 // derivative poles by divided differences
                 for (int i = 0; i <= degree; i++)
@@ -1590,7 +1590,7 @@ internal static class CurveComputation
         }
 
         // spreadWeights false: a span past the weight gate returned above (mayBeStable), or the caller (Segment below the
-        // gate, the osculating surface) keeps OCCT's Taylor form on purpose (decisions 90225, 90227)
+        // gate, the osculating surface) keeps OCCT's Taylor form on purpose (decisions 3163, 3165)
         global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(param, degree, degree, dc_knots, dimension, dc_poles, spreadWeights: false);
 
         double coeff = 1.0;

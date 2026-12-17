@@ -7,12 +7,12 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// <see cref="Patch"/>'s work (decisions 87003 to 87006 and 87008 to 87013): the loop ordered and checked, the surface
+/// <see cref="Patch"/>'s work (decisions 3313 to 3316 and 3318 to 3323): the loop ordered and checked, the surface
 /// chosen and built, and measured against the loop through the kernel's public geometry alone.
 /// </summary>
 internal static partial class PatchBuilder
 {
-    // Ends closer than a tenth of the applied tolerance meet (decision 87009); gaps over SnapAbove are closed by moving the
+    // Ends closer than a tenth of the applied tolerance meet (decision 3319); gaps over SnapAbove are closed by moving the
     // ends to meet
     private const double JoinFraction = 0.1;
     private const double SnapAbove = 1e-9;
@@ -20,7 +20,7 @@ internal static partial class PatchBuilder
     private const double MatchTolerance = 1e-6;
     // Samples along each edge for the loop's checks
     private const int Samples = 64;
-    // Samples along each edge for the measures, each local largest then refined (decision 87008)
+    // Samples along each edge for the measures, each local largest then refined (decision 3318)
     private const int MeasureSamples = 128;
     // A Coons patch's surface is checked for folds on this grid
     private const int FoldGrid = 33;
@@ -28,17 +28,17 @@ internal static partial class PatchBuilder
     private const int InsideGrid = 24;
     // A corner turning back by this much or more is a cusp: the loop runs back along itself
     private const double CuspDegrees = 179.9;
-    // The second plate's samples per curve, against the first's (decision 87010)
+    // The second plate's samples per curve, against the first's (decision 3320)
     private const double ResampleFactor = 1.5;
-    // The response check bends the boundary by this fraction of the loop's diagonal (decision 87011)
+    // The response check bends the boundary by this fraction of the loop's diagonal (decision 3321)
     internal const double SettledFraction = 1e-3;
     // A tangent plate built again from another sampling may move inside by this fraction of the patch's tolerance
-    // (decision 87012)
+    // (decision 3322)
     internal const double SettledTolerance = 0.5;
-    // A plate whose inside moves more than this many times as far as its boundary is bent is refused (decisions 87011,
-    // 87012)
+    // A plate whose inside moves more than this many times as far as its boundary is bent is refused (decisions 3321,
+    // 3322)
     internal const double ResponseLimit = 2.5;
-    // The degree of the finer approximation a plate's face is checked against inside (decision 87012)
+    // The degree of the finer approximation a plate's face is checked against inside (decision 3322)
     private const int ReferenceDegree = 14;
     // The ladder stops once a rung past the first is this many times the tolerance off: no finer rung has been seen to
     // close such a gap, and each costs more than the last (review 2, S1)
@@ -52,42 +52,42 @@ internal static partial class PatchBuilder
     /// <summary>The edges given and the options, checked as a caller could check them, without geometry.</summary>
     internal static Request Given(IEnumerable<IShape> boundary, PatchOptions options)
     {
-        ArgumentNullException.ThrowIfNull(boundary);
-        ArgumentNullException.ThrowIfNull(options);
+        LayerArgumentNullException.ThrowIfNull(boundary);
+        LayerArgumentNullException.ThrowIfNull(options);
         var edges = ImmutableArray.CreateBuilder<Edge>();
         foreach (var item in boundary)
         {
             if (item is null)
-                throw new ArgumentException("A shape given to a patch's boundary is null.", nameof(boundary));
+                throw new LayerArgumentException("A shape given to a patch's boundary is null.", nameof(boundary));
             var shape = item.AsShape();
             if (shape.IsDefault)
                 continue;
             if (shape.Type is not (ShapeKind.Edge or ShapeKind.Wire or ShapeKind.Compound))
-                throw new ArgumentException($"A patch's boundary is edges, wires or curves, not a {TopoUtil.KindName(shape)}.", nameof(boundary));
+                throw new LayerArgumentException($"A patch's boundary is edges, wires or curves, not a {TopoUtil.KindName(shape)}.", nameof(boundary));
             if (shape.Type == ShapeKind.Compound && shape.SubShapes<Face>().Any())
-                throw new ArgumentException("A patch's boundary is edges, wires or curves, not faces: give a face's edges or outer wire.", nameof(boundary));
+                throw new LayerArgumentException("A patch's boundary is edges, wires or curves, not faces: give a face's edges or outer wire.", nameof(boundary));
             foreach (var edge in shape.SubShapes<Edge>())
                 if (!edge.IsDegenerate)
                     edges.Add(edge);
         }
         if (edges.Count == 0)
-            throw new ArgumentException("A patch needs the edges of a closed loop, and none were given.", nameof(boundary));
+            throw new LayerArgumentException("A patch needs the edges of a closed loop, and none were given.", nameof(boundary));
         if (!(options.Tolerance > 0) || !double.IsFinite(options.Tolerance))
-            throw new ArgumentException($"A patch's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
+            throw new LayerArgumentException($"A patch's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
         if (!(options.AngularTolerance.Radians > 0) || !double.IsFinite(options.AngularTolerance.Radians))
-            throw new ArgumentException("A patch's angular tolerance must be positive and finite.", nameof(options));
+            throw new LayerArgumentException("A patch's angular tolerance must be positive and finite.", nameof(options));
         if (options.MaxDegree < 3)
-            throw new ArgumentException($"A patch's highest degree must be at least 3, not {options.MaxDegree}.", nameof(options));
+            throw new LayerArgumentException($"A patch's highest degree must be at least 3, not {options.MaxDegree}.", nameof(options));
         if (options.MaxSegments < 1)
-            throw new ArgumentException($"A patch's most segments must be at least 1, not {options.MaxSegments}.", nameof(options));
+            throw new LayerArgumentException($"A patch's most segments must be at least 1, not {options.MaxSegments}.", nameof(options));
         if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
-            throw new ArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture, $"A patch's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
+            throw new LayerArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture, $"A patch's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
         if (options.TangentTo.IsDefault || options.Points.IsDefault)
-            throw new ArgumentException("A patch's TangentTo and Points must be arrays, empty for none.", nameof(options));
+            throw new LayerArgumentException("A patch's TangentTo and Points must be arrays, empty for none.", nameof(options));
         if (options.TangentTo.Any(f => f.IsDefault))
-            throw new ArgumentException("A face given to a patch's TangentTo is null.", nameof(options));
+            throw new LayerArgumentException("A face given to a patch's TangentTo is null.", nameof(options));
         if (options.Points.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)))
-            throw new ArgumentException("A point given to a patch's Points isn't finite.", nameof(options));
+            throw new LayerArgumentException("A point given to a patch's Points isn't finite.", nameof(options));
         return new Request(edges.ToImmutable(), options);
     }
 
@@ -388,7 +388,7 @@ internal static partial class PatchBuilder
         return span;
     }
 
-    // The loop refused if it crosses or touches itself, or turns back at a corner (decision 87009). The loop is compared
+    // The loop refused if it crosses or touches itself, or turns back at a corner (decision 3319). The loop is compared
     // with itself segment by segment, its samples' chords, and each pair near enough refined on the curves within the two
     // segments' own parameters. Two kinds of pair are left out, as they can't cross:
     // - at each vertex, the two edges as far as each stays within a cone about the way it leaves the vertex, the cones'
@@ -540,7 +540,7 @@ internal static partial class PatchBuilder
     }
 
     // The foot of p on the curve polished by Newton's steps from t, within the range: the kernel's projection stops within
-    // its own tolerance, near 1e-7, which the measures look past (decision 87008)
+    // its own tolerance, near 1e-7, which the measures look past (decision 3318)
     private static Point3D Polished(Curve3D curve, Interval range, Point3D p, double t)
     {
         var q = curve.Evaluate(t);
@@ -622,7 +622,7 @@ internal static partial class PatchBuilder
         return true;
     }
 
-    // A corner no surface can be tangent at as asked (decision 90001, the reason value): reason 1, two edges asked tangent
+    // A corner no surface can be tangent at as asked (decision 3327, the reason value): reason 1, two edges asked tangent
     // meet there and their faces' tangent planes differ; reason 2, an edge asked tangent meets one that isn't, and that
     // edge leaves the face's tangent plane there, so a surface along both edges can't be tangent to the face
     private static void CheckCorners(List<Run> loop, Angle tolerance)
@@ -792,7 +792,7 @@ internal static partial class PatchBuilder
         }
 
         // The quadric the loop lies on: the faces' own, if every edge is asked tangent to faces on one and the loop bounds a
-        // region of it away from them, or the sphere a loop asked nothing tangent lies on (decision 87013)
+        // region of it away from them, or the sphere a loop asked nothing tangent lies on (decision 3323)
         if (OnQuadric(loop) is { } onQuadric)
             return onQuadric;
 
@@ -806,7 +806,7 @@ internal static partial class PatchBuilder
         }
 
         // The variational fill, where it is tried first; the plate where it doesn't apply or refuses, carrying its reason if
-        // the plate refuses too (decision 90001)
+        // the plate refuses too (decision 3327)
         if (VariationalFor(sides.Count, options))
         {
             if (Variational(loop, sides, out var refused) is { } filled)
@@ -827,7 +827,7 @@ internal static partial class PatchBuilder
         return Plate(loop);
     }
 
-    // Whether a loop of this many sides is made a Coons patch. Ruling 3 (decision 87004): four sides only; two- and
+    // Whether a loop of this many sides is made a Coons patch. Ruling 3 (decision 3314): four sides only; two- and
     // three-sided loops go to the plate. Collapsed-corner Coons patches of two and three sides are `sides is >= 2 and <= 4`
     // here, Surfaces.Coons making them as they are; PatchTests' three-sided cases say what each loop gives today
     private static bool CoonsFor(int sides) => sides == 4;
@@ -924,12 +924,12 @@ internal static partial class PatchBuilder
 
     // The plate: at degree 3 where a face is asked tangent, 2 otherwise, through the ladder (coarse first, each rung finer,
     // stopping at the first within the tolerance); then checked against a second plate, and refused if the two differ. A
-    // plate off its boundary is refused there and then, without the check (decision 87012; review 2, S1)
+    // plate off its boundary is refused there and then, without the check (decision 3322; review 2, S1)
     private static (Face, PatchReport) Plate(Loop loop)
     {
-        // The owner's degree (decision 87012): 3 where a face is asked tangent, whose G1 condition pins the plate; 2
+        // The owner's degree (decision 3322): 3 where a face is asked tangent, whose G1 condition pins the plate; 2
         // otherwise, which the boundary determines (the kernel's degree 3 on a C0 loop is left to rounding, and refused
-        // there as construction.fill-undetermined, decision 89002, only where it leans far on it)
+        // there as construction.fill-undetermined, decision 3330, only where it leans far on it)
         bool tangent = loop.Runs.Any(r => r.Support is not null);
         int degree = tangent ? 3 : 2;
         var (face, measure, unsettled) = PlateAt(loop, degree, tangent);
@@ -953,7 +953,7 @@ internal static partial class PatchBuilder
         {
             var rung = asked with { Degree = Math.Min(asked.Degree, options.MaxDegree), Segments = Math.Min(asked.Segments, options.MaxSegments) };
             // Far off after the second rung, made or not: the finest won't close it (review 2, S1; a second rung that failed is
-            // no better, as at 1000 times the size, where the finest then takes 7 s to fail as well: decision 87012)
+            // no better, as at 1000 times the size, where the finest then takes 7 s to fail as well: decision 3322)
             if (tried.Count >= 2 && best is { } sofar && sofar.Measure.Off > HopelessFactor * loop.Tolerance)
                 break;
             if (!tried.Add(rung))
@@ -977,7 +977,7 @@ internal static partial class PatchBuilder
             if (Measured(PatchConstruction.Plate, face, loop) is not { } measure)
                 continue;
             // Inside, the face only approximates its plate, within its degree and segments: where it meets its boundary, it is
-            // compared with a far finer approximation of the same plate (decision 87012)
+            // compared with a far finer approximation of the same plate (decision 3322)
             if (Within(measure.Report, loop))
                 measure = measure with { Approximation = Approximation(face, constraints, rung, degree, initial, loop) };
             if (best is null || measure.Off < best.Value.Measure.Off)
@@ -1083,7 +1083,7 @@ internal static partial class PatchBuilder
     }
 
     // The plate starts from the loop's average plane: left to find its own start, the kernel fits a surface to the
-    // boundary's points alone, whose inside nothing holds (decision 87005)
+    // boundary's points alone, whose inside nothing holds (decision 3315)
     private static Face? InitialPlane(Loop loop)
     {
         if (!(loop.Area.Magnitude > 0))
@@ -1129,7 +1129,7 @@ internal static partial class PatchBuilder
         return inside;
     }
 
-    // The plate checked against one more (decisions 87010 to 87012):
+    // The plate checked against one more (decisions 3320 to 3322):
     // - asked tangent (degree 3): built again at the same rung from another sampling of its boundary: where its inside
     //   moves by more than half the patch's tolerance, its sampling set it, not the loop and what was asked;
     // - otherwise (degree 2, which converges, so resampling it only costs): built from the boundary bent square to the
@@ -1184,14 +1184,14 @@ internal static partial class PatchBuilder
         }
 
         // A face asked tangent (degree 3): built again from another sampling, which must agree; a C0 loop (degree 2, which
-        // its boundary determines): the boundary bent, to which the plate must respond in proportion (decision 87012)
+        // its boundary determines): the boundary bent, to which the plate must respond in proportion (decision 3322)
         bool tangent = loop.Runs.Any(r => r.Support is not null);
         const string resampled = "built again from another sampling of the same boundary";
         ModelingException? failure = null;
         var settled = tangent ? Moved(constraints, (int)Math.Round(rung.Samples * ResampleFactor), resampled, out failure) : null;
         // Held to the patch's own tolerance, halved as the move found is a little less than the error it shows: a point
         // inside a tangent cap that its tangency's surface doesn't pass through leaves the plate to its sampling, by up to
-        // ten times the tolerance, moving 0.85 to 0.94 times as much (decision 87012)
+        // ten times the tolerance, moving 0.85 to 0.94 times as much (decision 3322)
         double settledLimit = loop.Tolerance * SettledTolerance;
         if (failure is not null)
             return failure;
@@ -1223,7 +1223,7 @@ internal static partial class PatchBuilder
     private static List<FillConstraint>? Perturbed(Loop loop, Frame plane, double size)
     {
         // A saddle in the plane's axes, smooth along any loop; the nearest conic's value, used before, is noise along a loop
-        // that lies on it (a ring), and the edges through it ring (decision 87012)
+        // that lies on it (a ring), and the edges through it ring (decision 3322)
         double Bend(Point3D p)
         {
             double u = (p - plane.Center).Dot(plane.X) / plane.Scale, v = (p - plane.Center).Dot(plane.Y) / plane.Scale;
@@ -1275,7 +1275,7 @@ internal static partial class PatchBuilder
         return q;
     }
 
-    // A plate folds where, inside the loop, its normal points both ways across the loop's mean plane (decision 87010)
+    // A plate folds where, inside the loop, its normal points both ways across the loop's mean plane (decision 3320)
     private static void CheckPlateFolds(Face face, Loop loop)
     {
         if (!(loop.Area.Magnitude > 0) || !face.ToSurface().TryGetValue(out var surface))
@@ -1337,7 +1337,7 @@ internal static partial class PatchBuilder
                 $"The patch's {Name(report.Construction)} is {largest.e.Deviation:G3} mm off edge {largest.i + 1} of its boundary at its finest, more than its tolerance of {tolerance:G3} mm."),
                 [("deviation", largest.e.Deviation), ("tolerance", tolerance), ("edge", largest.i + 1)], largest.e.Boundary);
         // Inside, a plate's face approximates the plate: off it past the tolerance there, or not known not to be, though it
-        // meets its boundary (decision 87012)
+        // meets its boundary (decision 3322)
         if (!(measure.Approximation <= tolerance))
             throw double.IsNaN(measure.Approximation)
                 ? Refusal(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
@@ -1371,7 +1371,7 @@ internal static partial class PatchBuilder
     // The raise said as it is: which of the patch's edges carry a tolerance raised to cover the distance, or that none does;
     // and for a plate whose response to its boundary was checked, how far inside it may be from the plate of the exact loop:
     // the response check holds that, for the bend it tries, to ResponseLimit times the boundary's deviation, an estimate
-    // (decision 87015)
+    // (decision 3325)
     private static Diagnostic Raised(PatchReport report, Face face, PatchEdgeReport edge, int index, double own, double tolerance, bool responded)
     {
         var carrying = report.Edges.Select((e, i) => (e, i)).Where(x => x.e.PatchEdge.Tolerance > own).ToList();
@@ -1419,7 +1419,7 @@ internal static partial class PatchBuilder
         public double Approximation { get; init; }
 
         /// <summary>Whether a plate's response to its boundary bent was checked and found within ResponseLimit: then its inside
-        /// is estimated within ResponseLimit times its boundary's deviation of the plate of the exact loop (decision 87015).</summary>
+        /// is estimated within ResponseLimit times its boundary's deviation of the plate of the exact loop (decision 3325).</summary>
         public bool Responded { get; init; }
 
         /// <summary>The larger of the boundary's deviation and the inside's, by which rungs are compared.</summary>
@@ -1427,7 +1427,7 @@ internal static partial class PatchBuilder
     }
 
     // The largest value of f over [0, 1]: sampled at `samples` intervals, each local largest then refined by Brent's method
-    // between its neighbors (decision 87008)
+    // between its neighbors (decision 3318)
     internal static double Largest(Func<double, double> f, int samples)
     {
         var values = new double[samples + 1];
@@ -1526,7 +1526,7 @@ internal static partial class PatchBuilder
             return null;
         // Which patch edges run along which runs: each run has the patch edge nearest its middle, and each patch edge the run
         // nearest its own middle. So a run that the surface's seam or pole divides has every piece of it, and a patch edge
-        // joined from several runs (a Coons patch's side) has all of them (decision 87014)
+        // joined from several runs (a Coons patch's side) has all of them (decision 3324)
         var owner = new int[runs.Count];
         var edgesOf = new List<int>[runs.Count];
         var runsOf = new List<int>[patchEdges.Count];
@@ -1607,7 +1607,7 @@ internal static partial class PatchBuilder
     private readonly record struct PatchEdge(Edge Edge, Curve3D Curve, Interval Range, Curve2D OnFace, Interval OnRange);
 
     // The largest angle between the patch and the face it is asked tangent to along the run, 0 to 180°: between the patch's
-    // way away from the edge across its surface and the face's continued across the edge (decision 87008). A patch folded
+    // way away from the edge across its surface and the face's continued across the edge (decision 3318). A patch folded
     // back onto the face reads 180°. Where the side either face lies on can't be told, the angle between the normals as
     // lines, 0 to 90°. The patch's normal at a point of the run is taken on the nearest of its edges along the run
     private static double TangentAngle(Run run, Face support, Face face, FaceSurface surface, List<PatchEdge> along, double size)

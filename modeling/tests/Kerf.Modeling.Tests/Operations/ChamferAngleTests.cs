@@ -133,15 +133,54 @@ public class ChamferAngleTests
     // OPS-A re-review, Rn2: just under the angle that fits, the chamfer's other side is longer than the face: the failure
     // gives the length and angle asked, and that side, where it named only the side as "a length"
     [Fact]
-    public void A_chamfer_too_large_on_its_other_side_says_the_length_and_angle_asked()
+    public void A_chamfer_whose_other_side_runs_past_a_faces_end_is_built()
     {
         Part hexagon = Extrude(new RegularPolygon(10, 6), 5).Value;
         Edge upright = hexagon.Edges().Where(e => Math.Abs(e.Center().Z - 2.5) < 1e-6).First();
+        // Its other side, 1 sin 59° / sin 1° = 49.114, runs past the 10 wide face's end onto the next, which turns away: built as if
+        // the face went on (Kerf decision 3183), the hexagon less the side of the chamfer's line by the edge, 1258.79924825 by a
+        // polygon clipped apart from Kerf
         var made = Chamfer(hexagon, [upright], 1, Angle.FromDegrees(59));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(made.Diagnostics, d => d.Code == Kerf.Fillets.FilletDiagnostics.PastFaceEnd);
+        Assert.Equal(1258.7992482520244, made.Value.Volume, 1e-6);
+        Assert.True(made.Value.IsValid);
+    }
+
+    // Lane FF review 4, B1: a fin 40 x 2 x 10 whose far top edge is rounded 1, its near top edge chamfered at 45° from the top.
+    // Where the length runs off the top onto the round, the kernel refuses it (Kerf decision 3200): ChFi3d would measure the
+    // angle from the round. The retry by two distances isn't asked there, as it built the chord chamfer (3199), its face at
+    // 42.5°, not 45°, without a word (767.1126 at 1.1, 743.5184 at 1.5)
+    [Theory]
+    [InlineData(1.1)]
+    [InlineData(1.5)]
+    public void A_chamfer_by_an_angle_running_off_its_face_onto_a_tangent_round_fails(double length)
+    {
+        (Part fin, Edge near, Face top) = RoundedFin();
+        var made = Chamfer(fin, [near], length, Angle.FromDegrees(45), top);
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
-        Assert.StartsWith("The chamfer with a length of 1 at 59°", made.Error.Message);
-        Assert.Contains("its other side 49.114", made.Error.Message);
+        Assert.Contains("onto a face tangent to it", made.Error.Message);
+        Assert.Throws<ModelingException>(() => fin.Chamfer([near], length, Angle.FromDegrees(45), top));
+    }
+
+    // On the top, it's built at the angle asked: 0.9 at 45° takes 0.9 x 0.9 / 2 along the 40
+    [Fact]
+    public void A_chamfer_by_an_angle_within_its_face_beside_a_tangent_round_is_built()
+    {
+        (Part fin, Edge near, Face top) = RoundedFin();
+        Part built = Chamfer(fin, [near], 0.9, Angle.FromDegrees(45), top).Value;
+        Assert.Equal(fin.Volume - 40 * 0.9 * 0.9 / 2, built.Volume, 4);
+    }
+
+    private static (Part Fin, Edge Near, Face Top) RoundedFin()
+    {
+        Part box = new Box(40, 2, 10);
+        Edge far = box.Edges().Single(e => Math.Abs(e.Center().Y - 1) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
+        Part fin = Fillet(box, [far], 1).Value;
+        Edge near = fin.Edges().Single(e => Math.Abs(e.Center().Y + 1) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
+        Face top = fin.Faces().Single(f => Math.Abs(f.Center().Z - 5) < 1e-9 && f.NormalAt().Z > 0.999);
+        return (fin, near, top);
     }
 
     private readonly ITestOutputHelper? Output;

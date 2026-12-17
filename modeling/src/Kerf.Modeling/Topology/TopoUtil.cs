@@ -86,7 +86,7 @@ internal static partial class TopoUtil
         ShapeKind.Solid => ShapeKind.Solid,
         ShapeKind.CompositeSolid => ShapeKind.CompositeSolid,
         ShapeKind.Compound => ShapeKind.Compound,
-        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+        _ => throw new LayerFaultException($"No shape is of kind {type}."),
     };
 
     internal static ShapeKind FromTopAbs(ShapeKind type) => type switch
@@ -99,14 +99,14 @@ internal static partial class TopoUtil
         ShapeKind.Solid => ShapeKind.Solid,
         ShapeKind.CompositeSolid => ShapeKind.CompositeSolid,
         ShapeKind.Compound => ShapeKind.Compound,
-        _ => throw new ArgumentException($"Unable to cast {type}"),
+        _ => throw new LayerFaultException($"No shape is of kind {type}."),
     };
 
     /// <summary>The shape's TopAbs type; a null shape has none.</summary>
     internal static ShapeKind ShapeTypeOf(Shape obj)
     {
         if (obj.IsDefault)
-            throw new ArgumentException("The shape is null");
+            throw new LayerArgumentException("The shape is null");
         return obj.Type;
     }
 
@@ -135,7 +135,7 @@ internal static partial class TopoUtil
         ShapeKind.Solid => [.. shape.SubShapes<Solid>(avoid).Select(s => s.AsShape())],
         ShapeKind.CompositeSolid => [.. shape.SubShapes<CompositeSolid>(avoid).Select(s => s.AsShape())],
         ShapeKind.Compound => [.. shape.SubShapes<Compound>(avoid).Select(s => s.AsShape())],
-        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+        _ => throw new LayerFaultException($"No shape is of kind {type}."),
     };
 
     /// <summary>The distinct sub-shapes of a type (by <c>IsSame</c>), in the order exploration first reaches them.</summary>
@@ -401,11 +401,11 @@ internal static partial class TopoUtil
             BooleanKind.Common => BooleanOperations.Intersect(args, tools, o),
             BooleanKind.Section => BooleanOperations.Section(args, tools, o),
             BooleanKind.Split => BooleanOperations.Split(args, tools, o),
-            _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+            _ => throw new LayerFaultException($"No Boolean is {operation}."),
         };
         // A result that lost an edge where its inputs cross is made again as the kernel makes a wrong checked one, its first
         // attempt's warnings carried with the retry's, and fails with that error if none of those ways keeps it: every
-        // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 89102, placeholder)
+        // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 3343)
         if (result.Error?.Code == BooleanDiagnostics.SectionEdgeLost && operation is BooleanKind.Fuse or BooleanKind.Cut or BooleanKind.Common)
         {
             var again = BooleanOperations.RetryWithVolumeCheck(operation switch

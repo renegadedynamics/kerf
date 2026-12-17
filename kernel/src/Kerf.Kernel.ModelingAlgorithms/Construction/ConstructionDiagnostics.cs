@@ -27,7 +27,7 @@ public static class ConstructionDiagnostics
     /// edge's tolerance was raised to cover), <c>tolerance</c> and <c>edge</c> (the constraint's place, from 1), the edge
     /// among its shapes. A plate surface passes through its constraints only at the points it samples on them, and its
     /// approximation only within what its degree and segments allow; the edges' tolerances grow to cover the rest, and
-    /// later Booleans work to them, so the growth is said (decision 87001).
+    /// later Booleans work to them, so the growth is said (decision 3311).
     /// </summary>
     public static DiagnosticCode FillInexact { get; } = new("construction.fill-inexact");
 
@@ -37,12 +37,12 @@ public static class ConstructionDiagnostics
     /// <c>angle</c> (the largest angle in degrees between the two surfaces' normals along the edge), <c>tolerance</c> (in
     /// degrees) and <c>edge</c> (the constraint's place, from 1), the edge and its face among its shapes. A plate surface is
     /// a graph over its average plane, so it can't be tangent to a face square to that plane (a cylinder's cap tangent to
-    /// its side): OCCT returns such a filling, 90° off, as done (decision 87001).
+    /// its side): OCCT returns such a filling, 90° off, as done (decision 3311).
     /// </summary>
     public static DiagnosticCode FillNotTangent { get; } = new("construction.fill-not-tangent");
 
     /// <summary>
-    /// A filling whose plate leans on a shape its constraints leave free (decisions 89001, 89002): a polynomial that moves
+    /// A filling whose plate leans on a shape its constraints leave free (decisions 3329, 3330): a polynomial that moves
     /// the plate more than <c>allowed</c> while every constraint stays within its tolerance, along which the face lies
     /// more than <c>allowed</c> across itself. Values <c>realized</c> (how far the face lies along such shapes),
     /// <c>spread</c> (how far another plate as good lies from it, at least), <c>tolerance</c> (the 3D tolerance) and
@@ -51,7 +51,7 @@ public static class ConstructionDiagnostics
     public static DiagnosticCode FillUndetermined { get; } = new("construction.fill-undetermined");
 
     /// <summary>
-    /// A filling whose plate couldn't be solved to tolerance (decision 89006): its equations are singular to working
+    /// A filling whose plate couldn't be solved to tolerance (decision 3334): its equations are singular to working
     /// precision, and the regularised solution misses a constraint past the 3D tolerance. Values <c>residual</c> and
     /// <c>tolerance</c>: <c>construction.fill-ill-conditioned</c>.
     /// </summary>
@@ -59,7 +59,7 @@ public static class ConstructionDiagnostics
 
     /// <summary>
     /// A filling refused at a boundary joint whose curves go on straight in the plate's parameters while they bend in
-    /// space (decision 89007): a plate of degree 3 or more is smooth in its parameters, and none of finite bending energy
+    /// space (decision 3335): a plate of degree 3 or more is smooth in its parameters, and none of finite bending energy
     /// meets both sides within the 3D tolerance. Values <c>bend</c> (the angle between the edges' tangents, radians),
     /// <c>turn</c> (in the parameters, radians), <c>spacing</c> (the sample spacing judged over) and <c>tolerance</c>:
     /// <c>construction.fill-slope-kink</c>.
@@ -67,7 +67,7 @@ public static class ConstructionDiagnostics
     public static DiagnosticCode FillSlopeKink { get; } = new("construction.fill-slope-kink");
 
     /// <summary>
-    /// A warning: the filling's plate couldn't be measured for how well its boundary determines it (decision 89002), so
+    /// A warning: the filling's plate couldn't be measured for how well its boundary determines it (decision 3330), so
     /// <see cref="FillUndetermined"/> wasn't checked: <c>construction.fill-unmeasured</c>.
     /// </summary>
     public static DiagnosticCode FillUnmeasured { get; } = new("construction.fill-unmeasured");
@@ -147,7 +147,7 @@ public static class ConstructionDiagnostics
     /// it is wrong, by more the sharper the corner (a disc round a 90° corner came out 50% short there):
     /// <c>construction.sweep-transformed-corner</c>, its values <c>corners</c> (how many) and <c>degrees</c> (the sharpest
     /// turn). <see cref="TransitionMode.RightCorner"/> (the default) or <see cref="TransitionMode.RoundCorner"/> treats a
-    /// corner (Kerf, decision 86005). The corner angle is <see cref="SweepOptions.CornerAngle"/>, or OCCT's 1e-2 rad
+    /// corner (Kerf, decision 3385). The corner angle is <see cref="SweepOptions.CornerAngle"/>, or OCCT's 1e-2 rad
     /// (0.57°) where it is null: a join turning by less is no corner to the sweep, which runs on through it tilting the
     /// section, and says nothing (a 0.5° turn's volume came out 1.9e-5 short); give a smaller corner angle to have it
     /// treated, and said.
@@ -158,7 +158,7 @@ public static class ConstructionDiagnostics
     /// A sweep in the minimal-twist frame round a closed path with corners, whose frame comes back turned (the path's
     /// holonomy), failed: <c>construction.sweep-closed-corners-turned</c>, with the values <c>closing-turn</c> (degrees)
     /// and <c>corners</c>. The turn is spread along the path, turning the section about each straight edge, and the
-    /// corners can't be cut where it turns. Fillet the path's corners, or sweep it open (Kerf, decision 86010).
+    /// corners can't be cut where it turns. Fillet the path's corners, or sweep it open (Kerf, decision 3390).
     /// </summary>
     public static DiagnosticCode SweepClosedCornersTurned { get; } = new("construction.sweep-closed-corners-turned");
 

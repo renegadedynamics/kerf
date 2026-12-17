@@ -3,7 +3,7 @@ using Kerf.Construction;
 
 namespace Kerf.Modeling;
 
-// A loft's rails (decisions 89502 to 89504, 89508): where each crosses the sections, how the loft's v runs along
+// A loft's rails (decisions 3281 to 3283, 3287): where each crosses the sections, how the loft's v runs along
 // it, and the loft's faces beside it made from the loft without rails by each rail's map, a complex multiplier about the
 // sections' centers in the plane square to the loft's axis (a swung surface, exactly: no fitting).
 internal static partial class ControlledLoft
@@ -68,7 +68,7 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// Its point and first and second derivatives along the loft's v at an end (x 0 or 1), taken analytically (review 5,
-        /// S3; decision 89720): the piece's homogeneous derivatives at Phi's parameter, one-sided inward, made Cartesian
+        /// S3; decision 3266): the piece's homogeneous derivatives at Phi's parameter, one-sided inward, made Cartesian
         /// (C' = (A' − w′C)/w, C'' = (A'' − 2w′C' − w″C)/w) and carried through Phi (D1 = C'·t', D2 = C''·t'² + C'·t'').
         /// Nothing is differenced, so far from the origin it is as exact as near it.
         /// </summary>
@@ -99,7 +99,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// A smooth function's first and second derivatives at an end of [0, 1] (x 0 or 1), from the degree-6 polynomial
-    /// through seven of its points h apart, one side of the end, inward (decision 89720): exact for a polynomial of that
+    /// through seven of its points h apart, one side of the end, inward (decision 3266): exact for a polynomial of that
     /// degree, and within about 1e-11 for a smooth one at h a hundredth of the run it is smooth over.
     /// </summary>
     private static (Vector3D D1, Vector3D D2) EndDerivatives(Func<double, Point3D> at, double x, double h)
@@ -298,7 +298,7 @@ internal static partial class ControlledLoft
                 }
             var on = found.Where(x => x.Off <= RailMeets).ToList();
             // A rail that ends on the section, within RailMeets, but that its plane's roots miss: its end a rounding short
-            // of the plane, as far from the origin (decision 89815; review 1, S5: 1e5 away, the plane's height at the end
+            // of the plane, as far from the origin (decision 3244; review 1, S5: 1e5 away, the plane's height at the end
             // rounds to 1e-11, past the 1e-12 of the section's size the roots are counted to), crosses it at that end
             if (on.Count == 0)
                 foreach (var end in new[] { 0.0, rail.Pieces.Count })
@@ -548,7 +548,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The halfway stops of a lone rail on a loop without corners (decision 89503, as ruled): the point half way round each
+    /// The halfway stops of a lone rail on a loop without corners (decision 3282, as ruled): the point half way round each
     /// section by arc length from the rail's crossing, joined section to section, where the rail's reach ends.
     /// </summary>
     private static List<(LoftConnector Connector, Point3D First)> HalfwayStops(List<RailPath> rails, int count, bool closed, Func<int, bool> isTip, int first,
@@ -578,7 +578,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The loft's v at its sections taken from the rails (decision 89504) and each rail's map from v to its parameter: where
+    /// The loft's v at its sections taken from the rails (decision 3283) and each rail's map from v to its parameter: where
     /// every rail's crossings are spaced alike (their parameters affine in one another), the sections' v are those spacings
     /// and each map is affine, so the rails are followed exactly, curvature-continuously; otherwise the sections' v are the
     /// rails' spacings' mean and each rail's map is a Möbius map on each span, slope-continuous at the sections (its faces
@@ -662,7 +662,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A rail fitted to the loft's spacing (decision 89508 for <see cref="ModelLoftOptions.RailsByHeight"/>; the warned
+    /// A rail fitted to the loft's spacing (decision 3287 for <see cref="ModelLoftOptions.RailsByHeight"/>; the warned
     /// fallback otherwise): its point at each v (its height along the loft's axis matching <paramref name="height"/> at v, or
     /// its parameter by the spans' secants) interpolated by a cubic B-spline whose knots start from the loft's and the
     /// rail's own and are halved where it strays past 5e-8 mm, until it doesn't.
@@ -836,7 +836,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A loop's centers along the loft (decision 89503): each section's center (its least-squares circle's, in the plane
+    /// A loop's centers along the loft (decision 3282): each section's center (its least-squares circle's, in the plane
     /// square to the loft's axis; a point section's point) carried along by the loft's own rule, as its poles are, with the
     /// ends' conditions as its poles take them. For similar sections it is the center of each of the loft's curves across.
     /// </summary>
@@ -875,7 +875,7 @@ internal static partial class ControlledLoft
                 // At a Curvature end the rails' exact velocity (review 5, S3), the one their bending is checked with
                 var leave = end is SectionCondition.Curvature ? rails!.Aggregate(new Vector3D(0, 0, 0), (sum, rail) => sum + rail.Jet(s == 0 ? v[0] : v[count - 1]).D1) / rails!.Count : differenced;
                 column.Derivatives[s] = [H4.OfVector(leave)];
-                // A Curvature end's bending likewise the mean of the rails' (decision 89720), as each rail's own map then
+                // A Curvature end's bending likewise the mean of the rails' (decision 3266), as each rail's own map then
                 // carries its own bending round the section
                 if (end is SectionCondition.Curvature)
                 {
@@ -900,7 +900,7 @@ internal static partial class ControlledLoft
                 case SectionCondition.Tangent or SectionCondition.Perpendicular when !isTip(s):
                 {
                     // The mean of the loop's columns' derivatives at their starts (each a point of the section, weight 1);
-                    // a taper's too (decision 89701)
+                    // a taper's too (decision 3255)
                     var sum = new Vector3D(0, 0, 0);
                     foreach (var other in loop.Columns)
                         sum += other.Derivatives[s]![0].Spatial;
@@ -926,7 +926,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The center of a section's least-squares circle in the plane square to the frame's axis, at its mean height. Along a
-    /// centerline (decision 89810), where the rails are applied in each section's own frame there, in that frame and its
+    /// centerline (decision 3239), where the rails are applied in each section's own frame there, in that frame and its
     /// coordinates.
     /// </summary>
     private static Point3D CircleCenter(Section section, Frame frame)

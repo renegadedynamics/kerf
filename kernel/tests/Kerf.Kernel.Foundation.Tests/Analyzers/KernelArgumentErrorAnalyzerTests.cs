@@ -16,6 +16,19 @@ public class KernelArgumentErrorAnalyzerTests
     // Stand-ins shaped like the kernel's argument exceptions (Standard/KernelArgumentErrors.cs)
     private const string Prelude = """
         using System;
+        namespace Kerf.Layers
+        {
+            internal interface ILayerArgumentError { }
+            internal sealed class LayerArgumentException : ArgumentException, ILayerArgumentError
+            {
+                public LayerArgumentException(string message) : base(message) { }
+            }
+            internal sealed class LayerArgumentNullException : ArgumentNullException, ILayerArgumentError
+            {
+                public LayerArgumentNullException(string name) : base(name) { }
+                public static new void ThrowIfNull(object argument, string name = null) { if (argument is null) throw new LayerArgumentNullException(name); }
+            }
+        }
         namespace Kerf.Engine.Foundation
         {
             internal interface IKernelArgumentError { }
@@ -64,9 +77,24 @@ public class KernelArgumentErrorAnalyzerTests
     [Fact]
     public void Leaves_other_assemblies_alone()
     {
-        // The modelling layer's argument exceptions are its misuse errors, and the kernel's tests throw what they like
-        Assert.Empty(Analyze("throw new ArgumentException(\"no\");", "Kerf.Modeling"));
+        // The tests throw what they like, as does any other assembly
         Assert.Empty(Analyze("throw new ArgumentException(\"no\");", "Kerf.Kernel.Foundation.Tests"));
+        Assert.Empty(Analyze("throw new ArgumentException(\"no\");", "Kerf.Modeling.Tests"));
+        Assert.Empty(Analyze("throw new ArgumentException(\"no\");", "Swarf"));
+    }
+
+    // Decision 3368: the layers over the kernel throw their own too, so Diagnostic.Whose says the caller's of them
+    [Theory]
+    [InlineData("Kerf.Modeling")]
+    [InlineData("Kerf.Sketching")]
+    public void Reports_a_layers_dotnet_argument_exception(string assembly)
+    {
+        Diagnostic reported = Assert.Single(Analyze("throw new ArgumentException(\"no\");", assembly));
+        Assert.Contains("LayerArgumentException", reported.GetMessage(), StringComparison.Ordinal);
+        Assert.Single(Analyze("ArgumentNullException.ThrowIfNull(o);", assembly));
+        Assert.Empty(Analyze("throw new Kerf.Layers.LayerArgumentException(\"no\");", assembly));
+        Assert.Empty(Analyze("Kerf.Layers.LayerArgumentNullException.ThrowIfNull(o);", assembly));
+        Assert.Empty(Analyze("try { } catch (ArgumentException) { throw; }", assembly));
     }
 
     private static ImmutableArray<Diagnostic> Analyze(string statement, string assembly = "Kerf.Kernel.Probe")

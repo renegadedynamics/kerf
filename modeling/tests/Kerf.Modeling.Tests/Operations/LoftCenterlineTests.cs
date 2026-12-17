@@ -1,4 +1,4 @@
-// The loft held square to a centerline (decisions 89801 to 89806): a constant section's volume its area times
+// The loft held square to a centerline (decisions 3232 to 3237): a constant section's volume its area times
 // the centerline's length (Pappus) on lines, arcs, line-arc chains, helices and splines, exact where they are lines and
 // arcs; every iso-section measured square to the centerline; sections that change, holes, point ends, end conditions,
 // scales; every refusal by its code; and lofts without a centerline the same poles to the bit as before.
@@ -191,7 +191,7 @@ public class LoftCenterlineTests
     public void A_tangent_end_follows_its_faces_at_the_centerline_s_pace()
     {
         // A cone narrowing down to the arc's start, which runs down from it: its lower circle the loft's first section, the
-        // cone beyond it (before review 10 it lay below, under the loft, which decision 89729 passes over)
+        // cone beyond it (before review 10 it lay below, under the loft, which decision 3275 passes over)
         var path = PathOf("arc");
         var cone = Primitives.Cone(2.5, 2, 5, Frame3D.At(P(0, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, -1))).Value.Shape;
         var face = cone.Faces().First(f => f.ToSurface().Value.TryGetCone(out _));
@@ -348,7 +348,7 @@ public class LoftCenterlineTests
         Assert.Equal(0.922, made.Value.Report.Centerline!.TightestRatio, 0.02);
     }
 
-    // A long clamped B-spline of high degree (decisions 90240 to 90243): its arc length's inversion stepped off the curve
+    // A long clamped B-spline of high degree (decisions 3288 to 3291): its arc length's inversion stepped off the curve
     // at its start, and the frame law then never returned (an infinite loop in CorrectedFrenet's bisection) or the fit
     // chased the curve extrapolated and was refused straying 1e6 to 1e12 mm. Each now answers within seconds: built, and
     // checked on its own (every point of its side a radius from the centerline, in the plane square to it there), or
@@ -403,7 +403,7 @@ public class LoftCenterlineTests
         Assert.True(offRadius <= 1e-6, $"{count} poles of degree {degree}: a point of its side {offRadius} mm off its radius");
     }
 
-    // Review 1 of decisions 90240 and 90241 (S1): a clamped degree-3 spline of 100 poles with its knots crowded at the start
+    // Review 1 of decisions 3288 and 3289 (S1): a clamped degree-3 spline of 100 poles with its knots crowded at the start
     // (k⁸ on 97 spans: the first span 1.3e-16 wide holds a quarter of a mm). Its table's first cell ran across three spans
     // (knots within 1e-12 of the start were dropped) and the inversion, its test of convergence absolute, gave t = 0 for
     // every coordinate there: λ went back (t = 0 at 0.0265 mm, after larger t) and its round trip missed by 4.5e-3 of the
@@ -449,7 +449,7 @@ public class LoftCenterlineTests
     [Fact]
     public async Task A_loft_along_crowded_knots_builds_true_to_its_radius()
     {
-        // (It builds since decision 90245, in about 3 s; review 2 of 90246, N2: a regression to a refusal must fail here)
+        // (It builds since decision 3293, in about 3 s; review 2 of 3294, N2: a regression to a refusal must fail here)
         IShape1D path = new Curve([ShapeFactory.FromCurve(Crowded(100, 3)).Value]);
         const double Radius = 0.005;
         var sections = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(Radius))).ToList();
@@ -526,7 +526,7 @@ public class LoftCenterlineTests
     // radius 6 at a pitch of 42 mm), one band, once refused by the fit's work limit as a fit still closing in (on
     // integration aa9183011 and on the derivatives branch: "strays 1.61e6 mm ... with 523 poles"). That was no fit
     // closing in: a stray of 1e6 mm is the long-centerline arc-length inversion stepping off the curve, mended by the loft
-    // hang lane (decisions 90240 to 90247); with that lane's four files taken back to the branch's it is refused so again,
+    // hang lane (decisions 3288 to 3295); with that lane's four files taken back to the branch's it is refused so again,
     // and with only the derivatives lane's kernel files taken back it builds the same loft (volume equal to 7e-12). So a
     // false refusal, removed, and the loft is right: checked independently of the loft and the kernel's evaluation, by
     // de Boor on the poles and their differences. Its tightest bend (13.37 mm) is wider than the 1 mm radius and its
@@ -642,7 +642,7 @@ public class LoftCenterlineTests
         Assert.True(watch.Elapsed.TotalSeconds < 30, $"{watch.Elapsed.TotalSeconds} s");
     }
 
-    // High-degree derivatives lane, round 3 (decision 90226): review 3's degree-25 Bézier quarter arc with a bump, which
+    // High-degree derivatives lane, round 3 (decision 3164): review 3's degree-25 Bézier quarter arc with a bump, which
     // the test above once took for a fit that won't settle. It settles: OCCT's Bohm evaluated its derivatives about 1e-7
     // off at degree 25, above the fit's tolerance (5e-8 mm here), so no fit could meet them; evaluated right, it lofts in
     // under a second. And it is right: a circle carried square along it holds π r² times the arc's length (Pappus), the
@@ -747,7 +747,7 @@ public class LoftCenterlineTests
         }
     }
 
-    // Decision 89807: L5's tapered end along a centerline leaves at its angle, at the centerline's pace, the sections
+    // Decision 3238: L5's tapered end along a centerline leaves at its angle, at the centerline's pace, the sections
     // square to the centerline still
     [Theory]
     [InlineData("line", 2.0)]
@@ -780,15 +780,15 @@ public class LoftCenterlineTests
         var path = PathOf("arc");
         var two = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))).ToList();
         DiagnosticCode Code(Result<LoftedPart> r) => r.Error!.Code;
-        // End weights (rails are taken since decision 89810: LoftCenterlineRailsTests)
+        // End weights (rails are taken since decision 3239: LoftCenterlineRailsTests)
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(Loft(path, two, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(2) })));
-        // A Curvature end (decision 89807), named with the centerline
+        // A Curvature end (decision 3238), named with the centerline
         var cone = Primitives.Cone(2.5, 2, 5, Frame3D.At(P(0, 0, -5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         var curved = Loft(path, two, new ModelLoftOptions { Start = new SectionCondition.Curvature([cone.Faces()[0]]) });
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(curved));
         Assert.Contains("Curvature", curved.Error!.Message);
         Assert.Contains("Centerline", curved.Error.Message);
-        // A section tilted off square is taken since decision 89812 (LoftCenterlineTiltTests), its tilt reported
+        // A section tilted off square is taken since decision 3241 (LoftCenterlineTiltTests), its tilt reported
         var tilted = (Shape)(path.PlacementAt(0.5) * (Placement.Rotation(x: Kerf.Geometry.Angle.FromRadians(1e-4)) * new Circle(2))).Faces()[0];
         var notSquare = Loft(path, [two[0], tilted, two[1]]);
         Assert.True(notSquare.IsSuccess, notSquare.Error?.Message);
@@ -849,76 +849,76 @@ public class LoftCenterlineTests
     }
 
     // Every catalogue loft's outcome at fc76d0a88, before the centerline; at the merge of integration dbd42db66, the hexagon
-    // to a square under each rule as L2 changed it (decision 89509, the other way of a tie: integration's own output,
+    // to a square under each rule as L2 changed it (decision 3247, the other way of a tie: integration's own output,
     // LoftGuidesTests keeping the old value as one it must differ from), and the rows L5 added, as LoftGuidesTests' table
     // at dbd42db66 has them
     private static readonly Dictionary<string, string> Base = new()
     {
-        ["two circles Smooth"] = "2BC24D7ACF50222C",
-        ["vase Smooth"] = "2D0EF5C519927548",
-        ["circle square circle Smooth"] = "6D57B48E5C3420CA",
-        ["ellipses turned Smooth"] = "430334620BF6EDCC",
-        ["squares turned Smooth"] = "9E51FF5CC7F03CC2",
-        ["blob to circle Smooth"] = "3F9EF3EBE712BBD2",
-        ["triangle to square Smooth"] = "9A982D4CC7F3BBBC",
-        ["square to pentagon Smooth"] = "D5DB151CCF229551",
-        ["hexagon to square Smooth"] = "15D3A424B282713E",
-        ["triangle square pentagon Smooth"] = "B1927A29D3DA83EB",
-        ["square to circle Smooth"] = "1B98D1D29232E51D",
-        ["rectangle to rectangle Smooth"] = "13B0540F3D01BE0E",
-        ["holes Smooth"] = "F1348DA978B32534",
-        ["tip Smooth"] = "EFCB36F778ABA739",
+        ["two circles Smooth"] = "2BC24D7ACF50222C/7A95C653ED7A6A3B",
+        ["vase Smooth"] = "2D0EF5C519927548/8D3BD88C5751EC1D",
+        ["circle square circle Smooth"] = "6D57B48E5C3420CA/8D3BD88C5751EC1D",
+        ["ellipses turned Smooth"] = "430334620BF6EDCC/31990191C86EB2DD",
+        ["squares turned Smooth"] = "9E51FF5CC7F03CC2/2CEE9A765F245A91",
+        ["blob to circle Smooth"] = "3F9EF3EBE712BBD2/993B126601528219",
+        ["triangle to square Smooth"] = "9A982D4CC7F3BBBC/518341C803EDE364",
+        ["square to pentagon Smooth"] = "D5DB151CCF229551/ED8D4ABD53108C1B",
+        ["hexagon to square Smooth"] = "15D3A424B282713E/B8566B22CC5E79E5",
+        ["triangle square pentagon Smooth"] = "B1927A29D3DA83EB/5CB04E87492F25FC",
+        ["square to circle Smooth"] = "1B98D1D29232E51D/F270E4468EBE2266",
+        ["rectangle to rectangle Smooth"] = "13B0540F3D01BE0E/E7E1221D1BC0DD07",
+        ["holes Smooth"] = "F1348DA978B32534/A3589F1324BBC2FB",
+        ["tip Smooth"] = "EFCB36F778ABA739/06BBEDFB62B6AD4E",
         ["open arcs Smooth"] = "66978138D70FE0F0",
-        ["two circles Straight"] = "2BC24D7ACF50222C",
-        ["vase Straight"] = "8DBB10449FA2D687",
-        ["circle square circle Straight"] = "85BCFD91F3181BA8",
-        ["ellipses turned Straight"] = "2ADAF0A12B9F66C0",
-        ["squares turned Straight"] = "45B0E4CF3AB69679",
-        ["blob to circle Straight"] = "3F9EF3EBE712BBD2",
-        ["triangle to square Straight"] = "9A982D4CC7F3BBBC",
-        ["square to pentagon Straight"] = "D5DB151CCF229551",
-        ["hexagon to square Straight"] = "15D3A424B282713E",
-        ["triangle square pentagon Straight"] = "36FD641525356E61",
-        ["square to circle Straight"] = "1B98D1D29232E51D",
-        ["rectangle to rectangle Straight"] = "13B0540F3D01BE0E",
-        ["holes Straight"] = "F1348DA978B32534",
-        ["tip Straight"] = "F69F47089D45644E",
-        ["open arcs Straight"] = "66978138D70FE0F0",
-        ["two circles NoOvershoot"] = "2BC24D7ACF50222C",
-        ["vase NoOvershoot"] = "447194269483079A",
-        ["circle square circle NoOvershoot"] = "CFF14F46ED64CB9D",
-        ["ellipses turned NoOvershoot"] = "A4115BF48CB005D2",
-        ["squares turned NoOvershoot"] = "800EF0CB47780C3C",
-        ["blob to circle NoOvershoot"] = "3F9EF3EBE712BBD2",
-        ["triangle to square NoOvershoot"] = "9A982D4CC7F3BBBC",
-        ["square to pentagon NoOvershoot"] = "D5DB151CCF229551",
-        ["hexagon to square NoOvershoot"] = "15D3A424B282713E",
-        ["triangle square pentagon NoOvershoot"] = "20A1D2F3E0EA9426",
-        ["square to circle NoOvershoot"] = "1B98D1D29232E51D",
-        ["rectangle to rectangle NoOvershoot"] = "13B0540F3D01BE0E",
-        ["holes NoOvershoot"] = "F1348DA978B32534",
-        ["tip NoOvershoot"] = "29E2EE1C38DB8883",
-        ["open arcs NoOvershoot"] = "66978138D70FE0F0",
-        ["tangent to a cylinder Smooth"] = "397D06D951B3763B",
-        ["tangent to a box, square end Smooth"] = "B787249322F651FB",
-        ["tangent to a loft's side Smooth"] = "BED0154505D78BAD", // decision 89710 (L5 round 2): only the spans that fail or come near refined
-        ["square ends with holes Smooth"] = "85573170C6C9A390",
-        ["tangent with holes Smooth"] = "C8E328B512680BC2",
+        ["two circles Straight"] = "E3B0C44298FC1C14/04F6E9D768F0CBEF", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 2BC24D7ACF50222C
+        ["vase Straight"] = "E3B0C44298FC1C14/8BF3FD7C41D687CA", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 8DBB10449FA2D687
+        ["circle square circle Straight"] = "85BCFD91F3181BA8/8D3BD88C5751EC1D",
+        ["ellipses turned Straight"] = "2ADAF0A12B9F66C0/31990191C86EB2DD",
+        ["squares turned Straight"] = "45B0E4CF3AB69679/2CEE9A765F245A91",
+        ["blob to circle Straight"] = "3F9EF3EBE712BBD2/993B126601528219",
+        ["triangle to square Straight"] = "9A982D4CC7F3BBBC/518341C803EDE364",
+        ["square to pentagon Straight"] = "D5DB151CCF229551/ED8D4ABD53108C1B",
+        ["hexagon to square Straight"] = "15D3A424B282713E/B8566B22CC5E79E5",
+        ["triangle square pentagon Straight"] = "36FD641525356E61/5CB04E87492F25FC",
+        ["square to circle Straight"] = "1B98D1D29232E51D/F270E4468EBE2266",
+        ["rectangle to rectangle Straight"] = "E3B0C44298FC1C14/484A292CEA9CC491", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 13B0540F3D01BE0E
+        ["holes Straight"] = "759D2CC8B4C39A9F/8D2DE13812EDDC2E", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was F1348DA978B32534
+        ["tip Straight"] = "F69F47089D45644E/06BBEDFB62B6AD4E",
+        ["open arcs Straight"] = "E3B0C44298FC1C14/E08201B89B2283B5", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 66978138D70FE0F0
+        ["two circles NoOvershoot"] = "E3B0C44298FC1C14/04F6E9D768F0CBEF", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 2BC24D7ACF50222C
+        ["vase NoOvershoot"] = "447194269483079A/8D3BD88C5751EC1D",
+        ["circle square circle NoOvershoot"] = "CFF14F46ED64CB9D/8D3BD88C5751EC1D",
+        ["ellipses turned NoOvershoot"] = "A4115BF48CB005D2/31990191C86EB2DD",
+        ["squares turned NoOvershoot"] = "800EF0CB47780C3C/2CEE9A765F245A91",
+        ["blob to circle NoOvershoot"] = "3F9EF3EBE712BBD2/993B126601528219",
+        ["triangle to square NoOvershoot"] = "9A982D4CC7F3BBBC/518341C803EDE364",
+        ["square to pentagon NoOvershoot"] = "D5DB151CCF229551/ED8D4ABD53108C1B",
+        ["hexagon to square NoOvershoot"] = "15D3A424B282713E/B8566B22CC5E79E5",
+        ["triangle square pentagon NoOvershoot"] = "20A1D2F3E0EA9426/5CB04E87492F25FC",
+        ["square to circle NoOvershoot"] = "1B98D1D29232E51D/F270E4468EBE2266",
+        ["rectangle to rectangle NoOvershoot"] = "E3B0C44298FC1C14/484A292CEA9CC491", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 13B0540F3D01BE0E
+        ["holes NoOvershoot"] = "759D2CC8B4C39A9F/8D2DE13812EDDC2E", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was F1348DA978B32534
+        ["tip NoOvershoot"] = "29E2EE1C38DB8883/06BBEDFB62B6AD4E",
+        ["open arcs NoOvershoot"] = "E3B0C44298FC1C14/E08201B89B2283B5", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 66978138D70FE0F0
+        ["tangent to a cylinder Smooth"] = "397D06D951B3763B/FB53B224100177A0",
+        ["tangent to a box, square end Smooth"] = "B787249322F651FB/F9B4DE229C4E6FAA",
+        ["tangent to a loft's side Smooth"] = "BED0154505D78BAD/5B49D36A495C2358", // decision 3264 (L5 round 2): only the spans that fail or come near refined
+        ["square ends with holes Smooth"] = "85573170C6C9A390/5F2B8B7B7315574B",
+        ["tangent with holes Smooth"] = "C8E328B512680BC2/C91EA77E06C3A6C6",
         ["square open arcs Smooth"] = "D09DC67914D145B7",
-        ["tangent to a cylinder NoOvershoot"] = "7008F736E029ECE6",
-        ["tangent to a box, square end NoOvershoot"] = "7644BC507CBF47FC",
-        ["tangent to a loft's side NoOvershoot"] = "199420A468C3B1D3", // decision 89710 (L5 round 2): only the spans that fail or come near refined
-        ["square ends with holes NoOvershoot"] = "2F1FDF57990D8DC8",
-        ["tangent with holes NoOvershoot"] = "00D3F0D22279C4DB",
+        ["tangent to a cylinder NoOvershoot"] = "7008F736E029ECE6/FB53B224100177A0",
+        ["tangent to a box, square end NoOvershoot"] = "7644BC507CBF47FC/F9B4DE229C4E6FAA",
+        ["tangent to a loft's side NoOvershoot"] = "199420A468C3B1D3/5B49D36A495C2358", // decision 3264 (L5 round 2): only the spans that fail or come near refined
+        ["square ends with holes NoOvershoot"] = "2F1FDF57990D8DC8/5F2B8B7B7315574B",
+        ["tangent with holes NoOvershoot"] = "00D3F0D22279C4DB/C91EA77E06C3A6C6",
         ["square open arcs NoOvershoot"] = "255AFDFE9FC14373",
-        ["vase square ends"] = "F061A3DBD97A874B",
-        ["along start"] = "B47DA8E9EDB98157",
-        ["nose"] = "EAEF2E8FDA3F3422",
+        ["vase square ends"] = "F061A3DBD97A874B/8D3BD88C5751EC1D",
+        ["along start"] = "B47DA8E9EDB98157/41D02C07610B2EBD",
+        ["nose"] = "EAEF2E8FDA3F3422/06BBEDFB62B6AD4E",
         ["ring of circles"] = "EE6F0C1EAE3D4510",
-        ["by parameter"] = "DFAA96E58CC8B8DA",
-        // Fitted within 1e-8 mm, not composed exactly (decision 90101; it was 254A7F7607EB469C)
-        ["arc length throughout"] = "1DF68C3932B954B0",
-        ["connector"] = "814EB82BF973C671",
-        ["seams"] = "8CD43AABCFAC8BB4",
+        ["by parameter"] = "DFAA96E58CC8B8DA/FF1AF53E7BFF9DEE",
+        // Fitted within 1e-8 mm, not composed exactly (decision 3308; it was 254A7F7607EB469C)
+        ["arc length throughout"] = "1DF68C3932B954B0/BFE0CB35EAE6ECD3",
+        ["connector"] = "814EB82BF973C671/E7E1221D1BC0DD07",
+        ["seams"] = "8CD43AABCFAC8BB4/518341C803EDE364",
     };
 }

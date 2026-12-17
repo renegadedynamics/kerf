@@ -12,7 +12,7 @@ internal static partial class ControlledLoft
     private const double HoleRatio = 0.5;
 
     /// <summary>
-    /// The connectors given, sorted by the loop each joins (decision 88001): a connector whose points lie nearer a hole of
+    /// The connectors given, sorted by the loop each joins (decision 3249): a connector whose points lie nearer a hole of
     /// their sections than the outer wires joins those holes, and says which hole of the next section is which; any other
     /// (a vertex named, or a point on the outer wires) joins the outer wires. Each hole connector is its pair's section and
     /// the holes it joins.
@@ -58,7 +58,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The holes' chains (decision 88001): each hole of the first section followed through the sections, its partner in
+    /// The holes' chains (decision 3249): each hole of the first section followed through the sections, its partner in
     /// the next section the hole its center is carried nearest by the outer wires' own pairing (mean value coordinates
     /// over that pairing's points, which follow the outer's shape as it moves, turns, grows and leans), mutually, and by
     /// at least twice the next nearest both ways; or the hole a connector joins it to. Each chain lists its hole of each

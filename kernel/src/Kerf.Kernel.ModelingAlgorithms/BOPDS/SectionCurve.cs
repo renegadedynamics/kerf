@@ -14,7 +14,7 @@ namespace Kerf.Engine.Booleans.Data;
 /// </summary>
 /// <remarks>
 /// A class, a working object held in <see cref="InterfFF.ChangeCurves"/> and changed in place (decision
-/// 6151). OCCT's by-value copies are the copy constructor, which copies the lists (sharing the pave blocks, as the
+/// 631). OCCT's by-value copies are the copy constructor, which copies the lists (sharing the pave blocks, as the
 /// C++ copy shares the handles).
 /// </remarks>
 internal class SectionCurve

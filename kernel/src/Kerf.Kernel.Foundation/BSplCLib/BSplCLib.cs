@@ -1146,14 +1146,14 @@ internal static partial class BSplCLib
     /// Performs the Bohm algorithm at <paramref name="u"/>: computes the value and the derivatives up to
     /// <paramref name="n"/> of the local B-spline, in place in <paramref name="poles"/> (value, first derivative,
     /// ..., each Dimension values). Derivatives above Degree are not computed. Kerf: <paramref name="spreadWeights"/>
-    /// (decision 90224) says the span is rational with weights spread past <see cref="WeightSpreadGate"/>
+    /// (decision 3162) says the span is rational with weights spread past <see cref="WeightSpreadGate"/>
     /// (<see cref="HasSpreadWeights"/>, computed by the caller on the span's own weights before any Bohm). It has no
-    /// default (decision 90227): a caller that forgot it would keep OCCT's error on weighted spans of degree 6 to 14.
+    /// default (decision 3165): a caller that forgot it would keep OCCT's error on weighted spans of degree 6 to 14.
     /// </summary>
     public static void Bohm(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles,
                             bool spreadWeights)
     {
-        // Kerf (decisions 90220, 90224): above the gate, or above degree 5 with spread weights, the power-form second
+        // Kerf (decisions 3158, 3162): above the gate, or above degree 5 with spread weights, the power-form second
         // phase loses about 3^degree of the rounding (1e-8 at degree 20, 1e-3 with weights spread by 10^4); the stable
         // path gives the same values from de Boor
         if (IsStableDegree(degree) || (spreadWeights && degree > WeightedDegreeGate))
@@ -1520,31 +1520,31 @@ internal static partial class BSplCLib
     }
 
     /// <summary>
-    /// Kerf (decision 90220): the highest span degree evaluated by OCCT's algorithms, to the bit. Above it
+    /// Kerf (decision 3158): the highest span degree evaluated by OCCT's algorithms, to the bit. Above it
     /// <see cref="Bohm"/> takes <see cref="BohmStable"/>, and the curve and surface caches hold the span's de Boor
-    /// poles instead of its Taylor coefficients (decision 90221). Bohm's power form loses about 3^degree of the
+    /// poles instead of its Taylor coefficients (decision 3159). Bohm's power form loses about 3^degree of the
     /// rounding: up to 1e-10 non-rational at degree 14, 1e-8 at 20, far more with spread weights. 14 keeps every
     /// native recording of OCCT's approximations (degrees 6 to 14) to the bit. Rational spans of degree 6 to 14 take
     /// the stable path too if their weights spread past <see cref="WeightSpreadGate"/> or reach zero or below
-    /// (decisions 90224, 90227; <see cref="HasSpreadWeights"/>).
+    /// (decisions 3162, 3165; <see cref="HasSpreadWeights"/>).
     /// </summary>
     public const int StableDegreeGate = 14;
 
-    // Kerf (decision 90223): set for the oracle tests only; read only above the gate, so the low degrees pay nothing
+    // Kerf (decision 3161): set for the oracle tests only; read only above the gate, so the low degrees pay nothing
     private static bool s_occtAtEveryDegree;
 
     /// <summary>True where the stable path applies: above the gate, unless the oracle tests asked for OCCT's.</summary>
     internal static bool IsStableDegree(int degree) => degree > StableDegreeGate && !s_occtAtEveryDegree;
 
     /// <summary>
-    /// Kerf (decision 90224): true if a span of this degree may take the stable path: above the gate, or rational
+    /// Kerf (decision 3162): true if a span of this degree may take the stable path: above the gate, or rational
     /// and above <see cref="WeightedDegreeGate"/> (then decided per span, by <see cref="HasSpreadWeights"/>).
     /// </summary>
     internal static bool MayBeStable(int degree, bool rational)
         => IsStableDegree(degree) || (rational && degree > WeightedDegreeGate && !s_occtAtEveryDegree);
 
     /// <summary>
-    /// Kerf (decision 90224): the highest span degree whose rational spans stay on OCCT's path however their weights
+    /// Kerf (decision 3162): the highest span degree whose rational spans stay on OCCT's path however their weights
     /// spread. Above it (to <see cref="StableDegreeGate"/>) a rational span whose weights spread past
     /// <see cref="WeightSpreadGate"/> takes the stable path: Bohm's error grows with both the degree and the spread
     /// (<c>kerf-tools/work/derivatives/gate3/sweep4.py</c>).
@@ -1552,13 +1552,13 @@ internal static partial class BSplCLib
     public const int WeightedDegreeGate = 5;
 
     /// <summary>
-    /// Kerf (decision 90224): the weight spread (largest weight over smallest, in one span or patch) past which a
+    /// Kerf (decision 3162): the weight spread (largest weight over smallest, in one span or patch) past which a
     /// rational span of degree 6 to 14 takes the stable path.
     /// </summary>
     public const double WeightSpreadGate = 4.0;
 
     /// <summary>
-    /// Kerf (decisions 90224, 90225, 90227): true if a Bezier of this degree and these weights (null: non-rational)
+    /// Kerf (decisions 3162, 3163, 3165): true if a Bezier of this degree and these weights (null: non-rational)
     /// takes the stable path: above the gate, or above <see cref="WeightedDegreeGate"/> with weights spread past
     /// <see cref="WeightSpreadGate"/> or any weight at zero or below (<see cref="SpreadOrNotPositive"/>).
     /// </summary>
@@ -1582,7 +1582,7 @@ internal static partial class BSplCLib
     }
 
     /// <summary>
-    /// Kerf (decisions 90224, 90227): the weight test of a span or patch of degree 6 to 14, from its smallest and
+    /// Kerf (decisions 3162, 3165): the weight test of a span or patch of degree 6 to 14, from its smallest and
     /// largest weight. Any weight at zero or below takes the stable path, by rule and not as a side effect of the ratio:
     /// OCCT refuses such weights at construction, but <c>Segment</c> on a range reaching past a pole of the curve
     /// makes them, the curve has a pole there, and Bohm's power form is then worst conditioned (owner's ruling, 14 Dec:
@@ -1593,7 +1593,7 @@ internal static partial class BSplCLib
         => min <= 0.0 || max > WeightSpreadGate * min;
 
     /// <summary>
-    /// Kerf (decisions 90224, 90227): true if the span is rational, of degree (the larger of a patch's two) above
+    /// Kerf (decisions 3162, 3165): true if the span is rational, of degree (the larger of a patch's two) above
     /// <see cref="WeightedDegreeGate"/>, and its weights spread past <see cref="WeightSpreadGate"/> or any is zero or
     /// below (<see cref="SpreadOrNotPositive"/>). The weights are
     /// the last of each of the <paramref name="count"/> homogeneous poles of <paramref name="dimension"/> values, as
@@ -1624,21 +1624,21 @@ internal static partial class BSplCLib
     }
 
     /// <summary>
-    /// Kerf (decision 90223): OCCT's algorithms at every degree, for the oracle tests only, set once before any
+    /// Kerf (decision 3161): OCCT's algorithms at every degree, for the oracle tests only, set once before any
     /// evaluation: native OCCT is the reference for OCCT's algorithm, which the port keeps, and not for the stable
     /// path above the gate, which the exact tests judge.
     /// </summary>
     internal static void FollowOcctAtEveryDegree() => s_occtAtEveryDegree = true;
 
     /// <summary>
-    /// Kerf (decision 90228): switches OCCT's algorithms at every degree on or off, for tests that compare the stable
+    /// Kerf (decision 3166): switches OCCT's algorithms at every degree on or off, for tests that compare the stable
     /// path's error with OCCT's in one process. They must run alone (a non-parallel test collection): the switch is
     /// process-wide.
     /// </summary>
     internal static void SetOcctAtEveryDegree(bool on) => s_occtAtEveryDegree = on;
 
     /// <summary>
-    /// Kerf (decisions 90220, 90226): <see cref="Bohm"/>'s contract, computed stably: the value and the derivatives up
+    /// Kerf (decisions 3158, 3164): <see cref="Bohm"/>'s contract, computed stably: the value and the derivatives up
     /// to min(<paramref name="n"/>, <paramref name="degree"/>) at <paramref name="u"/> of the local B-spline, in place
     /// in <paramref name="poles"/> (each <paramref name="dimension"/> values; the poles past them are overwritten, as
     /// by Bohm). Instead of Bohm's Taylor expansion at the span's start, whose terms cancel at high degree, each order's
@@ -1653,7 +1653,7 @@ internal static partial class BSplCLib
     /// Converting a B-spline span to Bezier form first (as the caches do, once per span) or running de Boor's scheme
     /// for degree - n levels and differencing the few points left both cost less, but they difference rounded values
     /// over the span's own length: on the exact tests' 3-span degree-25 curve with weights to 10^4 the fourth derivative
-    /// came out 6.6e-12 (conversion) and 5.6e-12 (partial de Boor) off, against 1.0e-12 here (decision 90226).
+    /// came out 6.6e-12 (conversion) and 5.6e-12 (partial de Boor) off, against 1.0e-12 here (decision 3164).
     /// </summary>
     public static void BohmStable(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles)
     {
@@ -1666,7 +1666,7 @@ internal static partial class BSplCLib
         BohmStableByOrders(u, degree, min, knots, dimension, poles);
     }
 
-    // Kerf (decision 90226): a span whose degree local knots on each side are equal (a Bezier curve, or a span between
+    // Kerf (decision 3164): a span whose degree local knots on each side are equal (a Bezier curve, or a span between
     // knots of full multiplicity): its local poles are its Bernstein poles on [knots[degree - 1], knots[degree]]
     private static bool IsBezierSpan(int degree, ReadOnlySpan<double> knots)
     {
@@ -1681,7 +1681,7 @@ internal static partial class BSplCLib
         return b > a;
     }
 
-    // Kerf (decision 90226): Bohm's contract on a Bezier span [a, b] by the Bernstein form: order r's poles are the
+    // Kerf (decision 3164): Bohm's contract on a Bezier span [a, b] by the Bernstein form: order r's poles are the
     // r-th differences of the poles times degree!/(degree - r)! / (b - a)^r, each evaluated by Schumaker-Volk Horner
     private static void BohmBezier(double u, int degree, int min, double a, double b, int dimension, Span<double> poles)
     {
@@ -1715,7 +1715,7 @@ internal static partial class BSplCLib
     }
 
     /// <summary>
-    /// Kerf (decisions 90220, 90226): the stable Bohm on a span that is not Bezier: the divided differences of the
+    /// Kerf (decisions 3158, 3164): the stable Bohm on a span that is not Bezier: the divided differences of the
     /// poles (Bohm's first phase) are the poles of each derivative; each order's are evaluated by de Boor's scheme
     /// (<see cref="Eval(double, int, ReadOnlySpan{double}, int, Span{double})"/>'s arithmetic) on the knots of its
     /// degree. Order r's level l uses the same coefficient as order 0's level l + r (both (knots[degree + i] - u) /
@@ -1791,7 +1791,7 @@ internal static partial class BSplCLib
         }
     }
 
-    // Kerf (decision 90226): de Boor's scheme for the order-r poles (degree - r of them, plus one), in place, with
+    // Kerf (decision 3164): de Boor's scheme for the order-r poles (degree - r of them, plus one), in place, with
     // order 0's coefficients xs from level r + 1 on: Eval's arithmetic (P_i x + (1 - x) P_(i+1)), vectorized across
     // the dimension
     private static void DeBoorLevels(int degree, int r, ReadOnlySpan<double> xs, int dimension, Span<double> poles)

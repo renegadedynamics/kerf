@@ -10,7 +10,8 @@ describe. Its documents are not copied into skill/: they are taken from where th
   references/guide.md            modeling/docs/guide.md
   references/name-map.md         modeling/docs/name-map.md
   references/diagnostics.md      kernel/docs/api/diagnostics.md
-  references/renames-<ver>.tsv   docs/name-map/renames/<ver>.tsv, if the release renamed anything
+  references/renames-<ver>.tsv   docs/name-map/renames/<ver>.tsv, if the release renamed anything; a patch release
+                                 (x.y.z, z > 0) renames nothing, so it bundles its minor release's x.y.0.tsv
   LICENSE.txt                    modeling/LICENSE: the whole bundle is Apache-2.0 (the diagnostics list too: its
                                  author releases it so, beside the kernel's LGPL; decision 3143)
 
@@ -25,7 +26,7 @@ Writes <Out>/kerf-cad-skill-<version>.zip, whose root is the folder kerf-cad/ (t
 there by hand.
 
 .EXAMPLE
-powershell -NoProfile -File skill\build-skill.ps1 -Out C:\Users\me\source\nuget-release\0.11.0 -Marketplace ..\kerf-claude
+powershell -NoProfile -File skill\build-skill.ps1 -Out C:\Users\me\source\nuget-release\0.12.1 -Marketplace ..\kerf-claude
 #>
 param(
     [Parameter(Mandatory)] [string] $Out,
@@ -80,8 +81,10 @@ try {
     Copy-Item (Join-Path $root 'modeling/docs/guide.md') (Join-Path $refs 'guide.md')
     Copy-Item (Join-Path $root 'modeling/docs/name-map.md') (Join-Path $refs 'name-map.md')
     Copy-Item (Join-Path $root 'kernel/docs/api/diagnostics.md') (Join-Path $refs 'diagnostics.md')
-    $renames = Join-Path $root "docs/name-map/renames/$version.tsv"
-    if (Test-Path $renames) { Copy-Item $renames (Join-Path $refs "renames-$version.tsv") }
+    # A patch release renames nothing: it bundles its minor release's renames (0.12.1 those of 0.12.0)
+    $renamesVersion = $version -replace '^(\d+\.\d+)\.\d+', '$1.0'
+    $renames = Join-Path $root "docs/name-map/renames/$renamesVersion.tsv"
+    if (Test-Path $renames) { Copy-Item $renames (Join-Path $refs "renames-$renamesVersion.tsv") }
     # The licence: everything in the bundle is Apache-2.0, as Kerf.Modeling (decision 3143)
     Copy-Item (Join-Path $root 'modeling/LICENSE') (Join-Path $bundle 'LICENSE.txt')
 

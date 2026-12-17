@@ -741,7 +741,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                     {
                         RebuildCache(U);
                     }
-                    // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                    // Kerf (decision 3168): off the span on the stable path, by the curve itself
                     if (bezierData.Cache!.ExtrapolatesBernstein(U))
                     {
                         return _curve!.EvalD0(U);
@@ -767,7 +767,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                         {
                             RebuildCache(U);
                         }
-                        // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                        // Kerf (decision 3168): off the span on the stable path, by the curve itself
                         if (bSplineData.Cache!.ExtrapolatesBernstein(U))
                         {
                             return _curve!.EvalD0(U);
@@ -842,7 +842,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                     {
                         RebuildCache(U);
                     }
-                    // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                    // Kerf (decision 3168): off the span on the stable path, by the curve itself
                     if (bezierData.Cache!.ExtrapolatesBernstein(U))
                     {
                         return _curve!.EvalD1(U);
@@ -868,7 +868,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                         {
                             RebuildCache(U);
                         }
-                        // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                        // Kerf (decision 3168): off the span on the stable path, by the curve itself
                         if (bSplineData.Cache!.ExtrapolatesBernstein(U))
                         {
                             return _curve!.EvalD1(U);
@@ -950,7 +950,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                     {
                         RebuildCache(U);
                     }
-                    // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                    // Kerf (decision 3168): off the span on the stable path, by the curve itself
                     if (bezierData.Cache!.ExtrapolatesBernstein(U))
                     {
                         return _curve!.EvalD2(U);
@@ -976,7 +976,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                         {
                             RebuildCache(U);
                         }
-                        // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                        // Kerf (decision 3168): off the span on the stable path, by the curve itself
                         if (bSplineData.Cache!.ExtrapolatesBernstein(U))
                         {
                             return _curve!.EvalD2(U);
@@ -1064,7 +1064,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                     {
                         RebuildCache(U);
                     }
-                    // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                    // Kerf (decision 3168): off the span on the stable path, by the curve itself
                     if (bezierData.Cache!.ExtrapolatesBernstein(U))
                     {
                         return _curve!.EvalD3(U);
@@ -1091,7 +1091,7 @@ internal class CurveAdaptor2D : Curve2DAdaptorBase
                         {
                             RebuildCache(U);
                         }
-                        // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                        // Kerf (decision 3168): off the span on the stable path, by the curve itself
                         if (bSplineData.Cache!.ExtrapolatesBernstein(U))
                         {
                             return _curve!.EvalD3(U);

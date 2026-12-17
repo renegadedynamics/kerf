@@ -26,12 +26,12 @@ internal class Cache : Transient
     // Poles and weights of the cache, (Degree + 1) rows of x y [z] [w]
     // (for 2D curves: no z component; for non-rational curves: no weight)
     private readonly NCollection_Array2<double> _polesWeights;
-    // Kerf (decisions 90221, 90224): where a span may take the stable path (BSplCLib.MayBeStable), the poles of its
+    // Kerf (decisions 3159, 3162): where a span may take the stable path (BSplCLib.MayBeStable), the poles of its
     // first to third derivatives in Bernstein form (order r: Degree + 1 - r rows of _rowLength, after order r - 1's),
     // used while _bezier says the cached span is in Bezier form (_polesWeights then holds its Bezier poles,
     // homogeneous for a rational curve, not Taylor coefficients)
     private readonly double[]? _derivativePoles;
-    // Kerf (decision 90231): the span's exact local de Boor poles (Degree + 1 rows of _rowLength) and its 2 · Degree
+    // Kerf (decision 3169): the span's exact local de Boor poles (Degree + 1 rows of _rowLength) and its 2 · Degree
     // local knots, from which order r's poles are built on the first evaluation that needs them (_orders: the orders
     // built since the span was cached)
     private readonly double[]? _exact;
@@ -82,7 +82,7 @@ internal class Cache : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 90230): true if the cached span is in Bernstein form (the stable path) and the parameter lies
+    /// Kerf (decision 3168): true if the cached span is in Bernstein form (the stable path) and the parameter lies
     /// outside it. Outside [0, 1] the Bernstein form's terms alternate in sign and lose up to 30 times OCCT's Taylor
     /// form there, so the adaptors evaluate such a parameter by the curve itself (its stable direct path). False at
     /// once on OCCT's path (the Taylor form, which extrapolates smoothly).
@@ -222,7 +222,7 @@ internal class Cache : Transient
     }
 
     /// <summary>
-    /// Kerf (decisions 90221, 90231): a span just cached in Bezier form: its poles times their binomials, for
+    /// Kerf (decisions 3159, 3169): a span just cached in Bezier form: its poles times their binomials, for
     /// BernsteinForm.Evaluate. Where no local knot interval is more than 3 times the span (most spans: uniform knots,
     /// Bezier spans), the first and second derivatives' poles at once by differences of the Bezier poles, as round 5;
     /// the third there, and every order elsewhere, are built from the exact poles when first needed
@@ -235,7 +235,7 @@ internal class Cache : Transient
         _coefficientsReady = false;
         if (!global::Kerf.Engine.Geometry.Splines.BernsteinForm.NeedsExactDerivatives(degree, _exact.AsSpan((degree + 1) * _rowLength, 2 * degree)))
         {
-            // Kerf (decision 90231): no local interval more than 3 times the span: the first and second derivatives'
+            // Kerf (decision 3169): no local interval more than 3 times the span: the first and second derivatives'
             // poles by differences of the Bezier poles, at once (round 5's way, O(degree) per order), before the
             // binomials; the third, whose (degree / h)^3 measured up to 2.9 times OCCT's at a ratio of 2.9, from the
             // exact poles when first asked
@@ -261,7 +261,7 @@ internal class Cache : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 90231): the poles of the Bezier form's derivatives up to <paramref name="order"/> (at most 3 and
+    /// Kerf (decision 3169): the poles of the Bezier form's derivatives up to <paramref name="order"/> (at most 3 and
     /// the degree), in the local parameter, built once per span on the first evaluation that needs them: order r from
     /// the divided differences of the exact de Boor poles, then converted to Bezier form
     /// (<see cref="BernsteinForm.DerivativeFromDeBoor"/>). Differences of the cached Bezier poles lost up to
@@ -305,7 +305,7 @@ internal class Cache : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 90221): the value and the derivatives up to <paramref name="derivative"/> of the cached Bezier
+    /// Kerf (decision 3159): the value and the derivatives up to <paramref name="derivative"/> of the cached Bezier
     /// form at the local parameter, row after row of the cache's width, into <paramref name="result"/>, as
     /// PLib.EvalPolynomial gives them from the Taylor form (0 past the degree).
     /// </summary>

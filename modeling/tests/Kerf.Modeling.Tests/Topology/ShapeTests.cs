@@ -54,7 +54,7 @@ public class ShapeTests
 
         objs = new[] { -2, 1 }.Select(x => Primitives.Sphere(1, Frame3D.At(new Point3D(x, 0, 0))).Value.Shape).ToList();
         Check.AlmostEqual(new Point3D(-0.5, 0, 0), Shape.CombinedCenter(objs, CenterOf.BoundingBox), 5);
-        Assert.Throws<ArgumentException>(() => Shape.CombinedCenter(objs, CenterOf.Geometry));
+        KerfAssert.Throws<ArgumentException>(() => Shape.CombinedCenter(objs, CenterOf.Geometry));
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class ShapeTests
         var box = Primitives.Box(5, 5, 1).Value.Shape;
         var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
-        // Split and sorted against the tube's half-space, it warns of nothing (kernel decision 82001; it warned that the
+        // Split and sorted against the tube's half-space, it warns of nothing (kernel decision 3355; it warned that the
         // solid builder left the half-space's faces unused)
         var split = box.Split(toolShell, Keep.Top);
         const double innerVol = 2 * 2;
@@ -229,7 +229,7 @@ public class ShapeTests
     // object's (decision 3033). The split's own Boolean warns here: decision 2257's cylinder of radius 50000 split by the
     // side of an equal cylinder whose axis stops 2e-6 short of its own leaves edges shorter than the tolerance. (This test
     // used a box split by a square tube, whose warning, that the solid builder left faces unused, came from the sorting of
-    // the pieces against the tube's half-space, not from the split, and is no longer given: kernel decision 82001.)
+    // the pieces against the tube's half-space, not from the split, and is no longer given: kernel decision 3355.)
     [Fact]
     public void A_split_keeps_its_Booleans_warnings()
     {
@@ -268,8 +268,8 @@ public class ShapeTests
     [Fact]
     public void SplitInvalidKeep()
     {
-        Assert.Throws<ArgumentException>(() => Objects.Box(1, 1, 1).Split(Frame3D.XY, Keep.Inside));
-        Assert.Throws<ArgumentException>(() => Objects.Box(1, 1, 1).Split(Frame3D.XY, Keep.Outside));
+        KerfAssert.Throws<ArgumentException>(() => Objects.Box(1, 1, 1).Split(Frame3D.XY, Keep.Inside));
+        KerfAssert.Throws<ArgumentException>(() => Objects.Box(1, 1, 1).Split(Frame3D.XY, Keep.Outside));
     }
 
     [Fact]
@@ -666,11 +666,11 @@ public class ShapeTests
         Assert.Throws<InvalidOperationException>(() => empty.DistanceTo(ShapeFactory.VertexAt(new Point3D(1, 1, 1))));
         Assert.Throws<InvalidOperationException>(() => empty.Distances(ShapeFactory.VertexAt(new Point3D(0, 0, 0)), ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
         Assert.Throws<InvalidOperationException>(() => box.Distances(empty, ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
-        Assert.Throws<InvalidOperationException>(() => empty.Tessellate(0.001).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => empty.Tessellate(0.001).Value);
         Assert.Throws<InvalidOperationException>(() => empty.ToSplines());
         var emptyWire = default(Wire);
-        Assert.Throws<ArgumentException>(() => box.Vertices().GroupBy(emptyWire));
-        Assert.Throws<ArgumentException>(() => box.Vertices().OrderBy(emptyWire));
+        KerfAssert.Throws<ArgumentException>(() => box.Vertices().GroupBy(emptyWire));
+        KerfAssert.Throws<ArgumentException>(() => box.Vertices().OrderBy(emptyWire));
     }
 
     [Fact]
@@ -809,7 +809,7 @@ public class ShapeAlgebraEdgesTests
         // Compound overrides Add, so exercise the Shape implementation with a shape that does not: a bare Solid
         var solid = Primitives.Box(1, 1, 1).Value.Shape;
         Check.Same(solid, solid + Array.Empty<Shape>());
-        Assert.Throws<ArgumentNullException>(() => solid + (ModelShape)null!);
+        KerfAssert.Throws<ArgumentNullException>(() => solid + (ModelShape)null!);
     }
 
     [Fact]

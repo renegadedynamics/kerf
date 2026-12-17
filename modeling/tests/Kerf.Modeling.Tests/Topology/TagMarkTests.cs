@@ -1,4 +1,4 @@
-// Tagged points part of the way along an edge, marks (decision 84006): carried by moves and by FindRegions, found by
+// Tagged points part of the way along an edge, marks (decision 3416): carried by moves and by FindRegions, found by
 // TaggedPoint and TaggedPoints, and refused by the tag lookups that answer with sub-shapes
 using Kerf.Geometry;
 using static Kerf.Modeling.Operations;

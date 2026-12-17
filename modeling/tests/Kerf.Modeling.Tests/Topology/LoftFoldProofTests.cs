@@ -122,6 +122,99 @@ public class LoftFoldProofTests
     }
 
     [Theory]
+    [InlineData("cubic", false)]
+    [InlineData("cubic", true)]
+    [InlineData("rational quartic", false)]
+    [InlineData("rational quartic", true)]
+    public void A_face_with_a_sliver_of_a_span_is_proved_one_to_one_across_it(string name, bool cubicAlong)
+    {
+        // Two knots 1e-10 apart, as where two sections' knots nearly coincide in a merged knot vector (decision 3422): the
+        // spans either side of the sliver don't touch, yet lie far nearer than the search's boxes can part, so the face was
+        // not proved. The face is one-to-one over the three spans together (its S_u and S_v cones there well apart)
+        var curve = Curve(name);
+        curve.InsertKnots([0.37, 0.37 + 1e-10]);
+        Assert.Null(Check(curve, cubicAlong));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_face_that_runs_into_itself_beside_slivers_is_still_refused(bool cubicAlong)
+    {
+        // The looped cubic with slivers of spans beside both parts of its crossing (t ≈ 0.1725 and 0.827) and between:
+        // the face is not one-to-one over any rectangle that holds both parts, so the joined proof never passes it
+        var loop = Curve("loop");
+        loop.InsertKnots([0.1, 0.17, 0.17 + 1e-10, 0.5, 0.5 + 1e-10, 0.83, 0.83 + 1e-10, 0.9]);
+        var found = Check(loop, cubicAlong);
+        Assert.NotNull(found);
+        Assert.True(found.Value.Crossing);
+        Assert.InRange(Math.Abs(found.Value.At.X - 4), 0, 0.5);
+        Assert.InRange(Math.Abs(found.Value.At.Y - 3.43), 0, 0.5);
+    }
+
+    // N = 10·(t, 0.3·t·(t − 0.5)²), w = 0.16 + t²: N's spatial control vectors lie within 21° of +x, yet S = N/w crosses
+    // itself at t = 0.2 and 0.8, at (10, 0.27). A joined proof whose cones came from N_u alone would pass it (review 1 of
+    // decision 3422): S_u's direction is that of N_u·w − N·w_u
+    private static HCurve RationalLoop()
+    {
+        double[] x = [0, 1.0 / 3, 2.0 / 3, 1], y = [0, 0.025, -0.05, 0.075], w = [0.16, 0.16, 0.16 + 1.0 / 3, 1.16];
+        return new HCurve(3, [0, 0, 0, 0, 1, 1, 1, 1], [.. Enumerable.Range(0, 4).Select(i => new H4(10 * x[i], 10 * y[i], 0, w[i]))]);
+    }
+
+    [Theory]
+    [InlineData(new double[] { 0.1, 0.3, 0.5, 0.7, 0.9 })]
+    [InlineData(new double[] { 0.1, 0.2, 0.2 + 1e-10, 0.5, 0.8, 0.8 + 1e-10, 0.9 })]
+    [InlineData(new double[] { 0.15, 0.25, 0.25 + 1e-10, 0.4, 0.4 + 1e-10, 0.6, 0.75, 0.75 + 1e-10, 0.85 })]
+    public void A_rational_face_whose_numerator_cone_is_narrow_but_which_crosses_itself_is_refused(double[] knots)
+    {
+        var c = RationalLoop();
+        Assert.InRange(c.Evaluate(0.2).Point.DistanceTo(c.Evaluate(0.8).Point), 0, 1e-12);
+        c.InsertKnots(knots);
+        var found = Check(c);
+        Assert.NotNull(found);
+        Assert.True(found.Value.Crossing);
+    }
+
+    [Theory]
+    [InlineData(new double[] { 0.1, 0.3, 0.5, 0.7, 0.9 })]
+    [InlineData(new double[] { 0.1, 0.17, 0.17 + 1e-10, 0.5, 0.5 + 1e-10, 0.83, 0.83 + 1e-10, 0.9 })]
+    public void A_face_that_crosses_itself_along_the_loft_beside_slivers_is_refused(double[] knots)
+    {
+        // The looped cubic along v (the loft's way), u a straight segment across: two sheets crossing, u monotone
+        var loop = Curve("loop");
+        loop.InsertKnots(knots);
+        var n = loop.Poles.Length;
+        var grid = new H4[2, n];
+        for (int m = 0; m < n; m++)
+        {
+            var p = loop.Poles[m].Point;
+            grid[0, m] = H4.Of(new Point3D(0, p.X, p.Y), 1);
+            grid[1, m] = H4.Of(new Point3D(5, p.X, p.Y), 1);
+        }
+        var found = ControlledLoft.FoldsOf(grid, new LoftBasis(1, [0, 0, 1, 1]), loop.Basis);
+        Assert.NotNull(found);
+        Assert.True(found.Value.Crossing);
+    }
+
+    [Fact]
+    public void A_face_with_corners_that_crosses_itself_beside_a_sliver_is_refused()
+    {
+        // A cubic B-spline with triple knots, a polyline in form: right, up-left, then down through the first leg. S_u
+        // jumps at the corners, and the crossing's parts lie in spans that don't touch
+        Point3D[] corners = [new(0, 0, 0), new(10, 0, 0), new(4, 6, 0), new(6, -4, 0)];
+        var poles = new List<H4>();
+        for (int s = 0; s < 3; s++)
+            for (int k = 0; k < 3; k++)
+                poles.Add(H4.Of(corners[s] + (corners[s + 1] - corners[s]) * (k / 3.0), 1));
+        poles.Add(H4.Of(corners[3], 1));
+        var c = new HCurve(3, [0, 0, 0, 0, 1.0 / 3, 1.0 / 3, 1.0 / 3, 2.0 / 3, 2.0 / 3, 2.0 / 3, 1, 1, 1, 1], [.. poles]);
+        c.InsertKnots([0.1, 0.2, 0.25, 0.25 + 1e-10, 0.5, 0.8, 0.9]);
+        var found = Check(c);
+        Assert.NotNull(found);
+        Assert.True(found.Value.Crossing);
+    }
+
+    [Theory]
     [InlineData(3, 2)]
     [InlineData(12, 3)]
     public void The_proofs_bound_on_a_rational_patchs_derivatives_is_built_from_their_exact_numerators(int p, int q)

@@ -1,4 +1,4 @@
-// The loft's coverage: faces with holes (decisions 88001 and 88002), each measured on what was built; and the
+// The loft's coverage: faces with holes (decisions 3249 and 3250), each measured on what was built; and the
 // lofts without holes, to the bit as the L1 base built them.
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
@@ -50,7 +50,7 @@ public class LoftCoverageTests
 
     private static readonly LoftInterpolation[] EveryRule = [LoftInterpolation.Smooth, LoftInterpolation.Straight, LoftInterpolation.NoOvershoot];
 
-    // ---- Faces with holes (decisions 88001 and 88002) ----
+    // ---- Faces with holes (decisions 3249 and 3250) ----
 
     [Fact]
     public void A_frustum_tube_has_the_volume_of_its_cone_less_its_holes()
@@ -252,7 +252,7 @@ public class LoftCoverageTests
         Assert.All(generated, f => Assert.Contains(SolidOf(made).Faces(), x => x.IsSame(f)));
     }
 
-    // ---- Point ends (decisions 88004 and 88005) ----
+    // ---- Point ends (decisions 3252 and 3253) ----
 
     private static Shape Tip(double x, double y, double z) => ShapeFactory.VertexAt(P(x, y, z));
 
@@ -419,7 +419,7 @@ public class LoftCoverageTests
         Assert.DoesNotContain("lower the weight", low.Error.Message, StringComparison.Ordinal);
         // A body that dips under its first cap, or twists too far, under a centred nose: the body's advice (review 2b). The
         // rectangles joined as drawn, so turned 120° (matched by shape, their nearest corners join and the loft doesn't
-        // twist, decision 90104)
+        // twist, decision 3310)
         foreach (var (sections, options) in new (Shape[], ModelLoftOptions)[]
         {
             ([Circle(10, 0), Circle(4, 0.3), Circle(4, 10), Tip(0, 0, 20)], nose),
@@ -481,8 +481,8 @@ public class LoftCoverageTests
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Loft([Circle(10, 0), Circle(10, 10), Tip(0, 0, 20)], new ModelLoftOptions { Closed = true }).Error?.Code);
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Loft([Circle(10, 0), Tip(0, 0, 10)], new ModelLoftOptions { Connectors = [new LoftConnector(0, new SectionPoint.Vertex(0), new SectionPoint.Vertex(0))] }).Error?.Code);
         // A point in the middle, or only points
-        Assert.Throws<ArgumentException>(() => Loft([Circle(10, 0), Tip(0, 0, 10), Circle(10, 20)]));
-        Assert.Throws<ArgumentException>(() => Loft([Tip(0, 0, 0), Tip(0, 0, 10)]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Circle(10, 0), Tip(0, 0, 10), Circle(10, 20)]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Tip(0, 0, 0), Tip(0, 0, 10)]));
         // A face with holes to a point: the point has none
         Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, Loft([Holed(Circle(10, 0), Circle(3, 0)), Tip(0, 0, 10)]).Error?.Code);
         // A tip in its neighbour's plane: the neighbour lies edge on to the loft's way
@@ -557,7 +557,7 @@ public class LoftCoverageTests
         Assert.NotNull(ControlledLoft.FoldsOf(needle, un, vn, tip));
     }
 
-    // ---- Open sections (decision 88003) ----
+    // ---- Open sections (decision 3251) ----
 
     private static Wire Arc(double r, double z, double from, double to, double x = 0) =>
         ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z, x), r), Kerf.Geometry.Angle.FromDegrees(from), Kerf.Geometry.Angle.FromDegrees(to)).Value]).Value;
@@ -667,7 +667,7 @@ public class LoftCoverageTests
         Assert.Equal(ModelingDiagnostics.LoopNotClosed, solid.Error?.Code);
         Assert.Contains("SurfaceLoft", solid.Error!.Message, StringComparison.Ordinal);
         // A face isn't a surface loft's section
-        Assert.Throws<ArgumentException>(() => SurfaceLoft([ShapeFactory.FromWires(Circle(10, 0), [], fix: true).Value, Circle(10, 10)]));
+        KerfAssert.Throws<ArgumentException>(() => SurfaceLoft([ShapeFactory.FromWires(Circle(10, 0), [], fix: true).Value, Circle(10, 10)]));
     }
 
     [Fact]
@@ -764,61 +764,61 @@ public class LoftCoverageTests
     }
 
     // The hashes the L1 base (8cb6ac131) built, before holes, open sections and points; the triangle, square, pentagon rows
-    // since automatic corner matching joins their corners (decision 89505, L2)
+    // since automatic corner matching joins their corners (decision 3284, L2)
     private static readonly Dictionary<string, string> Before = new()
     {
-        ["two circles|Smooth|free"] = "0D2A1640A1A9E684",
-        ["two circles|Smooth|square"] = "0996CFAB61A971B1",
-        ["two circles|Straight|free"] = "0D2A1640A1A9E684",
-        ["two circles|NoOvershoot|free"] = "0D2A1640A1A9E684",
-        ["two circles|NoOvershoot|square"] = "7BC00680618BF3E8",
-        ["three circles|Smooth|free"] = "77018922BB5AFD86",
-        ["three circles|Smooth|square"] = "F5E2CF1B074B0AA0",
-        ["three circles|Straight|free"] = "67B22936BE024876",
-        ["three circles|NoOvershoot|free"] = "C64E1831BC57D7B6",
-        ["three circles|NoOvershoot|square"] = "28557EB3FB7DDBCF",
-        ["twelve circles|Smooth|free"] = "3A123B3311BCC690",
-        ["twelve circles|Smooth|square"] = "BA921FAABB70EE0F",
-        ["twelve circles|Straight|free"] = "1BD649154446AB37",
-        ["twelve circles|NoOvershoot|free"] = "88E44A2843A5FC8D",
-        ["twelve circles|NoOvershoot|square"] = "D3168853802B397F",
-        ["vase, uneven spacing|Smooth|free"] = "A6EA36E0E9278EA8",
-        ["vase, uneven spacing|Smooth|square"] = "8BF51182311A4A3C",
-        ["vase, uneven spacing|Straight|free"] = "C36EB4113DBCC094",
-        ["vase, uneven spacing|NoOvershoot|free"] = "E1B95E23C3A48C43",
-        ["vase, uneven spacing|NoOvershoot|square"] = "577488A01B135637",
-        ["triangle, square, pentagon|Smooth|free"] = "9F35A3DA9317EBF3",
-        ["triangle, square, pentagon|Smooth|square"] = "09EE75146DED1B4B",
-        ["triangle, square, pentagon|Straight|free"] = "5EAD26FE878605FF",
-        ["triangle, square, pentagon|NoOvershoot|free"] = "0A179528269307D8",
-        ["triangle, square, pentagon|NoOvershoot|square"] = "78CB751A5DEC8F8D",
-        ["circle to square|Smooth|free"] = "9EA8A711F96129BD",
-        ["circle to square|Smooth|square"] = "D3B69DEFB6029CE5",
-        ["circle to square|Straight|free"] = "8EE6498CA69A5BEF",
-        ["circle to square|NoOvershoot|free"] = "360F6AA3B1AA800F",
-        ["circle to square|NoOvershoot|square"] = "E7AB9C6E1219BE97",
-        ["ellipses swapping aspect|Smooth|free"] = "505B22B71C7A2D02",
-        ["ellipses swapping aspect|Smooth|square"] = "A39F4A994CC5EEF1",
-        ["ellipses swapping aspect|Straight|free"] = "2FEBE6FBF0B7A58C",
-        ["ellipses swapping aspect|NoOvershoot|free"] = "40734631A25B3DD2",
-        ["ellipses swapping aspect|NoOvershoot|square"] = "F0780C7C6B5FDB46",
-        ["spline blob|Smooth|free"] = "DD486A3D90C5AF3A",
-        ["spline blob|Smooth|square"] = "861D8D20B29A966F",
-        ["spline blob|Straight|free"] = "0D42BC2ED91A04AA",
-        ["spline blob|NoOvershoot|free"] = "18EFA256F7FD5468",
-        ["spline blob|NoOvershoot|square"] = "82DAFE56A087BB26",
-        ["twisted ellipses|Smooth|free"] = "E1813F065FB7BEE3",
-        ["twisted ellipses|Smooth|square"] = "2736197203726888",
-        ["twisted ellipses|Straight|free"] = "EDB5F5771F41051D",
-        ["twisted ellipses|NoOvershoot|free"] = "454352AC11F2AE8F",
-        ["twisted ellipses|NoOvershoot|square"] = "EFD57BBC113C7BC2",
+        ["two circles|Smooth|free"] = "0D2A1640A1A9E684/EA657C4739A5F71B",
+        ["two circles|Smooth|square"] = "0996CFAB61A971B1/EA657C4739A5F71B",
+        ["two circles|Straight|free"] = "E3B0C44298FC1C14/9CB23C504EB21F41", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 0D2A1640A1A9E684
+        ["two circles|NoOvershoot|free"] = "E3B0C44298FC1C14/9CB23C504EB21F41", // decision 3377: two free sections loft as Straight, so plain faces (2 cones); was 0D2A1640A1A9E684
+        ["two circles|NoOvershoot|square"] = "7BC00680618BF3E8/EA657C4739A5F71B",
+        ["three circles|Smooth|free"] = "77018922BB5AFD86/CEE7FF164FEF24EC",
+        ["three circles|Smooth|square"] = "F5E2CF1B074B0AA0/CEE7FF164FEF24EC",
+        ["three circles|Straight|free"] = "E3B0C44298FC1C14/6F06FDBECC8E68F9", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 67B22936BE024876
+        ["three circles|NoOvershoot|free"] = "C64E1831BC57D7B6/CEE7FF164FEF24EC",
+        ["three circles|NoOvershoot|square"] = "28557EB3FB7DDBCF/CEE7FF164FEF24EC",
+        ["twelve circles|Smooth|free"] = "3A123B3311BCC690/B2DEBA732910D684",
+        ["twelve circles|Smooth|square"] = "BA921FAABB70EE0F/B2DEBA732910D684",
+        ["twelve circles|Straight|free"] = "E3B0C44298FC1C14/3491D2409CDEC80C", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 1BD649154446AB37
+        ["twelve circles|NoOvershoot|free"] = "88E44A2843A5FC8D/B2DEBA732910D684",
+        ["twelve circles|NoOvershoot|square"] = "D3168853802B397F/B2DEBA732910D684",
+        ["vase, uneven spacing|Smooth|free"] = "A6EA36E0E9278EA8/8D3BD88C5751EC1D",
+        ["vase, uneven spacing|Smooth|square"] = "8BF51182311A4A3C/8D3BD88C5751EC1D",
+        ["vase, uneven spacing|Straight|free"] = "E3B0C44298FC1C14/628C820D5EA8EE66", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was C36EB4113DBCC094
+        ["vase, uneven spacing|NoOvershoot|free"] = "E1B95E23C3A48C43/8D3BD88C5751EC1D",
+        ["vase, uneven spacing|NoOvershoot|square"] = "577488A01B135637/8D3BD88C5751EC1D",
+        ["triangle, square, pentagon|Smooth|free"] = "9F35A3DA9317EBF3/3252C9D732AACDD3",
+        ["triangle, square, pentagon|Smooth|square"] = "09EE75146DED1B4B/3252C9D732AACDD3",
+        ["triangle, square, pentagon|Straight|free"] = "5EAD26FE878605FF/3252C9D732AACDD3",
+        ["triangle, square, pentagon|NoOvershoot|free"] = "0A179528269307D8/3252C9D732AACDD3",
+        ["triangle, square, pentagon|NoOvershoot|square"] = "78CB751A5DEC8F8D/3252C9D732AACDD3",
+        ["circle to square|Smooth|free"] = "9EA8A711F96129BD/D31982ECA5256AFC",
+        ["circle to square|Smooth|square"] = "D3B69DEFB6029CE5/D31982ECA5256AFC",
+        ["circle to square|Straight|free"] = "8EE6498CA69A5BEF/D31982ECA5256AFC",
+        ["circle to square|NoOvershoot|free"] = "360F6AA3B1AA800F/D31982ECA5256AFC",
+        ["circle to square|NoOvershoot|square"] = "E7AB9C6E1219BE97/D31982ECA5256AFC",
+        ["ellipses swapping aspect|Smooth|free"] = "505B22B71C7A2D02/155A531338609545",
+        ["ellipses swapping aspect|Smooth|square"] = "A39F4A994CC5EEF1/155A531338609545",
+        ["ellipses swapping aspect|Straight|free"] = "2FEBE6FBF0B7A58C/155A531338609545",
+        ["ellipses swapping aspect|NoOvershoot|free"] = "40734631A25B3DD2/155A531338609545",
+        ["ellipses swapping aspect|NoOvershoot|square"] = "F0780C7C6B5FDB46/155A531338609545",
+        ["spline blob|Smooth|free"] = "DD486A3D90C5AF3A/8BFFA7D9B7F32630",
+        ["spline blob|Smooth|square"] = "861D8D20B29A966F/8BFFA7D9B7F32630",
+        ["spline blob|Straight|free"] = "0D42BC2ED91A04AA/8BFFA7D9B7F32630",
+        ["spline blob|NoOvershoot|free"] = "18EFA256F7FD5468/8BFFA7D9B7F32630",
+        ["spline blob|NoOvershoot|square"] = "82DAFE56A087BB26/8BFFA7D9B7F32630",
+        ["twisted ellipses|Smooth|free"] = "E1813F065FB7BEE3/4D2D4BE3E7F42A50",
+        ["twisted ellipses|Smooth|square"] = "2736197203726888/4D2D4BE3E7F42A50",
+        ["twisted ellipses|Straight|free"] = "EDB5F5771F41051D/4D2D4BE3E7F42A50",
+        ["twisted ellipses|NoOvershoot|free"] = "454352AC11F2AE8F/4D2D4BE3E7F42A50",
+        ["twisted ellipses|NoOvershoot|square"] = "EFD57BBC113C7BC2/4D2D4BE3E7F42A50",
         ["ring of six circles|Smooth|free"] = "B6E907A4DCFB9805",
         ["ring of six circles|Straight|free"] = "8A8C4410557B42AA",
-        ["thread of circles|Smooth|free"] = "6126A9E6C5DAAE25",
-        ["thread of circles|Smooth|square"] = "FAFBB4C794CC63EC",
-        ["thread of circles|Straight|free"] = "82B71C04AF6BB3B1",
-        ["thread of circles|NoOvershoot|free"] = "B74ECC6011E10E38",
-        ["thread of circles|NoOvershoot|square"] = "5B21F700375D7801",
+        ["thread of circles|Smooth|free"] = "6126A9E6C5DAAE25/9B679F6559700DF3",
+        ["thread of circles|Smooth|square"] = "FAFBB4C794CC63EC/9B679F6559700DF3",
+        ["thread of circles|Straight|free"] = "82B71C04AF6BB3B1/9B679F6559700DF3",
+        ["thread of circles|NoOvershoot|free"] = "B74ECC6011E10E38/9B679F6559700DF3",
+        ["thread of circles|NoOvershoot|square"] = "5B21F700375D7801/9B679F6559700DF3",
     };
 
     [Fact]

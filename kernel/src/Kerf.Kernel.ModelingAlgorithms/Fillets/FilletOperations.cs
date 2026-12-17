@@ -27,7 +27,7 @@ public readonly record struct EdgeFillet(Edge Edge, double Radius, double? EndRa
 /// </summary>
 /// <remarks>
 /// The factories are the only way to make one, so a chamfer can't be given both a second distance and an angle (decision
-/// 66001). A <c>default</c> value has no edge and a zero distance, and the chamfer refuses it.
+/// 3103). A <c>default</c> value has no edge and a zero distance, and the chamfer refuses it.
 /// </remarks>
 public readonly record struct EdgeChamfer
 {
@@ -156,7 +156,13 @@ public sealed record FilletOptions
 /// <summary>How a chamfer's distances are measured (OCCT's <c>ChFiDS_ChamfMode</c>).</summary>
 public enum ChamferMode
 {
-    /// <summary>From the edge along each face.</summary>
+    /// <summary>
+    /// From the edge along each face. Each distance is a chord: the straight-line distance from the original edge, in the plane
+    /// square to it, to the chamfer's contact on that side. On a plane that's the distance along the face; where the contact
+    /// runs past the face's end onto a face tangent to it (a round beyond a flat, decision 1899), it follows that face, and the
+    /// contact is where the face chain is that far from the edge (OCCT's <c>BlendFunc_Corde</c>), not a distance along it, nor
+    /// the foot of a rolling ball's offset point (decision 3199).
+    /// </summary>
     ByDistances,
 
     /// <summary>A symmetric chamfer of constant throat (the triangle's height).</summary>
@@ -227,12 +233,12 @@ public static class FilletOperations
                                   + "of the edges couldn't be done, or its result proved. Making the body with its seam turned away from them builds it.";
 
     // Where a chamfer fails, or is refused, with an edge that ends on a seam (OCCT #26655), why it may have: nothing moves the seam
-    // for a chamfer (decision 3086, placeholder)
+    // for a chamfer (decision 3086)
     private const string ChamferOnSeam = "An edge to chamfer ends on a seam, the line where a cylinder's, a cone's, a sphere's or a torus's face closes on "
                                          + "itself, where the chamfer's algorithm fails or builds wrongly. Making the body with its seam turned away from "
                                          + "the edges may build it.";
 
-    // How the chamfer's refusal by volume starts (decision 3085, placeholder)
+    // How the chamfer's refusal by volume starts (decision 3085)
     private const string VolumeRefused = "The chamfer's result is wrong: its volume";
 
     // A chamfer whose faces are off the distance asked, along guides smoothed off their edges and along the edges too
@@ -355,7 +361,7 @@ public static class FilletOperations
             FilletLimits.Fit? fit = null;
             EdgeFillet[] specs = given;
             EngineOutcome? built = null;
-            // The reaches the check by volume holds a result to, found when first asked (decision 3085, placeholder)
+            // The reaches the check by volume holds a result to, found when first asked (decision 3085)
             var filletReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.FilletReaches(solid, given, options), LazyThreadSafetyMode.None);
             Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
             {
@@ -364,6 +370,16 @@ public static class FilletOperations
                 // A caller who has left the check out has asked for what the algorithm makes
                 if (options.CheckResult && fit is { Above: true } && FilletLimits.TooLarge(fit.Value, given) is { } refused)
                 {
+                    // Past the end of a face that ends at a convex edge: the round as if the face went on, cut where the part is, with a
+                    // warning (lane FF round 2; decision 3183, which supersedes 1898 there). Elsewhere refused, as before
+                    if (!fit.Value.Inset && FilletLimits.PastFaceEnd(solid, given, options, out bool opens) is { } past)
+                    {
+                        Diagnostic beyond = FilletLimits.PastFaceEndWarning([.. given.Select(static s => s.Edge)], given.Max(static s => s.Radius), "fillet", "radius", fit.Value.Limit);
+                        return past with
+                        {
+                            Warnings = opens ? [beyond, FilletLimits.ThroughWallWarning([.. given.Select(static s => s.Edge)], given.Max(static s => s.Radius), "fillet", "radius")] : [beyond],
+                        };
+                    }
                     return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
                 }
                 if (fit is { AtLimit: true })
@@ -418,6 +434,43 @@ public static class FilletOperations
                         outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, CornerWarning(strays)] };
                     }
 
+                    // Where a straight edge's round runs into something beside it, as a hole in a face, ChFi3d can rest its ball on
+                    // the thing's edge and keep material the round cuts: a face off the round, valid and wrong. The round cut in
+                    // its place, or a failure saying so (lane FF; decision 3177). Only such edges are asked
+                    // Warned where the cut breaks through a wall too (decision 3185). Where the cut's tools took something
+                    // outside the corners, something stands proud of a face beside the edge, as a boss, which a ball can't pass through:
+                    // ChFi3d's blend against it stands, as before (review 1's B1; decision 3186). And on a whole circle
+                    // between surfaces turned about its axis, as a disc's rim beside a hole, the same with the turned tool (S2, 3189)
+                    if (options.CheckResult && FilletLimits.OffRound(solid, specs, options, FilletFaces(fillet)))
+                    {
+                        if (FilletLimits.RoundCut(solid, specs, options, out bool offOpens, out bool proud) is { } round)
+                        {
+                            return offOpens ? round with { Warnings = [.. round.Warnings.IsDefault ? [] : round.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : round;
+                        }
+                        if (!proud)
+                        {
+                            return new EngineOutcome(false, static () => default, Failure: FilletLimits.OffRoundFailure(specs));
+                        }
+                    }
+
+                    // Where ChFi3d deleted a face beside the edge that the round doesn't wholly take away, as a hole or a bore whose rim
+                    // the round reaches, its result isn't the round: the cut in its place, or a failure saying so (review 1's S1;
+                    // decision 3189). A lookup a face where nothing was deleted
+                    if (options.CheckResult && FilletLimits.LostBeside(solid, specs, options, f => fillet.IsDeleted(f), outcome.Shape(), out bool filletPastBoth))
+                    {
+                        if (filletPastBoth)
+                        {
+                            Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
+                            return new EngineOutcome(false, static () => default, Failure: both);
+                        }
+                        if (FilletLimits.RoundCut(solid, specs, options, out bool lostOpens, out _) is { } recut)
+                        {
+                            return lostOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : recut;
+                        }
+                        Diagnostic lost = FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
+                        return new EngineOutcome(false, static () => default, Failure: lost);
+                    }
+
                     // Where a rim's arc ends on two concave edges and ChFi3d's faces there aren't tangent to one another, its result
                     // is wrong, though valid: the one made rim first, which is proved, in its place (unit 15T4). A caller who has
                     // left the check out has asked for what the algorithm makes
@@ -462,6 +515,21 @@ public static class FilletOperations
                 // vanishes where they turn tangent (unit 15N)
                 if (FilletLimits.AfterAlgorithm(solid, specs, options) is { } after)
                 {
+                    // What these built for an edge isn't its round where the edge's own construction would have been, as where the
+                    // seam moved clear of a disc's rim beside a hole lets ChFi3d rest its ball on the hole's edge (review 1's S2): held
+                    // to the round as ChFi3d's own result is, by the faces the edges generated (decision 3189)
+                    if (options.CheckResult && after.IsDone && after.History is { } history
+                        && FilletLimits.OffRound(solid, specs, options, specs.SelectMany(s => history.Generated(s.Edge))))
+                    {
+                        if (FilletLimits.RoundCut(solid, specs, options, out bool afterOpens, out bool afterProud) is { } round)
+                        {
+                            return afterOpens ? round with { Warnings = [.. round.Warnings.IsDefault ? [] : round.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : round;
+                        }
+                        if (!afterProud)
+                        {
+                            return new EngineOutcome(false, static () => default, Failure: FilletLimits.OffRoundFailure(specs));
+                        }
+                    }
                     return after;
                 }
 
@@ -470,6 +538,14 @@ public static class FilletOperations
                                                                   (middle, rest) => middle.Fillet(rest, options, null, cancellationToken)) is { } staged)
                 {
                     return staged;
+                }
+                // Or the round cut, on straight edges between planes or whole circles turned about their axis, apart, each contact within
+                // its face: what ChFi3d couldn't build beside a hole across a contact (a disc's rim, review 1's S2), the same answer
+                // as the round made before the hole (decision 3188). Not flush: added material beside the edge, which a
+                // ball can't pass through, leaves it failed
+                if (options.CheckResult && FilletLimits.RoundCut(solid, specs, options, out bool failedOpens, out _) is { } failedCut)
+                {
+                    return failedOpens ? failedCut with { Warnings = [.. failedCut.Warnings.IsDefault ? [] : failedCut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : failedCut;
                 }
                 ImmutableArray<Diagnostic> faulty = Faulty(fillet, fillet.FaultyContourCount, fillet.FaultyContour, fillet.StripeStatus, specs.Length, "fillet");
                 if (fit is { } known && FilletLimits.TooLarge(known, specs) is { } tooLarge)
@@ -511,6 +587,18 @@ public static class FilletOperations
                 return fillet;
             }
 
+            // The faces ChFi3d built, on each of its surfaces
+            static IEnumerable<Shape> FilletFaces(MakeFillet fillet)
+            {
+                for (int i = 1; i <= fillet.SurfaceCount; i++)
+                {
+                    foreach (Shape face in fillet.NewFaces(i))
+                    {
+                        yield return face;
+                    }
+                }
+            }
+
             // ChFi3d on one edge alone, at the radius asked
             Shape? Alone(Edge edge)
             {
@@ -524,11 +612,28 @@ public static class FilletOperations
             }
 
             // And by volume, against what rounding the edges asked, and the chains ChFi3d carries them along, can change (decision
-            // 50001, placeholder): the specs given, as one at a limit is within its tolerance of them; the reaches found once
+            // 3085): the specs given, as one at a limit is within its tolerance of them; the reaches found once
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Radius, s.EndRadius ?? 0.0))), "The fillet's result")
                 ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting)
                 ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii");
+
+            // A face it made passes through another of the part, as a round wider than a wall beside its edge cuts into the space
+            // behind it: on a straight edge between planes, the round cut through, with a warning; otherwise the failure stands
+            // (lane FF; decision 3179)
+            if (options.CheckResult && done.IsFailure && done.Error!.Code == FilletDiagnostics.SelfIntersecting
+                && FilletLimits.RoundCut(solid, specs, options, out bool throughOpens, out _) is { } through)
+            {
+                // Warned only where the cut opens a face that wasn't beside the edge (review 2's S1: a contact tangent to a hole reads
+                // as a crossing, and the cut is the same right solid, through nothing)
+                Diagnostic opened = FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
+                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => throughOpens ? through with { Warnings = [.. through.Warnings.IsDefault ? [] : through.Warnings, opened] } : through, Failure, progress, cancellationToken,
+                                                                                 "The fillet's result", Check);
+                if (cut.IsSuccess)
+                {
+                    return cut;
+                }
+            }
 
             // What ChFi3d made isn't valid: as much a failure of it as any (decision 1910). It costs nothing unless that happens
             if (done.TryGetInvalid(out _))
@@ -543,6 +648,18 @@ public static class FilletOperations
                 if (FilletLimits.AfterAlgorithm(solid, specs, options) is { } instead)
                 {
                     return EngineOperation.Run<Shape>(_ => instead, Failure, progress, cancellationToken, "The fillet's result", Check);
+                }
+
+                // Or the round cut, as where ChFi3d fails (decision 3188): a bore beside the edge that the round reaches
+                if (options.CheckResult && FilletLimits.RoundCut(solid, specs, options, out bool invalidOpens, out _) is { } recut)
+                {
+                    Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(
+                        _ => invalidOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : recut,
+                        Failure, progress, cancellationToken, "The fillet's result", Check);
+                    if (cut.IsSuccess)
+                    {
+                        return cut;
+                    }
                 }
                 return invalid;
             }
@@ -664,6 +781,19 @@ public static class FilletOperations
                     MakerOutcome.Positive(d2, nameof(edges));
                 }
                 faces[i] = spec.ReferenceFace ?? FirstFaceOf(solid, spec.Edge);
+
+                // Two lengths measured from a curved face beside a plane: the same chamfer measured from the plane, the lengths
+                // swapped. ChFi3d measured them off a knife edge's curved wall wrongly, valid and silent (SolidCore's 851: 5 on the
+                // wall and 62 on the flat gave 179.5 for 9411.9, the piece taken). From the plane it's built right, or fails, loud
+                // (lane FF round 3; decision 3196)
+                if (options.Mode == ChamferMode.ByDistances && spec.SecondDistance is { } other && spec.Angle?.Radians is null
+                    && !faces[i].IsDefault && global::Kerf.Engine.Topology.Brep.Tool.Surface(faces[i], out _) is not (null or PlaneSurface)
+                    && solid.AllFaces().FirstOrDefault(f => !f.IsSame(faces[i]) && f.AllEdges().Any(e => e.IsSame(spec.Edge))) is { IsDefault: false } plane
+                    && global::Kerf.Engine.Topology.Brep.Tool.Surface(plane, out _) is PlaneSurface)
+                {
+                    given[i] = spec with { Distance = other, SecondDistance = spec.Distance, ReferenceFace = plane };
+                    faces[i] = plane;
+                }
             }
             ChamfMode mode = options.Mode switch
             {
@@ -695,10 +825,18 @@ public static class FilletOperations
             MakeChamfer? built = null;
             bool meetBuilt = false;
             FilletLimits.Fit? judged = null;
-            // The reaches the check by volume holds a result to, found when first asked (decision 3085, placeholder)
+            // The reaches the check by volume holds a result to, found when first asked (decision 3085)
             var chamferReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.ChamferReaches(solid, given, options), LazyThreadSafetyMode.None);
             Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
             {
+                // A distance and an angle whose contact runs off the reference face onto a tangent face: ChFi3d measures the angle from
+                // that face, wrong and silent; refused, with the face's width, until it's measured from the reference face (lane FF
+                // round 6; decision 3200)
+                if (options.CheckResult && FilletLimits.AngleOffFace(solid, specs, faces) is { } offFace)
+                {
+                    return new EngineOutcome(false, static () => default, Failure: offFace, MoreFailures: [offFace]);
+                }
+
                 // Past a tight corner, where asked: collapsed, beside ChFi3d, which isn't asked (decision 1988)
                 if (FilletLimits.CollapseTightCorners(solid, specs, faces, options) is { } collapsed)
                 {
@@ -810,6 +948,22 @@ public static class FilletOperations
                     }
                     return new EngineOutcome(false, static () => default, Failure: wrong, MoreFailures: [wrong]);
                 }
+                // Where ChFi3d deleted a face beside the edge that the chamfer doesn't wholly take away, as a bore whose rim it
+                // reaches: the cut in its place, or a failure saying so, as a fillet's (review 1's S1; decision 3189)
+                if (outcome.IsDone && options.CheckResult && FilletLimits.LostBeside(solid, specs, faces, options, f => chamfer.IsDeleted(f), outcome.Shape(), out bool chamferPastBoth))
+                {
+                    if (chamferPastBoth)
+                    {
+                        Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length");
+                        return new EngineOutcome(false, static () => default, Failure: both);
+                    }
+                    if (FilletLimits.ChamferCut(solid, specs, faces, options, false, out bool lostOpens) is { } recut)
+                    {
+                        return lostOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length")] } : recut;
+                    }
+                    Diagnostic lost = FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length");
+                    return new EngineOutcome(false, static () => default, Failure: lost);
+                }
                 if (outcome.IsDone)
                 {
                     // A corner's filling further from its edges than their tolerance, kept as OCCT keeps it: said (decision 2797)
@@ -884,11 +1038,72 @@ public static class FilletOperations
                 return chamfer;
             }
 
-            // And by volume, as a fillet's is (decision 3085, placeholder)
+            // And by volume, as a fillet's is (decision 3085)
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                 ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)
                 ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths");
+
+            // A face it made passes through another of the part, as a chamfer wider than a wall beside its edge cuts into the space
+            // behind it: on a straight edge between planes, the chamfer cut through, with a warning, as a fillet's (lane FF;
+            // decision 3179)
+            if (options.CheckResult && done.IsFailure && done.Error!.Code == FilletDiagnostics.SelfIntersecting
+                && FilletLimits.ChamferCut(solid, specs, faces, options, false, out bool throughOpens) is { } through)
+            {
+                Diagnostic opened = FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)),
+                                                                     "chamfer", "length");
+                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => throughOpens ? through with { Warnings = [.. through.Warnings.IsDefault ? [] : through.Warnings, opened] } : through, ChamferFailureDefault, progress, cancellationToken,
+                                                                                 "The chamfer's result", Check);
+                if (cut.IsSuccess)
+                {
+                    return cut;
+                }
+            }
+
+            // ChFi3d failed, or built something broken, past the end of a face beside the edge that ends at a convex edge: the chamfer
+            // as if the face went on, cut where the part is, with a warning (lane FF round 2; decision 3183). Or where
+            // nothing is past a face, on straight edges between planes with their contacts within their faces: the chamfer cut, as
+            // where a pin joined under a face beside the edge meets its contact line (decision 3188), the tools flush
+            // with the faces where standing out past them would cut the pin. A size refused at a limit, an edge left out, or a time
+            // limit run out stands
+            if (options.CheckResult && done.IsFailure && done.Error!.Code != FilletDiagnostics.SelfIntersecting
+                && judged is not { AtLimit: true }
+                && !done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TimedOut || d.Code == FilletDiagnostics.NotRounded))
+            {
+                Edge[] cutEdges = [.. specs.Select(static s => s.Edge)];
+                double longest = specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0));
+                EngineOutcome? instead = null;
+                if (judged is { Above: true, Inset: false } past)
+                {
+                    if (FilletLimits.PastFaceEnd(solid, specs, faces, options, out bool opens) is { } beyond)
+                    {
+                        Diagnostic warned = FilletLimits.PastFaceEndWarning(cutEdges, longest, "chamfer", "length", past.Limit);
+                        instead = beyond with { Warnings = opens ? [warned, FilletLimits.ThroughWallWarning(cutEdges, longest, "chamfer", "length")] : [warned] };
+                    }
+                }
+                // Two lengths aren't judged before ChFi3d; its failure says what fits on the face the longer is measured on, and past
+                // that face's end the chamfer is built as one length's is (review 2's S3)
+                else if (judged is null
+                         && done.Diagnostics.FirstOrDefault(static d => d.Code == FilletDiagnostics.TooLarge) is { } tooLarge2
+                         && tooLarge2.TryGetValue(DiagnosticValue.Limit, out double fits2)
+                         && FilletLimits.PastFaceEnd(solid, specs, faces, options, out bool opens2) is { } beyond2)
+                {
+                    Diagnostic warned = FilletLimits.PastFaceEndWarning(cutEdges, longest, "chamfer", "length", fits2);
+                    instead = beyond2 with { Warnings = opens2 ? [warned, FilletLimits.ThroughWallWarning(cutEdges, longest, "chamfer", "length")] : [warned] };
+                }
+                else if (FilletLimits.ChamferCut(solid, specs, faces, options, true, out bool opens) is { } cutInstead)
+                {
+                    instead = opens ? cutInstead with { Warnings = [.. cutInstead.Warnings.IsDefault ? [] : cutInstead.Warnings, FilletLimits.ThroughWallWarning(cutEdges, longest, "chamfer", "length")] } : cutInstead;
+                }
+                if (instead is { } built2)
+                {
+                    Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => built2, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result", Check);
+                    if (cut.IsSuccess)
+                    {
+                        return cut;
+                    }
+                }
+            }
 
             // What ChFi3d made is broken at a corner: its faces carried on until they meet instead, if that's proved (units 15U,
             // 15V), within its time limit, under the caller's token. Not where what's broken is that construction's own, which

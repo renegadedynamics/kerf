@@ -1,11 +1,11 @@
-// Kerf: polynomials in Bernstein form with a bound on their rounding, for the edge–face intersection (decision 89601).
+// Kerf: polynomials in Bernstein form with a bound on their rounding, for the edge–face intersection (decision 3223).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 namespace Kerf.Engine.Intersection.EdgeFace;
 
 /// <summary>
 /// A polynomial on [0, 1] in Bernstein form, with a twin of magnitudes: each coefficient's rounding is at most
-/// <see cref="Gamma"/> times its magnitude, so a sign is taken only where the coefficient exceeds that (decision 89602).
+/// <see cref="Gamma"/> times its magnitude, so a sign is taken only where the coefficient exceeds that (decision 3224).
 /// Magnitudes are carried to first order (a product's is each factor's magnitude times the other's size, plus its own
 /// size), so a small quantity made of small coordinates has a small bound, whatever the size of the coordinates' origin.
 /// </summary>
@@ -32,7 +32,7 @@ internal sealed class Bernstein
     /// The factor on a coefficient's magnitude that bounds its rounding: each product's sums gather up to degree + 1 terms,
     /// the piece's poles are one cut (two de Casteljau passes) from the whole piece's, whatever the depth (review 1's N1:
     /// the passes once grew with each halving), and the coordinates' own differences a few more; counted at twice that,
-    /// as decision 89602 records.
+    /// as decision 3224 records.
     /// </summary>
     internal static double Gamma(int degree) => ((6.0 * degree) + 40) * Unit;
 

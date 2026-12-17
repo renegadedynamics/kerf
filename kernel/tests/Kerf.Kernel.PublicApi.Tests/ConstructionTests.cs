@@ -316,7 +316,7 @@ public class ConstructionTests
     {
         // the rim at z0 = 6 of a sphere of radius 10, G1 to it: the degree-3 plate's energy is zero on the quadratic
         // z0 + (rho^2 - r^2) / (2 z0), which meets every value and slope exactly, so it is the plate, determined; its slope
-        // rows are judged as precisely as a value over the half side (decision 89001), where at the angular tolerance
+        // rows are judged as precisely as a value over the half side (decision 3329), where at the angular tolerance
         // alone the quadratic counted as free and the cap failed undetermined
         Shape cap = Primitives.Sphere(10, new SphereOptions { MinLatitude = Angle.FromRadians(Math.Asin(0.6)) }).Value.Shape;
         Face flat = cap.AllFaces().Single(f => f.TryFindSurface(1e-7, out _, planarOnly: true));
@@ -488,7 +488,7 @@ public class ConstructionTests
         Assert.Contains("too thin there for the corner to be trimmed", right.Error!.Message, StringComparison.Ordinal);
         Result<ShapeWithHistory<Shape>> round = Sweeps.Sweep(profiles, spine, new SweepOptions { Transition = TransitionMode.RoundCorner });
         Assert.Contains("too thin there for the corner to be trimmed", round.Error!.Message, StringComparison.Ordinal);
-        // Transformed builds it, turning the section round the corner, and says the volume there is wrong (decision 86005)
+        // Transformed builds it, turning the section round the corner, and says the volume there is wrong (decision 3385)
         Result<ShapeWithHistory<Shape>> transformed = Sweeps.Sweep(profiles, spine, new SweepOptions { Transition = TransitionMode.Transformed });
         Assert.True(transformed.IsSuccess, transformed.Error?.Message);
         Assert.Contains(transformed.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepTransformedCorner);

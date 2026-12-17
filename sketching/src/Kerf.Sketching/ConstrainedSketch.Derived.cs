@@ -6,7 +6,7 @@ using Kerf.Topology;
 namespace Kerf.Sketching;
 
 /// <summary>
-/// A point of a sketch found after solving, at a fraction of a curve's arc length (decision 84007): along the whole curve
+/// A point of a sketch found after solving, at a fraction of a curve's arc length (decision 3417): along the whole curve
 /// (<see cref="ConstrainedSketch.PointAlong"/>), or between two points on it (<see cref="ConstrainedSketch.PointBetween"/>).
 /// It doesn't split the curve, takes no part in the solve, and can be tagged as any point can.
 /// </summary>
@@ -88,7 +88,7 @@ public sealed partial class ConstrainedSketch
     {
         string[] users = [.. _derived.Where(d => d.From == id || d.To == id).Select(d => d.Id)];
         if (users.Length > 0)
-            throw new ArgumentException($"'{id}' is named by {string.Join(", ", users.Select(u => $"'{u}'"))}; remove those first.", nameof(id));
+            throw new LayerArgumentException($"'{id}' is named by {string.Join(", ", users.Select(u => $"'{u}'"))}; remove those first.", nameof(id));
         return new(Frame, Entities, Constraints, _entityById, _constraintById, _structure, tags: WithoutTagsOn(id),
                    derived: _derived.RemoveAll(d => d.Id == id));
     }
@@ -97,12 +97,12 @@ public sealed partial class ConstrainedSketch
     {
         var entity = ResolveEntity(curve, parameter);
         if (entity is SketchPoint)
-            throw new ArgumentException($"'{curve}' is a point; a derived point is on a curve.", parameter);
+            throw new LayerArgumentException($"'{curve}' is a point; a derived point is on a curve.", parameter);
     }
 
     private void CheckDerivedEnd(string point, string parameter)
     {
-        ArgumentNullException.ThrowIfNull(point, parameter);
+        LayerArgumentNullException.ThrowIfNull(point, parameter);
         if (!IsDerived(point))
             ResolvePoint(point, parameter);
     }
@@ -110,11 +110,11 @@ public sealed partial class ConstrainedSketch
     private static void CheckDerivedFraction(double fraction)
     {
         if (!(fraction >= 0 && fraction <= 1))
-            throw new ArgumentOutOfRangeException(nameof(fraction), fraction, "A fraction is from 0 to 1.");
+            throw new LayerArgumentOutOfRangeException(nameof(fraction), fraction, "A fraction is from 0 to 1.");
     }
 }
 
-/// <summary>A derived point as a solution found it, or why it wasn't (decision 84007).</summary>
+/// <summary>A derived point as a solution found it, or why it wasn't (decision 3417).</summary>
 /// <param name="Global">Where it is in space; null where it wasn't found.</param>
 /// <param name="Edge">The curve's edge, as <see cref="SketchSolution.Edges()"/> makes it.</param>
 /// <param name="Fraction">The fraction of the edge's arc length it is at.</param>
@@ -228,9 +228,9 @@ public sealed partial class SketchSolution
     /// <see cref="ConstrainedSketch.DerivedPoints"/>).</exception>
     public Result<Point2D> DerivedPosition(string id)
     {
-        ArgumentNullException.ThrowIfNull(id);
+        LayerArgumentNullException.ThrowIfNull(id);
         if (!Sketch.IsDerived(id))
-            throw new ArgumentException($"'{id}' isn't a derived point of the sketch.", nameof(id));
+            throw new LayerArgumentException($"'{id}' isn't a derived point of the sketch.", nameof(id));
         if (Derived.TryGetValue(id, out var value) && value.Global is { } point)
             return Local(Frame, point);
         var why = value?.Failure is { } failure

@@ -1,4 +1,4 @@
-// The fillet's and chamfer's check by volume (the kernel's decision 3085, placeholder) on right results that review 1 of lane
+// The fillet's and chamfer's check by volume (the kernel's decision 3085) on right results that review 1 of lane
 // loudfix found it refusing: one edge of a tangent chain, which ChFi3d rounds whole, and a chamfer by a length and an angle on
 // an edge wider than square. Each is built with the check on and is the same solid as with it off, which is right by its
 // closed form.

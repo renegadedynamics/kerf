@@ -1,5 +1,5 @@
 # a1bk-lane.py - brings code that calls the kernel's members which return a Result from 0.11 (unit A1b-K, decisions
-# 42001 and 42002) up to them: where the build says such a call's value is used as the plain value it was, the call
+# 3008 and 42002) up to them: where the build says such a call's value is used as the plain value it was, the call
 # gets `.Value`, which throws on a failure (InvalidOperationException with the failure's code) as the member threw before
 # (an ArithmeticException or InvalidOperationException then: a caller that caught those by type must read the Result
 # instead, which this can't judge); `face.OuterWire` and `face.UVBounds` become `face.OuterWire().Value` and

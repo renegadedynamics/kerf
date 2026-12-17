@@ -6,9 +6,9 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The loft, <see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/> (decisions 2711 to 2717; called the controlled loft until decision 90103): a loft whose sections' points are joined as asked (connectors and seams),
+/// The loft, <see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/> (decisions 2711 to 2717; called the controlled loft until decision 3309): a loft whose sections' points are joined as asked (connectors and seams),
 /// paired between them by arc length or parameter, shaped between them by one rule (smooth, straight or without
-/// overshoot, decision 85001), and whose ends leave free, square to their sections, along a direction, or tangent to
+/// overshoot, decision 3296), and whose ends leave free, square to their sections, along a direction, or tangent to
 /// faces, each with a weight.
 /// </summary>
 /// <remarks>
@@ -25,7 +25,7 @@ namespace Kerf.Modeling;
 /// Before it returns, the loft proves from its surfaces' poles that their normal never vanishes (no fold or pinch) and that
 /// parts of it that don't touch lie apart; where that fails and an end weight is the cause, it says the largest weights
 /// that build. Every curve it made is checked against its section, and how far it strays past its sections between them is
-/// proved or measured (decision 85006).
+/// proved or measured (decision 3301).
 /// </para>
 /// </remarks>
 internal static partial class ControlledLoft
@@ -43,23 +43,23 @@ internal static partial class ControlledLoft
     // How many times a tangent end's direction may be refined before the loft is refused
     private const int MostRefinements = 6;
     // A sampled measure past this share of its tolerance is measured again across its span at DensePoints more points
-    // (decision 89709): between samples it may be up to a quarter larger
+    // (decision 3263): between samples it may be up to a quarter larger
     private const double NearLimit = 0.5;
     private const int DensePoints = 16;
-    // A Curvature end's G2 across a span (decision 89725): at least this many Chebyshev–Lobatto points, and searched about
-    // every local maximum of them that could hide the tolerance between samples (decision 89726), by SearchSteps
+    // A Curvature end's G2 across a span (decision 3271): at least this many Chebyshev–Lobatto points, and searched about
+    // every local maximum of them that could hide the tolerance between samples (decision 3272), by SearchSteps
     // golden-section steps
     private const int SpanPoints = 21;
     private const int SearchSteps = 12;
 
     /// <summary>
     /// A Curvature end's G2 measured across a span [lo, hi] of a column of u degree <paramref name="degree"/> (decision
-    /// 89725): <paramref name="measure"/> at max(21, 2(degree + 1) + 1) Chebyshev–Lobatto points, which gather toward the
+    /// 3271): <paramref name="measure"/> at max(21, 2(degree + 1) + 1) Chebyshev–Lobatto points, which gather toward the
     /// span's ends as an interpolant's error does, the span's ends among them; then, about every sample larger than both
     /// its neighbors and past <see cref="SearchFloor"/>, a golden-section search for the largest between those
     /// neighbors. The measure keeps its own largest and where; this only chooses where it looks. It is a search, not a
     /// bound: a bump narrower than the points' spacing that raises no sample can still pass unseen, which is why a span is
-    /// first broken at its faces' knot lines (<see cref="PiecesSearched"/>, decision 89726).
+    /// first broken at its faces' knot lines (<see cref="PiecesSearched"/>, decision 3272).
     /// </summary>
     private static void SpanSearched(double lo, double hi, int degree, Func<double, double> measure)
     {
@@ -116,23 +116,23 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The value below which a local maximum of <paramref name="n"/> Chebyshev–Lobatto samples isn't searched about
-    /// (decision 89726): the tolerance over 2Λ, Λ = (2/π) ln(n − 1) + 1 the points' Lebesgue constant. Where the
+    /// (decision 3272): the tolerance over 2Λ, Λ = (2/π) ln(n − 1) + 1 the points' Lebesgue constant. Where the
     /// difference forms' across and twist entries are polynomials of degree under n in the parameter the points are spread
     /// over, neither exceeds Λ times its largest sample anywhere between, and the measure is at most their sum, at most
     /// twice its own largest sample: so a piece whose every sample is under this can't reach the tolerance. Across a piece
     /// of one face patch (<see cref="PiecesSearched"/>) the loft's side is near such a polynomial in the loft's parameter
-    /// and the face's in the face's own, which is why a piece is sampled in both (decision 89727); it is not a proof, as
+    /// and the face's in the face's own, which is why a piece is sampled in both (decision 3273); it is not a proof, as
     /// their difference is only near such a polynomial in either.
     /// </summary>
     private static double SearchFloor(int n) => CurvatureTolerance / (2 * (2 / Math.PI * Math.Log(n - 1) + 1));
 
     // A piece whose face parameter's speed along the section varies by more than this factor (or turns) is split where it
-    // does (decision 89727): with speeds within a factor ρ, the face's parameter strays from proportional to the loft's by
+    // does (decision 3273): with speeds within a factor ρ, the face's parameter strays from proportional to the loft's by
     // at most (√ρ − 1)/(√ρ + 1) of its travel across the piece, a sixth at 2
     private const double MostSpeedRatio = 2;
     // How many times a piece may be split for its speed or a turn; past it (or MostSpeedPieces) the piece is no longer
     // split for those, but is still split where the section changes face and keeps its points in the face's parameter
-    // (review 9's S1, decision 89727)
+    // (review 9's S1, decision 3273)
     private const int MostPieceDepth = 6;
     // How many pieces a span may be searched in for its faces' speeds and turns, its knot lines' pieces among them
     private const int MostSpeedPieces = 256;
@@ -140,15 +140,15 @@ internal static partial class ControlledLoft
     // a section a few times, but one at the edge of the hold distance can be taken and passed over at alternate points
     private const int MostFaceChanges = 16;
     // How narrow, of the distance between the two points read either side of the one nearest a soft knot line, the golden
-    // section looking for a graze brackets the parameter's farthest toward it (review 9's S2, decision 89727)
+    // section looking for a graze brackets the parameter's farthest toward it (review 9's S2, decision 3273)
     private const double GrazeNarrowing = 1e-4;
     // How far, against the farther, the face's other parameter must run across a piece, each against its own range, to be
     // sampled and checked for speed and turns too (review 9's S3)
     private const double SecondRun = 0.1;
 
     /// <summary>
-    /// A Curvature end's G2 across a span [lo, hi] of a column of u degree <paramref name="degree"/> (decisions 89726 and
-    /// 89727): the span broken wherever the section, mapped onto the face it lies on (<paramref name="on"/>: that face and
+    /// A Curvature end's G2 across a span [lo, hi] of a column of u degree <paramref name="degree"/> (decisions 3272 and
+    /// 3273): the span broken wherever the section, mapped onto the face it lies on (<paramref name="on"/>: that face and
     /// the point at u), crosses one of the face's knot lines in u or v, or grazes one across which the face is only C1 or
     /// C0 between two of its points; each piece searched with points for the loft's degree and the face's degrees
     /// together, Chebyshev–Lobatto in the loft's parameter and again in the face's own across the piece, in u and in v
@@ -349,7 +349,7 @@ internal static partial class ControlledLoft
         }
 
         // A piece searched at points in the loft's parameter and in its face's, split where the face's parameter turns,
-        // the face changes, or its speed varies by more than MostSpeedRatio (decision 89727)
+        // the face changes, or its speed varies by more than MostSpeedRatio (decision 3273)
         void PieceSearched(double from, double to, int depth)
         {
             pieces++;
@@ -599,7 +599,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A face's knot structure for <see cref="PiecesSearched"/> (decisions 89726 and 89727): its surface's distinct knots in
+    /// A face's knot structure for <see cref="PiecesSearched"/> (decisions 3272 and 3273): its surface's distinct knots in
     /// u and in v, whether each direction closes on itself (periodic, or closed, its ends meeting) and its period there
     /// (else 0), the interior knots across which the face is only C1 or C0 (a graze of which is looked for), and the degree
     /// its patches add (u's and v's together); a trimmed surface's and an offset's from the surface under them (an offset
@@ -661,35 +661,35 @@ internal static partial class ControlledLoft
         public required int[] Piece { get; init; }
         public required double[] TA { get; init; }
         public required double[] TB { get; init; }
-        // Each section where the column closes to a point (decision 89507)
+        // Each section where the column closes to a point (decision 3286)
         public bool[] Collapsed { get; init; } = [];
         public HCurve[] Curves { get; set; } = [];
         // Each section's derivative poles along the loft (homogeneous), where it has a condition
         public H4[]?[] Derivatives { get; set; } = [];
         // Each section's second derivative poles along the loft (homogeneous), where a Curvature end asks one (decision
-        // 89702); empty for a loft without one
+        // 3256); empty for a loft without one
         public H4[]?[] SecondDerivatives { get; set; } = [];
         // For each section reparametrized to pair evenly, its own parameter at u (a start that Newton's method settles);
         // null where its curve is as made, whose parameter runs with u
         public Func<double, double>?[] Guess { get; set; } = [];
         public LoftBasis Basis => UBasis ?? Curves[0].Basis;
         public H4[,] Grid { get; set; } = new H4[0, 0];
-        // Its surface's basis across, where a rail's blend raised it (decision 89503); else its sections' curves'
+        // Its surface's basis across, where a rail's blend raised it (decision 3282); else its sections' curves'
         public LoftBasis? UBasis { get; set; }
-        // Its surface's basis along the loft: the loft's, or, beside a rail, its own (decision 89503)
+        // Its surface's basis along the loft: the loft's, or, beside a rail, its own (decision 3282)
         public LoftBasis VBasis { get; set; } = null!;
-        // Where its faces are cut along the loft besides the loft's own rows (decisions 89504 and 89507)
+        // Where its faces are cut along the loft besides the loft's own rows (decisions 3283 and 3286)
         public IReadOnlyList<double> Cuts { get; set; } = [];
         // Beside rails: the loft without rails there, and the rails that shape it, for the report's measures
         public PlainLoft? Plain { get; set; }
         public IReadOnlyList<int> Rails { get; set; } = [];
-        // Beside rails: how far, at span s and (u, v), the rails' maps carry the sections past them (decision 89504), which
+        // Beside rails: how far, at span s and (u, v), the rails' maps carry the sections past them (decision 3283), which
         // the overshoot measure allows; infinite where one similar map carries the column
         public Func<int, double, double, double>? RailAllowance { get; set; }
     }
 
     /// <summary>
-    /// One loop of the loft (decision 88002): the outer wires' (the first), or one hole's through every section; its
+    /// One loop of the loft (decision 3250): the outer wires' (the first), or one hole's through every section; its
     /// sections' pairing, its columns between breakpoints, each column's start at each section (made once, so the faces
     /// either side share them to the bit), and its columns too narrow for the fold check to tell apart.
     /// </summary>
@@ -713,7 +713,7 @@ internal static partial class ControlledLoft
         var breaks = Breakpoints(sections, c, pairing);
         var columnCount = breaks.Count;
         var columns = new Column[columnCount];
-        // An open loop's last column ends at its sections' ends, a breakpoint of its own (decision 88003)
+        // An open loop's last column ends at its sections' ends, a breakpoint of its own (decision 3251)
         var open = sections[0].Open;
         int Next(int j) => open ? j + 1 : (j + 1) % columnCount;
         var coordinates = Enumerable.Range(0, k).Select(s => BreakCoordinates(sections[s], c, s, breaks, pairing)).ToArray();
@@ -727,7 +727,7 @@ internal static partial class ControlledLoft
             var collapsed = new bool[k];
             for (int s = 0; s < k; s++)
             {
-                // A column closed to a point on a section (decision 89507): its piece there is where the point is
+                // A column closed to a point on a section (decision 3286): its piece there is where the point is
                 var total = sections[s].Length(pairing);
                 var gap = ((coordinates[s][Next(j)] - coordinates[s][j]) % total + total) % total;
                 if (c.Collapses.Contains(s) && !open && (gap < 1e-12 * total || total - gap < 1e-12 * total))
@@ -809,11 +809,11 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The loft's safety net (decision 90503): an exception the loft didn't mean to let out, met on legitimate input, is a
+    /// The loft's safety net (decision 3306): an exception the loft didn't mean to let out, met on legitimate input, is a
     /// failure of the loft, <c>kerf.engine-fault</c> (as a fault in the port is where the kernel's operations, the Booleans
     /// among them, meet one), never a crash of the application calling a method that returns a result. Caught: one of the
     /// kernel's own failures, a geometry it couldn't make or an index it refused (as the kernel's <c>Refusal.IsFailure</c>: "vector has zero
-    /// norm" from a tangent taken where a curve stops, decision 90501; Geom_BSplineCurve::Pole, decision 90502), and an
+    /// norm" from a tangent taken where a curve stops, decision 3304; Geom_BSplineCurve::Pole, decision 3305), and an
     /// exception of a bug's kind (as the kernel's <c>Refusal.IsBugKind</c>: a null reference, a bad cast, an index out of range, a division
     /// by zero), but .NET's own ArgumentOutOfRangeException, which the layer throws as misuse itself (IsFault). Not caught: the layer's own
     /// argument exceptions (a section of no kind a loft takes, a point not near its section; the caller's broken
@@ -851,7 +851,7 @@ internal static partial class ControlledLoft
         return Failures.IsKernelRefusal(e) || e is NullReferenceException or InvalidCastException or IndexOutOfRangeException or DivideByZeroException;
     }
 
-    /// <summary>The surface loft (decision 88003): open or closed wires, and points at its ends, lofted into one shell, uncapped.</summary>
+    /// <summary>The surface loft (decision 3251): open or closed wires, and points at its ends, lofted into one shell, uncapped.</summary>
     internal static LoftedSurface BuildSurface(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
         var (made, report) = Netted(() => Run(given, options, true, objects));
@@ -860,11 +860,76 @@ internal static partial class ControlledLoft
 
     private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofClock? clock = null)
     {
+        // Where a pair was matched by its smooth joins (decision 3376) and the loft so built is refused as folding or
+        // unproved, it is built again with the pairs paired as before 0.12 (by arc length from the seams the shapes
+        // choose), so the match never refuses a loft the base builds (review 4 of SW1, S7: two sections whose sides were
+        // drawn cut 0.05 from a corner made bands too thin for the crossing proof to tell apart). The fall back is warned
+        // (review 5 of SW1, S9; as decision 3051's): the loft is not the one Matched defines for these sections, but one
+        // paired by arc length from the seams, and why
+        // (only the loft asked for, not its weight hint's trials, which pass their clock and whose refusals are their answer)
+        if (clock is not null || SmoothJoinsOff.Value)
+            return RunPaired(given, options, surface, objects, clock ?? new ProofClock(options.TimeLimit));
+        clock = new ProofClock(options.TimeLimit);
+        var matched = SmoothJoinsMatched.Value;
+        SmoothJoinsMatched.Value = false;
+        try
+        {
+            using var trial = WarningLog.Trying();
+            try
+            {
+                var built = RunPaired(given, options, surface, objects, clock);
+                trial.Stands();
+                return built;
+            }
+            catch (Exception e) when (!FallsBack(e))
+            {
+                // A refusal not built again is the step's, with the warnings raised on the way to it, as without the match
+                // (as Build's): dropping them lost the warning that says which way a loft leaves its tube, beside the fold
+                // it is refused for (LoftEndsAdversarialTests, full run of trial 05ac68a42)
+                trial.Stands();
+                throw;
+            }
+        }
+        catch (ModelingException e) when (FallsBack(e))
+        {
+            System.Diagnostics.Trace.TraceInformation($"Loft: matched by smooth joins it was refused ({e.Error.Code}: {e.Error.Message}); built again paired as before (decision 3376).");
+            SmoothJoinsOff.Value = true;
+            try
+            {
+                var built = RunPaired(given, options, surface, objects, clock);
+                WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
+                    $"The loft with its sections' smooth joins joined feature to feature was refused ({e.Error.Code}: {e.Error.Message}), so its sections are paired by arc length from their seams instead, not joined feature to feature. Connectors place points exactly where they matter."))
+                    .WithValue("fell-back", 1));
+                return built;
+            }
+            finally
+            {
+                SmoothJoinsOff.Value = false;
+            }
+        }
+        finally
+        {
+            SmoothJoinsMatched.Value = matched;
+        }
+    }
+
+    // Whether a refusal of the loft is built again paired as before: a pair was matched by its smooth joins, and the loft
+    // was refused as folding or unproved (decision 3376)
+    private static bool FallsBack(Exception e) =>
+        e is ModelingException m && SmoothJoinsMatched.Value
+        && (m.Error.Code == ModelingDiagnostics.LoftNotProved || m.Error.Code == ConstructionDiagnostics.LoftFolds);
+
+    // Whether pairs are matched by their smooth joins in this build (off for the build again after a refusal), and whether
+    // any was (decision 3376)
+    internal static readonly AsyncLocal<bool> SmoothJoinsOff = new();
+    private static readonly AsyncLocal<bool> SmoothJoinsMatched = new();
+
+    private static (ModelShape Made, LoftReport Report) RunPaired(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofClock clock)
+    {
         Conflicts(options);
         CenterlineConflicts(options);
         var evened = false;
-        // One clock for every proof the loft's builds run, its weight hint's trials' too (decision 90211)
-        clock ??= new ProofClock(options.TimeLimit);
+        // One clock for every proof the loft's builds run, its weight hint's trials' too (decision 3217)
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
             return Build(given, options, surface, false, ref evened, objects, clock);
@@ -897,7 +962,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The loft built (<see cref="BuildOnce"/>), and built again where a Curvature end's proof left pieces unresolved that a
     /// finer field would settle: their places refined, at most <see cref="MostProofRetries"/> times, the last refusing
-    /// with loft-not-proved (decision 90205). A try built again drops its warnings; the try kept, or refused, keeps its own.
+    /// with loft-not-proved (decision 3211). A try built again drops its warnings; the try kept, or refused, keeps its own.
     /// </summary>
     private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, ProofClock clock, DiagnosticCode? fellBack = null)
     {
@@ -919,7 +984,7 @@ internal static partial class ControlledLoft
             }
             catch (Shortened built)
             {
-                // The loft built with its curvature ends shortened (decision 90361) stands in place of this try, whose
+                // The loft built with its curvature ends shortened (decision 3206) stands in place of this try, whose
                 // warnings are dropped with it (the try isn't kept), and its own are the step's
                 shortened = built;
                 break;
@@ -943,7 +1008,7 @@ internal static partial class ControlledLoft
         // the curves are made to (decision 3050)
         var throughout = options.Pairing == LoftPairing.ArcLengthThroughout;
         var pairing = Between(options.Pairing);
-        // A vertex first or last closes the loft to a tip (decision 88004): every section along the loft, `count`, the
+        // A vertex first or last closes the loft to a tip (decision 3252): every section along the loft, `count`, the
         // tips among them; `k` those with edges, the first of them `first` along the loft
         var (startTip, endTip) = Tips(given, options);
         var tipped = startTip is not null || endTip is not null;
@@ -953,7 +1018,7 @@ internal static partial class ControlledLoft
         bool IsTip(int s) => (s == 0 && startTip is not null) || (s == count - 1 && endTip is not null);
         var read = Enumerable.Range(first, k).Select(i => ReadLoops(given[i], i, surface)).ToList();
         var sections = read.Select(x => x.Outer).ToList();
-        // Open sections make a surface, and are never mixed with closed ones (decision 88003)
+        // Open sections make a surface, and are never mixed with closed ones (decision 3251)
         var open = sections[0].Open;
         if (sections.FindIndex(x => x.Open != open) is var differs and >= 0)
             throw Failures.Failed([Diagnostic.Error(ConstructionDiagnostics.LoftSectionsDiffer, string.Create(CultureInfo.InvariantCulture,
@@ -961,7 +1026,7 @@ internal static partial class ControlledLoft
                 .WithValue("section", differs + first).WithValue("open", sections[differs].Open ? 1 : 0).WithShapes(sections[0].Given, sections[differs].Given)]);
         if (open)
             Directions(sections, options, first);
-        // Each face's holes, in its inner wires' order (decision 88001)
+        // Each face's holes, in its inner wires' order (decision 3249)
         var holes = read.Select(x => x.Holes).ToList();
         var holed = holes.Any(h => h.Count > 0);
         if (holed && tipped)
@@ -973,7 +1038,7 @@ internal static partial class ControlledLoft
         }
         // Where each section stands along the loft: its center, or a tip
         var centers = Enumerable.Range(0, count).Select(i => i < first ? startTip!.Value : i >= first + k ? endTip!.Value : sections[i - first].Centroid).ToArray();
-        // Along a centerline (decision 89803): each section's place and frame on it, its tangent the loft's way there
+        // Along a centerline (decision 3234): each section's place and frame on it, its tangent the loft's way there
         CenterlinePath? centerline = null;
         if (options.Centerline is not null)
         {
@@ -994,7 +1059,7 @@ internal static partial class ControlledLoft
                 : at == count - 1 ? centers[count - 1] - centers[count - 2]
                 : centers[at + 1] - centers[at - 1];
             // An open section's direction was chosen by its neighbors; its normal is turned the loft's way, a straight one's
-            // the way square to it (decision 88003)
+            // the way square to it (decision 3251)
             if (open)
             {
                 var section = sections[i];
@@ -1011,12 +1076,14 @@ internal static partial class ControlledLoft
             }
             // A section whose plane holds the loft's way (side on) can't be told round: refused rather than guessed
             if (!(way.Magnitude > 1e-9 * Math.Max(1, sections[i].Size)) || Math.Abs(way.Normalized().Dot(sections[i].Normal)) < 1e-3)
+                // Named by its place among the sections given (a point first counts), as the other loft refusals name it:
+                // the value from 0, the words from 1 (decision 3378)
                 throw Refusal(ModelingDiagnostics.LoftSectionEdgeOn,
-                    $"Section {i + 1} lies edge on to the loft's way there (or the sections either side of it are at its center), so which way round it runs can't be told.",
-                    [("section", i)], sections[i].Given);
+                    $"Section {at + 1} lies edge on to the loft's way there (or the sections either side of it are at its center), so which way round it runs can't be told.",
+                    [("section", at)], sections[i].Given);
             sections[i].Orient(way);
             // A hole is lofted as the outer is, anticlockwise about the loft's way, and its faces turned to face into it
-            // when the solid is made; its conditions are its face's, so it takes the outer's normal (decision 88002)
+            // when the solid is made; its conditions are its face's, so it takes the outer's normal (decision 3250)
             foreach (var hole in holes[i])
             {
                 hole.Orient(way);
@@ -1027,7 +1094,7 @@ internal static partial class ControlledLoft
         // The ends along the loft, and each end's section (with edges) among `sections`
         var ends = closed ? [] : new[] { (Section: 0, End: options.Start), (Section: count - 1, End: options.End) };
         // Which way the loft lies from each end's section, along its normal (the loft's way): on at the first, back at the
-        // last; the faces an end carries on lie the other way (decision 89729)
+        // last; the faces an end carries on lie the other way (decision 3275)
         foreach (var (s, end) in ends)
             if (!IsTip(s))
             {
@@ -1044,51 +1111,53 @@ internal static partial class ControlledLoft
         if (!closed && !surface)
             foreach (var s in new[] { startTip is null ? 0 : -1, endTip is null ? k - 1 : -1 }.Where(x => x >= 0))
             {
+                // Which end: with a point first and one section with edges, section 0 is the loft's last (decision 3378)
+                var end = s == 0 && startTip is null ? "first" : "last";
                 if (!sections[s].Planar)
                     throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
-                        $"The loft's {(s == 0 ? "first" : "last")} section is {sections[s].Flatness:G3} mm out of its plane, so the solid's end there can't be capped."),
-                        [("section", s), ("distance", sections[s].Flatness)], sections[s].Given);
+                        $"The loft's {end} section is {sections[s].Flatness:G3} mm out of its plane, so the solid's end there can't be capped."),
+                        [("section", s + first), ("distance", sections[s].Flatness)], sections[s].Given);
                 // A cap with holes lies on the outer's plane, so its holes must too
                 foreach (var hole in holes[s])
                 {
                     var off = OffPlane(hole, sections[s]);
                     if (!(off <= EdgeTolerance))
                         throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
-                            $"Hole {hole.Hole + 1} of the loft's {(s == 0 ? "first" : "last")} section is {off:G3} mm off its outer wire's plane, so the solid's end there can't be capped."),
-                            [("section", s), ("hole", hole.Hole), ("distance", off)], sections[s].Given);
+                            $"Hole {hole.Hole + 1} of the loft's {end} section is {off:G3} mm off its outer wire's plane, so the solid's end there can't be capped."),
+                            [("section", s + first), ("hole", hole.Hole), ("distance", off)], sections[s].Given);
                 }
             }
         foreach (var (s, end) in ends)
             if (!IsTip(s))
             {
                 CheckAlong(sections[s - first], s, end);
-                // A taper leans the loft into the face its section bounds, which an open section hasn't (decision 89701)
+                // A taper leans the loft into the face its section bounds, which an open section hasn't (decision 3255)
                 if (open && Tapered(end))
                     throw Refusal(ModelingDiagnostics.LoftOptionsConflict,
                         $"The loft's {(s == 0 ? "first" : "last")} section is open, so it bounds no face for a taper to lean into or away from: leave it square, or give it a direction with Along.",
                         [("section", s)], sections[s - first].Given);
             }
         // A Curvature end's section lying off its B-spline or Bézier faces, within the hold, is brought onto them, its faces
-        // chosen first on the section given (decision 90215): the cache that chose them is the loft's then
+        // chosen first on the section given (decision 3221): the cache that chose them is the loft's then
         // Not where rails are given (review 3's B1): a rail is drawn through the section given, and must meet it within
         // RailMeets, far less than a move; such a loft is built as before the snap
         FaceCache? snapped = null, scratch = null;
         if (options.Rails.IsEmpty)
             snapped = Snapped(ends, IsTip, first, sections, holes, given, refine, out scratch);
-        // A rounded nose's axis at each point end with a condition, and the neighbor's reach from it (decision 88005)
+        // A rounded nose's axis at each point end with a condition, and the neighbor's reach from it (decision 3253)
         var noses = new (Vector3D Axis, double Reach)?[2];
         foreach (var (s, end) in ends)
             if (IsTip(s) && end is not SectionCondition.Free)
                 noses[s == 0 ? 0 : 1] = NoseAxis(centers[s], sections[s == 0 ? 0 : k - 1], s, s != 0, end, given[s]);
 
-        // Tag sets become connectors (decision 89501), each said in the report as the tag's
+        // Tag sets become connectors (decision 3280), each said in the report as the tag's
         // (made only where there are tags or rails, so a loft without them makes nothing more)
         var sources = options.Tags.IsEmpty && options.Rails.IsEmpty ? null : new Dictionary<LoftConnector, (string? Tag, int? Rail)>();
         if (sources is not null)
             foreach (var (connector, tag) in TagConnectors(objects, options, count, IsTip, first, sections, holes, pairing))
                 sources.TryAdd(connector, (tag, null));
-        // Rails (decision 89502): read, crossed with the sections, their crossings joined as connectors (the rail's own,
-        // and its tag's); a lone rail on a loop without corners reaches half way round, where it stops (decision 89503)
+        // Rails (decision 3281): read, crossed with the sections, their crossings joined as connectors (the rail's own,
+        // and its tag's); a lone rail on a loop without corners reaches half way round, where it stops (decision 3282)
         List<RailPath> rails = [];
         List<Point3D> halfway = [];
         if (!options.Rails.IsEmpty)
@@ -1111,7 +1180,7 @@ internal static partial class ControlledLoft
         IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)>? sourcesHere = sources is null || first == 0 ? sources
             : sources.ToDictionary(x => x.Key with { Section = x.Key.Section - first }, x => x.Value);
 
-        // The connectors given on holes join holes (decision 88001); the rest, the outer wires
+        // The connectors given on holes join holes (decision 3249); the rest, the outer wires
         var outerOptions = tipped ? TipOptions(options, first, k, count, startTip, endTip) : options;
         List<(LoftConnector Connector, int From, int To)> holeJoins = [];
         if (holed)
@@ -1119,21 +1188,21 @@ internal static partial class ControlledLoft
             (var onOuter, holeJoins) = RouteConnectors(sections, holes, options, pairing);
             outerOptions = options with { Connectors = [.. onOuter] };
         }
-        var c = Correspond(sections, outerOptions, sourcesHere);
+        var c = Correspond(sections, outerOptions, sourcesHere, first);
         var loops = new List<Loop> { new() { Sections = sections, C = c } };
         if (holed)
             foreach (var chain in HoleChains(sections, holes, c, holeJoins, pairing, closed))
             {
                 var chained = Enumerable.Range(0, k).Select(s => holes[s][chain[s]]).ToList();
                 var joins = holeJoins.Where(x => x.From == chain[x.Connector.Section]).Select(x => x.Connector);
-                loops.Add(new Loop { Sections = chained, C = Correspond(chained, options with { Seams = [], Connectors = [.. joins] }, sourcesHere) });
+                loops.Add(new Loop { Sections = chained, C = Correspond(chained, options with { Seams = [], Connectors = [.. joins] }, sourcesHere, first) });
             }
 
         // Along the loft, v runs by the mean distance between the outer wires' partners, section to section, from 0 to 1;
-        // the holes share it, and the outer's rule and conditions (decision 88002)
-        // To a tip, by the mean distance from its neighbor's points (decision 88004)
+        // the holes share it, and the outer's rule and conditions (decision 3250)
+        // To a tip, by the mean distance from its neighbor's points (decision 3252)
         var v = new double[count + 1];
-        // Along a centerline, v is its length to each section's crossing (decision 89802)
+        // Along a centerline, v is its length to each section's crossing (decision 3233)
         for (int s = 0; centerline is null && s < (closed ? count : count - 1); s++)
         {
             double sum = 0;
@@ -1166,8 +1235,8 @@ internal static partial class ControlledLoft
                 v[s] /= length;
         if (!closed)
             v[count - 1] = 1;
-        // With rails, the sections' places along the loft are the rails' spacing (decision 89504); along a centerline, its
-        // own (decision 89810)
+        // With rails, the sections' places along the loft are the rails' spacing (decision 3283); along a centerline, its
+        // own (decision 3239)
         if (rails.Count > 0 && centerline is null)
             Spacing(rails, v, count, options.RailsByHeight);
 
@@ -1219,7 +1288,7 @@ internal static partial class ControlledLoft
         var faces = snapped ?? new FaceCache { Refine = refine };
         if (snapped is null && scratch is not null)
             faces.Share(scratch);
-        // Each end's picks, checked to name its faces (decision 89733); where the section was brought onto its faces, they
+        // Each end's picks, checked to name its faces (decision 3279); where the section was brought onto its faces, they
         // were placed then
         if (snapped is null)
             foreach (var (s, end) in ends)
@@ -1238,10 +1307,10 @@ internal static partial class ControlledLoft
             else if (end is SectionCondition.Tangent || Tapered(end))
                 foreach (var loop in loops)
                     Conditions(loop.Sections[s - first], s, s - first, end, loop.Columns, loop.Points, length, faces, CenterlineSpeed(centerline, s));
-        // A pick placed on no run of its end's section is refused (decision 89733)
+        // A pick placed on no run of its end's section is refused (decision 3279)
         foreach (var (s, end) in ends)
             faces.Unpicked(s, end, given[s]);
-        // Along a centerline, each column in its sections' frames, where the loft is built by its rule (decision 89802)
+        // Along a centerline, each column in its sections' frames, where the loft is built by its rule (decision 3233)
         Dictionary<Column, Column>? local = null;
         if (centerline is not null)
         {
@@ -1252,7 +1321,7 @@ internal static partial class ControlledLoft
 
         // Along the loft, by its rule, at the end weights asked (and smaller, to find the largest that builds where they fold)
         var conditioned = ends.Where(e => e.End is not SectionCondition.Free).Select(e => e.Section).ToHashSet();
-        // A Curvature end adds a second derivative row there (decision 89703)
+        // A Curvature end adds a second derivative row there (decision 3257)
         var curved = ends.Where(e => e.End is SectionCondition.Curvature).Select(e => e.Section).ToHashSet();
         List<(double V, int Order, int Section, int Closure)> rows = [];
         LoftLu? vLu = null;
@@ -1262,7 +1331,7 @@ internal static partial class ControlledLoft
         if (shape == LoftInterpolation.Smooth)
             (rows, vBasis, vLu) = AlongLoft(count, v, closed, conditioned, curved);
         else
-            // NoOvershoot's spans cubics, quintics where an end asks curvature (decision 89711)
+            // NoOvershoot's spans cubics, quintics where an end asks curvature (decision 3265)
             vBasis = BandedBasis(v, count, closed, shape == LoftInterpolation.Straight ? 1 : curved.Count > 0 ? 5 : 3);
         // The caps, at the ends that aren't tips
         var caps = new List<Cap>();
@@ -1271,14 +1340,14 @@ internal static partial class ControlledLoft
         if (!closed && !surface && endTip is null)
             caps.Add(new Cap(sections[k - 1].Centroid, -sections[k - 1].Normal, Corners(sections[k - 1]).Min, Corners(sections[k - 1]).Max, 1.0));
         var size = sections.Max(x => x.Size) + centers.Max(x => x.DistanceTo(centers[0]));
-        // Rails along a centerline (decisions 89810 and 89811): each proved to cross every plane square to it once, and
+        // Rails along a centerline (decisions 3239 and 3240): each proved to cross every plane square to it once, and
         // written in its frames, where they are applied; their fits take half the tolerance where any is fitted
         List<RailAlong> railsAlong = [];
         List<RailPath> localRails = [];
         List<LoftReport.RailReport>? localReports = null;
         if (centerline is not null && rails.Count > 0)
         {
-            // A rail of more spans than the loft takes poles along it, refused before the work (decision 89815)
+            // A rail of more spans than the loft takes poles along it, refused before the work (decision 3244)
             var spans = 0;
             foreach (var rail in rails)
             {
@@ -1294,7 +1363,7 @@ internal static partial class ControlledLoft
                 centerline.RailShare = centerline.Tolerance / 2;
         }
         // Each place along the loft as the measures along it take it: a tip's normal its nose's axis, else its neighbor's,
-        // and a sharp tip's spans measured straight only (decision 88004)
+        // and a sharp tip's spans measured straight only (decision 3252)
         var stations = Enumerable.Range(0, count).Select(s =>
         {
             if (!IsTip(s))
@@ -1313,7 +1382,7 @@ internal static partial class ControlledLoft
             var (n, at) = (loop.Columns.Length, loop.Points);
             loop.Sliver = new bool[n];
             for (int j = 0; j < n; j++)
-                // A column closed to a point (decision 89507) is not: its own patches are proved as a tip's, and its
+                // A column closed to a point (decision 3286) is not: its own patches are proved as a tip's, and its
                 // neighbors, which meet only at the point, are parted by their directions from it (review 2)
                 loop.Sliver[j] = Enumerable.Range(0, k).All(s => at[s, j].DistanceTo(at[s, at.GetLength(1) > n ? j + 1 : (j + 1) % n]) < 1e-3 * size);
         }
@@ -1327,7 +1396,7 @@ internal static partial class ControlledLoft
                                                               conditioned.Contains(count - 1), moving, 1e-12 * Math.Max(1, length),
                                                               curved.Contains(0), curved.Contains(count - 1)),
                 LoftInterpolation.Smooth => Interpolated(column, rows, vLu!, vBasis.PoleCount, startScale, endScale, count - 1),
-                _ => throw new ArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
+                _ => throw new LayerArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
             };
             // A tip's row is the tip to the bit, as the fold proof's factor and the degenerate edges take it
             if (tipped)
@@ -1344,7 +1413,7 @@ internal static partial class ControlledLoft
         if (rails.Count > 0 && centerline is null)
         {
             Func<double, double>? height = null;
-            // At a Curvature end the rails' own bending is the loft's (decision 89720), which a rail fitted by height hasn't
+            // At a Curvature end the rails' own bending is the loft's (decision 3266), which a rail fitted by height hasn't
             if (options.RailsByHeight && ends.FirstOrDefault(e => e.End is SectionCondition.Curvature && !IsTip(e.Section)) is { End: not null } byHeight)
                 throw CurvedFit(rails[0], byHeight.Section, true);
             if (options.RailsByHeight)
@@ -1366,7 +1435,7 @@ internal static partial class ControlledLoft
             }
             foreach (var rail in rails)
                 RailKnots(rail, v, count);
-            // At a Curvature end the rails' own bending is the loft's (decision 89720): a rail fitted to the loft's spacing
+            // At a Curvature end the rails' own bending is the loft's (decision 3266): a rail fitted to the loft's spacing
             // has no bending of its own there to take, only its fit's. A join of a rail's curves within the end's span is
             // no fit (review 5, S2): the rail's jet is its first piece's own, one-sided, so it is taken as the whole curve is
             foreach (var (s, end) in ends)
@@ -1378,7 +1447,7 @@ internal static partial class ControlledLoft
                         throw CurvedFit(rail, s, false);
             }
         }
-        // A column closed to a point at a middle section (decision 89507) is cut there: a face either side, each closing to it
+        // A column closed to a point at a middle section (decision 3286) is cut there: a face either side, each closing to it
         IReadOnlyList<double> MiddleCuts(Column column)
         {
             if (column.Collapsed.Length == 0)
@@ -1406,11 +1475,11 @@ internal static partial class ControlledLoft
                     if (!WeightsPositive(loop.Columns[j].Grid))
                         return new FoldFinding(loop.Points[0, j], false, true);
                 }
-            // Along a centerline: its bends proved, then the local loft carried along it (decisions 89802 and 89804)
+            // Along a centerline: its bends proved, then the local loft carried along it (decisions 3233 and 3235)
             if (centerline is not null)
             {
-                // With rails, they are applied to the local loft first, in the centerline's frames (decision 89810); with a
-                // tilted section, its tilt blended out (decision 89812)
+                // With rails, they are applied to the local loft first, in the centerline's frames (decision 3239); with a
+                // tilted section, its tilt blended out (decision 3241)
                 localBasis = vBasis;
                 if (centerline.Tilted)
                 {
@@ -1436,7 +1505,7 @@ internal static partial class ControlledLoft
                         return new FoldFinding(centerline.Crossings[0], false, true);
                 }
             }
-            // The rails' faces, made from the loft without rails by the rails' maps (decision 89503)
+            // The rails' faces, made from the loft without rails by the rails' maps (decision 3282)
             if (rails.Count > 0 && centerline is null)
             {
                 ApplyRails(loops, rails, halfway, column => GridOf(column, startScale, endScale, new bool[count]), vBasis, count, first, IsTip,
@@ -1460,7 +1529,7 @@ internal static partial class ControlledLoft
             for (int l = 0; l < loops.Count; l++)
                 for (int j = 0; j < loops[l].Columns.Length; j++)
                 {
-                    // A column closed to a point at an end is proved as a tip's (decision 89507)
+                    // A column closed to a point at an end is proved as a tip's (decision 3286)
                     var column = loops[l].Columns[j];
                     var closesFirst = startTip is null && column.Collapsed.Length > 0 && column.Collapsed[0];
                     var closesLast = endTip is null && column.Collapsed.Length > 0 && column.Collapsed[^1];
@@ -1540,14 +1609,14 @@ internal static partial class ControlledLoft
                     : Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The loft meets section {s + 1} {offAsked:G3}° from the condition asked, beyond {AngularTolerance * 180 / Math.PI:G2}°."),
                     [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], given[s]);
-        // A curvature end's bending as measured on the surfaces, or the loft is refused, naming where (decision 89706)
+        // A curvature end's bending as measured on the surfaces, or the loft is refused, naming where (decision 3260)
         foreach (var (report, s) in new[] { (startReport, 0), (endReport, count - 1) })
             if (report?.CurvatureFromRequested is { } bent)
             {
                 // Far from the origin (more than ten sizes, review 6's S1) the surfaces' rounding, about 1e-16 of their coordinates, is
                 // moved into their curvature by the high degrees an end asking curvature takes, and differs from point to
                 // point and between ways of evaluating it: an independent measure there read up to 1.4 times this one, so
-                // the loft is held to half the tolerance, and the refusal says why, with the remedy (decision 89725)
+                // the loft is held to half the tolerance, and the refusal says why, with the remedy (decision 3271)
                 var at = report.CurvatureFromRequestedAt!.Value;
                 var reach = at - new Point3D(0, 0, 0);
                 var endSize = sections[s == 0 ? 0 : k - 1].Size;
@@ -1563,7 +1632,7 @@ internal static partial class ControlledLoft
                     [("section", s), ("largest", bent), ("tolerance", holds), ("x", at.X), ("y", at.Y), ("z", at.Z)], given[s]);
             }
         // Where an end's search was spared, the proof deciding it, the figure reported is the larger of the search's and the
-        // proof's bound (decision 90211): the spared search may read far under the true difference (17 times on a face
+        // proof's bound (decision 3217): the spared search may read far under the true difference (17 times on a face
         // whose parameter runs unevenly), the bound never does. Judged above on the search's figure, as before: the bound
         // is within the tolerance wherever the loft is built, and far from the origin the gate's half tolerance is for the
         // search's rounding, which the proof (about the section's centre) doesn't take
@@ -1588,9 +1657,9 @@ internal static partial class ControlledLoft
         if (centerline is null)
         {
             overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
-            // A curvature end whose default length carries the loft far past its sections is shortened (decision 90361)
+            // A curvature end whose default length carries the loft far past its sections is shortened (decision 3206)
             Shorten(overshoot, stations.Count, given, options, surface, objects, refine.Clock, sections);
-            // The weights a curvature end's warning offers (decision 89721): the loft built again with its curvature ends'
+            // The weights a curvature end's warning offers (decision 3267): the loft built again with its curvature ends'
             // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint): whether the
             // pole proof holds, and how far it strays (null where it isn't built). Any failure of a trial only leaves the
             // hint out (review 5, N1), but running out of memory or a cancel (decision 1943): the loft itself is built, and
@@ -1619,13 +1688,13 @@ internal static partial class ControlledLoft
         }
         else
         {
-            // Along a centerline, measured on the local loft lifted onto a straight one (decision 89804); a curvature
-            // end, whose weight hint this would offer, is refused there (decision 89807)
+            // Along a centerline, measured on the local loft lifted onto a straight one (decision 3235); a curvature
+            // end, whose weight hint this would offer, is refused there (decision 3238)
             overshoot = CenterlineOvershoot(centerline, allColumns, localGrids!, localBasis!, stations, along, v, size, rule, twists, options);
             centerline.SurfaceTilt = SurfaceTilt(centerline, [.. allColumns.Select(x => (x.Grid, x.Basis))], allColumns[0].VBasis);
         }
 
-        // Along a centerline, measured in its frames, and against the rails as drawn on the loft as made (decision 89810)
+        // Along a centerline, measured in its frames, and against the rails as drawn on the loft as made (decision 3239)
         var railReports = centerline is null || rails.Count == 0 ? rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList()
             : [.. localReports!.Select((report, i) =>
             {
@@ -1639,7 +1708,7 @@ internal static partial class ControlledLoft
                         [("rail", i), ("largest", deviation), ("tolerance", centerline.Tolerance)]);
                 return report with { Crossings = [.. rails[i].Crossings], Deviation = deviation };
             })];
-        var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
+        var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface, straight: shape == LoftInterpolation.Straight);
         // What later operations carry: the lateral faces' poles and degrees, from the columns' surfaces as the faces cut them
         var (poleCount, largestDegree) = LateralPoles(loops, v, count, closed, shape != LoftInterpolation.Smooth);
         if (rails.Count > 1)
@@ -1711,10 +1780,10 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>A failure with a code, values and shapes: the loft's own refusals.</summary>
-    // Set while a loft is built again only to pick the weight its overshoot warning offers (decision 89721)
+    // Set while a loft is built again only to pick the weight its overshoot warning offers (decision 3267)
     private static readonly AsyncLocal<bool> Hinting = new();
 
-    /// <summary>A rail fitted to the loft's spacing refused at a Curvature end (decision 89720): its fit has no bending of its own.</summary>
+    /// <summary>A rail fitted to the loft's spacing refused at a Curvature end (decision 3266): its fit has no bending of its own.</summary>
     private static ModelingException CurvedFit(RailPath rail, int s, bool byHeight) =>
         Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
             $"Rail {rail.Index + 1} {(byHeight ? "is followed by height (RailsByHeight)" : "crosses the sections too unevenly against their spacing for an exact map")}, so it is fitted to the loft's spacing, and section {s + 1}'s end asks curvature: there the loft bends as its rails do, and a fit has no bending of its own to take. {(byHeight ? "Leave RailsByHeight unset" : "Draw the rail so its parameter runs between its crossings as the sections are spaced (a Bézier, or a B-spline whose knots step evenly between them)")}, or make the end Tangent."),
@@ -1989,7 +2058,7 @@ internal static partial class ControlledLoft
             case SectionCondition.Tangent or SectionCondition.Curvature or SectionCondition.Perpendicular:
             {
                 // Tangent and Curvature leave along the faces given, a taper along the planes leaning off the section
-                // (decision 89701), each a field across the columns built alike
+                // (decision 3255), each a field across the columns built alike
                 var weight = WeightOf(end)!.Value;
                 var faces = end switch
                 {
@@ -2001,7 +2070,7 @@ internal static partial class ControlledLoft
                     ? Leaning(section, s == 0, ((SectionCondition.Perpendicular)end).Taper)
                     : Faced(section, faces, cache);
                 var count = columns.Length;
-                // An open section's first and last breakpoints have one face beside them (decision 88003)
+                // An open section's first and last breakpoints have one face beside them (decision 3251)
                 var open = section.Open;
                 // At each breakpoint, made once: along the line both faces' tangent planes share where the section turns
                 // a corner there, else square to the section in the face
@@ -2027,14 +2096,14 @@ internal static partial class ControlledLoft
                     }
                     else
                         direction = (acrossAfter + acrossBefore).Normalized();
-                    // Along a centerline, scaled to leave at the centerline's own pace there (decision 89805)
+                    // Along a centerline, scaled to leave at the centerline's own pace there (decision 3236)
                     atBreak[j] = speed is null ? weight * length * direction : speed(p, direction) * direction;
                 }
                 // A curvature end's field is refined further, until the loft's normal turns along the section as the
                 // faces' do (its twist, review 1 of L5)
                 var twist = end is SectionCondition.Curvature ? Twisted(section, cache) : null;
                 // A curvature end's columns split where the faces they carry on meet within them, so each span follows
-                // one face (decision 89709)
+                // one face (decision 3263)
                 if (end is SectionCondition.Curvature)
                     foreach (var column in columns)
                         if (Joints(section, faces, column.Curves[s], cache) is { Count: > 0 } joints)
@@ -2042,7 +2111,7 @@ internal static partial class ControlledLoft
                 for (int j = 0; j < count; j++)
                     TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : end is SectionCondition.Curvature ? "curvature" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache));
                 // Its second derivative after, each column's first made afresh where the two together don't hold (decision
-                // 89710)
+                // 3264)
                 if (end is SectionCondition.Curvature curvature)
                     CurvatureFields(section, s, row, curvature, columns, points, cache,
                         j => TangentField(section, s, weight, leaving, "curvature", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache)));
@@ -2053,7 +2122,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The faces carried on across the section at p: the unit direction in a face's tangent plane square to the section's
-    /// tangent, pointing the loft's way, and that face's normal there. The face is its run's (decision 89733,
+    /// tangent, pointing the loft's way, and that face's normal there. The face is its run's (decision 3279,
     /// <see cref="RunsOf"/>): decided once for each stretch of the section, by the faces' edges along it.
     /// </summary>
     private static (Vector3D Across, Vector3D Normal) Across(Section section, ImmutableArray<Face> faces, Point3D p, Vector3D tangent, FaceCache cache) =>
@@ -2061,7 +2130,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// As <see cref="Across(Section, ImmutableArray{Face}, Point3D, Vector3D, FaceCache)"/>: the face of the run p lies on
-    /// (decision 89733), or, within the hold distance of its joint with the next run, <paramref name="hint"/> (the face
+    /// (decision 3279), or, within the hold distance of its joint with the next run, <paramref name="hint"/> (the face
     /// found for the column's middle) where that is the next run's and holds p inside its own boundary, so a column's
     /// points at a joint are its own face's up to the joint itself.
     /// Where the run's face doesn't hold p (past its joint), the next run's. On a run where other faces lying the same way
@@ -2121,7 +2190,7 @@ internal static partial class ControlledLoft
         return ((a.Dot(section.Normal) < 0 ? -a : a, n), face);
     }
 
-    /// <summary>The faces an end carries on at p of its section (decision 89733): its run's, the next run's where p lies
+    /// <summary>The faces an end carries on at p of its section (decision 3279): its run's, the next run's where p lies
     /// within <paramref name="reach"/> of their joint, and those that agreed with it along the run.</summary>
     private static List<Face> Carried(Section section, ImmutableArray<Face> faces, Point3D p, double reach, FaceCache cache)
     {
@@ -2229,19 +2298,19 @@ internal static partial class ControlledLoft
     private sealed class FaceCache
     {
         // Where earlier builds' Curvature proofs left pieces unresolved, to refine there, and whether this is the last try
-        // (decision 90205)
+        // (decision 3211)
         public ProofRefinement? Refine { get; init; }
 
         // Whether the proof reads each face's surface (ProofDecides)
         public Dictionary<Shape, bool> ProofRead { get; } = new(ShapeComparer.Same);
 
-        // Whether the start's and the end's curvature searches were spared, the proof deciding them (decision 90211)
+        // Whether the start's and the end's curvature searches were spared, the proof deciding them (decision 3217)
         public bool[] SearchSpared { get; } = new bool[2];
 
         public Dictionary<Shape, (double U, double V)> Last { get; } = new(ShapeComparer.Same);
 
         // Each Curvature end's largest move of its section onto its faces, by the end's section, and the point given that
-        // moved most (decision 90215); none where nothing moved
+        // moved most (decision 3221); none where nothing moved
         public Dictionary<int, (double Largest, Point3D At)> Moved { get; } = [];
 
         // Where the questions asked only to compare faces (Quietly) last found each face holding a point, and the point
@@ -2277,7 +2346,7 @@ internal static partial class ControlledLoft
             return surface;
         }
 
-        // Each face's knot structure (decision 89726), found once
+        // Each face's knot structure (decision 3272), found once
         private readonly Dictionary<Shape, Patches?> _patches = new(ShapeComparer.Same);
 
         // Each face's own parameter bounds, found once
@@ -2314,7 +2383,7 @@ internal static partial class ControlledLoft
                     _given.Add(face);
         }
 
-        // The faces passed over at each end's section as lying under the loft, each warned of once (decision 89729), and
+        // The faces passed over at each end's section as lying under the loft, each warned of once (decision 3275), and
         // those followed there, under the loft, where no face beyond held a point (review 11's S2)
         private readonly HashSet<(Section, Shape)> _under = [];
         private readonly HashSet<(Section, Shape)> _followed = [];
@@ -2364,7 +2433,7 @@ internal static partial class ControlledLoft
 
         // The faces passed over at each end's section as slivers, lying within its tolerance of it across their whole
         // width, and those followed there,
-        // each warned of once (decision 89733)
+        // each warned of once (decision 3279)
         private readonly HashSet<(Section, Shape)> _slivers = [];
         private readonly HashSet<(Section, Shape)> _sliversFollowed = [];
 
@@ -2388,7 +2457,7 @@ internal static partial class ControlledLoft
                 .WithValue("section", section.Index).WithValue("face", index).WithShapes(section.Given, (Shape)face));
         }
 
-        // Each end's runs, by its section (each loop's) and faces, decided once (decision 89733)
+        // Each end's runs, by its section (each loop's) and faces, decided once (decision 3279)
         private readonly Dictionary<(Section, ImmutableArray<Face>), EndRuns> _runs = [];
 
         public EndRuns Runs(Section section, ImmutableArray<Face> faces)
@@ -2414,7 +2483,7 @@ internal static partial class ControlledLoft
             public Picking? Overruled { get; set; }
         }
 
-        /// <summary>An end's picks, each checked to name one of its faces (decision 89733).</summary>
+        /// <summary>An end's picks, each checked to name one of its faces (decision 3279).</summary>
         public void Picked(int s, SectionCondition end, Shape given)
         {
             var (faces, picks) = end switch
@@ -2731,7 +2800,7 @@ internal static partial class ControlledLoft
             var slack = 1e-9;
             var at = surface.Derivatives(u, v, 1);
             var gap = at.Point.DistanceTo(p);
-            // Steps that didn't settle and leave p past the hold are polished on (decision 90211): far from the origin the
+            // Steps that didn't settle and leave p past the hold are polished on (decision 3217): far from the origin the
             // gap allowed, 1e-9 of p's distance from it, passes the hold (1e-5 at 1e4 out), and on a face whose parameter
             // runs very unevenly 12 steps from the last foot stopped 3.2e-6 off a point 4e-7 from the face (a degree-9
             // bunched Bézier at 1e-3, 1e4 out), refusing the section as off its face. The polished foot is taken only
@@ -2750,7 +2819,7 @@ internal static partial class ControlledLoft
         var (uv, projected) = face.ParametersOf(p);
         var (pu, pv) = cache.Wrapped(face, (uv.X, uv.Y));
         // Where the projection leaves p further than the hold, its foot polished by Newton's method kept within the face's
-        // parameters (decision 90211): on a face whose parameter runs very unevenly (a degree-9 bunched Bézier at 1e-3, a
+        // parameters (decision 3217): on a face whose parameter runs very unevenly (a degree-9 bunched Bézier at 1e-3, a
         // section 4e-7 off it) the projection stopped 3.2e-6 off a point 4e-7 from the face, and the 12 free steps above,
         // from a foot far along, overshoot the box. The gap taken is a distance to a point of the face's surface either
         // way, so never less than the true one. Taken only where it brings p within the hold and the surface is regular
@@ -2766,7 +2835,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// p's foot on <paramref name="surface"/> from <paramref name="start"/> by Newton's method, each step kept within the
-    /// face's parameters (<paramref name="bounds"/>), at most 60 steps (decision 90211): where a free step overshoots the
+    /// face's parameters (<paramref name="bounds"/>), at most 60 steps (decision 3217): where a free step overshoots the
     /// box on a face whose parameter runs very unevenly, the clamped one comes back from its edge. The foot's parameters
     /// and p's distance from the surface's point there; null where a step can't be taken at the start, or the surface
     /// isn't regular where it ends.
@@ -2798,7 +2867,7 @@ internal static partial class ControlledLoft
         return double.IsFinite(gap) && Regular(surface, u, v) ? (u, v, gap) : null;
     }
 
-    // Whether the surface is regular at (u, v): its tangents' cross product clear of their rounding (decision 90211)
+    // Whether the surface is regular at (u, v): its tangents' cross product clear of their rounding (decision 3217)
     private static bool Regular(FaceSurface surface, double u, double v)
     {
         var d = surface.Derivatives(u, v, 1);
@@ -2933,8 +3002,8 @@ internal static partial class ControlledLoft
             poles[^1] = H4.OfVector(finish);
             // Checked between the Greville points: the derivative within the face's tangent plane; and, for a curvature
             // end, the loft's twist against the face's. Where every span passes, one whose sampled value comes within half
-            // its tolerance is checked at sixteen more points (decision 89709); where one fails, every span within half
-            // the tolerance is refined with it, so the spans left need no such check (decision 89710)
+            // its tolerance is checked at sixteen more points (decision 3263); where one fails, every span within half
+            // the tolerance is refined with it, so the spans left need no such check (decision 3264)
             var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
             var spans = values.Length - 1;
             var (angles, twists, wheres) = (new double[spans], new double[spans], new Point3D[spans]);
@@ -2961,7 +3030,7 @@ internal static partial class ControlledLoft
             {
                 (spanAngle, spanTwist, spanWhere) = (0, 0, curve.PointAt(values[a]));
                 var (lo, hi) = (values[a], values[a + 1]);
-                // A curvature end's twist at the knots too, where the loft's own measure looks (decision 89710)
+                // A curvature end's twist at the knots too, where the loft's own measure looks (decision 3264)
                 for (int m = twist is null ? 1 : 0; m <= 4; m++)
                     Visit(lo + (hi - lo) * m / 5);
                 if (twist is not null && a + 1 == spans)
@@ -3017,13 +3086,13 @@ internal static partial class ControlledLoft
             twisted = worst <= AngularTolerance ? worstTwist : double.PositiveInfinity;
             // Every span that fails or comes within half the tolerance halved, and its neighbors, in every section's curve
             // of the column alike, and any derivative already made with it (each curve given all the halves in turn, as
-            // one insertion after another, alike to the bit); the spans well within it are left as they are (decision 89710)
+            // one insertion after another, alike to the bit); the spans well within it are left as they are (decision 3264)
             Inserted(column, Failing(values, failing), s, keepFirst: false);
         }
     }
 
     /// <summary>
-    /// The halves of the spans to refine (decision 89710): those marked (past the tolerance, or within half of it) and the
+    /// The halves of the spans to refine (decision 3264): those marked (past the tolerance, or within half of it) and the
     /// spans either side of each, so neighboring spans stay within twice each other's length and the interpolation through
     /// them stays as good as halving every span made it.
     /// </summary>
@@ -3067,7 +3136,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The interpolation along the loft: a value row at every section, a derivative row where an end asks one, a second
-    /// derivative row where an end asks curvature (decision 89703), and for a ring the first section again at v = 1 with the
+    /// derivative row where an end asks curvature (decision 3257), and for a ring the first section again at v = 1 with the
     /// first and second derivatives matched (C2 round). Degree at most 3, so two sections with no conditions give a ruled
     /// loft, and two with curvature at both ends cubics with knots at a third and two thirds (the averaged knots).
     /// </summary>
@@ -3271,7 +3340,7 @@ internal static partial class ControlledLoft
                 var f = c.ToSection(s, (i + 0.5) / 64);
                 var x = a.AtFraction(f, pairing) - a.Centroid;
                 var y = b.AtFraction(c.Map(s, f), pairing) - b.Centroid;
-                // Along a centerline, about its tangent, each point in its own section's frame there (decision 89802)
+                // Along a centerline, about its tangent, each point in its own section's frame there (decision 3233)
                 if (a.CenterlineFrame is { } fa && b.CenterlineFrame is { } fb)
                 {
                     var (xa, ya) = (x.Dot(fa.E1), x.Dot(fa.E2));
@@ -3315,18 +3384,18 @@ internal static partial class ControlledLoft
         var holds = 1e-6 * Math.Max(1, section.Size);
         double offNormal = 0, offAsked = 0;
         var direction = asked is SectionCondition.Along along ? along.Direction.Normalized() : default;
-        // Against the faces carried on, or a taper's leaning planes (decision 89701)
+        // Against the faces carried on, or a taper's leaning planes (decision 3255)
         var faces = asked switch
         {
             SectionCondition.Tangent t => t.Faces,
             SectionCondition.Curvature c => c.Faces,
             _ => default,
         };
-        // A taper's planes lean by each loop's own section: a hole's away from the hole (decision 89701)
+        // A taper's planes lean by each loop's own section: a hole's away from the hole (decision 3255)
         Dictionary<Section, Leaving>? leanings = Tapered(asked) ? [] : null;
         foreach (var column in columns)
         {
-            // A column closed to a point here has no plane along its row (decision 89507)
+            // A column closed to a point here has no plane along its row (decision 3286)
             if (column.Collapsed.Length > 0 && column.Collapsed[v == 0 ? 0 : ^1])
                 continue;
             Leaving? leaning = null;
@@ -3339,7 +3408,7 @@ internal static partial class ControlledLoft
                 continue;
             }
             // A field end at each knot and the four points between each two the field was checked at, and at sixteen
-            // more across a span whose samples come within half the tolerance (decision 89709)
+            // more across a span whose samples come within half the tolerance (decision 3263)
             var (knots, _) = LoftBasis.DistinctKnots(column.Basis.Knots);
             for (int a = 0; a + 1 < knots.Length; a++)
             {
@@ -3381,7 +3450,7 @@ internal static partial class ControlledLoft
             }
             if (!faces.IsDefault)
             {
-                // Against the faces it carries on there (decision 89733): its run's, and the next run's at a joint (two at a
+                // Against the faces it carries on there (decision 3279): its run's, and the next run's at a joint (two at a
                 // corner), the nearest in angle of those that hold the point; else the nearest
                 double best = double.PositiveInfinity, nearest = double.PositiveInfinity, nearestAngle = 0;
                 foreach (var face in Carried(Own(column), faces, p, holds, cache))
@@ -3409,7 +3478,7 @@ internal static partial class ControlledLoft
         // caller judges the number itself
         var report = new LoftReport.EndReport(asked, double.IsFinite(off) ? Kerf.Geometry.Angle.FromDegrees(off) : null,
             fromAsked is { } d && double.IsFinite(d) ? Kerf.Geometry.Angle.FromDegrees(d) : null) { Weight = WeightOf(asked) };
-        // The face carried on along each run of each loop's section (decision 89733)
+        // The face carried on along each run of each loop's section (decision 3279)
         if (!faces.IsDefault)
         {
             var runs = ImmutableArray.CreateBuilder<LoftReport.EndRun>();
@@ -3425,19 +3494,19 @@ internal static partial class ControlledLoft
             }
             report = report with { Runs = runs.ToImmutable() };
         }
-        // A curvature end's bending, measured (decision 89706)
+        // A curvature end's bending, measured (decision 3260)
         if (asked is SectionCondition.Curvature)
         {
             var (largest, at, alongEdge, alongAt, proved, bound) = CurvatureFromRequested(section, faces, columns, v, band, cache, loopSection);
             report = report with { CurvatureFromRequested = largest, CurvatureFromRequestedAt = at, CurvatureAlongSection = alongEdge, CurvatureAlongSectionAt = alongAt, Proved = proved, CurvatureFromRequestedBound = proved ? bound : null };
-            // How far the section was brought onto its faces (decision 90215)
+            // How far the section was brought onto its faces (decision 3221)
             report = cache.Moved.TryGetValue(section.Index, out var moved) ? report with { SectionMoved = moved.Largest, SectionMovedAt = moved.At } : report with { SectionMoved = 0 };
         }
         return (report, fromAsked);
     }
 
     /// <summary>
-    /// A Curvature end's report where its search was spared (decision 90211): <see cref="LoftReport.EndReport.CurvatureFromRequested"/>
+    /// A Curvature end's report where its search was spared (decision 3217): <see cref="LoftReport.EndReport.CurvatureFromRequested"/>
     /// raised to the proved bound where that is larger (its place stays the search's largest); unchanged otherwise.
     /// </summary>
     private static LoftReport.EndReport? SparedReport(LoftReport.EndReport? report, bool spared) =>

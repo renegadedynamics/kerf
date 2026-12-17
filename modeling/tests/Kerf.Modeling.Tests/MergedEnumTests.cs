@@ -29,7 +29,7 @@ public class MergedEnumTests
     [Fact]
     public void The_modelling_layer_says_its_defaults()
     {
-        // A sweep refuses a corner unless told what to do there (kernel decision 86005)
+        // A sweep refuses a corner unless told what to do there (kernel decision 3385)
         Assert.Equal(SweepCorners.Refuse, ModelSweepOptions.Default.Corners);
         // Exports without options keep the modelling layer's own settings, not the kernel's
         Assert.Equal((0.01, 0.1, "Kerf.Modeling"), (ExportTolerances.Stl.LinearDeflection, ExportTolerances.Stl.AngularDeflection?.Radians, ExportTolerances.Stl.Producer));
@@ -51,8 +51,8 @@ public class MergedEnumTests
         Assert.Equal(3.190101400443163, new BlendCurve(c0, c1, Continuity.C1).Length, 9);
         foreach (Continuity other in new[] { Continuity.G1, Continuity.G2, Continuity.C3, Continuity.CN })
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => new BlendCurve(c0, c1, other));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new Box(1, 2, 3).Edges().First().ConnectedEdges(new Box(1, 2, 3).Shape, other));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => new BlendCurve(c0, c1, other));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Box(1, 2, 3).Edges().First().ConnectedEdges(new Box(1, 2, 3).Shape, other));
         }
     }
 
@@ -61,7 +61,7 @@ public class MergedEnumTests
     {
         // Before 0.11 the modelling layer's Unit was the file's; the kernel's Unit is the shapes', and those are millimetres
         var box = new Box(10, 20, 30);
-        Assert.Throws<ArgumentException>(() => Exporters3D.ExportStep(box, new MemoryStream(), new StepWriteOptions { Unit = LengthUnit.Inch }));
+        KerfAssert.Throws<ArgumentException>(() => Exporters3D.ExportStep(box, new MemoryStream(), new StepWriteOptions { Unit = LengthUnit.Inch }));
         var inches = new MemoryStream();
         Assert.True(Exporters3D.ExportStep(box, inches, new StepWriteOptions { FileUnit = LengthUnit.Inch }).IsSuccess);
         Assert.Contains("'INCH'", System.Text.Encoding.Latin1.GetString(inches.ToArray()));

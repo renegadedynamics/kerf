@@ -1,5 +1,5 @@
-// The loft's tag sets, rails, automatic corner matching and two points closing to one (decisions 89501 to
-// 89508): rails followed exactly (every rail test measures the loft's distance from each rail and its pole count), the
+// The loft's tag sets, rails, automatic corner matching and two points closing to one (decisions 3280 to
+// 3287): rails followed exactly (every rail test measures the loft's distance from each rail and its pole count), the
 // owner's circle-to-circle case circles all the way at today's poles across, and every refusal by its code.
 using System.Globalization;
 using System.Numerics;
@@ -653,7 +653,7 @@ public class LoftGuidesTests
     public void A_ring_takes_no_rails()
     {
         var ring = Enumerable.Range(0, 3).Select(i => (Shape)Circle(5, 0, 30 * i)).ToList();
-        Assert.Throws<ArgumentException>(() => new ModelLoftOptions { Rails = [null!] });
+        KerfAssert.Throws<ArgumentException>(() => new ModelLoftOptions { Rails = [null!] });
         var refused = Loft(ring, new ModelLoftOptions { Closed = true, Rails = [new LoftRail(Rail(0, z => 10))] });
         Assert.False(refused.IsSuccess);
     }
@@ -873,7 +873,7 @@ public class LoftGuidesTests
         Assert.Equal(10, Value(flat, "z"), 1e-6);
     }
 
-    // ---- Automatic corner matching (decision 89505) ----
+    // ---- Automatic corner matching (decision 3284) ----
 
     [Fact]
     public void Unequal_corner_counts_join_corners_to_corners()
@@ -900,10 +900,10 @@ public class LoftGuidesTests
         Assert.Equal([1], Kerf.Modeling.ControlledLoft.MatchCorners([(0.5, 1.0)], [(0.1, 1.0), (0.45, 1.0), (0.9, 1.0)]));
     }
 
-    // ---- Corner pairing (decision 90104) ----
+    // ---- Corner pairing (decision 3310) ----
 
     // An L (five convex corners and a reflex one) and a hexagon: as many corners, so the loft zipped them in order from
-    // the seams (before decision 90104), the L's reflex corner to a convex one; matched, the reflex corner joins none (and
+    // the seams (before decision 3310), the L's reflex corner to a convex one; matched, the reflex corner joins none (and
     // lands, by arc length between its neighbors' joins, where the zip put it)
     private static readonly (double X, double Y)[] Ell = [(-8, -10), (12, -10), (12, -2), (0, -2), (0, 10), (-8, 10)];
 
@@ -943,7 +943,7 @@ public class LoftGuidesTests
     public void Matched_corners_are_the_same_at_every_scale_where_a_sections_vertices_are_in_line()
     {
         // A D (a diameter and an arc) has its two vertices in line with its centroid, so which way it runs, and so which
-        // corners are reflex, is read from points along its edges, not from its vertices (review of 90104, M1: by its
+        // corners are reflex, is read from points along its edges, not from its vertices (review of 3310, M1: by its
         // vertices it was rounding, and the D to a D turned 150° lost a join at the 1e-3 scale, 15% of its volume)
         static Wire Dee(double z, double turn, double scale)
         {
@@ -974,7 +974,7 @@ public class LoftGuidesTests
         Assert.False(twisted.IsSuccess);
         // A 20 by 10 rectangle to itself turned 60°: as drawn, each corner to its own, a rigid twist, its middle section the
         // rectangle scaled by cos 30°, so 20/6 (200 + 4 · 150 + 200); matched, each corner to the nearest in place, two
-        // moving 6.9° and two 66.9° the other way (decision 90104), the same as the mirror image turned 120°
+        // moving 6.9° and two 66.9° the other way (decision 3310), the same as the mirror image turned 120°
         (double X, double Y)[] rectangle = [(10, 5), (-10, 5), (-10, -5), (10, -5)];
         var rigid = Built([Polygon(0, rectangle), Polygon(20, Drawn(rectangle, 0, turn: 60))], options);
         Assert.Equal(20.0 / 6 * (200 + 4 * 150 + 200), rigid.Part.Solids().Single().Volume, 1e-9);
@@ -988,7 +988,7 @@ public class LoftGuidesTests
         var square = Built([Polygon(0, Drawn(Ell, 0)), Polygon(20, (-10, -10), (10, -10), (10, 10), (-10, 10))], options);
         Assert.Single(square.Report.Connectors, c => c.Section == 0);
         // An undefined value is refused at once
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { CornerPairing = (CornerPairing)7 });
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { CornerPairing = (CornerPairing)7 });
     }
 
     // ---- Lofts without tags or rails: the same poles as before, but those corner matching changes ----
@@ -997,71 +997,71 @@ public class LoftGuidesTests
     // kerf-tools/work/loftguides-proto/catalogue
     private static readonly Dictionary<string, string> Base = new()
     {
-        ["two circles Smooth"] = "2BC24D7ACF50222C",
-        ["vase Smooth"] = "2D0EF5C519927548",
-        ["circle square circle Smooth"] = "6D57B48E5C3420CA",
-        ["ellipses turned Smooth"] = "430334620BF6EDCC",
-        ["squares turned Smooth"] = "9E51FF5CC7F03CC2",
-        ["blob to circle Smooth"] = "3F9EF3EBE712BBD2",
+        ["two circles Smooth"] = "2BC24D7ACF50222C/7A95C653ED7A6A3B",
+        ["vase Smooth"] = "2D0EF5C519927548/8D3BD88C5751EC1D",
+        ["circle square circle Smooth"] = "6D57B48E5C3420CA/8D3BD88C5751EC1D",
+        ["ellipses turned Smooth"] = "430334620BF6EDCC/31990191C86EB2DD",
+        ["squares turned Smooth"] = "9E51FF5CC7F03CC2/2CEE9A765F245A91",
+        ["blob to circle Smooth"] = "3F9EF3EBE712BBD2/993B126601528219",
         ["triangle to square Smooth"] = "DA143CBF90A5C7C4",
         ["square to pentagon Smooth"] = "86F776FD760FE6FC",
         ["hexagon to square Smooth"] = "F39175A8DBB135C8",
         ["triangle square pentagon Smooth"] = "DF06B3EF16C54F72",
-        ["square to circle Smooth"] = "1B98D1D29232E51D",
-        ["rectangle to rectangle Smooth"] = "13B0540F3D01BE0E",
-        ["holes Smooth"] = "F1348DA978B32534",
-        ["tip Smooth"] = "EFCB36F778ABA739",
+        ["square to circle Smooth"] = "1B98D1D29232E51D/F270E4468EBE2266",
+        ["rectangle to rectangle Smooth"] = "13B0540F3D01BE0E/E7E1221D1BC0DD07",
+        ["holes Smooth"] = "F1348DA978B32534/A3589F1324BBC2FB",
+        ["tip Smooth"] = "EFCB36F778ABA739/06BBEDFB62B6AD4E",
         ["open arcs Smooth"] = "66978138D70FE0F0",
-        ["two circles Straight"] = "2BC24D7ACF50222C",
-        ["vase Straight"] = "8DBB10449FA2D687",
-        ["circle square circle Straight"] = "85BCFD91F3181BA8",
-        ["ellipses turned Straight"] = "2ADAF0A12B9F66C0",
-        ["squares turned Straight"] = "45B0E4CF3AB69679",
-        ["blob to circle Straight"] = "3F9EF3EBE712BBD2",
+        ["two circles Straight"] = "E3B0C44298FC1C14/04F6E9D768F0CBEF", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 2BC24D7ACF50222C
+        ["vase Straight"] = "E3B0C44298FC1C14/8BF3FD7C41D687CA", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 8DBB10449FA2D687
+        ["circle square circle Straight"] = "85BCFD91F3181BA8/8D3BD88C5751EC1D",
+        ["ellipses turned Straight"] = "2ADAF0A12B9F66C0/31990191C86EB2DD",
+        ["squares turned Straight"] = "45B0E4CF3AB69679/2CEE9A765F245A91",
+        ["blob to circle Straight"] = "3F9EF3EBE712BBD2/993B126601528219",
         ["triangle to square Straight"] = "DA143CBF90A5C7C4",
         ["square to pentagon Straight"] = "86F776FD760FE6FC",
         ["hexagon to square Straight"] = "F39175A8DBB135C8",
         ["triangle square pentagon Straight"] = "D71945E3BFE80F4D",
-        ["square to circle Straight"] = "1B98D1D29232E51D",
-        ["rectangle to rectangle Straight"] = "13B0540F3D01BE0E",
-        ["holes Straight"] = "F1348DA978B32534",
-        ["tip Straight"] = "F69F47089D45644E",
-        ["open arcs Straight"] = "66978138D70FE0F0",
-        ["two circles NoOvershoot"] = "2BC24D7ACF50222C",
-        ["vase NoOvershoot"] = "447194269483079A",
-        ["circle square circle NoOvershoot"] = "CFF14F46ED64CB9D",
-        ["ellipses turned NoOvershoot"] = "A4115BF48CB005D2",
-        ["squares turned NoOvershoot"] = "800EF0CB47780C3C",
-        ["blob to circle NoOvershoot"] = "3F9EF3EBE712BBD2",
+        ["square to circle Straight"] = "1B98D1D29232E51D/F270E4468EBE2266",
+        ["rectangle to rectangle Straight"] = "E3B0C44298FC1C14/484A292CEA9CC491", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 13B0540F3D01BE0E
+        ["holes Straight"] = "759D2CC8B4C39A9F/8D2DE13812EDDC2E", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was F1348DA978B32534
+        ["tip Straight"] = "F69F47089D45644E/06BBEDFB62B6AD4E",
+        ["open arcs Straight"] = "E3B0C44298FC1C14/E08201B89B2283B5", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 66978138D70FE0F0
+        ["two circles NoOvershoot"] = "E3B0C44298FC1C14/04F6E9D768F0CBEF", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 2BC24D7ACF50222C
+        ["vase NoOvershoot"] = "447194269483079A/8D3BD88C5751EC1D",
+        ["circle square circle NoOvershoot"] = "CFF14F46ED64CB9D/8D3BD88C5751EC1D",
+        ["ellipses turned NoOvershoot"] = "A4115BF48CB005D2/31990191C86EB2DD",
+        ["squares turned NoOvershoot"] = "800EF0CB47780C3C/2CEE9A765F245A91",
+        ["blob to circle NoOvershoot"] = "3F9EF3EBE712BBD2/993B126601528219",
         ["triangle to square NoOvershoot"] = "DA143CBF90A5C7C4",
         ["square to pentagon NoOvershoot"] = "86F776FD760FE6FC",
         ["hexagon to square NoOvershoot"] = "F39175A8DBB135C8",
         ["triangle square pentagon NoOvershoot"] = "52E2C9B5B00ABBC5",
-        ["square to circle NoOvershoot"] = "1B98D1D29232E51D",
-        ["rectangle to rectangle NoOvershoot"] = "13B0540F3D01BE0E",
-        ["holes NoOvershoot"] = "F1348DA978B32534",
-        ["tip NoOvershoot"] = "29E2EE1C38DB8883",
-        ["open arcs NoOvershoot"] = "66978138D70FE0F0",
-        ["vase square ends"] = "F061A3DBD97A874B",
-        ["along start"] = "B47DA8E9EDB98157",
-        ["nose"] = "EAEF2E8FDA3F3422",
+        ["square to circle NoOvershoot"] = "1B98D1D29232E51D/F270E4468EBE2266",
+        ["rectangle to rectangle NoOvershoot"] = "E3B0C44298FC1C14/484A292CEA9CC491", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 13B0540F3D01BE0E
+        ["holes NoOvershoot"] = "759D2CC8B4C39A9F/8D2DE13812EDDC2E", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was F1348DA978B32534
+        ["tip NoOvershoot"] = "29E2EE1C38DB8883/06BBEDFB62B6AD4E",
+        ["open arcs NoOvershoot"] = "E3B0C44298FC1C14/E08201B89B2283B5", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 66978138D70FE0F0
+        ["vase square ends"] = "F061A3DBD97A874B/8D3BD88C5751EC1D",
+        ["along start"] = "B47DA8E9EDB98157/41D02C07610B2EBD",
+        ["nose"] = "EAEF2E8FDA3F3422/06BBEDFB62B6AD4E",
         ["ring of circles"] = "EE6F0C1EAE3D4510",
-        ["by parameter"] = "DFAA96E58CC8B8DA",
-        // Fitted within 1e-8 mm, not composed exactly (decision 90101; it was 254A7F7607EB469C)
-        ["arc length throughout"] = "1DF68C3932B954B0",
-        ["connector"] = "814EB82BF973C671",
-        ["seams"] = "8CD43AABCFAC8BB4",
-        ["tangent to a cylinder Smooth"] = "397D06D951B3763B",
-        ["tangent to a box, square end Smooth"] = "B787249322F651FB",
-        ["tangent to a loft's side Smooth"] = "BED0154505D78BAD", // decision 89710: only the spans that fail or come near refined
-        ["square ends with holes Smooth"] = "85573170C6C9A390",
-        ["tangent with holes Smooth"] = "C8E328B512680BC2",
+        ["by parameter"] = "DFAA96E58CC8B8DA/FF1AF53E7BFF9DEE",
+        // Fitted within 1e-8 mm, not composed exactly (decision 3308; it was 254A7F7607EB469C)
+        ["arc length throughout"] = "1DF68C3932B954B0/BFE0CB35EAE6ECD3",
+        ["connector"] = "814EB82BF973C671/E7E1221D1BC0DD07",
+        ["seams"] = "8CD43AABCFAC8BB4/518341C803EDE364",
+        ["tangent to a cylinder Smooth"] = "397D06D951B3763B/FB53B224100177A0",
+        ["tangent to a box, square end Smooth"] = "B787249322F651FB/F9B4DE229C4E6FAA",
+        ["tangent to a loft's side Smooth"] = "BED0154505D78BAD/5B49D36A495C2358", // decision 3264: only the spans that fail or come near refined
+        ["square ends with holes Smooth"] = "85573170C6C9A390/5F2B8B7B7315574B",
+        ["tangent with holes Smooth"] = "C8E328B512680BC2/C91EA77E06C3A6C6",
         ["square open arcs Smooth"] = "D09DC67914D145B7",
-        ["tangent to a cylinder NoOvershoot"] = "7008F736E029ECE6",
-        ["tangent to a box, square end NoOvershoot"] = "7644BC507CBF47FC",
-        ["tangent to a loft's side NoOvershoot"] = "199420A468C3B1D3", // decision 89710: only the spans that fail or come near refined
-        ["square ends with holes NoOvershoot"] = "2F1FDF57990D8DC8",
-        ["tangent with holes NoOvershoot"] = "00D3F0D22279C4DB",
+        ["tangent to a cylinder NoOvershoot"] = "7008F736E029ECE6/FB53B224100177A0",
+        ["tangent to a box, square end NoOvershoot"] = "7644BC507CBF47FC/F9B4DE229C4E6FAA",
+        ["tangent to a loft's side NoOvershoot"] = "199420A468C3B1D3/5B49D36A495C2358", // decision 3264: only the spans that fail or come near refined
+        ["square ends with holes NoOvershoot"] = "2F1FDF57990D8DC8/5F2B8B7B7315574B",
+        ["tangent with holes NoOvershoot"] = "00D3F0D22279C4DB/C91EA77E06C3A6C6",
         ["square open arcs NoOvershoot"] = "255AFDFE9FC14373",
     };
 

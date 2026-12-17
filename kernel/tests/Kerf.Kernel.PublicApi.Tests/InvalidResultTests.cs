@@ -39,7 +39,7 @@ public class InvalidResultTests
         Assert.True(result.IsFailure);
         Assert.Equal(DiagnosticCode.InvalidResult, result.Error!.Code);
         Assert.Contains(says, result.Error.Message, StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => result.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => result.Value);
         Assert.False(result.TryGetValue(out _));
         Assert.True(result.TryGetInvalid(out T? invalid));
         Assert.False(shape(invalid).Validate().IsValid);
@@ -160,7 +160,7 @@ public class InvalidResultTests
         {
             // The point decided: the Boolean's result is checked, found invalid and carried; unchecked, it is what was asked for,
             // or fails where the result lost an edge where the cylinder crosses the broken faces, which is looked at checked or
-            // not (decision 89101)
+            // not (decision 3342)
             Carries(checkedCut, "The Boolean's result isn't valid: ");
             Assert.True(uncheckedCut.IsSuccess || uncheckedCut.Error!.Code == MeasurementDiagnostics.ClassificationUnknown
                         || uncheckedCut.Error.Code == BooleanDiagnostics.SectionEdgeLost, uncheckedCut.Error?.Message);
@@ -198,7 +198,7 @@ public class InvalidResultTests
     {
         Wire path = Wire.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)]).Value;
         Wire section = Wire.Polygon([new Point3D(0, 15, -5), new Point3D(0, 25, -5), new Point3D(0, 25, 5), new Point3D(0, 15, 5)], closed: true).Value;
-        // Transformed, OCCT's corner (the default, a right corner, builds the L: decision 86005)
+        // Transformed, OCCT's corner (the default, a right corner, builds the L: decision 3385)
         var transformed = new SweepOptions { MakeSolid = true, Transition = TransitionMode.Transformed };
         Carries(Sweeps.Sweep(section, path, transformed), "The sweep's result isn't valid: ");
         Assert.True(Sweeps.Sweep(section, path, transformed with { CheckResult = false }).IsSuccess);

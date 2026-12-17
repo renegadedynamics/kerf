@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// Positions and placements on B-splines whose knots crowd at the start, the middle or the end (decisions 90524, 90383),
+/// Positions and placements on B-splines whose knots crowd at the start, the middle or the end (decisions 3205, 3151),
 /// checked against the spline's own de Boor evaluation and arc length, computed here and not by the kernel.
 /// </summary>
 public class CrowdedKnotPositionTests
@@ -123,7 +123,7 @@ public class CrowdedKnotPositionTests
         s.Distinct.Select((_, i) => i == 0 || i == s.Distinct.Length - 1 ? s.Degree + 1 : 1).ToArray(), s.Degree);
 
     // How near a point can be placed: 1e-7, or four times what one unit in the last place of the parameter moves the point at
-    // the worst knot (decision 90381: on knots k⁸ about 0.5 one ulp moves it 2.4e-5)
+    // the worst knot (decision 3149: on knots k⁸ about 0.5 one ulp moves it 2.4e-5)
     private static double Bar(Spline s) =>
         Math.Max(1e-7, 4 * Enumerable.Range(1, s.Distinct.Length - 2)
             .Max(i => (s.At(i, 0) - s.At(i - 1, Math.BitDecrement(s.Distinct[i]) - s.Distinct[i - 1])).Magnitude));
@@ -158,7 +158,7 @@ public class CrowdedKnotPositionTests
             return;
         }
 
-        // Open (decision 90383): where a span is narrower than 1e7 units in the last place of its knots, the kernel evaluates
+        // Open (decision 3151): where a span is narrower than 1e7 units in the last place of its knots, the kernel evaluates
         // it at too few representable parameters and its length is off: crowded at the end, 4e-7 of the position at k⁵
         // (8e5 ulps), 1.2% of the length at k⁸ degree 9 (about 100 ulps). Crowded at 0 the parameters are dense and every
         // case is held to the right answer

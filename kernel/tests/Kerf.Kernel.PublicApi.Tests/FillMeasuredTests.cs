@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// <see cref="Surfaces.Fill"/> measures its face against what was asked (decision 87001): a tangency missed fails, a
+/// <see cref="Surfaces.Fill"/> measures its face against what was asked (decision 3311): a tangency missed fails, a
 /// boundary strayed from past the 3D tolerance warns. OCCT returned both as done.
 /// </summary>
 public class FillMeasuredTests
@@ -84,7 +84,7 @@ public class FillMeasuredTests
     }
 }
 
-/// <summary><see cref="Surfaces.Coons"/>: the Coons patch of two, three or four sides, its boundary exact (decision 87002).</summary>
+/// <summary><see cref="Surfaces.Coons"/>: the Coons patch of two, three or four sides, its boundary exact (decision 3312).</summary>
 public class CoonsTests
 {
     // The farthest a side's points are from the edge it generated (projected onto that edge's curve)

@@ -1,4 +1,4 @@
-// The Taylor models a Curvature end's proof is built of (decision 90201): every operation's result encloses the operation
+// The Taylor models a Curvature end's proof is built of (decision 3207): every operation's result encloses the operation
 // on every function its operands stand for, rounding included. Checked on about 10⁵ random models per operation, each
 // against the true function at many points evaluated in double-double (whose products of doubles are exact, so it reads
 // the doubles' own rounding), with operands at the edges of their remainders, large constants against small variations

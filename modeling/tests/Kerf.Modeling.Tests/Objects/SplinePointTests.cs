@@ -1,4 +1,4 @@
-// Splines through points with conditions on their tangents (decisions 84003 and 84004): each condition measured on the
+// Splines through points with conditions on their tangents (decisions 3413 and 3414): each condition measured on the
 // curve to 1e-9 rad, the conflicts and undefined directions refused, and the brief's variant sweep
 using Kerf.Geometry;
 
@@ -189,12 +189,12 @@ public class SplinePointTests
     [Fact]
     public void Arguments_wrong_on_their_own_are_the_caller_s_mistake()
     {
-        Assert.Throws<ArgumentException>(() => Spline.Make([P(0, 0)]));
-        Assert.Throws<ArgumentException>(() => Spline.Make([P(0, 0), P(1, 1)], periodic: true));
-        Assert.Throws<ArgumentException>(() => Spline.Make([new SplinePoint(P(0, 0)) { Weight = 0 }, P(1, 1)]));
-        Assert.Throws<ArgumentException>(() => Spline.Make([new SplinePoint(P(0, 0)) { Weight = double.NaN }, P(1, 1)]));
-        Assert.Throws<ArgumentException>(() => Spline.Make([new SplinePoint(P(0, 0)).With(new SplineTangent.Along(new Vector3D(0, 0, 0))), P(1, 1)]));
-        Assert.Throws<ArgumentException>(() => Spline.Make([P(double.NaN, 0), P(1, 1)]));
+        KerfAssert.Throws<ArgumentException>(() => Spline.Make([P(0, 0)]));
+        KerfAssert.Throws<ArgumentException>(() => Spline.Make([P(0, 0), P(1, 1)], periodic: true));
+        KerfAssert.Throws<ArgumentException>(() => Spline.Make([new SplinePoint(P(0, 0)) { Weight = 0 }, P(1, 1)]));
+        KerfAssert.Throws<ArgumentException>(() => Spline.Make([new SplinePoint(P(0, 0)) { Weight = double.NaN }, P(1, 1)]));
+        KerfAssert.Throws<ArgumentException>(() => Spline.Make([new SplinePoint(P(0, 0)).With(new SplineTangent.Along(new Vector3D(0, 0, 0))), P(1, 1)]));
+        KerfAssert.Throws<ArgumentException>(() => Spline.Make([P(double.NaN, 0), P(1, 1)]));
     }
 
     [Fact]

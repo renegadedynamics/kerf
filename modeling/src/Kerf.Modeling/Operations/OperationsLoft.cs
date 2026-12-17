@@ -25,7 +25,7 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = Enum.IsDefined(value) ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "The interpolation must be Smooth, Straight or NoOvershoot.");
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "The interpolation must be Smooth, Straight or NoOvershoot.");
     } = LoftInterpolation.Smooth;
 
     /// <summary>
@@ -38,7 +38,7 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = value.IsDefault ? [] : value.Any(s => s is null)
-            ? throw new ArgumentException("A seam can't be null.", nameof(value))
+            ? throw new LayerArgumentException("A seam can't be null.", nameof(value))
             : value;
     } = [];
 
@@ -52,7 +52,7 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = value.IsDefault ? [] : value.Any(c => c is null || c.From is null || c.To is null)
-            ? throw new ArgumentException("A connector and its two points can't be null.", nameof(value))
+            ? throw new LayerArgumentException("A connector and its two points can't be null.", nameof(value))
             : value;
     } = [];
 
@@ -64,14 +64,14 @@ public sealed record ModelLoftOptions
 
     /// <summary>
     /// How corners are joined where neither <see cref="Seams"/> nor <see cref="Connectors"/> say: matched by shape (the
-    /// default) or as drawn (decision 90104).
+    /// default) or as drawn (decision 3310).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value isn't one of <see cref="Modeling.CornerPairing"/>'s.</exception>
     public CornerPairing CornerPairing
     {
         get;
         init => field = Enum.IsDefined(value) ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "The corner pairing must be Matched or DrawingOrder.");
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "The corner pairing must be Matched or DrawingOrder.");
     } = CornerPairing.Matched;
 
     /// <summary>
@@ -82,7 +82,7 @@ public sealed record ModelLoftOptions
     public SectionCondition Start
     {
         get;
-        init => field = value ?? throw new ArgumentNullException(nameof(value));
+        init => field = value ?? throw new LayerArgumentNullException(nameof(value));
     } = new SectionCondition.Free();
 
     /// <summary>
@@ -93,18 +93,18 @@ public sealed record ModelLoftOptions
     public SectionCondition End
     {
         get;
-        init => field = value ?? throw new ArgumentNullException(nameof(value));
+        init => field = value ?? throw new LayerArgumentNullException(nameof(value));
     } = new SectionCondition.Free();
 
     /// <summary>
-    /// Tag sets the loft pairs (decision 89501): each tag names one point on every section, a vertex or a point at a
+    /// Tag sets the loft pairs (decision 3280): each tag names one point on every section, a vertex or a point at a
     /// fraction along an edge (<see cref="ModelShape.TaggedPoints(string)"/>), and the loft joins those points from section
     /// to section, an edge of the solid along each, as a <see cref="Connectors"/> entry would. A point at a fraction splits
     /// the loft's faces there, not the section's curves. Between tagged points the sections pair by arc length. A tag
     /// missing from a section fails with <see cref="ModelingDiagnostics.TagNotFound"/> (value <c>section</c>); tags out of
     /// order round a section with <see cref="ModelingDiagnostics.LoftConnectorsCross"/>; a tag on a hole's loop paired with
     /// one on an outer loop with <see cref="ModelingDiagnostics.LoftTagLoopsDiffer"/>. Two tags on one vertex of a section
-    /// and on two points of the next close the faces between them to a point there (decision 89507).
+    /// and on two points of the next close the faces between them to a point there (decision 3286).
     /// </summary>
     /// <exception cref="ArgumentException">A tag isn't a tag's text, or is given twice.</exception>
     public ImmutableArray<string> Tags
@@ -120,26 +120,26 @@ public sealed record ModelLoftOptions
             foreach (var tag in value)
                 TagTable.Checked(tag, nameof(value));
             if (value.Distinct(StringComparer.Ordinal).Count() != value.Length)
-                throw new ArgumentException("A tag can be given only once.", nameof(value));
+                throw new LayerArgumentException("A tag can be given only once.", nameof(value));
             field = value;
         }
     } = [];
 
     /// <summary>
-    /// The rails the loft follows (decision 89502): each crosses every section once, and the loft runs along it exactly,
-    /// shaping the sections between rails by turning and scaling them about their centers (decision 89503).
+    /// The rails the loft follows (decision 3281): each crosses every section once, and the loft runs along it exactly,
+    /// shaping the sections between rails by turning and scaling them about their centers (decision 3282).
     /// </summary>
     /// <exception cref="ArgumentException">A rail is null.</exception>
     public ImmutableArray<LoftRail> Rails
     {
         get;
         init => field = value.IsDefault ? [] : value.Any(r => r is null)
-            ? throw new ArgumentException("A rail can't be null.", nameof(value))
+            ? throw new LayerArgumentException("A rail can't be null.", nameof(value))
             : value;
     } = [];
 
     /// <summary>
-    /// Whether each rail is reparametrized so that its height along the loft follows the loft's own (decision 89508), so
+    /// Whether each rail is reparametrized so that its height along the loft follows the loft's own (decision 3287), so
     /// rails of one shape drawn with different spacing of their points shape the loft alike. It is fitted within 5e-8 mm,
     /// at a cost: in a case measured, about four times the poles along the loft of the rails as drawn.
     /// <see cref="LoftReport.PoleCount"/> says what it cost.
@@ -147,7 +147,7 @@ public sealed record ModelLoftOptions
     public bool RailsByHeight { get; init; }
 
     /// <summary>
-    /// A curve the loft is held square to (decision 89801), an edge or a wire, smooth (G1); null (the default) for none.
+    /// A curve the loft is held square to (decision 3232), an edge or a wire, smooth (G1); null (the default) for none.
     /// Each section must be planar, and sits where it passes through the section's plane (nearest the section's center),
     /// though it need not pass through the section itself; the sections must lie along it in their order (either way along
     /// an open one; along a closed one, its way from the first section, through its start where they lie past it, or
@@ -159,10 +159,10 @@ public sealed record ModelLoftOptions
     /// The loft's rule runs by the centerline's length, but within an arc by its rational form (within 7% of its length). The loft's faces are cut where the centerline's curvature
     /// jumps (a line meeting an arc) and on arcs past a third of a turn. A section tilted from square (past 1e-7 rad) has
     /// its tilt blended out over the spans beside it, every section of the loft there in a plane through the centerline,
-    /// the rest square (decision 89812); refused only where the loft would run back along the centerline
+    /// the rest square (decision 3241); refused only where the loft would run back along the centerline
     /// (<see cref="ModelingDiagnostics.LoftSectionNotSquare"/>) or its crossing is ambiguous; Perpendicular there is square
     /// to the section. <see cref="Rails"/> are followed where they cross the planes square to the centerline, so the loft
-    /// stays square to it (decision 89810); a rail that crosses such a plane twice fails with
+    /// stays square to it (decision 3239); a rail that crosses such a plane twice fails with
     /// <see cref="ModelingDiagnostics.LoftRailCrossesTwice"/>. A centerline takes no
     /// <see cref="SectionCondition.Curvature"/> end, its end conditions no weight but 1 (the centerline sets how fast
     /// the loft leaves its ends), and rails no tilted section:
@@ -172,14 +172,14 @@ public sealed record ModelLoftOptions
 
     /// <summary>
     /// How long the proof of <see cref="SectionCondition.Curvature"/> ends may take, over the whole loft and every time it
-    /// is built again to settle the proof (decision 90211): 20 s by default; any positive time, or
+    /// is built again to settle the proof (decision 3217): 20 s by default; any positive time, or
     /// <see cref="Timeout.InfiniteTimeSpan"/> for no limit. Past it the loft is refused with
     /// <see cref="ModelingDiagnostics.LoftNotProved"/>, its value <c>time-limit</c> the limit in seconds, the message saying
     /// the limit was reached and how to raise it. Most ends are proved in milliseconds; faces whose parameter runs very
     /// unevenly along the section (bunched Bézier and B-spline faces of high degree) may take seconds or minutes. It's
     /// wall-clock time spent in the proof, so a loft close to it can build on a quiet machine and be refused on a busy one.
     /// Raising it doesn't help a loft refused for another reason: where the face's foot can't be placed closely enough (a
-    /// section off a face whose parameter runs very unevenly there, not brought onto it; decisions 90213 and 90215) the
+    /// section off a face whose parameter runs very unevenly there, not brought onto it; decisions 3219 and 3221) the
     /// message says so and suggests putting the section on the face.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The time is zero or negative, and not <see cref="Timeout.InfiniteTimeSpan"/>.</exception>
@@ -187,12 +187,12 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = value == Timeout.InfiniteTimeSpan || value > TimeSpan.Zero ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "A loft's time limit must be positive, or Timeout.InfiniteTimeSpan for none.");
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A loft's time limit must be positive, or Timeout.InfiniteTimeSpan for none.");
     } = TimeSpan.FromSeconds(20);
 }
 
 /// <summary>
-/// A rail of a loft (<see cref="ModelLoftOptions.Rails"/>; decision 89502): a curve the loft's surface follows
+/// A rail of a loft (<see cref="ModelLoftOptions.Rails"/>; decision 3281): a curve the loft's surface follows
 /// exactly. It must cross each section once; it may run past the first and last sections, and is trimmed there.
 /// </summary>
 public sealed record LoftRail
@@ -206,7 +206,7 @@ public sealed record LoftRail
     public Curve Path
     {
         get;
-        init => field = value ?? throw new ArgumentNullException(nameof(value));
+        init => field = value ?? throw new LayerArgumentNullException(nameof(value));
     }
 
     /// <summary>
@@ -233,7 +233,7 @@ public static partial class Operations
     }
 
     // A section given as an object holding one face or one wire (a sketch of one region, a curve), that face or wire, so
-    // a tagged object can be given as it is (decision 89501)
+    // a tagged object can be given as it is (decision 3280)
     private static Shape LoftSection(Shape shape)
     {
         if (shape.IsDefault || shape.Type != ShapeKind.Compound)
@@ -250,7 +250,7 @@ public static partial class Operations
     /// connectors between consecutive sections, paired by arc length or parameter between them, shaped between them by one
     /// rule (<see cref="ModelLoftOptions.Interpolation"/>: smooth, straight, or without overshoot), and its ends free,
     /// square to their sections, along a direction or tangent (G1) to faces, each with a weight (decisions 2711 to 2717,
-    /// 85001 to 85008, 88001 and 88002); Kerf.Modeling's one loft (decision 90103), where 0.11's <c>Loft(sections, ruled,
+    /// 3296 to 3303, 3249 and 3250); Kerf.Modeling's one loft (decision 3309), where 0.11's <c>Loft(sections, ruled,
     /// clean)</c> lofted by the kernel's <c>Sweeps.Loft</c> (ruled is <see cref="LoftInterpolation.Straight"/> here). The result's report says what was
     /// joined, chosen or given, how far each pair twists, how the ends were met, and how far it strays past its sections.
     /// </summary>
@@ -284,7 +284,8 @@ public static partial class Operations
     /// <para>
     /// A success may warn with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, where the sections' exact curves
     /// pair more than a thousandth of a face away from the rule (by <see cref="LoftPairing.ArcLengthThroughout"/>, more than
-    /// 1e-5, where they couldn't be reparametrized to meet it), and with <see cref="ModelingDiagnostics.LoftOvershoot"/>,
+    /// 1e-5, where they couldn't be reparametrized to meet it, or where a Matched loft's smooth joins couldn't be joined
+    /// feature to feature without its refusal and it was paired by arc length instead), and with <see cref="ModelingDiagnostics.LoftOvershoot"/>,
     /// where it strays past its sections between them by more than its rule allows (5e-2 of the largest section's size
     /// for Smooth, 1e-6 for Straight and NoOvershoot); <see cref="LoftReport.Overshoot"/> always says how far, and whether
     /// that is proved or measured.
@@ -299,14 +300,14 @@ public static partial class Operations
     /// which (it is then the hole's seam). <see cref="LoftReport.Holes"/> gives each hole's chain.
     /// </para>
     /// <para>
-    /// Point ends (decisions 88004 and 88005): the first or last section may be a point, given as
+    /// Point ends (decisions 3252 and 3253): the first or last section may be a point, given as
     /// <c>ShapeFactory.VertexAt(p)</c>, closing the loft to a tip (a cone, a lens with both). Free, the tip is sharp;
     /// <see cref="SectionCondition.Perpendicular"/> (the axis from the neighboring section's center to the tip) or
     /// <see cref="SectionCondition.Along"/> (the axis given) round it into a nose, tangent-continuous and square to that
     /// axis. A nose's weight is not the loft's speed, as at a section, but the section's own size: by weight 1 the surface
     /// arrives at the tip moving in towards the axis as fast, over the tip's span, as the section lies from it, so the nose
     /// is as round at any height with two sections to a tip (by Smooth and weight 1, a paraboloid, half its cylinder); larger
-    /// is fuller, smaller nearer the cone (decision 88006). Through more sections Smooth may swell the body whatever the nose;
+    /// is fuller, smaller nearer the cone (decision 3254). Through more sections Smooth may swell the body whatever the nose;
     /// <see cref="LoftInterpolation.NoOvershoot"/> keeps a body and its nose within their sections. The section beside a nose must wind once round the tip seen along the axis
     /// (an open section closed by its chord, the tip off the chord too; else <see cref="ModelingDiagnostics.LoftNoseOffAxis"/>).
     /// A seam given for a point that isn't the point warns with <see cref="ModelingDiagnostics.LoftSeamIgnored"/>.
@@ -335,27 +336,27 @@ public static partial class Operations
     /// <inheritdoc cref="Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>
     public static Result<LoftedPart> Loft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
     {
-        ArgumentNullException.ThrowIfNull(sections);
+        LayerArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
         // An object holding several faces (a sketch of faces on planes apart), given alone, gives each as a section, in its
         // order, as build123d's loft of a sketch does; among other sections it is refused, not lofted face after face where
-        // 0.11's loft lofted its faces side by side (review of 90103)
+        // 0.11's loft lofted its faces side by side (review of 3309)
         if (given.Count > 1 && given.FindIndex(s => s is not null && Sections(s.AsShape()).Count() > 1) is var several and >= 0)
-            throw new ArgumentException($"Section {several + 1} holds {Sections(given[several].AsShape()).Count()} faces: give each face's sections a loft "
+            throw new LayerArgumentException($"Section {several + 1} holds {Sections(given[several].AsShape()).Count()} faces: give each face's sections a loft "
                 + "of their own, or the object alone to loft through its faces in order.", nameof(sections));
         var list = given.SelectMany(s => s is null ? [default] : Sections(s.AsShape())).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
-            throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
+            throw new LayerArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
         if (list.Any(s => s.IsDefault))
-            throw new ArgumentException("A section can't be a null shape.", nameof(sections));
+            throw new LayerArgumentException("A section can't be a null shape.", nameof(sections));
         if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
-            throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
+            throw new LayerArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
         CheckPoints(list, options);
         return Failures.Try(() =>
         {
             // An object that is something but has nothing to loft a solid through (points, an open curve) is refused as
-            // having no faces, as 0.11's loft did (decision 90103), not read as a section of no kind (a wire given as itself
+            // having no faces, as 0.11's loft did (decision 3309), not read as a section of no kind (a wire given as itself
             // goes on, an open one refused as open, pointing to SurfaceLoft)
             for (int i = 0; i < given.Count; i++)
                 if (given[i].AsShape() is { Type: ShapeKind.Compound } held && held.Faces().Count == 0
@@ -365,13 +366,13 @@ public static partial class Operations
             using var log = HistoryLog.Open();
             log.Bring(given);
             // (one for each section: an object giving several faces stands for each, so a tag or rail on a later section is
-            // looked up on its own object; review of 90103, S2)
+            // looked up on its own object; review of 3309, S2)
             return Kerf.Modeling.ControlledLoft.Build(list, options, [.. given.SelectMany(x => Sections(x.AsShape()).Select(_ => (IShape)x))]);
         });
     }
 
     /// <summary>
-    /// A surface lofted through sections (decision 88003): open wires, which make a sheet, or closed wires, which make an
+    /// A surface lofted through sections (decision 3251): open wires, which make a sheet, or closed wires, which make an
     /// uncapped tube; a point (<c>ShapeFactory.VertexAt(p)</c>) may be the first or last section, closing it to a tip (a
     /// fan, from an open section). It is one shell, as a <see cref="Sketch"/>, joined, paired and shaped by the same options
     /// and rules as <see cref="Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>, which proves it free of folds and
@@ -406,18 +407,18 @@ public static partial class Operations
     /// <inheritdoc cref="SurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>
     public static Result<LoftedSurface> SurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
     {
-        ArgumentNullException.ThrowIfNull(sections);
+        LayerArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
         var list = given.Select(s => s is null ? default : LoftSection(s.AsShape())).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
-            throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
+            throw new LayerArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
         if (list.Any(s => s.IsDefault))
-            throw new ArgumentException("A section can't be a null shape.", nameof(sections));
+            throw new LayerArgumentException("A section can't be a null shape.", nameof(sections));
         if (list.FindIndex(s => s.Type != ShapeKind.Wire && s.Type != ShapeKind.Vertex) is var other and >= 0)
-            throw new ArgumentException($"Section {other} is a {list[other].Type}, where a surface loft takes wires and points.", nameof(sections));
+            throw new LayerArgumentException($"Section {other} is a {list[other].Type}, where a surface loft takes wires and points.", nameof(sections));
         if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
-            throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
+            throw new LayerArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
         CheckPoints(list, options);
         return Failures.Try(() =>
         {
@@ -427,14 +428,14 @@ public static partial class Operations
         });
     }
 
-    // A point (a vertex) may be a loft's first or last section only, and a loft needs a section with edges (decision 88004);
+    // A point (a vertex) may be a loft's first or last section only, and a loft needs a section with edges (decision 3252);
     // a ring's points are refused by the loft, as options that conflict
     private static void CheckPoints(List<Shape> list, ModelLoftOptions options)
     {
         var points = list.Select(s => s.Type == ShapeKind.Vertex).ToList();
         if (points.All(x => x))
-            throw new ArgumentException("A loft needs a section with edges: its sections are all points.", "sections");
+            throw new LayerArgumentException("A loft needs a section with edges: its sections are all points.", "sections");
         if (!options.Closed && points.Skip(1).SkipLast(1).Any(x => x))
-            throw new ArgumentException("A point can be only a loft's first or last section, where the loft closes to a tip.", "sections");
+            throw new LayerArgumentException("A point can be only a loft's first or last section, where the loft closes to a tip.", "sections");
     }
 }

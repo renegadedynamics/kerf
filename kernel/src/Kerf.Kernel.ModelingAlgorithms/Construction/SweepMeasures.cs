@@ -18,7 +18,7 @@ using Bernstein = Kerf.Fillets.PlanarCurvature.Bernstein;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 86004): what a sweep will meet, measured on its own laws before it is built (<see cref="Sweeps.Measure"/>).
+/// Kerf (decision 3384): what a sweep will meet, measured on its own laws before it is built (<see cref="Sweeps.Measure"/>).
 /// <list type="bullet">
 /// <item><b>Bends.</b> A section point p, in the plane of the frame it is carried in, folds back where 1 − κ·(p·n) ≤ 0, n
 /// the unit normal towards the centre of curvature: so the measure is f = κ·h(n), h the sections' support function (their
@@ -248,7 +248,7 @@ internal static class SweepMeasures
 
     // ---- the sections' support function ----
 
-    /// <summary>Kerf (decision 86006): the furthest the sweep's sections reach from the spine, in their frames.</summary>
+    /// <summary>Kerf (decision 3386): the furthest the sweep's sections reach from the spine, in their frames.</summary>
     internal static double ReachOf(MakePipeShell pipe) => SupportOf(pipe, 1e-3).Far;
 
     // The support, its polygons refined until each is within `fineness` of the reach of its chord: a millionth for the
@@ -667,7 +667,7 @@ internal static class SweepMeasures
         }
     }
 
-    /// <summary>Kerf (decision 86006): the largest curvature of <paramref name="curve"/> over [first, last], exact (an
+    /// <summary>Kerf (decision 3386): the largest curvature of <paramref name="curve"/> over [first, last], exact (an
     /// upper bound on a parabola's and a hyperbola's, which take their vertex's); a curve of another kind sampled, its
     /// largest doubled.</summary>
     internal static double LargestCurvature(CurveAdaptorBase curve, double first, double last)
@@ -898,7 +898,7 @@ internal static class SweepMeasures
             double reachBefore = 0, reachAfter = 0;
             if (turn > Math.PI - 1e-9)
             {
-                // Back on itself: no side is inside, so every side is (the layer refuses it, decision 86005)
+                // Back on itself: no side is inside, so every side is (the layer refuses it, decision 3385)
                 reachBefore = reachAfter = support.Reach;
             }
             else if (turn > 1e-15)

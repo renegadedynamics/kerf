@@ -64,7 +64,7 @@ public class OffsetSizeTests
 
     // Calibrated: moved up, the shell passes while its loose box (-3 to 114.3 high, 160.2 across) lies within the bowl's grown
     // by a quarter of its diagonal and the thickness, so nothing is refined, and is refused half a unit past that, where the
-    // refined box finds its foot far below the bowl's. Before decision 81001 its loose box reached twice the radius out (the
+    // refined box finds its foot far below the bowl's. Before decision 3145 its loose box reached twice the radius out (the
     // wall carried on past the rim the exact conversion's, its circles three rational arcs), so it was refined at any move,
     // and the case was calibrated at the allowance, refused half a unit past it; that move now passes, as the first case
     [Theory]
@@ -91,7 +91,7 @@ public class OffsetSizeTests
         }
     }
 
-    // Moved up by the allowance and half a unit more, where it was refused before decision 81001, it passes: within the
+    // Moved up by the allowance and half a unit more, where it was refused before decision 3145, it passes: within the
     // loose box's reach nothing is refined (the case above)
     [Fact]
     public void The_shell_against_the_bowl_moved_past_the_allowance_passes()

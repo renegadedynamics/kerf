@@ -3,7 +3,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// The sparse Cholesky factor L Lᵀ of a symmetric positive definite matrix, up-looking (after CSparse's <c>cs_chol</c>,
 /// T. Davis), in the order the caller gives: one thread, no pivoting, so the same bits on every run and thread. Used by
-/// Patch's variational fill (decision 90001), whose matrices are a B-spline surface's poles coupled within a square of the
+/// Patch's variational fill (decision 3327), whose matrices are a B-spline surface's poles coupled within a square of the
 /// degree's width, ordered by nested dissection of that grid.
 /// </summary>
 internal sealed class SparseCholesky

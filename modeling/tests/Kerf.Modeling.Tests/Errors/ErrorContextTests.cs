@@ -20,7 +20,10 @@ public class ErrorContextTests
         // color's channel out of range is; the constructor and Make alike. Before unit ERR the layer made it a failure
         var thrown = Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Box(0, 1, 1));
         Assert.Contains("The value must be a positive number", thrown.Message, StringComparison.Ordinal);
-        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(thrown));
+        // Swarf's request 80: told from a fault in Kerf, as the caller's (decision 3368)
+        Assert.Equal(Whose.Caller, Diagnostic.Whose(thrown));
+        foreach (Action call in new Action[] { () => _ = new Box(-1, 1, 1), () => _ = new Box(double.NaN, 1, 1), () => _ = new Cylinder(0, 5), () => _ = new Sphere(-1) })
+            Assert.Equal(Whose.Caller, Diagnostic.Whose(Assert.ThrowsAny<ArgumentOutOfRangeException>(call)));
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Box.Make(0, 1, 1));
     }
 
@@ -42,12 +45,12 @@ public class ErrorContextTests
             Assert.Same(refusal, Assert.ThrowsAny<ArgumentException>(() => Failures.Try<int>(() => throw refusal)));
             Assert.Same(refusal, Assert.ThrowsAny<ArgumentException>(() => Failures.Building<int>(() => "box", () => throw refusal)));
             Assert.Same(refusal, Assert.ThrowsAny<ArgumentException>(() => Failures.Doing<int>(() => "extrude", () => throw refusal)));
-            Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(refusal));
+            Assert.Equal(Whose.Caller, Diagnostic.Whose(refusal));
         }
 
         // And the layer's own misuse, an argument exception of .NET's, passes through as it is
         var misuse = new ArgumentException("Locations doesn't accept type Int32");
-        Assert.Same(misuse, Assert.Throws<ArgumentException>(() => Failures.Try<int>(() => throw misuse)));
+        Assert.Same(misuse, Assert.Throws<ArgumentException>(() => Failures.Try<int>(() => throw misuse)));  // .NET's own
     }
 
     [Fact]
@@ -96,7 +99,7 @@ public class ErrorContextTests
     public void TheLayersOwnErrorsPassThrough()
     {
         // The modelling layer's own errors pass through unchanged
-        var e = Assert.Throws<ArgumentException>(() => Failures.Doing<int>(() => "outer", () => throw new ArgumentException("mine")));
+        var e = Assert.Throws<ArgumentException>(() => Failures.Doing<int>(() => "outer", () => throw new ArgumentException("mine")));  // .NET's own
         Assert.Equal("mine", e.Message);
     }
 
@@ -145,22 +148,23 @@ public class ErrorContextTests
     {
         // Review 1's finding 9, the owner's ruling: each was a failure in the wrong words or the kernel's refusal; each is
         // the caller's argument error now, said before anything is built (decision 3034)
-        var pitch = Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(0, 10, 2));
+        var pitch = KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Helix(0, 10, 2));
         Assert.Equal("pitch", pitch.ParamName);
         Assert.Contains("A helix's pitch must be above 0", pitch.Message, StringComparison.Ordinal);
-        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(pitch));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Helix.Make(0, 10, 2));
-        Assert.Equal("height", Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 0, 2)).ParamName);
-        Assert.Equal("radius", Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 10, 0)).ParamName);
+        // The layer's own argument exception, the caller's as the kernel's are (decision 3368)
+        Assert.Equal(Whose.Caller, Diagnostic.Whose(pitch));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Helix.Make(0, 10, 2));
+        Assert.Equal("height", KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 0, 2)).ParamName);
+        Assert.Equal("radius", KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 10, 0)).ParamName);
         // A cone grows from radius 0
         Assert.True(new Helix(1, 4, 0, coneAngle: Angle.FromDegrees(10)).IsValid);
 
-        var circle = Assert.Throws<ArgumentOutOfRangeException>(() => new Circle(0));
+        var circle = KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Circle(0));
         Assert.Equal("radius", circle.ParamName);
         Assert.Contains("A circle's radius must be above 0", circle.Message, StringComparison.Ordinal);
-        Assert.Throws<ArgumentOutOfRangeException>(() => Circle.Make(double.NaN));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Circle.Make(double.NaN));
 
-        var path = Assert.Throws<ArgumentException>(() => Operations.Sweep(new List<Shape> { new Circle(1).Faces()[0] }, Array.Empty<Edge>()));
+        var path = KerfAssert.Throws<ArgumentException>(() => Operations.Sweep(new List<Shape> { new Circle(1).Faces()[0] }, Array.Empty<Edge>()));
         Assert.Equal("path", path.ParamName);
         Assert.Contains("Can't sweep along an empty path", path.Message, StringComparison.Ordinal);
     }

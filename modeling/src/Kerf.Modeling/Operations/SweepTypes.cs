@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// How a sweep turns its sections along the path (<see cref="ModelSweepOptions.Frame"/>; kernel decision 86003). The
+/// How a sweep turns its sections along the path (<see cref="ModelSweepOptions.Frame"/>; kernel decision 3383). The
 /// kernel's <c>SweepFrame</c> is an enum, so this one carries the layer's prefix.
 /// </summary>
 public abstract record ModelSweepFrame
@@ -32,13 +32,13 @@ public abstract record ModelSweepFrame
     public static ModelSweepFrame Up(Vector3D direction) =>
         direction.Magnitude > 0 && double.IsFinite(direction.Magnitude)
             ? new UpFrame(direction)
-            : throw new ArgumentException("An up direction needs a finite, non-zero length.", nameof(direction));
+            : throw new LayerArgumentException("An up direction needs a finite, non-zero length.", nameof(direction));
 
     /// <summary>The section turns to face a rail: each point of the path paired with the rail's point at the same fraction
     /// of its length, the section's normal towards it.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="rail"/> is null.</exception>
     public static ModelSweepFrame Rail(IShape1D rail) =>
-        new RailFrame(rail ?? throw new ArgumentNullException(nameof(rail)));
+        new RailFrame(rail ?? throw new LayerArgumentNullException(nameof(rail)));
 
     internal sealed record MinimalTwistFrame : ModelSweepFrame
     {
@@ -60,7 +60,7 @@ public abstract record ModelSweepFrame
 }
 
 /// <summary>What a sweep does at a corner of its path, a join where the path turns (<see cref="ModelSweepOptions.Corners"/>;
-/// kernel decision 86005).</summary>
+/// kernel decision 3385).</summary>
 public enum SweepCorners
 {
     /// <summary>The default: a corner is refused (<see cref="ModelingDiagnostics.SweepCorner"/>), so none is filled by a
@@ -84,7 +84,7 @@ public sealed record SweepCornerReport(int Join, Point3D Point, Angle Angle, Swe
 
 /// <summary>
 /// What a sweep met along its path (<see cref="Swept{T}"/>), measured before it was built: the frame's twist, the tightest
-/// bend against the sections' reach, and the corners (kernel decision 86007).
+/// bend against the sections' reach, and the corners (kernel decision 3387).
 /// </summary>
 /// <param name="Frame">The frame used.</param>
 /// <param name="LargestTwist">The largest angle between the frame used and the rotation-minimizing frame carried from the

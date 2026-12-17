@@ -26,7 +26,7 @@ public sealed partial class ConstrainedSketch
     public static ConstrainedSketch OnFace(Face face, Vector3D? xDirection = null)
     {
         if (face.IsEmpty)
-            throw new ArgumentException("The face is empty.", nameof(face));
+            throw new LayerArgumentException("The face is empty.", nameof(face));
         return new ConstrainedSketch(Frame3D.Of(face, xDirection));
     }
 
@@ -46,7 +46,7 @@ public sealed partial class ConstrainedSketch
     public ConstrainedSketch Project(string id, Vertex vertex)
     {
         if (vertex.IsEmpty)
-            throw new ArgumentException("The vertex is empty.", nameof(vertex));
+            throw new LayerArgumentException("The vertex is empty.", nameof(vertex));
         return Project(id, vertex.Point);
     }
 
@@ -74,7 +74,7 @@ public sealed partial class ConstrainedSketch
     {
         CheckNewId(id);
         if (edge.IsEmpty)
-            throw new ArgumentException("The edge is empty.", nameof(edge));
+            throw new LayerArgumentException("The edge is empty.", nameof(edge));
         var (entity, degenerated) = Projection.Of(Frame, id, edge);
         foreach (int i in Enumerable.Range(0, entity.PointNames.Length))
             CheckFinite(entity.PointAt(i), nameof(edge));
@@ -88,8 +88,8 @@ public sealed partial class ConstrainedSketch
     /// <exception cref="ArgumentException">An edge can't be held yet, or an id it would take is taken.</exception>
     public ConstrainedSketch ProjectEdges(string prefix, IEnumerable<Edge> edges)
     {
-        ArgumentNullException.ThrowIfNull(prefix);
-        ArgumentNullException.ThrowIfNull(edges);
+        LayerArgumentNullException.ThrowIfNull(prefix);
+        LayerArgumentNullException.ThrowIfNull(edges);
         var sketch = this;
         int i = 0;
         foreach (var edge in edges)
@@ -110,7 +110,7 @@ public sealed partial class ConstrainedSketch
         if (entity.IsReference)
             return this;
         if (CopiedBy(id) is { } holder)
-            throw new ArgumentException($"'{id}' is a copy, held by '{holder.Id}'; a copy can't also be fixed as reference geometry.", nameof(id));
+            throw new LayerArgumentException($"'{id}' is a copy, held by '{holder.Id}'; a copy can't also be fixed as reference geometry.", nameof(id));
         var reference = entity.AsReference(null);
         return new(Frame, Entities.Replace(entity, reference), Constraints, _entityById.SetItem(id, reference), _constraintById, tags: _tags, derived: _derived);
     }
@@ -118,7 +118,7 @@ public sealed partial class ConstrainedSketch
     private static void CheckNotReference(SketchEntity entity, string parameter)
     {
         if (entity.IsReference)
-            throw new ArgumentException($"'{entity.Id}' is projected geometry, which doesn't move; remove it and project it again.", parameter);
+            throw new LayerArgumentException($"'{entity.Id}' is projected geometry, which doesn't move; remove it and project it again.", parameter);
     }
 
     /// <summary>
@@ -162,7 +162,7 @@ public sealed partial class ConstrainedSketch
                 CurveKind.BezierCurve => "a Bézier curve, which Kerf.Sketching can't hold yet",
                 _ => $"a curve of kind {curve.Kind}, which Kerf.Sketching can't hold",
             };
-            throw new ArgumentException($"'{id}' can't be projected: the edge is {kind}; a straight, circular or elliptical edge can.", nameof(edge));
+            throw new LayerArgumentException($"'{id}' can't be projected: the edge is {kind}; a straight, circular or elliptical edge can.", nameof(edge));
         }
 
         private static (SketchEntity, string?) Circle(Frame3D plane, string id, Edge edge, EdgeCurve curve, Circle3D circle)

@@ -482,7 +482,7 @@ internal class StepController : Controller
     /// Selects STEP in a session as STEPControl_Reader and STEPControl_Writer do (OCCT: <c>SelectNorm("STEP")</c>, the
     /// controller recorded process-wide): a session already working with a STEP controller keeps it; another gets a
     /// controller of its own, so that the write actor's settings and counters belong to the session (Kerf, decision
-    /// 13201). As SelectNorm, it clears the session's transfer reader first.
+    /// 1264). As SelectNorm, it clears the session's transfer reader first.
     /// </summary>
     public static bool SelectFor(ExchangeWorkSession session)
     {

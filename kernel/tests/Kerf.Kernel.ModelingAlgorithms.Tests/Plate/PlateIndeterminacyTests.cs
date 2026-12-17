@@ -7,7 +7,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// Kerf's measure of how far a plate's free polynomial can move its surface within the constraints' tolerances
-/// (decision 89001).
+/// (decision 3329).
 /// </summary>
 public class PlateIndeterminacyTests
 {

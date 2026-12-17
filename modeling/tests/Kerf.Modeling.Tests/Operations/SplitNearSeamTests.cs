@@ -1,4 +1,4 @@
-// A split by a plane through a torus's axis within a few tolerances of its seam (kernel decision 90301, placeholder): from the
+// A split by a plane through a torus's axis within a few tolerances of its seam (kernel decision 3344): from the
 // review of the loft's ends (round 11, F1). The kernel's split, unchecked as the layer runs it, gave a whole torus 5e-8 rad from
 // its seam as one sliver of 3e-17 of it, and a half torus 2e-7 rad from it whole, each a success whichever side was kept. A
 // split's pieces are now proved the solid divided, whatever is kept, or it fails. Each half here is π²Rr² exactly (the plane
@@ -92,7 +92,7 @@ public class SplitNearSeamTests
 
     // An outward offset's solid is reversed, its shell reversed in it, so its volume is positive; its pieces lie forward in the
     // split. The check measured the history's images, which carry the reversed solid's orientation, as inside out, and refused
-    // every split of an outward offset (decision 90304, placeholder, from the split near a seam's review, round 1, M1)
+    // every split of an outward offset (decision 3347, from the split near a seam's review, round 1, M1)
     [Theory]
     [MemberData(nameof(Offsets))]
     public void A_split_of_an_outward_offset_is_right(string name, Keep keep)
@@ -125,7 +125,7 @@ public class SplitNearSeamTests
         Assert.Contains(halves, h => Math.Abs(h.Volume - solid.Volume) <= whole * 1e-9);
     }
 
-    // Kernel decision 90321 (placeholder): the seams near the plane are moved away from it first, so the splits made loud are
+    // Kernel decision 3350: the seams near the plane are moved away from it first, so the splits made loud are
     // right now, whatever is kept. Each body through its axis, phi from its seam: halves of its volume, analytic (the ring's
     // measured whole)
     private static (Part Part, double Whole) Revolved(string name) => name switch
@@ -169,7 +169,7 @@ public class SplitNearSeamTests
         }
     }
 
-    // The residual of kernel decision 90305: a sphere split through its axis by a B-spline square near its seam kept a wedge of
+    // The residual of kernel decision 3348: a sphere split through its axis by a B-spline square near its seam kept a wedge of
     // about 1.14 phi / 2 pi of it, inside tolerances grown to 3e-3, a success, whatever was kept. The sphere is turned first
     [Theory]
     [InlineData(3e-5, Keep.Top)]
@@ -210,7 +210,7 @@ public class SplitNearSeamTests
         double whole = ring.Volume, slope = (Below(1e-3) - Below(-1e-3)) / 2e-3;
         Assert.Equal(Below(0) + z * slope, Below(z), whole * 1e-8);
     }
-    // Kernel decision 90322 (placeholder): a subtraction, intersection or union with a box whose face passes through a
+    // Kernel decision 3351: a subtraction, intersection or union with a box whose face passes through a
     // torus's or cone's axis 1e-4 rad from its seam, at scale 1e-3, lost the sliver between them, φ/2π of the solid, silently
     [Theory]
     [InlineData("torus", 1e-4)]
@@ -230,7 +230,7 @@ public class SplitNearSeamTests
         Assert.Equal(whole / 2, Measured(part.Intersect(box).Value), whole * 1e-7);
         // The union is the layer's fuzzy one (1e-6, as build123d's): the box's face lies within 1e-6 of the seam along all of
         // it, coincident to that, so the union lands on the seam, off by up to the fuzzy value times the section (decision
-        // 90324); 1e-3 rad off, ten times further, it's right
+        // 3353); 1e-3 rad off, ten times further, it's right
         double section = name == "torus" ? 2 * Math.PI * 16 * s * s : (10 + 4) * s * 10 * s;
         Assert.Equal(whole / 2 + 4 * length * length * length, Measured(part.Add(box).Value), 1e-6 * section);
         var further = new Box(2 * length, length, 2 * length, placement: Placement.FromFrame(Frame3D.At(new Point3D(-Math.Sin(10 * phi) * length / 2, Math.Cos(10 * phi) * length / 2, 0),
@@ -239,7 +239,7 @@ public class SplitNearSeamTests
     }
 
     // Review 3's F2: a box whose face is the plane y = d, along the torus's seam (at +x), moves the seam away before the
-    // subtraction or union (kernel decision 90322). Its history said only that the old seam was removed, so the new seam read
+    // subtraction or union (kernel decision 3351). Its history said only that the old seam was removed, so the new seam read
     // as made by the operation: Select.New and Select.Last listed it, a circle of the tube's (2π·4) at -2 in y. It is the old
     // seam moved, recorded as its image, and the operation's new edges are only the two section circles on y = d, as where
     // the seam is left in place
@@ -268,7 +268,7 @@ public class SplitNearSeamTests
             Assert.Equal(2, last.Value.Count);
     }
 
-    // Review 4's F3 (kernel decision 90325): a pocket whose face y = 3e-6 runs along a trimmed cylinder's seam moves the seam,
+    // Review 4's F3 (kernel decision 3354): a pocket whose face y = 3e-6 runs along a trimmed cylinder's seam moves the seam,
     // which restarts both rim circles. Round 4 made each old seam end the image of both new ends, so the bottom rim's vertex
     // was credited to the trim and the trimmed top's to the cylinder. Each rim vertex is now its own end's, as at the base
     [Fact]

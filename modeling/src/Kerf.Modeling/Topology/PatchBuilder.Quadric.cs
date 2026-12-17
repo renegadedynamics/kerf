@@ -8,7 +8,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// A loop on a quadric: asked tangent all round to faces on one sphere, cylinder, cone or torus, or with nothing asked
-/// tangent on one sphere; the patch is that surface trimmed by the loop (decision 87013). Exact, and as smooth across the
+/// tangent on one sphere; the patch is that surface trimmed by the loop (decision 3323). Exact, and as smooth across the
 /// loop as the surface itself.
 /// </summary>
 internal static partial class PatchBuilder
@@ -23,12 +23,12 @@ internal static partial class PatchBuilder
     }
 
     // The patch on the quadric the loop lies on, or null where there isn't one, Coons or the plate then made. Two cases
-    // (decision 87013): every edge asked tangent to faces on one sphere, cylinder, cone or torus, the region the loop bounds
+    // (decision 3323): every edge asked tangent to faces on one sphere, cylinder, cone or torus, the region the loop bounds
     // away from them; or nothing asked tangent and the loop on one sphere (fitted to its points), the smaller of the two
     // regions it divides the sphere into. Points asked, or tangency along some edges only, leave it to the others. Refused
     // only where the region is truly ambiguous: away from the faces along one edge and towards them along another, or two
     // regions of nearly one size with no face to choose between them. Anything else that stops the quadric (no region, a
-    // cap that can't be made or measures past its tolerance) leaves the loop to Coons or the plate (decision 87014)
+    // cap that can't be made or measures past its tolerance) leaves the loop to Coons or the plate (decision 3324)
     private static (Face, PatchReport)? OnQuadric(Loop given)
     {
         var runs = given.Runs;
@@ -39,7 +39,7 @@ internal static partial class PatchBuilder
             return null;
         // On the quadric, the loop is held to its edges' own tolerance where that is coarser than the patch's: an exact cap
         // can't meet edges better than they lie on their faces (a Boolean's rim 6e-8 off a sphere of radius 0.01, whose T is
-        // 4e-8). The report says the tolerance used (decision 87014)
+        // 4e-8). The report says the tolerance used (decision 3324)
         double own = runs.Max(r => r.Given.Tolerance);
         var loop = own > given.Tolerance ? given with { Tolerance = own } : given;
         double tolerance = loop.Tolerance;
@@ -142,7 +142,7 @@ internal static partial class PatchBuilder
                 }
         }
         // Exact by construction, so measured past its tolerance or its angle it is the cap made, not the loop, that is
-        // wrong: left to Coons or the plate, as is a cap that isn't valid (decision 87014)
+        // wrong: left to Coons or the plate, as is a cap that isn't valid (decision 3324)
         if (Measured(PatchConstruction.Quadric, patch, loop) is not { } measure || !Within(measure.Report, loop))
             return null;
         try
@@ -156,7 +156,7 @@ internal static partial class PatchBuilder
     }
 
     // Two regions a loop divides a sphere into are of nearly one size, and neither is chosen, past this ratio of their areas
-    // (decision 87013)
+    // (decision 3323)
     private const double AmbiguousAreas = 0.9;
 
     // A face's area, or NaN where it can't be measured
@@ -188,7 +188,7 @@ internal static partial class PatchBuilder
 
     // The regions the pieces of a split make: pieces meeting along an edge that isn't the loop's (a piece of the surface's
     // seam, which the split keeps as an edge and which no frame turns away from a torus's outer equator) are one region
-    // (decision 87014). And whether each region is bounded by the loop alone: an edge of the band's own ends, which only one
+    // (decision 3324). And whether each region is bounded by the loop alone: an edge of the band's own ends, which only one
     // piece has and not as its seam, isn't (a cylinder's rim)
     private static (int[] Region, bool[] Bounded) Regions(List<Face> pieces, Loop loop)
     {

@@ -96,9 +96,9 @@ public class FailuresAsDataTests
         Assert.Single(((Face)r.Error.Shapes[0]).InnerWires());
 
         // A section of several faces among others: 0.11's loft lofted them side by side; the one loft refuses it (an
-        // object of several faces given alone is lofted through its faces in order, decision 90103)
+        // object of several faces given alone is lofted through its faces in order, decision 3309)
         var two = new Sketch([.. holed.Faces().Select(f => (Shape)f), .. (Placement.Translation(30, 0) * holed).Faces().Select(f => (Shape)f)]);
-        Assert.Contains("Section 1 holds 2 faces", Assert.Throws<ArgumentException>(() => Loft([two, Placement.Translation(0, 0, 10) * two])).Message);
+        Assert.Contains("Section 1 holds 2 faces", KerfAssert.Throws<ArgumentException>(() => Loft([two, Placement.Translation(0, 0, 10) * two])).Message);
 
         // The same numbers loft as before
         Assert.True(Loft([holed, Placement.Translation(0, 0, 10) * holed]).IsSuccess);
@@ -125,7 +125,7 @@ public class FailuresAsDataTests
         Assert.True(double.IsInteger(step));
         Assert.Equal(5, e.Shapes.Length);
         // Reading its value is the caller's choice, and throws as any failed result's does
-        Assert.Throws<InvalidOperationException>(() => applied.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => applied.Value);
 
         // Over the top face's edges, only the four straight ones can't be measured, not the hole's circle
         var topByRadius = new Selector(ShapeKind.Edge, [new Selector.GroupByAxis(Axis3D.ZAxis, -1), new Selector.GroupByKey(ShapeKey.Radius, 0)]);

@@ -265,7 +265,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
             var value = type.GetProperty("Value")!.GetValue(made);
             shape = value as ModelShape ?? (value?.GetType() is { IsGenericType: true } swept && swept.GetGenericTypeDefinition() == typeof(Swept<>)
                 ? swept.GetProperty("Shape")!.GetValue(value) as ModelShape
-                // a loft's part or surface, beside its report (decision 90103)
+                // a loft's part or surface, beside its report (decision 3309)
                 : value is LoftedPart lofted ? lofted.Part : value is LoftedSurface surface ? surface.Surface : null);
         }
         if (shape is null)

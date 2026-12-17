@@ -334,7 +334,7 @@ public class SolidTests
 
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
         swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, Clean = false }).Value.Shape.Solids()[0];
-        // 19.830 with the fixed normal (5, 0, 1) this asked for, which is dropped (kernel decision 86003); the minimal-twist
+        // 19.830 with the fixed normal (5, 0, 1) this asked for, which is dropped (kernel decision 3383); the minimal-twist
         // frame on this planar path is the corrected Frenet law, which gave 6.981 before as now
         Check.AlmostEqual(6.981, swept.Volume, 3);
     }
@@ -346,10 +346,10 @@ public class SolidTests
         var path = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], closed: false).Value;
         var section = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0)) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         // A corner is refused unless a rule is chosen, where the transformed corner it took by default held the wrong
-        // volume (kernel decision 86005); mitered, it holds the section's area times the path's length
+        // volume (kernel decision 3385); mitered, it holds the section's area times the path's length
         var failed = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false });
         Assert.Equal(ModelingDiagnostics.SweepCorner, failed.Error!.Code);
-        Assert.Throws<InvalidOperationException>(() => failed.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => failed.Value);
         var mitered = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false, Corners = SweepCorners.Mitered }).Value.Shape;
         Assert.True(mitered.IsValid);
         Check.AlmostEqual(100 * 40, mitered.Volume, 6);
@@ -357,13 +357,13 @@ public class SolidTests
         var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value;
         var profiles = new[] { 0.0, 1.0 }.Select(u => Frame3D.At(arc.PositionAt(u), zDirection: arc.TangentAt(u)) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value);
         var multi = Operations.Sweep(profiles, arc, new ModelSweepOptions { Multisection = true, Clean = false });
-        // Measured before it is built (kernel decision 86004): the section reaches past the arc's centre
+        // Measured before it is built (kernel decision 3384): the section reaches past the arc's centre
         Assert.Equal(ModelingDiagnostics.SweepTooTight, multi.Error!.Code);
     }
 
     [Fact]
     public void Offset3D() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Offset3D(null, 0.1, kind: JoinKind.Tangent));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Offset3D(null, 0.1, kind: JoinKind.Tangent));
 
     [Fact]
     public void Revolve()

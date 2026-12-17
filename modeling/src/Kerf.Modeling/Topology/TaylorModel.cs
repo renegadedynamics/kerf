@@ -10,7 +10,7 @@ internal struct TaylorCoefficients
 }
 
 /// <summary>
-/// A Taylor model of one variable (Berz–Makino; decision 90201): a polynomial of order <see cref="Order"/> in λ on
+/// A Taylor model of one variable (Berz–Makino; decision 3207): a polynomial of order <see cref="Order"/> in λ on
 /// [−1, 1], and a remainder r with |r| ≤ <see cref="R"/>, standing for every function within R of the polynomial there.
 /// Every operation's result stands for every result of the operation on functions its operands stand for: terms past
 /// the order and the operands' remainders go into the result's remainder, and so does the rounding of its own floating
@@ -21,7 +21,7 @@ internal struct TaylorCoefficients
 /// </summary>
 internal struct TaylorModel
 {
-    /// <summary>The polynomial part's order (decision 90201: 8 is the cheapest at which ordinary pieces resolve at once).</summary>
+    /// <summary>The polynomial part's order (decision 3207: 8 is the cheapest at which ordinary pieces resolve at once).</summary>
     public const int Order = 8;
 
     public const int Count = Order + 1;
@@ -275,7 +275,7 @@ internal struct TaylorModel
     private static readonly double[,] ToBernstein = BernsteinMatrix();
 
     // The matrix taking a polynomial's power coefficients on [−1, 1] to its Bernstein coefficients, each entry rounded
-    // once from its exact value (decision 90210): the entries are sums of rationals over C(n, m), so the integers L·entry
+    // once from its exact value (decision 3216): the entries are sums of rationals over C(n, m), so the integers L·entry
     // (L the binomials' least common multiple) are summed exactly in 64 bits, then divided by L in one rounding (within u
     // of the entry). Summed in doubles they cancelled to 3e-15 of a column's largest entry, more than Range's γ allowed for
     private static double[,] BernsteinMatrix()

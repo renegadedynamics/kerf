@@ -1,5 +1,5 @@
 // Kerf: an offset curve as rational Bézier approximations with certified bounds, for the edge–face intersection
-// (decision 89609).
+// (decision 3231).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Geometry;

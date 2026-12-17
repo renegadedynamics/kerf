@@ -6,7 +6,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 90502: raising a curve's own knots to the degree (IncreaseMultiplicity) inserts each at itself, with no
+/// Decision 3305: raising a curve's own knots to the degree (IncreaseMultiplicity) inserts each at itself, with no
 /// tolerance beyond an ulp. With OCCT's Epsilon(1.0) two knots a few ulps apart below 0.25 matched as one, one left below
 /// the degree, and BSplineCurveToBezierCurve, which takes every knot as of the degree, read past the poles.
 /// </summary>
@@ -55,7 +55,7 @@ public class BezierNearKnotsTests
     [InlineData(9, 60, 2)]
     public void A_surface_with_U_knots_a_few_ulps_apart_converts_to_patches_on_the_surface(int degree, int count, int ulps)
     {
-        // Decision 90502 for surfaces (review 1's N3): IncreaseUMultiplicity and IncreaseVMultiplicity raise the surface's
+        // Decision 3305 for surfaces (review 1's N3): IncreaseUMultiplicity and IncreaseVMultiplicity raise the surface's
         // own knots, by index, with no tolerance beyond an ulp, as the curve's do. The surface's U knots are the curve's
         // above, paired a few ulps apart below 0.25; V is a line, degree 1
         var curve = Paired(degree, count, ulps);

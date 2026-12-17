@@ -1,4 +1,4 @@
-// Kerf: an edge's curve as exact rational Bézier pieces, for the edge–face intersection (decision 89602).
+// Kerf: an edge's curve as exact rational Bézier pieces, for the edge–face intersection (decision 3224).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Geometry;
@@ -78,7 +78,7 @@ internal sealed class Piece
     }
 
     /// <summary>
-    /// An approximation of a curve with no exact rational form (an offset curve, decision 89609): made on [lo, hi] of a
+    /// An approximation of a curve with no exact rational form (an offset curve, decision 3231): made on [lo, hi] of a
     /// basis piece, with the bound <see cref="Approx"/> on its distance from the curve, and made again, closer, for each
     /// part (so the bound shrinks with the parts, where an exact piece's cuts keep its rounding).
     /// </summary>
@@ -106,7 +106,7 @@ internal sealed class Piece
 
     /// <summary>
     /// How far, at most, the piece may lie from the curve it stands for by approximation (nought for an exact piece; an
-    /// offset curve's, decision 89609): counted in <see cref="Blur"/> too, and in the box.
+    /// offset curve's, decision 3231): counted in <see cref="Blur"/> too, and in the box.
     /// </summary>
     internal double Approx { get; }
 
@@ -172,7 +172,7 @@ internal sealed class Piece
 
     /// <summary>
     /// The homogeneous coordinate polynomials w·x, w·y, w·z and w of the poles taken from the frame's origin in its axes,
-    /// with their rounding magnitudes: the size of each pole's local coordinates and of the whole piece's (decision 89602;
+    /// with their rounding magnitudes: the size of each pole's local coordinates and of the whole piece's (decision 3224;
     /// a coordinate's distance from the global origin plays no part, review 1's S2).
     /// </summary>
     internal (Bernstein X, Bernstein Y, Bernstein Z, Bernstein W) Local(in LocalFrame frame)
@@ -417,7 +417,7 @@ internal static class CurvePieces
     private const double U = Bernstein.Unit;
 
     /// <summary>The pieces of <paramref name="curve"/> over [first, last] in order (an offset curve's approximated, each
-    /// with its bound, decision 89609), or null for a curve of another kind.</summary>
+    /// with its bound, decision 3231), or null for a curve of another kind.</summary>
     internal static List<Piece>? Of(Curve3D curve, double first, double last)
     {
         while (curve is TrimmedCurve3D trimmed)

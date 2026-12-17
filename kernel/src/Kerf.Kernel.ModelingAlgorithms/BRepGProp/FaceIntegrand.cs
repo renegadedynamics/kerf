@@ -651,7 +651,7 @@ internal sealed class FaceIntegrand
         }
 
         // Every knot and the rational spans' grades (decision 2978): a polynomial B-spline face's knots are UKnots already.
-        // Every distinct knot is kept, however crowded (decision 90421): knots k⁸ from 0 put a fiftieth of the area within
+        // Every distinct knot is kept, however crowded (decision 3152): knots k⁸ from 0 put a fiftieth of the area within
         // 1e-12 of the edge, which merged into one break and was integrated as nothing
         double apart = IntegrationSpans.ApartKeeping(_surface.GeomSurfaceOriginal(), isU);
         return IntegrationSpans.Merge(knots.AsSpan(), SpansOf(isU), apart);
@@ -685,7 +685,7 @@ internal sealed class FaceIntegrand
         var occt = new NCollection_Array1<double>(1, LIntSubs() + 1);
         LKnots(occt);
         double first = _curve.FirstParameter(), last = _curve.LastParameter();
-        // Kerf (decision 90425): one rule for every merge on this path, as the surface's spans (90421): breaks closer than
+        // Kerf (decision 3156): one rule for every merge on this path, as the surface's spans (3152): breaks closer than
         // 1e-12 merge only where neither list is crowded closer than that, so a crowded pcurve's knots stay apart
         double ownApart = Math.Min(IntegrationSpans.ApartKeeping(_curve.Curve()), IntegrationSpans.ApartKeeping(occt.AsSpan()));
         double[] own = IntegrationSpans.Merge(occt.AsSpan(), IntegrationSpans.OfCurve(_curve.Curve(), first, last, everyKnot: true),
@@ -748,7 +748,7 @@ internal sealed class FaceIntegrand
         }
 
         at.Sort();
-        // Kerf (decision 90425): the crossings of crowded V spans are as crowded, and with the arc's ends they stay apart.
+        // Kerf (decision 3156): the crossings of crowded V spans are as crowded, and with the arc's ends they stay apart.
         // Merged at 1e-12, a crowd in V became one break (area -0.97% on k⁸ V knots over 100 spans), and with V knots
         // crowded at both ends the crossings just before the arc's end were kept and its end merged into them (-1.0%)
         at.Insert(0, first);

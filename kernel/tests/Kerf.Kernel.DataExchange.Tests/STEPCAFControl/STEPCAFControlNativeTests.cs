@@ -310,6 +310,11 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         "step_testdata_step_bug31670_russian.stp AP214IS",
         // decision 2446, as the reads
         "step_testdata_step_trj4_k1_geo-pe-203.stp AP214IS", "step_testdata_step_trj4_k1_geo-pe-214.stp AP214IS",
+        // decision 3379 (Swarf's request 67): swept faces whose basis curve's trim they reach past, or a trimmed Bézier
+        // basis, written over the face in the basis's own parameter (5 entities more each); read back the same, their areas
+        // to 1e-12 of the writes without it
+        "step_testdata_step_bug32596_abc_0_13.step AP214IS", "step_testdata_step_trj4_pm2-ec-214.stp AP214IS",
+        "step_testdata_step_trj6_pm4-ec-203.stp AP214IS",
         // decision 3135, as the reads
         "step_testdata_step_bug33665.step AP214IS", "step_testdata_step_bug32314_corrupted.stp AP214IS",
     };

@@ -1,4 +1,4 @@
-// Positions along a wire follow its orientation (decision 89301): a reversed wire, or one with reversed edges, is walked as
+// Positions along a wire follow its orientation (decision 3418): a reversed wire, or one with reversed edges, is walked as
 // Edges() gives its edges, each the way it runs in the wire. Every member that walks a wire is checked against an
 // independent walk of Edges(), forward and reversed, open and closed, with mixed edge orientations, periodic edges and
 // single edges, at the ends, in between and across a closed wire's start, and after a rigid motion and a scale.
@@ -264,7 +264,7 @@ public class WireOrientationTests
     [Fact]
     public void AReversedWireIsWalkedFromItsOtherEnd()
     {
-        // The case decision 89301 settles, by its numbers: an L of 10 along x then 30 up y, reversed
+        // The case decision 3418 settles, by its numbers: an L of 10 along x then 30 up y, reversed
         var reversed = (Wire)Of(L(P(0, 0), P(10, 0)), L(P(10, 0), P(10, 30))).Reversed();
         Check.AlmostEqual(P(10, 30), reversed.StartPoint(), 12);
         Check.AlmostEqual(P(0, 0), reversed.EndPoint(), 12);
@@ -331,7 +331,7 @@ public class WireOrientationTests
     [Fact]
     public void AReversedEdgeWalkedByDeflectionRunsFromItsStart()
     {
-        // Before 0.12 a reversed edge's points and frames by deflection ran from its end (decision 89301)
+        // Before 0.12 a reversed edge's points and frames by deflection ran from its end (decision 3418)
         var arc = Arc(P(1, 2), 3, 30, 200);
         foreach (var edge in new[] { arc, arc.Reversed() })
         {

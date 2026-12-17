@@ -3,7 +3,7 @@ using System.Diagnostics;
 
 namespace Kerf.Modeling;
 
-// A Curvature end's proof (decisions 90201 to 90203): the loft's bending against its faces' bounded at every point of
+// A Curvature end's proof (decisions 3207 to 3209): the loft's bending against its faces' bounded at every point of
 // the end, not only where it was searched. Each span of each column at the end is cut into pieces, and on each piece the
 // difference forms' twist and across entries are Taylor models in the piece's parameter (TaylorModel): the loft's end
 // row exactly (its homogeneous derivatives are polynomials there), the face's at the true foot point of each loft
@@ -14,7 +14,7 @@ namespace Kerf.Modeling;
 // end unproved, refused with loft-not-proved naming the place. Faces whose surface isn't read keep the search alone.
 internal static partial class ControlledLoft
 {
-    // How many pieces an end's proof may bound before it is refused as not proved: provisional (decision 90203), until
+    // How many pieces an end's proof may bound before it is refused as not proved: provisional (decision 3209), until
     // the owner rules on the budget for faces whose parametrization is flat along the section (review 8 of L5)
     private const int MostProofPieces = 4096;
 
@@ -25,7 +25,7 @@ internal static partial class ControlledLoft
     /// What a Curvature end's proof found, over every loop of the end. Everything is proved in a frame moved to
     /// <see cref="Origin"/> (the end's section's centre): curvature doesn't change, and far from the origin the poles'
     /// coordinates, made small by fused multiply-adds (each rounding then of the small result alone), no longer carry their
-    /// size's rounding into the bound (decision 90201).
+    /// size's rounding into the bound (decision 3207).
     /// </summary>
     private sealed class EndProof
     {
@@ -33,7 +33,7 @@ internal static partial class ControlledLoft
         /// <summary>The far end of the band of faces at the end along the loft (the next row in a banded loft, else the other end).</summary>
         public required double Band { get; init; }
         public int Pieces;
-        // A face whose surface isn't read: its pieces are searched only (decision 90203)
+        // A face whose surface isn't read: its pieces are searched only (decision 3209)
         public bool Unread;
         // The largest bound proved
         public double Bound;
@@ -45,9 +45,9 @@ internal static partial class ControlledLoft
         public Point3D? Unresolved;
         public double UnresolvedBound;
         public string UnresolvedWhy = "";
-        // Unresolved as the loft's time for its proofs ran out (decision 90211): refused, never refined
+        // Unresolved as the loft's time for its proofs ran out (decision 3217): refused, never refined
         public bool OutOfTime;
-        // Where pieces were left unresolved, for refinement (decision 90205): each column's end, loop and place in its
+        // Where pieces were left unresolved, for refinement (decision 3211): each column's end, loop and place in its
         // loop, and the piece's middle in the column's parameter; and whether every unresolved piece's bound was finite (so
         // a finer field there brings it down), not "no face holds it" or a normal that turns, which refining doesn't mend
         public readonly List<ProofPlace> Places = [];
@@ -66,33 +66,33 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A test seam (decision 90205's retry): how often a piece may be halved in this flow, in place of
+    /// A test seam (decision 3211's retry): how often a piece may be halved in this flow, in place of
     /// <see cref="MostProofDepth"/>, so that a test can leave pieces unresolved with a finite bound on a loft's first
     /// build and see it refined and built again until proved. Null (always, outside tests) for the constant.
     /// </summary>
     internal static readonly AsyncLocal<int?> ProofDepthForTests = new();
 
-    /// <summary>A place a Curvature end's proof left unresolved (decision 90205): the end (false the start), the loop
+    /// <summary>A place a Curvature end's proof left unresolved (decision 3211): the end (false the start), the loop
     /// (<see cref="Section.Hole"/>, -1 the outer) and the column's place in it, and the piece's middle in the column's
     /// parameter.</summary>
     private readonly record struct ProofPlace(bool End, int Hole, int Column, double U);
 
     // How many times a loft whose Curvature proof left pieces unresolved is built again, refined there, before it is
-    // refused (decision 90205): each halves the spans holding the places once more, so a field's difference there falls by
+    // refused (decision 3211): each halves the spans holding the places once more, so a field's difference there falls by
     // about 2^(p+1) each time; the loft's cost is then at most this many builds more
     private const int MostProofRetries = 3;
 
     /// <summary>Thrown by a Curvature end's gate where its proof left pieces unresolved and the loft may be built again
-    /// refined there (decision 90205); caught where the loft is built, never seen outside it.</summary>
+    /// refined there (decision 3211); caught where the loft is built, never seen outside it.</summary>
     private sealed class ProofUnresolved(List<ProofPlace> places) : Exception("A curvature end's proof left pieces unresolved.")
     {
         public List<ProofPlace> Places { get; } = places;
     }
 
     /// <summary>
-    /// The places earlier builds of a loft left unresolved (decision 90205), each column's with how many builds left a
+    /// The places earlier builds of a loft left unresolved (decision 3211), each column's with how many builds left a
     /// place there (a span holding one is halved that many times), whether this build is the last try, and the loft's
-    /// clock for the proof (<see cref="ProofClock"/>, decision 90211), shared by every try.
+    /// clock for the proof (<see cref="ProofClock"/>, decision 3217), shared by every try.
     /// </summary>
     private sealed class ProofRefinement
     {
@@ -129,7 +129,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The time a loft's Curvature proofs have taken, against <see cref="ModelLoftOptions.TimeLimit"/> (decision 90211):
+    /// The time a loft's Curvature proofs have taken, against <see cref="ModelLoftOptions.TimeLimit"/> (decision 3217):
     /// one for the whole loft, every end and every try (the evened loft's and the one built in its place too), counting
     /// only the time spent proving, so a loft is refused once its proofs together pass the limit.
     /// </summary>
@@ -202,13 +202,13 @@ internal static partial class ControlledLoft
         public required double[] Most { get; init; }
         public required double[] MostWeight { get; init; }
         // The rows as balls holding the exact ones (the poles in the proof's frame and the v basis's derivatives in
-        // double-double ball arithmetic, decision 90202); null where they couldn't be formed
+        // double-double ball arithmetic, decision 3208); null where they couldn't be formed
         public required (DdBall X, DdBall Y, DdBall Z, DdBall W)[][]? Exact { get; init; }
         // Whether any weight differs from 1 (where none does, the weight is 1 everywhere: nothing is divided by it)
         public required bool Rational { get; init; }
 
         /// <summary>
-        /// The row at v of the column's face as it is made (decision 90201): the kernel's surface of its poles
+        /// The row at v of the column's face as it is made (decision 3207): the kernel's surface of its poles
         /// (<see cref="SurfaceOf"/>) and, where the face is a piece of it (a banded loft of more than two sections, or a column
         /// cut along the loft), that piece cut from it as the faces are (<see cref="Assemble"/>), so the poles proved are the
         /// stored ones, not the poles before their division by the weights and the knots' insertion rounded them.
@@ -292,7 +292,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The loft's end row on [a, b] as Taylor models: its homogeneous derivatives are polynomials of the span's degree in u
     /// there, their Taylor coefficients at the centre the de Boor derivatives (in double-double balls, each rounded once and its
-    /// radius in the remainder; decision 90202), then the
+    /// radius in the remainder; decision 3208), then the
     /// rational surface's (The NURBS Book, eq. 4.20), its unit tangent t along the edge, x = n × t, and its form's twist
     /// II(t, x) = (S_uv·N − F·S_uu·N/E)/|N|² and across II(x, x) = (F²·S_uu·N/E − 2F·S_uv·N + E·S_vv·N)/|N|³ (t is S_u's
     /// direction, so its parameters are (1/|S_u|, 0)). Null where a power can't be bounded on the piece.
@@ -304,7 +304,7 @@ internal static partial class ControlledLoft
         var p = basis.Degree;
         var (centre, half) = ((a + b) / 2, (b - a) / 2);
         var span = basis.Span(centre);
-        // The basis's derivatives at the centre, the rows and the sums as balls holding the exact values (decision 90202):
+        // The basis's derivatives at the centre, the rows and the sums as balls holding the exact values (decision 3208):
         // each Taylor coefficient D^(j+k)·half^j/j! rounded to a double, its radius (|λ^j| ≤ 1) into the remainder
         if (row.Exact is not { } exact || BasisBalls(basis, span, centre) is not { } du)
             return null;
@@ -390,7 +390,7 @@ internal static partial class ControlledLoft
     private readonly record struct FaceOnPiece(TaylorModel Along, TaylorModel Twist, TaylorModel Across, TaylorModel Facing);
 
     /// <summary>
-    /// An elementary face's form on a piece, from the loft's point in closed form (decision 90202): the foot's outward
+    /// An elementary face's form on a piece, from the loft's point in closed form (decision 3208): the foot's outward
     /// normal and principal directions are those at the loft's point's own meridian, so the face's form at the true foot
     /// is an algebraic function of the loft's polynomial, with no projection; and how far the loft's point is from it
     /// (signed: that the face holds the piece, or holds none of it). Against the outward normal: a sphere's II(a, b) = −(a_T·b_T)/R, a cylinder's
@@ -486,7 +486,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The proof's bound on a piece from the loft's and the face's forms (Compared's Worst, decision 89706, bounded): the
+    /// The proof's bound on a piece from the loft's and the face's forms (Compared's Worst, decision 3260, bounded): the
     /// face's form turned to the loft's normal (the sign of n_F·N_L, one over the piece, else none), the twist and across
     /// differences' largest sizes TA and XA, over the least the scale can be, max(1/size, |a| + √(b² + c²)) for the face's
     /// form's mean a, half-difference b and twist c (its largest principal curvature, at least); (XA/2 + √(XA²/4 + TA²))
@@ -578,15 +578,15 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The faces a piece of a column's end row is proved against (decision 90204, as amended by 89733's runs): the face
+    /// The faces a piece of a column's end row is proved against (decision 3210, as amended by 3279's runs): the face
     /// each run of the section the piece lies along carries on, and no other. <see cref="ProofFaces.Joint"/> is set where
     /// every point of the piece lies within the hold distance of one joint of two runs (or of a corner of the section):
-    /// there a point lies on the runs either side (89733 (4), (5)), and the measure takes either run's face, so the piece
+    /// there a point lies on the runs either side (3279 (4), (5)), and the measure takes either run's face, so the piece
     /// is proved against either (the least of their bounds, each holding all of it). Elsewhere it is proved against
     /// every face listed (the largest), each of which must hold all of it or be shown off it, else it is halved.
     /// A face that only agreed with a run's along it (<c>Stretch.Agreeing</c>) is never proved against: the run carries on
     /// its own face, the one reported (<c>EndRun.Face</c>, the first of them given), and the others are compared with it
-    /// point by point as the search asks (89733 (5)).
+    /// point by point as the search asks (3279 (5)).
     /// </summary>
     private readonly record struct ProofFaces(List<Face> Faces, bool Joint);
 
@@ -684,14 +684,14 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A Curvature end's columns proved against their faces (decisions 90201 and 90204): each span of each column cut
-    /// into pieces, each bounded against the face its run of the section carries on (decision 89733; either run's within
+    /// A Curvature end's columns proved against their faces (decisions 3207 and 3210): each span of each column cut
+    /// into pieces, each bounded against the face its run of the section carries on (decision 3279; either run's within
     /// the hold distance of a joint, <see cref="FacesOf"/>), halved until proved, or a sample shows a point past the
     /// tolerance against every face it may lie on, or the budget or depth is spent. A piece that a face whose surface isn't read may hold is left to the search.
     /// </summary>
     private static void ColumnsProved(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof)
     {
-        // Timed against the loft's limit (decision 90211), checked before each piece and each span's breaks
+        // Timed against the loft's limit (decision 3217), checked before each piece and each span's breaks
         var clock = cache.Refine?.Clock;
         var since = Stopwatch.GetTimestamp();
         try
@@ -794,7 +794,7 @@ internal static partial class ControlledLoft
                     var mid = (a + b) / 2;
                     if (depth >= (ProofDepthForTests.Value ?? MostProofDepth) || !(mid > a && mid < b))
                     {
-                        // Recorded, and the next piece taken: each unresolved place is one for refinement (decision 90205)
+                        // Recorded, and the next piece taken: each unresolved place is one for refinement (decision 3211)
                         if (proof.Unresolved is null)
                         {
                             (proof.Unresolved, proof.UnresolvedBound) = (p, worst);

@@ -5,7 +5,7 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A join between two edges of a curve that runs as one chain (<see cref="Curve.Joins"/>; decision 84005): where edge
+/// A join between two edges of a curve that runs as one chain (<see cref="Curve.Joins"/>; decision 3415): where edge
 /// <see cref="Index"/> ends and the next in the chain begins (for a closed chain's last join, the first).
 /// </summary>
 /// <param name="Index">The index, in the curve's <c>Edges()</c>, of the edge the join ends. For a curve made by
@@ -22,7 +22,7 @@ public partial class Curve
     /// <summary>
     /// One curve of <paramref name="elements"/> (<see cref="Line"/>, <see cref="ThreePointArc"/>, <see cref="Spline"/>, any
     /// edge object) joined end to end in the order given, each starting where the one before ends; closed where the last
-    /// ends where the first starts (decision 84005). Each join in <paramref name="smoothAt"/> (join i is where element i
+    /// ends where the first starts (decision 3415). Each join in <paramref name="smoothAt"/> (join i is where element i
     /// ends and element i + 1 starts; for a closed curve, join n − 1 is where the last meets the first) is made smooth: the
     /// splines either side of it share their tangent there, a run of splines joined smoothly taking the direction one spline
     /// through all their points and conditions would have, and a spline beside a fixed element (a line, an arc) taking that
@@ -44,25 +44,25 @@ public partial class Curve
     /// <exception cref="ArgumentException">No elements, a null or empty one, or a join index outside 0 to n − 1.</exception>
     public static Result<Curve> Join(IEnumerable<BaseEdgeObject> elements, IEnumerable<int>? smoothAt = null)
     {
-        ArgumentNullException.ThrowIfNull(elements);
+        LayerArgumentNullException.ThrowIfNull(elements);
         var list = elements.ToList();
         if (list.Count == 0)
-            throw new ArgumentException("A curve is joined from at least one element.", nameof(elements));
+            throw new LayerArgumentException("A curve is joined from at least one element.", nameof(elements));
         for (int i = 0; i < list.Count; i++)
             if (list[i] is null || list[i].IsEmpty)
-                throw new ArgumentException($"Element {i} is null or empty.", nameof(elements));
+                throw new LayerArgumentException($"Element {i} is null or empty.", nameof(elements));
         var smooth = new SortedSet<int>();
         foreach (int j in smoothAt ?? [])
         {
             if (j < 0 || j >= list.Count)
-                throw new ArgumentException($"Join {j} isn't one of the curve's: they are 0 to {list.Count - 1} (the last only where it closes).", nameof(smoothAt));
+                throw new LayerArgumentException($"Join {j} isn't one of the curve's: they are 0 to {list.Count - 1} (the last only where it closes).", nameof(smoothAt));
             smooth.Add(j);
         }
         return Failures.Try(() => new Curve(() => CurveJoiner.Join(list, smooth)));
     }
 
     /// <summary>
-    /// Each join of the curve's one chain of edges, in order (decision 84005): where each edge meets the next, and, where the
+    /// Each join of the curve's one chain of edges, in order (decision 3415): where each edge meets the next, and, where the
     /// chain closes, where the last meets the first; with how far the curve turns there, measured. A curve of one open edge
     /// has none. A sweep reads it to refuse sharp corners.
     /// </summary>
@@ -77,7 +77,7 @@ public partial class Curve
     }
 }
 
-/// <summary>How <see cref="Curve.Join"/> joins its elements and <see cref="Curve.Joins"/> measures them (decision 84005).</summary>
+/// <summary>How <see cref="Curve.Join"/> joins its elements and <see cref="Curve.Joins"/> measures them (decision 3415).</summary>
 internal static class CurveJoiner
 {
     internal static Shape Join(List<BaseEdgeObject> elements, SortedSet<int> smooth)

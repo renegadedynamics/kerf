@@ -1,5 +1,5 @@
 // Kerf: freeform surfaces as exact rational Bézier patches, with bounds on their derivatives and normals, for the
-// edge–face intersection (decision 89608).
+// edge–face intersection (decision 3230).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 namespace Kerf.Engine.Intersection.EdgeFace;
@@ -893,7 +893,7 @@ internal sealed record NormalInfo(bool Valid, Vec Axis, double CosHalf, double D
     /// computed, may point anywhere, and so may the normal near the corner it rules (review 11's P2). Then its true size is
     /// counted in <see cref="Dropped"/>, and the band reads the cone for a side (one sheet, `Monotone`) only where that
     /// share of the part's size is under a hundredth of the tolerance (review 6's N1 rule); <see cref="DMin"/> is nought, so
-    /// <see cref="Ts"/> and <see cref="Tt"/> are not read. An offset's cell box still takes the cone (decision 89608: the
+    /// <see cref="Ts"/> and <see cref="Tt"/> are not read. An offset's cell box still takes the cone (decision 3230: the
     /// coordinator's ruling is asked). <see cref="Ds"/>, <see cref="Dt"/> and the second-derivative bounds take every
     /// coefficient, dropped or not, and hold either way.</summary>
     internal bool Held { get; init; }

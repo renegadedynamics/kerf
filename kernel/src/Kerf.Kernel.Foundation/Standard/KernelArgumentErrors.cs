@@ -260,3 +260,45 @@ internal sealed class KernelArgumentNullException : ArgumentNullException, IKern
     [DoesNotReturn, MethodImpl(MethodImplOptions.NoInlining)]
     private static void Null(string? paramName) => throw new KernelArgumentNullException(paramName);
 }
+
+/// <summary>
+/// An argument exception that is a fault in the kernel, not the caller's broken precondition: an index past the end of one
+/// of the kernel's own collections (an internal sequence, a mesh's work list), a case its own code never passes, or a check
+/// of data only Kerf makes (its own fits, patches and measured boxes). It is the
+/// kernel's argument exception as before, the same type and message, carrying Kerf's bug mark too, so
+/// <see cref="Kerf.Diagnostic.Whose(Exception)"/> says <see cref="Kerf.Whose.Bug"/> where it would say
+/// <see cref="Kerf.Whose.Caller"/> (decision 3369).
+/// </summary>
+internal static class KernelFaults
+{
+    /// <summary><paramref name="exception"/>, marked as a bug in Kerf.</summary>
+    public static T Marked<T>(T exception) where T : Exception
+    {
+        Kerf.BugMark.Set(exception);
+        return exception;
+    }
+
+    /// <summary>As <see cref="KernelArgumentNullException.ThrowIfNull"/>, the exception marked as a bug: a null only Kerf's own code could pass.</summary>
+    public static void ThrowIfNull([NotNull] object? argument, [CallerArgumentExpression(nameof(argument))] string? paramName = null)
+    {
+        if (argument is null)
+            Null(paramName);
+    }
+
+    [DoesNotReturn, MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Null(string? paramName) => throw Marked(new KernelArgumentNullException(paramName));
+
+    /// <summary>Throws the kernel's <see cref="ArgumentOutOfRangeException"/> for an index at or past <paramref name="count"/>, marked as a bug.</summary>
+    [DoesNotReturn, MethodImpl(MethodImplOptions.NoInlining)]
+    public static void IndexPast(uint index, uint count, string? paramName)
+    {
+        try
+        {
+            KernelArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, count, paramName);
+        }
+        catch (Exception e) when (Kerf.BugMark.Set(e))
+        {
+        }
+        throw new UnreachableException();
+    }
+}

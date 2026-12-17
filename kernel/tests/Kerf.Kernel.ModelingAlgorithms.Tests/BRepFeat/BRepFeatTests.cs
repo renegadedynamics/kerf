@@ -200,7 +200,7 @@ public class BRepFeatTests
         // z = 30) into the box, up to the back face y = 20: a quarter annulus of radii 2 and 6, 4 wide. Up to that face,
         // or to the infinite plane through it, at an angle beyond it: the same groove (OCCT's PerformUntilAngle had
         // Perform(Until)'s branches the other way round: occt-issues.md, unit 7I's BRepFeat_MakeRevol row; decision
-        // 16721)
+        // 1480)
         Shape aBox = LocOpeTests.Box();
         Face aTop = LocOpeTests.TopFace(aBox);
         Face aRect = Rect(3, 7, 14, 18, 30);

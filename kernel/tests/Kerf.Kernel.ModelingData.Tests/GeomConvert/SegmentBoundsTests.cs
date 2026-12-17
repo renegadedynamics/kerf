@@ -5,7 +5,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 90424: the bounds of <c>Segment</c> on curves and surfaces. A bound a hair outside the knot range is the end
+/// Decision 3155: the bounds of <c>Segment</c> on curves and surfaces. A bound a hair outside the knot range is the end
 /// knot (it threw once any two knots were closer than the tolerance, even 1e-13 apart in the middle), and a bound moves onto
 /// a knot only where that moves the segment's end by less than 1e-7 (on k⁸ knots it was moved 5e-13 onto the knot at
 /// 1.52e-12, and the segment started 0.011 off). Checked against de Boor's algorithm on the poles and knots as given.

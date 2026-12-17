@@ -222,15 +222,15 @@ public static partial class SolidExtensions
     internal static TaperOutline.Rounding? TaperRounding(TaperCorners corners, IReadOnlyList<Vertex> at, IReadOnlyList<Face> faces)
     {
         if (!Enum.IsDefined(corners))
-            throw new ArgumentOutOfRangeException(nameof(corners), corners, "Corners are sharp or rounded.");
+            throw new LayerArgumentOutOfRangeException(nameof(corners), corners, "Corners are sharp or rounded.");
         if (corners == TaperCorners.Sharp)
-            return at.Count == 0 ? null : throw new ArgumentException("Vertices to round were given with sharp corners, which round none: ask for TaperCorners.Rounded.", nameof(at));
+            return at.Count == 0 ? null : throw new LayerArgumentException("Vertices to round were given with sharp corners, which round none: ask for TaperCorners.Rounded.", nameof(at));
         var points = new List<Point3D>();
         foreach (var vertex in at)
         {
             var point = vertex.Point;
             if (!faces.Any(f => f.Vertices().Any(v => v.Point.DistanceTo(point) <= Constants.Tolerance)))
-                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                throw new LayerArgumentException(string.Create(CultureInfo.InvariantCulture,
                     $"The vertex at ({point.X:G6}, {point.Y:G6}, {point.Z:G6}) to round isn't a vertex of the profile extruded."), nameof(at));
             points.Add(point);
         }
@@ -848,7 +848,7 @@ public static partial class SolidExtensions
             if (swept.Error?.Code == ConstructionDiagnostics.SweepFolds)
                 Failures.Get(swept, () => "sweep");
             // An invalid result is said as one, the kernel's check after it: its corners and bends were measured before it
-            // was built (kernel decisions 86004, 86005), so a sharp corner isn't what's wrong (it said so before 0.12)
+            // was built (kernel decisions 3384, 3385), so a sharp corner isn't what's wrong (it said so before 0.12)
             if (swept.TryGetInvalid(out _))
                 throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The sweep came out invalid, so it isn't kept: the kernel's "
                                         + "check follows. The section may cross itself, or cross the path's other sections.", swept);

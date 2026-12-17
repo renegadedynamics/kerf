@@ -46,13 +46,13 @@ internal class PlateSurface : Surface
 
     /// <summary>
     /// How far the plate's free polynomial can move this surface while its constraints stay within the tolerances
-    /// (Kerf's, decision 89001; see <see cref="PlateSolver.MeasureIndeterminacy"/>).
+    /// (Kerf's, decision 3329; see <see cref="PlateSolver.MeasureIndeterminacy"/>).
     /// </summary>
     internal PlateIndeterminacy MeasureIndeterminacy(double valueTolerance, double slopeTolerance,
                                                      double sensitiveLength = double.PositiveInfinity)
         => _surfinter.MeasureIndeterminacy(valueTolerance, slopeTolerance, sensitiveLength, UnitNormal);
 
-    /// <summary>How far the plate misses its value constraints (Kerf's, decision 89006).</summary>
+    /// <summary>How far the plate misses its value constraints (Kerf's, decision 3334).</summary>
     internal double ValueResidual() => _surfinter.ValueResidual();
 
     // The initial surface's unit normal at a parameter point (zero where it has none): the plate's deformation of it is

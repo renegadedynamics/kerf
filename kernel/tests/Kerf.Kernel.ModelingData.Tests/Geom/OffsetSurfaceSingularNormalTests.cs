@@ -102,7 +102,7 @@ public class OffsetSurfaceSingularNormalTests
         // neighbour below a point of the band runs out of range, and the one neighbour above lies across the fold. Taking
         // its side put the point on the u > 0 side's sheet (y = 0.2 instead of -0.2, 0.4 off, with no word): at
         // -end <= u <= -1.3e-5 once decision 3027 searched there, and within about 1e-5 of the fold under decision
-        // 57002's own one-sided search (from -1.15e-5 to the fold). The point's own N, where not zero, now keeps its side.
+        // 3080's own one-sided search (from -1.15e-5 to the fold). The point's own N, where not zero, now keeps its side.
         // Within about 1e-9 of the fold the basis's first derivative rounds to zero, so N is exactly zero and nothing at
         // the point tells its side: there the lone neighbour's is taken (the offset of a fold jumps between its sheets at
         // the fold itself), and those points aren't asked for here

@@ -6,7 +6,7 @@ using static Kerf.Modeling.Operations;
 /// <summary>
 /// OCCT #1630 through the modelling layer, where the corrected Frenet frame failed and the layer fell back on Frenet: the
 /// minimal-twist frame sweeps it in the frame asked, and a frame is never changed behind the caller's back (kernel decision
-/// 86003).
+/// 3383).
 /// </summary>
 public class SweepFramesTests
 {
@@ -78,7 +78,7 @@ public class SweepFramesTests
 
     [Fact]
     public void An_up_direction_needs_a_length() =>
-        Assert.Throws<ArgumentException>(() => ModelSweepFrame.Up(new Vector3D(0, 0, 0)));
+        KerfAssert.Throws<ArgumentException>(() => ModelSweepFrame.Up(new Vector3D(0, 0, 0)));
 
     [Fact]
     public void A_solid_of_no_volume_fails()

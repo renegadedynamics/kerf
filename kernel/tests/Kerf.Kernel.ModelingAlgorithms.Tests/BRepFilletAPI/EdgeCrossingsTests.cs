@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using Kerf.Booleans;
+using Kerf.Construction;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
@@ -92,5 +94,47 @@ public class EdgeCrossingsTests
         Assert.Null(EdgeCrossings.Problem(box, new Shape(), "x", FilletDiagnostics.SelfIntersecting));
         Assert.Null(EdgeCrossings.Problem(new Shape(), box, "x", FilletDiagnostics.SelfIntersecting));
         Assert.Null(EdgeCrossings.Problem(box, box, "x", FilletDiagnostics.SelfIntersecting));
+    }
+    // A box 104 x 64 x 42 shelled 2 thick, open at the bottom (lane FF's shell), and its outer top edges
+    private static Shape Shell() =>
+        Solid.Box(new Point3D(-52, -32, 0), new Point3D(52, 32, 42)).Value.Shape
+            .Cut(Solid.Box(new Point3D(-50, -30, -1), new Point3D(50, 30, 40)).Value.Shape).Value.Shape;
+
+    private static Edge[] TopEdges(Shape shell, bool loop) =>
+        [.. shell.AllEdges().Where(e => e.AllVertices() is { Length: 2 } v && v.All(p => Math.Abs(p.Point.Z - 42) < 1e-9)
+                                       && v.All(p => Math.Abs(Math.Abs(p.Point.Y) - 32) < 1e-9 || Math.Abs(Math.Abs(p.Point.X) - 52) < 1e-9)
+                                       && (loop || v.All(p => Math.Abs(p.Point.Y - 32) < 1e-9)))];
+
+    [Fact]
+    public void A_shells_top_loop_is_settled_without_the_intersector()
+    {
+        // Decision 3198: each round's contact line touches the next round's cylinder at their shared corner, inside
+        // it all the way there, which the exact test of a line against a cylinder settles; the cavity's edges are apart. And
+        // the edge's alone
+        Shape shell = Shell();
+        foreach (bool loop in new[] { true, false })
+        {
+            Edge[] edges = TopEdges(shell, loop);
+            Assert.Equal(loop ? 4 : 1, edges.Length);
+            Shape rounded = shell.Fillet(edges, 5, new FilletOptions { CheckResult = false }).Value.Shape;
+            EdgeCrossings.Counts counts = EdgeCrossings.Counting(() =>
+                Assert.Null(EdgeCrossings.Problem(shell, rounded, "The fillet's result", FilletDiagnostics.SelfIntersecting)));
+            Assert.Equal(0, counts.FaceIntersections);
+        }
+    }
+
+    [Theory]
+    [InlineData(7.0)]
+    [InlineData(9.0)]
+    public void A_round_through_the_shells_wall_is_still_found_crossing(double r)
+    {
+        // ChFi3d's round wider than (2 + √2) 2 runs through the cavity: the cavity's edges pass through it, lines through a
+        // cylinder, which the exact test leaves to the intersector
+        Shape shell = Shell();
+        Shape rounded = shell.Fillet(TopEdges(shell, false), r, new FilletOptions { CheckResult = false }).Value.Shape;
+        Diagnostic? found = EdgeCrossings.Problem(shell, rounded, "The fillet's result", FilletDiagnostics.SelfIntersecting);
+        Assert.NotNull(found);
+        Assert.Equal(FilletDiagnostics.SelfIntersecting, found!.Code);
+        Assert.Contains("a face it made passes through", found.Message);
     }
 }

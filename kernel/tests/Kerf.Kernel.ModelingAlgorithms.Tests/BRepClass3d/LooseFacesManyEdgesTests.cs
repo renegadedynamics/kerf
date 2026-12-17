@@ -21,7 +21,7 @@ public sealed class IndexThresholds
 }
 
 /// <summary>
-/// The point-on-face classifier of a face no shell holds on faces of many edges (decision 89901): the edges, vertices and
+/// The point-on-face classifier of a face no shell holds on faces of many edges (decision 3340): the edges, vertices and
 /// 2D polygons near a point are found in trees of their boxes, and the 2D classifier is made once and asked with each
 /// tolerance. Its answers are those of a visit of every edge and of a classifier made for the tolerance, and its work
 /// doesn't grow with the holes.

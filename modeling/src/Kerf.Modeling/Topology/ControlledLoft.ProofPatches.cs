@@ -2,12 +2,12 @@ using System.Collections.Immutable;
 
 namespace Kerf.Modeling;
 
-// A Curvature end's proof on B-spline and Bézier faces, trimmed or not (decision 90202). The face's foot path along a
+// A Curvature end's proof on B-spline and Bézier faces, trimmed or not (decision 3208). The face's foot path along a
 // piece is fitted (its feet at the piece's Chebyshev–Lobatto points, interpolated in the piece's parameter): any path P
 // will do, as the face's form is a function of the foot alone. Where Φ(P(λ)) is within δ of the loft's point S(λ), the
 // true foot lies within e of P(λ) in the face's parameters wherever σ_min·e > 2δ over the box P ± e (σ_min the least
 // stretch over a convex set of matrices holding the face's Jacobian across the box, which holds the chord's mean
-// Jacobian too, so that the surface's turning is counted; decision 90210); where that box is one cell's, the foot lies
+// Jacobian too, so that the surface's turning is counted; decision 3216); where that box is one cell's, the foot lies
 // within |g(P)|/(σ_min² − d·M) of P too, g = Jᵀ(Φ − S)
 // (near 0 at the fitted feet however far the section lies off the face), d and M the most |Φ − S| and second
 // derivatives over the box. The face's patch, composed exactly over the narrower box in Taylor-model arithmetic, holds
@@ -26,8 +26,8 @@ internal static partial class ControlledLoft
     // How many times a foot's box is widened again from the least stretch of the cells it met (PatchBounded)
     private const int MostFootWidenings = 3;
 
-    // Why a piece is unresolved where its foot's box can't be closed (90202's existence box; the known class of decision
-    // 90213); loft-not-proved's message adds what the user can do where the first unresolved piece is this one
+    // Why a piece is unresolved where its foot's box can't be closed (3208's existence box; the known class of decision
+    // 3219); loft-not-proved's message adds what the user can do where the first unresolved piece is this one
     internal const string FootUnplaced = "the face's foot can't be placed closely enough across it";
 
     /// <summary>
@@ -41,7 +41,7 @@ internal static partial class ControlledLoft
         public required LoftBasis VBasis { get; init; }
         public required H4[,] Poles { get; init; }
         // The homogeneous poles in the proof's frame as double-doubles: w·(x − origin) with the difference exact and the
-        // product within 4u² of it (decision 90202), the weight exact
+        // product within 4u² of it (decision 3208), the weight exact
         public required (Dd X, Dd Y, Dd Z, double W)[,] Exact { get; init; }
         // Whether any weight differs from 1: where none does, the weight is 1 everywhere and nothing is divided by it
         public required bool Rational { get; init; }
@@ -60,7 +60,7 @@ internal static partial class ControlledLoft
 
         private List<(Vector3D Lo, Vector3D Hi)>? _cellBoxes;
 
-        // The subdivided Clear's work that doesn't depend on the box it clears (decision 90214): each cell's parameter
+        // The subdivided Clear's work that doesn't depend on the box it clears (decision 3220): each cell's parameter
         // box (its depth 0, in the order it pushes them) and the surface's coordinate ranges over each parameter box it
         // has enclosed (null where the cell's model couldn't be formed), so each is formed once per face, not per piece
         private (double S0, double S1, double T0, double T1)[]? _cells;
@@ -185,7 +185,7 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// <see cref="Partials"/>'s derivatives to every order of the cell's polynomial (p, q) at (s, t), each a ball holding
-        /// the exact value (decision 90202): the basis functions' derivatives (The NURBS Book, A2.3) and the sums over the
+        /// the exact value (decision 3208): the basis functions' derivatives (The NURBS Book, A2.3) and the sums over the
         /// poles, first along u for each row of poles, then along v, in double-double ball arithmetic from the exact knots,
         /// parameters and poles. Null where a ball can't be formed (a knot difference's ball holding 0).
         /// </summary>
@@ -509,7 +509,7 @@ internal static partial class ControlledLoft
     private readonly record struct CellOnPiece(TaylorVector S, TaylorVector Ds, TaylorVector Dt, TaylorVector Dss, TaylorVector Dst, TaylorVector Dtt);
 
     /// <summary>
-    /// One cell of a patch face composed over a box of its parameters (decision 90202): the cell's polynomial's Taylor
+    /// One cell of a patch face composed over a box of its parameters (decision 3208): the cell's polynomial's Taylor
     /// expansion at the box's centre (exact: degree p × q), its powers of Δs and Δt formed once, each derivative a sum
     /// over them, then the rational surface's derivatives; to first order only where <paramref name="second"/> is false.
     /// Null where its weight can't be bounded.
@@ -558,7 +558,7 @@ internal static partial class ControlledLoft
         for (int c = 0; c < 4; c++)
             co[c] = new double[count];
         // Each coefficient D_(a+k)(b+l)/(a!·b!) a ball rounded to a double: its radius times |Δs^a·Δt^b| over the box is
-        // how far the rounded coefficient's term can stray from the exact one's, summed into the slack (decision 90202)
+        // how far the rounded coefficient's term can stray from the exact one's, summed into the slack (decision 3208)
         (TaylorVector Spatial, TaylorModel W) Quantity(int k, int l)
         {
             Span<double> slack = stackalloc double[4];
@@ -735,9 +735,9 @@ internal static partial class ControlledLoft
     private static Vector3D V(Point3D p) => new(p.X, p.Y, p.Z);
 
     /// <summary>
-    /// A piece [a, b] bounded against a patch face (decision 90202): the feet fitted, the gap δ, the residual |g| and
+    /// A piece [a, b] bounded against a patch face (decision 3208): the feet fitted, the gap δ, the residual |g| and
     /// least stretch with the path exact (e = 0), then the path widened by e = 2.2δ/σ_min, checked to hold that e with its
-    /// own σ_min (across cells, of their hull; decision 90210); in one cell, the box narrowed to |g|/(σ² − d·M) (<see
+    /// own σ_min (across cells, of their hull; decision 3216); in one cell, the box narrowed to |g|/(σ² − d·M) (<see
     /// cref="Narrower"/>); each cell the box meets bounded, the largest taken. A point (a = b) is measured at its foot.
     /// </summary>
     private static PieceOutcome PatchBounded(ProofRow row, Column column, double v, double a, double b, in LoftOnPiece loft, PatchFace patch, Face faceShape, EndProof proof, FaceCache cache, double size, double holds)
@@ -775,7 +775,7 @@ internal static partial class ControlledLoft
         // The loft's points whose feet are sought, in the proof's frame from the row's poles there: far from the origin
         // the surface's own evaluation rounds at the coordinates' size (1e-11 at 1e5), and feet fitted to that noise
         // across a tiny piece swing the path off the loft by as much, the gap and so e and the bound with it (decision
-        // 90209). Any path is sound (the gap is measured from it); this one is the loft's, to its rounding in the frame
+        // 3215). Any path is sound (the gap is measured from it); this one is the loft's, to its rounding in the frame
         Vector3D InFrame(double u) => V(row.Basis.Evaluate(row.Rows[0], u).Point);
         var start = Evaluate(column.Grid, column.Basis, column.VBasis, half > 0 ? a : centre, v).S;
         var foot = FootStart(patch, faceShape, start, InFrame(half > 0 ? a : centre), proof, cache, holds, out var found);
@@ -808,7 +808,7 @@ internal static partial class ControlledLoft
         var ds = TaylorModel.Polynomial(ss[..(half > 0 ? n + 1 : 1)]);
         var dt = TaylorModel.Polynomial(ts[..(half > 0 ? n + 1 : 1)]);
         // The path exact: how far the face's point along it strays from the loft's (δ), how far it is from being a foot
-        // (|g|, g = Jᵀ(Φ − S): 0 at a true foot however far the section lies off the face; decision 90210), and the
+        // (|g|, g = Jᵀ(Φ − S): 0 at a true foot however far the section lies off the face; decision 3216), and the
         // face's least stretch
         double gap = 0, stretch = double.PositiveInfinity, tangential = 0;
         var cells = Cells(patch, s0, t0, ds, dt);
@@ -847,7 +847,7 @@ internal static partial class ControlledLoft
         // Feet beyond the face's edge (on its surface run on), further than the hold from it however the surface bends there
         // (its least stretch times the parameters' margin, four times over): the face holds none of the piece. The hold is
         // the loft's (1e-6 of the section's size, a micron at least), the one by which the section's runs were matched to
-        // the face's edges (decision 89733): a run's face holds the section that far past its edge, its surface run on
+        // the face's edges (decision 3279): a run's face holds the section that far past its edge, its surface run on
         // there, as the search measures it
         {
             var margin = 4 * holds / stretch;
@@ -857,13 +857,13 @@ internal static partial class ControlledLoft
         }
         // Where the widened box meets a cell of smaller stretch than the path's (a closed face's tiny-arc cell beside the
         // path's), e is taken again from the least stretch of every cell the box met and the box widened from the path by
-        // it, at most MostFootWidenings times: the check below is the same however e was chosen (decision 90202).
-        // The check (decision 90210): Φ(X) − Φ(P) = J̄(X − P), J̄ the mean of J along the segment, so it lies in any convex
+        // it, at most MostFootWidenings times: the check below is the same however e was chosen (decision 3208).
+        // The check (decision 3216): Φ(X) − Φ(P) = J̄(X − P), J̄ the mean of J along the segment, so it lies in any convex
         // set holding J over the box: in one cell, the cell's model (per λ, each entry within its remainder of its
         // polynomial: a box of matrices); across cells, their hull (HullStretch). The least stretch σ bounded over that set
         // bounds J̄'s, |Φ(X) − Φ(P)| ≥ σ|X − P|, the surface's turning within the box counted; where σ·e > 2δ the nearest
         // point of the box to the loft's (its Φ within 2δ of Φ(P)) is inside the disc of radius e about P, a foot (g = 0)
-        // and, as 90202 takes it, the true one
+        // and, as 3208 takes it, the true one
         // The forms bounded over each cell's model, the largest taken; null where a cell's normal can't be bounded
         static PieceOutcome? Bounded(CellOnPiece[] forms, in LoftOnPiece loft, double size)
         {
@@ -912,7 +912,7 @@ internal static partial class ControlledLoft
             {
                 // The foot placed in the box: where the box is one cell's (its polynomial, smooth, the face's surface over
                 // all of it), the foot is placed again from g, far closer where the section lies off the face (decision
-                // 90210), and the forms bounded over that narrower box
+                // 3216), and the forms bounded over that narrower box
                 var forms = models;
                 var (box0, reach) = (models[0], e);
                 if (e > 0 && cells.Count == 1 && Narrower(models[0], loft, least, tangential) is { } near && near < e)
@@ -923,7 +923,7 @@ internal static partial class ControlledLoft
                 }
                 var outcome = Bounded(forms, loft, size);
                 // Where that leaves the piece past the tolerance (or unbounded), the foot is placed again by interval
-                // Newton (Krawczyk; decision 90212) from the box it is known to lie in, else from a small box about the
+                // Newton (Krawczyk; decision 3218) from the box it is known to lie in, else from a small box about the
                 // path with the rest of the first box shown to hold no foot; the lesser bound taken (the foot lies in both)
                 if (e > 0 && cells.Count == 1 && !(outcome?.Worst <= CurvatureTolerance))
                 {
@@ -950,7 +950,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The least stretch over the hull of several cells' first derivatives across a piece's box (decision 90210), per λ:
+    /// The least stretch over the hull of several cells' first derivatives across a piece's box (decision 3216), per λ:
     /// each entry of the first cell's model widened by how far every other cell's strays from it (the difference's
     /// model's size, its remainders included), so that it holds each cell's value at each λ; the stretch over that
     /// (convex) set bounds the mean J̄ along any segment in the box, whichever cells the segment crosses.
@@ -1036,7 +1036,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// How close to the path the foot lies (decision 90210), where the foot is already placed in a box of one cell (its
+    /// How close to the path the foot lies (decision 3216), where the foot is already placed in a box of one cell (its
     /// polynomial smooth over all of it): g(X) = J(X)ᵀ(Φ(X) − S) has the derivative JᵀJ + Σₖ(Φ − S)ₖ·∇²Φₖ, at least
     /// m = σ² − d·M times the unit over the box (σ its least stretch, d the most |Φ − S| over it, M = √(|Φ_ss|² +
     /// 2|Φ_st|² + |Φ_tt|²) the most the second derivatives bend a unit step), so g is strongly monotone there; the foot F
@@ -1076,8 +1076,8 @@ internal static partial class ControlledLoft
     private const int MostKrawczykSteps = 8;
 
     /// <summary>
-    /// The foot's box narrowed by Krawczyk's operator (interval Newton; decision 90212), where the foot F(λ) is known to
-    /// lie in the box X(λ) = (Δs ± r, Δt ± r) about the path P (90202/90210: F the nearest point of X to the loft's S, so
+    /// The foot's box narrowed by Krawczyk's operator (interval Newton; decision 3218), where the foot F(λ) is known to
+    /// lie in the box X(λ) = (Δs ± r, Δt ± r) about the path P (3208/90210: F the nearest point of X to the loft's S, so
     /// g(F) = 0, g = Jᵀ(Φ − S)) and X lies in the one cell <paramref name="cell"/>, whose polynomial is the face's
     /// surface, smooth, over all of it; <paramref name="model"/> is that cell's second-order model over X. Per λ,
     /// K(X) = y − C·g(y) + (I − C·A(X))(X − y), y the box's centre (exact polynomials), A = g' = JᵀJ + Σₖ(Φ − S)ₖ∇²Φₖ (the
@@ -1146,11 +1146,11 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The foot placed by Krawczyk's operator from a small box about the path, where its test fails on the first box
-    /// P ± e (decision 90212): there g's Jacobian can be near singular somewhere in the box (a face bunched to a near
+    /// P ± e (decision 3218): there g's Jacobian can be near singular somewhere in the box (a face bunched to a near
     /// stop, its stretch along 6e-5 against 5 across: (Φ − S)·Φ_ss as large as Φ_s² and of either sign), so no constant
     /// C makes I − C·A small over it, though the foot is regular. The small box X = P ± ρ (ρ from the Newton step at the
     /// path, grown by 16 up to <see cref="MostKrawczykInflations"/> times) passes the test: g has exactly one zero in X.
-    /// The foot F lies in the first box, g(F) = 0 (90210); the rest of that box, P ± e less X, is shown to hold no zero of
+    /// The foot F lies in the first box, g(F) = 0 (3216); the rest of that box, P ± e less X, is shown to hold no zero of
     /// g: cut into shells about X (by 4 outwards, halved where needed, at most <see cref="MostExclusionBoxes"/> boxes),
     /// each box's g_s or g_t enclosed by the cell's model over it and shown not to hold 0. So F lies in X, it is X's one
     /// zero, and lies in K(X) and its narrowings (<see cref="Krawczyk"/>). Null where any of this isn't shown.
@@ -1249,7 +1249,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// A cell's least stretch over the part of a piece's box (s₀ + Δs, t₀ + Δt) in the cell's own parameter range, where
-    /// its polynomial is the face's surface (decision 90202): the box's parameter ranges (widened by the sums' rounding)
+    /// its polynomial is the face's surface (decision 3208): the box's parameter ranges (widened by the sums' rounding)
     /// cut to the cell's knots (widened by theirs; a face's end cell runs on past its edge, as the surface does), the
     /// cell's polynomial enclosed over what is left. Infinite where none is left (no foot lies in the cell), 0 where it
     /// can't be bounded.
@@ -1293,7 +1293,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Whether a piece's path is shown to come within half the hold of the face's surface (decision 90207), so that neither
+    /// Whether a piece's path is shown to come within half the hold of the face's surface (decision 3213), so that neither
     /// <see cref="PatchFace.Clear"/> nor <see cref="Clear"/> can show its box further than the hold from it and they needn't
     /// be asked: each cell's polynomial over the path is within <paramref name="gap"/> of the loft's point, and where the
     /// path runs past the face's edge (feet on its surface run on) by δ in its parameters, the point at the edge (on the
@@ -1345,7 +1345,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// Whether one of a piece's feet (its middle's, else an end's) is shown within half the hold of the loft's point there
-    /// (decision 90207): the loft's row at that point and the face's cells at the foot each a point's model, and
+    /// (decision 3213): the loft's row at that point and the face's cells at the foot each a point's model, and
     /// <see cref="ShownNear"/> of that one point. Where the path fitted through the feet strays too far to show it
     /// (a wide piece, before it is halved), a foot still shows the face near the piece, so that it isn't clear of it.
     /// </summary>

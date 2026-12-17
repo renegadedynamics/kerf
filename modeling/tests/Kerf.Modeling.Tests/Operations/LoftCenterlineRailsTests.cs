@@ -1,4 +1,4 @@
-// Rails along a centerline (decisions 89810 and 89811): each built loft measured independently of its report: the rails
+// Rails along a centerline (decisions 3239 and 3240): each built loft measured independently of its report: the rails
 // as drawn lie on the part (its edges along each, against the rail), every iso-section is square to the centerline (each
 // iso-curve's points share one foot on it), the part is valid; on lines, arcs, helices, splines and a closed centerline,
 // with 1, 2 and 4 rails, 2, 3 and 5 sections, holes, Tangent and square ends, at scales 1e-3, 1 and 1e4 and 1e5 away;
@@ -294,7 +294,7 @@ public class LoftCenterlineRailsTests
         var square = Loft(path, two, new ModelLoftOptions { Rails = [.. arcs.Select(x => new LoftRail(x))], Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
         Measured(square, path, arcs, 60, "square ends");
         Assert.True(square.Value.Report.Start!.AngleFromRequested!.Value.Radians <= 1e-7);
-        // Tangent to a cylinder ending at the arc's start, above it (the arc runs down from it; decision 89729)
+        // Tangent to a cylinder ending at the arc's start, above it (the arc runs down from it; decision 3275)
         var cylinder = Primitives.Cylinder(2, 5, Frame3D.At(P(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         var side = cylinder.Faces().First(f => f.ToSurface().Value.TryGetCylinder(out _));
         var tangent = Loft(path, two, new ModelLoftOptions { Rails = [.. arcs.Select(x => new LoftRail(x))], Start = new SectionCondition.Tangent([side]) });

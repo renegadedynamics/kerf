@@ -18,7 +18,7 @@ public sealed class Selector : IEquatable<Selector>
     public Selector(ShapeKind of, IEnumerable<Stage> steps)
     {
         if (of is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
-            throw new ArgumentException($"A selector selects faces, edges or vertices, not {of}", nameof(of));
+            throw new LayerArgumentException($"A selector selects faces, edges or vertices, not {of}", nameof(of));
         ShapeKind = of;
         Steps = [.. steps];
     }
@@ -43,7 +43,7 @@ public sealed class Selector : IEquatable<Selector>
     /// <exception cref="ArgumentNullException"><paramref name="shape"/> is null.</exception>
     public Result<ShapeList<Shape>> Apply(IShape shape)
     {
-        ArgumentNullException.ThrowIfNull(shape);
+        LayerArgumentNullException.ThrowIfNull(shape);
         return Failures.Carrying(() => ApplyCore(shape));
     }
 
@@ -57,7 +57,7 @@ public sealed class Selector : IEquatable<Selector>
         };
         for (int i = 0; i < Steps.Count; i++)
         {
-            // A tag that finds nothing is the tag's failure, not a step that can't be applied (decision 83004)
+            // A tag that finds nothing is the tag's failure, not a step that can't be applied (decision 3403)
             if (Steps[i] is Tagged tagged)
             {
                 if (!ShapeSelection.TaggedIn(shape, tagged.Tag, ShapeKind, out var found, out var error))
@@ -438,7 +438,7 @@ public sealed class Selector : IEquatable<Selector>
     // ---- Tags ----
 
     /// <summary>
-    /// The shapes carrying a tag on the object selected from: <c>Tagged("A")</c> (decision 83004). A filter, keeping the order
+    /// The shapes carrying a tag on the object selected from: <c>Tagged("A")</c> (decision 3403). A filter, keeping the order
     /// it is given; two in a selector keep what carries both tags. Whether the tag finds anything is asked of the whole
     /// object, of the selector's kind: none of its faces carrying it fails (<see cref="ModelingDiagnostics.TagNotFound"/>, or
     /// <see cref="ModelingDiagnostics.TagNotCarried"/> where the tag is on an object this one was made from), while earlier
@@ -582,7 +582,7 @@ public sealed class Selector : IEquatable<Selector>
     /// <item>the nearest or furthest from the origin (<see cref="ShapeKey.Distance"/>), 12.</item>
     /// </list>
     /// <para>Where <paramref name="shape"/> is an object and one of its tags is on exactly the picks, <c>Tagged</c> of it
-    /// comes first, at no cost: a tag is what the model's maker named, and stays as the model changes (decision 83004).</para>
+    /// comes first, at no cost: a tag is what the model's maker named, and stays as the model changes (decision 3403).</para>
     /// <para>So two end groups (8) come before one inner group (10 at least), and a selector of end groups and filters
     /// within three steps before one by distance (16), which moving the part changes. A selector holding a simpler one
     /// already given (a filter that changes nothing for the pick's sake) is left out. Each selector is applied to the
@@ -594,26 +594,26 @@ public sealed class Selector : IEquatable<Selector>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1, or <paramref name="maxSteps"/> is negative.</exception>
     public static IReadOnlyList<Selector> For(IShape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
     {
-        ArgumentNullException.ThrowIfNull(picked);
+        LayerArgumentNullException.ThrowIfNull(picked);
         return Find(shape, [.. picked], count, maxSteps);
     }
 
     private static List<Selector> Find(IShape shape, List<Shape> picked, int count, int maxSteps)
     {
-        ArgumentNullException.ThrowIfNull(shape);
+        LayerArgumentNullException.ThrowIfNull(shape);
         if (picked.Count == 0)
-            throw new ArgumentException("Nothing was picked", nameof(picked));
+            throw new LayerArgumentException("Nothing was picked", nameof(picked));
         foreach (var pick in picked)
             if (pick.IsDefault || pick.Type is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
-                throw new ArgumentException($"Only a face, edge or vertex can be picked, not a {TopoUtil.KindName(pick)}", nameof(picked));
+                throw new LayerArgumentException($"Only a face, edge or vertex can be picked, not a {TopoUtil.KindName(pick)}", nameof(picked));
         var of = picked[0].Type;
         int mixed = picked.FindIndex(p => p.Type != of);
         if (mixed >= 0)
-            throw new ArgumentException(
+            throw new LayerArgumentException(
                 $"The picks must be all faces, all edges or all vertices, not both a {of.ToString().ToLowerInvariant()} and a {picked[mixed].Type.ToString().ToLowerInvariant()}",
                 nameof(picked));
-        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
-        ArgumentOutOfRangeException.ThrowIfNegative(maxSteps);
+        LayerArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        LayerArgumentOutOfRangeException.ThrowIfNegative(maxSteps);
 
         var all = new Selector(of, []).Apply(shape).Value;
         var index = new Dictionary<Shape, int>(all.Count, ShapeComparer.Same);
@@ -625,11 +625,11 @@ public sealed class Selector : IEquatable<Selector>
         foreach (var pick in wanted)
             targets[t++] = index.TryGetValue(pick, out int at)
                 ? at
-                : throw new ArgumentException($"The {of.ToString().ToLowerInvariant()} isn't one of the shape's", nameof(picked));
+                : throw new LayerArgumentException($"The {of.ToString().ToLowerInvariant()} isn't one of the shape's", nameof(picked));
         Array.Sort(targets);
 
         var found = new List<Selector>();
-        // A tag on exactly the picks first (decision 83004); never one the object would refuse
+        // A tag on exactly the picks first (decision 3403); never one the object would refuse
         if (shape is ModelShape model && model.TagsHere is { } tags)
             foreach (var tag in tags.Placed.Keys)
                 if (found.Count < count && model.TryTagged(tag, of, out var tagged, out _)

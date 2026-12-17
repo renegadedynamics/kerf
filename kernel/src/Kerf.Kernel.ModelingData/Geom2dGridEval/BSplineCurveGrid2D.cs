@@ -180,7 +180,7 @@ internal sealed class BSplineCurveGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
             }
 
             ref TResult result = ref results.ChangeValue(i + 1);
-            // Kerf (decision 90231): a parameter off the domain is not extrapolated on a stable-path (Bernstein) cache (as the adaptors, decision 90230)
+            // Kerf (decision 3169): a parameter off the domain is not extrapolated on a stable-path (Bernstein) cache (as the adaptors, decision 3168)
             if (useCache && !cache.ExtrapolatesBernstein(adjParam))
             {
                 // Curve cache uses [0,1] local parameter range

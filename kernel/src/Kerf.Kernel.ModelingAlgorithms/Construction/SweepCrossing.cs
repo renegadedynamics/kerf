@@ -17,7 +17,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 86006): whether a sweep's path comes back on itself closer than its sections reach, so that the sweep
+/// Kerf (decision 3386): whether a sweep's path comes back on itself closer than its sections reach, so that the sweep
 /// crosses itself. Every section lies within R (the sections' reach, <see cref="SweepMeasure.Reach"/>) of the spine's point
 /// it is placed at, so two stretches of the spine further apart than 2R can't meet; stretches along the spine from each
 /// other by less than half a turn of its tangent (a turn under π) are left to the bend measure, as a chord square to the

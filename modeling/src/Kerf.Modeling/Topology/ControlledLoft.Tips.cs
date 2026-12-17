@@ -6,13 +6,13 @@ internal static partial class ControlledLoft
 {
     /// <summary>
     /// Where a section stands along the loft, for the measures taken along it (the overshoot and its bends): a section's
-    /// center, normal and size, or a point end's tip (decision 88004), whose normal is its nose's axis where a condition
+    /// center, normal and size, or a point end's tip (decision 3252), whose normal is its nose's axis where a condition
     /// rounds it, else its neighbor's, and which, sharp, is measured straight only (<see cref="Bends"/> false).
     /// </summary>
     private sealed record Station(Point3D Centroid, Vector3D Normal, double Size, bool Bends = true);
 
     /// <summary>
-    /// The loft's point ends (decision 88004): a vertex given first or last closes the loft to a tip. A ring has no ends, and
+    /// The loft's point ends (decision 3252): a vertex given first or last closes the loft to a tip. A ring has no ends, and
     /// a tangent end can't be met at a point (no face holds a point's way out), so either fails with
     /// <see cref="ModelingDiagnostics.LoftOptionsConflict"/>. A point elsewhere was refused by the caller.
     /// </summary>
@@ -38,7 +38,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The options as the sections with edges take them, where the loft has a tip (decision 88004): a point section's seam
+    /// The options as the sections with edges take them, where the loft has a tip (decision 3252): a point section's seam
     /// passed over, and each connector's section counted among them. A connector to a point joins nothing the loft
     /// doesn't join already, so it fails with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>. A point's seam that
     /// isn't the point (its vertex, or a point within 1e-7 of it) warns with <see cref="ModelingDiagnostics.LoftSeamIgnored"/>.
@@ -65,7 +65,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A column with its point ends' curves (decision 88004): each the neighbor's compatible curve with every pole at the tip,
+    /// A column with its point ends' curves (decision 3252): each the neighbor's compatible curve with every pole at the tip,
     /// keeping the neighbor's weights, so the loft's rulings to the tip are its iso-lines and a nose's row is exact.
     /// </summary>
     private static void WithTips(Column column, Point3D? start, Point3D? end)
@@ -82,7 +82,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A rounded nose's axis at a point end (decision 88005), from its condition: <see cref="SectionCondition.Perpendicular"/>
+    /// A rounded nose's axis at a point end (decision 3253), from its condition: <see cref="SectionCondition.Perpendicular"/>
     /// takes the loft's way at the tip (from the neighbor's center to the tip, the loft's way round), <see cref="SectionCondition.Along"/>
     /// its direction, which must run the loft's way (<see cref="ModelingDiagnostics.LoftDirectionNotAlong"/>). The neighbor
     /// seen along the axis must wind once round the tip, anticlockwise as the loft runs round it, else the nose would
@@ -144,12 +144,12 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A rounded nose's derivative row at a point end (decision 88005): D_i = c·Proj⊥d(w_i·T − A_i) at an end tip, its
+    /// A rounded nose's derivative row at a point end (decision 3253): D_i = c·Proj⊥d(w_i·T − A_i) at an end tip, its
     /// negative at a start tip, with A_i and w_i the neighbor's poles and weights and no weight component. Linear in the
     /// poles, so S_v there is exactly c·Proj⊥d(T − S_neighbor(u)): square to the axis everywhere round, the limit normal the
     /// axis. c = weight/Δv, Δv the tip's span along the loft's v: across that span alone S_v is then weight·(T − S) seen
     /// square to the axis, so weight 1 arrives at the tip at the speed of the section's own size round the axis, whatever
-    /// the nose's height (decision 88006), where the loft's whole length would swell a tall nose far past its section.
+    /// the nose's height (decision 3254), where the loft's whole length would swell a tall nose far past its section.
     /// </summary>
     private static void TipConditions(Column[] columns, int s, int neighbor, Point3D tip, Vector3D axis, double weight, double span)
     {
@@ -168,7 +168,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// How the loft meets a point end (decision 88005): with a rounded nose, the largest angle between the surface's limit
+    /// How the loft meets a point end (decision 3253): with a rounded nose, the largest angle between the surface's limit
     /// normal at the tip (from S_uv × S_v there, S_u vanishing) and the nose's axis, at nine points across each face; both
     /// of the report's angles are it. A sharp tip has no plane: both null.
     /// </summary>
@@ -216,23 +216,23 @@ internal static partial class ControlledLoft
 
     private sealed partial class Patch
     {
-        /// <summary>The loft's start tip where this patch's row v = 0 is it (decision 88004), every pole there the tip.</summary>
+        /// <summary>The loft's start tip where this patch's row v = 0 is it (decision 3252), every pole there the tip.</summary>
         public Point3D? StartTip { get; init; }
 
         /// <summary>The loft's end tip where this patch's row v = 1 is it.</summary>
         public Point3D? EndTip { get; init; }
 
         /// <summary>
-        /// A point of a neighboring column closed to it (decision 89507) on this patch's edge: the patches either side of
+        /// A point of a neighboring column closed to it (decision 3286) on this patch's edge: the patches either side of
         /// that column meet there, and only there, so they are parted by their directions from it.
         /// </summary>
         public Point3D? Corner { get; init; }
 
-        /// <summary>The middle point two points close to (decision 89507) that this patch reaches, as a tip or at a corner; none elsewhere.</summary>
+        /// <summary>The middle point two points close to (decision 3286) that this patch reaches, as a tip or at a corner; none elsewhere.</summary>
         public Point3D? MiddlePoint() => Corner ?? (StartTip is { } s && V0 > 1e-12 ? s : EndTip is { } e && V1 < 1 - 1e-12 ? e : null);
 
         /// <summary>
-        /// The proof at a point end (decision 88004). The tip's row is T with the neighbor's weights, so A − wT = (1 − v)·Hh
+        /// The proof at a point end (decision 3252). The tip's row is T with the neighbor's weights, so A − wT = (1 − v)·Hh
         /// exactly at an end tip (v·Hh at a start), Hh_ij = q/(q − j)·(A_ij − w_ij T) of degree (p, q − 1), and S − T = (1 − v)·Hh/w:
         /// S_u = (1 − v)·(Hh_u·w − Hh·w_u)/w². That numerator's control vectors (degree (2p − 1, 2q − 1), the product rule as
         /// in <see cref="Numerator"/>) bound S_u's direction off the tip and its limit on it; S_v's cone is as everywhere.
@@ -345,7 +345,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Two patches near a point end that don't touch, parted by their directions from the tip (decision 88004): every point
+    /// Two patches near a point end that don't touch, parted by their directions from the tip (decision 3252): every point
     /// of a patch lies along a positive combination of its direction vectors from T (Hh's control vectors where it reaches
     /// the tip, else w·(P − T) of its poles), so where the two cones are disjoint (their axes further apart than their
     /// spreads, or a plane through T square to the axes' difference between them) no point but T is common, and T is the

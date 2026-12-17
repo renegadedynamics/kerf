@@ -1,4 +1,4 @@
-// Decision 90341 (P6, G2 review 3 N3): a point by length on a spline whose speed varies by orders of magnitude. The edge
+// Decision 3172 (P6, G2 review 3 N3): a point by length on a spline whose speed varies by orders of magnitude. The edge
 // of a loft onto a rational face of weight 1e-3 is 836,190 long; one PositionAt took up to 0.9 s and 2001 per edge
 // minutes, as each integral ran to every halving at each step of OCCT's search. Now it walks the panels its length
 // settled on. Held against an independent arc length (adaptive Gauss-Legendre on the curve's derivative).
@@ -145,7 +145,7 @@ public class StiffArcLengthTests
     [Fact]
     public void Points_by_length_on_shared_curves_from_many_threads_are_those_of_curves_seen_afresh()
     {
-        // Decision 90343: a frozen curve keeps its stiffness verdict and panels; kept ones are shared across threads, and
+        // Decision 3174: a frozen curve keeps its stiffness verdict and panels; kept ones are shared across threads, and
         // the answers are those of a curve whose verdict nothing has kept yet, bit for bit
         Func<Edge>[] makers =
         [

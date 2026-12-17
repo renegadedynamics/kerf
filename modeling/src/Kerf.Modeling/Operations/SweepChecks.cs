@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// A sweep's options as the kernel's, and what the sweep will meet, measured before it is built and refused where it would
-/// be wrong (kernel decisions 86003 to 86005, 86007): a direction <see cref="ModelSweepFrame.Up(Vector3D)"/> along the path,
+/// be wrong (kernel decisions 3383 to 3385, 3387): a direction <see cref="ModelSweepFrame.Up(Vector3D)"/> along the path,
 /// a corner not asked for, two corners whose trims overlap, a bend tighter than the sections reach.
 /// </summary>
 internal static class SweepChecks

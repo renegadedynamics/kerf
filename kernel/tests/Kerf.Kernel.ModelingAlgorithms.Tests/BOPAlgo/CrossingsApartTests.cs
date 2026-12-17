@@ -290,12 +290,13 @@ public class CrossingsApartTests
     // Decision 3088 (review 1, finding 1): a way made again is kept with gaps still in it, so it isn't exact. The cylinder of
     // radius 5000 cut at its top as above keeps 2 gaps of its own; a second tool whose axis lies in its bottom end plane makes
     // more, and the way kept closes some: leaving as many as its inputs had (along Y, 1e-10 off, a cut), more (along Y,
-    // 5e-10 off, a cut: 10), or fewer but not none (along X, 5e-10 off, a common: 1). Each says the way is the result, and
-    // exact 0, which it would say as 1 if the value asked only whether a way was kept
+    // 5e-10 off, a cut: 10). Each says the way is the result, and exact 0, which it would say as 1 if the value asked only
+    // whether a way was kept. Along X, 5e-10 off, a common left 1 until its glued edges took their chains' curves on their
+    // faces (decision 3364), and now leaves none, so it is exact
     [Theory]
     [InlineData(false, 1e-10, BooleanKind.Cut, 2)]
     [InlineData(false, 5e-10, BooleanKind.Cut, 10)]
-    [InlineData(true, 5e-10, BooleanKind.Intersect, 1)]
+    [InlineData(true, 5e-10, BooleanKind.Intersect, 0)]
     public void A_result_made_again_with_gaps_left_isnt_exact(bool alongX, double offset, BooleanKind kind, int left)
     {
         const double Radius = 5000;
@@ -314,7 +315,7 @@ public class CrossingsApartTests
         Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
         Assert.Contains("and is the result", said.Message);
         (double exact, double gaps, double inputGaps, double gapsLeft) = Values(said);
-        Assert.Equal(0, exact);
+        Assert.Equal(left == 0 ? 1 : 0, exact);
         Assert.Equal(2, inputGaps);
         Assert.Equal(left, gapsLeft);
         Assert.True(gaps > gapsLeft);
@@ -341,8 +342,34 @@ public class CrossingsApartTests
             Diagnostic said = BooleanOperations.MadeAgainSaid(gaps, given, left, remade, refused);
             Assert.Equal(BooleanDiagnostics.MadeAgainClosed, said.Code);
             Assert.False(said.IsError);
+            // An info where exact, as sure as a Boolean never made again; a warning to act on otherwise (decision 3371)
+            Assert.Equal(exact == 1 ? Severity.Info : Severity.Warning, said.Severity);
             Assert.Contains(says, said.Message);
             Assert.Equal((exact, (double)gaps, (double)given, (double)left), Values(said));
+        }
+    }
+
+    // Decision 3373, the owner's rule on Swarf's request 75: an info where exact is 1, or where gaps are left and every one
+    // is within tolerance (gaps-left-within-tolerance equal to gaps-left); a warning otherwise. Each case is read from the
+    // values a program sees, so the severity and the values can't disagree
+    [Fact]
+    public void Made_again_is_an_info_where_exact_or_every_gap_left_is_within_tolerance()
+    {
+        foreach ((int left, bool remade, bool within, Severity expected) in new[]
+                 {
+                     (0, true, false, Severity.Info),   // exact: no gap at all
+                     (0, true, true, Severity.Info),    // exact, vouched for is moot
+                     (2, true, true, Severity.Info),    // the centred bowl: 2 gaps left, both within tolerance, exact-valid
+                     (2, true, false, Severity.Warning), // bowl sweep placement 5: within a tenth, but fails the exact check
+                     (1, false, false, Severity.Warning), // the first stands
+                 })
+        {
+            Diagnostic said = BooleanOperations.MadeAgainSaid(4, 0, left, remade, refused: false, within);
+            Assert.True(said.TryGetValue("exact", out double exact));
+            Assert.True(said.TryGetValue("gaps-left", out double gapsLeft));
+            Assert.True(said.TryGetValue("gaps-left-within-tolerance", out double gapsWithin));
+            Assert.Equal(exact == 1 || (gapsLeft > 0 && gapsWithin == gapsLeft) ? Severity.Info : Severity.Warning, said.Severity);
+            Assert.Equal(expected, said.Severity);
         }
     }
 
@@ -364,7 +391,7 @@ public class CrossingsApartTests
         // The cylinder less the tool's part in it, integrated across x by hand (the tool's chord, clipped by the cylinder's top,
         // times the cylinder's): 0.00206771793222475. Its six section edges grew to 2.0e-7 and 2.6e-7, and OCCT's faces'
         // figure, 0.0020677179295740, moves by 3.4e-12 (1.7e-9 of it) with the point it is taken about: 1.27e-9 short.
-        // Closed on the edges' curves (decision 90401, placeholder), 0.0020677179321119 about every point, 5.5e-11 short
+        // Closed on the edges' curves (decision 3407), 0.0020677179321119 about every point, 5.5e-11 short
         Assert.Equal(0.00206771793222475, read, 1e-10 * read);
         Assert.Equal(read, AsOcct(made), 2e-9 * read);
     }
