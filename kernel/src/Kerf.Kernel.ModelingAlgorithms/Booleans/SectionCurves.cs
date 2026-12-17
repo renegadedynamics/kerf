@@ -39,8 +39,9 @@ public static partial class BooleanOperations
     /// </summary>
     /// <remarks>
     /// Faces bounded by their own parameter ranges (<c>Face.FromSurface</c>'s, a sketch's curve extruded) are intersected
-    /// directly, analytic pairs in closed form, at a fraction of the section's cost. Trimmed faces, faces that coincide, faces
-    /// whose boundaries lie on each other, and an answer the direct way can't stand behind go the section's way. Either way
+    /// directly, analytic pairs in closed form, at a fraction of the section's cost, each curve cut exactly to both faces.
+    /// Trimmed faces, faces that coincide, faces with an edge lying on the other's surface (over all or part of it), and an
+    /// answer the direct way can't stand behind go the section's way. Either way
     /// the section's checks apply: a curve that stops inside both faces fails as <c>result.invalid</c>, and a tangential
     /// contact the intersector didn't trace as <c>boolean.section-contact-missed</c> (decisions 2301, 3359), each carrying
     /// what was found for <see cref="Result{T}.TryGetInvalid"/>. <see cref="BooleanOptions.FuzzyTolerance"/>,
