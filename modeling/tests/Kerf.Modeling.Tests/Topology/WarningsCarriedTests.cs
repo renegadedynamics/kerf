@@ -53,7 +53,7 @@ public class WarningsCarriedTests
 
     private static Wire E(double z, double degrees, double a, double b) => Fixture<Wire>(typeof(ControlledLoftTests), "E", z, degrees, a, b, 0.0);
 
-    // ControlledLoftTests' five ellipses, turned `turn` times as far (half a turn at 1.5 still falls back, decision 92001)
+    // ControlledLoftTests' five ellipses, turned `turn` times as far (half a turn at 1.5 still falls back, decision 3422)
     private static List<Wire> FiveEllipses(double turn) => Fixture<List<Wire>>(typeof(ControlledLoftTests), "FiveEllipses", turn);
 
     private static Part FilletedCylinder() => Fixture<Part>(typeof(Exchange.MeshDeflectionWarningTests), "FilletedCylinder");
@@ -89,7 +89,7 @@ public class WarningsCarriedTests
         });
         // Decision 3051 (FOLDPROOF) on ERR's model: by arc length throughout, the first try a trial whose warnings are the
         // loft's only where it is kept; five ellipses turning half a turn fall back, a D before an ellipse doesn't. Since
-        // decision 92001 five ellipses turning a third of a turn, and the review's D among ellipses, are kept too
+        // decision 3422 five ellipses turning a third of a turn, and the review's D among ellipses, are kept too
         yield return ("loft five ellipses half a turn evenly (falls back)", () => Ops.Loft(FiveEllipses(1.5).Select(w => (Shape)w), Throughout));
         yield return ("loft five ellipses evenly (kept)", () => Ops.Loft(FiveEllipses(1).Select(w => (Shape)w), Throughout));
         yield return ("loft Ds among ellipses evenly (kept)", () => Ops.Loft(new[] { D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3) }.Select(w => (Shape)w), Throughout));
