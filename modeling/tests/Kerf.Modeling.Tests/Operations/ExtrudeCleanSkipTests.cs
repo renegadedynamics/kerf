@@ -312,6 +312,16 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             {
                 Part made = Extrude(face, 10, options).Value;
                 Part unclean = Extrude(face, 10, options with { Clean = false }).Value;
+                if (options.BothDirections)
+                {
+                    // Cleaned, both ways is one prism (decision 92205), unclean the old two fused: the same solid, its faces
+                    // and edges in another order, so compared by what they are (SymmetricExtrudeOnePrismTests pins more)
+                    var cleaned = unclean.Solids().Select(s => s.Clean()).Single();
+                    Assert.Equal(cleaned.Volume, made.Volume, 1e-9);
+                    Assert.Equal((cleaned.Faces().Count, cleaned.Edges().Count, cleaned.Vertices().Count), (made.Faces().Count, made.Edges().Count, made.Vertices().Count));
+                    Assert.Equal(cleaned.Faces().Select(f => Math.Round(f.Area, 9)).Order(), made.Faces().Select(f => Math.Round(f.Area, 9)).Order());
+                    continue;
+                }
                 Assert.True(Text(made.Solids().Select(s => (Shape)s)) == Text(unclean.Solids().Select(s => (Shape)s.Clean())), name);
             }
 
