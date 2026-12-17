@@ -1,0 +1,355 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Diagnostics;
+using Kerf.Construction;
+using Kerf.Engine;
+using Kerf.Geometry;
+using Xunit.Abstractions;
+using Gordon = Kerf.Engine.Construction.Surfaces.Gordon;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
+
+/// <summary>
+/// The proof that one face neither folds nor crosses itself (decision 93001, <see cref="Surfaces.Folds(Surface, ValueTuple{Interval, Interval}?, CancellationToken)"/>):
+/// the faces the sampled check let through (NetworkSurface's reviews: a pinch on a sample row, a sheet crossing itself
+/// beside a boundary section, a flat bow-tie) are caught, faces that are right are proved, and each finding is checked
+/// here by other means.
+/// </summary>
+public class FaceFoldProofTests(ITestOutputHelper output)
+{
+    private static Point3D P(double x, double y, double z) => new(x, y, z);
+
+    // A clamped B-spline surface of the degrees given, uniform knots each of multiplicity mult (the poles' count must fit)
+    private static BSplineSurface Spline(Point3D[,] poles, int p, int q, double[,]? weights = null, int multU = 1, int multV = 1)
+    {
+        var (nu, nv) = (poles.GetLength(0), poles.GetLength(1));
+        var (ku, mu) = Knots(nu, p, multU);
+        var (kv, mv) = Knots(nv, q, multV);
+        var flat = new Point3D[nu * nv];
+        var w = new double[nu * nv];
+        for (int i = 0; i < nu; i++)
+            for (int j = 0; j < nv; j++)
+                (flat[i * nv + j], w[i * nv + j]) = (poles[i, j], weights?[i, j] ?? 1);
+        return new BSplineSurface(new Grid<Point3D>(flat, nu, nv), ku, kv, mu, mv, p, q,
+                                  weights: weights is null ? default : new Grid<double>(w, nu, nv));
+    }
+
+    private static (double[] Knots, int[] Mults) Knots(int poles, int degree, int mult)
+    {
+        var spans = (poles - 1 - degree) / mult + 1;
+        Assert.Equal(poles, (spans - 1) * mult + degree + 1);
+        return ([.. Enumerable.Range(0, spans + 1).Select(i => (double)i / spans)],
+                [.. Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? degree + 1 : mult)]);
+    }
+
+    private SurfaceFoldProof Prove(Surface surface, (Interval, Interval)? bounds = null)
+    {
+        var watch = Stopwatch.StartNew();
+        var result = Surfaces.Folds(surface, bounds);
+        Assert.True(result.IsSuccess);
+        output.WriteLine($"{result.Value} in {watch.Elapsed.TotalMilliseconds:F1} ms");
+        return result.Value;
+    }
+
+    // ---- Faces that are right, proved ----
+
+    [Fact]
+    public void A_saddle_is_proved()
+    {
+        // z = x y / 10 over [0, 10]²: a graph over the plane, so one-to-one, its normal (−y/10, −x/10, 1) never vanishing
+        var saddle = Spline(new[,] { { P(0, 0, 0), P(0, 10, 0) }, { P(10, 0, 0), P(10, 10, 10) } }, 1, 1);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(saddle).Outcome);
+    }
+
+    [Fact]
+    public void A_six_by_six_networks_surface_of_degree_nine_is_proved_in_a_practical_time()
+    {
+        // The size of NetworkSurface's 6 x 6 network of splines: 30 x 30 Bézier patches of degree 9, 271 x 271 poles, on the
+        // graph z = 2 sin(x/3) cos(y/4) (poles at a grid of x and y, so x and y rise along u and v: a graph, one-to-one)
+        const int n = 271;
+        var poles = new Point3D[n, n];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                double x = 10.0 * i / (n - 1), y = 10.0 * j / (n - 1);
+                poles[i, j] = P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
+            }
+        var surface = Spline(poles, 9, 9, null, 9, 9);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(surface).Outcome);
+        var watch = Stopwatch.StartNew();
+        const int runs = 3;
+        for (int k = 0; k < runs; k++)
+            Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(surface).Value.Outcome);
+        var ms = watch.Elapsed.TotalMilliseconds / runs;
+        output.WriteLine($"6 x 6 network's surface: {ms:F1} ms a proof");
+        Assert.True(ms < 3000, $"{ms} ms");
+    }
+
+    [Fact]
+    public void A_whole_cylinder_torus_and_sphere_are_proved_across_their_seams_and_poles()
+    {
+        // Converted exactly to rational B-splines: the cylinder and torus closed by equal rows of poles, the sphere's
+        // ends poles; all one-to-one but for the seam and the poles, which are proved across
+        var cylinder = new CylindricalSurface(new CoordinateSystem(), 5);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(cylinder, (new Interval(0, 2 * Math.PI), new Interval(0, 10))).Outcome);
+        var torus = new ToroidalSurface(new CoordinateSystem(), 10, 3);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(torus, (new Interval(0, 2 * Math.PI), new Interval(0, 2 * Math.PI))).Outcome);
+        var sphere = new SphericalSurface(new CoordinateSystem(), 5);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(sphere, (new Interval(0, 2 * Math.PI), new Interval(-Math.PI / 2, Math.PI / 2))).Outcome);
+        // A hemisphere: one pole, and its open rim
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(sphere, (new Interval(0, 2 * Math.PI), new Interval(0, Math.PI / 2))).Outcome);
+    }
+
+    [Fact]
+    public void A_torus_whose_tube_passes_through_its_axis_is_not_proved()
+    {
+        // A spindle torus (tube 12 about a circle of 10) passes through its axis twice: the points (0, 0, ±√44) lie on it at
+        // every u
+        var spindle = new ToroidalSurface(new CoordinateSystem(), 10, 12);
+        Assert.NotEqual(SurfaceFoldOutcome.Proved, Prove(spindle, (new Interval(0, 2 * Math.PI), new Interval(0, 2 * Math.PI))).Outcome);
+    }
+
+    // An octagonal tube along z, closed by equal rows (degree 1 round, creases of 45° at its corners), and over it, closed
+    // to a point, a cap of degree 2 (the rows: the octagon at z = 0, at z = 3, and the apex at z = 4)
+    private static BSplineSurface Tube(bool capped)
+    {
+        var rows = capped ? new[] { (5.0, 0.0), (5.0, 3.0), (0.0, 4.0) } : new[] { (5.0, 0.0), (5.0, 10.0) };
+        var poles = new Point3D[9, rows.Length];
+        for (int i = 0; i < 9; i++)
+            for (int j = 0; j < rows.Length; j++)
+            {
+                var a = 2 * Math.PI * (i % 8) / 8;
+                poles[i, j] = P(rows[j].Item1 * Math.Cos(a), rows[j].Item1 * Math.Sin(a), rows[j].Item2);
+            }
+        return Spline(poles, 1, rows.Length - 1);
+    }
+
+    [Fact]
+    public void A_closed_tube_and_a_cap_closed_to_a_pole_are_proved()
+    {
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(Tube(false)).Outcome);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(Tube(true)).Outcome);
+    }
+
+    // ---- NetworkSurface's reviews: what the sampled check let through ----
+
+    [Fact]
+    public void The_bow_tie_with_its_pinch_on_a_sample_row_folds_there()
+    {
+        // NetworkSurface review 1: the bilinear surface through the bow-tie's sections (z = 0 from x = −5 to 5, z = 10 back)
+        // has S_u = (10 − 20v, 0, 0): it vanishes along the whole row v = 1/2, which is one point, (0, 0, 5), inside the face
+        var bow = Spline(new[,] { { P(-5, 0, 0), P(5, 0, 10) }, { P(5, 0, 0), P(-5, 0, 10) } }, 1, 1);
+        var found = Prove(bow);
+        Assert.Equal(SurfaceFoldOutcome.Folds, found.Outcome);
+        Assert.True(found.At is { } at && at.DistanceTo(P(0, 0, 5)) < 1e-9, $"{found.At}");
+    }
+
+    [Fact]
+    public void A_flat_fold_is_not_proved()
+    {
+        // (x, y) = (10u, 10(2v − 1)²) in the plane z = 0: the sheet folds back along v = 1/2 onto itself, every point but
+        // the fold's covered twice, its normal (0, 0, ·) changing sign there; no triangle of it crosses another
+        var flat = Spline(new[,] { { P(0, 10, 0), P(0, -10, 0), P(0, 10, 0) }, { P(10, 10, 0), P(10, -10, 0), P(10, 10, 0) } }, 1, 2);
+        Assert.Equal(new Point3D(3, 2.5, 0).DistanceTo(flat.Value(0.3, 0.25)), flat.Value(0.3, 0.75).DistanceTo(P(3, 2.5, 0)), 12);
+        // Its normal vanishes along the fold, the row v = 1/2, on y = 0
+        var found = Prove(flat);
+        Assert.Equal(SurfaceFoldOutcome.Folds, found.Outcome);
+        Assert.True(found.At is { } at && Math.Abs(at.Y) < 1e-12 && Math.Abs(at.Z) < 1e-12, $"{found.At}");
+    }
+
+    // NetworkSurface review 2: two spirals, A at z = 0 with r = 10 + 2f·t and B at z = 10 with r = 30 − 2(1 − f)·t, t to
+    // 2π + 1, and straight rulings A(t) to B(t). At t and t + 2π (one angle) the rulings' radii at height z differ by
+    // 4πf − 4πz/10, so the sheet passes through itself at z = 10f, for t in [0, 1]: beside its boundary section z = 0
+    private static Point3D SpiralA(double t, double f) => P((10 + 2 * f * t) * Math.Cos(t), (10 + 2 * f * t) * Math.Sin(t), 0);
+
+    private static Point3D SpiralB(double t, double f) => P((30 - 2 * (1 - f) * t) * Math.Cos(t), (30 - 2 * (1 - f) * t) * Math.Sin(t), 10);
+
+    private const double SpiralEnd = 2 * Math.PI + 1;
+
+    // The ruled sheet: the spirals as cubic B-splines with poles on them (73 at even t), ruled straight across
+    private static BSplineSurface RuledSpirals(double f)
+    {
+        const int n = 73;
+        var poles = new Point3D[n, 2];
+        for (int k = 0; k < n; k++)
+            (poles[k, 0], poles[k, 1]) = (SpiralA(SpiralEnd * k / (n - 1), f), SpiralB(SpiralEnd * k / (n - 1), f));
+        return Spline(poles, 3, 1);
+    }
+
+    // Where a point lies on the surface in each of two ranges of u: the nearest of a fine grid of each, and its u
+    private static (double Distance, double U) Nearest(Surface surface, Point3D at, double u0, double u1)
+    {
+        (double, double) best = (double.MaxValue, 0);
+        for (int i = 0; i <= 600; i++)
+            for (int j = 0; j <= 200; j++)
+            {
+                var u = u0 + (u1 - u0) * i / 600;
+                var d = surface.Value(u, j / 200.0).DistanceTo(at);
+                if (d < best.Item1)
+                    best = (d, u);
+            }
+        return best;
+    }
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.02)]
+    public void A_ruled_sheet_crossing_itself_beside_its_boundary_section_is_found_crossing(double f)
+    {
+        var sheet = RuledSpirals(f);
+        var found = Prove(sheet);
+        Assert.Equal(SurfaceFoldOutcome.CrossesItself, found.Outcome);
+        var at = found.At!.Value;
+        // Checked here by other means: the point lies on the sheet's first turn and on its second (u past 2π / (2π + 1)),
+        // near height 10f (the splines' poles lie on the spirals, so the sheet is near, not exactly, the rulings)
+        var first = Nearest(sheet, at, 0, 1.2 / SpiralEnd);
+        var second = Nearest(sheet, at, 2 * Math.PI / SpiralEnd, 1);
+        output.WriteLine($"at {at}: first turn {first}, second {second}");
+        Assert.True(first.Distance < 0.08 && second.Distance < 0.08, $"{first} {second}");
+        Assert.True(Math.Abs(at.Z - 10 * f) < 0.1, $"{at}");
+    }
+
+    // The network surface NetworkSurface builds: the kernel's Gordon surface through the spirals (cubic B-splines with
+    // poles on them) and straight rails from A(t) to B(t) at t = 0, 2, 3.5, 5 and the end
+    private static BSplineSurface GordonSpirals(double f)
+    {
+        const int n = 73;
+        var knots = Enumerable.Range(0, n - 2).Select(i => (double)i / (n - 3)).ToArray();
+        int[] mults = [4, .. Enumerable.Repeat(1, n - 4), 4];
+        var a = new BSplineCurve3D([.. Enumerable.Range(0, n).Select(k => SpiralA(SpiralEnd * k / (n - 1), f))], knots, mults, 3);
+        var b = new BSplineCurve3D([.. Enumerable.Range(0, n).Select(k => SpiralB(SpiralEnd * k / (n - 1), f))], knots, mults, 3);
+        var profiles = new NCollection_Array1<Curve3D>(1, 2) { [1] = a, [2] = b };
+        double[] at = [0, 2, 3.5, 5, SpiralEnd];
+        var guides = new NCollection_Array1<Curve3D>(1, at.Length);
+        for (int k = 0; k < at.Length; k++)
+        {
+            var u = at[k] / SpiralEnd;
+            guides[k + 1] = new BSplineCurve3D([a.Value(u), b.Value(u)], [0, 1], [2, 2], 1);
+        }
+        var gordon = new Gordon();
+        gordon.Init(profiles, guides, 1e-4);
+        gordon.Perform();
+        Assert.True(gordon.IsDone);
+        return gordon.Surface();
+    }
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.02)]
+    public void The_network_sheet_crossing_itself_beside_its_boundary_section_is_found_crossing(double f)
+    {
+        var sheet = GordonSpirals(f);
+        var found = Prove(sheet);
+        Assert.Equal(SurfaceFoldOutcome.CrossesItself, found.Outcome);
+        var at = found.At!.Value;
+        sheet.ParameterBounds(out var u0, out var u1, out _, out _);
+        // Profiles along u: the sheet's first turn and its second, the point on both
+        var first = Nearest(sheet, at, u0, u0 + (u1 - u0) * 1.2 / SpiralEnd);
+        var second = Nearest(sheet, at, u0 + (u1 - u0) * 2 * Math.PI / SpiralEnd, u1);
+        output.WriteLine($"at {at}: first turn {first}, second {second}");
+        Assert.True(first.Distance < 0.08 && second.Distance < 0.08, $"{first} {second}");
+        Assert.True(Math.Abs(at.Z - 10 * f) < 0.5, $"{at}");
+    }
+
+    // ---- Adversarial ----
+
+    // A sheet coiled one and a quarter turns about z, its second turn outside its first by the gap given: poles at
+    // radius 10 + gap·a/(2π), angle a, height 0 and 10, a cubic B-spline along u with uniform knots, so that on the
+    // spans away from its clamped ends (CoilBounds) its turns differ by the gap times about 0.994 along the radius alone.
+    // (Its clamped ends pull it in: the last span's comes within the gap of the first turn, and is left out.)
+    private const int PerTurn = 32, CoilPoles = PerTurn + PerTurn / 4 + 9;
+
+    private static (Interval, Interval) CoilBounds => (new Interval(3.0 / (CoilPoles - 3), 1 - 3.0 / (CoilPoles - 3)), new Interval(0, 1));
+
+    private static BSplineSurface Coil(double gap)
+    {
+        const int n = CoilPoles;
+        var poles = new Point3D[n, 2];
+        for (int k = 0; k < n; k++)
+        {
+            var a = 2 * Math.PI * (k - 4) / PerTurn;
+            var r = 10 + gap * a / (2 * Math.PI);
+            (poles[k, 0], poles[k, 1]) = (P(r * Math.Cos(a), r * Math.Sin(a), 0), P(r * Math.Cos(a), r * Math.Sin(a), 10));
+        }
+        return Spline(poles, 3, 1);
+    }
+
+    [Theory]
+    [InlineData(1.0, true)]
+    [InlineData(1e-2, true)]
+    [InlineData(1e-4, true)]
+    [InlineData(0.0, false)]
+    [InlineData(1e-9, false)]
+    [InlineData(1e-8, false)]
+    public void Two_turns_of_a_coil_a_gap_apart_are_proved_apart_and_a_gap_under_the_tolerance_is_not(double gap, bool proved)
+    {
+        // The turns' poles differ by the gap along the radius alone, so the turns of the sheet lie that far apart (or on
+        // each other, gap 0); under the kernel's tolerance (1e-7) the two can't be told apart, and the face isn't proved
+        var found = Prove(Coil(gap), CoilBounds);
+        Assert.Equal(proved, found.Outcome == SurfaceFoldOutcome.Proved);
+    }
+
+    [Fact]
+    public void A_thin_sheet_crossing_another_part_of_itself_at_a_shallow_angle_is_found()
+    {
+        // The coil's second turn tilted to pass through its first: its radius 10 + (z − 5)·0.002 more than the first's,
+        // the turns crossing along z = 5 at an angle of about a tenth of a degree
+        const int n = CoilPoles;
+        var poles = new Point3D[n, 2];
+        for (int k = 0; k < n; k++)
+        {
+            var a = 2 * Math.PI * (k - 4) / PerTurn;
+            var lean = a / (2 * Math.PI) * 0.01;
+            (poles[k, 0], poles[k, 1]) = (P((10 - lean) * Math.Cos(a), (10 - lean) * Math.Sin(a), 0), P((10 + lean) * Math.Cos(a), (10 + lean) * Math.Sin(a), 10));
+        }
+        var found = Prove(Spline(poles, 3, 1), CoilBounds);
+        Assert.Equal(SurfaceFoldOutcome.CrossesItself, found.Outcome);
+        Assert.True(Math.Abs(found.At!.Value.Z - 5) < 1e-6, $"{found.At}");
+    }
+
+    // N = 10·(t, 0.3·t·(t − 0.5)²), w = 0.16 + t² (LoftFoldProofTests' RationalLoop): N's control vectors lie within 21°
+    // of +x, yet S = N/w passes through (10, 0.27) at t = 0.2 and 0.8; here along u, ruled straight up z
+    private static BSplineSurface RationalLoop(double[] knots)
+    {
+        double[] x = [0, 1.0 / 3, 2.0 / 3, 1], y = [0, 0.025, -0.05, 0.075], w = [0.16, 0.16, 0.16 + 1.0 / 3, 1.16];
+        var poles = new Point3D[4, 2];
+        var weights = new double[4, 2];
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 2; j++)
+                (poles[i, j], weights[i, j]) = (P(10 * x[i] / w[i], 10 * y[i] / w[i], 5 * j), w[i]);
+        var s = Spline(poles, 3, 1, weights);
+        foreach (var k in knots)
+            s.InsertUKnot(k, 1, 0, true);
+        return s;
+    }
+
+    [Theory]
+    [InlineData(new double[0])]
+    [InlineData(new double[] { 0.1, 0.3, 0.5, 0.7, 0.9 })]
+    [InlineData(new double[] { 0.1, 0.2, 0.2 + 1e-10, 0.5, 0.8, 0.8 + 1e-10, 0.9 })]
+    public void A_rational_face_whose_numerator_cone_is_narrow_but_which_crosses_itself_is_found_crossing(double[] knots)
+    {
+        var s = RationalLoop(knots);
+        // Checked by the formula: N(0.2) = (2, 0.054), w = 0.2, at either t
+        Assert.True(s.Value(0.2, 0.5).DistanceTo(P(10, 0.27, 2.5)) < 1e-12 && s.Value(0.8, 0.5).DistanceTo(P(10, 0.27, 2.5)) < 1e-12);
+        var found = Prove(s);
+        Assert.Equal(SurfaceFoldOutcome.CrossesItself, found.Outcome);
+        var at = found.At!.Value;
+        Assert.True(Math.Abs(at.X - 10) < 1e-6 && Math.Abs(at.Y - 0.27) < 1e-6, $"{at}");
+    }
+
+    [Fact]
+    public void A_crease_turning_the_sheet_back_by_177_degrees_without_crossing_is_proved_and_one_that_crosses_is_found()
+    {
+        // Degree 1 along u through (0, 0), (10, 0), (0, 0.5): the sheet turns back by 177° at its middle row of poles, its
+        // two halves meeting only at the crease (the second rises from y = 0 at x = 10 to 0.5 at x = 0). One-to-one: the
+        // joined proof's cone of S_u, about +y, holds both halves' directions within 88.6°
+        var back = new[,] { { P(0, 0, 0), P(0, 0, 10) }, { P(10, 0, 0), P(10, 0, 10) }, { P(0, 0.5, 0), P(0, 0.5, 10) } };
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(Spline(back, 1, 1)).Outcome);
+        // On through (10, 1) and down to (5, −1): the last leg crosses the first where y = 0, at x = 7.5, all the way up
+        var crossing = new[,] { { P(0, 0, 0), P(0, 0, 10) }, { P(10, 0, 0), P(10, 0, 10) }, { P(10, 1, 0), P(10, 1, 10) }, { P(5, -1, 0), P(5, -1, 10) } };
+        var found = Prove(Spline(crossing, 1, 1));
+        Assert.Equal(SurfaceFoldOutcome.CrossesItself, found.Outcome);
+        Assert.True(found.At is { } at && Math.Abs(at.X - 7.5) < 1e-9 && Math.Abs(at.Y) < 1e-9, $"{found.At}");
+    }
+}

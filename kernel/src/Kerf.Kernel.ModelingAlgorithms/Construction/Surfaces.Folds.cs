@@ -1,0 +1,155 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Geometry.Conversion;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
+using Kerf.Topology;
+
+namespace Kerf.Construction;
+
+public static partial class Surfaces
+{
+    /// <summary>
+    /// Whether a face's surface folds back on itself or passes through itself, proved (decision 93001): over the face's
+    /// parameter box, the surface is proved to have a normal everywhere and to pass through no point twice, or it is said
+    /// where it folds, where it crosses itself, or where it couldn't be proved either way.
+    /// </summary>
+    /// <remarks>
+    /// <para>A proof, not a sample. The surface is cut into its Bézier patches, each halved until the cones of its
+    /// derivatives' directions prove its normal never vanishes and the patch one-to-one; then every two patches whose
+    /// boxes meet are proved to share no point: by their boxes or a plane between them, halving to a depth; next to each
+    /// other, by the cones of the rectangle that holds both. A fold or a crossing anywhere, however small and however near
+    /// the boundary, a flat bow-tie included, keeps the face from being <see cref="SurfaceFoldOutcome.Proved"/>.</para>
+    /// <para>A closed face's seam (its first and last rows of poles equal) and a pole (a boundary row of poles all one
+    /// point, as a sphere's) are proved across: points that are one point there count as one. A row collapsed inside the
+    /// box is a pinch, not a pole.</para>
+    /// <para><see cref="SurfaceFoldOutcome.Folds"/> is said only where the normal is seen to vanish;
+    /// <see cref="SurfaceFoldOutcome.CrossesItself"/> only where a point common to two separate parts of the surface is
+    /// found by Newton's method to 1e-12 of its size (two parts a tolerance apart don't count as meeting). Anything else not proved is
+    /// <see cref="SurfaceFoldOutcome.NotProved"/>, naming where and why: a normal that turns over without being seen to
+    /// vanish, two parts too near to tell apart, an interior crease sharper than the cones allow, a near-closed seam,
+    /// poles along both directions, or the work limit. It is never proved where it isn't.</para>
+    /// <para>B-spline and Bézier surfaces, and the trimmed ones of them, are proved over the face's parameter box; a
+    /// cylinder, cone, sphere and torus are converted to a B-spline exactly first; a plane is proved at once. Other kinds
+    /// are not proved. A face trimmed inside its box is proved over the whole box, so a fold outside the face but within
+    /// its box keeps it from being proved.</para>
+    /// </remarks>
+    /// <param name="face">The face.</param>
+    /// <param name="cancellationToken">Stops the proof, which is then not proved.</param>
+    /// <returns>The outcome (never a failure: an engine failure, or a face with no surface, is not proved).</returns>
+    /// <exception cref="ArgumentException">The face is empty.</exception>
+    public static Result<SurfaceFoldProof> Folds(Face face, CancellationToken cancellationToken = default)
+    {
+        if (face.IsDefault)
+        {
+            throw new KernelArgumentException("The face to prove free of folds is empty.", nameof(face));
+        }
+        Surface? surface = Tool.Surface(face, out Placement placement);
+        if (surface is null)
+        {
+            return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, "the face has no surface");
+        }
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        SurfaceFoldProof proof = Proved(surface, u0, u1, v0, v1, cancellationToken);
+        return placement.IsIdentity || proof.At is not { } at ? proof : proof with { At = at.Transformed(placement.Transform) };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="surface"/>, over <paramref name="bounds"/> (its own bounds where null), folds back on itself
+    /// or passes through itself, proved: as <see cref="Folds(Face, CancellationToken)"/>, for a surface not yet a face.
+    /// </summary>
+    /// <param name="surface">The surface.</param>
+    /// <param name="bounds">The rectangle of its parameters to prove; its own bounds where null.</param>
+    /// <param name="cancellationToken">Stops the proof, which is then not proved.</param>
+    /// <returns>The outcome.</returns>
+    /// <exception cref="ArgumentNullException">The surface is null.</exception>
+    public static Result<SurfaceFoldProof> Folds(Surface surface, (Interval U, Interval V)? bounds = null, CancellationToken cancellationToken = default)
+    {
+        KernelArgumentNullException.ThrowIfNull(surface);
+        double u0, u1, v0, v1;
+        if (bounds is { } given)
+        {
+            (u0, u1, v0, v1) = (given.U.Minimum, given.U.Maximum, given.V.Minimum, given.V.Maximum);
+        }
+        else
+        {
+            surface.ParameterBounds(out u0, out u1, out v0, out v1);
+        }
+        return Proved(surface, u0, u1, v0, v1, cancellationToken);
+    }
+
+    private static SurfaceFoldProof Proved(Surface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation)
+    {
+        try
+        {
+            if (surface is TrimmedSurface trimmed)
+            {
+                trimmed.ParameterBounds(out double tu0, out double tu1, out double tv0, out double tv1);
+                (u0, u1, v0, v1) = (Math.Max(u0, tu0), Math.Min(u1, tu1), Math.Max(v0, tv0), Math.Min(v1, tv1));
+                surface = trimmed.BasisSurface;
+            }
+            BSplineSurface? spline = null;
+            switch (surface)
+            {
+                case PlaneSurface:
+                    // A plane's map is affine and one-to-one: it neither folds nor crosses itself
+                    return new SurfaceFoldProof(SurfaceFoldOutcome.Proved, null, "a plane neither folds nor crosses itself");
+                case BSplineSurface b:
+                    spline = b;
+                    break;
+                case BezierSurface:
+                    spline = GeomConvert.SurfaceToBSplineSurface(surface);
+                    break;
+                case CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface:
+                    // Exactly, over the box: the converted surface's own parameters then cover just the box
+                    if (!(u1 > u0) || !(v1 > v0) || !double.IsFinite(u1 - u0) || !double.IsFinite(v1 - v0))
+                    {
+                        return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, "the parameter box is empty or unbounded");
+                    }
+                    spline = GeomConvert.SurfaceToBSplineSurface(new TrimmedSurface(surface, u0, u1, v0, v1));
+                    spline.ParameterBounds(out u0, out u1, out v0, out v1);
+                    break;
+            }
+            if (spline is null)
+            {
+                return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, $"a {surface.GetType().Name} isn't a kind the proof handles");
+            }
+            var found = FaceFoldProof.Prove(spline, u0, u1, v0, v1, cancellation);
+            var outcome = found.Outcome switch
+            {
+                FaceFoldProof.Outcome.Proved => SurfaceFoldOutcome.Proved,
+                FaceFoldProof.Outcome.Folds => SurfaceFoldOutcome.Folds,
+                FaceFoldProof.Outcome.CrossesItself => SurfaceFoldOutcome.CrossesItself,
+                _ => SurfaceFoldOutcome.NotProved,
+            };
+            return new SurfaceFoldProof(outcome, found.At, found.Reason);
+        }
+        catch (Exception caught) when (caught is not OutOfMemoryException)
+        {
+            return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, "the proof couldn't be carried out: " + caught.Message);
+        }
+    }
+}
+
+/// <summary>What <see cref="Surfaces.Folds(Face, CancellationToken)"/> found of a surface.</summary>
+public enum SurfaceFoldOutcome
+{
+    /// <summary>Proved: its normal never vanishes, and it passes through no point twice.</summary>
+    Proved,
+
+    /// <summary>It folds or pinches: its normal is seen to vanish at <see cref="SurfaceFoldProof.At"/>.</summary>
+    Folds,
+
+    /// <summary>It passes through itself: <see cref="SurfaceFoldProof.At"/> is a point found on two separate parts of it.</summary>
+    CrossesItself,
+
+    /// <summary>Neither proved nor shown wrong: <see cref="SurfaceFoldProof.Reason"/> says why, near <see cref="SurfaceFoldProof.At"/>.</summary>
+    NotProved,
+}
+
+/// <summary>The outcome of <see cref="Surfaces.Folds(Face, CancellationToken)"/>.</summary>
+/// <param name="Outcome">Proved, or what it does, or not proved.</param>
+/// <param name="At">Where (in the face's placement), for any outcome but Proved; null where the proof had no place to name.</param>
+/// <param name="Reason">Why, in words.</param>
+public sealed record SurfaceFoldProof(SurfaceFoldOutcome Outcome, Point3D? At, string Reason);
