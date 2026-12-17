@@ -1367,6 +1367,14 @@ internal sealed class Sweep
             }
         }
 
+        if (!sing && vf.IsSame(vl) && Tool.Degenerated(E))
+        {
+            // Kerf (decision 92701): an edge already made degenerate by the face before (a section's corner within a hair
+            // of the sweep's axis, its path a circle shorter than the vertex's tolerance) stays a point here, its vertex's
+            // tolerance grown below to hold this face's iso; OCCT read its missing curve and failed (Standard_NullObject)
+            sing = true;
+        }
+
         if (isUiso)
         {
             Point2D p = new(valIso, 0);

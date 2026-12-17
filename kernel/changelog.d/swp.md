@@ -8,3 +8,5 @@
   92701), not a spindle: the three-point arc's radius 1e-15 short of the disc's had failed SolidCraft's case 50.
 - **A sweep of a line section starting on the sweep's axis** (a corner on a bend's centre) makes a cone with its apex
   there, where it failed on a direction of zero length, as OCCT does (decision 92701).
+- **A sweep whose section has a corner within a hair of the sweep's axis builds** (decision 92701), where the second face
+  read the degenerate edge of the corner's tiny path and failed as `engine.null-object`.

@@ -143,12 +143,17 @@ public class SweepTouchTests
 
     // A hair inside the centre builds as it did, its ratio under 1: a circle by a millionth of the radius, which the
     // support's polygons (within a millionth of the reach above it) had refused; the straight
-    // sections, whose support is exact, at a thousandth (at a millionth their build fails, as before: see above)
+    // sections, whose support is exact, at a thousandth (the rectangle at a millionth fails, as before: see above); the
+    // diamond's corner within a hair of the axis, its path a circle shorter than the vertex's tolerance, which had failed as
+    // engine.null-object reading the degenerate edge's missing curve
     [Theory]
     [InlineData("circle", 1e-5)]
     [InlineData("circle", 1e-6)]
     [InlineData("rectangle", 1e-3)]
     [InlineData("diamond", 1e-3)]
+    [InlineData("diamond", 1e-5)]
+    [InlineData("diamond", 1e-6)]
+    [InlineData("diamond", 2e-7)]
     [InlineData("off-centre", 1e-6)]
     public void A_hair_inside_the_centre_builds(string name, double gap)
     {
@@ -186,15 +191,36 @@ public class SweepTouchTests
     }
 
     // Within the tolerance (1e-7) of the centre, either side, is at it: the torus's tube wider than its radius by 5e-8 is a
-    // horn torus to the tolerance
+    // horn torus to the tolerance; the diamond's corner past the axis by the tolerance itself (sweep-too-tight before
+    // decision 92701, then engine.null-object in the build), and its corner 1e-8 and 1e-7 inside it (engine.null-object)
     [Theory]
-    [InlineData(-5e-8)]
-    [InlineData(5e-8)]
-    public void Within_the_tolerance_of_the_centre_is_at_it(double gap)
+    [InlineData("circle", -5e-8)]
+    [InlineData("circle", 5e-8)]
+    [InlineData("diamond", -5e-8)]
+    [InlineData("diamond", -1e-7)]
+    [InlineData("diamond", 1e-8)]
+    [InlineData("diamond", 1e-7)]
+    public void Within_the_tolerance_of_the_centre_is_at_it(string name, double gap)
     {
-        var swept = Sweep(Start * Profile("circle", gap).Profile, Bend(90));
+        var swept = Sweep(Start * Profile(name, gap).Profile, Bend(90));
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.Equal(1, swept.Value.Report.TightestRatio);
-        HoldsPappus(swept.Value, "circle", 90, gap);
+        HoldsPappus(swept.Value, name, 90, gap);
+    }
+
+    // Under a rail the frame's turning isn't known and the whole reach R stands for the reach towards the centre: a section
+    // of lines whose whole reach is the radius (the diamond: its corner on the axis, its far corner 4 out, 3 up or down) is
+    // proved by κ·R within the tolerance of 1, and builds, its volume within the rail frame's own fit (2.6e-6 of it)
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-5e-8)]
+    public void A_touch_under_a_rail_whose_whole_reach_is_the_radius_builds(double gap)
+    {
+        var rail = new CenterArc(P(0, 0, 5), Rho, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var swept = Sweep(Start * Profile("diamond", gap).Profile, Bend(90), new ModelSweepOptions { Frame = ModelSweepFrame.Rail(rail) });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        double expected = 18 * (3 + gap) * Math.PI / 2;
+        Assert.Equal(expected, swept.Value.Shape.Volume, expected * 1e-5);
     }
 }
