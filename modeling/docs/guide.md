@@ -1183,6 +1183,27 @@ Sketch plate = new Rectangle(20, 10);
 Result<Sketch> corners = Chamfer(plate, plate.Vertices(), 2);
 ```
 
+**A chamfer's distances are along its faces**, as OCCT's and build123d's are: on a plane from the edge, on a curved
+face the straight chord from the edge in the section square to it. Some CAD systems give a chamfer by the radius of a
+ball rolled between the faces instead, the chamfer through the ball's two contacts: that's `ChamferMode.RollingBall`,
+one distance on each edge (a second distance or an angle is refused). Between two planes the two agree through
+leg = r · tan(θ / 2), θ the angle between the faces' normals: r on a right-angled edge, 0.577 r on a hexagonal prism's
+upright edge (θ = 60°). Where a round wall runs out tangent into a flat face (a knife edge, θ = 180°), no single length
+is the ball's, but the ball still has two contacts: on the flat at √(4 R r) from the edge, R the wall's radius, and on
+the wall where the line through the two centres meets it. Where every section of the edge is the same (a straight edge
+between planes or a plane and a cylinder along it, a circle about the axis of the faces beside it), the contacts are
+found in closed form and it's the chamfer by those two distances; elsewhere (an ellipse where a slanted face cuts a
+wall, say) it's built from Kerf's fillet of that radius, each section's arc replaced by its chord, and checked against
+the volume between the arcs and the chords, integrated. Where the fillet's faces meet one another (a chain of edges, a
+corner) and the closed form doesn't take them, it fails, saying so:
+
+```csharp
+// The knife edge where a wall of radius 21 meets the back face y = 0 tangentially at x = 62.1667, chamfered by a ball of 2
+Result<Part> knife = Chamfer(part, [edge], 2, new ChamferOptions { Mode = ChamferMode.RollingBall });   // takes off 159.236 over 10 mm
+// The same as its two contacts, the chamfer by distances on a straight edge between a plane and a cylinder along it
+Result<Part> same = Chamfer(part, [edge], Math.Sqrt(84 * 2), 12.3851, reference: back);
+```
+
 The objects have the same operations as shorthands, in the kernel's argument order (the selection, then the sizes),
 returning the object and throwing a `ModelingException` where the operation fails; a warning is on the object, as an
 operation's is: `box.Fillet(topEdges, 2)`, `box.Chamfer(vertical, 1.5, Angle.FromDegrees(30))`,
@@ -1194,11 +1215,13 @@ from. **A chamfer can't be longer than the tightest convex arc in a face beside 
 its edge is the outline stepped in by the length, and past the arc's radius that closes up and crosses itself. So
 `Chamfer` refuses such a length at once, saying what fits (`modeling.chamfer-failed`: "… the most that fits is 1.7,
 the radius of the tightest convex arc in a face beside them …"), as `Fillet` does for a radius wider than a face.
-With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
+At the arc's radius itself the arc's edge closes to a point, and that is built: a 30 mm cube whose upright edges are
+rounded 5, its bottom loop chamfered 5, is 25094.395 (the bottom face a 20 × 20 square, a cone from each corner up to
+its round). With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
 chamfered all round, so one straight edge of a rounded outline is held to the arcs too. `FindMaximumChamferDistance(edges)`, as
-`FindMaximumFilletRadius`, finds the largest single length that builds: the proved limit where it builds, or else just under it, by
-twice the shape's tolerance there, where that builds (1.6999998 on the box above, whose corners close to a point at
-1.7), and otherwise a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
+`FindMaximumFilletRadius`, finds the largest single length that builds: the proved limit where it builds (1.7 on the box above, whose corners
+close to a point there), or else just under it, by twice the shape's tolerance there, where that builds, and otherwise
+a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
 code where the search finds none. The kernel's `ChamferDistanceBound` and `FilletRadiusBound` (on a `Part`, its own
 `part.FilletRadiusBound(edges)`) give the limit with that tolerance, without trying. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
@@ -1249,6 +1272,21 @@ double most = hex.FindMaximumChamferDistance(hex.Edges().GroupBy(Axis3D.ZAxis).L
 Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Join` (`JoinKind.Arc`, `JoinKind.Intersection`) and `Side` in `ModelOffsetOptions`.
+
+**Some faces moved.** `OffsetFaces(part, faces, distance)`, or `part.OffsetFaces(faces, distance)`, moves only the faces
+given along their normals, out of the material when positive (other CAD systems' Offset Face, a push or pull). The faces
+beside them extend or trim along their own surfaces to meet them, and the rest stay where they were. A round beside a
+moved face (a cylinder, torus or sphere tangent to it and to one other face) keeps its radius: Kerf takes it off, moves
+the faces, and rounds the edge again at that radius with its fillet's checks. Every moved face is checked to lie at the
+distance from where it was, and the volume against what the moved faces' areas, before and after, account for. A face
+that meets a moved one tangentially and isn't such a round (a slot's round end beside its flat side) is refused, as is
+a round the fillet can't put back (past both its faces' ends) or a face moved through the solid, each saying which (a round
+past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning):
+
+```csharp
+// A 60 x 40 x 10 box with a boss of radius 10 on it, its foot rounded 2: the boss's wall out 1, the round following
+Part grown = OffsetFaces(boss, [boss.Faces().Where(GeometryKind.Cylinder).Single()], 1).Value;   // 27863.0655 (Pappus)
+```
 
 **A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
 its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a

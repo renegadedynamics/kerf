@@ -2274,6 +2274,7 @@ public enum Kerf.Fillets.ChamferMode
   ByDistances = 0
   ConstantThroat = 1
   ConstantThroatWithPenetration = 2
+  RollingBall = 3
 public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public ChamferOptions()
   public ChamferMode Mode { get; init; }
@@ -2975,6 +2976,7 @@ public static class Kerf.Offsets.OffsetOperations
   public static Result<ShapeWithHistory<Shape>> Offset2D(this Wire wire, double distance, Face plane, Offset2DOptions? options = default)
   public static Result<ShapeWithHistory<Shape>> Offset2D<TShape>(this TShape shape, double distance, Offset2DOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Offset<TShape>(this TShape shape, double distance, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> OffsetFaces<TShape>(this TShape shape, IEnumerable<Face> faces, double distance, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> ThickSolid<TShape>(this TShape shape, IEnumerable<Face> openings, double thickness, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Solid>> Hollow(this Solid solid, IEnumerable<Face> openings, double thickness, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Solid>> Thicken<TShape>(this TShape shape, double thickness, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
