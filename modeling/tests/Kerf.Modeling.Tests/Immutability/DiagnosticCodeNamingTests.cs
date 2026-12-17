@@ -14,6 +14,15 @@ public class DiagnosticCodeNamingTests
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
+    // Each code has an entry in kernel/docs/api/diagnostics.md or sketching/docs/diagnostics.md, which the kerf-cad
+    // skill bundles: 80 codes had none before 0.13.0
+    [Fact]
+    public void Every_public_code_is_documented()
+    {
+        List<string> problems = DiagnosticCodeRules.UndocumentedCodes([typeof(Kerf.Modeling.Part).Assembly], ApiSurface.RepositoryRoot());
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
     [Fact]
     public void No_code_is_made_from_a_literal_outside_a_holder()
     {

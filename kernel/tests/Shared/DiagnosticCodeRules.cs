@@ -107,6 +107,21 @@ public static class DiagnosticCodeRules
         return problems;
     }
 
+    /// <summary>The documents that list the codes, from the repository's root: the kernel's, and Kerf.Sketching's own.</summary>
+    public static readonly IReadOnlyList<string> Documents = ["kernel/docs/api/diagnostics.md", "sketching/docs/diagnostics.md"];
+
+    /// <summary>
+    /// The assemblies' public codes that no document of <see cref="Documents"/> names in backticks (<c>`boolean.failed`</c>),
+    /// one line each; empty when each has an entry. 80 codes had none before 0.13.0.
+    /// </summary>
+    public static List<string> UndocumentedCodes(IEnumerable<Assembly> assemblies, string repositoryRoot)
+    {
+        string text = string.Concat(Documents.Select(d => File.ReadAllText(Path.Combine(repositoryRoot, d), Encoding.UTF8)));
+        return [.. Codes(assemblies)
+            .Where(c => !text.Contains("`" + c.Value + "`", StringComparison.Ordinal))
+            .Select(c => $"{c.Value} ({c.Type}.{c.Property}) has no entry in {string.Join(" or ", Documents)}")];
+    }
+
     /// <summary>
     /// Codes made from a literal outside the holders' files, under the given folders: those not on the list of a lower
     /// layer's copies, and copies whose string no holder has.
