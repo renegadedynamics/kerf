@@ -483,11 +483,14 @@ public static class MeasureOperations
         /// the point and why (decision 2941): every line it tried touched a B-spline or Bézier face too closely to prove where
         /// it crosses, or the proof's work for the point ran out. Never a guess.
         /// </returns>
-        /// <exception cref="ArgumentException">The shape is null, or the tolerance is NaN and the shape has a face no shell holds.</exception>
+        /// <exception cref="ArgumentException">The shape is null, the point has a NaN or infinite coordinate (or one past 2e100), or the tolerance is
+        /// NaN (decision 92102; before 0.13 a NaN tolerance threw only where the shape had a face no shell holds).</exception>
         /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
         public Result<bool> IsOnFace(Point3D point, double tolerance = Tolerances.Linear)
         {
             Shape s = NotNull(shape.AsShape());
+            Finite(point);
+            NotNaN(tolerance);
             Result<Shape> solid = MeshSolids.Of(s, "Whether a point is on a face", []);
             if (!solid.TryGetValue(out s))
             {
@@ -649,7 +652,8 @@ public static class MeasureOperations
         /// </summary>
         /// <returns>Where the point is, an approximation kept past its tolerance on the way its warning (decision 2797); before
         /// 0.11 such an approximation threw (decision 3008).</returns>
-        /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh).</exception>
+        /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh); or the parameters
+        /// have a NaN or infinite coordinate (or one past 2e100), or the tolerance is NaN (decision 92102).</exception>
         public Result<Containment> Classify(Point2D parameters, double tolerance = Tolerances.Linear)
         {
             if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
@@ -658,6 +662,8 @@ public static class MeasureOperations
             }
 
             Face f = NotNull(face.AsShape()).As<Face>();
+            Finite(parameters);
+            NotNaN(tolerance);
             return ExpectedFailures.Run((f, parameters, tolerance), static a => new FaceClassifier2D(a.f, a.tolerance).Perform(a.parameters));
         }
 
@@ -666,7 +672,8 @@ public static class MeasureOperations
         /// <see cref="Classify(Face, Point2D, double)"/> gives it, and the face's wires are sampled once for them all (decision
         /// 3025). Only its holder keeps it: a caller asking many points of a face holds one while it asks them.
         /// </summary>
-        /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh).</exception>
+        /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh); or the tolerance
+        /// is NaN (decision 92102).</exception>
         public FaceParameterClassifier ParameterClassifier(double tolerance = Tolerances.Linear)
         {
             if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
@@ -674,6 +681,7 @@ public static class MeasureOperations
                 throw new KernelArgumentException("The face has no surface, so no parameters: a face of triangles (a mesh) is classified as the solid it bounds, by ClassifyPoint.", nameof(face));
             }
 
+            NotNaN(tolerance);
             return new FaceParameterClassifier(NotNull(face.AsShape()).As<Face>(), tolerance);
         }
 
@@ -682,12 +690,15 @@ public static class MeasureOperations
         /// to it (OCCT's <c>ShapeAnalysis_Surface::ValueOfUV</c> and <c>Gap</c>, in the surface's own placement), within
         /// <paramref name="tolerance"/>. On a periodic surface they may be off the face by a period.
         /// </summary>
-        /// <exception cref="ArgumentException">The face is null, or has no surface.</exception>
+        /// <exception cref="ArgumentException">The face is null, or has no surface; or the point has a NaN or infinite coordinate (or one past 2e100),
+        /// or the tolerance is NaN (decision 92102).</exception>
         public (Point2D Parameters, double Gap) ParametersOf(Point3D point, double tolerance = Tolerances.Linear)
         {
             Face f = NotNull(face.AsShape()).As<Face>();
             Surface surface = Engine.Topology.Brep.Tool.Surface(f, out Placement location)
                               ?? throw new KernelArgumentException("The face has no surface.", nameof(face));
+            Finite(point);
+            NotNaN(tolerance);
             Point3D local = point.Transformed(location.Transform.Inverted());
             var analysis = new Engine.Healing.Analysis.SurfaceAnalysis(surface);
             Point2D uv = analysis.ValueOfUV(local, tolerance);
@@ -704,7 +715,8 @@ public static class MeasureOperations
         /// </summary>
         /// <returns>Where the point is, or a failure where the solid holds a mesh that bounds no solid (as for
         /// <c>ClassifyPoint</c>).</returns>
-        /// <exception cref="ArgumentException">The solid is null.</exception>
+        /// <exception cref="ArgumentException">The solid is null, the point has a NaN or infinite coordinate (or one past 2e100), or the tolerance is
+        /// NaN (decision 92102).</exception>
         public Result<Containment> Classify(Point3D point, double tolerance = Tolerances.Linear) => solid.ClassifyPoint(point, tolerance);
     }
 
@@ -718,7 +730,8 @@ public static class MeasureOperations
         /// distance from the face (decision 3336); a shape of such faces alone bounds nothing, so any other point is
         /// <see cref="Containment.Out"/> of it.
         /// </summary>
-        /// <exception cref="ArgumentException">The shape is null, or the tolerance is NaN and the shape has a face no shell holds.</exception>
+        /// <exception cref="ArgumentException">The shape is null, the point has a NaN or infinite coordinate (or one past 2e100), or the tolerance is
+        /// NaN (decision 92102; before 0.13 a NaN tolerance threw only where the shape had a face no shell holds).</exception>
         /// <remarks>
         /// A frozen shape's classifier is kept for the next point asked of it (unit 15C). The classifier reads the nearest
         /// crossing of a line from the point with the shape's faces; where a face is a B-spline or Bézier surface, the
@@ -733,6 +746,8 @@ public static class MeasureOperations
         public Result<Containment> ClassifyPoint(Point3D point, double tolerance = Tolerances.Linear)
         {
             Shape s = NotNull(shape.AsShape());
+            Finite(point);
+            NotNaN(tolerance);
             // A mesh is classified as the solid it bounds (decision 2809), or fails saying why it bounds none
             return ExpectedFailures.Run((s, point, tolerance), static a =>
                 StateWithLooseFaces(MeshSolids.OrThrow(a.s, "A point's classification"), a.point, a.tolerance, decided: false));
@@ -1242,6 +1257,38 @@ public static class MeasureOperations
 
     private static Shape NotNull(Shape shape, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(shape))] string? name = null)
         => shape.IsDefault ? throw new KernelArgumentException("The shape is null.", name) : shape;
+
+    // Kerf (decision 92102): a point to classify with a NaN or infinite coordinate, or a NaN tolerance, is the caller's argument,
+    // refused before any work on every shape alike (a NaN tolerance threw only where the shape had a loose face)
+    internal static void Finite(in Point3D point, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(point))] string? name = null)
+    {
+        // OCCT's infinity, Precision.Infinite() (2e100), is the bound: past it the classifier's ray from the point squares its
+        // coordinates past a double's range, and a point at 1e300 threw a zero-norm direction from inside the classifier
+        double at = Precision.Infinite();
+        if (!(Math.Abs(point.X) < at) || !(Math.Abs(point.Y) < at) || !(Math.Abs(point.Z) < at))
+        {
+            throw new KernelArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The point ({point.X}, {point.Y}, {point.Z}) isn't finite, or is past the kernel's infinity, 2e100, so it has no place to classify."), name);
+        }
+    }
+
+    internal static void Finite(in Point2D parameters, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(parameters))] string? name = null)
+    {
+        double at = Precision.Infinite();
+        if (!(Math.Abs(parameters.X) < at) || !(Math.Abs(parameters.Y) < at))
+        {
+            throw new KernelArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The parameters ({parameters.X}, {parameters.Y}) aren't finite, or are past the kernel's infinity, 2e100, so they have no place to classify."), name);
+        }
+    }
+
+    internal static void NotNaN(double tolerance, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(tolerance))] string? name = null)
+    {
+        if (double.IsNaN(tolerance))
+        {
+            throw new KernelArgumentException("The tolerance is NaN.", name);
+        }
+    }
 }
 
 /// <summary>

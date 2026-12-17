@@ -3,3 +3,6 @@
   spans moved with it. Such spans are now evaluated from their start knot, and lengths, points and placements by length
   are right to 1e-9 (points to the nearest parameter the curve has). A narrow span of a periodic B-spline or of an
   offset of one is refused with `measurement.accuracy-unconfirmed`, naming the span.
+- **Changed: the point classification queries refuse a NaN or infinite point (or one past 2e100) and a NaN
+  tolerance** with an `ArgumentException` naming the argument, on every kind of shape (decision 92102). A NaN tolerance
+  threw only on a shape with a loose face, and a point at 1e300 threw a zero-norm direction from inside the classifier.
