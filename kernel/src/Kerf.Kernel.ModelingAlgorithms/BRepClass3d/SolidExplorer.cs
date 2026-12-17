@@ -1384,27 +1384,53 @@ internal class SolidExplorer
             return false;
         }
 
-        if (_bounds is null)
-        {
-            Box box = new();
-            Bounds.Add(_shape, ref box, false);
-            _bounds = box;
-        }
-
-        if (_bounds.Value.IsVoid || !_bounds.Value.Enlarged(tol).IsOut(p))
+        Box bounds = FiniteBounds();
+        if (bounds.IsVoid || !bounds.Enlarged(tol).IsOut(p))
         {
             return false;
         }
 
         // A box flat in a direction isn't a solid's: OCCT's bug26609_z, an invalid solid of five faces whose box is 2e-7
         // thick, holds the point its test asks for, by the ray, 30 below that box
-        _bounds.Value.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
-        double flat = 10 * Kerf.Engine.Foundation.Precision.Confusion() + 2 * tol;
-        if (xmax - xmin <= flat || ymax - ymin <= flat || zmax - zmin <= flat)
+        bounds.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
+        if (Math.Min(xmax - xmin, Math.Min(ymax - ymin, zmax - zmin)) <= FlatBelow(tol))
         {
             return false;
         }
 
+        return BoundsFiniteRegion(tol);
+    }
+
+    /// <summary>Kerf (decision 92052): the shape's box, as <see cref="IsOutsideFiniteBounds"/> reads it: void for a shape
+    /// rejected (no face). Made when first asked, and kept.</summary>
+    internal Box FiniteBounds()
+    {
+        if (_reject)
+        {
+            return new Box();
+        }
+        if (_bounds is null)
+        {
+            Box box = new();
+            Bounds.Add(_shape, ref box, false);
+            _bounds = box;
+        }
+        return _bounds.Value;
+    }
+
+    /// <summary>Kerf (decision 92052): the extent at or below which <see cref="IsOutsideFiniteBounds"/> takes a box as flat,
+    /// for the tolerance <paramref name="tol"/>.</summary>
+    internal static double FlatBelow(double tol) => 10 * Kerf.Engine.Foundation.Precision.Confusion() + 2 * tol;
+
+    /// <summary>Kerf (decision 92052): whether the shape bounds a finite region, as <see cref="IsOutsideFiniteBounds"/>
+    /// judges it: not rejected, not reversed, its shells closed, no face placed with a scale, and its point at infinity OUT
+    /// (asked with <paramref name="tol"/> the first time, and kept).</summary>
+    internal bool BoundsFiniteRegion(double tol)
+    {
+        if (_reject)
+        {
+            return false;
+        }
         _finite ??= _shape.Orientation != Reversed && IsClosedUnscaled(_shape) && SolidClassifier.InfinitePointState(_shape, tol) == Out;
         return _finite.Value;
     }

@@ -168,6 +168,89 @@ public class TouchingToolsTests
         Assert.Equal(8, edges);
     }
 
+    // Right, with no word of a lost edge, to 1e-7 of the volume
+    private static void Right(Result<ShapeWithHistory<Shape>> made, double want)
+    {
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionEdgeLost);
+        Assert.Equal(want, Volume(made.Value.Shape), 1e-7 * want);
+    }
+
+    // A cylinder of radius r on the axis through (cx, cy) along Z from z0, h high, its seam turned by turn degrees, or its
+    // axis down from z0 + h
+    private static Shape Cylinder(double r, double cx, double cy, double z0, double h, double turn = 0, bool down = false)
+    {
+        var frame = down ? new Frame3D(new Point3D(cx, cy, z0 + h), -Direction3D.UnitZ) : new Frame3D(new Point3D(cx, cy, z0), Direction3D.UnitZ);
+        Shape c = Primitives.Cylinder(r, h, frame).Value.Shape;
+        return turn == 0 ? c : Moved(c, new Transform3D().WithRotation(new Axis3D(new Point3D(cx, cy, 0), Direction3D.UnitZ), Angle.FromDegrees(turn)));
+    }
+
+    // A half-space among the tools, below z = -2: its box is no finite solid's, so the check classifies it, as the
+    // classifier itself does, and doesn't take a crossing outside its box for outside it (review 1 of lane SEL; the box
+    // prefilter's first form failed this right cut). The slab above z = -2, 1600, less the groove there, 30 x 4 x 2
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_cut_by_a_tool_and_a_half_space_is_right(bool checkInsideOut)
+    {
+        Face plane = ShapeFactory.FromPlane(new Plane3D(new Point3D(0, 0, -2), Direction3D.UnitZ)).Value;
+        Shape half = Primitives.HalfSpace(plane, new Point3D(0, 0, -100)).Value.Shape;
+        Right(BooleanOperations.Cut([Body], [Block(5, -1, -4, 35, 10, 1), half], new BooleanOptions { CheckInsideOutInputs = checkInsideOut }), 1000);
+    }
+
+    // Touching tools whose shared sections are circles: a pin and a tube round it, touching on r = 5, the tube's seam turned
+    // from the pin's or its axis reversed; a cut, either way round, a common and a fuse (the disc of radius 8, 1 deep)
+    [Theory]
+    [InlineData(0.0, false)]
+    [InlineData(77.0, false)]
+    [InlineData(180.0, false)]
+    [InlineData(77.0, true)]
+    [InlineData(200.0, true)]
+    public void A_pin_and_a_tube_touching_it_are_right(double turn, bool down)
+    {
+        Shape pin = Cylinder(5, 20, 10, -1, 2);
+        Shape tube = Made(BooleanOperations.Cut([Cylinder(8, 20, 10, -1, 2, turn, down)], [Cylinder(5, 20, 10, -2, 4, turn, down)]));
+        Right(BooleanOperations.Cut([Body], [pin, tube]), 4000 - Math.PI * 64);
+        Right(BooleanOperations.Cut([Body], [tube, pin]), 4000 - Math.PI * 64);
+        Right(BooleanOperations.Intersect([Body], [pin, tube]), Math.PI * 64);
+        Right(BooleanOperations.Fuse([Body], [pin, tube]), 4000 + Math.PI * 64);
+    }
+
+    // The tube in two halves, touching each other and the pin
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(33.0)]
+    public void A_pin_and_two_half_tubes_are_right(double turn)
+    {
+        Shape pin = Cylinder(5, 20, 10, -1, 2, turn);
+        Shape tube = Made(BooleanOperations.Cut([Cylinder(8, 20, 10, -1, 2, turn)], [Cylinder(5, 20, 10, -2, 4, turn)]));
+        Shape half = Moved(Block(10, 10, -2, 30, 20, 2), new Transform3D().WithRotation(new Axis3D(new Point3D(20, 10, 0), Direction3D.UnitZ), Angle.FromDegrees(turn)));
+        Shape a = Made(BooleanOperations.Intersect([tube], [half]));
+        Shape b = Made(BooleanOperations.Cut([tube], [half]));
+        Right(BooleanOperations.Cut([Body], [pin, a, b]), 4000 - Math.PI * 64);
+    }
+
+    // Two objects touching face to face at y = 10, a tool across their joint: 30 x 8 x 1
+    [Fact]
+    public void Touching_objects_cut_across_their_joint_are_right()
+    {
+        Shape a1 = Block(0, 0, -5, 40, 10, 0), a2 = Block(0, 10, -5, 40, 20, 0), tool = Block(5, 6, -1, 35, 14, 1);
+        Right(BooleanOperations.Cut([a1, a2], [tool]), 4000 - 240);
+        Right(BooleanOperations.Intersect([a1, a2], [tool]), 240);
+    }
+
+    // Two slabs touching at z = 20 across a rod of radius 10, from y = 5: each cuts the segment beyond the chord at 5,
+    // 100 acos(1/2) - 5 sqrt(75), 10 long
+    [Fact]
+    public void Touching_slabs_across_a_rod_are_right()
+    {
+        Shape rod = Cylinder(10, 0, 0, 0, 40);
+        Shape t1 = Block(-20, 5, 10, 20, 20, 20), t2 = Block(-20, 5, 20, 20, 20, 30);
+        double segment = 100 * Math.Acos(0.5) - 5 * Math.Sqrt(75);
+        Right(BooleanOperations.Cut([rod], [t1, t2]), Math.PI * 100 * 40 - 20 * segment);
+        Right(BooleanOperations.Cut([rod], [t2, t1]), Math.PI * 100 * 40 - 20 * segment);
+    }
+
     private static Kerf.Engine.NCollection_List<Shape> List(params Shape[] shapes)
     {
         var list = new Kerf.Engine.NCollection_List<Shape>();

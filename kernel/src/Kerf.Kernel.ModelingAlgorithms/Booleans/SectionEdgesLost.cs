@@ -107,6 +107,8 @@ internal static class SectionEdgesLost
         private ProjectPointOnCurve? _projector;
         private Boxed? _solidBoxes;
         private List<Shape>? _openSolids;
+        private List<Shape>? _unboxed;
+        private List<(double Extent, Shape Solid)>? _thinness;
 
         // An object's face and a tool's, each of one closed solid, neither internal
         internal bool Crossable(int nF1, int nF2)
@@ -942,10 +944,13 @@ internal static class SectionEdgesLost
         }
 
         // Whether p lies outside every other solid of the inputs, which could hold the crossing inside it: where one is open,
-        // or p is in it, on it or undecided, the crossing isn't looked at. A solid whose box, which holds it with its
-        // tolerances, is farther from p than the tolerance has p outside it, so only those whose boxes p is in are classified:
-        // a slab cut by 400 boxes touching in a grid classified each piece their touching faces share against half of them,
-        // and the check took longer than the Boolean (decision 92052)
+        // or p is in it, on it or undecided, the crossing isn't looked at. A solid the classifier would call out of p by its
+        // box alone isn't classified: one that bounds a finite region (not reversed, its shells closed, unscaled, its point at
+        // infinity out), whose box isn't flat at the tolerance, and is farther from p than it (SolidExplorer's
+        // IsOutsideFiniteBounds, whose parts decide here). Those are held in a box tree, so a point asks only those near it; a
+        // slab cut by 400 boxes touching in a grid classified each piece their touching faces share against half of them, and
+        // the check took longer than the Boolean. Every other solid, a half-space, one inside out or without faces, is
+        // classified as before (decision 92052)
         private bool ClearOfOthers(Face f1, Face f2, in Point3D p, double tolerance)
         {
             _solids ??= Solids();
@@ -954,20 +959,32 @@ internal static class SectionEdgesLost
                 return true;
             }
             Shape? s1 = SolidOf(f1), s2 = SolidOf(f2);
+            double within = Math.Max(tolerance, Kerf.Geometry.Tolerances.Linear);
             if (_solidBoxes is null)
             {
                 _solidBoxes = new Boxed();
                 _openSolids = [];
+                _unboxed = [];
+                _thinness = [];
                 foreach (Shape solid in _solids)
                 {
                     if (!Closed(solid))
                     {
                         _openSolids.Add(solid);
                     }
-                    var box = new Box();
-                    Bounds.Add(solid, ref box, useTriangulation: false);
+                    // The first point's tolerance is the one the classifier's own explorer would ask the point at infinity with
+                    var explorer = new SolidExplorer(solid, fillTree: false);
+                    Box box = explorer.FiniteBounds();
+                    if (box.IsVoid || !explorer.BoundsFiniteRegion(within))
+                    {
+                        _unboxed.Add(solid);
+                        continue;
+                    }
+                    box.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
+                    _thinness.Add((Math.Min(xmax - xmin, Math.Min(ymax - ymin, zmax - zmin)), solid));
                     _solidBoxes.Add(solid, box, 0);
                 }
+                _thinness.Sort((a, b) => a.Extent.CompareTo(b.Extent));
             }
             foreach (Shape open in _openSolids!)
             {
@@ -976,10 +993,20 @@ internal static class SectionEdgesLost
                     return false;
                 }
             }
-            double within = Math.Max(tolerance, Kerf.Geometry.Tolerances.Linear);
+            // Those whose boxes p is in, widened by the tolerance; those whose boxes are flat at it; and all the others
+            var asked = new List<Shape>();
             foreach (int i in _solidBoxes.Around(p, within))
             {
-                Shape solid = _solidBoxes.Shape(i);
+                asked.Add(_solidBoxes.Shape(i));
+            }
+            double flat = SolidExplorer.FlatBelow(within);
+            for (int i = 0; i < _thinness!.Count && _thinness[i].Extent <= flat; i++)
+            {
+                asked.Add(_thinness[i].Solid);
+            }
+            asked.AddRange(_unboxed!);
+            foreach (Shape solid in asked)
+            {
                 if (solid.IsSame(s1!.Value) || solid.IsSame(s2!.Value))
                 {
                     continue;
