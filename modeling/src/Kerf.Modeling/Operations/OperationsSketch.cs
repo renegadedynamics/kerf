@@ -415,7 +415,9 @@ public static partial class Operations
         var wires = OneD.EdgesToWires(outerEdges.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
         // One closed wire of them all is the face, as it always was; otherwise the loop among them, if there is one, so
         // that what's left out is said whatever the order (unit 16F)
-        var loop = wires.Count == 1 && wires[0].IsClosed ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
+        // A closed edge chained with others (the same circle given twice, or two circles meeting at their seams) isn't one
+        // loop: the wire passes its seam twice. Such a wire goes to LoopAmong, which drops the duplicate (decision 92204)
+        var loop = wires.Count == 1 && wires[0].IsClosed && !HoldsClosedEdgeAmongOthers(wires[0]) ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
         if (!loop.IsClosed)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed,
                 $"FillOutline makes one face from one closed loop, and the edges given don't close: the loop is open from "
@@ -503,11 +505,88 @@ public static partial class Operations
         while (pruned);
 
         var closed = ends.Count == 0 ? [] : OneD.EdgesToWires(ends.Select(e => e.Edge).Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9).Where(w => w.IsClosed).ToList();
-        return closed.Count > 0 ? closed[0] : null;
+        if (closed.Count == 0)
+            return CycleAmong(ends.Select(e => (e.Edge, e.Start, e.End)).ToList());
+        // A closed edge is a loop by itself: chained with another (two circles meeting at their seams) the wire passes the
+        // seam twice, so the loop is the closed edge alone, and the other is said to be left out (decision 92204)
+        if (HoldsClosedEdgeAmongOthers(closed[0]))
+            return OneD.EdgesToWires([ends.First(e => ClosesOnItself(e.Edge)).Edge], 1e-9)[0];
+        return closed[0];
 
         bool Met(int index, Point3D point) =>
             ends.Where((_, j) => j != index).Any(o => o.Start.IsNear(point) || o.End.IsNear(point));
     }
+
+    // A closed wire of edges that form a cycle when chaining them end to end didn't close (an arc, its diameter and the
+    // other half of its circle: the chain runs arc, diameter, other half and stays open, though arc and diameter close),
+    // or null if they form none. The edges' ends are grouped into points, and a walk finds a cycle among them (decision
+    // 92204): so the loop is found, and the edge it leaves out is said to be left out rather than the loop not closed
+    private static Wire? CycleAmong(List<(Edge Edge, Point3D Start, Point3D End)> edges)
+    {
+        if (edges.Count < 2)
+            return null;
+        var points = new List<Point3D>();
+        int PointOf(Point3D p)
+        {
+            for (int i = 0; i < points.Count; i++)
+                if (points[i].IsNear(p))
+                    return i;
+            points.Add(p);
+            return points.Count - 1;
+        }
+        var links = edges.Select(e => (From: PointOf(e.Start), To: PointOf(e.End))).ToList();
+        // Depth first from each point not yet reached; a link to a point on the current path, other than the link that
+        // came in, closes a cycle: the links from that point along the path, and this one
+        var depth = Enumerable.Repeat(-1, points.Count).ToArray();
+        var path = new List<int>();   // the links walked, in order
+        for (int root = 0; root < points.Count; root++)
+        {
+            if (depth[root] >= 0)
+                continue;
+            var cycle = Walk(root, -1, 0);
+            if (cycle != null)
+            {
+                var wires = OneD.EdgesToWires(cycle.Select(i => edges[i].Edge), 1e-9);
+                return wires.Count == 1 && wires[0].IsClosed ? wires[0] : null;
+            }
+        }
+        return null;
+
+        List<int>? Walk(int at, int cameBy, int level)
+        {
+            depth[at] = level;
+            for (int i = 0; i < links.Count; i++)
+            {
+                if (i == cameBy || (links[i].From != at && links[i].To != at))
+                    continue;
+                int next = links[i].From == at ? links[i].To : links[i].From;
+                if (depth[next] >= 0)
+                {
+                    if (depth[next] > level)
+                        continue;   // reached already from below: that cycle was looked at there
+                    // The path's links from depth[next] on, and this link
+                    return [.. path.Skip(depth[next]), i];
+                }
+                path.Add(i);
+                var found = Walk(next, i, level + 1);
+                if (found != null)
+                    return found;
+                path.RemoveAt(path.Count - 1);
+            }
+            return null;
+        }
+    }
+
+    // Whether a wire holds a closed edge and other edges too: such a wire passes the closed edge's seam more than once
+    private static bool HoldsClosedEdgeAmongOthers(Wire wire)
+    {
+        var edges = wire.Edges();
+        return edges.Count > 1 && edges.Any(ClosesOnItself);
+    }
+
+    // Whether an edge ends where it starts: closed, or (in a wire whose builder gave its ends vertices of their own) with
+    // its ends at one point
+    private static bool ClosesOnItself(Edge edge) => edge.IsClosed || edge.PositionAt(0).IsNear(edge.PositionAt(1));
 
     // Where a closed loop touches itself: a point where more than two of its edges' ends meet, or an end of one lying on
     // another edge that doesn't end there; null if it doesn't. Only asked once the face has failed
