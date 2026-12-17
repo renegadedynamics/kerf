@@ -3340,8 +3340,6 @@ Kerf.Modeling.BendPosition.MaterialInside		material_inside	enum-member	b123d der
 Kerf.Modeling.BendPosition.MaterialOutside		material_outside	enum-member	b123d derived (verify)
 Kerf.Modeling.Bezier			type	
 Kerf.Modeling.Bezier.Make		Bezier	member	decision 3037: the object's own Make; was Operations.MakeBezier
-Kerf.Modeling.BlendCurve			type	
-Kerf.Modeling.BlendCurve.Make		BlendCurve	member	decision 3037: the object's own Make; was Operations.MakeBlendCurve; its tangentScalars is weights from 0.12.0 (decision 3413)
 Kerf.Modeling.BoundingBoxExtensions		BoundBox	type	name-map.md
 Kerf.Modeling.BoundingBoxExtensions.AlignmentOffset		to_align_offset	member	b123d derived (verify); was Kerf.Modeling.BoundingBoxExtensions.ToAlignOffset
 Kerf.Modeling.BoundingBoxExtensions.Contains		find_outside_box_2d	member	b123d name-map.md
@@ -3369,6 +3367,42 @@ Kerf.Modeling.BoxCorners.Maximum		max	member	b123d derived (verify); was Kerf.Mo
 Kerf.Modeling.BoxCorners.Minimum		min	member	b123d derived (verify); was Kerf.Modeling.BoxCorners.Min
 Kerf.Modeling.BoxCorners.ToBoundingBox		to_bounding_box	member	b123d derived (verify)
 Kerf.Modeling.BoxCorners.ToString			member	to fill
+Kerf.Modeling.BridgeCurve		BlendCurve	type	was Kerf.Modeling.BlendCurve (decision 92401): new ends, continuity, tension and report
+Kerf.Modeling.BridgeCurve.End			member	to fill
+Kerf.Modeling.BridgeCurve.Make		BlendCurve	member	was Kerf.Modeling.BlendCurve.Make (decision 92401)
+Kerf.Modeling.BridgeCurve.Report			member	to fill
+Kerf.Modeling.BridgeCurve.Start			member	to fill
+Kerf.Modeling.BridgeEnd			type	to fill
+Kerf.Modeling.BridgeEnd.At			member	to fill
+Kerf.Modeling.BridgeEnd.Continuity			member	to fill
+Kerf.Modeling.BridgeEnd.Curve			member	to fill
+Kerf.Modeling.BridgeEnd.Deconstruct			member	to fill
+Kerf.Modeling.BridgeEnd.Equals			member	to fill
+Kerf.Modeling.BridgeEnd.Flip			member	to fill
+Kerf.Modeling.BridgeEnd.GetHashCode			member	to fill
+Kerf.Modeling.BridgeEnd.ToString			member	to fill
+Kerf.Modeling.BridgeEnd.Weight			member	to fill
+Kerf.Modeling.BridgeEndReport			type	to fill
+Kerf.Modeling.BridgeEndReport.AtCurveEnd			member	to fill
+Kerf.Modeling.BridgeEndReport.Continuity			member	to fill
+Kerf.Modeling.BridgeEndReport.CurvatureError			member	to fill
+Kerf.Modeling.BridgeEndReport.CurvatureRateError			member	to fill
+Kerf.Modeling.BridgeEndReport.Deconstruct			member	to fill
+Kerf.Modeling.BridgeEndReport.Equals			member	to fill
+Kerf.Modeling.BridgeEndReport.Gap			member	to fill
+Kerf.Modeling.BridgeEndReport.GetHashCode			member	to fill
+Kerf.Modeling.BridgeEndReport.TangentAngle			member	to fill
+Kerf.Modeling.BridgeEndReport.ToString			member	to fill
+Kerf.Modeling.BridgeReport			type	to fill
+Kerf.Modeling.BridgeReport.Deconstruct			member	to fill
+Kerf.Modeling.BridgeReport.Degree			member	to fill
+Kerf.Modeling.BridgeReport.End			member	to fill
+Kerf.Modeling.BridgeReport.Equals			member	to fill
+Kerf.Modeling.BridgeReport.GetHashCode			member	to fill
+Kerf.Modeling.BridgeReport.Inflections			member	to fill
+Kerf.Modeling.BridgeReport.MaxCurvature			member	to fill
+Kerf.Modeling.BridgeReport.Start			member	to fill
+Kerf.Modeling.BridgeReport.ToString			member	to fill
 Kerf.Modeling.CenterArc			type	
 Kerf.Modeling.CenterArc.Make		CenterArc	member	decision 3037: the object's own Make; was Operations.MakeCenterArc
 Kerf.Modeling.CenterOf			enum	
@@ -3641,6 +3675,11 @@ Kerf.Modeling.FrameExtensions.WithYDirection		with_ydir	member	R2: was Plane.Wit
 Kerf.Modeling.FrameExtensions.get_ForwardTransform			member	R2: new
 Kerf.Modeling.FrameExtensions.get_ReverseTransform			member	R2: new
 Kerf.Modeling.FrameExtensions.op_Multiply			member	R2: new
+Kerf.Modeling.GeometricContinuity			enum	to fill
+Kerf.Modeling.GeometricContinuity.G0			enum-member	to fill
+Kerf.Modeling.GeometricContinuity.G1			enum-member	to fill
+Kerf.Modeling.GeometricContinuity.G2			enum-member	to fill
+Kerf.Modeling.GeometricContinuity.G3			enum-member	to fill
 Kerf.Modeling.GeometryKind			enum	was Kerf.Modeling.GeomType (rename spec)
 Kerf.Modeling.GeometryKind.BSpline		bspline	enum-member	b123d derived (verify); was Kerf.Modeling.GeomType.BSpline
 Kerf.Modeling.GeometryKind.Bezier		bezier	enum-member	b123d derived (verify); was Kerf.Modeling.GeomType.Bezier
@@ -4103,6 +4142,11 @@ Kerf.Modeling.ModelThickenOptions.ToString			member	to fill
 Kerf.Modeling.ModelingDiagnostics			type	
 Kerf.Modeling.ModelingDiagnostics.BoxNotFinite		box_not_finite	diagnostic	code modeling.box-not-finite; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.BoxNotKnown		box_not_known	diagnostic	code modeling.box-not-known; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.BridgeEndUndefined			diagnostic	code modeling.bridge-end-undefined; to fill
+Kerf.Modeling.ModelingDiagnostics.BridgeEndsCoincide			diagnostic	code modeling.bridge-ends-coincide; to fill
+Kerf.Modeling.ModelingDiagnostics.BridgeFlipAtEnd			diagnostic	code modeling.bridge-flip-at-end; to fill
+Kerf.Modeling.ModelingDiagnostics.BridgeLoops			diagnostic	code modeling.bridge-loops; to fill
+Kerf.Modeling.ModelingDiagnostics.BridgeNotContinuous			diagnostic	code modeling.bridge-not-continuous; to fill
 Kerf.Modeling.ModelingDiagnostics.ChamferFailed		chamfer_failed	diagnostic	code modeling.chamfer-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ConstructionFailed		object_failed	diagnostic	code modeling.construction-failed; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.ObjectFailed
 Kerf.Modeling.ModelingDiagnostics.CurvesEncloseNothing		curves_enclose_nothing	diagnostic	code modeling.curves-enclose-nothing; b123d derived (verify)

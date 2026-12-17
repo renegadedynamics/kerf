@@ -845,7 +845,7 @@ foreach (CurveJoin join in joined.Joins().Value)
   `angle`), a plane the curve would cross square with `modeling.spline-tangent-undefined`, and points in a row closer
   than 1e-6 with `modeling.spline-points-coincident`. `Weight` is the tangent's length, the curve's speed there: smaller
   turns tighter, larger carries the direction further; left out, the kernel's length, as before. A weight here (and
-  `BlendCurve`'s `weights`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
+  a `BridgeEnd`'s `Weight`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
 - **Joined** (`Curve.Join(elements, smoothAt)`), each element starts where the one before it ends, within the larger
   of the two ends' vertex tolerances (1e-7 for curves Kerf makes), as `Wire.FromEdges` joins edges; a wider gap fails
   with `modeling.path-not-joined`, giving the distance and that tolerance and saying whether the next element reversed
@@ -860,6 +860,61 @@ Before 0.12.0, `Spline` took `tangents` (two, or one per point) and `tangentScal
 `new Spline(points, tangents: [t0, t1])` is
 `new Spline([new SplinePoint(p0) { Tangents = [new SplineTangent.Along(t0)] }, …, new SplinePoint(pn) { Tangents = [new SplineTangent.Along(t1)] }])`,
 and a scalar s is that point's `Weight = s`. The curves are the same.
+
+### Bridge curves: a smooth curve between two curves
+
+`BridgeCurve` joins a point on one curve to a point on another with one Bézier, meeting each with the continuity you
+ask: `GeometricContinuity.G0` (position), `G1` (tangent), `G2` (curvature, the default) or `G3` (curvature's rate of
+change too). Each `BridgeEnd` is a curve (an edge, a wire or a curve object) and where on it: a fraction of its length
+(0 its start, 1 its end) or a point on it, anywhere along it.
+
+```csharp
+var a = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
+var b = new Spline(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0), new Point3D(-2, 7, 0));
+// G2 from the arc's end into the spline's start, a little tighter at the arc
+var bridge = new BridgeCurve(new BridgeEnd(a, 1.0) { Weight = 0.8 }, new BridgeEnd(b, 0.0));
+// G3 from the arc's start, and into the spline 30% along it, arriving against its direction
+var other = BridgeCurve.Make(new BridgeEnd(a, 0.0) { Continuity = GeometricContinuity.G3 },
+                             new BridgeEnd(b, 0.3) { Flip = true });
+Console.WriteLine(bridge.Report.End.CurvatureError);   // measured, under 1e-6 (rounding level in practice)
+```
+
+- **Which way.** At an end of an open curve the bridge always carries on from it, outward (from a start it leaves
+  against the curve's direction). Inside a curve, or anywhere on a closed one, the start leaves along the curve's
+  direction and the end arrives along its curve's, so the chain runs on the curves' own way; `Flip` turns either the
+  other way there. `Flip` at an end of a curve fails, `modeling.bridge-flip-at-end`.
+- **Tension.** `Weight` is the bridge's speed at that end as a multiple of the chord (the straight distance between the
+  ends): 1 puts a cubic's tangent pole a third of the chord out; smaller turns sooner, larger carries the curve's
+  direction further. It depends on the geometry only, not on how the curve is parametrized, and every weight keeps the
+  continuity asked (the curvature pole is scaled by the weight squared).
+- **Degree.** One more than the two ends' orders together: a line for G0 to G0, a cubic for G1 to G1, a quintic for G2
+  to G2, degree 7 for G3 to G3.
+- **Measured.** After it is built, each join is measured on the bridge against the curve and held to Kerf's one rule
+  for smoothness, the loft's: the gap within 1e-7, the tangent within 1e-7 rad, the curvature (and for G3 its rate of
+  change) within 1e-6, relative to the larger curvature or one over the chord. `Report` gives each end's `Gap`,
+  `TangentAngle`, `CurvatureError` and `CurvatureRateError` whatever was asked, the bridge's `Degree`, its
+  `MaxCurvature` and its `Inflections`; a join that misses fails, `modeling.bridge-not-continuous`.
+- **Refused:** a point off its curve (`modeling.point-not-on-curve`, value `distance`); an end where the curve has no
+  direction or curvature to continue for the order asked (its speed stops there, a wire's corner, a B-spline knot where
+  the curvature jumps: `modeling.bridge-end-undefined`); ends at one point (`modeling.bridge-ends-coincide`); and a
+  bridge that would cross or touch itself or stop and turn back (`modeling.bridge-loops`, with the point and `t`):
+  lower a weight or move an end.
+
+Before 0.13, this was `BlendCurve(curve0, curve1, continuity, endPoints, weights)`: its C0, C1 and C2 are G0, G1 and
+G2, its `endPoints` are the ends' fractions 0 or 1, and its weights multiplied the curves' own derivatives. It ran back
+along a curve from curve0's start or curve1's end (a cusp), and weights other than 1 broke its C2; both are fixed, so
+those answers change.
+
+**A bridge surface** between two faces' edges is a `SurfaceLoft` of the two edges, each as a wire (`Wire.FromEdges([edge])`),
+with a `Curvature` (or `Tangent`) end on each face: G2 across both edges, measured and proved as every loft's ends are (above).
+
+```csharp
+var bridgeSurface = SurfaceLoft([wireA, wireB], new ModelLoftOptions
+{
+    Start = new SectionCondition.Curvature([faceA]),
+    End = new SectionCondition.Curvature([faceB]),
+});
+```
 
 ## 4. Selecting faces and edges
 

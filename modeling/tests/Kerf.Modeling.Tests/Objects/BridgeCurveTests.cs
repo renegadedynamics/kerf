@@ -406,6 +406,36 @@ public class BridgeCurveTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void The_guides_examples_build()
+    {
+        // As modeling/docs/guide.md writes them
+        var a = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var b = new Spline(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0), new Point3D(-2, 7, 0));
+        var bridge = new BridgeCurve(new BridgeEnd(a, 1.0) { Weight = 0.8 }, new BridgeEnd(b, 0.0));
+        var other = BridgeCurve.Make(new BridgeEnd(a, 0.0) { Continuity = GeometricContinuity.G3 },
+                                     new BridgeEnd(b, 0.3) { Flip = true });
+        Assert.True(bridge.Report.End.CurvatureError <= 1e-9);
+        Assert.True(other.IsSuccess, other.Error?.Message);
+        Joins(Circle(P(0, 0), 2, 0).Reversed, BridgeStart(other.Value), GeometricContinuity.G3);
+
+        // The bridge surface: two planes' edges, one at z = 0 ending at x = 2, one at z = 1 starting at x = 4
+        var faceA = ShapeFactory.Polygon([P(0, 0), P(2, 0), P(2, 4), P(0, 4)], closed: true).Value;
+        var faceB = ShapeFactory.Polygon([P(4, 0, 1), P(6, 0, 1), P(6, 4, 1), P(4, 4, 1)], closed: true).Value;
+        var fa = ShapeFactory.FromWires(faceA, []).Value;
+        var fb = ShapeFactory.FromWires(faceB, []).Value;
+        var wireA = Wire.FromEdges([new Line(P(2, 0), P(2, 4)).Edge]).Value;
+        var wireB = Wire.FromEdges([new Line(P(4, 0, 1), P(4, 4, 1)).Edge]).Value;
+        var bridgeSurface = Operations.SurfaceLoft([wireA, wireB], new ModelLoftOptions
+        {
+            Start = new SectionCondition.Curvature([fa]),
+            End = new SectionCondition.Curvature([fb]),
+        });
+        Assert.True(bridgeSurface.IsSuccess, bridgeSurface.Error?.Message);
+        Assert.InRange(bridgeSurface.Value.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(bridgeSurface.Value.Report.End!.CurvatureFromRequested!.Value, 0, 1e-6);
+    }
+
+    [Fact]
     public void Cost_of_a_bridge()
     {
         var spline = new Spline(P(-3, 3), P(-4, 5), P(-2, 7)).Edge;
