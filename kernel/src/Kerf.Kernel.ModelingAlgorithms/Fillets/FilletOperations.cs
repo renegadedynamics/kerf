@@ -824,6 +824,7 @@ public static class FilletOperations
             EdgeChamfer[] specs = given;
             MakeChamfer? built = null;
             bool meetBuilt = false;
+            bool sectionAsked = false;
             FilletLimits.Fit? judged = null;
             // The reaches the check by volume holds a result to, found when first asked (decision 3085)
             var chamferReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.ChamferReaches(solid, given, options), LazyThreadSafetyMode.None);
@@ -911,9 +912,13 @@ public static class FilletOperations
 
                 // A straight edge between a plane and a cylinder along it, or two, ChFi3d has failed on (a knife edge, where a round wall
                 // runs out tangent into a flat): the section's prism cut, held to its closed form (lane SC2, decision 90702, placeholder)
-                if (!outcome.IsDone && options.CheckResult && FilletLimits.SectionChamfer(solid, specs, faces, options) is { IsDone: true } section)
+                if (!outcome.IsDone && options.CheckResult)
                 {
-                    return section;
+                    sectionAsked = true;
+                    if (FilletLimits.SectionChamfer(solid, specs, faces, options) is { IsDone: true } section)
+                    {
+                        return section;
+                    }
                 }
 
                 // What ChFi3d built along a guide it had smoothed off its edge, its contacts off the distance asked, isn't
@@ -1043,6 +1048,22 @@ public static class FilletOperations
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                 ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)
                 ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths");
+
+            // ChFi3d said it was done but what it made is broken, or failed a check, on a straight edge between a plane and a cylinder
+            // along it (with the wall as the edge's first face, the knife edge's chamfer was "Bad orientation of subshape" where with
+            // the flat first ChFi3d fails and the section's cut is asked): the section's cut, held to its closed form, as where ChFi3d
+            // fails, so the answer doesn't hang on which face is first (lane SC2, review 1's B1; decision 90702, placeholder). Not
+            // after a refusal before ChFi3d, nor where the time limit ran out or an edge was left out
+            if (options.CheckResult && !done.IsSuccess && built is not null && !sectionAsked
+                && !done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TimedOut || d.Code == FilletDiagnostics.NotRounded)
+                && FilletLimits.SectionChamfer(solid, specs, faces, options) is { IsDone: true } bySection)
+            {
+                Result<ShapeWithHistory<Shape>> sectioned = EngineOperation.Run<Shape>(_ => bySection, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result", Check);
+                if (sectioned.IsSuccess)
+                {
+                    return sectioned;
+                }
+            }
 
             // A face it made passes through another of the part, as a chamfer wider than a wall beside its edge cuts into the space
             // behind it: on a straight edge between planes, the chamfer cut through, with a warning, as a fillet's (lane FF;

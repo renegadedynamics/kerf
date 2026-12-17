@@ -159,6 +159,133 @@ public class ChamferSectionTests
         Assert.Null(FilletLimits.SectionChamfer(part, [EdgeChamfer.Symmetric(edge, 40)], [Flat(part, edge)], ChamferOptions.Default));
     }
 
+    // The same plate as a prism of its profile, the profile's four edges started at each and run either way: in half of the eight
+    // orders the knife edge's first face is the wall, in the other half the flat (review 1, B1)
+    private static Shape KnifeProfile(int start, bool reverse)
+    {
+        Point3D a = new(0, -R, 0), b = new(X0 - R, -R, 0), c = new(X0, 0, 0), d = new(0, 0, 0);
+        var circle = new Circle3D(new Frame3D(new Point3D(X0, -R, 0), Direction3D.D.Z, Direction3D.D.X), R);
+        var edges = new List<Edge>
+        {
+            new Kerf.Engine.Construction.Api.MakeEdge(a, b).Edge(),
+            new Kerf.Engine.Construction.Api.MakeEdge(circle, c, b).Edge(),
+            new Kerf.Engine.Construction.Api.MakeEdge(c, d).Edge(),
+            new Kerf.Engine.Construction.Api.MakeEdge(d, a).Edge(),
+        };
+        List<Edge> order = [.. Enumerable.Range(0, 4).Select(i => edges[(start + i) % 4])];
+        if (reverse)
+        {
+            order.Reverse();
+        }
+        var wire = new Kerf.Engine.Construction.Api.MakeWire();
+        foreach (Edge e in order)
+        {
+            wire.Add(e);
+        }
+        Face face = new Kerf.Engine.Construction.Api.MakeFace(wire.Wire(), true).Face();
+        return new Kerf.Engine.Construction.Api.ApiMakePrism(face, new Vector3D(0, 0, 10)).Shape();
+    }
+
+    private static Face Wall(Shape part) => part.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Cylinder);
+
+    private static bool WallFirst(Shape part, Edge edge) =>
+        new FaceSurfaceAdaptor(part.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)))).GetType() == SurfaceKind.Cylinder;
+
+    [Fact]
+    public void The_profiles_orders_give_the_edge_either_face_first()
+    {
+        // So the tests below ask both ways round
+        bool[] wallFirst = [.. from start in Enumerable.Range(0, 4) from reverse in new[] { false, true }
+                               let part = KnifeProfile(start, reverse) select WallFirst(part, KnifeEdge(part))];
+        Assert.Contains(true, wallFirst);
+        Assert.Contains(false, wallFirst);
+    }
+
+    // Review 1, B1: with the wall as the edge's first face ChFi3d said it was done and made an invalid shape ("Bad orientation of
+    // subshape"), so the section's cut, asked only where ChFi3d wasn't done, wasn't asked, and both a chamfer of one length and the
+    // rolling ball's refused; with the flat first both built. Now both build, the same, whichever face is first. The removed
+    // volumes are the section's polygon's (Section and Ball, apart from the code): 10 x Section(2, 2), and SolidCore's ball values
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public void A_knife_edge_chamfers_the_same_whichever_face_is_first(int start, bool reverse)
+    {
+        Shape part = KnifeProfile(start, reverse);
+        Edge edge = KnifeEdge(part);
+        double v0 = part.IntegrateVolume().Value;
+        Assert.Equal(X0 * R - Math.PI * R * R / 4, v0 / 10, 1e-9);
+
+        Result<ShapeWithHistory<Shape>> one = part.Chamfer([edge], 2);
+        Assert.True(one.IsSuccess, one.Error?.Message);
+        Assert.Null(Kerf.Engine.Foundation.Validity.Problem(one.Value.Shape, "It"));
+        Assert.Single(one.Value.Shape.AllSolids());
+        Assert.Equal(10 * Section(2, 2), v0 - one.Value.Shape.IntegrateVolume().Value, 1e-6);
+
+        var ball = new ChamferOptions { Mode = ChamferMode.RollingBall };
+        foreach ((double r, double removed) in new[] { (2.0, 159.2364507429014), (5.0, 563.7097069656865) })
+        {
+            (double flat, double wall) = Ball(r);
+            Assert.Equal(removed, 10 * Section(flat, wall), 1e-6);
+            Result<ShapeWithHistory<Shape>> rolled = part.Chamfer([edge], r, ball);
+            Assert.True(rolled.IsSuccess, $"ball {r}: {rolled.Error?.Message}");
+            Assert.Null(Kerf.Engine.Foundation.Validity.Problem(rolled.Value.Shape, "It"));
+            Assert.Equal(removed, v0 - rolled.Value.Shape.IntegrateVolume().Value, 1e-6);
+        }
+    }
+
+    // And with the wall first, where the section's cut is now asked after ChFi3d's broken result, what is past the faces is still
+    // refused: on the flat 70 (past its far end), on the wall 42 (past its diameter) and 40 (past its quarter turn), and a ball of 25
+    // (its wall contact past the wall's end), by either face as reference
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    public void With_the_wall_first_past_the_faces_it_still_fails(int start, bool reverse)
+    {
+        Shape part = KnifeProfile(start, reverse);
+        Edge edge = KnifeEdge(part);
+        Assert.True(WallFirst(part, edge));
+        foreach ((double flat, double wall) in new[] { (70.0, 5.0), (5.0, 42.0), (5.0, 40.0) })
+        {
+            Assert.False(part.Chamfer([EdgeChamfer.Distances(edge, flat, wall, Flat(part, edge))]).IsSuccess, $"{flat}/{wall} from the flat");
+            Assert.False(part.Chamfer([EdgeChamfer.Distances(edge, wall, flat, Wall(part))]).IsSuccess, $"{flat}/{wall} from the wall");
+        }
+        Result<ShapeWithHistory<Shape>> ball = part.Chamfer([edge], 25, new ChamferOptions { Mode = ChamferMode.RollingBall });
+        Assert.False(ball.IsSuccess);
+        Assert.Contains("past that face's end", ball.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // Review 1, B2: two lengths with the wall as reference, 5 on the wall and 62 on the flat, built valid and wrong on the base (179.5
+    // taken off for 9411.9, the plate less 10 x Section(62, 5)); lane FF's 3196 measures them from the flat. Asked both ways round,
+    // with each face as reference, on each order of the faces: the same, right
+    [Theory]
+    [InlineData(5, 62)]
+    [InlineData(3, 40)]
+    [InlineData(8, 30)]
+    public void A_knife_chamfer_of_two_lengths_is_the_same_from_either_face(double onWall, double onFlat)
+    {
+        Assert.Equal(9411.851858733, (X0 * R - Math.PI * R * R / 4) * 10 - 10 * Section(62, 5), 1e-6);
+        foreach (Shape part in new[] { Knife(2), KnifeProfile(0, false), KnifeProfile(0, true) })
+        {
+            Edge edge = KnifeEdge(part);
+            double expected = part.IntegrateVolume().Value - 10 * Section(onFlat, onWall);
+            foreach (EdgeChamfer spec in new[] { EdgeChamfer.Distances(edge, onWall, onFlat, Wall(part)), EdgeChamfer.Distances(edge, onFlat, onWall, Flat(part, edge)) })
+            {
+                Result<ShapeWithHistory<Shape>> made = part.Chamfer([spec]);
+                Assert.True(made.IsSuccess, made.Error?.Message);
+                Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made.Value.Shape, "It"));
+                Assert.Equal(expected, made.Value.Shape.IntegrateVolume().Value, 1e-6);
+            }
+        }
+    }
+
     // The tool stands out from the edge by the chamfer's own size, not the edge's length (review 1, S4): a 60 mm knife edge, with a
     // block joined under the plate that runs on beneath the wall's hollow, 21 from the edge, where a tool 120 out from it reached
     [Fact]
