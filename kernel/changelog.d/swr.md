@@ -1,0 +1,5 @@
+- **Fixed: the length of a B-spline with knot spans only a few units in the last place wide was wrong, silently**
+  (decision 92101): a degree-9 wave on knots crowded toward 1 measured 1.2% long, and every point by length past such
+  spans moved with it. Such spans are now evaluated from their start knot, and lengths, points and placements by length
+  are right to 1e-9 (points to the nearest parameter the curve has). A narrow span of a periodic B-spline or of an
+  offset of one is refused with `measurement.accuracy-unconfirmed`, naming the span.

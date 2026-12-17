@@ -461,7 +461,23 @@ internal static class CurveMeasures
         // along the curve from the length asked for
         all = breaks;
         leastGap = LeastGap(breaks);
-        return breaks.Length > curve.NbIntervals(Continuity.CN) + 1 || leastGap < Engine.Foundation.Precision.PConfusion() ? breaks : null;
+        return breaks.Length > curve.NbIntervals(Continuity.CN) + 1 || leastGap < Engine.Foundation.Precision.PConfusion() || AnyNarrow(breaks)
+            ? breaks : null;
+    }
+
+    // Kerf (decision 92101): whether two breaks are fewer than NarrowSpan.NarrowUlps ulps apart, so that the curve is measured
+    // span by span and each narrow span from its start (Piece)
+    private static bool AnyNarrow(double[] breaks)
+    {
+        for (int i = 1; i < breaks.Length; i++)
+        {
+            if (Engine.Measurement.NarrowSpan.IsNarrow(breaks[i - 1], breaks[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Kerf (decision 3172): a spline whose length settles only on many subintervals (a span whose speed has a kink or comes
@@ -558,8 +574,12 @@ internal static class CurveMeasures
     }
 
     // A stiff curve's panels settle to one part in 1e9 (decision 3172); the spans of other curves to 1e-9, as before
+    // A piece in a knot span too few ulps wide to integrate over at the curve's parameter is measured from the span's start
+    // (decision 92101)
     private static double Piece(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double a, double b, bool stiff = false) =>
-        b > a ? Engine.Measurement.Points.CurveAbscissaPoint.Length(curve, a, b, Settled, stiff) : 0;
+        b > a ? Engine.Measurement.NarrowSpan.Of(curve, a, b) is { } narrow ? narrow.Length()
+                : Engine.Measurement.Points.CurveAbscissaPoint.Length(curve, a, b, Settled, stiff)
+              : 0;
 
     private static double LeastGap(double[] breaks)
     {
@@ -693,7 +713,8 @@ internal static class CurveMeasures
         double lo = Math.Min(u, stop), hi = Math.Max(u, stop), t = u + (stop - u) * 0.5;
         // The bracket closes to 1e-15 of the parameter, or on a span narrower than 1e-9 to two units in the last place
         // (decision 3149: a span of 1e-20 was given its middle, a pole's width from the point)
-        double settled = hi - lo < 1e-9 ? 2 * (Math.BitIncrement(Math.Abs(t)) - Math.Abs(t)) : 1e-15 * Math.Max(1, Math.Abs(t));
+        bool narrow = hi - lo < 1e-9;
+        double settled = narrow ? 2 * (Math.BitIncrement(Math.Abs(t)) - Math.Abs(t)) : 1e-15 * Math.Max(1, Math.Abs(t));
         for (int i = 0; i < 100 && hi - lo > settled; i++)
         {
             double g = (forward ? Piece(curve, u, t, stiff) : Piece(curve, t, u, stiff)) - target;
@@ -715,6 +736,29 @@ internal static class CurveMeasures
             curve.D1(t, out _, out Vector3D d);
             double speed = d.Magnitude, next = speed > 0 ? t - (forward ? g : -g) / speed : double.NaN;
             t = next > lo && next < hi ? next : 0.5 * (lo + hi);
+        }
+
+        // Kerf (decision 92101): on a narrow span the bracket closes to a few parameters, an ulp of which can move the point
+        // by a pole's width (1 + k⁷ on [1, 2]: the point at length 0 was 0.019 from the start); of the parameters left, the
+        // one whose length is nearest the target
+        if (narrow)
+        {
+            double best = t, bestG = double.PositiveInfinity;
+            for (double c = lo; c <= hi; c = Math.BitIncrement(c))
+            {
+                double g = Math.Abs((forward ? Piece(curve, u, c, stiff) : Piece(curve, c, u, stiff)) - target);
+                if (g < bestG)
+                {
+                    (best, bestG) = (c, g);
+                }
+
+                if (c - lo > 8 * settled)
+                {
+                    break;
+                }
+            }
+
+            return best;
         }
 
         return t;
