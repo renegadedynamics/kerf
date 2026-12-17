@@ -1,6 +1,7 @@
-// FillOutline's check for edges left out takes an edge on the very curve of a loop's edge, over part of its range, as
-// lying along it without measuring (lane PRF, decision 92201). These pin the edge of that shortcut: over part of the range
-// it holds, past the range it must still measure, and finds the edge left out, as before the shortcut
+// FillOutline's check for edges left out takes an edge on the very curve of a loop's edge, with its range within that
+// edge's, as lying along it without measuring (lane PRF, decision 92201). The shortcut is reached only through Coincident,
+// which requires matching ends, so it takes the whole edge; an edge over part of the range is measured against the outer
+// wire. These pin both, and that past the range the edge is still measured and found left out, as before the shortcut
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 
