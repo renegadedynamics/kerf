@@ -5,7 +5,8 @@
   Each section must cross each rail once: a double crossing (`modeling.network-not-grid`) and a gap past a tenth of the
   tolerance (`modeling.network-curves-miss`) are refused before building, every bad pair at once, with indexes, the gap
   and a point. The surface is measured against every curve both ways and refused past its tolerance
-  (`modeling.network-inexact`); folds are refused (`modeling.network-folds`); a cell bulging past a quarter of its
+  (`modeling.network-inexact`); two sections or two rails meeting but at their ends, a surface that folds, and one that
+  passes through itself between its curves are refused (`modeling.network-folds`); a cell bulging past a quarter of its
   diagonal from its Coons patch is warned of (`modeling.network-ripples`). `AllowApproximate` fits rational curves of
   mixed weights (where the exact construction misses a family, as on a sphere of great circles) and says so with the
   measured figure (`modeling.network-approximate`). `Report` gives the deviation, corner gap, ripple, poles, and each

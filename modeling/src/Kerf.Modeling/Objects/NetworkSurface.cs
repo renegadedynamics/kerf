@@ -17,7 +17,16 @@ namespace Kerf.Modeling;
 /// (<see cref="ModelingDiagnostics.NetworkTooComplex"/>). After it is built the surface is refused where it is further
 /// than the tolerance from a curve (<see cref="ModelingDiagnostics.NetworkInexact"/>), where it can only be fitted
 /// approximately and that wasn't allowed (the same code), or where it folds or crosses itself
-/// (<see cref="ModelingDiagnostics.NetworkFolds"/>). A cell bulging from the Coons patch of its own four curves by more
+/// (<see cref="ModelingDiagnostics.NetworkFolds"/>).</para>
+/// <para>What is checked how. Searched before building, each pair of curves' polylines with a margin of each piece's sag
+/// and every near pair refined (thorough, though not a certified proof): each section crosses each rail once, and no two
+/// sections, nor two rails, meet but at their ends, so a bow-tie of two crossing rails is refused before anything is built.
+/// Measured after: the distance from every curve, both ways, at dense samples refined about the largest. Sampled, so
+/// evidence and not proof: folds, on 8 x 8 samples a cell (a pinch, the normal vanishing anywhere inside, or turning over
+/// between neighbors), and then the kernel's fold and crossing check that lofts and sweeps have
+/// (<see cref="Kerf.Construction.Surfaces.Folds"/>), which finds a sheet passing through another with no normal turning
+/// over. A fold or crossing smaller than their samples isn't seen.</para>
+/// <para>A cell bulging from the Coons patch of its own four curves by more
 /// than a quarter of its diagonal is warned of (<see cref="ModelingDiagnostics.NetworkRipples"/>): a deliberately wavy
 /// network is legitimate. Every failure carries the indexes of the curves in the lists given (from 0), a point and a
 /// figure.</para>

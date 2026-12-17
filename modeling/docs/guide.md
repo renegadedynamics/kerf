@@ -951,8 +951,10 @@ What you get, and what is refused:
   saying how far off the approximation would be. With `AllowApproximate = true` the rational curves are fitted by
   polynomial ones within a twentieth of the tolerance and the surface built through those, measured against the curves
   given, and warned of (`modeling.network-approximate`); `Report.Exact` is false.
-- A surface that folds (its curves crossing over each other between their crossings) is refused
-  (`modeling.network-folds`). A cell bulging from the Coons patch of its own four curves by more than a quarter of its
+- Two sections, or two rails, that meet anywhere but at their ends are refused before anything is built
+  (`modeling.network-folds`, with both indexes and the point): the surface between them would pinch and fold over. A
+  surface that folds (its normal turning over, or vanishing inside it) or passes through itself between its curves is
+  refused too (the same code). Those two are sampled, as a loft's are: evidence, not proof. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
   diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
   a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
 - More than 250,000 poles is refused (`modeling.network-too-complex`); `Timeout` bounds the time.

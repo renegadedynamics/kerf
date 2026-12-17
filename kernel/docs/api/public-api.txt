@@ -1924,10 +1924,18 @@ public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
   public Angle MinLatitude { get; init; }
   public Angle SweepAngle { get; init; }
   public static SphereOptions Default { get; }
+public sealed record Kerf.Construction.SurfaceFold : IEquatable<SurfaceFold>
+  public SurfaceFold(SurfaceFoldKind Kind, Point3D At)
+  public Point3D At { get; init; }
+  public SurfaceFoldKind Kind { get; init; }
+public enum Kerf.Construction.SurfaceFoldKind
+  TurnsOver = 0
+  CrossesItself = 1
 public static class Kerf.Construction.Surfaces
   public static Result<GordonSurface> Gordon(IReadOnlyList<Curve3D> profiles, IReadOnlyList<Curve3D> guides, double tolerance, bool allowApproximate = false)
   public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static SurfaceFold? Folds(Face face)
 public sealed record Kerf.Construction.SweepBend : IEquatable<SweepBend>
   public SweepBend(double Ratio, double Radius, double Extent, int Edge, double Abscissa, Point3D Point, bool Proven)
   public Point3D Point { get; init; }

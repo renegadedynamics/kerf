@@ -266,6 +266,12 @@ internal static class NetworkBuilder
 
         if (!ShapeFactory.FromSurface(surface, checkResult: false).TryGetValue(out var face))
             throw Failures.Expected(ModelingDiagnostics.NetworkFailed, "The network surface's face couldn't be made from its surface.", shapes: shapes);
+        // The kernel's fold and crossing check, as lofts and sweeps have (decision 92911): a sheet can pass through another
+        // with no normal turning over and no two curves meeting
+        token.ThrowIfCancellationRequested();
+        if (Surfaces.Folds(face) is { } fold)
+            throw Failures.Failed([Located(Diagnostic.Error(ModelingDiagnostics.NetworkFolds, string.Create(CultureInfo.InvariantCulture,
+                $"The network surface {(fold.Kind == SurfaceFoldKind.TurnsOver ? "folds back on itself" : "passes through itself")} near {Formatting.Point(fold.At)}: between its curves it comes round onto itself. Respace or reshape the curves so the surface between them stays apart.")), fold.At)]);
         var validation = face.Validate();
         if (!validation.IsValid)
             throw Failures.Invalid(face, validation, "The network surface");

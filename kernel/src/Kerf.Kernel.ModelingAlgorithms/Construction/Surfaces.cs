@@ -442,6 +442,37 @@ public static class Surfaces
         }
     }
 
+    /// <summary>
+    /// Where a face's surface folds back on itself or passes through itself, or null where neither is found: the check
+    /// lofts and sweeps make of their faces (decisions 1742, 2862 and 2866), for a face whose parameter box is the face (its
+    /// edges run along the box's sides, as a face made from a whole surface does; any other face is passed over).
+    /// </summary>
+    /// <remarks>
+    /// <para>Evidence, not proof: the surface is sampled. Its normal is sampled on a grid (four samples to each knot span of a
+    /// B-spline, fewer where there are many spans; 16 to 24 across a single span); two neighbors whose normals turn by more
+    /// than 60° are halved toward the turn fifteen times, and a fold is where the normal still turns over (or the derivatives
+    /// vanish between normals turned over). Then the grid's cells, two samples each way, are tested as triangles against
+    /// each other for an edge passing through one, each crossing confirmed on the two cells sampled six times finer. Cells
+    /// next to each other, and along a closed face's seam, aren't compared.</para>
+    /// <para>So a fold or a crossing smaller than a grid cell, or right beside the face's boundary, isn't seen; nor is one
+    /// whose two sheets lie in one plane (a flat bow-tie), whose triangles never pass through each other, where its
+    /// normal vanishes exactly on a sample.</para>
+    /// </remarks>
+    /// <param name="face">The face.</param>
+    /// <returns>The first fold or crossing found, or null.</returns>
+    public static SurfaceFold? Folds(Face face)
+    {
+        if (face.IsDefault)
+        {
+            throw new KernelArgumentException("The face to check for folds is empty.", nameof(face));
+        }
+        if (SurfaceFolds.Find(face) is not { } found)
+        {
+            return null;
+        }
+        return new SurfaceFold(found.What == "turns over" ? SurfaceFoldKind.TurnsOver : SurfaceFoldKind.CrossesItself, found.At);
+    }
+
     // The farthest of a side's midpoint and ends from an edge's curve (which of the face's edges runs along the side)
     private static double FarthestOf(Edge side, Edge edge)
     {
@@ -464,6 +495,21 @@ public static class Surfaces
         return farthest;
     }
 }
+
+/// <summary>What a face's surface does where <see cref="Surfaces.Folds"/> found it wrong.</summary>
+public enum SurfaceFoldKind
+{
+    /// <summary>It folds back on itself: its normal turns over.</summary>
+    TurnsOver,
+
+    /// <summary>It passes through itself, whether or not its normal turns over.</summary>
+    CrossesItself,
+}
+
+/// <summary>A fold or a crossing of a face's surface (<see cref="Surfaces.Folds"/>).</summary>
+/// <param name="Kind">What the surface does there.</param>
+/// <param name="At">A point where it does, on the surface (for a crossing, where a triangle's edge passed through another).</param>
+public sealed record SurfaceFold(SurfaceFoldKind Kind, Point3D At);
 
 /// <summary>A Gordon surface (<see cref="Surfaces.Gordon"/>) and where its curves lie on it.</summary>
 /// <param name="Surface">The surface, frozen: profiles along u, guides along v.</param>

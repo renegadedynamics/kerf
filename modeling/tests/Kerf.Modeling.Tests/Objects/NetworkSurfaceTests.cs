@@ -370,6 +370,47 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_sheet_passing_through_itself_between_its_curves_is_refused()
+    {
+        // The spirals without the rails at 0.5 and 0.5 + 2π: no two curves meet, yet past a whole turn the sheet still
+        // comes round through its first (in the half-plane at angle 0.5 its first turn runs from radius 10.5 to 19.5 and
+        // its second from 16.8 to 13.2, crossing at z = 5.04)
+        double end = 2 * Math.PI + 1;
+        var (sections, rails) = Spirals([0, 2.0, 3.5, 5.0, end]);
+        var error = Refused(NetworkSurface.Make(Shapes(sections), Shapes(rails)), ModelingDiagnostics.NetworkFolds);
+        output.WriteLine(error.Message);
+        // On that crossing curve, to the chords' sag between the check's samples (the surface between the rails is near,
+        // not exactly, the rulings)
+        var at = At(error);
+        double r = Math.Sqrt(at.X * at.X + at.Y * at.Y), angle = Math.Atan2(at.Y, at.X);
+        Assert.True(Math.Abs(r - 15) < 0.1 && Math.Abs(at.Z - 5) < 0.1 && angle is > -0.01 and < 1.01, $"{at}: radius {r}, angle {angle}");
+    }
+
+    [Fact]
+    public void The_kernel_fold_check_finds_the_sheets_crossing_and_says_what_it_proves_on_the_bow_tie()
+    {
+        Curve3D C(Edge e) { e.TryGetCurve(out var c, out var range); return new TrimmedCurve3D(c!, range.Minimum, range.Maximum); }
+        Face FaceOf(List<Edge> sections, List<Edge> rails) =>
+            ShapeFactory.FromSurface(Surfaces.Gordon(sections.Select(C).ToList(), rails.Select(C).ToList(), 1e-4).Value.Surface, checkResult: false).Value;
+        var (ss, sr) = Spirals([0, 2.0, 3.5, 5.0, 2 * Math.PI + 1]);
+        var spiral = Surfaces.Folds(FaceOf(ss, sr));
+        output.WriteLine($"spiral: {spiral}");
+        Assert.NotNull(spiral);
+        Assert.Equal(SurfaceFoldKind.CrossesItself, spiral.Kind);
+        Assert.True(Math.Abs(spiral.At.Z - 5) < 0.1, $"{spiral.At}");
+        var (bs, br) = BowTie();
+        var bow = Surfaces.Folds(FaceOf(bs, br));
+        output.WriteLine($"bow-tie: {bow?.ToString() ?? "none"}");
+        // Not seen, as its remarks say: the flat bow-tie's sheets lie in one plane, so no triangle passes through another,
+        // and its normal vanishes exactly on a row of samples, so the rows either side, facing opposite ways, are never
+        // compared. NetworkSurface refuses it twice over before this check runs (the rails meet; the pinch inside)
+        Assert.Null(bow);
+        // The saddle, which neither folds nor crosses
+        var (ls, lr) = Saddle(3, 3);
+        Assert.Null(Surfaces.Folds(FaceOf(ls, lr)));
+    }
+
+    [Fact]
     public void A_wavy_middle_rail_warns_of_ripples_and_builds()
     {
         // Sections y = 0 and 10 along x; rails x = 0, 5, 10, the middle one bulging 16 up at y = 5: across x the surface is
@@ -413,6 +454,10 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
             Built(NetworkSurface.Make(Shapes(sections), Shapes(rails)));
         double ms = watch.Elapsed.TotalMilliseconds / runs;
         output.WriteLine(FormattableString.Invariant($"6x6: {ms:F1} ms a network"));
+        watch.Restart();
+        for (int k = 0; k < runs; k++)
+            Assert.Null(Surfaces.Folds(first.Faces().Single()));
+        output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing check: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
         foreach (var p in Grid(first))
             Assert.True(Math.Abs(p.Z - 2 * Math.Sin(p.X / 3) * Math.Cos(p.Y / 4)) < 0.05, $"{p}");
         Assert.True(ms < 1000, $"{ms} ms");

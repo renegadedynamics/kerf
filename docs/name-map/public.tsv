@@ -235,9 +235,20 @@ Kerf.Construction.SphereOptions.MaxLatitude			member
 Kerf.Construction.SphereOptions.MinLatitude			member	
 Kerf.Construction.SphereOptions.SweepAngle			member	was Kerf.Construction.SphereOptions.Angle
 Kerf.Construction.SphereOptions.ToString			member	to fill
+Kerf.Construction.SurfaceFold			type	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFold.At			member	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFold.Deconstruct			member	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFold.Equals			member	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFold.GetHashCode			member	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFold.Kind			member	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFold.ToString			member	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFoldKind			enum	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFoldKind.CrossesItself			enum-member	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFoldKind.TurnsOver			enum-member	new in 0.13.0 (decision 92911)
 Kerf.Construction.Surfaces			type	
 Kerf.Construction.Surfaces.Coons			member	to fill
 Kerf.Construction.Surfaces.Fill			member	
+Kerf.Construction.Surfaces.Folds			member	new in 0.13.0 (decision 92911)
 Kerf.Construction.Surfaces.Gordon	GeomFill_Gordon		member	new in 0.13.0 (decision 92901)
 Kerf.Construction.SweepBend			type	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Abscissa			member	new in 0.12.0 (decisions 3381 to 3394)
