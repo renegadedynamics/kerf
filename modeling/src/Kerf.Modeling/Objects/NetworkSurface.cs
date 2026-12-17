@@ -1,0 +1,126 @@
+using System.Collections.Immutable;
+
+namespace Kerf.Modeling;
+
+/// <summary>
+/// One surface through a network of curves in two directions (a Gordon surface): every section crosses every rail once,
+/// and the surface passes through all of them, measured against each, both ways, within the applied tolerance
+/// (decisions 92902 to 92909). The curves may be given in any order and either way round: <see cref="Report"/> says where
+/// each one lies on the surface. Closed sections (or rails) give a surface closed that way, a tube.
+/// </summary>
+/// <remarks>
+/// <para>Only position is asked at the network's boundary (G0): the surface isn't made tangent to anything beside it.</para>
+/// <para>Refused before anything is built: a section and a rail that meet twice or more
+/// (<see cref="ModelingDiagnostics.NetworkNotGrid"/>), or that miss each other by more than a tenth of the applied
+/// tolerance (<see cref="ModelingDiagnostics.NetworkCurvesMiss"/>); smaller gaps are closed, and the largest is
+/// <see cref="NetworkSurfaceReport.CornerGap"/>. A network whose surface would take more than 250,000 poles is refused
+/// (<see cref="ModelingDiagnostics.NetworkTooComplex"/>). After it is built the surface is refused where it is further
+/// than the tolerance from a curve (<see cref="ModelingDiagnostics.NetworkInexact"/>), where it can only be fitted
+/// approximately and that wasn't allowed (the same code), or where it folds or crosses itself
+/// (<see cref="ModelingDiagnostics.NetworkFolds"/>). A cell bulging from the Coons patch of its own four curves by more
+/// than a quarter of its diagonal is warned of (<see cref="ModelingDiagnostics.NetworkRipples"/>): a deliberately wavy
+/// network is legitimate. Every failure carries the indexes of the curves in the lists given (from 0), a point and a
+/// figure.</para>
+/// </remarks>
+public sealed class NetworkSurface : BaseSketchObject
+{
+    /// <summary>
+    /// <see cref="NetworkSurface"/> as a result rather than an exception: the surface, or the failure its constructor would
+    /// throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<NetworkSurface> Make(IEnumerable<IShape> sections, IEnumerable<IShape> rails, NetworkSurfaceOptions? options = null) =>
+        Failures.Try(() => new NetworkSurface(sections, rails, options));
+
+    /// <summary>The surface through <paramref name="sections"/> and <paramref name="rails"/>, each an edge, a wire of
+    /// one edge, or a curve object holding one.</summary>
+    /// <exception cref="ArgumentNullException">A list, or a shape in one, is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// Fewer than two sections or rails, a shape that isn't one edge (join a chain of edges into one curve first), or an
+    /// option out of its range (a tolerance not positive and finite, a time limit not positive or over 4294967294 ms).
+    /// </exception>
+    public NetworkSurface(IEnumerable<IShape> sections, IEnumerable<IShape> rails, NetworkSurfaceOptions? options = null)
+        : this(NetworkBuilder.Given(sections, rails, options ?? NetworkSurfaceOptions.Default), new Holder())
+    {
+    }
+
+    private NetworkSurface(NetworkBuilder.Request request, Holder holder)
+        : base(() => Failures.Building(() => "network surface", () => holder.Build(request)))
+    {
+        Report = holder.Report!;
+        Options = request.Options;
+    }
+
+    // Carries the report out of the base constructor's step, which builds the face
+    private sealed class Holder
+    {
+        public NetworkSurfaceReport? Report;
+
+        public Shape Build(NetworkBuilder.Request request)
+        {
+            var (face, report) = NetworkBuilder.Build(request);
+            Report = report;
+            return face;
+        }
+    }
+
+    /// <summary>How the surface was made, and how far it is from its curves. Its figures are distances and indexes, so
+    /// they hold wherever the surface is moved.</summary>
+    public NetworkSurfaceReport Report { get; }
+
+    /// <summary>The options it was made with.</summary>
+    public NetworkSurfaceOptions Options { get; }
+}
+
+/// <summary>How a <see cref="NetworkSurface"/> is made.</summary>
+public sealed record NetworkSurfaceOptions
+{
+    /// <summary>The default options.</summary>
+    public static NetworkSurfaceOptions Default { get; } = new();
+
+    /// <summary>
+    /// The largest distance accepted between the surface and any of its curves, in mm; applied as at most 1e-5 times the
+    /// network's size (its box's diagonal), as <see cref="PatchOptions.Tolerance"/>. A section and a rail are taken to
+    /// meet where they come within a tenth of it.
+    /// </summary>
+    public double Tolerance { get; init; } = 1e-4;
+
+    /// <summary>
+    /// Where the surface can't be built exactly through the curves (mixed rational curves past the highest degree), fit
+    /// it approximately, held to the tolerance like any other and warned of
+    /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>). False by default: such a network is refused.
+    /// </summary>
+    public bool AllowApproximate { get; init; }
+
+    /// <summary>
+    /// How long the surface may take: no limit by default, as <see cref="PatchOptions.Timeout"/>; any positive time up to
+    /// 4294967294 ms to set one. Past it the surface fails with <see cref="ModelingDiagnostics.NetworkTimedOut"/>.
+    /// </summary>
+    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
+}
+
+/// <summary>How a <see cref="NetworkSurface"/> was made, and how far it is from its curves.</summary>
+/// <param name="Exact">Whether the surface was built exactly through the curves; false where it was fitted
+/// (<see cref="NetworkSurfaceOptions.AllowApproximate"/>).</param>
+/// <param name="AppliedTolerance">The tolerance applied, mm: the one asked, or 1e-5 times the network's size if smaller.</param>
+/// <param name="Deviation">The largest distance between the surface and any curve, both ways, mm: each curve's points
+/// from the surface, and the surface's own curve along it (its iso-parametric line) from the curve.</param>
+/// <param name="CornerGap">The largest gap at which a section and a rail were taken to meet, mm.</param>
+/// <param name="SectionsClosed">Whether the sections are closed, so the surface is closed across them (a tube).</param>
+/// <param name="RailsClosed">Whether the rails are closed, so the surface is closed along them.</param>
+/// <param name="PoleCount">The surface's poles.</param>
+/// <param name="Ripple">The largest bulge of a cell of the network from the Coons patch of its own four curves, over the
+/// cell's diagonal: 0 for a cell that is its Coons patch; past 0.25 is warned of.</param>
+/// <param name="Sections">Each section, in the order given.</param>
+/// <param name="Rails">Each rail, in the order given.</param>
+public sealed record NetworkSurfaceReport(bool Exact, double AppliedTolerance, double Deviation, double CornerGap,
+                                          bool SectionsClosed, bool RailsClosed, int PoleCount, double Ripple,
+                                          ImmutableArray<NetworkCurveReport> Sections, ImmutableArray<NetworkCurveReport> Rails);
+
+/// <summary>One curve of a <see cref="NetworkSurface"/>'s network, and where it lies on the surface.</summary>
+/// <param name="Given">Its place in the list given, from 0.</param>
+/// <param name="Order">Its place across the surface, from 0: sections in the order the rails cross them, rails in the
+/// order the sections cross them.</param>
+/// <param name="Reversed">Whether it runs against the surface's direction along it.</param>
+/// <param name="Deviation">The largest distance between it and the surface, both ways, mm.</param>
+public sealed record NetworkCurveReport(int Given, int Order, bool Reversed, double Deviation);

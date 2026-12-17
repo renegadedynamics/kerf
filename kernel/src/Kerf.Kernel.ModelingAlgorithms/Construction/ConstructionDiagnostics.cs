@@ -72,6 +72,16 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode FillUnmeasured { get; } = new("construction.fill-unmeasured");
 
+    /// <summary>
+    /// A Gordon surface (<see cref="Surfaces.Gordon"/>) the engine couldn't build through its network of curves:
+    /// <c>construction.gordon-failed</c>, its values <c>stage</c> (where it stopped: 1 converting the curves, 2 finding
+    /// their contacts, 3 ordering the network, 4 reparametrizing the curves to shared parameters, 5 the exact construction,
+    /// 6 checking it, 7 the approximation) and <c>status</c> (the engine's reason, as an integer of OCCT's
+    /// <c>GeomFill_Gordon::ResultStatus</c>), and <c>approximate</c> 1 where an approximation would be tried (the exact
+    /// construction failed in a way the approximate fallback takes), else 0 (decision 92901).
+    /// </summary>
+    public static DiagnosticCode GordonFailed { get; } = new("construction.gordon-failed");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 

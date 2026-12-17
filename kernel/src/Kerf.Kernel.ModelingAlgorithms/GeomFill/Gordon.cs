@@ -119,6 +119,10 @@ internal class Gordon
     private bool _toUseParallel = false;
     private ApproximationMode _approximationMode = ApproximationMode.ExactOnly;
     private BuildReport _report = new();
+    // Kerf: where each prepared profile and guide lies on the surface (its v and u), in the network's order, for a caller
+    // that measures the surface against its curves itself (Surfaces.Gordon). Empty until Perform succeeds
+    private double[] _profileSurfaceParams = [];
+    private double[] _guideSurfaceParams = [];
 
     // Returns whether at least one prepared curve uses rational weights.
     private static bool HasRationalCurve(NCollection_Array1<BSplineCurve3D?> curves)
@@ -437,6 +441,8 @@ internal class Gordon
         _surface = null;
         _isUClosed = false;
         _isVClosed = false;
+        _profileSurfaceParams = [];
+        _guideSurfaceParams = [];
 
         if (_inputProfiles.Size() < 2 || _inputGuides.Size() < 2)
         {
@@ -523,6 +529,7 @@ internal class Gordon
                 if (_surface is not null)
                 {
                     _report.IsApproximate = true;
+                    KeepSurfaceParameters(profileParamValues, guideParamValues);
                     _report.MaxApproximationDeviation =
                       Max(MaxProfileDeviation(_surface, _profiles, profileParamValues),
                           MaxGuideDeviation(_surface, _guides, guideParamValues));
@@ -537,6 +544,7 @@ internal class Gordon
         }
 
         _surface = networkSurface.Surface();
+        KeepSurfaceParameters(profileParamValues, guideParamValues);
         _report.MaxProfileDeviation = MaxProfileDeviation(_surface, _profiles, profileParamValues);
         _report.MaxGuideDeviation = MaxGuideDeviation(_surface, _guides, guideParamValues);
         _report.IsApproximate = hasApproximateReparametrization;
@@ -544,6 +552,27 @@ internal class Gordon
           _report.IsApproximate ? Max(_report.MaxProfileDeviation, _report.MaxGuideDeviation) : 0.0;
         SetStatus(ref _report, ResultStatus.Done, BuildStage.Validation);
     }
+
+    // Kerf: the surface parameters of the profiles (v) and guides (u), kept for ProfileParameters and GuideParameters
+    private void KeepSurfaceParameters(math_Vector profileParams, math_Vector guideParams)
+    {
+        _profileSurfaceParams = new double[profileParams.Length()];
+        for (int i = 0; i < _profileSurfaceParams.Length; i++)
+        {
+            _profileSurfaceParams[i] = SurfaceParameter(_surface!, false, profileParams[profileParams.Lower() + i]);
+        }
+        _guideSurfaceParams = new double[guideParams.Length()];
+        for (int i = 0; i < _guideSurfaceParams.Length; i++)
+        {
+            _guideSurfaceParams[i] = SurfaceParameter(_surface!, true, guideParams[guideParams.Lower() + i]);
+        }
+    }
+
+    /// <summary>Kerf: the v of each profile on the surface, in the network's order (after Perform succeeded).</summary>
+    public IReadOnlyList<double> ProfileParameters() => _profileSurfaceParams;
+
+    /// <summary>Kerf: the u of each guide on the surface, in the network's order (after Perform succeeded).</summary>
+    public IReadOnlyList<double> GuideParameters() => _guideSurfaceParams;
 
     /// <summary>Creates an empty Gordon surface algorithm.</summary>
     public Gordon()
