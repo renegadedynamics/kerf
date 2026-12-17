@@ -1113,8 +1113,10 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A <see cref="NetworkSurface"/> folds (its normal turning back or vanishing) or crosses itself. Values <c>x</c>,
-    /// <c>y</c>, <c>z</c> and, where it lies between curves, <c>section</c> and <c>rail</c> of the cell (from 0):
-    /// <c>modeling.network-folds</c>.
+    /// <c>y</c>, <c>z</c> and, where it lies between curves that could be told, <c>section</c> and <c>rail</c> of the
+    /// cell (from 0). Two sections, or two rails, that meet anywhere but at an end of both are refused with it before
+    /// anything is built: values <c>section</c> or <c>rail</c> and <c>other</c> (the two, from 0), and the point where
+    /// they first meet: <c>modeling.network-folds</c>.
     /// </summary>
     public static DiagnosticCode NetworkFolds { get; } = new("modeling.network-folds");
 

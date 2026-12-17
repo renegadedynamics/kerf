@@ -225,6 +225,15 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
 
     // ---- Refusals and warnings ----
 
+    // A diagnostic's point
+    private static Point3D At(Diagnostic d)
+    {
+        Assert.True(d.TryGetValue("x", out var x));
+        Assert.True(d.TryGetValue("y", out var y));
+        Assert.True(d.TryGetValue("z", out var z));
+        return P(x, y, z);
+    }
+
     private static Diagnostic Refused(Result<NetworkSurface> made, DiagnosticCode code)
     {
         Assert.False(made.IsSuccess);
@@ -292,6 +301,72 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         var fold = Refused(allowed, ModelingDiagnostics.NetworkFolds);
         Assert.True(fold.TryGetValue("y", out var y) && y > 0 && y < 10);
         output.WriteLine(fold.Message);
+    }
+
+    // Review 1, finding 1: in y = 0, sections along x at z = 0 and z = 10, run opposite ways, and rails joining their
+    // starts and their ends: the rails cross at (0, 0, 5), each x = ∓5 ± 10t, z = 10t, at t = 1/2. The surface is a
+    // bow-tie, whose row halfway up is that one point
+    private static (List<Edge> Sections, List<Edge> Rails) BowTie() =>
+        ([Line(P(-5, 0, 0), P(5, 0, 0)), Line(P(5, 0, 10), P(-5, 0, 10))], [Line(P(-5, 0, 0), P(5, 0, 10)), Line(P(5, 0, 0), P(-5, 0, 10))]);
+
+    [Fact]
+    public void Rails_crossing_in_a_bow_tie_are_refused_where_they_cross()
+    {
+        var (sections, rails) = BowTie();
+        var error = Refused(NetworkSurface.Make(Shapes(sections), Shapes(rails)), ModelingDiagnostics.NetworkFolds);
+        output.WriteLine(error.Message);
+        Assert.True(error.TryGetValue("rail", out var a) && a == 0);
+        Assert.True(error.TryGetValue("other", out var b) && b == 1);
+        Assert.True(At(error).DistanceTo(P(0, 0, 5)) <= 1e-9, $"{At(error)}");
+    }
+
+    [Fact]
+    public void A_pinch_inside_the_surface_is_a_fold_not_a_pole()
+    {
+        // The kernel's own surface through the bow-tie, given to the fold check directly: its normal vanishes along the
+        // whole row v = 1/2 (the u derivative is 0 there: (1 - v)(-5 + 10u) + v(5 - 10u) = 0 for every u), inside the
+        // surface, which is a pinch, not a pole
+        var (sections, rails) = BowTie();
+        Curve3D C(Edge e) { e.TryGetCurve(out var c, out var range); return new TrimmedCurve3D(c!, range.Minimum, range.Maximum); }
+        var gordon = Surfaces.Gordon(sections.Select(C).ToList(), rails.Select(C).ToList(), 1e-5).Value;
+        var caught = Assert.Throws<ModelingException>(() => NetworkBuilder.CheckFolds(gordon.Surface, [.. gordon.GuideParameters], [0, 1],
+                                                                                      [.. gordon.ProfileParameters], [0, 1]));
+        var error = Assert.Single(caught.Diagnostics);
+        Assert.Equal(ModelingDiagnostics.NetworkFolds, error.Code);
+        output.WriteLine(error.Message);
+        var at = At(error);
+        Assert.True(Math.Abs(at.Z - 5) <= 1e-9 && Math.Abs(at.X) <= 1e-9, $"{at}");
+    }
+
+    // Review 1, finding 2: two spirals, A at z = 0 widening from radius 10 and B at z = 10 narrowing from 20, and straight
+    // rails from A(t) to B(t). Past a whole turn the sheet comes round to the angle it started at, where it passes through
+    // its first turn: the rails at t = 0.5 and 0.5 + 2π lie in one half-plane and cross there
+    private static Point3D SpiralA(double t) => P((10 + t) * Math.Cos(t), (10 + t) * Math.Sin(t), 0);
+
+    private static Point3D SpiralB(double t) => P((20 - t) * Math.Cos(t), (20 - t) * Math.Sin(t), 10);
+
+    private static (List<Edge> Sections, List<Edge> Rails) Spirals(double[] at)
+    {
+        double end = 2 * Math.PI + 1;
+        var sa = Spline([.. Enumerable.Range(0, 61).Select(k => SpiralA(end * k / 60))]);
+        var sb = Spline([.. Enumerable.Range(0, 61).Select(k => SpiralB(end * k / 60))]);
+        return ([sa, sb], [.. at.Select(t => Line(SpiralA(t), SpiralB(t)))]);
+    }
+
+    [Fact]
+    public void A_sheet_passing_through_itself_with_crossing_rails_is_refused_where_they_cross()
+    {
+        double end = 2 * Math.PI + 1;
+        var (sections, rails) = Spirals([0, 0.5, 2.0, 3.5, 5.0, 0.5 + 2 * Math.PI, end]);
+        var error = Refused(NetworkSurface.Make(Shapes(sections), Shapes(rails)), ModelingDiagnostics.NetworkFolds);
+        output.WriteLine(error.Message);
+        Assert.True(error.TryGetValue("rail", out var a) && a == 1);
+        Assert.True(error.TryGetValue("other", out var b) && b == 5);
+        // In the half-plane at angle 0.5 the rails' radii run 10.5 + 0.9 z and (10 + t1) + (10 - 2 t1) z / 10, t1 = 0.5 + 2π
+        double t1 = 0.5 + 2 * Math.PI;
+        double zx = (10 + t1 - 10.5) / (0.9 - (10 - 2 * t1) / 10), rx = 10.5 + 0.9 * zx;
+        var expected = P(rx * Math.Cos(0.5), rx * Math.Sin(0.5), zx);
+        Assert.True(At(error).DistanceTo(expected) <= 1e-9, $"{At(error)} against {expected}");
     }
 
     [Fact]

@@ -159,9 +159,13 @@ internal static class NetworkBuilder
                 var (contacts, nearest) = Contacts(s, r, tolerance, size);
                 if (contacts.Count > 1)
                 {
-                    var second = contacts.OrderBy(c => c.S).ElementAt(1);
+                    var ordered = contacts.OrderBy(c => c.S).ToList();
+                    var second = ordered[1];
+                    string how = RunTogether(s, r, ordered, tolerance)
+                        ? string.Create(CultureInfo.InvariantCulture, $"run together within the tolerance from {Formatting.Point(ordered[0].At)} to {Formatting.Point(ordered[^1].At)}")
+                        : string.Create(CultureInfo.InvariantCulture, $"meet {contacts.Count} times ({string.Join(", ", ordered.Select(c => Formatting.Point(c.At)))})");
                     errors.Add(Located(Diagnostic.Error(ModelingDiagnostics.NetworkNotGrid, string.Create(CultureInfo.InvariantCulture,
-                            $"Section {s.Index + 1} and rail {r.Index + 1} meet {contacts.Count} times ({string.Join(", ", contacts.OrderBy(c => c.S).Select(c => Formatting.Point(c.At)))}), not once: a network's every section crosses every rail once, so which crossing the surface passes through can't be told. Split the curve, or trim it to one crossing."))
+                            $"Section {s.Index + 1} and rail {r.Index + 1} {how}, not cross once: a network's every section crosses every rail once, so where the surface passes through them can't be told. Split the curve, or trim it to one crossing."))
                         .WithValue("section", s.Index).WithValue("rail", r.Index).WithValue("count", contacts.Count), second.At)
                         .WithShapes([s.Edge, r.Edge]));
                     continue;
@@ -177,6 +181,10 @@ internal static class NetworkBuilder
                 }
                 cornerGap = Math.Max(cornerGap, contact.Gap);
             }
+        // No two sections, and no two rails, meet but at their ends (decision 92910): two rails that cross make the
+        // surface between them fold over (a bow-tie) or pass through itself, whatever the normals do
+        MeetOnlyAtEnds(sections, tolerance, size, errors, token);
+        MeetOnlyAtEnds(rails, tolerance, size, errors, token);
         if (errors.Count > 0)
             throw Failures.Failed([.. errors]);
 
@@ -219,7 +227,7 @@ internal static class NetworkBuilder
             // are the refusal: an approximation that folds says the curves cross over each other between their crossings)
             var fitted = Fitted(sections, rails, tolerance, token);
             if (fitted is { } f)
-                CheckFolds(f.Surface.Surface, f.Measure, size);
+                CheckFolds(f.Surface.Surface, f.Measure);
             if (fitted is { } within && within.Measure.Deviation <= tolerance && request.Options.AllowApproximate)
                 (gordon, measure) = (within.Surface with { IsApproximate = true }, within.Measure);
             else
@@ -245,7 +253,7 @@ internal static class NetworkBuilder
         int poleCount = surface.ControlPoints.RowCount * surface.ControlPoints.ColumnCount;
 
         // Folds, then ripples
-        CheckFolds(surface, final, size);
+        CheckFolds(surface, final);
         var ripple = Ripples(surface, final, token);
         if (ripple.Ratio > RippleLimit)
             WarningLog.Raise(Located(Diagnostic.Warning(ModelingDiagnostics.NetworkRipples, string.Create(CultureInfo.InvariantCulture,
@@ -318,6 +326,49 @@ internal static class NetworkBuilder
     // ---- Where a section meets a rail ----
 
     private readonly record struct Contact(double S, double R, double Gap, Point3D At);
+
+    /// <summary>
+    /// Every pair of one family (two sections, or two rails) that meets anywhere but at an end of both, an error each
+    /// (decision 92910). Curves of one family lie side by side across the surface, so where two of them touch, the
+    /// surface between them pinches to a point there and, past it, comes back the other way: a bow-tie, or a sheet passing
+    /// through another. Where they meet at their ends (a tip, a pole every rail runs into), the surface's side collapses
+    /// there, which a surface may do.
+    /// </summary>
+    private static void MeetOnlyAtEnds(List<Strand> family, double tolerance, double size, List<Diagnostic> errors, CancellationToken token)
+    {
+        for (int a = 0; a < family.Count; a++)
+            for (int b = a + 1; b < family.Count; b++)
+            {
+                token.ThrowIfCancellationRequested();
+                Strand x = family[a], y = family[b];
+                var (contacts, _) = Contacts(x, y, tolerance, size);
+                var inside = contacts.Where(c => !(AtEnd(x, c.At, tolerance) && AtEnd(y, c.At, tolerance))).OrderBy(c => c.S).ToList();
+                if (inside.Count == 0)
+                    continue;
+                string name = x.Name, plural = x.IsSection ? "sections" : "rails";
+                string how = inside.Count > 1 && RunTogether(x, y, inside, tolerance)
+                    ? string.Create(CultureInfo.InvariantCulture, $"run together within the tolerance from {Formatting.Point(inside[0].At)} to {Formatting.Point(inside[^1].At)}")
+                    : string.Create(CultureInfo.InvariantCulture, $"meet at {string.Join(", ", inside.Select(c => Formatting.Point(c.At)))}");
+                errors.Add(Located(Diagnostic.Error(ModelingDiagnostics.NetworkFolds, string.Create(CultureInfo.InvariantCulture,
+                        $"{char.ToUpperInvariant(name[0])}{name[1..]}s {x.Index + 1} and {y.Index + 1} {how}, not only at their ends: the surface between them would pinch there and fold over, or pass through itself. A network's {plural} lie side by side and meet, if at all, only where they all end together. Move one off the other."))
+                    .WithValue(name, x.Index).WithValue("other", y.Index), inside[0].At)
+                    .WithShapes([x.Edge, y.Edge]));
+            }
+    }
+
+    // Whether p is at one of the strand's ends, within the tolerance
+    private static bool AtEnd(Strand strand, Point3D p, double tolerance) =>
+        p.DistanceTo(strand.P[0]) <= tolerance || p.DistanceTo(strand.P[^1]) <= tolerance;
+
+    // Whether the contacts (ordered along a) are one stretch where the two curves run together within the tolerance, not
+    // separate crossings: midway between each two, the curves are still within it
+    private static bool RunTogether(Strand a, Strand b, List<Contact> ordered, double tolerance)
+    {
+        for (int k = 0; k + 1 < ordered.Count; k++)
+            if (!(DistanceToCurve(b, a.Curve.Evaluate(0.5 * (ordered[k].S + ordered[k + 1].S))) <= tolerance))
+                return false;
+        return true;
+    }
 
     /// <summary>
     /// Every place the two curves come within the tolerance of each other (each a local least distance, refined by
@@ -678,14 +729,23 @@ internal static class NetworkBuilder
     }
 
     /// <summary>
-    /// The surface's normal on a grid of 8 x 8 a cell: refused where it vanishes inside the surface (not at a pole, where a
-    /// whole row of poles is one point), or turns more than 90° between neighbors.
+    /// The surface's normal on a grid of 8 x 8 a cell: refused where it vanishes inside the surface (a pinch; only on the
+    /// surface's own boundary may it vanish, at a pole, where a whole side collapses to a point), or turns more than 90°
+    /// between neighbors, a sample whose normal vanished passed over to the next (decision 92906).
     /// </summary>
-    private static void CheckFolds(BSplineSurface surface, Measured measure, double size)
+    private static void CheckFolds(BSplineSurface surface, Measured measure) =>
+        CheckFolds(surface, measure.U, measure.RailAtU, measure.V, measure.SectionAtV);
+
+    /// <summary>The fold check on a surface whose rails lie at <paramref name="us"/> and sections at
+    /// <paramref name="vs"/> (given indexes in <paramref name="railAtU"/> and <paramref name="sectionAtV"/>, -1 unknown).</summary>
+    internal static void CheckFolds(BSplineSurface surface, double[] us, int[] railAtU, double[] vs, int[] sectionAtV)
     {
         var (ub, vb) = surface.Bounds;
-        var (u, railAt) = Lines(measure.U, measure.RailAtU, ub);
-        var (v, sectionAt) = Lines(measure.V, measure.SectionAtV, vb);
+        var (u, railAt) = Lines(us, railAtU, ub);
+        var (v, sectionAt) = Lines(vs, sectionAtV, vb);
+        // The cell's curves are named only where every curve found an iso of its own: on a folded surface a curve's
+        // nearest iso can be another's, and then naming them would mislabel them
+        bool named = !sectionAtV.Contains(-1) && !railAtU.Contains(-1);
         int nu = (u.Length - 1) * FoldGridPerCell, nv = (v.Length - 1) * FoldGridPerCell;
         var normals = new Vector3D?[nu + 1, nv + 1];
         double Param(double[] lines, int k)
@@ -693,44 +753,86 @@ internal static class NetworkBuilder
             int cell = Math.Min(k / FoldGridPerCell, lines.Length - 2);
             return lines[cell] + (lines[cell + 1] - lines[cell]) * (k - cell * FoldGridPerCell) / FoldGridPerCell;
         }
-        void Fold(int i, int j, string how)
+        void Fold(double uu, double vv, string how)
         {
-            double uu = Param(u, i), vv = Param(v, j);
             var at = surface.Evaluate(uu, vv);
-            int a = Math.Min(i / FoldGridPerCell, u.Length - 2), b = Math.Min(j / FoldGridPerCell, v.Length - 2);
-            throw Failures.Failed([Located(Diagnostic.Error(ModelingDiagnostics.NetworkFolds, string.Create(CultureInfo.InvariantCulture,
-                    $"The network surface {how} near {Formatting.Point(at)}, between sections {Said(sectionAt[b])} and {Said(sectionAt[b + 1])} and rails {Said(railAt[a])} and {Said(railAt[a + 1])}: its curves cross over each other there, or run back. Reorder or respace them."))
-                .WithValue("section", sectionAt[b]).WithValue("rail", railAt[a]), at)]);
+            int a = Math.Max(0, Math.Min(Array.FindLastIndex(u, x => x <= uu), u.Length - 2));
+            int b = Math.Max(0, Math.Min(Array.FindLastIndex(v, x => x <= vv), v.Length - 2));
+            string between = named
+                ? string.Create(CultureInfo.InvariantCulture, $", between sections {Said(sectionAt[b])} and {Said(sectionAt[b + 1])} and rails {Said(railAt[a])} and {Said(railAt[a + 1])}")
+                : "";
+            var error = Diagnostic.Error(ModelingDiagnostics.NetworkFolds, string.Create(CultureInfo.InvariantCulture,
+                $"The network surface {how} near {Formatting.Point(at)}{between}: its curves cross over each other there, or run back. Reorder or respace them."));
+            if (named)
+                error = error.WithValue("section", sectionAt[b]).WithValue("rail", railAt[a]);
+            throw Failures.Failed([Located(error, at)]);
         }
         for (int i = 0; i <= nu; i++)
             for (int j = 0; j <= nv; j++)
             {
-                var d = surface.Derivatives(Param(u, i), Param(v, j), 1);
-                var n = d.DerivativeU.Cross(d.DerivativeV);
-                double scale = d.DerivativeU.Magnitude * d.DerivativeV.Magnitude;
-                if (n.Magnitude <= 1e-9 * scale || scale <= 1e-300)
+                double uu = Param(u, i), vv = Param(v, j);
+                if (NormalAt(surface, uu, vv) is { } n)
                 {
-                    // A pole: a whole side of the surface collapses to a point, where the normal is undefined by nature
-                    bool pole = d.DerivativeU.Magnitude <= 1e-9 * size || d.DerivativeV.Magnitude <= 1e-9 * size;
-                    bool inside = i > 0 && j > 0 && i < nu && j < nv;
-                    if (inside && !pole)
-                        Fold(i, j, "pinches (its normal vanishes)");
+                    normals[i, j] = n;
                     continue;
                 }
-                normals[i, j] = n.Normalized();
+                // Only on the boundary: a pole, a whole side of the surface collapsing to a point, where the normal is
+                // undefined by nature. Inside, a vanishing normal is a pinch, whichever derivative vanished
+                bool boundary = i == 0 || j == 0 || i == nu || j == nv;
+                if (!boundary)
+                    Fold(uu, vv, "pinches (its normal vanishes)");
             }
+        // Each sample against the next with a normal along its row and its column
         for (int i = 0; i <= nu; i++)
             for (int j = 0; j <= nv; j++)
             {
                 if (normals[i, j] is not { } n)
                     continue;
-                if (i < nu && normals[i + 1, j] is { } a && n.Dot(a) < 0)
-                    Fold(i, j, "folds back on itself");
-                if (j < nv && normals[i, j + 1] is { } b && n.Dot(b) < 0)
-                    Fold(i, j, "folds back on itself");
+                for (int k = i + 1; k <= nu; k++)
+                    if (normals[k, j] is { } a)
+                    {
+                        if (n.Dot(a) < 0)
+                            Turned(Param(u, i), Param(v, j), Param(u, k), Param(v, j), n);
+                        break;
+                    }
+                for (int k = j + 1; k <= nv; k++)
+                    if (normals[i, k] is { } b)
+                    {
+                        if (n.Dot(b) < 0)
+                            Turned(Param(u, i), Param(v, j), Param(u, i), Param(v, k), n);
+                        break;
+                    }
             }
 
+        // The normal turns over between (u0, v0) and (u1, v1): halved to where it does, and refused there
+        void Turned(double u0, double v0, double u1, double v1, Vector3D n0)
+        {
+            for (int k = 0; k < 40; k++)
+            {
+                double um = 0.5 * (u0 + u1), vm = 0.5 * (v0 + v1);
+                if (NormalAt(surface, um, vm) is not { } m)
+                {
+                    (u0, v0, u1, v1) = (um, vm, um, vm);
+                    break;
+                }
+                if (m.Dot(n0) >= 0)
+                    (u0, v0) = (um, vm);
+                else
+                    (u1, v1) = (um, vm);
+            }
+            Fold(0.5 * (u0 + u1), 0.5 * (v0 + v1), "folds back on itself");
+        }
+
         static string Said(int given) => given < 0 ? "(the surface's edge)" : (given + 1).ToString(CultureInfo.InvariantCulture);
+    }
+
+    // The surface's unit normal at (u, v), or null where its derivatives vanish or are parallel
+    private static Vector3D? NormalAt(Surface surface, double u, double v)
+    {
+        var d = surface.Derivatives(u, v, 1);
+        var n = d.DerivativeU.Cross(d.DerivativeV);
+        double scale = d.DerivativeU.Magnitude * d.DerivativeV.Magnitude;
+        return scale > 1e-300 && n.Magnitude > 1e-9 * scale ? n.Normalized() : null;
     }
 
     private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)
