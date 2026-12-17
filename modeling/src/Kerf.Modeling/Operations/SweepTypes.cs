@@ -94,8 +94,9 @@ public sealed record SweepCornerReport(int Join, Point3D Point, Angle Angle, Swe
 /// <param name="ClosingTwist">For <see cref="ModelSweepFrame.MinimalTwist"/> round a closed path, the turn spread along it,
 /// in (−180°, 180°]; null otherwise.</param>
 /// <param name="TightestRatio">At the tightest bend, the sections' reach towards the centre of curvature over the radius
-/// there: under 1, or the sweep would have folded and been refused (<see cref="ModelingDiagnostics.SweepTooTight"/>). 0 on a
-/// path without bends.</param>
+/// there: under 1, or the sweep would have folded and been refused (<see cref="ModelingDiagnostics.SweepTooTight"/>); 1 where
+/// the section reaches the centre, to within the tolerance, and doesn't pass it, so the sweep pinches there to a point or a
+/// line on the bend's axis, as a horn torus does (kernel decision 92701). 0 on a path without bends.</param>
 /// <param name="TightestRadius">The path's radius of curvature at the tightest bend (infinite on a path without bends).</param>
 /// <param name="TightestExtent">The sections' reach towards the centre of curvature at the tightest bend.</param>
 /// <param name="TightestAt">The distance along the path to the tightest bend.</param>
