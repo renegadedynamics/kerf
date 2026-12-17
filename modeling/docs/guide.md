@@ -542,7 +542,9 @@ Options are records, not keyword arguments:
 ```csharp
 Extrude(face, 10, new ModelExtrudeOptions { BothDirections = true, Taper = Angle.FromDegrees(5) });
 Extrude(face, Until.Next, target);
-Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)), Corners = SweepCorners.Mitered });
+Edge path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges().First();
+// The path runs along z, so up is x: an up direction along the path fails (modeling.sweep-up-along-path).
+Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(1, 0, 0)), Corners = SweepCorners.Mitered });
 ```
 
 A sweep returns its shape with a report (`Sweep(…).Value.Shape`, `.Value.Report`), measured before it is built: the
