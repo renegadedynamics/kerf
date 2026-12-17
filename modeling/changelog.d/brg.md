@@ -14,7 +14,9 @@
 - **`BlendCurve` is `BridgeCurve`**, with no alias: `new BlendCurve(c0, c1, Continuity.C2, endPoints, weights)` is
   `new BridgeCurve(new BridgeEnd(c0, 1.0) { Weight = w0 }, new BridgeEnd(c1, 0.0) { Weight = w1 })`. C0, C1 and C2 are
   `GeometricContinuity.G0`, `G1` and `G2`, `endPoints` are the fractions 0 or 1, and a weight now multiplies the chord,
-  not the curve's derivative. `docs/name-map/renames/0.13.0.tsv` lists it.
+  not the curve's derivative. `BlendCurve`'s default `endPoints` were the closest pair of the two curves' vertices, so
+  `BridgeEnd(c0, 1.0)` and `BridgeEnd(c1, 0.0)` stand for the default only where c0's end and c1's start are that pair;
+  otherwise give the fractions of the closest ends. `docs/name-map/renames/0.13.0.tsv` lists it.
 
 ### Results change
 

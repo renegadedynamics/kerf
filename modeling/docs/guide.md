@@ -882,7 +882,8 @@ Console.WriteLine(bridge.Report.End.CurvatureError);   // measured, under 1e-6 (
 - **Which way.** At an end of an open curve the bridge always carries on from it, outward (from a start it leaves
   against the curve's direction). Inside a curve, or anywhere on a closed one, the start leaves along the curve's
   direction and the end arrives along its curve's, so the chain runs on the curves' own way; `Flip` turns either the
-  other way there. `Flip` at an end of a curve fails, `modeling.bridge-flip-at-end`.
+  other way there. `Flip` at an end of a curve fails, `modeling.bridge-flip-at-end`, but at a G0 end, where
+  direction means nothing, it is passed over.
 - **Tension.** `Weight` is the bridge's speed at that end as a multiple of the chord (the straight distance between the
   ends): 1 puts a cubic's tangent pole a third of the chord out; smaller turns sooner, larger carries the curve's
   direction further. It depends on the geometry only, not on how the curve is parametrized, and every weight keeps the
@@ -896,12 +897,13 @@ Console.WriteLine(bridge.Report.End.CurvatureError);   // measured, under 1e-6 (
   `MaxCurvature` and its `Inflections`; a join that misses fails, `modeling.bridge-not-continuous`.
 - **Refused:** a point off its curve (`modeling.point-not-on-curve`, value `distance`); an end where the curve has no
   direction or curvature to continue for the order asked (its speed stops there, a wire's corner, a B-spline knot where
-  the curvature jumps: `modeling.bridge-end-undefined`); ends at one point (`modeling.bridge-ends-coincide`); and a
+  the curvature jumps, a closed curve's seam that isn't smooth to that order: `modeling.bridge-end-undefined`); ends at one point (`modeling.bridge-ends-coincide`); and a
   bridge that would cross or touch itself or stop and turn back (`modeling.bridge-loops`, with the point and `t`):
   lower a weight or move an end.
 
 Before 0.13, this was `BlendCurve(curve0, curve1, continuity, endPoints, weights)`: its C0, C1 and C2 are G0, G1 and
-G2, its `endPoints` are the ends' fractions 0 or 1, and its weights multiplied the curves' own derivatives. It ran back
+G2, its `endPoints` are the ends' fractions 0 or 1 (by default it took the closest pair of the curves' ends, which are
+1.0 and 0.0 only where curve0's end and curve1's start are closest), and its weights multiplied the curves' own derivatives. It ran back
 along a curve from curve0's start or curve1's end (a cusp), and weights other than 1 broke its C2; both are fixed, so
 those answers change.
 

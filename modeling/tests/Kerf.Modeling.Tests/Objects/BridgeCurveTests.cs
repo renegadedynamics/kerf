@@ -435,6 +435,91 @@ public class BridgeCurveTests(ITestOutputHelper output)
         Assert.InRange(bridgeSurface.Value.Report.End!.CurvatureFromRequested!.Value, 0, 1e-6);
     }
 
+    // Review 1 of BRG: the seam of a closed single edge was never checked, its frame taken from whichever side the
+    // parameter landed on
+    [Fact]
+    public void Closed_edge_seam_corner_is_refused()
+    {
+        var target = new Line(P(10, -5), P(11, -5)).Edge;
+        var spline = new Spline(P(0, 0), P(2, -1), P(4, 0), P(2, 3), P(0, 0)).Edge;          // 26° seam corner
+        var drop = new Bezier(P(0, 0), P(3, 3), P(-3, 3), P(0, 0)).Edge;                     // 90° seam corner
+        foreach (var c in new[] { spline, drop })
+        {
+            foreach (CurvePosition at in new CurvePosition[] { 0.0, 1.0, P(0, 0) })
+                Assert.Equal(ModelingDiagnostics.BridgeEndUndefined,
+                    BridgeCurve.Make(new BridgeEnd(c, at) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(target, 0.0)).Error?.Code);
+            // Position alone needs no direction there
+            Assert.True(BridgeCurve.Make(new BridgeEnd(c, 0.0) { Continuity = GeometricContinuity.G0 }, new BridgeEnd(target, 0.0)).IsSuccess);
+        }
+    }
+
+    [Fact]
+    public void A_smooth_closed_seam_still_builds()
+    {
+        // Ahead on the x axis, so the bridge arches over or under to it whichever way it leaves the circle
+        var target = new Line(P(10, 0), P(11, 0)).Edge;
+        // A circle's seam is smooth to every order: G3 there, either way, at 0 or 1 or the point
+        var circle = new CenterArc(P(0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(360)).Edge;
+        foreach (CurvePosition at in new CurvePosition[] { 0.0, 1.0, P(2, 0) })
+            foreach (bool flip in new[] { false, true })
+            {
+                var b = new BridgeCurve(new BridgeEnd(circle, at) { Continuity = GeometricContinuity.G3, Flip = flip }, new BridgeEnd(target, 0.0));
+                var c = Circle(P(0, 0), 2, 0);
+                Joins(flip ? c.Reversed : c, BridgeStart(b), GeometricContinuity.G3);
+            }
+        // A periodic spline is smooth at its seam to G1 (it is only C1 there, knots of multiplicity 2: found in review 1),
+        // so G1 builds and G2 is refused, as at any break
+        var periodic = new Spline([P(0, 0), P(2, -1), P(4, 0), P(2, 3)], periodic: true).Edge;
+        Assert.True(BridgeCurve.Make(new BridgeEnd(periodic, 0.0) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(target, 0.0)).IsSuccess);
+    }
+
+    // Review 1 of BRG: a trimmed edge keeps its whole B-spline, so its end at a knot of it was compared with the piece
+    // beyond the edge and refused
+    [Fact]
+    public void Trimmed_edge_ending_at_an_underlying_knot_builds()
+    {
+        var target = new Line(P(10, -5), P(11, -5)).Edge;
+        var left = new BSpline([P(0, 0), P(1, 0), P(2, 0), P(2, 1), P(2, 2)], [0, 0, 0, 1, 1, 2, 2, 2], 2).Edge.Trim(P(0, 0), P(2, 0));
+        var r = BridgeCurve.Make(new BridgeEnd(left, 1.0) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(target, 0.0) { Continuity = GeometricContinuity.G1 });
+        Assert.True(r.IsSuccess, r.Error?.Message);
+        Joins(Straight(P(2, 0), V(1, 0)), BridgeStart(r.Value), GeometricContinuity.G1);
+        // Straight up to the knot at (1.5, 0) and bending after it: trimmed there, the edge is straight, so its curvature
+        // there is 0, from the side inside the edge, not the bending piece beyond it
+        var straight = new BSpline([P(0, 0), P(1, 0), P(2, 0), P(2, 1)], [0, 0, 0, 1, 2, 2, 2], 2).Edge.Trim(P(0, 0), P(1.5, 0));
+        foreach (var level in new[] { GeometricContinuity.G2, GeometricContinuity.G3 })
+        {
+            var r2 = BridgeCurve.Make(new BridgeEnd(straight, 1.0) { Continuity = level }, new BridgeEnd(target, 0.0));
+            Assert.True(r2.IsSuccess, r2.Error?.Message);
+            Joins(Straight(P(1.5, 0), V(1, 0)), BridgeStart(r2.Value), level);
+        }
+        // And from the other side: the bending piece trimmed from the knot, at its start
+        var bending = new BSpline([P(0, 0), P(1, 0), P(2, 0), P(2, 1)], [0, 0, 0, 1, 2, 2, 2], 2).Edge.Trim(P(1.5, 0), P(2, 1));
+        var r3 = BridgeCurve.Make(new BridgeEnd(bending, 0.0), new BridgeEnd(target, 0.0));
+        Assert.True(r3.IsSuccess, r3.Error?.Message);
+        Assert.True(BridgeStart(r3.Value).K.Magnitude > 0.1, $"{BridgeStart(r3.Value).K}");
+    }
+
+    [Fact]
+    public void A_trimmed_edge_with_a_C0_knot_inside_is_still_refused_there()
+    {
+        // A corner at knot 1 (multiplicity 2 at degree 2): the polygon's corner (2, 0), inside the trimmed edge
+        var cornered = new BSpline([P(0, 0), P(1, 0), P(2, 0), P(2, 1), P(2, 2)], [0, 0, 0, 1, 1, 2, 2, 2], 2).Edge.Trim(P(0.5, 0), P(2, 1.5));
+        var target = new Line(P(10, -5), P(11, -5)).Edge;
+        Assert.Equal(ModelingDiagnostics.BridgeEndUndefined,
+            BridgeCurve.Make(new BridgeEnd(cornered, P(2, 0)) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(target, 0.0)).Error?.Code);
+    }
+
+    [Fact]
+    public void Flip_at_a_G0_end_is_passed_over()
+    {
+        var a = new Line(P(0, 0), P(1, 0)).Edge;
+        var b = new Line(P(2, 1), P(3, 1)).Edge;
+        var flipped = new BridgeCurve(new BridgeEnd(a, 1.0) { Flip = true, Continuity = GeometricContinuity.G0 }, new BridgeEnd(b, 0.0) { Continuity = GeometricContinuity.G0 });
+        Assert.Equal(1, flipped.Report.Degree);
+        Assert.Equal(ModelingDiagnostics.BridgeFlipAtEnd,
+            BridgeCurve.Make(new BridgeEnd(a, 1.0) { Flip = true, Continuity = GeometricContinuity.G1 }, new BridgeEnd(b, 0.0)).Error?.Code);
+    }
+
     [Fact]
     public void Cost_of_a_bridge()
     {

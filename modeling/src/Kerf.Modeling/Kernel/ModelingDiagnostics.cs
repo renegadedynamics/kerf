@@ -1035,7 +1035,8 @@ public static class ModelingDiagnostics
     /// A <see cref="BridgeCurve"/>'s end has no direction or curvature to continue: the curve's speed falls to nothing
     /// there (a Bézier whose control point sits on its end), or the point is a corner or a curvature break of the curve
     /// (a wire's joint, a B-spline's knot) for the continuity asked. Values <c>end</c> (0 the start, 1 the end), <c>x</c>,
-    /// <c>y</c>, <c>z</c>, and at a break <c>angle</c> (radians) or <c>curvature-error</c>:
+    /// <c>y</c>, <c>z</c>, and at a break <c>angle</c> (radians), <c>curvature-error</c> or <c>rate-error</c> (relative). A closed
+    /// edge's seam is such a point, its curve's two ends compared:
     /// <c>modeling.bridge-end-undefined</c>.
     /// </summary>
     public static DiagnosticCode BridgeEndUndefined { get; } = new("modeling.bridge-end-undefined");
@@ -1047,8 +1048,9 @@ public static class ModelingDiagnostics
     public static DiagnosticCode BridgeEndsCoincide { get; } = new("modeling.bridge-ends-coincide");
 
     /// <summary>
-    /// A <see cref="BridgeEnd"/> at an end of an open curve is flipped. There the bridge always leaves outward, carrying
-    /// on from the curve; flipped, it would run back along it (a cusp). Value <c>end</c>:
+    /// A <see cref="BridgeEnd"/> at an end of an open curve, asked G1 or more, is flipped. There the bridge always leaves
+    /// outward, carrying on from the curve; flipped, it would run back along it (a cusp). At a G0 end Flip is passed over,
+    /// as direction means nothing there. Value <c>end</c>:
     /// <c>modeling.bridge-flip-at-end</c>.
     /// </summary>
     public static DiagnosticCode BridgeFlipAtEnd { get; } = new("modeling.bridge-flip-at-end");

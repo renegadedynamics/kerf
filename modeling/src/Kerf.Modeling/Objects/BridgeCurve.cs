@@ -44,7 +44,8 @@ public sealed record BridgeEnd(IShape Curve, CurvePosition At)
 
     /// <summary>
     /// At a point inside the curve, leave (or arrive) against the curve's direction. Refused at an end of an open curve
-    /// (<see cref="ModelingDiagnostics.BridgeFlipAtEnd"/>), where the bridge always carries on outward.
+    /// (<see cref="ModelingDiagnostics.BridgeFlipAtEnd"/>), where the bridge always carries on outward, unless the end is
+    /// <see cref="GeometricContinuity.G0"/>, where it is passed over.
     /// </summary>
     public bool Flip { get; init; }
 }
@@ -180,6 +181,8 @@ internal static class Bridges
     private const double GapTolerance = 1e-7;
     // A curve's speed under this share of its mean speed has no direction (a Bézier whose control point sits on its end)
     private const double NoSpeed = 1e-9;
+    // Under this share of its mean speed a curve's curvature is ill-conditioned, and a join's miss is said to be that
+    private const double SlowSpeed = 1e-3;
     // Samples along the bridge for its shape checks (crossing, cusp, curvature, inflections)
     private const int Samples = 96;
     // Two pieces of the bridge closer than this share of its chord touch
@@ -209,7 +212,7 @@ internal static class Bridges
         return new Frame(p, d1 * (sign / v), k, dk * (sign / v));
     }
 
-    private sealed record Located(Frame Frame, bool AtCurveEnd);
+    private sealed record Located(Frame Frame, bool AtCurveEnd, double Speed);
 
     internal static (Edge, BridgeReport) Build((BridgeEnd End, IShape1D Curve) start, (BridgeEnd End, IShape1D Curve) end)
     {
@@ -289,57 +292,83 @@ internal static class Bridges
     private static Located Locate(BridgeEnd end, IShape1D shape, OnCurve on, int which, double size)
     {
         var p = on.Point;
+        int level = (int)end.Continuity;
         bool closed = (shape.StartPoint() - shape.EndPoint()).Magnitude <= AtTolerance;
         bool atStart = !closed && (p - shape.StartPoint()).Magnitude <= AtTolerance;
         bool atEnd = !closed && !atStart && (p - shape.EndPoint()).Magnitude <= AtTolerance;
-        if ((atStart || atEnd) && end.Flip)
+        // Direction means nothing at a G0 end, so Flip is passed over there (review 1 of BRG)
+        if ((atStart || atEnd) && end.Flip && level >= 1)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.BridgeFlipAtEnd, string.Create(CultureInfo.InvariantCulture,
                     $"The bridge's {Name(which)} is at the {(atStart ? "start" : "end")} of its curve and is flipped. At an end of a curve the bridge always carries on from it, outward; flipped, it would run back along the curve. Leave Flip unset there."))
                 .WithValue("end", which).WithShapes([shape.AsShape()])]);
         // The way into the bridge along the curve's direction: at an end, outward; inside, the start leaves along the curve
         // and the end arrives along it (so leaves it backward), each turned by Flip
         double sign = atEnd ? 1 : atStart ? -1 : (which == 0) ^ end.Flip ? 1 : -1;
-        int level = (int)end.Continuity;
-        var frame = FrameAt(on.Curve, on.Param, on.Forward, sign, p);
+        // At an end of its edge's range the parameter is that bound exactly, where the edge's curve is evaluated on the
+        // span inside the edge (a trimmed edge may end at a knot of a longer B-spline it keeps: review 1 of BRG)
+        var range = on.Curve.Range;
+        double width = range.Maximum - range.Minimum;
+        double param = on.Param;
+        bool atBound = false;
+        if (Math.Abs(param - range.Minimum) <= 1e-9 * width)
+            (param, atBound) = (range.Minimum, true);
+        else if (Math.Abs(param - range.Maximum) <= 1e-9 * width)
+            (param, atBound) = (range.Maximum, true);
+        var (frame, speed) = FrameAt(on.Curve, param, on.Forward, sign, p);
         if (level >= 1)
         {
             if (!frame.HasDirection)
                 throw Undefined(which, p, shape, "its curve's speed falls to nothing there (as a Bézier's does where a control point sits on its end), so it has no direction to continue", null);
-            // A wire's joint: the edges either side must agree to the order asked
             if (shape.AsShape().TryAs<Wire>(out var wire))
             {
+                // A wire's joint (its start, where it closes): the edges either side must agree to the order asked
                 var edges = wire.Edges();
                 int joints = closed ? edges.Count : edges.Count - 1;
                 for (int i = 0; i < joints; i++)
                 {
-                    var joint = edges[i].EndPoint();
-                    if ((p - joint).Magnitude > AtTolerance)
+                    if ((p - edges[i].EndPoint()).Magnitude > AtTolerance)
                         continue;
-                    var (cb, pb, fb) = edges[i].OcctParamAt(1);
-                    var (ca, pa, fa) = edges[(i + 1) % edges.Count].OcctParamAt(0);
-                    Agree(FrameAt(cb, pb, fb, sign, p), FrameAt(ca, pa, fa, sign, p), level, which, p, shape, size, "the wire's edges meet there");
+                    var before = Bound(edges[i], true);
+                    var after = Bound(edges[(i + 1) % edges.Count], false);
+                    Agree(FrameAt(before.Curve, before.Param, before.Forward, sign, p).Frame, FrameAt(after.Curve, after.Param, after.Forward, sign, p).Frame,
+                          level, which, p, shape, size, "the wire's edges meet there");
                 }
             }
-            // A B-spline's knot where the curve is less continuous than asked: the pieces either side must agree
-            if (on.Curve.TryGetBSpline(out var spline) && level >= 1)
+            else if (closed && atBound)
+                // A closed edge's seam: its curve's two ends must agree as a closed wire's joint does (review 1 of BRG)
+                Agree(FrameAt(on.Curve, range.Maximum, on.Forward, sign, p).Frame, FrameAt(on.Curve, range.Minimum, on.Forward, sign, p).Frame,
+                      level, which, p, shape, size, "it is at the seam where its closed curve starts and ends");
+            // A B-spline's knot inside the edge where the curve is less continuous than asked: the pieces either side must
+            // agree. At the edge's own ends the side inside the edge is the curve (its seam and a wire's joints are above)
+            if (!atBound && on.Curve.TryGetBSpline(out var spline))
                 Knot(spline, on, sign, level, which, shape, size);
         }
-        return new Located(frame, atStart || atEnd);
+        return new Located(frame, atStart || atEnd, speed);
     }
 
-    private static Frame FrameAt(EdgeCurve curve, double param, bool forward, double sign, Point3D p)
+    /// <summary>An edge's curve, and its parameter at the edge's start or end as the edge runs, exactly the range's bound.</summary>
+    private static (EdgeCurve Curve, double Param, bool Forward) Bound(Edge edge, bool end)
+    {
+        var curve = edge.AsCurve();
+        bool forward = edge.IsForward;
+        return (curve, end == forward ? curve.Range.Maximum : curve.Range.Minimum, forward);
+    }
+
+    // The frame, and the curve's speed there as a share of its mean speed over its range
+    private static (Frame Frame, double Speed) FrameAt(EdgeCurve curve, double param, bool forward, double sign, Point3D p)
     {
         var d1 = curve.Derivative(param, 1);
         // The curve's mean speed over its range: below a share of it, it has no direction there
         var range = curve.Range;
         double mean = curve.Length / Math.Max(range.Maximum - range.Minimum, double.Epsilon);
-        if (!(d1.Magnitude > NoSpeed * mean))
-            return new Frame(p, default, default, default);
+        double share = d1.Magnitude / mean;
+        if (!(share > NoSpeed))
+            return (new Frame(p, default, default, default), share);
         var d2 = curve.Derivative(param, 2);
         var d3 = curve.Derivative(param, 3);
         // The edge's own direction: its odd derivatives turned where it runs against its curve
         double s = forward ? sign : -sign;
-        return FromDerivatives(p, d1, d2, d3, s);
+        return (FromDerivatives(p, d1, d2, d3, s), share);
     }
 
     private static void Knot(BSplineCurve3D spline, OnCurve on, double sign, int level, int which, IShape1D shape, double size)
@@ -419,11 +448,17 @@ internal static class Bridges
             : null;
         if (missed is { } m)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.BridgeNotContinuous, string.Create(CultureInfo.InvariantCulture,
-                    $"The bridge's {Name(which)}, asked {end.Continuity}, {m.What} {m.Figure:G3}, past Kerf's tolerance of {m.Tolerance:G3}, measured on the bridge as built. The input is likely too extreme for the arithmetic (a weight far from 1, or a curve far from the origin for its size)."))
+                    $"The bridge's {Name(which)}, asked {end.Continuity}, {m.What} {m.Figure:G3}, past Kerf's tolerance of {m.Tolerance:G3}, measured on the bridge as built. {Why(curve.Speed)}"))
                 .WithValue("end", which).WithValue("continuity", level).WithValue("gap", gap).WithValue("angle", angle ?? double.NaN)
                 .WithValue("curvature-error", curvature).WithValue("rate-error", rate).WithValue("tolerance", m.Tolerance)]);
         return new BridgeEndReport(end.Continuity, curve.AtCurveEnd, gap, angle is { } r ? Kerf.Geometry.Angle.FromRadians(r) : null, curvature, rate);
     }
+
+    // What most likely kept a join from the rule: a curve all but stopped there, whose curvature is ill-conditioned, or else
+    // input beyond the arithmetic (review 1 of BRG)
+    private static string Why(double speed) => speed < SlowSpeed
+        ? string.Create(CultureInfo.InvariantCulture, $"The curve all but stops there (its speed is {speed:G3} of its mean), so its curvature there is ill-conditioned: move the end off that point, or ask a lower continuity.")
+        : "The input is likely too extreme for the arithmetic (a weight far from 1, or a curve far from the origin for its size).";
 
     /// <summary>
     /// The bridge's shape, sampled: refuses one that crosses or touches itself or stops (a cusp), and gives its largest
