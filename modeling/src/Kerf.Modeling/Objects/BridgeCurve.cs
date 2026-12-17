@@ -338,10 +338,12 @@ internal static class Bridges
                 // A closed edge's seam: its curve's two ends must agree as a closed wire's joint does (review 1 of BRG)
                 Agree(FrameAt(on.Curve, range.Maximum, on.Forward, sign, p).Frame, FrameAt(on.Curve, range.Minimum, on.Forward, sign, p).Frame,
                       level, which, p, shape, size, "it is at the seam where its closed curve starts and ends");
-            // A B-spline's knot inside the edge where the curve is less continuous than asked: the pieces either side must
-            // agree. At the edge's own ends the side inside the edge is the curve (its seam and a wire's joints are above)
-            if (!atBound && on.Curve.TryGetBSpline(out var spline))
-                Knot(spline, on, sign, level, which, shape, size);
+            // A B-spline's knot inside the edge where the curve is less continuous than asked, at the point or within
+            // AtTolerance of it: the pieces either side must agree. At the edge's own end the side inside the edge is the
+            // curve (its seam and a wire's joints are above), but a knot inside the edge within AtTolerance of the end is a
+            // corner hidden in a stub past it (review 2 of BRG); one within 1e-12 of the range is the end itself
+            if (on.Curve.TryGetBSpline(out var spline))
+                Knot(spline, on, param, atBound, range, sign, level, which, shape, size);
         }
         return new Located(frame, atStart || atEnd, speed);
     }
@@ -371,15 +373,26 @@ internal static class Bridges
         return (FromDerivatives(p, d1, d2, d3, s), share);
     }
 
-    private static void Knot(BSplineCurve3D spline, OnCurve on, double sign, int level, int which, IShape1D shape, double size)
+    private static void Knot(BSplineCurve3D spline, OnCurve on, double param, bool atBound, Interval range, double sign, int level, int which,
+                             IShape1D shape, double size)
     {
         var knots = spline.Knots;
         double width = spline.LastParameter - spline.FirstParameter;
+        double edgeWidth = range.Maximum - range.Minimum;
         for (int i = 0; i < knots.Count; i++)
         {
             if (!spline.IsPeriodic && (i == 0 || i == knots.Count - 1))
                 continue;
-            if (Math.Abs(knots[i] - on.Param) > 1e-9 * width || spline.Degree - spline.Multiplicities[i] >= level)
+            if (spline.Degree - spline.Multiplicities[i] >= level)
+                continue;
+            double k = knots[i];
+            // Inside the edge (a periodic curve's knots are taken where the edge's range holds them)
+            if (k < range.Minimum - 1e-12 * edgeWidth || k > range.Maximum + 1e-12 * edgeWidth)
+                continue;
+            if (atBound && Math.Abs(k - param) <= 1e-12 * edgeWidth)
+                continue;
+            bool near = !atBound && Math.Abs(k - param) <= 1e-9 * width;
+            if (!near && !((on.Curve.Evaluate(k) - on.Point).Magnitude <= AtTolerance))
                 continue;
             // The pieces either side of the knot, each evaluated at its end there
             Frame before, after;

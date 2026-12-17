@@ -509,6 +509,107 @@ public class BridgeCurveTests(ITestOutputHelper output)
             BridgeCurve.Make(new BridgeEnd(cornered, P(2, 0)) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(target, 0.0)).Error?.Code);
     }
 
+    // Review 2 of BRG: straight along x to (2, 0), a C0 knot at u = 1, then along y
+    private static BSplineCurve3D Corner()
+    {
+        var e = new BSpline([P(0, 0), P(1, 0), P(2, 0), P(2, 1), P(2, 2)], [0, 0, 0, 1, 1, 2, 2, 2], 2).Edge;
+        Assert.True(e.AsCurve().TryGetBSpline(out var bs));
+        return bs;
+    }
+
+    [Fact]
+    public void A_corner_within_tolerance_of_a_trimmed_end_is_refused()
+    {
+        var target = new Line(P(10, -5), P(11, -5)).Edge;
+        var edge = Edge.FromCurve(Corner(), new Interval(0, 1 + 5e-10)).Value;
+        var r = BridgeCurve.Make(new BridgeEnd(edge, 1.0) { Continuity = GeometricContinuity.G1 },
+                                 new BridgeEnd(target, 0.0) { Continuity = GeometricContinuity.G1 });
+        Assert.Equal(ModelingDiagnostics.BridgeEndUndefined, r.Error?.Code);
+        // A stub past the corner shorter than the tolerance hides it: refused, given as the end or as the corner
+        foreach (double d in new[] { 1e-11, 5e-10, 1e-9, 3e-9, 1e-8 })
+        {
+            var stub = Edge.FromCurve(Corner(), new Interval(0, 1 + d)).Value;
+            foreach (CurvePosition at in new CurvePosition[] { 1.0, P(2, 0) })
+                Assert.Equal(ModelingDiagnostics.BridgeEndUndefined,
+                    BridgeCurve.Make(new BridgeEnd(stub, at) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(target, 0.0) { Continuity = GeometricContinuity.G1 }).Error?.Code);
+        }
+        // Ending at the knot, within rounding of it, or before it: the edge is straight there, and the bridge leaves +x
+        foreach (double d in new[] { 0.0, 1e-13, -1e-13, -5e-10, -3e-9 })
+        {
+            var edgeTo = Edge.FromCurve(Corner(), new Interval(0, 1 + d)).Value;
+            var built = BridgeCurve.Make(new BridgeEnd(edgeTo, 1.0) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(target, 0.0) { Continuity = GeometricContinuity.G1 });
+            Assert.True(built.IsSuccess, $"{d}: {built.Error?.Message}");
+            Assert.True((BridgeStart(built.Value).T - V(1, 0)).Magnitude < 1e-9, $"{d}: {BridgeStart(built.Value).T}");
+        }
+        // Inside an edge running on past the corner, a point at it or within the tolerance of it is refused
+        var whole = Edge.FromCurve(Corner(), new Interval(0, 2)).Value;
+        foreach (double d in new[] { 0.0, 1e-12, 5e-10, 3e-9 })
+            Assert.Equal(ModelingDiagnostics.BridgeEndUndefined,
+                BridgeCurve.Make(new BridgeEnd(whole, whole.AsCurve().Evaluate(1 - d)) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(target, 0.0) { Continuity = GeometricContinuity.G1 }).Error?.Code);
+    }
+
+    [Fact]
+    public void A_closed_NURBS_circle_with_uneven_seam_speeds_builds()
+    {
+        // Parametrically C0 at its seam (its spans' lengths in parameter differ), geometrically a circle throughout
+        double h = Math.Sqrt(0.5);
+        Point3D[] poles = [P(1, 0), P(1, 1), P(0, 1), P(-1, 1), P(-1, 0), P(-1, -1), P(0, -1), P(1, -1), P(1, 0)];
+        double[] w = [1, h, 1, h, 1, h, 1, h, 1];
+        var target = new Line(P(5, 5), P(6, 5)).Edge;
+        foreach (var knots in new[] { new double[] { 0, 0, 0, 1, 1, 2, 2, 3, 3, 5, 5, 5 }, new double[] { 0, 0, 0, 0.1, 0.1, 2, 2, 3, 3, 4, 4, 4 } })
+        {
+            var circle = new BSpline(poles, knots, 2, w).Edge;
+            foreach (var edge in new[] { circle, circle.Reversed(), circle.Reversed(true) })
+                foreach (double at in new[] { 0.0, 1.0 })
+                    foreach (bool flip in new[] { false, true })
+                        foreach (var level in new[] { GeometricContinuity.G1, GeometricContinuity.G2, GeometricContinuity.G3 })
+                        {
+                            var r = BridgeCurve.Make(new BridgeEnd(edge, at) { Continuity = level, Flip = flip }, new BridgeEnd(target, 0.0));
+                            Assert.True(r.IsSuccess || r.Error!.Code == ModelingDiagnostics.BridgeLoops, $"false refusal: {r.Error?.Message}");
+                            if (r.IsSuccess)
+                            {
+                                var t = BridgeStart(r.Value).T;
+                                Assert.True(Math.Abs(t.X) < 1e-9 && Math.Abs(Math.Abs(t.Y) - 1) < 1e-9, $"{t}");
+                            }
+                        }
+        }
+    }
+
+    [Fact]
+    public void A_reversed_closed_seam_corner_is_refused_any_way_given()
+    {
+        var target = new Line(P(10, -5), P(11, -5)).Edge;
+        var spline = new Spline(P(0, 0), P(2, -1), P(4, 0), P(2, 3), P(0, 0)).Edge;
+        var drop = new Bezier(P(0, 0), P(3, 3), P(-3, 3), P(0, 0)).Edge;
+        foreach (var c in new[] { spline, drop })
+            foreach (var e in new[] { c.Reversed(), c.Reversed(true) })
+                foreach (CurvePosition at in new CurvePosition[] { 0.0, 1.0, P(0, 0) })
+                    foreach (int which in new[] { 0, 1 })
+                    {
+                        var mine = new BridgeEnd(e, at) { Continuity = GeometricContinuity.G1 };
+                        var other = new BridgeEnd(target, which == 0 ? 0.0 : 1.0);
+                        var r = which == 0 ? BridgeCurve.Make(mine, other) : BridgeCurve.Make(other, mine);
+                        Assert.Equal(ModelingDiagnostics.BridgeEndUndefined, r.Error?.Code);
+                    }
+        var wire = Wire.FromEdges([drop.Reversed()]).Value;
+        Assert.Equal(ModelingDiagnostics.BridgeEndUndefined, BridgeCurve.Make(new BridgeEnd(wire, 0.0) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(target, 0.0)).Error?.Code);
+    }
+
+    [Fact]
+    public void Full_circles_build_either_way()
+    {
+        var target = new Line(P(5, 5), P(6, 5)).Edge;
+        var full = new Circle(1).Edges().First();
+        foreach (var level in new[] { GeometricContinuity.G1, GeometricContinuity.G2, GeometricContinuity.G3 })
+            foreach (double at in new[] { 0.0, 1.0, 0.5 })
+            {
+                var r = BridgeCurve.Make(new BridgeEnd(full, at) { Continuity = level, Flip = true }, new BridgeEnd(target, 0.0));
+                var r2 = BridgeCurve.Make(new BridgeEnd(full.Reversed(), at) { Continuity = level }, new BridgeEnd(target, 0.0));
+                Assert.True(r.IsSuccess || r.Error!.Code == ModelingDiagnostics.BridgeLoops, r.Error?.Message);
+                Assert.True(r2.IsSuccess || r2.Error!.Code == ModelingDiagnostics.BridgeLoops, r2.Error?.Message);
+            }
+    }
+
     [Fact]
     public void Flip_at_a_G0_end_is_passed_over()
     {
