@@ -3,7 +3,13 @@
 All notable changes to the Kerf.Kernel packages (until 0.2.0 the OCCT.NET packages). Versions follow [SemVer](https://semver.org); before 1.0 a minor
 version may break the API.
 
-## Unreleased
+## 0.12.1
+
+0.12.1 is 0.12.0 with fixes to two false refusals a user hit, each a failure where the result was right. A cut by tools
+that touch each other face to face is made again (a 0.12.0 regression), and is no slower with many such tools; the loft
+fix is in Kerf.Modeling. Nothing else changes: every other result is 0.12.0's.
+
+### Fixed: false refusals
 
 - **A cut by several tools that touch each other face to face is made again** (decisions 3424, 3425): a cut whose
   tools touch where they cross the object, as a groove and a joint running from its side, failed
@@ -11,6 +17,7 @@ version may break the API.
   tools' touching faces share at the wrong place. The check now reads such a piece where it lies; it still finds a
   section edge lost where tools touch. With many tools, it classifies a crossing only against the solids near it: a slab
   cut by 400 touching boxes spent 8.3 s in the check, now 0.3 s.
+
 ## 0.12.0
 
 0.12.0 is the release for Swarf, the CAD app over Kerf, and for lofts. More results that came back as a success while

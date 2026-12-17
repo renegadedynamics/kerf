@@ -4,6 +4,11 @@ All notable changes to the Kerf.Sketching package. It is versioned with Kerf fro
 2538; its previews were 0.1.0-preview.N), and depends on Kerf.Modeling. Versions follow [SemVer](https://semver.org); before 1.0 a minor version
 may break the API.
 
+## 0.12.1
+
+No changes of its own: 0.12.0's code, depending on Kerf.Modeling 0.12.1, and so taking its two fixes (see
+Kerf.Modeling's CHANGELOG).
+
 ## 0.12.0
 
 0.12.0 gives a sketch's points and curves tags that carry on to the faces made from it, and points found on a curve
