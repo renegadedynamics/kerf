@@ -1140,40 +1140,22 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     /// <summary>
     /// Whether the surface over the near cells is one sheet: one to one over a plane (decision 92801; review 8's M2). B is the
     /// cells' box in track parameters (the shorter way round a periodic or closed seam), d the mean of their normals' axes,
-    /// F(u, v) S′'s projection on the plane square to d. Shown by <see cref="Injective"/> (the Gale–Nikaido form of the mean
-    /// value theorem over the convex B) where B touches no pole, else, and where that fails, by <see cref="Star"/> (F a local
-    /// homeomorphism whose boundary's image is star-shaped, by degree). A ramp's turns lie over each other, so both fail on
-    /// a box that holds two: the walk halves on, and at its limits the call is refused, never read across the jump.
+    /// F(u, v) S′'s projection on the plane square to d. Where B touches no pole it is shown by <see cref="Injective"/> (the
+    /// Gale–Nikaido form of the mean value theorem over the convex B), else by <see cref="Star"/> (F a local homeomorphism
+    /// whose boundary's image is star-shaped, by degree); where it touches one, by <see cref="Star"/> over the pole's fan
+    /// (<see cref="PoleFan"/>); an offset only by the first. A ramp's turns lie over each other, so every proof fails on a box
+    /// that holds two: the walk halves on, and at its limits the call is refused, never read across the jump.
     /// </summary>
-    internal static readonly bool Trace = Environment.GetEnvironmentVariable("KERF_RMP_TRACE") is { Length: > 0 };
-
-    internal static void Log(string line) => File.AppendAllText(Environment.GetEnvironmentVariable("KERF_RMP_TRACE")!, line + "\n");
-
     private bool OneSheetNear(List<Cell> cells)
     {
-        if (Environment.GetEnvironmentVariable("KERF_RMP_OFF") == "1")
-        {
-            return true;
-        }
-
         if (cells.Count == 0)
         {
             return true;
         }
 
-        var (pu, pv, poles) = _seams ??= Seams();
+        var (pu, pv, _) = _seams ??= Seams();
         var (u0, u1) = Span(cells.Select(c => (c.Part.U0, c.Part.U1)), pu, _s.UMin);
         var (v0, v1) = Span(cells.Select(c => (c.Part.V0, c.Part.V1)), pv, _s.VMin);
-        double eu = 1e-12 * (1 + Math.Abs(_s.UMin) + Math.Abs(_s.UMax)), ev = 1e-12 * (1 + Math.Abs(_s.VMin) + Math.Abs(_s.VMax));
-        bool poleL = (poles & 1) != 0 && u0 <= _s.UMin + eu, poleR = (poles & 2) != 0 && u1 >= _s.UMax - eu;
-        bool poleB = (poles & 4) != 0 && v0 <= _s.VMin + ev, poleT = (poles & 8) != 0 && v1 >= _s.VMax - ev;
-        if (poleL || poleR || poleB || poleT)
-        {
-            // Near a pole the cells are slivers of its fan, far too thin for their normals and boundary to be bounded: the
-            // fan itself, round the whole pole, out to a share of its patches' width that holds them (decision 92801)
-            return !_s.IsOffset && PoleFan(u0, u1, v0, v1, poleL, poleR, poleB, poleT);
-        }
-
         Vec sum = default;
         foreach (Cell c in cells)
         {
@@ -1184,16 +1166,63 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         }
 
         double length = sum.Length;
-        if (length > 0.1 * cells.Count && Injective(u0, u1, v0, v1, sum * (1 / length)))
+        return Shown(u0, u1, v0, v1, length > 0.1 * cells.Count ? sum * (1 / length) : null) != Sheet.Unshown;
+    }
+
+    /// <summary>Which proof showed a box of track parameters one sheet (<see cref="OneSheetNear"/>).</summary>
+    internal enum Sheet
+    {
+        /// <summary>None did.</summary>
+        Unshown,
+
+        /// <summary><see cref="Injective"/>, over the box.</summary>
+        Injective,
+
+        /// <summary><see cref="Star"/>, over the box.</summary>
+        Star,
+
+        /// <summary><see cref="Star"/>, over a pole's fan holding the box (<see cref="PoleFan"/>).</summary>
+        PoleFan,
+    }
+
+    /// <summary>For the tests: <see cref="Shown"/> over a box, d the mean of its parts' normals' axes.</summary>
+    internal Sheet ShownOver(double u0, double u1, double v0, double v1)
+    {
+        Vec sum = default;
+        int count = 0;
+        foreach (var (part, _, _, _, _) in BoxParts(u0, u1, v0, v1) ?? [])
         {
-            if (Trace) FreeformBand.Log($"RMP GN pass cells={cells.Count} box=[{u0},{u1}]x[{v0},{v1}]");
-            return true;
+            count++;
+            if (part.Normal() is { Valid: true } n)
+            {
+                sum += n.Axis;
+            }
         }
 
-        if (Trace) Log($"RMP GN fail cells={cells.Count} box=[{u0},{u1}]x[{v0},{v1}]");
+        return Shown(u0, u1, v0, v1, sum.Length > 0.1 * count ? sum * (1 / sum.Length) : null);
+    }
 
-        // An offset's boundary is no Bézier curve, nor its orientation a cone's: Star isn't made for it
-        return !_s.IsOffset && Star(u0, u1, v0, v1, false, false, false, false);
+    // Which proof shows the track box one sheet, d the near cells' mean normal (null where they have none)
+    private Sheet Shown(double u0, double u1, double v0, double v1, Vec? d)
+    {
+        var (_, _, poles) = _seams ??= Seams();
+        double eu = 1e-12 * (1 + Math.Abs(_s.UMin) + Math.Abs(_s.UMax)), ev = 1e-12 * (1 + Math.Abs(_s.VMin) + Math.Abs(_s.VMax));
+        bool poleL = (poles & 1) != 0 && u0 <= _s.UMin + eu, poleR = (poles & 2) != 0 && u1 >= _s.UMax - eu;
+        bool poleB = (poles & 4) != 0 && v0 <= _s.VMin + ev, poleT = (poles & 8) != 0 && v1 >= _s.VMax - ev;
+        if (poleL || poleR || poleB || poleT)
+        {
+            // Near a pole the cells are slivers of its fan, far too thin for their normals and boundary to be bounded: the
+            // fan itself, round the whole pole, out to a share of its patches' width that holds them. An offset's boundary
+            // is no Bézier curve, nor its orientation a cone's: Star isn't made for it (decision 92801)
+            return !_s.IsOffset && PoleFan(u0, u1, v0, v1, poleL, poleR, poleB, poleT) ? Sheet.PoleFan : Sheet.Unshown;
+        }
+
+        if (d is { } axis && Injective(u0, u1, v0, v1, axis))
+        {
+            return Sheet.Injective;
+        }
+
+        return !_s.IsOffset && Star(u0, u1, v0, v1, false, false, false, false) ? Sheet.Star : Sheet.Unshown;
     }
 
     // Whether a pole's fan holding the box [u0, u1] × [v0, v1] is one sheet (Star): one pole only; round the whole pole where
@@ -1401,7 +1430,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     /// Whether F is one to one on the box R by degree (decision 92801): F a local homeomorphism that keeps orientation on R
     /// but its pole edges (every part's normal cone within a right angle of d, less the margin), and the image of R's
     /// boundary, a closed curve (its pole edges single points; across a whole period's seam its two sides one curve run both
-    /// ways, so left out), star-shaped about O, F of R's middle: about O its angle strictly increasing along each side's
+    /// ways, so left out), star-shaped about O, F of R's middle or of a place a quarter of the way in from a side: about O its angle strictly increasing along each side's
     /// parts (the sign of d·(G × G′), G = w(C − O), from its Bernstein coefficients) and once round in all. Then every point
     /// off the curve has as many preimages, each counted once, as the curve winds round it, at most one; a pole counts at
     /// least once round its own image, so it too has no other. A whole period's box is a disc only with a pole at one end.
@@ -1452,43 +1481,61 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
         Vec d = sum * (1 / sum.Length);
         var (e1, e2) = Frame(d);
-        var (um, vm) = Middle(u0, u1, v0, v1);
-        _s.Evaluate(um, vm, out Vec o, out _, out _, out _, out _, out _, out _);
-        double half = (Math.PI / 2) - Margin, turned = 0;
-        foreach (var (part, left, right, bottom, top) in parts)
+        double half = (Math.PI / 2) - Margin;
+        foreach (var (part, _, _, _, _) in parts)
         {
             NormalInfo n = part.Normal();
             var (lo, hi) = part.Box();
             if (!n.Valid || !(n.Held || n.Dropped * (hi - lo).Length <= 0.01 * _lower) ||
                 !(Math.Acos(Math.Clamp(d.Dot(n.Axis), -1, 1)) + Math.Acos(Math.Clamp(n.CosHalf, -1, 1)) < half))
             {
-                if (Trace) Log($"RMP star cone fail valid={n.Valid} held={n.Held} dropped={n.Dropped} ang={Math.Acos(Math.Clamp(d.Dot(n.Axis), -1, 1))} half={Math.Acos(Math.Clamp(n.CosHalf, -1, 1))} part=[{part.U0},{part.U1}]x[{part.V0},{part.V1}] box=[{u0},{u1}]x[{v0},{v1}]");
                 return false;
-            }
-
-            // O from the part's anchor (its points are Shifts + poles, Shifts = anchor − reference)
-            Vec at = o - (part.Anchor - _ref);
-            int cols = part.M + 1;
-            if ((bottom && !poleB && !wholeV && !Side([.. Enumerable.Range(0, part.N + 1).Select(i => i * cols)], 1)) ||
-                (top && !poleT && !wholeV && !Side([.. Enumerable.Range(0, part.N + 1).Select(i => (i * cols) + part.M)], -1)) ||
-                (left && !poleL && !wholeU && !Side([.. Enumerable.Range(0, cols)], -1)) ||
-                (right && !poleR && !wholeU && !Side([.. Enumerable.Range(0, cols).Select(j => (part.N * cols) + j)], 1)))
-            {
-                if (Trace) Log($"RMP star side fail part=[{part.U0},{part.U1}]x[{part.V0},{part.V1}] box=[{u0},{u1}]x[{v0},{v1}] lrbt={left}{right}{bottom}{top}");
-                return false;
-            }
-
-            // One side of a part, its poles at these places, run with the box's boundary (sign +1) or against it (−1)
-            bool Side(int[] at2, int sign)
-            {
-                var (ok, swept) = Turn([.. at2.Select(k => part.Poles[k])], [.. at2.Select(k => part.Weights[k])], at, d, e1, e2, sign);
-                turned += swept;
-                return ok;
             }
         }
 
-        if (Trace) Log($"RMP star turned={turned} box=[{u0},{u1}]x[{v0},{v1}] parts={parts.Count} poles={poleL}{poleR}{poleB}{poleT}");
-        return Math.Abs(turned - (2 * Math.PI)) < 1;
+        // O: the box's middle, else a quarter of the way in from each side (the boundary of an annulus's sector is
+        // star-shaped only about places near its outer arc)
+        double du = (u1 - u0) / 4, dv = (v1 - v0) / 4;
+        foreach (var (fu, fv) in new[] { (0.0, 0.0), (0, dv), (0, -dv), (du, 0), (-du, 0) })
+        {
+            var (um, vm) = Middle(u0 + fu, u1 + fu, v0 + fv, v1 + fv);
+            _s.Evaluate(um, vm, out Vec o, out _, out _, out _, out _, out _, out _);
+            if (StarAbout(o))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        // Whether the boundary's image is star-shaped about O
+        bool StarAbout(Vec o)
+        {
+            double turned = 0;
+            foreach (var (part, left, right, bottom, top) in parts)
+            {
+                // O from the part's anchor (its points are Shifts + poles, Shifts = anchor − reference)
+                Vec at = o - (part.Anchor - _ref);
+                int cols = part.M + 1;
+                if ((bottom && !poleB && !wholeV && !Side([.. Enumerable.Range(0, part.N + 1).Select(i => i * cols)], 1)) ||
+                    (top && !poleT && !wholeV && !Side([.. Enumerable.Range(0, part.N + 1).Select(i => (i * cols) + part.M)], -1)) ||
+                    (left && !poleL && !wholeU && !Side([.. Enumerable.Range(0, cols)], -1)) ||
+                    (right && !poleR && !wholeU && !Side([.. Enumerable.Range(0, cols).Select(j => (part.N * cols) + j)], 1)))
+                {
+                    return false;
+                }
+
+                // One side of a part, its poles at these places, run with the box's boundary (sign +1) or against it (−1)
+                bool Side(int[] places, int sign)
+                {
+                    var (ok, swept) = Turn([.. places.Select(k => part.Poles[k])], [.. places.Select(k => part.Weights[k])], at, d, e1, e2, sign);
+                    turned += swept;
+                    return ok;
+                }
+            }
+
+            return Math.Abs(turned - (2 * Math.PI)) < 1;
+        }
     }
 
     // Along a rational Bézier curve (poles q, weights w), whether its angle about o in the plane square to d strictly
