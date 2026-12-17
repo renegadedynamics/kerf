@@ -44,16 +44,9 @@ public class MergedEnumTests
     [Fact]
     public void Each_continuity_the_modelling_layer_took_keeps_its_meaning_and_the_others_are_refused()
     {
-        var c0 = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
-        var c1 = new Spline(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0), new Point3D(-2, 7, 0));
-        // C0, C1 and C2 make the blends they made as ContinuityLevel (lengths from CurveDifferentialTests)
-        Assert.Equal(3.16227766017, new BlendCurve(c0, c1, Continuity.C0).Length, 9);
-        Assert.Equal(3.190101400443163, new BlendCurve(c0, c1, Continuity.C1).Length, 9);
+        // BlendCurve, which took C0, C1 and C2 here, is BridgeCurve since 0.13, with its own GeometricContinuity (decision 92401)
         foreach (Continuity other in new[] { Continuity.G1, Continuity.G2, Continuity.C3, Continuity.CN })
-        {
-            KerfAssert.Throws<ArgumentOutOfRangeException>(() => new BlendCurve(c0, c1, other));
             KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Box(1, 2, 3).Edges().First().ConnectedEdges(new Box(1, 2, 3).Shape, other));
-        }
     }
 
     [Fact]

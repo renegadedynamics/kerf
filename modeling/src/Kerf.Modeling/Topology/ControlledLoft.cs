@@ -33,7 +33,7 @@ internal static partial class ControlledLoft
     // The edges' tolerance, which every section's curve and every curve on a surface is checked to
     private const double EdgeTolerance = 1e-7;
     // How closely a tangent end must follow its faces' tangent planes, in radians
-    private const double AngularTolerance = 1e-7;
+    private const double AngularTolerance = ContinuityRule.AngularTolerance;
     // The pairing departure past which the loft warns (modeling.loft-pairing-approximate), as a share of a face's width
     private const double PairingWarning = 1e-3;
     // The pairing's tolerance by arc length throughout, as a share of a face's width (decisions 3075 and 3050): a face
