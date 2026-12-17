@@ -225,6 +225,14 @@ internal static class SectionCurvesRoute
             {
                 return Direct.GiveUp("a curve has no curve on a face");
             }
+            // Lines and conics only, with lines and conics on the faces: the cut below is exact for them (a parameter of a
+            // conic on a face has at most one extremum in a half turn, so 64 samples bracket every crossing of a bound).
+            // An approximated curve (two cylinders, a sphere and a cylinder, a torus's walk) has B-spline curves on the
+            // faces, which the samples could straddle, and costs about what the section does: the section's way.
+            if (!ClosedForm(curve) || !ClosedForm(onFirst) || !ClosedForm(onSecond))
+            {
+                return Direct.GiveUp("a curve is approximated");
+            }
             var range = new Interval(curve.FirstParameter, curve.LastParameter);
             if (!double.IsFinite(range.Minimum) || !double.IsFinite(range.Maximum) || !(range.Length > 0))
             {
@@ -251,7 +259,10 @@ internal static class SectionCurvesRoute
         // Each curve cut to both faces: where the intersector's curves leave a face's parameter box (each face is its box,
         // as Rectangular asked), the pieces inside both are kept, so whatever it returns, the answer stays on the faces
         ParameterBox boxFirst = ParameterBox.Of(first), boxSecond = ParameterBox.Of(second);
-        Clip(direct, boxFirst, boxSecond);
+        if (Clip(direct, boxFirst, boxSecond) is { } cut)
+        {
+            return Direct.GiveUp(cut);
+        }
         double pointReach = Reach(direct, options);
         foreach (SectionPoint point in direct.Points)
         {
@@ -384,10 +395,18 @@ internal static class SectionCurvesRoute
         }
     }
 
+    private static bool ClosedForm(Curve3D curve) =>
+        (curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve) is LineCurve3D or ConicCurve3D;
+
+    private static bool ClosedForm(Curve2D curve) =>
+        (curve is TrimmedCurve2D trimmed ? trimmed.BasisCurve : curve) is LineCurve2D or ConicCurve2D;
+
     // Each curve cut to the pieces of it whose curves on both faces are inside their boxes: cut where a curve on a face
-    // crosses a side of its box, each piece between cuts kept if its middle is inside both
-    private static void Clip(Direct direct, ParameterBox first, ParameterBox second)
+    // crosses a side of its box, each piece between cuts kept if its middle is inside both; null, or why the direct way
+    // gives up
+    private static string? Clip(Direct direct, ParameterBox first, ParameterBox second)
     {
+        bool cutShort = false;
         var clipped = new List<SectionCurve>(direct.Curves.Count);
         foreach (SectionCurve curve in direct.Curves)
         {
@@ -420,45 +439,48 @@ internal static class SectionCurvesRoute
                 }
                 else if (start is double s)
                 {
-                    Keep(curve, s, end, clipped, direct.Points);
+                    cutShort |= Keep(curve, s, end, clipped);
                     start = null;
                 }
             }
             if (start is double last)
             {
-                Keep(curve, last, end, clipped, direct.Points);
+                cutShort |= Keep(curve, last, end, clipped);
             }
+        }
+        if (cutShort)
+        {
+            return "a curve is cut short near a face's boundary";
         }
         direct.Curves.Clear();
         direct.Curves.AddRange(clipped);
+        return null;
     }
 
-    private static void Keep(SectionCurve curve, double start, double end, List<SectionCurve> into, List<SectionPoint> points)
+    // Adds the piece; true where it was cut short: within a thousand tolerances of a point. There the section merges the
+    // piece into a vertex of a face, or not, by its pave filler's rules (a circle grazing a square face's corners from
+    // inside comes back as four points while its arcs are up to about 9e-7 long at a tolerance of 1e-7, and as arcs beyond),
+    // so the section is asked, and the routes agree
+    private static bool Keep(SectionCurve curve, double start, double end, List<SectionCurve> into)
     {
         // A piece only roundoff long is a curve's end grazing a side, not a curve
         if (!(end - start > 1e-12 * Math.Max(1, curve.Range.Length)))
         {
-            return;
+            return false;
         }
         var piece = curve with { Range = new Interval(start, end) };
-        if (start > curve.Range.Minimum || end < curve.Range.Maximum)
-        {
-            // A piece cut within its tolerance of a point (a circle grazing a face's corner from inside, 2e-8 long) is the
-            // point where the faces touch, as the section makes it, not a curve shorter than its tolerance
-            Point3D from = piece.Curve.Evaluate(start);
-            double size = 0;
-            for (int k = 1; k <= 4; k++)
-            {
-                size = Math.Max(size, from.DistanceTo(piece.Curve.Evaluate(start + (end - start) * k / 4)));
-            }
-            if (size <= curve.Tolerance)
-            {
-                double middle = 0.5 * (start + end);
-                points.Add(new SectionPoint(piece.Curve.Evaluate(middle), piece.OnFirst.Evaluate(middle), piece.OnSecond.Evaluate(middle)));
-                return;
-            }
-        }
         into.Add(piece);
+        if (start == curve.Range.Minimum && end == curve.Range.Maximum)
+        {
+            return false;
+        }
+        Point3D from = piece.Curve.Evaluate(start);
+        double size = 0;
+        for (int k = 1; k <= 4; k++)
+        {
+            size = Math.Max(size, from.DistanceTo(piece.Curve.Evaluate(start + (end - start) * k / 4)));
+        }
+        return size <= 1000 * curve.Tolerance;
     }
 
     // Where one parameter of a curve on a face crosses a bound of the face (moved by whole periods), added to the cuts:
@@ -602,8 +624,10 @@ internal static class SectionCurvesRoute
 
     // Where an edge of one face meets the other face at a point: the point, its parameters on the edge's own face and on the
     // other, whether the edge's face is the first, whether the edge crosses the other face there (rather than touching it),
-    // and whether the edge is a seam of its face (which a curve passes through rather than ending on)
-    private readonly record struct Meeting(Point3D Point, Point2D Own, Point2D There, bool OwnIsFirst, bool Crosses, bool Seam);
+    // and whether the edge is a seam of its face (which a curve passes through rather than ending on); where the edge meets
+    // the face tangentially, Refined is the meeting found again where the gap is least
+    private sealed record Meeting(Point3D Point, Point2D Own, Point2D There, bool OwnIsFirst, bool Crosses, bool Seam,
+                                           Meeting? Refined = null);
 
     // Each edge of the face against the other face, the points where they meet added to the list: null, or why the direct
     // way gives up
@@ -675,21 +699,23 @@ internal static class SectionCurvesRoute
                     ? Math.Abs(normal.Dot(tangent)) / (normal.Magnitude * tangent.Magnitude)
                     : 0;
                 bool crosses = sine >= LeastSine;
+                Meeting? refined = null;
                 if (!crosses && Touch(edgeCurve, t0, t1, otherSurface, t) is double touch)
                 {
                     // Where the edge touches the other face, the edge/face step places the point only to about sqrt(2 R tol),
                     // R the radius of their relative curvature (the gap grows as s^2 / 2R): 1.5e-5 off a sphere's seam
-                    // touching a cylinder of its radius, where the point is matched within ten tolerances. The touch is
-                    // found again where the gap's derivative along the edge vanishes, to about the parameters' precision.
-                    t = touch;
-                    p = edgeCurve.Evaluate(t);
-                    on = otherSurface.Project(p);
-                    if (on.IsEmpty)
+                    // touching a cylinder of its radius, beyond the ten tolerances it is matched within. The touch is found
+                    // again where the gap's derivative along the edge vanishes, to about the parameters' precision. It is
+                    // a second try only: where the edge crosses the face at a shallow angle (a cylinder's end circle sunk
+                    // 5e-7 into a plane, a sphere's seam through a loop of 1e-5), the gap is least elsewhere, not there.
+                    Point3D q = edgeCurve.Evaluate(touch);
+                    ImmutableArray<SurfacePoint> onQ = otherSurface.Project(q);
+                    if (!onQ.IsEmpty)
                     {
-                        return "a boundary point couldn't be placed on the other face";
+                        refined = new Meeting(q, ownCurve.Evaluate(touch), new Point2D(onQ[0].U, onQ[0].V), faceIsFirst, crosses, seam);
                     }
                 }
-                meetings.Add(new Meeting(p, ownCurve.Evaluate(t), new Point2D(on[0].U, on[0].V), faceIsFirst, crosses, seam));
+                meetings.Add(new Meeting(p, ownCurve.Evaluate(t), new Point2D(on[0].U, on[0].V), faceIsFirst, crosses, seam, refined));
             }
         }
         return null;
@@ -745,7 +771,7 @@ internal static class SectionCurvesRoute
     }
 
     // The signed distance from a point to an elementary surface (NaN for any other), in closed form
-    private static double Gap(Surface surface, Point3D point)
+    internal static double Gap(Surface surface, Point3D point)
     {
         if (surface is not ElementarySurface elementary)
         {
@@ -770,7 +796,13 @@ internal static class SectionCurvesRoute
                 return (rho - Math.Abs(cone.ReferenceRadius + z * Math.Tan(a))) * Math.Cos(a);
             }
             case ToroidalSurface torus:
-                return Math.Sqrt((rho - torus.MajorRadius) * (rho - torus.MajorRadius) + z * z) - torus.MinorRadius;
+            {
+                // The tube about either of the meridian plane's two circles, at rho = +R and -R, whichever is nearer: on a
+                // spindle torus (r > R) the inner sheet is the far circle's
+                double near = Math.Sqrt((rho - torus.MajorRadius) * (rho - torus.MajorRadius) + z * z) - torus.MinorRadius;
+                double far = Math.Sqrt((rho + torus.MajorRadius) * (rho + torus.MajorRadius) + z * z) - torus.MinorRadius;
+                return Math.Abs(near) <= Math.Abs(far) ? near : far;
+            }
             default:
                 return double.NaN;
         }
@@ -786,16 +818,16 @@ internal static class SectionCurvesRoute
         {
             if (m.Crosses && !m.Seam)
             {
-                // (or a point: a piece of a curve cut there within its tolerance)
                 if (!direct.Curves.Any(c => c.Curve.Evaluate(c.Range.Minimum).DistanceTo(m.Point) <= reach
-                                            || c.Curve.Evaluate(c.Range.Maximum).DistanceTo(m.Point) <= reach)
-                    && !direct.Points.Any(q => q.Point.DistanceTo(m.Point) <= reach))
+                                            || c.Curve.Evaluate(c.Range.Maximum).DistanceTo(m.Point) <= reach))
                 {
                     return "an edge crosses the other face where no curve ends";
                 }
                 continue;
             }
-            if (direct.Curves.Any(c => Near(c, m.Point, reach)) || direct.Points.Any(q => q.Point.DistanceTo(m.Point) <= reach))
+            bool Matched(Meeting at) =>
+                direct.Curves.Any(c => Near(c, at.Point, reach)) || direct.Points.Any(q => q.Point.DistanceTo(at.Point) <= reach);
+            if (Matched(m) || (m.Refined is Meeting again && Matched(again)))
             {
                 continue;
             }
@@ -803,8 +835,9 @@ internal static class SectionCurvesRoute
             {
                 return "a seam crosses the other face where no curve passes";
             }
-            // A touch (the sphere and torus touching at a seam, which the intersector alone misses)
-            direct.Points.Add(m.OwnIsFirst ? new SectionPoint(m.Point, m.Own, m.There) : new SectionPoint(m.Point, m.There, m.Own));
+            // A touch (the sphere and torus touching at a seam, which the intersector alone misses), where it was found again
+            Meeting touch = m.Refined ?? m;
+            direct.Points.Add(touch.OwnIsFirst ? new SectionPoint(touch.Point, touch.Own, touch.There) : new SectionPoint(touch.Point, touch.There, touch.Own));
         }
         return null;
     }

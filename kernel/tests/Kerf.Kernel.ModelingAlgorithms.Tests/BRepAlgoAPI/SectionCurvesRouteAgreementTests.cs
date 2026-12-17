@@ -110,9 +110,6 @@ public class SectionCurvesRouteAgreementTests(ITestOutputHelper output)
         // under the other maps, noted in decision 92501); the direct route gives a curve about 1e-6 long at the touch
         [("spheres touching externally", 2)] = "the section loses the touch; the direct way keeps it as a curve 1e-6 long",
         [("sphere touching cylinder outside at a point", 2)] = "the section loses the touch; the direct way keeps it as a curve 1e-7 long",
-        // Scaled by 10, the circle (radius 10 sqrt(2) - 1e-7) meets the square in four arcs 2e-7 long, twice their tolerance:
-        // the direct route keeps them as arcs; the section merges each into a vertex of tolerance 1e-7
-        [("cylinder r=sqrt2-1e-8 near corners", 3)] = "arcs 2e-7 long: curves on the direct way, the section's vertices",
     };
 
     void Run(string name, Func<Map, (Face, Face)> make, Func<Point3D, double>[] eqs, IEnumerable<Point3D>? truth = null, int maps = 5)

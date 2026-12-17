@@ -97,6 +97,16 @@ public class SectionCurvesTests
         return made.Value;
     }
 
+    // A pair whose curve on a face is a B-spline (an ellipse on a cylinder, a conic on a cone): the section's way, as the
+    // direct way returns lines and conics on the faces only (decision 92501)
+    private static SectionCurves Approximated(Face first, Face second)
+    {
+        Result<SectionCurves> made = BooleanOperations.SectionCurves(first, second);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal("a curve is approximated", SectionCurvesRoute.s_lastFallback);
+        return made.Value;
+    }
+
     [Fact]
     public void A_plane_and_a_cylinder_meet_in_their_ellipse()
     {
@@ -105,7 +115,7 @@ public class SectionCurvesTests
         var normal = new Vector3D(0, -Math.Sin(theta), Math.Cos(theta));
         Face plane = PlaneFace(Point3D.Origin, normal, new Vector3D(1, 0, 0));
 
-        SectionCurves found = Direct(plane, cylinder);
+        SectionCurves found = Approximated(plane, cylinder);
 
         AssertSection(found, plane, cylinder,
             [p => Math.Sqrt(p.X * p.X + p.Y * p.Y) - r, p => normal.Dot(new Vector3D(p.X, p.Y, p.Z))],
@@ -175,7 +185,7 @@ public class SectionCurvesTests
         x = x - n * (x.Dot(n) / n.Dot(n));
         Face plane = PlaneFace(origin, n, x);
 
-        SectionCurves found = Direct(cone, plane);
+        SectionCurves found = kind == "circle" ? Direct(cone, plane) : Approximated(cone, plane);
 
         Assert.NotEmpty(found.Curves);
         double nn = n.Magnitude;

@@ -137,6 +137,29 @@ public class SectionCurvesFaceBoundsTests
         Assert.InRange(Length(circle), 2 * Math.PI - 1e-5, 2 * Math.PI + 1e-5);
     }
 
+    // An edge crossing the other face at a shallow angle is not a touch: a sphere whose seam runs through its loop of 1e-5
+    // under a plane (SC3's c7_tiny_loop_sphere_1e-5), and a cylinder whose end circles dip 5e-7 below a plane
+    // (c7_sunk_cyl_1e-3). Where the gap along the edge is least is not where the edge meets the face, and no touch point
+    // is added there: the loop alone, the two lines alone
+    [Fact]
+    public void An_edge_crossing_the_other_face_at_a_shallow_angle_adds_no_touch()
+    {
+        Face plane = Patch(new PlaneSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0))), -1, 1, -1, 1);
+        Face sphere = Patch(new SphericalSurface(Frame(new Point3D(0, 0, 1 - 5e-11), new Vector3D(0, 0, 1), new Vector3D(1, 0, 0)), 1), 0, 2 * Math.PI, -Math.PI / 2, Math.PI / 2);
+        Result<SectionCurves> loop = BooleanOperations.SectionCurves(plane, sphere);
+        Assert.True(loop.IsSuccess, loop.Error?.Message);
+        Assert.Single(loop.Value.Curves);
+        Assert.Empty(loop.Value.Points);
+        Assert.InRange(Length(loop.Value.Curves[0]), 2 * Math.PI * 1e-5 * 0.999, 2 * Math.PI * 1e-5 * 1.001);
+
+        Face wide = Patch(new PlaneSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0))), -3, 3, -3, 3);
+        Face cylinder = Patch(new CylindricalSurface(Frame(new Point3D(2, 0, 1 - 5e-7), new Vector3D(-1, 0, 0), new Vector3D(0, 0, 1)), 1), 0, 2 * Math.PI, 0, 4);
+        Result<SectionCurves> lines = BooleanOperations.SectionCurves(wide, cylinder);
+        Assert.True(lines.IsSuccess, lines.Error?.Message);
+        Assert.Equal(2, lines.Value.Curves.Length);
+        Assert.Empty(lines.Value.Points);
+    }
+
     // Lines along a generator end on the faces' boundaries within their tolerance: the direct way's ran 6e-7 past both ends
     // (six tolerances), out of both faces; the section's end on them
     [Theory]
@@ -168,20 +191,60 @@ public class SectionCurvesFaceBoundsTests
         }
     }
 
-    // A circle just inside a square face's corners (radius sqrt(2) - 1e-8) meets the face in four arcs 2e-8 long, each within
-    // its tolerance of a point: four points, as the section makes them, not curves shorter than their tolerance
-    [Fact]
-    public void A_circle_grazing_a_square_faces_corners_meets_it_at_four_points()
+    // A circle just inside a square face's corners (radius sqrt(2) - g) meets the face in four arcs about 2g long. The
+    // section merges each into the corner's vertex while it is under about 9e-7 long (at a tolerance of 1e-7) and keeps it
+    // as an arc beyond: the direct way gives such short cut pieces to the section, so the routes agree on either side
+    [Theory]
+    [InlineData(1e-8, 1)]
+    [InlineData(1e-7, 1)]
+    [InlineData(3e-7, 1)]
+    [InlineData(1e-7, 10)]
+    [InlineData(1e-6, 1)]
+    [InlineData(1e-5, 1)]
+    public void A_circle_grazing_a_square_faces_corners_gives_the_sections_answer(double gap, double scale)
     {
-        Face plane = Patch(new PlaneSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0))), -1, 1, -1, 1);
-        Face cylinder = Patch(new CylindricalSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0.3, 0)), Math.Sqrt(2) - 1e-8), 0, 2 * Math.PI, -1, 1);
+        Face plane = Patch(new PlaneSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0))), -scale, scale, -scale, scale);
+        Face cylinder = Patch(new CylindricalSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0.3, 0)), scale * Math.Sqrt(2) - gap), 0, 2 * Math.PI, -scale, scale);
 
         Result<SectionCurves> made = BooleanOperations.SectionCurves(plane, cylinder);
+        Result<SectionCurves> section = SectionCurvesRoute.ViaSection(plane, cylinder, BooleanOptions.Default, default);
 
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Empty(made.Value.Curves);
-        Assert.Equal(4, made.Value.Points.Length);
-        Assert.All(made.Value.Points, p => Assert.True(Math.Abs(Math.Abs(p.Point.X) - 1) < 1e-7 && Math.Abs(Math.Abs(p.Point.Y) - 1) < 1e-7, $"{p.Point} isn't at a corner"));
+        Assert.Equal(section.Value.Curves.Length, made.Value.Curves.Length);
+        Assert.Equal(section.Value.Points.Length, made.Value.Points.Length);
+        Assert.Equal(4, made.Value.Curves.Length + made.Value.Points.Length);
+        Assert.All(made.Value.Points, p => Assert.True(Math.Abs(Math.Abs(p.Point.X) - scale) < 1e-6 && Math.Abs(Math.Abs(p.Point.Y) - scale) < 1e-6, $"{p.Point} isn't at a corner"));
+    }
+
+    // The closed-form distance to a torus on a spindle torus (r > R), whose inner sheet is the far meridian circle's: zero on
+    // both sheets, and the distance to the nearer sheet off them
+    [Fact]
+    public void The_distance_to_a_spindle_torus_counts_its_inner_sheet()
+    {
+        var torus = new ToroidalSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0)), 1, 1.5);
+        // inner sheet at rho = 0.2: (0.2 + 1)^2 + z^2 = 1.5^2; outer at rho = 2: (2 - 1)^2 + z^2 = 1.5^2
+        double inner = Math.Sqrt(1.5 * 1.5 - 1.2 * 1.2), outer = Math.Sqrt(1.5 * 1.5 - 1);
+        Assert.Equal(0, SectionCurvesRoute.Gap(torus, new Point3D(0.2, 0, inner)), 12);
+        Assert.Equal(0, SectionCurvesRoute.Gap(torus, new Point3D(0, -0.2, -inner)), 12);
+        Assert.Equal(0, SectionCurvesRoute.Gap(torus, new Point3D(0, 2, outer)), 12);
+        // off the sheets: on the axis both circles are sqrt(1 + z^2) away; inside the inner sheet, near the centre, negative
+        double z = Math.Sqrt(1.25) + 0.3;
+        Assert.Equal(Math.Sqrt(1 + z * z) - 1.5, SectionCurvesRoute.Gap(torus, new Point3D(0, 0, z)), 12);
+        Assert.Equal(Math.Sqrt(1.1 * 1.1) - 1.5, SectionCurvesRoute.Gap(torus, new Point3D(0.1, 0, 0)), 12);
+    }
+
+    // PRE-EXISTING on both routes (the intersector), for the tangent-tracing lane: a sphere r = 1 and a cylinder r = 0.5
+    // whose axis is 0.4999 off the sphere's (nearly Viviani) meet in two closed loops about 1.89 long each; both routes
+    // return success with no curves and four points
+    [Fact(Skip = "Pre-existing on both routes, the intersector's: nearly Viviani loops lost; for the tangent-tracing lane's follow-up")]
+    public void A_nearly_viviani_sphere_and_cylinder_meet_in_two_loops()
+    {
+        Face sphere = Patch(new SphericalSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)), 1), 0, 2 * Math.PI, -Math.PI / 2, Math.PI / 2);
+        Face cylinder = Patch(new CylindricalSurface(Frame(new Point3D(0.4999, 0, 0), new Vector3D(0, 0, 1), new Vector3D(-1, 0, 0)), 0.5), 0, 2 * Math.PI, -2, 2);
+
+        Result<SectionCurves> made = BooleanOperations.SectionCurves(sphere, cylinder);
+
+        Assert.False(made.IsSuccess && made.Value.Curves.IsEmpty, "two loops of about 1.89 each came back as points only, with no diagnostic");
     }
 
     // Faces apart: no curves, no points, and the section's warning that the result is empty
