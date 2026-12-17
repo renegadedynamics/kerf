@@ -2,7 +2,7 @@
 //
 // tools/stepgen: generates Kerf's STEP entity classes and their readers and writers from OCCT 8's own C++
 // (phase8-plan.md 2.1, decision 1166), by translating each class's header and source to C# by
-// docs/translation-rules.md (decisions 1208 to 12610).
+// docs/translation-rules.md (decisions 1208 to 1213, and 1217 for 8C2's rules).
 //
 //   dotnet run --project tools/stepgen -- [--packages StepBasic,RWStepBasic,...] [--check] [--report file]
 //
