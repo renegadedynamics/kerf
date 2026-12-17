@@ -470,6 +470,8 @@ internal class Gordon
             return;
         }
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages
+        Cancellation.ThrowIfRequested();
         if (!network.FillIntersectionParameters())
         {
             SetStatus(ref _report, ResultStatus.IntersectionFailed, BuildStage.ContactDiscovery);
@@ -477,6 +479,8 @@ internal class Gordon
         }
         _report.MaxContactGap = network.MaxContactGap();
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages
+        Cancellation.ThrowIfRequested();
         if (!network.ReorderNetwork())
         {
             SetStatus(ref _report, ResultStatus.OrderingFailed, BuildStage.NetworkOrdering);
@@ -489,6 +493,8 @@ internal class Gordon
         }
         _isUClosed = _isUClosed || AreClosedCurves(_profiles, _tolerance);
         bool hasApproximateReparametrization = false;
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages
+        Cancellation.ThrowIfRequested();
         if (!network.EqualizeIntersectionParameters(_approximationMode == ApproximationMode.AllowApproximateFallback,
                                                      ref hasApproximateReparametrization))
         {
@@ -513,6 +519,8 @@ internal class Gordon
         math_Vector guideParamValues = global::Kerf.Engine.Construction.Surfaces.GordonUtilities.ColumnMeans(profileParamMatrix);
         math_Vector profileParamValues = global::Kerf.Engine.Construction.Surfaces.GordonUtilities.RowMeans(guideParamMatrix);
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages
+        Cancellation.ThrowIfRequested();
         NetworkSurface networkSurface = new();
         networkSurface.Init(_profiles, _guides, profileParamValues.Array1(), guideParamValues.Array1(),
                              network.IntersectionPoints(), network.IntersectionWeights(), _tolerance, _isUClosed,
@@ -544,6 +552,7 @@ internal class Gordon
         }
 
         _surface = networkSurface.Surface();
+        Cancellation.ThrowIfRequested();
         KeepSurfaceParameters(profileParamValues, guideParamValues);
         _report.MaxProfileDeviation = MaxProfileDeviation(_surface, _profiles, profileParamValues);
         _report.MaxGuideDeviation = MaxGuideDeviation(_surface, _guides, guideParamValues);

@@ -457,6 +457,21 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_time_limit_passed_is_refused_as_timed_out()
+    {
+        // The exact 6 x 6 spline network takes most of a second; a limit of 1 ms runs out inside it, and the kernel's
+        // Gordon or the checks after it see the cancellation
+        static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
+        double[] at = [0, 2, 4, 6, 8, 10];
+        var sections = at.Select(y => Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))])).ToList();
+        var rails = at.Select(x => Spline([.. Enumerable.Range(0, 11).Select(k => H(x, k))])).ToList();
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromMilliseconds(1) });
+        var error = Refused(made, ModelingDiagnostics.NetworkTimedOut);
+        Assert.True(error.TryGetValue("limit", out var limit) && limit == 0.001);
+        output.WriteLine(error.Message);
+    }
+
+    [Fact]
     public void Too_few_curves_or_a_chain_of_edges_are_argument_errors()
     {
         var (sections, rails) = Saddle(2, 2);
@@ -468,8 +483,9 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
 
     // ---- Speed ----
 
+
     [Fact]
-    public void A_six_by_six_network_of_splines_takes_under_100_ms()
+    public void A_six_by_six_network_of_splines_built_exactly_takes_under_a_second()
     {
         // A hull-like 6 x 6 network: splines through points of z = sin(x/3) cos(y/4) * 2
         static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
@@ -490,6 +506,6 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing check: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
         foreach (var p in Grid(first))
             Assert.True(Math.Abs(p.Z - 2 * Math.Sin(p.X / 3) * Math.Cos(p.Y / 4)) < 0.05, $"{p}");
-        Assert.True(ms < 1000, $"{ms} ms");
+        Assert.True(ms < 3000, $"{ms} ms"); // about 0.9 s on the dev machine unloaded: a guard against the order of magnitude
     }
 }

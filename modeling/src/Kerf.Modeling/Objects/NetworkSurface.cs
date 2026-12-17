@@ -108,7 +108,9 @@ public sealed record NetworkSurfaceOptions
 
     /// <summary>
     /// How long the surface may take: no limit by default, as <see cref="PatchOptions.Timeout"/>; any positive time up to
-    /// 4294967294 ms to set one. Past it the surface fails with <see cref="ModelingDiagnostics.NetworkTimedOut"/>.
+    /// 4294967294 ms to set one. Past it the surface fails with <see cref="ModelingDiagnostics.NetworkTimedOut"/>. It is
+    /// observed between steps (the kernel's Gordon observes it between its stages), so it may run over by the longest step,
+    /// a few hundred ms on a large surface; the face's validity check at the end doesn't observe it.
     /// </summary>
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 }

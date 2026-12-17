@@ -101,7 +101,8 @@ internal static class NetworkBuilder
         public required double[] Sag { get; init; }      // each piece's midpoint distance from its chord
         public required int Poles { get; init; }
         public string Name => IsSection ? "section" : "rail";
-        public bool Closed => P[0].DistanceTo(P[^1]) <= 1e-7;
+        // Closed within the tolerance the kernel's Gordon is given, so the report says what the engine built (review 1)
+        public bool ClosedWithin(double tolerance) => P[0].DistanceTo(P[^1]) <= tolerance;
     }
 
     private static Strand Sampled(Edge edge, int index, bool isSection)
@@ -283,7 +284,7 @@ internal static class NetworkBuilder
             throw Failures.Invalid(face, validation, "The network surface");
 
         var report = new NetworkSurfaceReport(!gordon.IsApproximate, tolerance, final.Deviation, cornerGap,
-            sections.All(c => c.Closed), rails.All(c => c.Closed), poleCount, ripple.Ratio,
+            sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, ripple.Ratio,
             [.. sections.Select(c => final.Curves[c])], [.. rails.Select(c => final.Curves[c])]);
         return (face, report);
     }
