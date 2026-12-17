@@ -73,6 +73,23 @@ internal static class Failures
     internal static ImmutableArray<Diagnostic> DiagnosticsOf(Exception e) => e is ModelingException failure ? failure.Diagnostics : [];
 
     /// <summary>
+    /// A length the kernel's curves measure (<c>Length</c>, <c>LengthBetween</c>), its refusal the layer's failure: the
+    /// kernel's members that return a double throw a refusal as a <see cref="ResultFailureException"/> carrying its diagnostic
+    /// (kernel decision 92101), and the layer's members fail with a <see cref="ModelingException"/> as everywhere else.
+    /// </summary>
+    internal static double Measured(Func<double> length)
+    {
+        try
+        {
+            return length();
+        }
+        catch (ResultFailureException e) when (e is not ModelingException)
+        {
+            throw Failed(e.Diagnostics, e);
+        }
+    }
+
+    /// <summary>
     /// A failure with <paramref name="diagnostics"/> (at least one an error), as the layer carries one to the public
     /// operation that returns it as a result: a <see cref="ModelingException"/> whose message is the first error's, saying
     /// how many more there are.

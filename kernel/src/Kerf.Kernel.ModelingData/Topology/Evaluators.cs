@@ -91,8 +91,9 @@ public sealed class EdgeCurve
     }
 
     /// <summary>The length of the edge's curve over its range (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
-    /// <exception cref="InvalidOperationException">The curve has a knot span too few units in the last place wide to measure
-    /// and can't be evaluated from its start (a periodic B-spline, an offset of one; decision 92101), saying which span.</exception>
+    /// <exception cref="InvalidOperationException">The curve is an offset of a B-spline whose direction is undefined in a knot
+    /// span too few units in the last place wide to measure (decision 92101), saying which span; a
+    /// <see cref="ResultFailureException"/> carrying the refusal's diagnostic.</exception>
     public double Length => CurveMeasures.Length(_curve);
 
     /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="start"/> and
@@ -290,8 +291,9 @@ public sealed class WireCurve
     }
 
     /// <summary>The length of the wire's curve (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
-    /// <exception cref="InvalidOperationException">The curve has a knot span too few units in the last place wide to measure
-    /// and can't be evaluated from its start (a periodic B-spline, an offset of one; decision 92101), saying which span.</exception>
+    /// <exception cref="InvalidOperationException">The curve is an offset of a B-spline whose direction is undefined in a knot
+    /// span too few units in the last place wide to measure (decision 92101), saying which span; a
+    /// <see cref="ResultFailureException"/> carrying the refusal's diagnostic.</exception>
     public double Length => CurveMeasures.Length(_curve);
 
     /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="start"/> and
@@ -355,8 +357,8 @@ internal static class CurveMeasures
 
     // Kerf (decision 92101): the lengths every public double member reads (the evaluators' Length and LengthBetween,
     // Curve3D.LengthBetween, LengthAlong) can't return a failure, and no expected failure leaves the kernel (decision 3010),
-    // so a length refused on a narrow span it can't measure is thrown as an operation the curve can't support, with the
-    // diagnostic's message
+    // so a length refused on a narrow span it can't measure is thrown as an operation the curve can't support, carrying the
+    // diagnostic (an InvalidOperationException that Kerf.Modeling turns into its own failure; fix-up 1)
     public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve)
     {
         try
@@ -366,7 +368,7 @@ internal static class CurveMeasures
         }
         catch (Engine.Foundation.UnconfirmedMeasureException e)
         {
-            throw new InvalidOperationException(e.Diagnostic.Message, e);
+            throw new RefusedMeasureException([e.Diagnostic], e);
         }
     }
 
@@ -379,7 +381,7 @@ internal static class CurveMeasures
         }
         catch (Engine.Foundation.UnconfirmedMeasureException e)
         {
-            throw new InvalidOperationException(e.Diagnostic.Message, e);
+            throw new RefusedMeasureException([e.Diagnostic], e);
         }
     }
 
