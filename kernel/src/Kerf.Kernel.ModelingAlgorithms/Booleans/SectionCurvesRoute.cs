@@ -670,6 +670,20 @@ internal static class SectionCurvesRoute
                     ? Math.Abs(normal.Dot(tangent)) / (normal.Magnitude * tangent.Magnitude)
                     : 0;
                 bool crosses = sine >= LeastSine;
+                if (!crosses && Touch(edgeCurve, t0, t1, otherSurface, t) is double touch)
+                {
+                    // Where the edge touches the other face, the edge/face step places the point only to about sqrt(2 R tol),
+                    // R the radius of their relative curvature (the gap grows as s^2 / 2R): 1.5e-5 off a sphere's seam
+                    // touching a cylinder of its radius, where the point is matched within ten tolerances. The touch is
+                    // found again where the gap's derivative along the edge vanishes, to about the parameters' precision.
+                    t = touch;
+                    p = edgeCurve.Evaluate(t);
+                    on = otherSurface.Project(p);
+                    if (on.IsEmpty)
+                    {
+                        return "a boundary point couldn't be placed on the other face";
+                    }
+                }
                 meetings.Add(new Meeting(p, ownCurve.Evaluate(t), new Point2D(on[0].U, on[0].V), faceIsFirst, crosses, seam));
             }
         }
@@ -693,6 +707,36 @@ internal static class SectionCurvesRoute
             previous = on;
         }
         return false;
+    }
+
+    // Where the curve touches the surface near t, within [t0, t1]: Newton's steps on the gap's derivative along the curve,
+    // by central differences; null where they don't settle. They settle to the gap's roundoff over the step h (far from the
+    // origin, about 1e-10 of the edge's range), so a step of 1e-8 of the range is settled.
+    private static double? Touch(Curve3D curve, double t0, double t1, Surface surface, double t)
+    {
+        double span = t1 - t0, h = 1e-5 * span;
+        for (int i = 0; i < 16; i++)
+        {
+            double a = Math.Max(t0, t - h), b = Math.Min(t1, t + h);
+            if (!(b > a))
+            {
+                return null;
+            }
+            double m = 0.5 * (a + b), half = 0.5 * (b - a);
+            double ga = Gap(surface, curve.Evaluate(a)), gm = Gap(surface, curve.Evaluate(m)), gb = Gap(surface, curve.Evaluate(b));
+            double slope = (gb - ga) / (2 * half), bend = (gb - 2 * gm + ga) / (half * half);
+            if (!double.IsFinite(slope) || !double.IsFinite(bend) || bend == 0)
+            {
+                return null;
+            }
+            double next = Math.Clamp(m - slope / bend, t0, t1);
+            if (Math.Abs(next - t) <= 1e-8 * span)
+            {
+                return next;
+            }
+            t = next;
+        }
+        return null;
     }
 
     // The signed distance from a point to an elementary surface (NaN for any other), in closed form

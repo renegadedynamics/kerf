@@ -104,6 +104,39 @@ public class SectionCurvesFaceBoundsTests
         Assert.Equal(4, made.Value.Curves.Sum(Length), 6);
     }
 
+    // A sphere in a cylinder of its radius touches it along a circle: the section is that circle and nothing else. The direct
+    // way added a "touch" 1.5e-5 off the circle (where the sphere's seam meets the cylinder tangentially, located only to
+    // about sqrt(2 R tol)) in 5 of 12 placements; the section never does.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(10)]
+    public void A_sphere_in_a_cylinder_of_its_radius_touches_it_along_a_circle_only(int k)
+    {
+        var axis = new Vector3D(Math.Sin(k), Math.Cos(2 * k), 0.5 + k % 3);
+        double angle = 0.3 + 0.37 * k;
+        var move = new Vector3D(k * 37.1, -k * 11.3, k * 71.7);
+        Vector3D Rot(Vector3D v)
+        {
+            Vector3D n = axis * (1 / axis.Magnitude);
+            return v * Math.Cos(angle) + n.Cross(v) * Math.Sin(angle) + n * (n.Dot(v) * (1 - Math.Cos(angle)));
+        }
+        var centre = new Point3D(move.X, move.Y, move.Z);
+        Vector3D z = Rot(new Vector3D(0, 0, 1)), x = Rot(new Vector3D(1, 0, 0));
+        Face sphere = Patch(new SphericalSurface(Frame(centre, z, x), 1), 0, 2 * Math.PI, -Math.PI / 2, Math.PI / 2);
+        Face cylinder = Patch(new CylindricalSurface(Frame(centre, z, x), 1), 0, 2 * Math.PI, -2, 2);
+
+        Result<SectionCurves> made = BooleanOperations.SectionCurves(sphere, cylinder);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        SectionCurve circle = Assert.Single(made.Value.Curves);
+        Assert.Empty(made.Value.Points);
+        Assert.InRange(Length(circle), 2 * Math.PI - 1e-5, 2 * Math.PI + 1e-5);
+    }
+
     // Lines along a generator end on the faces' boundaries within their tolerance: the direct way's ran 6e-7 past both ends
     // (six tolerances), out of both faces; the section's end on them
     [Theory]
