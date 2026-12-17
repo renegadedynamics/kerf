@@ -1053,6 +1053,25 @@ public class PatchTests(ITestOutputHelper output)
 
     public static TheoryData<string> Refusals() => [.. RefusalCases.Keys];
 
+    [Fact]
+    public void A_tolerance_given_is_used_as_given_and_only_the_default_is_held_to_the_size()
+    {
+        // A square of side 10 with a gap of 1e-4 at its last corner: refused by default (the join is a tenth of 1e-4, the
+        // loop's 1e-5 x 14.1 being more), as in the refusal cases below
+        List<Edge> gapped = [.. Square().Take(3), Line(P(0, 10, 0), P(0, 1e-4, 0))];
+        Assert.False(Patch.Make(gapped.Select(e => (IShape)e)).IsSuccess);
+        // Given 0.1, applied as given (it was held to 1.41e-4 before): the gap is within a tenth of it, so it closes
+        var made = Patch.Make(gapped.Select(e => (IShape)e), new PatchOptions { Tolerance = 0.1 });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.Equal(0.1, made.Value.Report.AppliedTolerance);
+        Assert.True(made.Value.Report.Deviation <= 0.1);
+        // The square's area, 100, to within what the gap of 1e-4 along a side of 10 can change it
+        Assert.Equal(100, FaceOf(made.Value).Area, 1e-2);
+        // A square of side 1 by default: 1e-5 times its diagonal, √2
+        var small = Patch.Make(Square(1).Select(e => (IShape)e)).Value;
+        Assert.Equal(1e-5 * Math.Sqrt(2), small.Report.AppliedTolerance, 1e-15);
+    }
+
     private static readonly Dictionary<string, (Func<List<Edge>> Loop, DiagnosticCode Code)> RefusalCases = new()
     {
         ["open"] = (() => Square().Take(3).ToList(), ModelingDiagnostics.PatchNotClosed),

@@ -36,7 +36,7 @@ internal static class NetworkBuilder
         LayerArgumentNullException.ThrowIfNull(options);
         var s = Curves(sections, "section", nameof(sections));
         var r = Curves(rails, "rail", nameof(rails));
-        if (!(options.Tolerance > 0) || !double.IsFinite(options.Tolerance))
+        if (options.Tolerance is { } asked && (!(asked > 0) || !double.IsFinite(asked)))
             throw new LayerArgumentException($"A network surface's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
         if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
             throw new LayerArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture,
@@ -137,7 +137,8 @@ internal static class NetworkBuilder
         var rails = request.Rails.Select((e, i) => Sampled(e, i, false)).ToList();
         var all = sections.Concat(rails).ToList();
         double size = Diagonal(all.SelectMany(c => c.P));
-        double tolerance = Math.Min(request.Options.Tolerance, 1e-5 * size);
+        // The tolerance asked, as given; by default 1e-4, or 1e-5 of the network's size if smaller (decision 92912)
+        double tolerance = request.Options.Tolerance ?? Math.Min(NetworkSurfaceOptions.DefaultTolerance, 1e-5 * size);
         double meet = MeetFraction * tolerance;
         var shapes = all.Select(c => (Shape)c.Edge).ToArray();
 
@@ -269,9 +270,14 @@ internal static class NetworkBuilder
         // The kernel's fold and crossing check, as lofts and sweeps have (decision 92911): a sheet can pass through another
         // with no normal turning over and no two curves meeting
         token.ThrowIfCancellationRequested();
-        if (Surfaces.Folds(face) is { } fold)
+        var folds = Surfaces.Folds(face);
+        if (!folds.TryGetValue(out var fold))
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.NetworkFailed, "The network surface couldn't be checked for folds and crossings.").WithShapes(shapes), .. folds.Diagnostics]);
+        if (fold.At is { } foldAt)
             throw Failures.Failed([Located(Diagnostic.Error(ModelingDiagnostics.NetworkFolds, string.Create(CultureInfo.InvariantCulture,
-                $"The network surface {(fold.Kind == SurfaceFoldKind.TurnsOver ? "folds back on itself" : "passes through itself")} near {Formatting.Point(fold.At)}: between its curves it comes round onto itself. Respace or reshape the curves so the surface between them stays apart.")), fold.At)]);
+                $"The network surface {(fold.Kind == SurfaceFoldKind.TurnsOver ? "folds back on itself" : "passes through itself")} near {Formatting.Point(foldAt)}: between its curves it comes round onto itself. Respace or reshape the curves so the surface between them stays apart.")), foldAt)]);
+        foreach (var warning in folds.Diagnostics.Where(d => !d.IsError))
+            WarningLog.Raise(warning);
         var validation = face.Validate();
         if (!validation.IsValid)
             throw Failures.Invalid(face, validation, "The network surface");

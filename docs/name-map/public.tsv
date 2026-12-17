@@ -244,6 +244,7 @@ Kerf.Construction.SurfaceFold.Kind			member	new in 0.13.0 (decision 92911)
 Kerf.Construction.SurfaceFold.ToString			member	new in 0.13.0 (decision 92911)
 Kerf.Construction.SurfaceFoldKind			enum	new in 0.13.0 (decision 92911)
 Kerf.Construction.SurfaceFoldKind.CrossesItself			enum-member	new in 0.13.0 (decision 92911)
+Kerf.Construction.SurfaceFoldKind.None			enum-member	new in 0.13.0 (decision 92911)
 Kerf.Construction.SurfaceFoldKind.TurnsOver			enum-member	new in 0.13.0 (decision 92911)
 Kerf.Construction.Surfaces			type	
 Kerf.Construction.Surfaces.Coons			member	to fill
@@ -4329,6 +4330,7 @@ Kerf.Modeling.NetworkSurface.Report			member	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NetworkSurfaceOptions			type	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NetworkSurfaceOptions.AllowApproximate			member	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NetworkSurfaceOptions.Default			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceOptions.DefaultTolerance			member	to fill
 Kerf.Modeling.NetworkSurfaceOptions.Equals			member	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NetworkSurfaceOptions.GetHashCode			member	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NetworkSurfaceOptions.Timeout			member	new in 0.13.0 (decision 92902)
@@ -4425,6 +4427,7 @@ Kerf.Modeling.PatchEdgeReport.ToString			member	to fill
 Kerf.Modeling.PatchOptions			type	to fill
 Kerf.Modeling.PatchOptions.AngularTolerance			member	to fill
 Kerf.Modeling.PatchOptions.Default			member	to fill
+Kerf.Modeling.PatchOptions.DefaultTolerance			member	to fill
 Kerf.Modeling.PatchOptions.Equals			member	to fill
 Kerf.Modeling.PatchOptions.GetHashCode			member	to fill
 Kerf.Modeling.PatchOptions.MaxDegree			member	to fill

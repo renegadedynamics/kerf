@@ -1151,9 +1151,10 @@ public sealed class Kerf.Modeling.NetworkSurface : BaseSketchObject, IEquatable<
   public static Result<NetworkSurface> Make(IEnumerable<IShape> sections, IEnumerable<IShape> rails, NetworkSurfaceOptions? options = default)
 public sealed record Kerf.Modeling.NetworkSurfaceOptions : IEquatable<NetworkSurfaceOptions>
   public NetworkSurfaceOptions()
+  public const double DefaultTolerance = 0.0001
   public TimeSpan Timeout { get; init; }
   public bool AllowApproximate { get; init; }
-  public double Tolerance { get; init; }
+  public double? Tolerance { get; init; }
   public static NetworkSurfaceOptions Default { get; }
 public sealed record Kerf.Modeling.NetworkSurfaceReport : IEquatable<NetworkSurfaceReport>
   public NetworkSurfaceReport(bool Exact, double AppliedTolerance, double Deviation, double CornerGap, bool SectionsClosed, bool RailsClosed, int PoleCount, double Ripple, ImmutableArray<NetworkCurveReport> Sections, ImmutableArray<NetworkCurveReport> Rails)
@@ -1366,11 +1367,12 @@ public sealed record Kerf.Modeling.PatchEdgeReport : IEquatable<PatchEdgeReport>
   public double Deviation { get; init; }
 public sealed record Kerf.Modeling.PatchOptions : IEquatable<PatchOptions>
   public PatchOptions()
+  public const double DefaultTolerance = 0.0001
   public Angle AngularTolerance { get; init; }
   public ImmutableArray<Face> TangentTo { get; init; }
   public ImmutableArray<Point3D> Points { get; init; }
   public TimeSpan Timeout { get; init; }
-  public double Tolerance { get; init; }
+  public double? Tolerance { get; init; }
   public int MaxDegree { get; init; }
   public int MaxSegments { get; init; }
   public static PatchOptions Default { get; }

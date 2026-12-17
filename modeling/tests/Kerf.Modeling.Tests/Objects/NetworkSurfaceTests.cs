@@ -286,6 +286,37 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_tolerance_given_is_used_as_given_and_only_the_default_is_held_to_the_size()
+    {
+        // The saddle with its middle rail lifted 0.005: its gaps to the sections are 0.005, 0.005 / √1.5 and 0.005 / 1.5
+        // (worked out above), so the largest is the lift
+        const double lift = 0.005;
+        var (sections, rails) = Saddle(3, 3);
+        rails[1] = Line(P(5, 0, lift), P(5, 10, 5 + lift));
+        // By default, 1e-4 (the network's size, 10√3, times 1e-5 is more): refused, the gap past 1e-5
+        var refused = NetworkSurface.Make(Shapes(sections), Shapes(rails));
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(3, refused.Diagnostics.Count(d => d.Code == ModelingDiagnostics.NetworkCurvesMiss));
+        // Given 0.1, it is applied as given (it was held to 1.73e-4 before): the gap is within a tenth of it, so it builds
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Tolerance = 0.1 });
+        var network = Built(made);
+        Say("lifted 0.005, tolerance 0.1", network);
+        Assert.Equal(0.1, network.Report.AppliedTolerance);
+        Assert.Equal(lift, network.Report.CornerGap, 1e-12);
+        Assert.True(network.Report.Deviation <= 0.1);
+        Assert.True(Off(network, sections.Concat(rails)) <= network.Report.Deviation + 1e-9);
+        // Given smaller than the default, also as given
+        var (exactSections, exactRails) = Saddle(3, 3);
+        var tight = Built(NetworkSurface.Make(Shapes(exactSections), Shapes(exactRails), new NetworkSurfaceOptions { Tolerance = 1e-7 }));
+        Assert.Equal(1e-7, tight.Report.AppliedTolerance);
+        // By default on a network 1 mm across, 1e-5 times its size: its box is the unit cube, √3 across
+        List<Edge> small = [Line(P(0, 0, 0), P(1, 0, 0)), Line(P(0, 1, 0), P(1, 1, 1))];
+        List<Edge> smallRails = [Line(P(0, 0, 0), P(0, 1, 0)), Line(P(1, 0, 0), P(1, 1, 1))];
+        var unit = Built(NetworkSurface.Make(Shapes(small), Shapes(smallRails)));
+        Assert.Equal(1e-5 * Math.Sqrt(3), unit.Report.AppliedTolerance, 1e-15);
+    }
+
+    [Fact]
     public void Rails_crossing_each_other_between_the_sections_are_refused()
     {
         // In z = 0: sections y = 0, 5, 10; two rails swap sides between them (x 2 -> 8 -> 2 and 8 -> 2 -> 8), each crossing
@@ -393,21 +424,20 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Face FaceOf(List<Edge> sections, List<Edge> rails) =>
             ShapeFactory.FromSurface(Surfaces.Gordon(sections.Select(C).ToList(), rails.Select(C).ToList(), 1e-4).Value.Surface, checkResult: false).Value;
         var (ss, sr) = Spirals([0, 2.0, 3.5, 5.0, 2 * Math.PI + 1]);
-        var spiral = Surfaces.Folds(FaceOf(ss, sr));
+        var spiral = Surfaces.Folds(FaceOf(ss, sr)).Value;
         output.WriteLine($"spiral: {spiral}");
-        Assert.NotNull(spiral);
         Assert.Equal(SurfaceFoldKind.CrossesItself, spiral.Kind);
-        Assert.True(Math.Abs(spiral.At.Z - 5) < 0.1, $"{spiral.At}");
+        Assert.True(spiral.At is { } at && Math.Abs(at.Z - 5) < 0.1, $"{spiral.At}");
         var (bs, br) = BowTie();
-        var bow = Surfaces.Folds(FaceOf(bs, br));
-        output.WriteLine($"bow-tie: {bow?.ToString() ?? "none"}");
+        var bow = Surfaces.Folds(FaceOf(bs, br)).Value;
+        output.WriteLine($"bow-tie: {bow}");
         // Not seen, as its remarks say: the flat bow-tie's sheets lie in one plane, so no triangle passes through another,
         // and its normal vanishes exactly on a row of samples, so the rows either side, facing opposite ways, are never
         // compared. NetworkSurface refuses it twice over before this check runs (the rails meet; the pinch inside)
-        Assert.Null(bow);
+        Assert.Equal(new SurfaceFold(SurfaceFoldKind.None, null), bow);
         // The saddle, which neither folds nor crosses
         var (ls, lr) = Saddle(3, 3);
-        Assert.Null(Surfaces.Folds(FaceOf(ls, lr)));
+        Assert.Equal(SurfaceFoldKind.None, Surfaces.Folds(FaceOf(ls, lr)).Value.Kind);
     }
 
     [Fact]
@@ -456,7 +486,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"6x6: {ms:F1} ms a network"));
         watch.Restart();
         for (int k = 0; k < runs; k++)
-            Assert.Null(Surfaces.Folds(first.Faces().Single()));
+            Assert.Equal(SurfaceFoldKind.None, Surfaces.Folds(first.Faces().Single()).Value.Kind);
         output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing check: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
         foreach (var p in Grid(first))
             Assert.True(Math.Abs(p.Z - 2 * Math.Sin(p.X / 3) * Math.Cos(p.Y / 4)) < 0.05, $"{p}");

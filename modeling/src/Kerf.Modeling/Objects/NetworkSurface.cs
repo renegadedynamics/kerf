@@ -46,7 +46,7 @@ public sealed class NetworkSurface : BaseSketchObject
     /// <exception cref="ArgumentNullException">A list, or a shape in one, is null.</exception>
     /// <exception cref="ArgumentException">
     /// Fewer than two sections or rails, a shape that isn't one edge (join a chain of edges into one curve first), or an
-    /// option out of its range (a tolerance not positive and finite, a time limit not positive or over 4294967294 ms).
+    /// option out of its range (a tolerance given that isn't positive and finite, a time limit not positive or over 4294967294 ms).
     /// </exception>
     public NetworkSurface(IEnumerable<IShape> sections, IEnumerable<IShape> rails, NetworkSurfaceOptions? options = null)
         : this(NetworkBuilder.Given(sections, rails, options ?? NetworkSurfaceOptions.Default), new Holder())
@@ -87,12 +87,17 @@ public sealed record NetworkSurfaceOptions
     /// <summary>The default options.</summary>
     public static NetworkSurfaceOptions Default { get; } = new();
 
+    /// <summary>The tolerance applied when none is given, mm, or 1e-5 times the network's size if that is smaller.</summary>
+    public const double DefaultTolerance = 1e-4;
+
     /// <summary>
-    /// The largest distance accepted between the surface and any of its curves, in mm; applied as at most 1e-5 times the
-    /// network's size (its box's diagonal), as <see cref="PatchOptions.Tolerance"/>. A section and a rail are taken to
-    /// meet where they come within a tenth of it.
+    /// The largest distance accepted between the surface and any of its curves, in mm, used as given. Null, the default,
+    /// for <see cref="DefaultTolerance"/> or 1e-5 times the network's size (its box's diagonal) if that is smaller, so a
+    /// small network is held as closely as a large one, as <see cref="PatchOptions.Tolerance"/>. A section and a rail are
+    /// taken to meet where they come within a tenth of it, and two sections, or two rails, to touch where they come within
+    /// it. <see cref="NetworkSurfaceReport.AppliedTolerance"/> says which was applied.
     /// </summary>
-    public double Tolerance { get; init; } = 1e-4;
+    public double? Tolerance { get; init; }
 
     /// <summary>
     /// Where the surface can't be built exactly through the curves (mixed rational curves past the highest degree), fit
@@ -111,7 +116,8 @@ public sealed record NetworkSurfaceOptions
 /// <summary>How a <see cref="NetworkSurface"/> was made, and how far it is from its curves.</summary>
 /// <param name="Exact">Whether the surface was built exactly through the curves; false where it was fitted
 /// (<see cref="NetworkSurfaceOptions.AllowApproximate"/>).</param>
-/// <param name="AppliedTolerance">The tolerance applied, mm: the one asked, or 1e-5 times the network's size if smaller.</param>
+/// <param name="AppliedTolerance">The tolerance applied, mm: the one given, or by default 1e-4, or 1e-5 times the
+/// network's size if smaller.</param>
 /// <param name="Deviation">The largest distance between the surface and any curve, both ways, mm: each curve's points
 /// from the surface, and the surface's own curve along it (its iso-parametric line) from the curve.</param>
 /// <param name="CornerGap">The largest gap at which a section and a rail were taken to meet, mm.</param>

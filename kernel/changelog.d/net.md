@@ -7,5 +7,6 @@
   of mixed weights can come back exact and off one family (0.0114 on a radius-10 sphere of great-circle arcs). Use
   Kerf.Modeling's `NetworkSurface`, which measures it.
 - **`Surfaces.Folds(face)`** (decision 92911): the fold and crossing check lofts and sweeps make of their faces, for any
-  face whose parameter box is the face, returning a `SurfaceFold` (`TurnsOver` or `CrossesItself`, and a point) or null.
+  face whose parameter box is the face, returning a `Result<SurfaceFold>` (`None`, `TurnsOver` or `CrossesItself`, and a
+  point).
   Sampled, not proved; it doesn't see a flat fold whose normal vanishes exactly on a sample.

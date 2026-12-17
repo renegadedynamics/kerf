@@ -443,7 +443,7 @@ public static class Surfaces
     }
 
     /// <summary>
-    /// Where a face's surface folds back on itself or passes through itself, or null where neither is found: the check
+    /// Where a face's surface folds back on itself or passes through itself, if it is found to: the check
     /// lofts and sweeps make of their faces (decisions 1742, 2862 and 2866), for a face whose parameter box is the face (its
     /// edges run along the box's sides, as a face made from a whole surface does; any other face is passed over).
     /// </summary>
@@ -459,18 +459,18 @@ public static class Surfaces
     /// normal vanishes exactly on a sample.</para>
     /// </remarks>
     /// <param name="face">The face.</param>
-    /// <returns>The first fold or crossing found, or null.</returns>
-    public static SurfaceFold? Folds(Face face)
+    /// <returns>The first fold or crossing found (<see cref="SurfaceFold.Kind"/>), or <see cref="SurfaceFoldKind.None"/>;
+    /// a failure where the face couldn't be checked (the engine failing on it).</returns>
+    /// <exception cref="ArgumentException">The face is empty.</exception>
+    public static Result<SurfaceFold> Folds(Face face)
     {
         if (face.IsDefault)
         {
             throw new KernelArgumentException("The face to check for folds is empty.", nameof(face));
         }
-        if (SurfaceFolds.Find(face) is not { } found)
-        {
-            return null;
-        }
-        return new SurfaceFold(found.What == "turns over" ? SurfaceFoldKind.TurnsOver : SurfaceFoldKind.CrossesItself, found.At);
+        return InexactFits.Watched<SurfaceFold>(() => SurfaceFolds.Find(face) is not { } found
+            ? new SurfaceFold(SurfaceFoldKind.None, null)
+            : new SurfaceFold(found.What == "turns over" ? SurfaceFoldKind.TurnsOver : SurfaceFoldKind.CrossesItself, found.At));
     }
 
     // The farthest of a side's midpoint and ends from an edge's curve (which of the face's edges runs along the side)
@@ -499,6 +499,9 @@ public static class Surfaces
 /// <summary>What a face's surface does where <see cref="Surfaces.Folds"/> found it wrong.</summary>
 public enum SurfaceFoldKind
 {
+    /// <summary>Neither a fold nor a crossing was found.</summary>
+    None,
+
     /// <summary>It folds back on itself: its normal turns over.</summary>
     TurnsOver,
 
@@ -508,8 +511,9 @@ public enum SurfaceFoldKind
 
 /// <summary>A fold or a crossing of a face's surface (<see cref="Surfaces.Folds"/>).</summary>
 /// <param name="Kind">What the surface does there.</param>
-/// <param name="At">A point where it does, on the surface (for a crossing, where a triangle's edge passed through another).</param>
-public sealed record SurfaceFold(SurfaceFoldKind Kind, Point3D At);
+/// <param name="At">A point where it does, on the surface (for a crossing, where a triangle's edge passed through
+/// another); null for <see cref="SurfaceFoldKind.None"/>.</param>
+public sealed record SurfaceFold(SurfaceFoldKind Kind, Point3D? At);
 
 /// <summary>A Gordon surface (<see cref="Surfaces.Gordon"/>) and where its curves lie on it.</summary>
 /// <param name="Surface">The surface, frozen: profiles along u, guides along v.</param>

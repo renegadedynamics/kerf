@@ -726,8 +726,8 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
   the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it
   was made tangent to with how that edge was found on it (`Match`: the face's own edge, or one lying along it).
-- **Tolerance.** `Tolerance` (1e-4 mm) is applied as at most 1e-5 times the loop's size, so a small loop is held as
-  closely as a large one. A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
+- **Tolerance.** By default 1e-4 mm, or 1e-5 times the loop's size if that is smaller, so a small loop is held as
+  closely as a large one; a `Tolerance` you give is used as given (`Report.AppliedTolerance` says which). A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
   figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
   `modeling.patch-tolerance-raised` and the figure, naming the patch's edges that carry the larger tolerance:
   everything made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong,
@@ -929,7 +929,7 @@ come in any order and either way round; each is an edge, or a wire or curve obje
 var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(new Point3D(0, y, 0), new Point3D(10, y, y)));
 var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(new Point3D(x, 0, 0), new Point3D(x, 10, x)));
 Result<NetworkSurface> made = NetworkSurface.Make(sections, rails);
-if (made.TryKeep(out var surface))
+if (made.TryGetValue(out var surface))
     Console.WriteLine(surface.Report.Deviation);   // the largest distance from any curve, measured: rounding level here
 ```
 
@@ -939,7 +939,7 @@ with `Enclose`.
 What you get, and what is refused:
 
 - The surface passes through every curve within the applied tolerance (`NetworkSurfaceOptions.Tolerance`, 1e-4 mm,
-  or 1e-5 times the network's size if smaller), **measured** both ways along every curve after it is built.
+  by default, or 1e-5 times the network's size if smaller; a tolerance you give is used as given), **measured** both ways along every curve after it is built.
   `Report.Sections` and `Report.Rails` give each curve's place across the surface (`Order`), whether it runs against the
   surface (`Reversed`) and its own `Deviation`.
 - Only position is matched at the network's boundary (G0): the surface isn't made tangent to faces beside it.
