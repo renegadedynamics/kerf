@@ -542,7 +542,9 @@ Options are records, not keyword arguments:
 ```csharp
 Extrude(face, 10, new ModelExtrudeOptions { BothDirections = true, Taper = Angle.FromDegrees(5) });
 Extrude(face, Until.Next, target);
-Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)), Corners = SweepCorners.Mitered });
+Edge path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges().First();
+// The path runs along z, so up is x: an up direction along the path fails (modeling.sweep-up-along-path).
+Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(1, 0, 0)), Corners = SweepCorners.Mitered });
 ```
 
 A sweep returns its shape with a report (`Sweep(…).Value.Shape`, `.Value.Report`), measured before it is built: the
@@ -845,7 +847,7 @@ foreach (CurveJoin join in joined.Joins().Value)
   `angle`), a plane the curve would cross square with `modeling.spline-tangent-undefined`, and points in a row closer
   than 1e-6 with `modeling.spline-points-coincident`. `Weight` is the tangent's length, the curve's speed there: smaller
   turns tighter, larger carries the direction further; left out, the kernel's length, as before. A weight here (and
-  `BlendCurve`'s `weights`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
+  a `BridgeEnd`'s `Weight`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
 - **Joined** (`Curve.Join(elements, smoothAt)`), each element starts where the one before it ends, within the larger
   of the two ends' vertex tolerances (1e-7 for curves Kerf makes), as `Wire.FromEdges` joins edges; a wider gap fails
   with `modeling.path-not-joined`, giving the distance and that tolerance and saying whether the next element reversed
@@ -860,6 +862,63 @@ Before 0.12.0, `Spline` took `tangents` (two, or one per point) and `tangentScal
 `new Spline(points, tangents: [t0, t1])` is
 `new Spline([new SplinePoint(p0) { Tangents = [new SplineTangent.Along(t0)] }, …, new SplinePoint(pn) { Tangents = [new SplineTangent.Along(t1)] }])`,
 and a scalar s is that point's `Weight = s`. The curves are the same.
+
+### Bridge curves: a smooth curve between two curves
+
+`BridgeCurve` joins a point on one curve to a point on another with one Bézier, meeting each with the continuity you
+ask: `GeometricContinuity.G0` (position), `G1` (tangent), `G2` (curvature, the default) or `G3` (curvature's rate of
+change too). Each `BridgeEnd` is a curve (an edge, a wire or a curve object) and where on it: a fraction of its length
+(0 its start, 1 its end) or a point on it, anywhere along it.
+
+```csharp
+var a = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
+var b = new Spline(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0), new Point3D(-2, 7, 0));
+// G2 from the arc's end into the spline's start, a little tighter at the arc
+var bridge = new BridgeCurve(new BridgeEnd(a, 1.0) { Weight = 0.8 }, new BridgeEnd(b, 0.0));
+// G3 from the arc's start, and into the spline 30% along it, arriving against its direction
+var other = BridgeCurve.Make(new BridgeEnd(a, 0.0) { Continuity = GeometricContinuity.G3 },
+                             new BridgeEnd(b, 0.3) { Flip = true });
+Console.WriteLine(bridge.Report.End.CurvatureError);   // measured, under 1e-6 (rounding level in practice)
+```
+
+- **Which way.** At an end of an open curve the bridge always carries on from it, outward (from a start it leaves
+  against the curve's direction). Inside a curve, or anywhere on a closed one, the start leaves along the curve's
+  direction and the end arrives along its curve's, so the chain runs on the curves' own way; `Flip` turns either the
+  other way there. `Flip` at an end of a curve fails, `modeling.bridge-flip-at-end`, but at a G0 end, where
+  direction means nothing, it is passed over.
+- **Tension.** `Weight` is the bridge's speed at that end as a multiple of the chord (the straight distance between the
+  ends): 1 puts a cubic's tangent pole a third of the chord out; smaller turns sooner, larger carries the curve's
+  direction further. It depends on the geometry only, not on how the curve is parametrized, and every weight keeps the
+  continuity asked (the curvature pole is scaled by the weight squared).
+- **Degree.** One more than the two ends' orders together: a line for G0 to G0, a cubic for G1 to G1, a quintic for G2
+  to G2, degree 7 for G3 to G3.
+- **Measured.** After it is built, each join is measured on the bridge against the curve and held to Kerf's one rule
+  for smoothness, the loft's: the gap within 1e-7, the tangent within 1e-7 rad, the curvature (and for G3 its rate of
+  change) within 1e-6, relative to the larger curvature or one over the chord. `Report` gives each end's `Gap`,
+  `TangentAngle`, `CurvatureError` and `CurvatureRateError` whatever was asked, the bridge's `Degree`, its
+  `MaxCurvature` and its `Inflections`; a join that misses fails, `modeling.bridge-not-continuous`.
+- **Refused:** a point off its curve (`modeling.point-not-on-curve`, value `distance`); an end where the curve has no
+  direction or curvature to continue for the order asked (its speed stops there, a wire's corner, a B-spline knot where
+  the curvature jumps, a closed curve's seam that isn't smooth to that order: `modeling.bridge-end-undefined`); ends at one point (`modeling.bridge-ends-coincide`); and a
+  bridge that would cross or touch itself or stop and turn back (`modeling.bridge-loops`, with the point and `t`):
+  lower a weight or move an end.
+
+Before 0.13, this was `BlendCurve(curve0, curve1, continuity, endPoints, weights)`: its C0, C1 and C2 are G0, G1 and
+G2, its `endPoints` are the ends' fractions 0 or 1 (by default it took the closest pair of the curves' ends, which are
+1.0 and 0.0 only where curve0's end and curve1's start are closest), and its weights multiplied the curves' own derivatives. It ran back
+along a curve from curve0's start or curve1's end (a cusp), and weights other than 1 broke its C2; both are fixed, so
+those answers change.
+
+**A bridge surface** between two faces' edges is a `SurfaceLoft` of the two edges, each as a wire (`Wire.FromEdges([edge])`),
+with a `Curvature` (or `Tangent`) end on each face: G2 across both edges, measured and proved as every loft's ends are (above).
+
+```csharp
+var bridgeSurface = SurfaceLoft([wireA, wireB], new ModelLoftOptions
+{
+    Start = new SectionCondition.Curvature([faceA]),
+    End = new SectionCondition.Curvature([faceB]),
+});
+```
 
 ## 4. Selecting faces and edges
 
@@ -1183,6 +1242,27 @@ Sketch plate = new Rectangle(20, 10);
 Result<Sketch> corners = Chamfer(plate, plate.Vertices(), 2);
 ```
 
+**A chamfer's distances are along its faces**, as OCCT's and build123d's are: on a plane from the edge, on a curved
+face the straight chord from the edge in the section square to it. Some CAD systems give a chamfer by the radius of a
+ball rolled between the faces instead, the chamfer through the ball's two contacts: that's `ChamferMode.RollingBall`,
+one distance on each edge (a second distance or an angle is refused). Between two planes the two agree through
+leg = r · tan(θ / 2), θ the angle between the faces' normals: r on a right-angled edge, 0.577 r on a hexagonal prism's
+upright edge (θ = 60°). Where a round wall runs out tangent into a flat face (a knife edge, θ = 180°), no single length
+is the ball's, but the ball still has two contacts: on the flat at √(4 R r) from the edge, R the wall's radius, and on
+the wall where the line through the two centres meets it. Where every section of the edge is the same (a straight edge
+between planes or a plane and a cylinder along it, a circle about the axis of the faces beside it), the contacts are
+found in closed form and it's the chamfer by those two distances; elsewhere (an ellipse where a slanted face cuts a
+wall, say) it's built from Kerf's fillet of that radius, each section's arc replaced by its chord, and checked against
+the volume between the arcs and the chords, integrated. Where the fillet's faces meet one another (a chain of edges, a
+corner) and the closed form doesn't take them, it fails, saying so:
+
+```csharp
+// The knife edge where a wall of radius 21 meets the back face y = 0 tangentially at x = 62.1667, chamfered by a ball of 2
+Result<Part> knife = Chamfer(part, [edge], 2, new ChamferOptions { Mode = ChamferMode.RollingBall });   // takes off 159.236 over 10 mm
+// The same as its two contacts, the chamfer by distances on a straight edge between a plane and a cylinder along it
+Result<Part> same = Chamfer(part, [edge], Math.Sqrt(84 * 2), 12.3851, reference: back);
+```
+
 The objects have the same operations as shorthands, in the kernel's argument order (the selection, then the sizes),
 returning the object and throwing a `ModelingException` where the operation fails; a warning is on the object, as an
 operation's is: `box.Fillet(topEdges, 2)`, `box.Chamfer(vertical, 1.5, Angle.FromDegrees(30))`,
@@ -1194,11 +1274,13 @@ from. **A chamfer can't be longer than the tightest convex arc in a face beside 
 its edge is the outline stepped in by the length, and past the arc's radius that closes up and crosses itself. So
 `Chamfer` refuses such a length at once, saying what fits (`modeling.chamfer-failed`: "… the most that fits is 1.7,
 the radius of the tightest convex arc in a face beside them …"), as `Fillet` does for a radius wider than a face.
-With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
+At the arc's radius itself the arc's edge closes to a point, and that is built: a 30 mm cube whose upright edges are
+rounded 5, its bottom loop chamfered 5, is 25094.395 (the bottom face a 20 × 20 square, a cone from each corner up to
+its round). With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
 chamfered all round, so one straight edge of a rounded outline is held to the arcs too. `FindMaximumChamferDistance(edges)`, as
-`FindMaximumFilletRadius`, finds the largest single length that builds: the proved limit where it builds, or else just under it, by
-twice the shape's tolerance there, where that builds (1.6999998 on the box above, whose corners close to a point at
-1.7), and otherwise a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
+`FindMaximumFilletRadius`, finds the largest single length that builds: the proved limit where it builds (1.7 on the box above, whose corners
+close to a point there), or else just under it, by twice the shape's tolerance there, where that builds, and otherwise
+a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
 code where the search finds none. The kernel's `ChamferDistanceBound` and `FilletRadiusBound` (on a `Part`, its own
 `part.FilletRadiusBound(edges)`) give the limit with that tolerance, without trying. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
@@ -1249,6 +1331,21 @@ double most = hex.FindMaximumChamferDistance(hex.Edges().GroupBy(Axis3D.ZAxis).L
 Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Join` (`JoinKind.Arc`, `JoinKind.Intersection`) and `Side` in `ModelOffsetOptions`.
+
+**Some faces moved.** `OffsetFaces(part, faces, distance)`, or `part.OffsetFaces(faces, distance)`, moves only the faces
+given along their normals, out of the material when positive (other CAD systems' Offset Face, a push or pull). The faces
+beside them extend or trim along their own surfaces to meet them, and the rest stay where they were. A round beside a
+moved face (a cylinder, torus or sphere tangent to it and to one other face) keeps its radius: Kerf takes it off, moves
+the faces, and rounds the edge again at that radius with its fillet's checks. Every moved face is checked to lie at the
+distance from where it was, and the volume against what the moved faces' areas, before and after, account for. A face
+that meets a moved one tangentially and isn't such a round (a slot's round end beside its flat side) is refused, as is
+a round the fillet can't put back (past both its faces' ends) or a face moved through the solid, each saying which (a round
+past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning):
+
+```csharp
+// A 60 x 40 x 10 box with a boss of radius 10 on it, its foot rounded 2: the boss's wall out 1, the round following
+Part grown = OffsetFaces(boss, [boss.Faces().Where(GeometryKind.Cylinder).Single()], 1).Value;   // 27863.0655 (Pappus)
+```
 
 **A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
 its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a
