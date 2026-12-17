@@ -4,6 +4,9 @@ using System.Collections.Immutable;
 using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Adaptors;
+using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Intersection.Tools;
@@ -179,6 +182,20 @@ internal static class SectionCurvesRoute
         {
             return Direct.GiveUp("a face is trimmed");
         }
+        // A pair with a face that isn't a plane, cylinder, cone, sphere or torus walks (IntPatch's PrmPrm and ImpPrm paths),
+        // misses tangential contacts (decision 3359) and costs about what the section does: the section's way, with its proof
+        if (!Elementary(first) || !Elementary(second))
+        {
+            return Direct.GiveUp("a face isn't elementary");
+        }
+        // The faces' boundaries against each other's face first, as the pave filler's edge/face step asks them, as it's
+        // cheaper than the intersection: where an edge lies on the other face the section is made of boundaries, which the
+        // section's way builds
+        var meetings = new List<Meeting>();
+        if ((Meetings(first, second, true, options, meetings) ?? Meetings(second, first, false, options, meetings)) is { } lying)
+        {
+            return Direct.GiveUp(lying);
+        }
 
         var intersection = new FaceFace();
         intersection.SetParameters(options.ApproximateSection, true, true, ApproximationTolerance);
@@ -226,10 +243,8 @@ internal static class SectionCurvesRoute
             direct.Points.Add(new SectionPoint(a.Pnt(), new Point2D(u1, v1), new Point2D(u2, v2)));
         }
 
-        // The faces' boundaries against each other's face, as the pave filler's edge/face step asks them: where an edge lies
-        // on the other face the section is made of boundaries, which the section's way builds; where one crosses the other face
-        // a curve must end; where one touches it, the faces touch there
-        if ((Boundaries(first, second, true, options, direct) ?? Boundaries(second, first, false, options, direct)) is { } why)
+        // Where an edge crosses the other face a curve must end; where one touches it, the faces touch there
+        if (Placed(meetings, options, direct) is { } why)
         {
             return Direct.GiveUp(why);
         }
@@ -237,36 +252,10 @@ internal static class SectionCurvesRoute
         {
             return Direct.GiveUp(met);
         }
-        // Where the faces are tangent along a curve and one isn't elementary, the intersector's walk is unreliable (decision
-        // 3359) and the faces may coincide beyond it: the section's way, which has their boundaries' common parts, is asked
-        if ((!Elementary(first) || !Elementary(second)) && TangentAlong(first, second, direct))
-        {
-            return Direct.GiveUp("the faces are tangent along a curve");
-        }
         // Decision 2301's rule: a curve that isn't closed ends on a boundary
         if (options.CheckResult && StopsShort(first, second, options, direct))
         {
             return Direct.GiveUp("a curve stops inside the faces");
-        }
-        // Decision 3359's proof of a tangential contact the intersector didn't trace
-        if (!Elementary(first) || !Elementary(second))
-        {
-            var parts = new List<Shape>();
-            foreach (SectionCurve curve in direct.Curves)
-            {
-                if (Edge.FromCurve(curve.Curve, curve.Range).TryGetValue(out Edge edge))
-                {
-                    parts.Add(edge.AsShape());
-                }
-            }
-            foreach (SectionPoint point in direct.Points)
-            {
-                parts.Add(Vertex.VertexAt(point.Point).AsShape());
-            }
-            if (SectionContacts.Find([first.AsShape()], [second.AsShape()], Compound.Create(parts), options.FuzzyTolerance) is not null)
-            {
-                return Direct.GiveUp("a tangential contact wasn't traced");
-            }
         }
         return direct;
     }
@@ -314,16 +303,29 @@ internal static class SectionCurvesRoute
     private static bool Elementary(Face face) =>
         Tool.Surface(face) is PlaneSurface or CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface;
 
-    // Each edge of the face against the other face: null, or why the direct way gives up
-    private static string? Boundaries(Face face, Face other, bool faceIsFirst, BooleanOptions options, Direct direct)
+    // Where an edge of one face meets the other face at a point: the point, the edge's tangent there, the parameters on
+    // the edge's own face and on the other, and whether the edge's face is the first
+    private readonly record struct Meeting(Point3D Point, Vector3D Tangent, Point2D Own, Face Other, bool OwnIsFirst);
+
+    // Each edge of the face against the other face, the points where they meet added to the list: null, or why the direct
+    // way gives up
+    private static string? Meetings(Face face, Face other, bool faceIsFirst, BooleanOptions options, List<Meeting> meetings)
     {
-        bool elementary = Elementary(face) && Elementary(other);
         var context = new IntersectionContext();
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
-        Surface surface = Tool.Surface(other)!;
+        // Only edges whose boxes meet the other face's, as the pave filler pairs them (its boxes, with the tolerances)
+        var otherBox = new Box();
+        Bounds.Add(other.AsShape(), ref otherBox, false);
+        otherBox = otherBox.Enlarged(options.FuzzyTolerance);
         foreach (Edge edge in ShapeTraversal.AllEdges(face.AsShape()))
         {
             if (Tool.Degenerated(edge) || !seen.Add(edge.AsShape()))
+            {
+                continue;
+            }
+            var edgeBox = new Box();
+            Bounds.Add(edge.AsShape(), ref edgeBox, false);
+            if (edgeBox.IsOut(otherBox))
             {
                 continue;
             }
@@ -351,39 +353,45 @@ internal static class SectionCurvesRoute
                 {
                     continue;
                 }
-                Curve3D curve = Tool.Curve(edge, out _, out _)!;
                 double t = part.VertexParameter1();
-                curve.D1(t, out Point3D p, out Vector3D tangent);
-                double reach = Reach(direct, options);
-                if (direct.Curves.Any(c => Near(c, p, reach)) || direct.Points.Any(q => q.Point.DistanceTo(p) <= reach))
-                {
-                    continue;
-                }
-                ImmutableArray<SurfacePoint> on = surface.Project(p);
-                if (on.IsEmpty)
-                {
-                    return "a boundary point couldn't be placed on the other face";
-                }
-                surface.D1(on[0].U, on[0].V, out _, out Vector3D du, out Vector3D dv);
-                Vector3D normal = du.Cross(dv);
-                double sine = normal.Magnitude > 0 && tangent.Magnitude > 0
-                    ? Math.Abs(normal.Dot(tangent)) / (normal.Magnitude * tangent.Magnitude)
-                    : 0;
-                if (sine >= LeastSine)
-                {
-                    // The edge crosses the other face, where a curve must end, and none does
-                    return "an edge crosses the other face where no curve ends";
-                }
-                if (!elementary)
-                {
-                    // A touch on a face that isn't elementary: the faces may touch or coincide beyond it, which the edge/face
-                    // step can't tell apart (a NURBS cylinder on a cylinder: its arc on the other face came back as points)
-                    return "an edge touches the other face";
-                }
+                Tool.Curve(edge, out _, out _)!.D1(t, out Point3D p, out Vector3D tangent);
                 Point2D own = Tool.CurveOnSurface(edge, face, out _, out _)!.Evaluate(t);
-                Point2D there = new(on[0].U, on[0].V);
-                direct.Points.Add(faceIsFirst ? new SectionPoint(p, own, there) : new SectionPoint(p, there, own));
+                meetings.Add(new Meeting(p, tangent, own, other, faceIsFirst));
             }
+        }
+        return null;
+    }
+
+    // Each point where an edge meets the other face is on a curve, or a touch, kept as a point: null, or why the direct way
+    // gives up (an edge crossing the other face where no curve ends)
+    private static string? Placed(List<Meeting> meetings, BooleanOptions options, Direct direct)
+    {
+        double reach = Reach(direct, options);
+        foreach (Meeting m in meetings)
+        {
+            if (direct.Curves.Any(c => Near(c, m.Point, reach)) || direct.Points.Any(q => q.Point.DistanceTo(m.Point) <= reach))
+            {
+                continue;
+            }
+            Surface surface = Tool.Surface(m.Other)!;
+            ImmutableArray<SurfacePoint> on = surface.Project(m.Point);
+            if (on.IsEmpty)
+            {
+                return "a boundary point couldn't be placed on the other face";
+            }
+            surface.D1(on[0].U, on[0].V, out _, out Vector3D du, out Vector3D dv);
+            Vector3D normal = du.Cross(dv);
+            double sine = normal.Magnitude > 0 && m.Tangent.Magnitude > 0
+                ? Math.Abs(normal.Dot(m.Tangent)) / (normal.Magnitude * m.Tangent.Magnitude)
+                : 0;
+            if (sine >= LeastSine)
+            {
+                // The edge crosses the other face, where a curve must end, and none does
+                return "an edge crosses the other face where no curve ends";
+            }
+            // A touch (the sphere and torus touching at a seam, which the intersector alone misses)
+            var there = new Point2D(on[0].U, on[0].V);
+            direct.Points.Add(m.OwnIsFirst ? new SectionPoint(m.Point, m.Own, there) : new SectionPoint(m.Point, there, m.Own));
         }
         return null;
     }
@@ -421,6 +429,11 @@ internal static class SectionCurvesRoute
             {
                 SectionCurve a = curves[i], b = curves[k];
                 double reach = 10 * Math.Max(a.Tolerance, b.Tolerance);
+                // Curves whose boxes are farther apart than the reach can't meet
+                if (Boxed(a, reach).IsOut(Boxed(b, reach)))
+                {
+                    continue;
+                }
                 var extrema = new ExtremaCurveCurve(a.Curve, b.Curve, a.Range.Minimum, a.Range.Maximum, b.Range.Minimum, b.Range.Maximum);
                 if (extrema.IsParallel)
                 {
@@ -492,32 +505,6 @@ internal static class SectionCurvesRoute
         return size;
     }
 
-    // Whether the faces' normals are parallel, within the section's sine, at a point inside any curve (sampled at nine)
-    private static bool TangentAlong(Face first, Face second, Direct direct)
-    {
-        Surface a = Tool.Surface(first)!, b = Tool.Surface(second)!;
-        foreach (SectionCurve curve in direct.Curves)
-        {
-            for (int k = 1; k <= 9; k++)
-            {
-                double t = curve.Range.Minimum + curve.Range.Length * k / 10;
-                Point2D p = curve.OnFirst.Evaluate(t), q = curve.OnSecond.Evaluate(t);
-                a.D1(p.X, p.Y, out _, out Vector3D au, out Vector3D av);
-                b.D1(q.X, q.Y, out _, out Vector3D bu, out Vector3D bv);
-                Vector3D na = au.Cross(av), nb = bu.Cross(bv);
-                if (!(na.Magnitude > 0 && nb.Magnitude > 0))
-                {
-                    return true;
-                }
-                if (na.Cross(nb).Magnitude / (na.Magnitude * nb.Magnitude) < LeastSine)
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     // The largest distance, at 33 points, between a curve and its curve on a surface, a little over (the section's edges'
     // tolerances are grown the same way by its same-parameter step)
     private static double Deviation(Curve3D curve, Interval range, Curve2D on, Surface surface)
@@ -530,5 +517,13 @@ internal static class SectionCurvesRoute
             most = Math.Max(most, surface.Evaluate(uv.X, uv.Y).DistanceTo(curve.Evaluate(t)));
         }
         return 1.5 * most;
+    }
+
+    // A curve's box over its range, enlarged by the reach
+    private static Box Boxed(SectionCurve curve, double reach)
+    {
+        var box = new Box();
+        Add3dCurve.Add(new CurveAdaptor(curve.Curve), curve.Range.Minimum, curve.Range.Maximum, reach, ref box);
+        return box;
     }
 }
