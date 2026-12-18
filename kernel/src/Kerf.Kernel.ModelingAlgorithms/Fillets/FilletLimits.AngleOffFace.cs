@@ -92,11 +92,29 @@ internal static partial class FilletLimits
         neighbours ??= new Neighbours(shape);
         List<Edge>? tangent = null;
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
+        // On a straight edge, a straight boundary whose two ends lie on one side of the edge's line, in the face's plane, further from
+        // it than the distance (and the tolerance), lies wholly outside the region the chamfer takes (its distance from the line is
+        // linear along it), so whether its face across is tangent needn't be asked: ChFi3d's tangency test samples the edge, and a
+        // flat's far edge onto a round, beside a chamfer that stays on the flat, is the common case (lane SCP's cost; decision 93503,
+        // placeholder). Exact: it skips only edges the region can't reach, so the answer is unchanged
+        var straight = new EdgeCurveAdaptor(edge);
+        Line3D? line = straight.GetType() == CurveKind.Line ? straight.Line() : null;
+        Vector3D sideways = line is { } onLine ? new Vector3D(surface.Plane().Axis.Direction.Cross(onLine.Direction)) : default;
+        double clear = distance + Math.Max(Tolerance, Tool.Tolerance(face));
         foreach (Edge boundary in outerOnly ? BrepTools.OuterWire(face).AllEdges() : face.AllEdges())
         {
             if (boundary.IsSame(edge) || !seen.Add(boundary) || Tool.Degenerated(boundary))
             {
                 continue;
+            }
+            if (line is { } l && new EdgeCurveAdaptor(boundary) is { } far && far.GetType() == CurveKind.Line)
+            {
+                double s0 = new Vector3D(l.Origin, far.Value(far.FirstParameter())).Dot(sideways);
+                double s1 = new Vector3D(l.Origin, far.Value(far.LastParameter())).Dot(sideways);
+                if ((s0 > clear && s1 > clear) || (s0 < -clear && s1 < -clear))
+                {
+                    continue;
+                }
             }
             Face[] beyond = [.. neighbours.Faces(boundary).Where(f => !f.IsSame(face))];
             // A plane across is tangent only where it's the same plane, whose angle is this face's

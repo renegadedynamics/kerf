@@ -61,8 +61,10 @@ public static class FilletDiagnostics
     /// A warning: the fillet or chamfer is wider than a face beside its edge, and runs past the face's end, where the face meets
     /// the next one at a convex edge (lane FF round 2; decision 3183): <c>fillet.past-face-end</c>. The result is the
     /// edge's round (or chamfer) as if the face went on, cut where the part is: it meets the faces past that end at an edge, not
-    /// tangent, and the face it runs past is gone where it ran past. The message names the edges, and its
-    /// <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face.
+    /// tangent, and the face it runs past is gone where it ran past. Past both faces' ends at the same place along the edge, the
+    /// same, as if both went on, and the message says it runs past both (decision 93504, placeholder). The message names the
+    /// edges, and its <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face (past both, both faces), where
+    /// that's known: where a face's far edge doesn't run along the edge, the least width found is said instead.
     /// </summary>
     public static DiagnosticCode PastFaceEnd { get; } = new("fillet.past-face-end");
 
@@ -88,7 +90,7 @@ public static class FilletDiagnostics
 
     /// <summary>
     /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case
-    /// can't yet be built, or past the ends of both faces beside an edge somewhere along it: <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
+    /// can't yet be built, or past the ends of both faces beside an edge at the same place along it where that isn't built (decision 93504): <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
     /// <see cref="DiagnosticValue.Limit"/> value where the message gives it (a size above it can't fit; one at it may not
     /// be buildable either, as <c>FindMaximumFilletRadius</c> finds).
     /// </summary>

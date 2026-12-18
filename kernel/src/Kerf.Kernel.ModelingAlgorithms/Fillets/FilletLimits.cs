@@ -412,13 +412,16 @@ internal static partial class FilletLimits
     }
 
     // Nothing here may mask ChFi3d's failure, which has already happened
+    // An expected failure (a measure unconfirmed, a point undecided, a fit unwatched; ExpectedFailures.Is) proves nothing either: no construction, so the
+    // caller refuses or falls back as for any other failure here, never building on it (lane SCP; the full run's
+    // ExpectedFailureGuardTests found one escaping through the end check's classifier)
     private static EngineOutcome? Safely(Func<EngineOutcome?> build)
     {
         try
         {
             return build();
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             return null;
         }
@@ -815,6 +818,14 @@ internal static partial class FilletLimits
         /// <summary>Whether <see cref="PastWidth"/> is the face's own width, what fits, not the least found at the points asked.</summary>
         public bool PastExact { get; init; }
 
+        /// <summary>Whether both contacts run past their faces' ends at the same place along the edge (decision 93504, placeholder):
+        /// <see cref="PastWidth"/> is then the narrower face's least width there.</summary>
+        public bool PastBoth { get; init; }
+
+        /// <summary>Whether a contact runs past its face's end somewhere along the edge (3183's cut, whichever finds it), for the
+        /// check that the part's section beside the corner survives at the edge's ends (decision 93506, placeholder).</summary>
+        public bool Past { get; init; }
+
         /// <summary>What the cut does to the volume: takes away where the corner is convex, adds where it's concave.</summary>
         public double Sign => Corner.IsConvex ? -1 : 1;
 
@@ -903,7 +914,7 @@ internal static partial class FilletLimits
 
         internal Point3D Contact2(in Point3D at) => at.Translated(new Vector3D(Corner.Two.Inward) * On2);
 
-        private Point3D Centre(in Point3D at)
+        internal Point3D Centre(in Point3D at)
         {
             Direction3D middle = new(new Vector3D(Corner.One.Inward) + new Vector3D(Corner.Two.Inward));
             return at.Translated(new Vector3D(middle) * (Radius!.Value / Math.Sin(Corner.Angle / 2)));

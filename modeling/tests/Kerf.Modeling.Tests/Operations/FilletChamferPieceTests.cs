@@ -70,21 +70,25 @@ public class FilletChamferPieceTests
         Assert.False(made.IsSuccess);
     }
 
-    // A fin tapered in plan (3 to 1 wide) and in height (its side 3 to 1 high): at 2.5 past both faces' ends for x > 20, refused
-    // with that reason, where the message was a lost feature's
+    // A fin tapered in plan (3 to 1 wide) and in height (its side 3 to 1 high): at 2.5 past both faces' ends for x > 10. Refused
+    // with that reason in 0.12.0; the round is now built as if both faces went on, warned so (Kerf decision 93504; the kernel's
+    // FilletPastBothTests hold it to the section, 123.193)
     [Fact]
-    public void Past_both_faces_ends_is_refused_as_such()
+    public void Past_both_faces_ends_is_built_with_the_warning()
     {
         Part plan = Extrude(new Polygon(new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 1, 0), new Point3D(0, 3, 0)), 10).Value;
         Part elevation = Placement.Translation(0, 5, 0) * (Placement.Rotation(x: Angle.FromDegrees(90))
             * Extrude(new Polygon(new Point3D(0, 7, 0), new Point3D(40, 9, 0), new Point3D(40, 10, 0), new Point3D(0, 10, 0)), 10).Value);
         Part fin = plan & elevation;
-        var rounded = Fillet(fin, AlongX(fin, 0, 10), 2.5);
-        Assert.False(rounded.IsSuccess);
-        Assert.Contains("past the ends of both faces", rounded.Error!.Message);
+        var made = Fillet(fin, AlongX(fin, 0, 10), 2.5);
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.Contains("past the ends of BOTH faces", Assert.Single(made.Diagnostics, d => d.Code == Kerf.Fillets.FilletDiagnostics.PastFaceEnd).Message);
+
+        // The chamfer of 2.5 would take the whole section for x ≥ 35, removing the part's end: refused (Kerf decision 93506)
         var chamfered = Chamfer(fin, AlongX(fin, 0, 10), 2.5);
         Assert.False(chamfered.IsSuccess);
-        Assert.Contains("past the ends of both faces", chamfered.Error!.Message);
+        Assert.Contains("removing the part's end", chamfered.Error!.Message);
     }
 
     // A shallow dimple, r 0.3 and 0.3 deep, wholly inside what the round or chamfer takes away: ChFi3d deletes its faces, and where

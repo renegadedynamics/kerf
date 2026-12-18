@@ -35,9 +35,15 @@ internal static partial class FilletLimits
     /// <summary>The rolling-ball chamfer's edges as chamfers by the distances to the ball's contacts, where every edge's section is the
     /// same along it; null where one isn't. <paramref name="offFace"/> where an edge's section is the same along it but no ball of the
     /// radius touches both its faces on them (a contact past a face's end), which the fillet can't build either.</summary>
-    public static EdgeChamfer[]? BallDistances(Shape shape, EdgeChamfer[] specs, out Diagnostic? offFace)
+    public static EdgeChamfer[]? BallDistances(Shape shape, EdgeChamfer[] specs, out Diagnostic? offFace) =>
+        BallDistances(shape, specs, out offFace, out _);
+
+    /// <summary>As <see cref="BallDistances(Shape, EdgeChamfer[], out Diagnostic?)"/>, with the chords of the edges whose ball rolls on
+    /// past a flat onto a round (decision 93502, placeholder), for the result to be checked against.</summary>
+    public static EdgeChamfer[]? BallDistances(Shape shape, EdgeChamfer[] specs, out Diagnostic? offFace, out List<RolledChord> rolled)
     {
         offFace = null;
+        rolled = [];
         if (shape.AllSolids().Length != 1)
         {
             return null;
@@ -50,12 +56,18 @@ internal static partial class FilletLimits
             EdgeChamfer? one;
             try
             {
-                one = BallDistances(neighbours, specs[i], out string? off);
+                one = BallDistances(shape, neighbours, specs[i], rolled, out string? off, out double? fits);
                 if (off is not null)
                 {
                     offFace = Diagnostic.Error(FilletDiagnostics.TooLarge,
                         $"The rolling-ball chamfer with a radius of {specs[i].Distance.ToString("G6", CultureInfo.InvariantCulture)} on {Edges([specs[i].Edge])} "
-                        + $"couldn't be built: {off}.").WithShapes([specs[i].Edge]);
+                        + $"couldn't be built: {off}"
+                        + (fits is { } most ? $"; the most that fits is a ball of radius {most.ToString("G9", CultureInfo.InvariantCulture)}." : "."))
+                        .WithShapes([specs[i].Edge]);
+                    if (fits is { } limit)
+                    {
+                        offFace = offFace.WithValue(DiagnosticValue.Limit, limit);
+                    }
                     return null;
                 }
             }
@@ -72,9 +84,10 @@ internal static partial class FilletLimits
         return converted;
     }
 
-    private static EdgeChamfer? BallDistances(Neighbours neighbours, in EdgeChamfer spec, out string? off)
+    private static EdgeChamfer? BallDistances(Shape shape, Neighbours neighbours, in EdgeChamfer spec, List<RolledChord> rolled, out string? off, out double? fits)
     {
         off = null;
+        fits = null;
         double r = spec.Distance;
 
         // Between two lines in section (planes; a plane, cylinder or cone about a circle): the ball's contacts are r cot(α / 2) from
@@ -82,6 +95,23 @@ internal static partial class FilletLimits
         if ((Read(neighbours, spec.Edge) ?? ReadRim(neighbours, spec.Edge) ?? ReadRim(neighbours, spec.Edge, arc: true)) is { } corner)
         {
             double on = r * corner.ContactPerRadius;
+
+            // Unless a contact runs past its flat's end onto a round tangent to it: the ball rolled on there, or refused, saying why
+            // (decision 93502, placeholder). The chamfer by these distances would put that contact on the chain at the distance as a
+            // chord (decision 3199), which isn't where the ball touches it
+            IReadOnlyList<Face> beside = neighbours.Faces(spec.Edge);
+            if (beside.Count == 2 && !beside[0].IsSame(beside[1]))
+            {
+                if (BallOntoRound(shape, neighbours, spec.Edge, beside[0], beside[1], r, on, corner.ContactPerRadius, corner.IsConvex, out off, out fits) is { } onto)
+                {
+                    rolled.Add(onto.Chord);
+                    return onto.Spec;
+                }
+                if (off is not null)
+                {
+                    return null;
+                }
+            }
             return EdgeChamfer.Distances(spec.Edge, on, on, corner.One.Face);
         }
         return StraightBall(neighbours, spec.Edge, r, out off);
