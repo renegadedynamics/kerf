@@ -399,7 +399,8 @@ internal static partial class FilletLimits
             var cuts = new Cutter[sizes.Length];
             for (int i = 0; i < sizes.Length; i++)
             {
-                if (Read(neighbours, sizes[i].Edge) is not { IsConvex: true } corner)
+                // Ends square to the edge, which the check's end planes are (SCP review 4's R4-1: an end at a slanted face was refused)
+                if (Read(neighbours, sizes[i].Edge) is not { IsConvex: true } corner || !EndsSquare(neighbours, corner))
                 {
                     return null;
                 }
@@ -509,11 +510,21 @@ internal static partial class FilletLimits
         {
             return true;
         }
-        Face[] planes = [.. made.AllFaces().Where(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane)];
+        Face[]? planes = null;
+        var classifier = new Kerf.Engine.Classification.SolidClassifier(made);
         foreach (Cutter cut in past)
         {
-            foreach (Point3D end in new[] { cut.Corner.Start, cut.Corner.End })
+            foreach ((Point3D end, double way) in new[] { (cut.Corner.Start, 1.0), (cut.Corner.End, -1.0) })
             {
+                // First, cheaply: a point of the parallelogram, outside what the cut takes, just inside the end along the edge, in what's
+                // left proves the section there survives (SCP review 4's R4-2: the area's Boolean was 2.6 times a chamfer's cost).
+                // Points within a tolerance band inside the end aren't on the end plane exactly, which the area asks; the band is the
+                // shape's own (ten times its tolerance), where the two can't be told apart. Only where none is found, the area
+                if (SectionPointKept(classifier, cut, end, way))
+                {
+                    continue;
+                }
+                planes ??= [.. made.AllFaces().Where(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane)];
                 Shape[] onEnd = [.. planes.Where(f =>
                 {
                     Plane3D plane = new FaceSurfaceAdaptor(f).Plane();
@@ -526,6 +537,32 @@ internal static partial class FilletLimits
             }
         }
         return true;
+    }
+
+    // Whether a point of the parallelogram the corner spans to its contacts at this end, off what the cut takes away and a band of ten
+    // tolerances in from the end along the edge, lies in what's left: on a 4 x 4 grid, its far corner first
+    private static bool SectionPointKept(Kerf.Engine.Classification.SolidClassifier classifier, in Cutter cut, in Point3D end, double way)
+    {
+        double band = Math.Max(1e-6, 10 * Tolerance);
+        Vector3D in1 = new Vector3D(cut.Corner.One.Inward) * cut.On1, in2 = new Vector3D(cut.Corner.Two.Inward) * cut.On2;
+        Point3D from = end.Translated(new Vector3D(cut.Corner.Along) * (way * band));
+        foreach (double s in new[] { 0.99, 0.75, 0.5, 0.25 })
+        {
+            foreach (double t in new[] { 0.99, 0.75, 0.5, 0.25 })
+            {
+                Point3D p = from.Translated(in1 * s + in2 * t);
+                if (cut.Removes(p, Tolerance))
+                {
+                    continue;
+                }
+                classifier.Perform(p, Tolerance);
+                if (classifier.State() == Containment.In)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // The area of these faces (on the end plane through `end`) within the parallelogram from the corner's end along each face's way
