@@ -396,6 +396,9 @@ internal class ExtPExtS : Transient
     /// </summary>
     internal bool IsAnalytic => _isAnalyticallyComputable;
 
+    /// <summary>Kerf (decision 94803): how many extrema, last in the list, the sampled search added after OCCT's (decision 94801).</summary>
+    internal int AddedCount => _isAnalyticallyComputable ? 0 : _extPS.AddedThisPerform;
+
     public int NbExt()
     {
         if (!IsDone)

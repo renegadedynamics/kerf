@@ -781,6 +781,33 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
         Tape.KnownItem("shape 44 face 1", new Tape.TapePoint(59298, 1150708, 3875641039, 24172, 22766), KnownCauses.LooseBoxes);
         Tape.KnownItem("shape 44 face 2", new Tape.TapePoint(59548, 1153246, 1657827501, 24275, 22862), KnownCauses.LooseBoxes);
         Tape.KnownItem("shape 45 face 6", new Tape.TapePoint(62356, 1195057, 3849836489, 25425, 23940), KnownCauses.LooseBoxes);
+        // Known differences from native, each by its whole text (decision 2994): ValueOfUV refined from the extrema's added
+        // nearest foot reaches a point nearer than native's, by 5.5e-7 to 2.7e-6 (every gap the port's is the smaller)
+        anOracle.Known(KnownCauses.NearerFoot,
+            "shape 19 (revolution, placed) face 3, point 3, DegeneratedValues gap: native 1.0937853962206887, port 1.0937827065832975 (relative difference 2.46E-006)",
+            "shape 19 (revolution, placed) face 3, point 3, IsDegenerated gap: native 1.0937853962206887, port 1.0937827065832975 (relative difference 2.46E-006)",
+            "shape 19 (revolution, placed) face 3, point 3, NextValueOfUV gap: native 1.0937853962206887, port 1.0937827065832975 (relative difference 2.46E-006)",
+            "shape 19 (revolution, placed) face 3, point 3, NextValueOfUV.X: native 2.3363291796263708, port 2.3365161021189866 (relative difference 8.00E-005)",
+            "shape 19 (revolution, placed) face 3, point 3, NextValueOfUV.Y: native -1.228733878434123, port -1.2290441312355018 (relative difference 1.33E-004)",
+            "shape 19 (revolution, placed) face 3, point 3, ValueOfUV gap: native 1.0937853962206887, port 1.0937827065832975 (relative difference 2.46E-006)",
+            "shape 19 (revolution, placed) face 3, point 3, ValueOfUV.X: native 2.3363291796263708, port 2.3365161021189866 (relative difference 8.00E-005)",
+            "shape 19 (revolution, placed) face 3, point 3, ValueOfUV.Y: native -1.228733878434123, port -1.2290441312355018 (relative difference 1.33E-004)",
+            "shape 19 (revolution, placed) face 5, point 4, DegeneratedValues gap: native 1.8219353340259845E-05, port 1.7669854043877356E-05 (relative difference 5.49E-007)",
+            "shape 19 (revolution, placed) face 5, point 4, IsDegenerated gap: native 1.8219353340259845E-05, port 1.7669854043877356E-05 (relative difference 5.49E-007)",
+            "shape 19 (revolution, placed) face 5, point 4, NextValueOfUV gap: native 1.8219353340259845E-05, port 1.7669854043877356E-05 (relative difference 5.49E-007)",
+            "shape 19 (revolution, placed) face 5, point 4, NextValueOfUV.X: native 0.8201488137790979, port 0.8201489164428366 (relative difference 5.02E-008)",
+            "shape 19 (revolution, placed) face 5, point 4, NextValueOfUV.Y: native 2.046185988699084, port 2.0461861140462907 (relative difference 6.13E-008)",
+            "shape 19 (revolution, placed) face 5, point 4, ValueOfUV gap: native 1.8219353340259845E-05, port 1.7669854043877356E-05 (relative difference 5.49E-007)",
+            "shape 19 (revolution, placed) face 5, point 4, ValueOfUV.X: native 0.8201488137790979, port 0.8201489164428366 (relative difference 5.02E-008)",
+            "shape 19 (revolution, placed) face 5, point 4, ValueOfUV.Y: native 2.046185988699084, port 2.0461861140462907 (relative difference 6.13E-008)",
+            "shape 34 (fillet) face 12, point 5, DegeneratedValues gap: native 0.005022146856263481, port 0.0050217176730867515 (relative difference 4.29E-007)",
+            "shape 34 (fillet) face 12, point 5, IsDegenerated gap: native 0.005022146856263481, port 0.0050217176730867515 (relative difference 4.29E-007)",
+            "shape 34 (fillet) face 12, point 5, NextValueOfUV gap: native 0.005022146856263481, port 0.0050217176730867515 (relative difference 4.29E-007)",
+            "shape 34 (fillet) face 12, point 5, NextValueOfUV.X: native 1.2448690331285153, port 1.2449311123611877 (relative difference 4.99E-005)",
+            "shape 34 (fillet) face 12, point 5, NextValueOfUV.Y: native -0.007764908121809726, port -0.0077648118070830895 (relative difference 7.74E-008)",
+            "shape 34 (fillet) face 12, point 5, ValueOfUV gap: native 0.005022146856263481, port 0.0050217176730867515 (relative difference 4.29E-007)",
+            "shape 34 (fillet) face 12, point 5, ValueOfUV.X: native 1.2448690331285153, port 1.2449311123611877 (relative difference 4.99E-005)",
+            "shape 34 (fillet) face 12, point 5, ValueOfUV.Y: native -0.007764908121809726, port -0.0077648118070830895 (relative difference 7.74E-008)");
         var aCounts = new Counts();
         for (int i = 0; i < 48; i++)
         {

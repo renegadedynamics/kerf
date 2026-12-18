@@ -16,5 +16,8 @@
 - **A fillet corner's end projected onto an extended face reads the nearest projection, and fails loudly where there is
   none** (decision 94802). OCCT read the first extremum, unchecked, and kept stale parameters where the search wasn't
   done. On the fillet corpus the path runs three times, each with one extremum: statuses are unchanged.
+- **ShapeAnalysis's `ValueOfUV` keeps native's answer unless the nearer foot's is nearer** (decision 94803): it refines
+  from OCCT's nearest extremum as well as from the added one, so it is never further than before (at 3 corpus points it
+  is nearer, by up to 2.7e-6; elsewhere native's).
 - Not changed: the curve/surface extrema (`GenExtCS`) share the defect (15 of 150 random curve/patch pairs gave a least
   distance up to 2.17 too far); a follow-up.

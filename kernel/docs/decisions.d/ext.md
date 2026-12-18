@@ -21,12 +21,14 @@ stopping at a step within the tolerances) runs from the nearest extremum found, 
 `Precision.Confusion`. Where the descent from the extremum stays put on a saddle (the distance squared's Hessian there
 has a negative eigenvalue: OCCT's search settles on a zero of the gradient, and a point on a bound can have one along
 the bound), a step along that eigenvector, either way, halved from a tenth of the range until the distance falls, and
-the descent again, leave it (`GenExtPS.OffSaddle`). The result is added as one more extremum only where it is nearer
-than every extremum by more than `Precision.Confusion`. So where OCCT's nearest extremum was right (a minimum within the
-range, no sample nearer), nothing is added and the results are OCCT's, bit for bit: the descent from a converged minimum
-stops at its first step, which is within the tolerances. The extrema OCCT found are all kept, in their order; an added
-one comes last, so a caller taking the minimum over them (ExtPS's callers, `ProjectPointOnSurface.LowerDistance`,
-`Surface.Project`'s order) gets it, and a caller reading `Point(1)` only is unchanged.
+the descent again, leave it (`GenExtPS.OffSaddle`). Where that point is nearer, OCCT's own root search is run from it,
+which closes on the minimum faster than the descent (Gauss-Newton leaves out the surface's curvature), and kept where it
+ends nearer. The result is added as one more extremum only where it is nearer than every extremum by more than
+`Precision.Confusion`. So where OCCT's nearest extremum was right (a minimum within the range, no sample nearer),
+nothing is added and the results are OCCT's, bit for bit: the descent from a converged minimum stops at its first step,
+which is within the tolerances. The extrema OCCT found are all kept, in their order; an added one comes last, so a
+caller taking the minimum over them (ExtPS's callers, `ProjectPointOnSurface.LowerDistance`, `Surface.Project`'s order)
+gets it, and a caller reading `Point(1)` only is unchanged.
 
 Not done: a minimum in a basin no sample reaches and no extremum leads to stays missed, as in OCCT. Where OCCT found no
 extremum at all nothing is added: that stays a failure the caller sees. Decision 92203's seeded feet in
@@ -60,3 +62,14 @@ several extrema the end's parameters could be a far foot's; with none, OCCT thro
 isn't done it keeps the parameters it had (0, 0, or the other end's), unsaid. Now the nearest extremum is read, and
 where the search isn't done or found none the corner fails with `StdFail_NotDone` ("the end of the corner's edge isn't
 projected onto the extended face"), which the fillet reports as its corner's failure.
+
+94803. **ShapeAnalysis's `ValueOfUV` refines from OCCT's nearest extremum as well as from the added one, and keeps
+OCCT's result unless the added foot's is nearer by more than `Precision.Confusion`** (`SurfaceAnalysis.ValueOfUV`,
+`ExtPS.AddedCount`, `ExtPExtS`/`ExtPRevS.AddedCount`). `ValueOfUV` takes the nearest extremum and refines it (its
+Newton, then the iso-lines). With decision 94801's added foot alone, its oracle found the final distance further than
+native's at 9 of 3,984 points, by up to 4.9e-5: from OCCT's far foot the refinement had reached a nearer basin than the
+added foot's. And where both reach the same point, the parameters differed from native's in the last digits. Now both
+are refined where a foot was added, and the added foot's result is kept only where nearer by more than
+`Precision.Confusion`. Its oracle then differs from native at 3 points of the corpus shapes, each nearer than native
+(by 2.7e-6, 4.3e-7 and 5.5e-7; listed), and is native's everywhere else. The extra refinement runs only where a foot
+was added.

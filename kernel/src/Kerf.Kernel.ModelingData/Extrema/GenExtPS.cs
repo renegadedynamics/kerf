@@ -934,17 +934,42 @@ internal class GenExtPS
             return;
         }
 
+        // The descent closes on a minimum only linearly where the point is far from the surface (Gauss-Newton leaves out
+        // the surface's curvature): OCCT's own root search, started there, closes on it as OCCT's extrema do; kept where
+        // it ends nearer
+        var polish = new FuncPSNorm(p, _s!);
+        math_Vector start = new(1, 2), tol = new(1, 2), lower = new(1, 2), upper = new(1, 2);
+        (start[1], start[2], tol[1], tol[2]) = (u, v, _mytolu, _mytolv);
+        (lower[1], lower[2], upper[1], upper[2]) = (_myumin, _myvmin, _myusup, _myvsup);
+        new FunctionSetRoot(polish, tol).Perform(polish, start, lower, upper);
+        for (int n = 1; n <= polish.ExtCount; n++)
+        {
+            if (polish.SquareDistance(n) < reached)
+            {
+                polish.Point(n).Parameter(out u, out v);
+                reached = polish.SquareDistance(n);
+            }
+        }
+
         math_Vector uv = new(1, 2), f = new(1, 2);
         uv[1] = u;
         uv[2] = v;
         _f.Value(uv, f);
+        int before = _f.ExtCount;
         _f.GetStateNumber();
-        RecoveredFeet++;
+        if (_f.ExtCount > before)
+        {
+            RecoveredFeet++;
+            AddedThisPerform++;
+        }
     }
 
     // For the tests: while set on this thread, the extrema are OCCT's alone, as before decision 94801
     [ThreadStatic]
     internal static bool t_asOcct;
+
+    // The extrema the last Perform added after OCCT's, last in the list (decision 94801)
+    internal int AddedThisPerform { get; private set; }
 
     // For the tests: on this projector, the extrema added by RecoverNearest (decision 94801)
     internal int RecoveredFeet { get; private set; }
@@ -1092,6 +1117,7 @@ internal class GenExtPS
     public void Perform(in Point3D p)
     {
         _done = false;
+        AddedThisPerform = 0;
         _f.SetPoint(p);
 
         if (_algo == ExtAlgo_Grad)
