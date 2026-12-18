@@ -1577,36 +1577,27 @@ public class EdgeFaceIntersectTests
         Assert.True(Math.Abs(Math.Sqrt(((q.X - c.X) * (q.X - c.X)) + ((q.Y - c.Y) * (q.Y - c.Y)) + ((q.Z - c.Z) * (q.Z - c.Z))) - 1.2) <= tolerance, $"{q}");
     }
 
-    // Review 8's M2, a stated limit of decision 3230 (the owner's ruling: documented in 0.12.0, the sound fix in 0.13.0): a
-    // ramp wound round its axis within a few T of the curve (its turns 1.5T apart, its radius 0.05T to 6T) isn't excluded.
-    // The cells near a vertical segment a few T off the axis hold a whole turn and are joined, so a piece holding both a
-    // crossing and the jump between turns is read by its alike ends: a segment crossing one turn can come back a touch, one
-    // crossing two turns one crossing, unflagged and not refused. This documents that current behaviour; 0.13.0 flips it to
-    // the skipped test below
+    // Review 8's M2, a stated limit of decision 3230 until 0.13.0: a ramp wound round its axis within a few T of the curve
+    // (its turns 1.5T apart, its radius 0.05T to 6T). The cells near a vertical segment a few T off the axis hold a whole
+    // turn and are joined, so a piece holding both a crossing and the jump between turns was read by its alike ends: a
+    // segment crossing one turn came back a touch, one crossing two turns one crossing, unflagged. Decision 92801 requires
+    // the near surface one sheet over a plane too: the turns lie over each other, so a piece near both is halved on, and
+    // refused at the limits. Of the 144 calls (16 segments at 9 places) the base gave 51 wrong, 38 right and 55 refused; now
+    // 52 right and 92 refused, none wrong, and none the base answered rightly refused. A segment through the upper turn
+    // alone is answered at most places; through both (the jump within T of a crossing all along) it is refused
     [Fact]
-    public void Known_limit_a_segment_through_a_ramp_wound_within_a_few_T_of_it_can_come_back_with_the_wrong_kind()
-    {
-        int wrong = 0;
-        foreach (var (rad, from, to, crossings) in TightRampSegments())
-        {
-            if (TightRampCrossings(rad, from, to) is { } got && got != crossings)
-            {
-                wrong++;
-            }
-        }
-
-        Assert.True(wrong > 0, "the stated limit no longer gives a wrong kind: flip this to the skipped test below (0.13.0)");
-    }
-
-    [Fact(Skip = "Known limit (decision 3230, review 8's M2): a ramp wound within a few T of the curve can give a wrong kind; the sound fix is in 0.13.0")]
     public void A_segment_through_a_ramp_wound_within_a_few_T_of_it_crosses_each_turn_once_or_is_refused()
     {
         foreach (var (rad, from, to, crossings) in TightRampSegments())
         {
-            if (TightRampCrossings(rad, from, to) is { } got)
+            int? got = TightRampCrossings(rad, from, to);
+            if (got is not null)
             {
                 Assert.True(got == crossings, $"radius {rad}T, {from} to {to} of the gap: {got} crossings for {crossings}");
             }
+
+            // The upper turn alone, one sheet near the crossing, is answered somewhere round the ramp at every radius
+            Assert.True(got is not null || from < 0, $"radius {rad}T, {from} to {to} of the gap: refused all round");
         }
     }
 
@@ -1622,7 +1613,8 @@ public class EdgeFaceIntersectTests
     }
 
     // The crossings of a vertical segment through the tight ramp at 9 places round it, or null where refused; the most
-    // wrong of them as the count where any differs
+    // wrong of them as the count where any differs. A crossing whose run comes within T of the ramp's first edge (the
+    // places nearest it) is flagged on the boundary and counted: it is the turn's crossing all the same
     private static int? TightRampCrossings(double rad, double from, double to)
     {
         double pitch = 1.5 * T / (2 * Math.PI), gap = 1.5 * T, turn = 3 * Math.PI, inner = 0.05 * T, outer = 6 * T;
@@ -1639,7 +1631,7 @@ public class EdgeFaceIntersectTests
                 continue;
             }
 
-            int got = result.Value.Count(m => m.Kind == MeetingKind.Crossing && !m.Flags.HasFlag(MeetingFlags.OnBoundary));
+            int got = result.Value.Count(m => m.Kind == MeetingKind.Crossing);
             int expected = from < 0 ? 2 : 1;
             if (answer is null || (answer == expected && got != expected))
             {

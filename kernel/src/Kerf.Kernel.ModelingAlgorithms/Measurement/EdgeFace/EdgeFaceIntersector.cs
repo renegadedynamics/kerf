@@ -897,7 +897,9 @@ internal static class EdgeFaceIntersector
         // ramp lying over itself 1T to 2T apart, never checked, read its nearer turn, so the signed distance jumped between
         // turns without passing nought, and a judgement of the piece as monotone hid the jump: a line crossing one turn came
         // back a touch): within a run the cut lemma's check passed, or the cells the judgement compared one piece in the face's
-        // parameters (FreeformBand.Joined; decision 3230); where not, the walk halves on
+        // parameters (FreeformBand.Joined; decision 3230) and their surface one sheet over a plane (FreeformBand.OneSheetNear;
+        // decision 92801, review 8's M2: a ramp's whole turn near the piece is one piece in parameters, yet two sheets); where
+        // not, the walk halves on
         private bool Continuous(FreeformBand free, double g0, double g1) => Proven.Covers(g0, g1) || free.JudgedJoined();
 
         // A freeform piece read by its ends' signs alone (past the walk's bound, or at the depth limit): their parity is the
