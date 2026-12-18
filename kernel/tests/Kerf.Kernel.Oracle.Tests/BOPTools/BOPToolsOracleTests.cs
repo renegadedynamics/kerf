@@ -151,7 +151,7 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
         Tape.KnownItem("Motor-c.brep face 16", new Tape.TapePoint(90799, 646285, 98687966, 19395, 60108), KnownCauses.LooseBoxes);
         Tape.KnownItem("Motor-c.brep face 77", new Tape.TapePoint(94517, 674243, 3079117464, 20066, 62304), KnownCauses.LooseBoxes);
         Tape.KnownItem("Motor-c.brep face 79", new Tape.TapePoint(94639, 675161, 2304076399, 20088, 62376), KnownCauses.LooseBoxes);
-        int aFaces = 0, aEdges = 0, aPoints = 0;
+        int aFaces = 0, aEdges = 0, aPoints = 0, aNearer = 0;
         foreach (string aFile in Files())
         {
             if (Read(aFile) is not { } aShapes)
@@ -195,19 +195,34 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
                         aPoints++;
                         string aWhat = $"{aName} face {iF} point {i}";
                         Same(aNProj.IsDone() ? 1 : 0, aPProj.IsDone ? 1 : 0, $"{aWhat} IsDone");
-                        Same(aNProj.NbPoints(), aPProj.NbPoints(), $"{aWhat} NbPoints");
+                        // where the port adds a nearer foot after native's extrema, it is checked apart (NearerFoot)
+                        int aNNb = aNProj.NbPoints();
+                        bool isAdded = NearerFoot.Added(aNNb, aPProj);
+                        if (!isAdded)
+                        {
+                            Same(aNNb, aPProj.NbPoints(), $"{aWhat} NbPoints");
+                        }
                         // in a known item the distance and parameters are compared (with its snapshot) where the port's
                         // projection is done and has points: past its divergence native's answers are stand-ins, which
                         // mustn't decide what is pinned (decision 2994); native is still asked as recorded
                         bool isBothDone = aNProj.IsDone() && aPProj.IsDone && aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0;
                         if (Tape.IsPortOnly ? aPProj.IsDone && aPProj.NbPoints() > 0 : isBothDone)
                         {
-                            Same(aNProj.LowerDistance(), aPProj.LowerDistance(), $"{aWhat} LowerDistance");
+                            double aNLower = aNProj.LowerDistance();
                             double nu = 0, nv = 0;
                             aNProj.LowerDistanceParameters(ref nu, ref nv);
                             aPProj.LowerDistanceParameters(out double pu, out double pv);
-                            Same(nu, pu, $"{aWhat} U");
-                            Same(nv, pv, $"{aWhat} V");
+                            if (isAdded)
+                            {
+                                NearerFoot.Check(aPProj, aS, aP, aNLower, u1, u2, v1, v2, aWhat);
+                                aNearer++;
+                            }
+                            else
+                            {
+                                Same(aNLower, aPProj.LowerDistance(), $"{aWhat} LowerDistance");
+                                Same(nu, pu, $"{aWhat} U");
+                                Same(nv, pv, $"{aWhat} V");
+                            }
                         }
                     }
                 }, aRnd);
@@ -255,8 +270,10 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
                 }, aRnd);
             }
         }
-        output.WriteLine($"Projections: {aFaces} faces, {aEdges} edges, {aPoints} points, {myComparisons} comparisons, "
+        output.WriteLine($"Projections: {aFaces} faces, {aEdges} edges, {aPoints} points, {aNearer} nearer feet added, {myComparisons} comparisons, "
                          + $"{myMismatches.Count} mismatches");
+        // The corpus faces' points where native's nearest extremum was further than a point of the face (NearerFoot), pinned
+        Assert.Equal(3, aNearer);
         foreach (string aM in myMismatches.Take(30))
         {
             output.WriteLine(aM);

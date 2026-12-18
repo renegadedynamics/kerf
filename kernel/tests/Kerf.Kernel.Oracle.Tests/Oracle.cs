@@ -455,6 +455,10 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
     public void Same(N.gp_Pnt theNative, in Point3D thePort, string theWhat, double theTolerance = Tolerance)
         => Same3(theNative.X(), theNative.Y(), theNative.Z(), thePort.X, thePort.Y, thePort.Z, theWhat, theTolerance);
 
+    /// <summary>As <see cref="Same(N.gp_Pnt, in Point3D, string, double)"/>, with native's point already read.</summary>
+    public void Same(in Point3D theNative, in Point3D thePort, string theWhat, double theTolerance = Tolerance)
+        => Same3(theNative.X, theNative.Y, theNative.Z, thePort.X, thePort.Y, thePort.Z, theWhat, theTolerance);
+
     public void Same(N.gp_Vec theNative, in Vector3D thePort, string theWhat, double theTolerance = Tolerance)
         => Same3(theNative.X(), theNative.Y(), theNative.Z(), thePort.X, thePort.Y, thePort.Z, theWhat, theTolerance);
 
