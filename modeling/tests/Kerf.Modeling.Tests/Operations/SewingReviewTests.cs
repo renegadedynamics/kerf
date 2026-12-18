@@ -151,6 +151,7 @@ public class SewingReviewTests(ITestOutputHelper output)
     // F8: cost of the openings on a quilt of many separate squares
     [Theory]
     [InlineData(10)]
+    [InlineData(20)]
     [InlineData(30)]
     public void Rev_openings_cost(int n)
     {
