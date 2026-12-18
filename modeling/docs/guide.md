@@ -1286,6 +1286,13 @@ Result<Part> chamfered = Chamfer(box, vertical, 1.5);              // 9000 − 4
 Result<Part> cup = Offset(box, -1.5, new ModelOffsetOptions { Openings = [top] });   // 9000 − 27 · 27 · 8.5 = 2803.5
 ```
 
+**A fillet or chamfer wider than a face beside its edge** runs past that face's end: on a straight edge between flat
+faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
+is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at
+the same place along the edge it's the same, as if both went on, the warning saying it runs past both; the faces past
+their ends only at different places is past one at each. A notch under the round, a hole or one with a shelf or floor
+left in it, is the round less the notch, no warning, unless something stands proud of the faces there (refused).
+
 **An outline offset in its plane past a curve's tightest bend is near its distance, not exact,** and says so with the
 warning `offset.approximated`: where an edge other than a line or an arc bends tighter than the distance on the side
 it's offset to (text drawn out, an ellipse drawn in), the kernel puts a polyline in its place, a thousandth of the
