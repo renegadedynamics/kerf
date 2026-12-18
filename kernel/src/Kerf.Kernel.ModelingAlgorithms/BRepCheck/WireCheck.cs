@@ -1926,6 +1926,15 @@ internal class WireCheck : ResultCheck
                                                   in Point2D p2,
                                                   in Vertex vertex)
     {
+        // Kerf (lane PRF3, decision 94104): on a plane with no triangulation no edge is closed (Tool.IsClosed asks the
+        // surface, false for a plane, then the triangulation, false for none), so the search below finds no seam and
+        // says true. It explored every edge of the face for each of its wires: a plate's face with 81 holes, 82 times
+        // its 328 edges on every cut that touched it
+        if (Tool.IsPlane(Tool.Surface(face, out _)) && Tool.Triangulation(face, out _) is null)
+        {
+            return true;
+        }
+
         // Check 2d distance for periodic faces with seam edge.
         // Searching for seam edges
         var seamEdges = new NCollection_List<Shape>();

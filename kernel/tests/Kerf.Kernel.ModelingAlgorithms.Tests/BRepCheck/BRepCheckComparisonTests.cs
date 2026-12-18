@@ -1,5 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
+using Kerf.Construction;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Healing.Checks.Full;
 using Kerf.Engine.Topology;
@@ -385,6 +387,37 @@ public class BRepCheckComparisonTests(ITestOutputHelper output)
         aB.Range(anE, aF, aFirst, aLast);
         aB.UpdateEdge(anE, (Curve3D?)null, 1.0e-7);
         Same(aF);
+    }
+
+    /// <summary>
+    /// Lane PRF3 (decision 94104): the seam search is skipped on a plane with no triangulation. A plate with square holes
+    /// (planar faces of many wires) and round ones (cylinders, with seams), bare and meshed (its planes triangulated, which
+    /// takes the search as before), is checked as the full check, as it was before the shortcut, checks it.
+    /// </summary>
+    [Fact]
+    public void A_plate_with_many_holes_bare_and_meshed()
+    {
+        static Shape Moved(Shape shape, double x, double y, double z) =>
+            shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(x, y, z))));
+        Shape plate = Solid.Box(40, 40, 2).Value.Shape;
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                plate = plate.Cut(Moved(Solid.Box(4, 4, 4).Value.Shape, 3 + 12 * i, 3 + 12 * j, -1)).Value.Shape;
+            }
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            plate = plate.Cut(Moved(Solid.Cylinder(1.5, 4).Value.Shape, 10 + 12 * i, 10, -1)).Value.Shape;
+        }
+        Assert.Contains(plate.AllFaces(), f => f.SubShapes<Wire>().Count() > 5);
+        Same(plate);
+        Assert.True(IsValid(plate));
+        Shape meshed = Kerf.Engine.Meshing.IncrementalMesh.Meshed(plate, new global::Kerf.Engine.Meshing.Tools.ToolParameters { Deflection = 0.1 });
+        Assert.Contains(meshed.AllFaces(), f => Tool.Triangulation(f, out _) is not null);
+        Same(meshed);
+        Assert.True(IsValid(meshed));
     }
 
     [Fact]
