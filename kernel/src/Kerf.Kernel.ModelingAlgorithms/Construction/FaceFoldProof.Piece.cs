@@ -537,37 +537,45 @@ internal sealed partial class FaceFoldProof
         }
 
         /// <summary>
-        /// A pinch seen in the patch (its normal vanishing beside its derivatives, at a point <paramref name="inside"/> the
-        /// face), or its normal turning over between its corners and middle, or vanishing on the face's boundary
-        /// (<c>Pinch</c> false: perhaps a fold, perhaps a bend too sharp to tell from one, or a corner where two sides meet
-        /// tangent, which a valid face may have).
+        /// A vanishing normal seen in the patch at a point <paramref name="inside"/> the face (<c>Vanishes</c>, with its
+        /// parameters: a pinch, a fold, or a crease where a derivative stalls, told apart by the caller), or its normal
+        /// turning over between its corners and middle, or vanishing on the face's boundary (<c>Vanishes</c> false: perhaps
+        /// a fold, perhaps a bend too sharp to tell from one, or a corner where two sides meet tangent, which a valid face
+        /// may have). The normal vanishes where S_u and S_v are parallel to a billionth of a radian at the sample, or either
+        /// is a billionth of its largest over the samples: each measured at its own sample, as a rational patch's speed may
+        /// vary by millions across it.
         /// </summary>
-        public (V At, bool Pinch)? Folds(Func<double, double, bool> inside)
+        public (V At, double U, double V, bool Vanishes)? Folds(Func<double, double, bool> inside)
         {
             ReadOnlySpan<(double, double)> at = [(0.5, 0.5), (0, 0), (1, 0), (0, 1), (1, 1), (0.5, 0), (0.5, 1), (0, 0.5), (1, 0.5)];
             Span<V> normals = stackalloc V[at.Length];
             Span<V> points = stackalloc V[at.Length];
-            double scale = 0;
+            Span<double> speedU = stackalloc double[at.Length], speedV = stackalloc double[at.Length];
+            double fastestU = 0, fastestV = 0;
             for (int i = 0; i < at.Length; i++)
             {
                 var (s, su, sv) = Sampled(at[i].Item1, at[i].Item2);
-                (points[i], normals[i]) = (s, su.Cross(sv));
-                scale = Math.Max(scale, su.Length + sv.Length);
+                (points[i], normals[i], speedU[i], speedV[i]) = (s, su.Cross(sv), su.Length, sv.Length);
+                (fastestU, fastestV) = (Math.Max(fastestU, speedU[i]), Math.Max(fastestV, speedV[i]));
             }
-            (V At, bool Pinch)? edge = null;
+            (V At, double U, double V, bool Vanishes)? edge = null;
             for (int i = 0; i < at.Length; i++)
-                if (!(normals[i].Length > 1e-9 * scale * scale))
+                if (!(normals[i].Length > 1e-9 * speedU[i] * speedV[i]) || !(speedU[i] > 1e-9 * fastestU) || !(speedV[i] > 1e-9 * fastestV))
                 {
-                    if (inside(U0 + at[i].Item1 * (U1 - U0), V0 + at[i].Item2 * (V1 - V0)))
-                        return (points[i], true);
-                    edge ??= (points[i], false);
+                    var (u, v) = (U0 + at[i].Item1 * (U1 - U0), V0 + at[i].Item2 * (V1 - V0));
+                    if (inside(u, v))
+                        return (points[i], u, v, true);
+                    edge ??= (points[i], u, v, false);
                 }
             if (edge is not null)
                 return edge;
             for (int i = 0; i < at.Length; i++)
                 for (int j = i + 1; j < at.Length; j++)
                     if (normals[i].Dot(normals[j]) < 0)
-                        return (Evaluate((at[i].Item1 + at[j].Item1) / 2, (at[i].Item2 + at[j].Item2) / 2).S, false);
+                    {
+                        var (s, t) = ((at[i].Item1 + at[j].Item1) / 2, (at[i].Item2 + at[j].Item2) / 2);
+                        return (Evaluate(s, t).S, U0 + s * (U1 - U0), V0 + t * (V1 - V0), false);
+                    }
             return null;
         }
     }

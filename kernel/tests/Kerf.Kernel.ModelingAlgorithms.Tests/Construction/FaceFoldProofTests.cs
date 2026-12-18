@@ -543,4 +543,37 @@ public class FaceFoldProofTests(ITestOutputHelper output)
         var found = Prove(Revolved([(5, 0), (5, 3), (ring, 4)], [0, 1], [3, 3], 2));
         Assert.Equal(proved ? SurfaceFoldOutcome.Proved : SurfaceFoldOutcome.NotProved, found.Outcome);
     }
+
+    [Fact]
+    public void Heavy_weights_on_a_z_polygon_are_not_a_fold()
+    {
+        // Review 1: a rational cubic through the z-polygon (0, 0), (10, 10), (10, −10), (20, −10), weights 1, 1e6, 1e6, 1,
+        // extruded 10: its speed varies by millions within a leaf, and a normal compared with the fastest sample's was
+        // taken to vanish. Its normal is the curve's, never zero: |S_u × S_v| = 10·|C'|, checked here on a fine sampling
+        var s = Extruded([(0, 0), (10, 10), (10, -10), (20, -10)], [1, 1e6, 1e6, 1], [0, 1], [4, 4], 3);
+        for (int k = 0; k <= 10000; k++)
+        {
+            var u = k / 10000.0;
+            var d = s.Derivatives(u, 0.5, 1);
+            Assert.True(d.DerivativeU.Cross(d.DerivativeV).Magnitude > 1, $"{u}");
+        }
+        var found = Prove(s);
+        Assert.NotEqual(SurfaceFoldOutcome.Folds, found.Outcome);
+        Assert.NotEqual(SurfaceFoldOutcome.CrossesItself, found.Outcome);
+    }
+
+    [Fact]
+    public void A_derivative_stalling_at_a_crease_is_not_a_fold()
+    {
+        // Review 1: degree 2 through (0, 0), (5, 0), (5, 0), (5, 5), extruded: the doubled pole stalls S_u at u = 1/2, where
+        // the sheet turns a corner of 90° (along x, then along y). A crease, its normals either side 90° apart, not a fold
+        var s = Extruded([(0, 0), (5, 0), (5, 0), (5, 5)], null, [0, 0.5, 1], [3, 1, 3], 2);
+        var at = s.Derivatives(0.5, 0.5, 1);
+        Assert.True(at.DerivativeU.Magnitude < 1e-12 && at.Point.DistanceTo(P(5, 0, 5)) < 1e-12, $"{at}");
+        var (before, after) = (s.Derivatives(0.4, 0.5, 1).DerivativeU, s.Derivatives(0.6, 0.5, 1).DerivativeU);
+        Assert.True(Math.Abs(before.Dot(after)) < 1e-12, $"{before} {after}");
+        var found = Prove(s);
+        Assert.True(found.Outcome == SurfaceFoldOutcome.NotProved, $"{found}");
+        Assert.Contains("crease", found.Reason);
+    }
 }

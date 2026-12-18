@@ -302,9 +302,13 @@ internal sealed partial class FaceFoldProof
             // to tell from one
             if (Math.Min(piece.DepthU, piece.DepthV) >= 6 && piece.Folds(Inside) is { } seen)
             {
-                if (seen.Pinch)
-                    return new Finding(Outcome.Folds, At(seen.At), "its normal vanishes there: it pinches or folds");
-                NotProved(At(seen.At), "its normal turns over there, and isn't shown to keep from vanishing");
+                // A vanishing normal is a fold or a pinch only where the normal turns back across it; where it doesn't (a
+                // derivative stalling at a crease, a corner the parameters turn slowly) it is a crease, not proved
+                if (seen.Vanishes && TurnsBack(seen.U, seen.V))
+                    return new Finding(Outcome.Folds, At(seen.At), "its normal vanishes there and turns back across it: it pinches or folds");
+                NotProved(At(seen.At), seen.Vanishes
+                    ? "its normal vanishes there without turning back across it: a crease, or a derivative stalling, not proved"
+                    : "its normal turns over there, and isn't shown to keep from vanishing");
                 _refused.Add(piece);
                 continue;
             }
@@ -340,6 +344,37 @@ internal sealed partial class FaceFoldProof
             }
         }
         return _unproved ?? new Finding(Outcome.Proved, null, "proved free of folds and self-crossings");
+    }
+
+    // Whether the face's normal turns back across (u, v): its normals a millionth of a side either way, along u, v or a
+    // diagonal, both well defined (S_u and S_v each more than rounding, and not parallel) and pointing within a thousandth of a radian of opposite ways. So it does across a fold or
+    // a pinch (the normal crosses zero there, so either side it is ±δ·its gradient, to δ²), and doesn't across a crease
+    // where a derivative stalls, whose sides' normals keep the crease's angle
+    private bool TurnsBack(double u, double v)
+    {
+        var (du, dv) = (1e-6 * _periodU, 1e-6 * _periodV);
+        foreach (var (a, b) in (ReadOnlySpan<(int, int)>)[(1, 0), (0, 1), (1, 1), (1, -1)])
+        {
+            var (low, high) = ((U: u - a * du, V: v - b * dv), (U: u + a * du, V: v + b * dv));
+            if (!OnSurface(low.U, low.V) || !OnSurface(high.U, high.V))
+                continue;
+            var (na, nb) = (Normal(Within(low.U, low.V)), Normal(Within(high.U, high.V)));
+            if (na is { } x && nb is { } y && Angle(x, y) > Math.PI - 1e-3)
+                return true;
+        }
+        return false;
+
+        bool OnSurface(double x, double y) =>
+            (_closedU || (x >= _ku[0] && x <= _ku[^1])) && (_closedV || (y >= _kv[0] && y <= _kv[^1]));
+
+        V? Normal((double U, double V) at)
+        {
+            var (_, su, sv) = OnFace(at.U, at.V);
+            var n = su.Cross(sv);
+            // Each derivative more than rounding (a billionth of the size over the side), and not parallel
+            var known = su.Length > 1e-9 * _scale / _periodU && sv.Length > 1e-9 * _scale / _periodV;
+            return known && n.Length > 1e-9 * su.Length * sv.Length && double.IsFinite(n.Length) ? n : null;
+        }
     }
 
     // Whether a parameter pair lies inside the face, off its boundary (a closed side's seam is inside; a pole's row isn't,
