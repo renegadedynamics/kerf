@@ -72,7 +72,7 @@ The unknowns are a point along the line of one piece's parameters and the other'
 - not on or beside (1e-6 of the side) opposite rows of an open side;
 - the surface leaving the point by more than 1e-7 of the size along the straight way between them.
 
-That is a point the surface passes through twice. The last two keep a seam open by a little more than 1e-13, or a row collapsed nearly to a point, from being taken for a crossing of its own two sides (review 1: an octagonal tube open by 5e-12, a cap whose apex was a ring of 1e-9). A meeting that fails them is `NotProved` there ("may be one point of the face"), and that pair is searched no further. Anything less is `NotProved`. The tests check every crossing independently:
+That is a point the surface passes through twice. The last two keep a seam open by a little more than 1e-13, or a row collapsed nearly to a point, from being taken for a crossing of its own two sides (review 1: an octagonal tube open by 5e-12, a cap whose apex was a ring of 1e-9). A meeting that fails them is `NotProved` there ("may be one point of the face"), and that crossing search ends; the pair is still halved by the parting tests (with the crossing tried again every six levels), which can only part it soundly, and the proof's final answer is NotProved. Anything less is `NotProved`. The tests check every crossing independently:
 - the spiral's point is found by a fine search of the sheet's first turn and of its second;
 - the rational loop's crossing is at (10, 0.27) by its formula;
 - a crease's crossing is at x = 7.5 by its lines.
