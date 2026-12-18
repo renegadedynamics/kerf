@@ -412,13 +412,16 @@ internal static partial class FilletLimits
     }
 
     // Nothing here may mask ChFi3d's failure, which has already happened
+    // An expected failure (a measure unconfirmed, a point undecided, a fit unwatched; ExpectedFailures.Is) proves nothing either: no construction, so the
+    // caller refuses or falls back as for any other failure here, never building on it (lane SCP; the full run's
+    // ExpectedFailureGuardTests found one escaping through the end check's classifier)
     private static EngineOutcome? Safely(Func<EngineOutcome?> build)
     {
         try
         {
             return build();
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             return null;
         }

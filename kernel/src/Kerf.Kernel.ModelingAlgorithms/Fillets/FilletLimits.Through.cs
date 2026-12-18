@@ -169,7 +169,7 @@ internal static partial class FilletLimits
         {
             cuts = cutters(blocked);
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             return true;
         }
@@ -335,6 +335,11 @@ internal static partial class FilletLimits
             // round as any, and RoundCut fails off-round where the cut doesn't check out
             cuts = StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null, new Blocked()) ?? RimCuts(shape, specs);
         }
+        catch (Exception e) when (ExpectedFailures.Is(e))
+        {
+            // Unconfirmed: the cut is asked, and fails off-round if it can't be built (loud), rather than ChFi3d's faces passing unasked
+            return true;
+        }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             return false;
@@ -410,9 +415,12 @@ internal static partial class FilletLimits
             }
             return KeepsEnds(made, cuts) ? null : RemovesEndFailure(cuts);
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
-            return null;
+            // Not checked is not kept: refused, loud (the chamfer is past a face's end here, Judge's)
+            return Diagnostic.Error(FilletDiagnostics.Failed,
+                $"The chamfer on {Edges([.. specs.Select(static s => s.Edge)])} runs past the end of a face beside the edge, and whether it keeps the part's "
+                + "section beside the corner at the edge's ends couldn't be checked, so it isn't built.").WithShapes(specs.Select(static s => (Shape)s.Edge));
         }
     }
 

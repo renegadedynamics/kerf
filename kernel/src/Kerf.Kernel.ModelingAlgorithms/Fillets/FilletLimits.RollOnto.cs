@@ -390,7 +390,22 @@ internal static partial class FilletLimits
         {
             return Diagnostic.Error(FilletDiagnostics.Failed, $"{operation} isn't one solid, so where its contacts are can't be checked.");
         }
-        var classifier = new SolidClassifier(solids[0]);
+        // A classification the kernel can't confirm or decide (an expected failure: an unconfirmed measure, an undecided point, an unwatched fit) proves nothing: the check fails, loud, as an
+        // unconfirmed measure is everywhere else (decision 2797's way; the full run's ExpectedFailureGuardTests found it escaping)
+        try
+        {
+            return ChordsProblem(solids[0], chords, operation);
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e))
+        {
+            return Diagnostic.Error(FilletDiagnostics.Failed,
+                $"{operation} couldn't be checked against the contacts found for it: {ExpectedFailures.DiagnosticOf(e).Message}").WithShapes([.. chords.Select(static c => (Shape)c.Edge)]);
+        }
+    }
+
+    private static Diagnostic? ChordsProblem(Shape solid, IReadOnlyList<RolledChord> chords, string operation)
+    {
+        var classifier = new SolidClassifier(solid);
         foreach (RolledChord chord in chords)
         {
             Cancellation.ThrowIfRequested();
