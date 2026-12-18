@@ -246,9 +246,23 @@ Kerf.Construction.SphereOptions.MaxLatitude			member
 Kerf.Construction.SphereOptions.MinLatitude			member	
 Kerf.Construction.SphereOptions.SweepAngle			member	was Kerf.Construction.SphereOptions.Angle
 Kerf.Construction.SphereOptions.ToString			member	to fill
+Kerf.Construction.SurfaceFoldOutcome			enum	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldOutcome.CrossesItself			enum-member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldOutcome.Folds			enum-member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldOutcome.NotProved			enum-member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldOutcome.Proved			enum-member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof			type	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.At			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.Deconstruct			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.Equals			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.GetHashCode			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.Outcome			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.Reason			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.ToString			member	new in 0.13.0 (decision 93001)
 Kerf.Construction.Surfaces			type	
 Kerf.Construction.Surfaces.Coons			member	to fill
 Kerf.Construction.Surfaces.Fill			member	
+Kerf.Construction.Surfaces.Folds			member	new in 0.13.0 (decision 93001)
 Kerf.Construction.SweepBend			type	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Abscissa			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Deconstruct			member	new in 0.12.0 (decisions 3381 to 3394)

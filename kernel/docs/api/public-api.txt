@@ -1932,9 +1932,21 @@ public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
   public Angle MinLatitude { get; init; }
   public Angle SweepAngle { get; init; }
   public static SphereOptions Default { get; }
+public enum Kerf.Construction.SurfaceFoldOutcome
+  Proved = 0
+  Folds = 1
+  CrossesItself = 2
+  NotProved = 3
+public sealed record Kerf.Construction.SurfaceFoldProof : IEquatable<SurfaceFoldProof>
+  public SurfaceFoldProof(SurfaceFoldOutcome Outcome, Point3D? At, string Reason)
+  public Point3D? At { get; init; }
+  public SurfaceFoldOutcome Outcome { get; init; }
+  public string Reason { get; init; }
 public static class Kerf.Construction.Surfaces
   public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<SurfaceFoldProof> Folds(Face face, CancellationToken cancellationToken = default)
+  public static Result<SurfaceFoldProof> Folds(Surface surface, (Interval U, Interval V)? bounds = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Construction.SweepBend : IEquatable<SweepBend>
   public SweepBend(double Ratio, double Radius, double Extent, int Edge, double Abscissa, Point3D Point, bool Proven)
   public Point3D Point { get; init; }
