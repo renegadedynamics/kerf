@@ -312,9 +312,9 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             {
                 Part made = Extrude(face, 10, options).Value;
                 Part unclean = Extrude(face, 10, options with { Clean = false }).Value;
-                if (options.BothDirections)
+                if (options.BothDirections && options.Direction is null && face.IsSame(rectangle))
                 {
-                    // Cleaned, both ways is one prism (decision 92205), unclean the old two fused: the same solid, its faces
+                    // Cleaned, the rectangle both ways along its normal is one prism (decision 92205), unclean the old two fused: the same solid, its faces
                     // and edges in another order, so compared by what they are (SymmetricExtrudeOnePrismTests pins more)
                     var cleaned = unclean.Solids().Select(s => s.Clean()).Single();
                     Assert.Equal(cleaned.Volume, made.Volume, 1e-9);
@@ -331,6 +331,22 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
                 Part unclean = Extrude(face, until, target, new ModelExtrudeOptions { Clean = false }).Value;
                 Assert.True(Text(made.Solids().Select(s => (Shape)s)) == Text(unclean.Solids().Select(s => (Shape)s.Clean())), until.ToString());
             }
+        }
+    }
+
+    [Fact]
+    public void Review_both_ways_on_the_old_path_is_still_bit_identical()
+    {
+        Face rectangle = new Rectangle(20, 10).Faces()[0];
+        Face split = FaceOf(Arc(5, 0, 0, 5, -5, 0), Arc(-5, 0, 0, -5, 5, 0));
+        foreach (var (face, options, name) in new (Face, ModelExtrudeOptions, string)[] {
+            (split, new ModelExtrudeOptions { BothDirections = true }, "split both"),
+            (rectangle, new ModelExtrudeOptions { Direction = new Vector3D(1, 0, 3), BothDirections = true }, "rect skew both"),
+            (split, new ModelExtrudeOptions { Direction = new Vector3D(1, 0, 3), BothDirections = true }, "split skew both") })
+        {
+            Part made = Extrude(face, 10, options).Value;
+            Part unclean = Extrude(face, 10, options with { Clean = false }).Value;
+            Assert.True(Text(made.Solids().Select(s => (Shape)s)) == Text(unclean.Solids().Select(s => (Shape)s.Clean())), name);
         }
     }
 

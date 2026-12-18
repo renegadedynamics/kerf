@@ -608,12 +608,14 @@ public static partial class Operations
     private static string Point(Point3D p) =>
         $"({Formatting.Component(p.X, null)}, {Formatting.Component(p.Y, null)}, {Formatting.Component(p.Z, null)})";
 
-    // Whether two edges run between the same ends (either way) through the same middle
+    // Whether two edges run between the same ends (either way) through the same middle: each lies on the other. Two lines
+    // between the same ends are one segment once one lies on the other; curves are measured both ways (decision 92206)
     private static bool Coincident(Edge a, Edge b)
     {
         Point3D a0 = a.PositionAt(0), a1 = a.PositionAt(1), b0 = b.PositionAt(0), b1 = b.PositionAt(1);
         return ((a0.IsNear(b0) && a1.IsNear(b1)) || (a0.IsNear(b1) && a1.IsNear(b0)))
-               && EdgeLiesOn(b, a);
+               && EdgeLiesOn(b, a)
+               && ((a.GeometryKind == GeometryKind.Line && b.GeometryKind == GeometryKind.Line) || EdgeLiesOn(a, b));
     }
 
     // The edges given that aren't part of the face's boundary: neither one of its edges nor lying along them (a copy the
@@ -642,11 +644,53 @@ public static partial class Operations
         // edge given, rebuilt on the same curve, and this saves nine distance searches for each (lane PRF, decision 92201)
         if (curve.Type == ShapeKind.Edge && OnSameCurve(edge, (Edge)curve))
             return true;
-        const int samples = 8;
+        // Lying on it lets an edge be dropped without a word, so it is measured, not guessed (decision 92206): the distance
+        // at 65 points evenly along the edge, each within the tolerance, then the largest distance searched for about the
+        // three largest of those samples that stand above their neighbours, by golden section on the edge's parameter
+        // between the samples either side. Nine samples at eighths landed on a closed spline's eight nodes on a circle, so
+        // the circle 0.113 from it between them was taken as lying on it, and dropped
+        const int samples = 64;
+        var distance = new double[samples + 1];
         for (int i = 0; i <= samples; i++)
-            if (curve.DistanceTo(edge.PositionAt(i / (double)samples)) > Constants.Tolerance)
+            if ((distance[i] = curve.DistanceTo(edge.PositionAt(i / (double)samples))) > Constants.Tolerance)
+                return false;
+        var peaks = Enumerable.Range(0, samples + 1)
+            .Where(i => (i == 0 || distance[i] >= distance[i - 1]) && (i == samples || distance[i] >= distance[i + 1]))
+            .OrderByDescending(i => distance[i]).Take(3);
+        foreach (int peak in peaks)
+            if (LargestDistance(edge, curve, Math.Max(0, peak - 1) / (double)samples, Math.Min(samples, peak + 1) / (double)samples) > Constants.Tolerance)
                 return false;
         return true;
+    }
+
+    // The largest distance from the curve of the edge's points between two fractions along it, by golden section search
+    // to a millionth of the span (one maximum between them is assumed; a sample beside it is the most it misses)
+    private static double LargestDistance(Edge edge, Shape curve, double from, double to)
+    {
+        const double ratio = 0.6180339887498949;
+        double At(double t) => curve.DistanceTo(edge.PositionAt(t));
+        double lo = from, hi = to;
+        double x1 = hi - ratio * (hi - lo), x2 = lo + ratio * (hi - lo);
+        double f1 = At(x1), f2 = At(x2);
+        double largest = Math.Max(f1, f2);
+        while (hi - lo > 1e-6 * (to - from))
+        {
+            if (f1 > f2)
+            {
+                hi = x2; x2 = x1; f2 = f1;
+                x1 = hi - ratio * (hi - lo); f1 = At(x1);
+                largest = Math.Max(largest, f1);
+            }
+            else
+            {
+                lo = x1; x1 = x2; f1 = f2;
+                x2 = lo + ratio * (hi - lo); f2 = At(x2);
+                largest = Math.Max(largest, f2);
+            }
+            if (largest > Constants.Tolerance)
+                break;
+        }
+        return largest;
     }
 
     // Whether the edge's curve is the other's own curve object, placed the same, its range within the other's. Internal

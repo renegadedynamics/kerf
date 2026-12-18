@@ -36,17 +36,17 @@ public class SymmetricExtrudeOnePrismTests
             "tapered" => (new Rectangle(40, 30), 5, both with { Taper = Angle.FromDegrees(5) }, 11696.341099741, 3666.829925672, 10, 20, 12, -1, -1),
             "sc4-06" => (OnXZ * Poly(-25, -10, 25, -10, 25, 10, -25, 10), 15, both with { Direction = new Vector3D(0, 1, 0) }, 30000, 6200, 6, 12, 8, 6, 12),
             "negative" => (new Rectangle(40, 30), -6, both, 14400, 4080, 6, 12, 8, 6, 12),
-            "skew" => (new Rectangle(20, 10), 10, both with { Direction = new Vector3D(1, 0, 3) }, 3794.733192202, 1558.94663844, 6, 12, 8, 6, 12),
+            "skew (old path)" => (new Rectangle(20, 10), 10, both with { Direction = new Vector3D(1, 0, 3) }, 3794.733192202, 1558.94663844, 6, 12, 8, 6, 12),
             "slot" => (new SlotOverall(40, 10), 4, both, 3028.318531243, 1488.407044967, 6, 12, 8, 6, 12),
             "lshape" => (Poly(0, 0, 30, 0, 30, 10, 10, 10, 10, 30, 0, 30), 4, both, 4000, 1960, 8, 18, 12, 8, 18),
-            "collinear" => (Poly(0, 0, 10, 0, 20, 0, 20, 10, 0, 10), 4, both, 1600, 880, 6, 12, 8, 6, 12),
+            "collinear (old path)" => (Poly(0, 0, 10, 0, 20, 0, 20, 10, 0, 10), 4, both, 1600, 880, 6, 12, 8, 6, 12),
             "moved" => (Placement.Translation(5, 6, 7) * new Rectangle(40, 30), 3, both, 7200, 3240, 6, 12, 8, 6, 12),
             "two faces" => (new Rectangle(10, 10).Add(Placement.Translation(30, 0, 0) * new Rectangle(10, 10)).Value, 3, both, 1200, 880, 12, 24, 16, 12, 24),
             _ => throw new ArgumentException(name),
         };
     }
 
-    public static TheoryData<string> Cases => ["rect", "circle", "holed", "tapered", "sc4-06", "negative", "skew", "slot", "lshape", "collinear", "moved", "two faces"];
+    public static TheoryData<string> Cases => ["rect", "circle", "holed", "tapered", "sc4-06", "negative", "skew (old path)", "slot", "lshape", "collinear (old path)", "moved", "two faces"];
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -101,7 +101,7 @@ public class SymmetricExtrudeOnePrismTests
     private static Part Old((IShape Profile, double Amount, ModelExtrudeOptions Options, double, double, int, int, int, int, int) c) =>
         new(Extrude(c.Profile, c.Amount, c.Options with { Clean = false }).Value.Solids().Select(s => (Shape)s.Clean()).ToList());
 
-    public static TheoryData<string> OnePrismCases => ["rect", "circle", "holed", "sc4-06", "negative", "skew", "slot", "lshape", "collinear", "moved"];
+    public static TheoryData<string> OnePrismCases => ["rect", "circle", "holed", "sc4-06", "negative", "skew (old path)", "slot", "lshape", "collinear (old path)", "moved"];
 
     [Theory]
     [MemberData(nameof(OnePrismCases))]

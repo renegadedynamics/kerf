@@ -79,11 +79,50 @@ public class OutlineClosedTwiceTests
         Assert.True(Assert.Single(made.Error.Shapes).IsSame(small.Edges().Single()));
     }
 
-    [Fact]
-    public void ADifferentCircleObjectWithItsSeamElsewhereIsntLeftOut()
+    // The circle of radius 10 about the origin with its seam at 90 degrees, (0, 10): its curve over the range turned on
+    private static Edge SeamAt90()
     {
-        // The same circle, starting at 90 degrees: it lies along the loop, so it isn't left out (as a line along one isn't)
-        IsTheDisc(FillOutline([Circle(0, 10), new CenterArc(new Point3D(0, 0, 0), 10, Angle.FromDegrees(90), Angle.FromDegrees(360))]));
+        Assert.True(Circle(0, 10).Edges().Single().TryGetLocalCurve(out var curve, out var range, out _));
+        var edge = Edge.FromCurve(curve!, new Interval(range.Minimum + Math.PI / 2, range.Maximum + Math.PI / 2)).Value;
+        Assert.True(edge.PositionAt(0).IsNear(new Point3D(0, 10, 0)));
+        return edge;
+    }
+
+    [Fact]
+    public void TheSameCircleWithItsSeamElsewhereIsntLeftOut()
+    {
+        // The same circle, its seam at (0, 10): it lies along the loop, so it isn't left out (as a line along one isn't)
+        IsTheDisc(FillOutline([Circle(0, 10), SeamAt90()]));
+    }
+
+    // A closed spline through eight points of the circle of radius 10, evenly spaced: on the circle at its nodes, 0.113 off
+    // it between them (decision 92206: nine samples at eighths landed on the nodes, and the circle was dropped as lying on it)
+    private static Spline RingSpline() =>
+        new([.. Enumerable.Range(0, 8).Select(i => new Point3D(10 * Math.Cos(i * Math.PI / 4), 10 * Math.Sin(i * Math.PI / 4), 0))], true);
+
+    [Fact]
+    public void ASplineThroughACirclesPointsDoesntSwallowTheCircle()
+    {
+        var made = FillOutline([RingSpline(), Circle(0, 10)]);
+        Assert.True(made.IsFailure);
+        Assert.Equal(ModelingDiagnostics.CurvesLeftOut, made.Error!.Code);
+    }
+
+    [Fact]
+    public void ASplineThroughACirclesPointsDoesntSwallowTheCircleSeamedElsewhere()
+    {
+        // Before 92204's round the circle with its seam away from the spline's start was dropped silently too
+        var made = FillOutline([RingSpline(), SeamAt90()]);
+        Assert.True(made.IsFailure);
+        Assert.Equal(ModelingDiagnostics.CurvesLeftOut, made.Error!.Code);
+    }
+
+    [Fact]
+    public void TheCircleFirstAndTheSplineAreRefusedToo()
+    {
+        var made = FillOutline([Circle(0, 10), RingSpline()]);
+        Assert.True(made.IsFailure);
+        Assert.Equal(ModelingDiagnostics.CurvesLeftOut, made.Error!.Code);
     }
 
     // The round-1 review's pins: an arc and its diameter close, and a third edge between the same ends is left out
@@ -115,6 +154,29 @@ public class OutlineClosedTwiceTests
         Assert.True(made.IsFailure);
         Assert.Equal(ModelingDiagnostics.CurvesLeftOut, made.Error!.Code);
         Assert.True(Assert.Single(made.Error.Shapes).IsSame(turned));
+    }
+
+    [Fact]
+    public void AnArcItsDiameterAndTheDiameterInTwoHalvesIsTheHalfDisc()
+    {
+        // Refused as not closed before 92204: chained, the edges stayed open. The loop CycleAmong finds is the arc and the
+        // diameter, and the two halves lie along the diameter, so they aren't left out (as a line along a loop's edge isn't)
+        var (arc, diameter, _, _) = HalfDisc();
+        var made = FillOutline([arc, diameter, (Edge)ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, (Edge)ShapeFactory.Line(P(0, 0), P(10, 0)).Value]);
+        Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : null);
+        Assert.Equal(Math.PI * 50, made.Value.Area, 9);
+    }
+
+    [Fact]
+    public void ASquareAndADiagonalLeaveTheDiagonalOut()
+    {
+        // Every loop with an extra edge between two of its points says that edge is left out (it said not closed)
+        var square = new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true).Edges().Select(e => (Shape)e).ToList();
+        var diagonal = (Edge)ShapeFactory.Line(P(0, 0), P(10, 10)).Value;
+        var made = FillOutline([.. square, diagonal]);
+        Assert.True(made.IsFailure);
+        Assert.Equal(ModelingDiagnostics.CurvesLeftOut, made.Error!.Code);
+        Assert.True(Assert.Single(made.Error.Shapes).IsSame(diagonal));
     }
 
     [Fact]
