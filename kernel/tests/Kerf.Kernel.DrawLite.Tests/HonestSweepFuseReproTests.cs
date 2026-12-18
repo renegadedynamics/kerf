@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Kerf.Booleans;
 using Kerf.Kernel.DrawLite;
 using Kerf.Topology;
+using Xunit.Abstractions;
 
 namespace Kerf.Kernel.DrawLite.Tests;
 
@@ -21,7 +22,7 @@ namespace Kerf.Kernel.DrawLite.Tests;
 /// made the same way agrees with it (decision 94002).</item>
 /// </list>
 /// </summary>
-public class HonestSweepFuseReproTests
+public class HonestSweepFuseReproTests(ITestOutputHelper output)
 {
     // The union, from the knurl's own volume and the common measured along lines (decision 94003): 2 × 27.6693 − 1.297 ± 0.004
     private const double Union = 54.042;
@@ -39,6 +40,7 @@ public class HonestSweepFuseReproTests
         if (aDI.GetShape("result").IsDefault)
         {
             Assert.Contains("Error: Building Fused solid has failed", aSaid, StringComparison.Ordinal);
+            output.WriteLine("refused");
             return;
         }
         Assert.InRange(Volume(aDI, "result"), Union - UnionWithin, Union + UnionWithin);
@@ -54,9 +56,11 @@ public class HonestSweepFuseReproTests
         if (!aFused.IsSuccess)
         {
             Assert.NotNull(aFused.Error);
+            output.WriteLine($"refused: {aFused.Error.Code.Value}");
             return;
         }
         aDI.SetShape("result", aFused.Value.Shape);
+        output.WriteLine($"fused: {Volume(aDI, "result")}");
         Assert.InRange(Volume(aDI, "result"), Union - UnionWithin, Union + UnionWithin);
     }
 
@@ -83,9 +87,11 @@ public class HonestSweepFuseReproTests
         if (!aFused.IsSuccess)
         {
             Assert.NotNull(aFused.Error);
+            output.WriteLine($"refused: {aFused.Error.Code.Value}");
             return;
         }
         aDI.SetShape("result", aFused.Value.Shape);
+        output.WriteLine($"fused: {Volume(aDI, "result")}");
         Assert.InRange(Volume(aDI, "result"), Union - UnionWithin, Union + UnionWithin);
     }
 

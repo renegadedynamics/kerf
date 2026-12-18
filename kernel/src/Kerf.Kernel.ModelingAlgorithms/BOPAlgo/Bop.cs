@@ -9,6 +9,7 @@ using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Foundation.Gravity;
 using static Kerf.Topology.Orientation;
@@ -1202,10 +1203,20 @@ internal class Bop : ToolsProvider
             // kept in no solid was lost, which OCCT drops without an alert where its shell didn't close (avoiding internal
             // shapes): the knurl of bug25983_1 fused with its mirror lost one whole piece of a knurl (32.8 for 54.04), and with
             // its faces stating its fit's error everything
-            if (LostFaces(sfs, lsr))
+            if (LostFace(sfs, lsr) is { } lost)
             {
-                AddError(new AlertSolidBuilderFailed());
-                return;
+                // Made with a fuzzy value, which approximates by its nature, it is said, not refused: bug25983_1's fuse at
+                // 6.9e-4 drops a face of 2 (of 264) at the knurls' crossing, 0.005 short of the union (54.037 for 54.042),
+                // which the fuzzy retry of the public Boolean keeps, as it did
+                if (FuzzyValue() > global::Kerf.Engine.Foundation.Precision.Confusion())
+                {
+                    AddWarning(new AlertSolidBuilderUnusedFaces(lost));
+                }
+                else
+                {
+                    AddError(new AlertSolidBuilderFailed());
+                    return;
+                }
             }
             //
             // add new solids to result
@@ -1743,8 +1754,10 @@ internal class Bop : ToolsProvider
 
     // Stores the faces of the given solid into outgoing maps:
     // <theMFS> - not internal faces with reference to solid.
-    // Whether a face of the list is in none of the solids (decision 94001)
-    private static bool LostFaces(NCollection_List<Shape> faces, NCollection_List<Shape> solids)
+    // A face of the list in none of the solids and outside them all, at a point inside it, or null (decision 94001): a
+    // face the builder dropped inside a solid it built bounds nothing (bug25983_1's fuse at a fuzzy value drops two faces of a
+    // second copy of the knurls' crossing, inside the union), one outside bounds what was lost
+    private Shape? LostFace(NCollection_List<Shape> faces, NCollection_List<Shape> solids)
     {
         HashSet<Shape> kept = new(ShapeHasher.Instance);
         for (NCollection_List<Shape>.Iterator itS = new(solids); itS.More(); itS.Next())
@@ -1756,12 +1769,30 @@ internal class Bop : ToolsProvider
         }
         for (NCollection_List<Shape>.Iterator itF = new(faces); itF.More(); itF.Next())
         {
-            if (!kept.Contains(itF.Value()))
+            if (kept.Contains(itF.Value()))
             {
-                return true;
+                continue;
+            }
+            Face f = ShapeCasts.Face(itF.Value());
+            Point3D p = new();
+            Point2D p2D = new();
+            if (AlgoTools3D.PointInFace(f, ref p, ref p2D, _context!) != 0)
+            {
+                return f; // no point found inside it: can't show it bounds nothing
+            }
+            // within the face's tolerance, or the fuzzy value, of a solid built it is on it, covered by its faces
+            double tol = Max(Tool.Tolerance(f), FuzzyValue());
+            bool inside = false;
+            for (NCollection_List<Shape>.Iterator itS = new(solids); itS.More() && !inside; itS.Next())
+            {
+                inside = AlgoTools.ComputeState(p, ShapeCasts.Solid(itS.Value()), tol, _context!) != Containment.Out;
+            }
+            if (!inside)
+            {
+                return f;
             }
         }
-        return false;
+        return null;
     }
 
     private static void MapFacesToBuildSolids(in Shape sol,

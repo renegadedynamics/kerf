@@ -219,18 +219,16 @@ public class BooleanVolumeIssueTests
     }
 
     [Fact]
-    public void Issue_25983_a_fuse_a_third_short_is_made_again_with_a_fuzzy_value()
+    public void Issue_25983_a_fuse_a_third_short_fails_loudly()
     {
-        // The exact fuse was 32.84 where OCCT's script has 54.04, valid and inside every rule of volume (no smaller than either
-        // input, no larger than both), and a success; points of the inputs' faces proved it wrong (unit 15AM). The common and the
-        // cut, empty and removing nothing, already failed. Its solid builder dropped the faces of a piece whose shell didn't
-        // close, and the engine now says so (decision 94001). Made again with a fuzzy value it's within 2e-4 of OCCT's figure
+        // The exact fuse was 32.84 for a union of 54.042 (measured along lines, decision 94003; OCCT's script has 54.0383),
+        // valid, inside every rule of volume, and a success: its solid builder dropped the faces of a piece whose shell didn't
+        // close, and the engine now says so (decision 94001). Made again with a fuzzy value of 6.9e-4 it was kept as 54.0294,
+        // 0.0126 short, a face of 2 dropped outside it (the engine's warning now), and the common made the same way, which
+        // would vouch for it, loses 12 section edges (decision 94002): so it fails, where it passed wrong
         (Shape a, Shape b) = Issue25983();
         Assert.Equal(new DiagnosticCode("boolean.solid-builder-failed"), a.Fuse(b, Unchecked).Error?.Code);
-
-        Result<ShapeWithHistory<Shape>> fused = a.Fuse(b);
-        Assert.Contains(fused.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
-        Assert.Equal(1, fused.Value.Shape.IntegrateVolume().Value / 54.0383, 2e-4);
+        Assert.False(a.Fuse(b).IsSuccess);
     }
 
     [Fact]
