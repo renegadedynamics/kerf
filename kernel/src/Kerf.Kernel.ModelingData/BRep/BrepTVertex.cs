@@ -58,9 +58,20 @@ internal class BrepTVertex : TVertex
         }
 
         CheckMutable();
-        if (t > _tolerance)
+        // Kerf (decision 95201): an atomic maximum. Parallel solvers raise the tolerance of a vertex they share (the pave
+        // filler's MakePCurves); OCCT's read-compare-write can lose a larger value to a concurrent smaller one, so the
+        // vertex could end below the serial result. Compare-and-swap until the stored value is at least t: the largest
+        // value wins in any order, without a lock.
+        double current = Volatile.Read(ref _tolerance);
+        while (t > current)
         {
-            _tolerance = t;
+            double seen = Interlocked.CompareExchange(ref _tolerance, t, current);
+            // the exchange compares bits (0.0 and -0.0 differ), so the test does too
+            if (BitConverter.DoubleToInt64Bits(seen) == BitConverter.DoubleToInt64Bits(current))
+            {
+                break;
+            }
+            current = seen;
         }
     }
 
