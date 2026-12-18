@@ -551,4 +551,64 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
         }
         KnownDifferences.Check(output, aDiffs, Known, k => k.Contains($": {theKind} ", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// Lane DET (decision 93601, placeholder): pipe3 9 makes one result whatever ran before it in the process. The accuracy
+    /// lane read its lines (where native has B-splines of them) as state left by earlier cases; run first, after each case
+    /// before it in the file and after every kind's cases in the theory's order, it is the same text, byte for byte, and
+    /// it is the result the known difference above records (decision 2793: native's fits missed their tolerance, so the
+    /// port keeps the exact lines), so that is the intended result in every order.
+    /// </summary>
+    [Fact]
+    public void Pipe3_9_is_the_same_alone_and_after_the_cases_before_it()
+    {
+        List<Case> all = theCases.Value;
+        Case nine = all.Single(c => c.Name == "pipe3 9");
+        string first = Run(nine, out _, out _);
+        Assert.StartsWith("STATUS 1 3f0a02e910c532c8\nOUT 408\n", first, StringComparison.Ordinal);
+        Assert.NotEqual(nine.Expected, first);
+        foreach (Case c in all.TakeWhile(c => c != nine))
+        {
+            Run(c, out _, out _);
+            Assert.True(first == Run(nine, out _, out _), $"pipe3 9 changed after {c.Name}");
+        }
+        foreach (Case c in Kinds().SelectMany(k => all.Where(c => c.Name.Split(' ')[0] == (string)k[0])))
+        {
+            Run(c, out _, out _);
+        }
+        Assert.Equal(first, Run(nine, out _, out _));
+    }
+
+    /// <summary>
+    /// Lane DET (decision 93601, placeholder): a guard on state kept between operations. Every recorded case (MakePipe on
+    /// the three trihedra and MiddlePath, 270 runs) run in the file's order, then in reverse, then all at once on eight
+    /// threads, gives the same text each time, byte for byte: no case's result hangs on what ran before it or beside it.
+    /// </summary>
+    [Fact]
+    public void Every_case_gives_the_same_result_in_reverse_order_and_in_parallel()
+    {
+        List<Case> all = theCases.Value;
+        string[] forward = [.. all.Select(c => Run(c, out _, out _))];
+        string[] backward = new string[all.Count];
+        for (int i = all.Count - 1; i >= 0; i--)
+        {
+            backward[i] = Run(all[i], out _, out _);
+        }
+        string[] parallel = new string[all.Count];
+        Parallel.For(0, all.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => parallel[i] = Run(all[i], out _, out _));
+        List<string> changed = [];
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (forward[i] != backward[i])
+            {
+                changed.Add($"{all[i].Name} (reverse order)");
+            }
+            if (forward[i] != parallel[i])
+            {
+                changed.Add($"{all[i].Name} (in parallel)");
+            }
+        }
+        Assert.True(all.Count >= 270, $"{all.Count} cases");
+        Assert.True(changed.Count == 0, string.Join(", ", changed));
+    }
 }
