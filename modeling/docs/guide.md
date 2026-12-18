@@ -209,23 +209,38 @@ LoftReport report = duct.Value.Report;   // seams, connectors (chosen or given),
 var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
 ```
 
-The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
-edge along the loft, and the faces share their edges as built. No face wraps round onto itself: a closed loop joined at
-its seam alone (circles, ellipses) is cut in two, so a loft of circles has two side faces where OCCT's ThruSections has
-one with a seam edge (`LoftReport.LateralFaceCount` gives the count). Before it returns, the loft proves from its surfaces'
-poles that it doesn't fold or pinch and that its parts that don't meet lie apart (a Straight loft's faces either side of
-a section meeting only along it); one that does fails with
+The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every corner, smooth join and
+connector is an edge along the loft, and the faces share their edges as built. A loop with no corners and no smooth
+joins (circles, ellipses, closed splines; not a rounded rectangle or a slot, whose tangent joins stay edges) is one side
+face round, with a seam edge where its first face starts, as in OCCT's ThruSections and other CAD systems: the faces it
+would be cut into at its breakpoints, joined exactly, so the shape is the same (`LoftReport.LateralFaces` is
+`LoftLateralFaces.Joined`). Where every section is a circle on one axis and the loft joins them without twist, that face
+lies on the exact cylinder, cone or surface of revolution (`LoftLateralFaces.Revolved`), and each section's edge is its
+circle. A connector other than the seam, or faces that would meet at a slight crease between sections (turned ellipses,
+a spline to a circle, whose curves the pairing joins at paces in different ratios), keep the loop's faces apart
+(`LoftLateralFaces.Split`), so the one face is always smooth across and offsets as the faces did.
+`LoftReport.LateralFaceCount` gives the count, and each hole's `HoleChain` its own.
+
+```csharp
+var tube = Loft([Frame3D.XY * new Circle(10), Frame3D.XY.Offset(20) * new Circle(6)]).Value;
+// tube.Report.LateralFaces == LoftLateralFaces.Revolved: one conical side face, two circular edges and a seam line
+var funnel = Loft([Frame3D.XY * new Ellipse(12, 4), Frame3D.XY.Offset(20) * new Circle(8)]).Value;
+// funnel.Report.LateralFaces == LoftLateralFaces.Joined: one B-spline side face round, with a seam
+```
+
+Before it returns, the loft proves from its surfaces' poles that it doesn't fold or pinch and that its parts that don't
+meet lie apart (a Straight loft's faces either side of a section meeting only along it); one that does fails with
 `construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
-`largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
-(a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
-exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
+`largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them (a
+twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's exact
+curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
 reparametrized (fitted within 1e-8 mm of the same curves run evenly, at the face's own degree where that serves), at
 roughly 7 to 25 times the poles and 1 to 6 times the time of the loft by arc length, and longer for later Booleans on
-it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
-vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
-`modeling.loft-ring-twisted`.
+it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail
+with `modeling.loft-connectors-cross`, a vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose
+connectors don't come round with `modeling.loft-ring-twisted`.
 
 Sections may be faces with holes: each hole is carried through every section as a hole through the solid, lofted by
 the outer's rule, spacing and end conditions, and the caps are faces with the holes (a ring's holes run right round

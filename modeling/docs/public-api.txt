@@ -664,6 +664,10 @@ public enum Kerf.Modeling.LoftInterpolation
   Smooth = 0
   Straight = 1
   NoOvershoot = 2
+public enum Kerf.Modeling.LoftLateralFaces
+  Split = 0
+  Joined = 1
+  Revolved = 2
 public enum Kerf.Modeling.LoftPairing
   ArcLength = 0
   Parameter = 1
@@ -677,6 +681,7 @@ public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public (int U, int V) LargestDegree { get; init; }
   public ImmutableArray<LoftReport.HoleChain> Holes { get; init; }
   public ImmutableArray<LoftReport.RailReport> Rails { get; init; }
+  public LoftLateralFaces LateralFaces { get; init; }
   public LoftReport.CenterlineReport? Centerline { get; init; }
   public int PoleCount { get; init; }
   public required ImmutableArray<Angle> Twists { get; init; }
@@ -738,6 +743,7 @@ public sealed record Kerf.Modeling.LoftReport.HoleChain : IEquatable<LoftReport.
   public ImmutableArray<LoftReport.Connector> Connectors { get; init; }
   public ImmutableArray<Point3D> Seams { get; init; }
   public ImmutableArray<int> InnerWires { get; init; }
+  public LoftLateralFaces LateralFaces { get; init; }
   public int LateralFaceCount { get; init; }
 public sealed record Kerf.Modeling.LoftReport.OvershootReport : IEquatable<LoftReport.OvershootReport>
   public OvershootReport()

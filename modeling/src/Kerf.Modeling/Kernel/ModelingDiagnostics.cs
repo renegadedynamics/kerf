@@ -219,7 +219,9 @@ public static class ModelingDiagnostics
     /// A warning: within a loft's face, two consecutive sections' exact curves don't run evenly together, so the
     /// pairing strays from equal arc length (or parameter) by more than a thousandth of the face's width (by
     /// <see cref="LoftPairing.ArcLengthThroughout"/>, more than 1e-5, where the curves couldn't be reparametrized):
-    /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
+    /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> (the part of
+    /// the side between two neighboring joined points, from the seam: a face of its own where the loop is split, a part
+    /// of its one face round where it is joined, decision 94601) and
     /// <c>section</c> (the pair's first, from 0), and by arc length throughout <c>fell-back</c>, 1 where the loft with its
     /// curves made to run evenly was refused and the loft as made built in its place. The joined points (vertices,
     /// connectors, seams) are exact. Also, with <c>fell-back</c> 1 alone, where <see cref="CornerPairing.Matched"/> joined

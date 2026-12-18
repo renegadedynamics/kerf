@@ -1256,15 +1256,19 @@ internal static partial class ControlledLoft
         // arc length throughout, where it is past the tolerance: where the sections' curves couldn't be reparametrized
         var departure = PairingDeparture(sections, columns, pairing, closed);
         var ofHole = "";
+        var parts = columns.Length;
         for (int h = 1; h < loops.Count; h++)
         {
             var d = PairingDeparture(loops[h].Sections, loops[h].Columns, pairing, closed);
             if (d.Largest > departure.Largest)
-                (departure, ofHole) = (d, $" round hole {loops[h].Sections[0].Hole + 1} of the first section");
+                (departure, ofHole, parts) = (d, $" round hole {loops[h].Sections[0].Hole + 1} of the first section", loops[h].Columns.Length);
         }
+        // Where it is: the part of the side between two neighboring joined points, a face of its own where the loop is
+        // split, a part of one face round where it is joined (decision 94601); `face` counts those parts, from the seam
+        var between = string.Create(CultureInfo.InvariantCulture, $"Between joined points {departure.Face + 1} and {(sections[0].Open ? departure.Face + 1 : (departure.Face + 1) % parts) + 1}{ofHole}");
         if (!throughout && departure.Largest > PairingWarning)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
-                $"In face {departure.Face + 1}{ofHole}, sections {departure.Section + first + 1} and {(departure.Section + 1) % k + first + 1} are paired up to {departure.Largest:P1} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}: their exact curves don't run evenly together there. Connectors place points exactly where they matter."))
+                $"{between}, sections {departure.Section + first + 1} and {(departure.Section + 1) % k + first + 1} are paired up to {departure.Largest:P1} of the width between them from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}: their exact curves don't run evenly together there. Connectors place points exactly where they matter."))
                 .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
         if (throughout && departure.Largest > PairingTolerance)
         {
@@ -1274,7 +1278,7 @@ internal static partial class ControlledLoft
                     ? "the loft with their curves made to run evenly together couldn't be proved free of folds and crossings, so it is built with its curves as made"
                     : $"the loft with their curves made to run evenly together was refused ({fellBack}), so it is built with its curves as made";
             var warning = Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
-                $"In face {departure.Face + 1}{ofHole}, sections {departure.Section + first + 1} and {(departure.Section + 1) % k + first + 1} are paired up to {departure.Largest:P3} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}, past {PairingTolerance:G1}: {why}. Connectors place points exactly where they matter."))
+                $"{between}, sections {departure.Section + first + 1} and {(departure.Section + 1) % k + first + 1} are paired up to {departure.Largest:P3} of the width between them from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}, past {PairingTolerance:G1}: {why}. Connectors place points exactly where they matter."))
                 .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section);
             WarningLog.Raise(fellBack is null ? warning : warning.WithValue("fell-back", 1));
         }
@@ -1708,9 +1712,9 @@ internal static partial class ControlledLoft
                         [("rail", i), ("largest", deviation), ("tolerance", centerline.Tolerance)]);
                 return report with { Crossings = [.. rails[i].Crossings], Deviation = deviation };
             })];
-        var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface, straight: shape == LoftInterpolation.Straight);
+        var (shape1, record, sides) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface, straight: shape == LoftInterpolation.Straight);
         // What later operations carry: the lateral faces' poles and degrees, from the columns' surfaces as the faces cut them
-        var (poleCount, largestDegree) = LateralPoles(loops, v, count, closed, shape != LoftInterpolation.Smooth);
+        var (poleCount, largestDegree) = LateralPoles(loops, v, count, closed, shape != LoftInterpolation.Smooth, sides);
         if (rails.Count > 1)
             WarnParametersDiffer(rails, railReports, loops, poleCount, size);
         ModelShape result = surface ? new Sketch(shape1).MadeBy(record, CreditRule.ConsumeAll, "Loft")
@@ -1725,9 +1729,10 @@ internal static partial class ControlledLoft
             PairingDeviation = departure.Largest,
             Start = startReport,
             End = endReport,
-            LateralFaceCount = columnCount,
+            LateralFaceCount = sides[0] == LoftLateralFaces.Split ? columnCount : 1,
+            LateralFaces = sides[0],
             Overshoot = overshoot,
-            Holes = HoleReport(loops, pairing),
+            Holes = HoleReport(loops, pairing, sides),
             Rails = [.. railReports],
             PoleCount = poleCount,
             LargestDegree = largestDegree,
@@ -1740,12 +1745,29 @@ internal static partial class ControlledLoft
     /// makes (along the loft at its rows, and at the column's own cuts), each piece's poles across times those of its span
     /// along (the knots strictly within it, and its degree plus one).
     /// </summary>
-    private static (int Poles, (int U, int V) Degree) LateralPoles(List<Loop> loops, double[] v, int count, bool closed, bool banded)
+    private static (int Poles, (int U, int V) Degree) LateralPoles(List<Loop> loops, double[] v, int count, bool closed, bool banded, LoftLateralFaces[] sides)
     {
         double[] rows = banded ? [.. Enumerable.Range(0, closed ? count + 1 : count).Select(s => s == count ? 1.0 : v[s])]
             : closed ? [0.0, v[count / 2], 1.0] : [0.0, 1.0];
         var (poles, du, dv) = (0, 0, 0);
-        foreach (var loop in loops)
+        foreach (var (loop, l) in loops.Select((x, i) => (x, i)))
+        {
+            // A joined loop's columns share their breakpoints' poles (decision 94601), and each shared breakpoint's knot is
+            // taken out once: two rows of poles fewer for each breakpoint but the seam, at the one degree across; a revolved loop's surfaces are its meridians' (decision
+            // 94602), counted here as the joined surface's, an upper bound
+            if (sides[l] != LoftLateralFaces.Split)
+            {
+                var degree = loop.Columns.Max(x => x.Basis.Degree);
+                var across = 1 + loop.Columns.Sum(x => x.Grid.GetLength(0) - 1 + (degree - x.Basis.Degree) * (LoftBasis.DistinctKnots(x.Basis.Knots).Values.Length - 1)) - (loop.Columns.Length - 1);
+                var basis = loop.Columns[0].VBasis;
+                for (int i = 0; i + 1 < rows.Length; i++)
+                {
+                    var inside = basis.Knots.Count(x => x > rows[i] + 1e-15 && x < rows[i + 1] - 1e-15);
+                    poles += across * (inside + basis.Degree + 1);
+                }
+                (du, dv) = (Math.Max(du, degree), Math.Max(dv, basis.Degree));
+                continue;
+            }
             foreach (var column in loop.Columns)
             {
                 var basis = column.VBasis;
@@ -1762,6 +1784,7 @@ internal static partial class ControlledLoft
                 }
                 (du, dv) = (Math.Max(du, column.Basis.Degree), Math.Max(dv, basis.Degree));
             }
+        }
         return (poles, (du, dv));
     }
 

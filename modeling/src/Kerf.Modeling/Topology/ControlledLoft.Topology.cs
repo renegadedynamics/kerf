@@ -36,21 +36,56 @@ internal static partial class ControlledLoft
     /// (decision 2716), kept only where it names every piece of the sections it was given. Each hole is a loop of faces
     /// made as the outer's are, turned to face into the hole, and an inner wire of each cap (decision 3250).
     /// </summary>
-    private static (Shape Made, ModelHistory? Record) Assemble(List<Loop> loops, double[] v, bool closed, bool banded,
+    private static (Shape Made, ModelHistory? Record, LoftLateralFaces[] Sides) Assemble(List<Loop> loops, double[] v, bool closed, bool banded,
                                                                 IReadOnlyList<Shape> given, Point3D? startTip = null, Point3D? endTip = null, bool surface = false,
                                                                 bool straight = false)
+    {
+        // Each loop without corners as one face round (decisions 94601, 94602); where the solid or sheet so made fails, the
+        // loft is made again as decision 2712 cut it, which is the same shape, so nothing is lost but the joins (said for
+        // whoever traces the loft); a failure there is the loft's, as before
+        if (!JoinsOff.Value)
+        {
+            (Shape Made, ModelHistory? Record, LoftLateralFaces[] Sides)? kept = null;
+            IReadOnlyList<Diagnostic> raised = [];
+            using (var trying = WarningLog.Trying())
+                try
+                {
+                    kept = AssembleKinds(loops, v, closed, banded, given, startTip, endTip, surface, straight, join: true);
+                    raised = trying.Raised;
+                }
+                catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+                {
+                    System.Diagnostics.Trace.TraceInformation($"Loft: its faces joined round each loop without corners (decision 94601) didn't make a valid result ({e.GetType().Name}: {e.Message}); its faces are as decision 2712 cuts them.");
+                    JoinFellBack?.Invoke(e);
+                }
+            if (kept is { } joinedMade)
+            {
+                foreach (var warning in raised)
+                    WarningLog.Raise(warning);
+                return joinedMade;
+            }
+        }
+        return AssembleKinds(loops, v, closed, banded, given, startTip, endTip, surface, straight, join: false);
+    }
+
+    // For tests: told why a loft's joined faces (decision 94601) were given up
+    internal static Action<Exception>? JoinFellBack { get; set; }
+
+    private static (Shape Made, ModelHistory? Record, LoftLateralFaces[] Sides) AssembleKinds(List<Loop> loops, double[] v, bool closed, bool banded,
+                                                                IReadOnlyList<Shape> given, Point3D? startTip, Point3D? endTip, bool surface,
+                                                                bool straight, bool join)
     {
         // A Straight loft's faces and edges as the plain geometry they are (decision 3377); where that can't be built, as
         // B-splines, as before: the same shape either way, so nothing is lost but the kinds
         // (the try's warnings, if any, said for the step only where it is kept)
         if (straight && banded)
         {
-            (Shape Made, ModelHistory? Record)? kept = null;
+            (Shape Made, ModelHistory? Record, LoftLateralFaces[] Sides)? kept = null;
             IReadOnlyList<Diagnostic> raised = [];
             using (var trying = WarningLog.Trying())
                 try
                 {
-                    kept = AssembleOnce(loops, v, closed, banded, given, startTip, endTip, surface, ruled: true);
+                    kept = AssembleOnce(loops, v, closed, banded, given, startTip, endTip, surface, ruled: true, join);
                     raised = trying.Raised;
                 }
                 catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
@@ -66,15 +101,15 @@ internal static partial class ControlledLoft
                 return ruledMade;
             }
         }
-        return AssembleOnce(loops, v, closed, banded, given, startTip, endTip, surface, ruled: false);
+        return AssembleOnce(loops, v, closed, banded, given, startTip, endTip, surface, ruled: false, join);
     }
 
     // For tests: told why a Straight loft's plain faces were given up (decision 3377), and made to give them up
     internal static Action<Exception>? RuledFellBack { get; set; }
     internal static readonly AsyncLocal<bool> RuledFails = new();
 
-    private static (Shape Made, ModelHistory? Record) AssembleOnce(List<Loop> loops, double[] v, bool closed, bool banded,
-                                                                IReadOnlyList<Shape> given, Point3D? startTip, Point3D? endTip, bool surface, bool ruled)
+    private static (Shape Made, ModelHistory? Record, LoftLateralFaces[] Sides) AssembleOnce(List<Loop> loops, double[] v, bool closed, bool banded,
+                                                                IReadOnlyList<Shape> given, Point3D? startTip, Point3D? endTip, bool surface, bool ruled, bool join)
     {
         // An open loop's breakpoints run from its sections' starts to their ends, one more than its columns, and its first
         // and last edges along the loft bound one face each (decision 3251); a surface loft has no caps
@@ -104,7 +139,20 @@ internal static partial class ControlledLoft
         Curve2D Along(double at) => new LineCurve2D(new Point2D(at, 0), new Direction2D(0, 1));
 
         var faces = new List<Face>();
-        var made = loops.Select(loop => Lateral(loop.Columns, loop.Points, loop.Sections)).ToList();
+        // Each loop without corners joined into one face round (decision 94601), on its exact surfaces where its sections
+        // are circles on one axis (decision 94602); null where it keeps a face per column
+        var joins = loops.Select(loop => join ? JoinOf(loop, open) : null).ToArray();
+        if (!closed)
+            for (int l = 0; l < loops.Count; l++)
+                if (joins[l] is { } joined)
+                {
+                    var reach = 0.0;
+                    foreach (var p in loops[l].Points)
+                        reach = Math.Max(reach, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+                    joined.Exact = ExactOf(loops[l], joined, bands, rows, s => TipAt(s) is null, first, EdgeTolerance / 10 + 1e-12 * reach);
+                }
+        var made = loops.Select((loop, l) => joins[l] is { } joined ? JoinedLateral(loop, joined) : Lateral(loop.Columns, loop.Points, loop.Sections)).ToList();
+        var sides = joins.Select(x => x is null ? LoftLateralFaces.Split : x.Exact is null ? LoftLateralFaces.Joined : LoftLateralFaces.Revolved).ToArray();
         for (int l = 0; l < loops.Count; l++)
             foreach (var list in made[l].Lateral)
                 faces.AddRange(list);
@@ -495,6 +543,118 @@ internal static partial class ControlledLoft
                     yield return edges[n];
             }
         }
+        // A joined loop's faces (decision 94601): one face for each band, round the loop, its surface the joined one (or
+        // its band's exact surface, decision 94602); one edge for each row, closed at the seam's vertex, the section's curve
+        // round it (its circle, on an exact surface); one seam edge for each band, carried on its face's surface twice, at
+        // u = 0 and at u's end; the faces' edges in the same arrays as a loop of one column's
+        (List<Face>[,] Lateral, Edge[,] RowEdges, Vertex[,] Vertices, List<Edge>[,] BreakEdges) JoinedLateral(Loop loop, JoinedLoop joined)
+        {
+            if (joined.Exact is not null)
+                try
+                {
+                    return JoinedFaces(loop, joined, joined.Exact);
+                }
+                catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+                {
+                    // Not silent: why the exact surfaces were given up (the shape is the same, within the plain faces' tolerance)
+                    System.Diagnostics.Trace.TraceInformation($"Loft: a loop's exact surfaces (decision 94602) couldn't be built ({e.GetType().Name}: {e.Message}); its face is the joined B-spline.");
+                    joined.Exact = null;
+                }
+            return JoinedFaces(loop, joined, null);
+        }
+
+        (List<Face>[,] Lateral, Edge[,] RowEdges, Vertex[,] Vertices, List<Edge>[,] BreakEdges) JoinedFaces(Loop loop, JoinedLoop joined, ExactBand[]? exact)
+        {
+            var points = loop.Points;
+            var vertices = new Vertex[rows.Length, 1];
+            for (int r = 0; r < rows.Length; r++)
+                vertices[r, 0] = TipAt(rows[r].Section) is { } t ? Vertex.VertexAt(t) : Vertex.VertexAt(points[rows[r].Section - first, 0]);
+            var surfaces = new Surface[bands.Length];
+            for (int b = 0; b < bands.Length; b++)
+                surfaces[b] = exact is not null ? exact[b].Surface
+                    : bands.Length == 1 && bands[b].V0 == 0 && bands[b].V1 == 1 ? joined.Surface
+                    : joined.Surface.Segmented(0, joined.End, bands[b].V0, bands[b].V1, 1e-15, 1e-15);
+            // Where a row is on a band's surface: a line across it at the row's v
+            Curve2D RowOn(int b, bool top) => exact is not null
+                ? new LineCurve2D(new Point2D(0, top ? exact[b].Top : exact[b].Bottom), new Direction2D(1, 0))
+                : Across(top ? bands[b].V1 : bands[b].V0);
+            var turn = exact is not null ? 2 * Math.PI : joined.End;
+
+            var rowEdges = new Edge[rows.Length, 1];
+            Dictionary<(int R, int B, bool Top), Edge>? degenerate = null;
+            for (int r = 0; r < rows.Length; r++)
+            {
+                var on = new List<(Curve2D, Surface)>();
+                var at = new List<(int B, bool Top)>();
+                for (int b = 0; b < bands.Length; b++)
+                    foreach (var top in new[] { false, true })
+                        if ((top ? bands[b].Top : bands[b].Bottom) == r)
+                        {
+                            on.Add((RowOn(b, top), surfaces[b]));
+                            at.Add((b, top));
+                        }
+                var vertex = vertices[r, 0];
+                if (TipAt(rows[r].Section) is not null)
+                {
+                    // The tip: a point of space, a line in the parameters of each band it bounds, an edge for each
+                    rowEdges[r, 0] = Failures.Get(Edge.Degenerate(vertex, on[0].Item1, on[0].Item2, new Interval(0, turn), EdgeTolerance), () => "a loft's tip");
+                    for (int n = 1; n < on.Count; n++)
+                        (degenerate ??= [])[(r, at[n].B, at[n].Top)] = Failures.Get(Edge.Degenerate(vertex, on[n].Item1, on[n].Item2, new Interval(0, turn), EdgeTolerance), () => "a loft's tip");
+                    continue;
+                }
+                var s = rows[r].Section - first;
+                Curve3D curve;
+                if (exact is not null)
+                {
+                    // The section's circle, from its seam, anticlockwise about the axis: its angle is the surfaces' u
+                    var circle = joined.Circles![s];
+                    var center = circle.Axis.Origin;
+                    var radial = vertex.Point - center;
+                    radial -= joined.Axis * radial.Dot(joined.Axis);
+                    curve = new CircleCurve3D(new Frame3D(center, joined.Axis.ToDirection(), radial.ToDirection()), radial.Magnitude);
+                }
+                else
+                    curve = joined.Curves[s].ToBSpline();
+                rowEdges[r, 0] = Failures.Get(Edge.FromCurves(curve, new Interval(0, turn), vertex, vertex, on, EdgeTolerance), () => "a loft's section edge");
+            }
+            Edge RowEdge(int r, int b, bool top) => degenerate is not null && degenerate.TryGetValue((r, b, top), out var own) ? own : rowEdges[r, 0];
+
+            // The seam's edge in each band, on its face twice: as the face runs up its right side (u at its end), and down
+            // its left (u = 0)
+            var seams = new List<Edge>[1, bands.Length];
+            BSplineCurve3D? iso = exact is null ? IsoAcross(joined.Grid, joined.U, joined.V, 0) : null;
+            for (int b = 0; b < bands.Length; b++)
+            {
+                var (from, to) = (vertices[bands[b].Bottom, 0], vertices[bands[b].Top, 0]);
+                Edge seam;
+                if (exact is not null)
+                    seam = Failures.Get(Edge.FromCurves(exact[b].Seam, exact[b].SeamRange, from, to, [(exact[b].SeamAtTurn, surfaces[b]), (exact[b].SeamAtStart, surfaces[b])], EdgeTolerance),
+                                        () => "a loft's seam edge");
+                else
+                {
+                    var (a0, a1) = (bands[b].V0, bands[b].V1);
+                    var curve = bands.Length > 1 ? iso!.Segmented(a0, a1, 1e-15) : iso!;
+                    seam = Failures.Get(Edge.FromCurves(curve, new Interval(a0, a1), from, to, [(Along(joined.End), surfaces[b]), (Along(0), surfaces[b])], EdgeTolerance),
+                                        () => "a loft's seam edge");
+                }
+                seams[0, b] = [seam];
+            }
+
+            // Each band's face, bounded anticlockwise in its parameters: its bottom row, the seam up at u's end, its top row
+            // back, the seam down at u = 0
+            var lateral = new List<Face>[1, bands.Length];
+            for (int b = 0; b < bands.Length; b++)
+            {
+                var seam = seams[0, b][0];
+                Edge[] edges = [RowEdge(bands[b].Bottom, b, false), seam, RowEdge(bands[b].Top, b, true).Reversed(), seam.Reversed()];
+                var wire = Failures.Get(Wire.FromEdges(edges), () => "a loft's face's wire");
+                var face = Failures.Get(Face.FromSurface(surfaces[b], boundary: wire, checkResult: false), () => "a loft's face");
+                // A hole's faces face into it
+                lateral[0, b] = [loop != loops[0] ? face.Reversed() : face];
+            }
+            return (lateral, rowEdges, vertices, seams);
+        }
+
         // The caps, on the end sections' planes, bounded by the lateral faces' own edges (the first row's and the last's):
         // the first faces back along the loft
         var capRows = closed || surface ? [] : new[] { 0, rows.Length - 1 }.Where(r => TipAt(rows[r].Section) is null).ToArray();
@@ -504,7 +664,7 @@ internal static partial class ControlledLoft
             var r = capRows[c];
             var section = loops[0].Sections[rows[r].Section - first];
             // A column closed to a point leaves only its vertex on the cap
-            Wire RowWire(int l) => Failures.Get(Wire.FromEdges([.. Enumerable.Range(0, loops[l].Columns.Length).Select(j => made[l].RowEdges[r, j]).Where(e => !e.IsDegenerate)]), () => "a loft's cap's wire");
+            Wire RowWire(int l) => Failures.Get(Wire.FromEdges([.. Enumerable.Range(0, made[l].RowEdges.GetLength(1)).Select(j => made[l].RowEdges[r, j]).Where(e => !e.IsDegenerate)]), () => "a loft's cap's wire");
             var wire = RowWire(0);
             // Its holes' wires run the other way round it
             var holes = Enumerable.Range(1, loops.Count - 1).Select(l => RowWire(l).Reversed()).ToList();
@@ -555,6 +715,52 @@ internal static partial class ControlledLoft
         {
             var (sections, columns, count) = (loop.Sections, loop.Columns, loop.Columns.Length);
             var (lateral, rowEdges, vertices, breakEdges) = made[l];
+            // A joined loop (decision 94601): its band's face generated by every section edge it passes through; its seam's
+            // edge by the seam's vertex on each section (or the edge the seam lies in); each section's edges modified into its
+            // row's one edge, and its vertex at the seam into the row's vertex. Its other vertices end inside the row's edge
+            if (joins[l] is not null)
+            {
+                for (int b = 0; b < bands.Length; b++)
+                {
+                    var (v0, v1) = (bands[b].V0, bands[b].V1);
+                    var inBand = Enumerable.Range(0, k).Where(s => v[s] >= v0 && v[s] <= v1);
+                    if (closed && bands[b].Top == 0)
+                        inBand = inBand.Append(0);
+                    foreach (var s in inBand.Where(s => TipAt(s) is null))
+                    {
+                        for (int j = 0; j < count; j++)
+                            Add(generated, sections[s - first].Pieces[columns[j].Piece[s - first]].Edge, lateral[0, b][0]);
+                        var seamPiece = sections[s - first].Pieces[columns[0].Piece[s - first]];
+                        Add(generated, SeamVertex(s) ?? seamPiece.Edge, breakEdges[0, b][0]);
+                    }
+                }
+                for (int r = 0; r < rows.Length; r++)
+                {
+                    var s = rows[r].Section;
+                    if (TipAt(s) is not null)
+                    {
+                        Add(modified, given[s], vertices[r, 0]);
+                        continue;
+                    }
+                    for (int j = 0; j < count; j++)
+                        Add(modified, sections[s - first].Pieces[columns[j].Piece[s - first]].Edge, rowEdges[r, 0]);
+                    if (SeamVertex(s) is { } vertex)
+                        Add(modified, vertex, vertices[r, 0]);
+                    else
+                        Add(generated, sections[s - first].Pieces[columns[0].Piece[s - first]].Edge, vertices[r, 0]);
+                }
+                continue;
+            }
+            Shape? SeamVertex(int s)
+            {
+                s -= first;
+                var piece = sections[s].Pieces[columns[0].Piece[s]];
+                var t = columns[0].TA[s];
+                if (t != piece.T0)
+                    return null;
+                var p = piece.At(t);
+                return piece.Edge.Vertices().MinBy(x => x.Point.DistanceTo(p));
+            }
             // Section s's vertex at column j's start, if the breakpoint is one
             Shape? EndVertex(int s)
             {
@@ -641,7 +847,7 @@ internal static partial class ControlledLoft
                                                 s => generated.TryGetValue(s, out var g) ? g : [], given, result);
         if (!record.NamesEveryPieceOf(given, result))
             record = null;
-        return (result, record);
+        return (result, record, sides);
     }
 
     /// <summary>A column's surface's curve across it at <paramref name="at"/> along the loft, exactly (its poles' rows there).</summary>

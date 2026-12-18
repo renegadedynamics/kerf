@@ -179,8 +179,8 @@ public class ControlledLoftTests
     [InlineData("duct, quadrants to corners", 5159.183886262558, 4, 45.0, false)]
     // The handle and the ring at the figures every precision gives since the integration breaks where a boundary crosses the
     // surface's knots: 4931.015011241718 and 15406.985779733835 before, the default's alone (decision 2978)
-    [InlineData("handle, tangent both ends", 4931.0084026063305, 2, 0.0, true)]
-    [InlineData("handle, free", 6434.393090935633, 2, 0.0, true)]
+    [InlineData("handle, tangent both ends", 4931.0084026063305, 1, 0.0, true)] // circles: one face round (decision 94601), two before
+    [InlineData("handle, free", 6434.393090935633, 1, 0.0, true)] // circles: one face round (decision 94601), two before
     [InlineData("twisted rectangles, connectors", 4000.0, 4, 90.0, false)]
     [InlineData("twisted rectangles, automatic", 6500.0, 4, 0.0, true)]
     [InlineData("twisted rectangles, connectors, normal both ends", 4493.496437401836, 4, 90.0, false)]
@@ -462,8 +462,10 @@ public class ControlledLoftTests
         // Paired within the tolerance, by the loft's measure and by the surfaces' own arc length alike, where the curves as
         // made were paired 'before' apart (the same sections by parameter, whose curves are as made)
         Assert.InRange(made.Report.PairingDeviation, 0, 1e-5);
-        Assert.InRange(SurfacePairing(solid), 0, 1e-5);
-        Assert.Equal(before, SurfacePairing(Built(Make(sections, new ModelLoftOptions { Pairing = LoftPairing.Parameter })).Part.Solids().Single()), 1e-3);
+        // (measured face by face on the loft made split, LoftSplit: a loop joined into one face round, decision 94601, is
+        // the same surfaces, its pairing between joined points as theirs)
+        Assert.InRange(SurfacePairing(LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w), Throughout)).Value.Part.Solids().Single()), 0, 1e-5);
+        Assert.Equal(before, SurfacePairing(LoftSplit.Made(() => Built(Make(sections, new ModelLoftOptions { Pairing = LoftPairing.Parameter }))).Part.Solids().Single()), 1e-3);
         // The sections are kept: the faces' ends lie within the fit's 1e-8 mm of them (decision 3308; the far pair, 2.2e5
         // from the origin, within its rounding floor, 1e-13 of that)
         Assert.InRange(FacesOffEnds(solid, sections), 0, name.EndsWith("origin", StringComparison.Ordinal) ? 3e-8 : 1e-8);
@@ -487,7 +489,9 @@ public class ControlledLoftTests
             var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
             Assert.Equal(result.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
             Assert.Equal(0, warning.Values.Single(x => x.Name == "section").Value);
-            Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, result.Value.Report.LateralFaceCount - 1);
+            // The part between two joined points it is in, from the seam: a face where the loop is split; counted against
+            // the faces made split (the ellipse to the circle is one face round, decision 94601)
+            Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Report.LateralFaceCount - 1);
         }
         // Lines, circles and a duct of both: within a thousandth, so no warning
         foreach (var name in new[] { "duct, connectors", "twisted rectangles, connectors", "ring, closed", "square to triangle, automatic" })
@@ -593,7 +597,10 @@ public class ControlledLoftTests
         var byLength = Loft(sections.Select(w => (Shape)w));
         var result = Loft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * 1e-12);
+        // The pinned volume is the faces' made split (decision 2712); joined into one face round (decision 94601), the same
+        // shape, its volume integrated over the one face reads 1.2e-11 of it away
+        Assert.Equal(volume, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Part.Solids().Single().Volume, volume * 1e-12);
+        Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * 1e-10);
         // The loft as made, to the bit (decision 3051)
         Assert.Equal(byLength.Value.Part.Solids().Single().Volume, result.Value.Part.Solids().Single().Volume);
         Assert.Equal(PolesHash(byLength.Value.Part.Solids().Single()), PolesHash(result.Value.Part.Solids().Single()));
@@ -652,14 +659,15 @@ public class ControlledLoftTests
     public void By_arc_length_the_turned_ellipses_are_as_they_were_to_the_bit(bool normalEnds, string hash, double volume)
     {
         var options = normalEnds ? new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() } : new ModelLoftOptions();
-        var result = Loft([E(0, 0), E(20, 90)], options);
+        // Made split (LoftSplit): the hash pins the columns' poles, as before the joins of decision 94601
+        var result = LoftSplit.Made(() => Loft([E(0, 0), E(20, 90)], options));
         Assert.True(result.IsSuccess, result.Error?.Message);
         var solid = result.Value.Part.Solids().Single();
         Assert.Equal(hash, PolesHash(solid));
         Assert.Equal(volume, solid.Volume);
         Assert.Equal(0.2869258027382369, result.Value.Report.PairingDeviation);
         var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
-        Assert.Equal("In face 1, sections 1 and 2 are paired up to 28.7 % of the face's width from equal arc length: their exact curves don't run evenly together there. Connectors place points exactly where they matter.", warning.Message);
+        Assert.Equal("Between joined points 1 and 2, sections 1 and 2 are paired up to 28.7 % of the width between them from equal arc length: their exact curves don't run evenly together there. Connectors place points exactly where they matter.", warning.Message);
     }
 
     [Theory]

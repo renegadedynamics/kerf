@@ -429,6 +429,39 @@ public enum CornerPairing
     DrawingOrder,
 }
 
+/// <summary>
+/// How a loft's side faces were made round a loop of its sections (<see cref="LoftReport.LateralFaces"/>,
+/// <see cref="LoftReport.HoleChain.LateralFaces"/>; decisions 94601 and 94602).
+/// </summary>
+public enum LoftLateralFaces
+{
+    /// <summary>
+    /// A face between each two neighboring breakpoints (decision 2712): where a section has a corner, or a smooth join where
+    /// its shape changes (a rounded rectangle's, decision 3376), or a connector other than the seam is given (by
+    /// <see cref="ModelLoftOptions.Connectors"/>, a tag or a rail); where the faces so cut meet at a crease between the
+    /// sections (sections paired at paces in different ratios at a breakpoint: turned ellipses, a spline blob to a circle),
+    /// or a face is a rational B-spline of several spans (by <see cref="LoftPairing.ArcLengthThroughout"/>), which one face
+    /// smooth across couldn't hold exactly; for an open loft; and for a loop cut along the loft (beside a rail, or where it
+    /// closes to a point at a middle section).
+    /// </summary>
+    Split,
+
+    /// <summary>
+    /// One face round the loop (in each band, for a <see cref="LoftInterpolation.Straight"/> or
+    /// <see cref="LoftInterpolation.NoOvershoot"/> loft through more than two sections), with a seam edge where its first
+    /// face starts: the faces it would be split into, their surfaces joined end to end, exactly (each step the same surface,
+    /// no fitting), so the shape is the same, and smooth (C1) across where they met. Each section is one edge round it.
+    /// </summary>
+    Joined,
+
+    /// <summary>
+    /// As <see cref="Joined"/>, its sections all circles on one axis, joined without twist: each face on the exact
+    /// cylinder, cone or surface of revolution the loft lies on, within the plain faces' tolerance (1e-8 mm, and 1e-12 of
+    /// the loft's reach from the origin), and each section's edge its circle.
+    /// </summary>
+    Revolved,
+}
+
 /// <summary>How a loft pairs the points of one section with the next's between the points it joins.</summary>
 public enum LoftPairing
 {
@@ -645,7 +678,11 @@ public sealed record LoftReport
     /// <param name="Seams">Its seam on each section, where its first face starts.</param>
     /// <param name="Connectors">The lines it runs along between sections, as <see cref="Connectors"/> says for the outer.</param>
     /// <param name="LateralFaceCount">How many faces round it, as <see cref="LateralFaceCount"/> counts them for the outer.</param>
-    public sealed record HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<Connector> Connectors, int LateralFaceCount);
+    public sealed record HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<Connector> Connectors, int LateralFaceCount)
+    {
+        /// <summary>How its faces were made round it, as <see cref="LoftReport.LateralFaces"/> says for the outer.</summary>
+        public LoftLateralFaces LateralFaces { get; init; }
+    }
 
     /// <summary>
     /// How far a loft strays past its sections between neighbors (<see cref="Overshoot"/>). At each point across
@@ -721,12 +758,20 @@ public sealed record LoftReport
     public required EndReport? End { get; init; }
 
     /// <summary>
-    /// The lateral faces round the loft, one between each pair of neighboring joined points; a face is also cut where a
-    /// section's arc of a circle or an ellipse would span more than half a turn, and a closed loop joined at one point
-    /// only (its seam, as circles are) is cut in two, so no face wraps round onto itself (decision 2712): a loft of
-    /// circles has two, where a loft over the kernel's ThruSections gives one face with a seam edge.
+    /// The lateral faces round the loft (in each band, for a <see cref="LoftInterpolation.Straight"/> or
+    /// <see cref="LoftInterpolation.NoOvershoot"/> loft): 1 where its sections have no corners (<see cref="LateralFaces"/>
+    /// <see cref="LoftLateralFaces.Joined"/> or <see cref="LoftLateralFaces.Revolved"/>: a loft of circles has one face with a seam edge,
+    /// decision 94601); else one between each pair of neighboring joined points, a face also cut where a section's arc of a
+    /// circle or an ellipse would span more than half a turn (decision 2712).
     /// </summary>
     public required int LateralFaceCount { get; init; }
+
+    /// <summary>
+    /// How the side faces were made round the outer loop (decisions 94601 and 94602): <see cref="LoftLateralFaces.Split"/> a face
+    /// between each two breakpoints, <see cref="LoftLateralFaces.Joined"/> one face round, <see cref="LoftLateralFaces.Revolved"/> one
+    /// face round on the exact cylinder, cone or surface of revolution. Each hole's is <see cref="HoleChain.LateralFaces"/>.
+    /// </summary>
+    public LoftLateralFaces LateralFaces { get; init; }
 
     /// <summary>
     /// How far the loft strays past its sections between neighbors, proved or measured; on every loft, whether it warns
@@ -801,7 +846,11 @@ public sealed record LoftReport
     /// <summary>How the loft was held square to its centerline; null without one.</summary>
     public CenterlineReport? Centerline { get; init; }
 
-    /// <summary>The poles of all its lateral faces' surfaces, summed: what later operations on it carry.</summary>
+    /// <summary>
+    /// The poles of all its lateral faces' surfaces, summed: what later operations on it carry. A loop whose faces are
+    /// <see cref="LoftLateralFaces.Revolved"/> is counted as its joined B-spline surface would be, more than its cylinders, cones
+    /// and meridians carry.
+    /// </summary>
     public int PoleCount { get; init; }
 
     /// <summary>The largest degree of its lateral faces' surfaces, across (U) and along (V) the loft.</summary>

@@ -3877,6 +3877,10 @@ Kerf.Modeling.LoftInterpolation			enum	to fill
 Kerf.Modeling.LoftInterpolation.NoOvershoot			enum-member	to fill
 Kerf.Modeling.LoftInterpolation.Smooth			enum-member	to fill
 Kerf.Modeling.LoftInterpolation.Straight			enum-member	to fill
+Kerf.Modeling.LoftLateralFaces			enum	new in 0.13.0 (decision 94601)
+Kerf.Modeling.LoftLateralFaces.Joined			enum-member	new in 0.13.0 (decision 94601)
+Kerf.Modeling.LoftLateralFaces.Revolved			enum-member	new in 0.13.0 (decision 94602)
+Kerf.Modeling.LoftLateralFaces.Split			enum-member	new in 0.13.0 (decision 94601)
 Kerf.Modeling.LoftPairing			enum	
 Kerf.Modeling.LoftPairing.ArcLength		arc_length	enum-member	b123d derived (verify)
 Kerf.Modeling.LoftPairing.ArcLengthThroughout			enum-member	new in 0.11.0 (decision 3050)
@@ -3955,12 +3959,14 @@ Kerf.Modeling.LoftReport.HoleChain.Equals			member	to fill
 Kerf.Modeling.LoftReport.HoleChain.GetHashCode			member	to fill
 Kerf.Modeling.LoftReport.HoleChain.InnerWires			member	to fill
 Kerf.Modeling.LoftReport.HoleChain.LateralFaceCount			member	to fill
+Kerf.Modeling.LoftReport.HoleChain.LateralFaces			member	new in 0.13.0 (decision 94601)
 Kerf.Modeling.LoftReport.HoleChain.Seams			member	to fill
 Kerf.Modeling.LoftReport.HoleChain.ToString			member	to fill
 Kerf.Modeling.LoftReport.Holes			member	to fill
 Kerf.Modeling.LoftReport.Interpolation			member	to fill
 Kerf.Modeling.LoftReport.LargestDegree			member	to fill
 Kerf.Modeling.LoftReport.LateralFaceCount		columns	member	b123d derived (verify); was Kerf.Modeling.LoftReport.Columns
+Kerf.Modeling.LoftReport.LateralFaces			member	new in 0.13.0 (decision 94601)
 Kerf.Modeling.LoftReport.Overshoot			member	to fill
 Kerf.Modeling.LoftReport.OvershootReport			type	to fill
 Kerf.Modeling.LoftReport.OvershootReport.At			member	to fill

@@ -102,8 +102,10 @@ public static class LoftCatalogue
     private static IEnumerable<Face> BoxSides() =>
         global::Kerf.Modeling.Operations.Extrude(ShapeFactory.FromWires(Rectangle(20, 20, 0), [], fix: true).Value, 10).Value.Faces().ToList();
 
+    // Made split (LoftSplit), as the pinned hashes were: joined (decision 94601) it is the same surface as one face, whose
+    // own evaluation moves the poles the end takes from it by rounding (LoftOneFaceTests carries on from a joined one)
     private static IEnumerable<Face> LoftSide() =>
-        global::Kerf.Modeling.Operations.Loft([Ellipse(12, 5, 0), Circle(8, 20)], new ModelLoftOptions()).Value.Part.Faces().ToList();
+        LoftSplit.Made(() => global::Kerf.Modeling.Operations.Loft([Ellipse(12, 5, 0), Circle(8, 20)], new ModelLoftOptions()).Value.Part.Faces().ToList());
 
     private static IEnumerable<Face> TubeFaces() =>
         global::Kerf.Modeling.Operations.Extrude(Holed(Circle(10, 0), Circle(4, 0)), 20).Value.Faces().ToList();
@@ -155,7 +157,10 @@ public static class LoftCatalogue
     }
 
     /// <summary>The case built: its hash, or the failure's code.</summary>
-    public static string Outcome(Case c)
+    // Made split (LoftSplit): the hashes pin the columns' poles face by face, as before the joins of decision 94601
+    public static string Outcome(Case c) => LoftSplit.Made(() => OutcomeOf(c));
+
+    private static string OutcomeOf(Case c)
     {
         var sections = c.Sections();
         if (c.Surface)
