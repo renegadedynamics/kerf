@@ -298,4 +298,53 @@ public class IntAna_IntQuadQuadPropertyTests
         Assert.True(aMinNorth < 1e-6, $"{aMinNorth}");
         Assert.True(aMinSouth < 1e-6, $"{aMinSouth}");
     }
+
+    // Decision 93301's touch points, and where there are none: a sphere centred (to rounding) on a cylinder's axis, of its
+    // radius, is tangent to it along a whole circle, and DIS is flat to rounding there. Its rounding's "maxima" were taken
+    // for touches: a fillet's corner ball at the limit (a plate 50000 x 50000 x 10000 rounded by 5000, the axis 1.8e-12 off
+    // the ball's centre, as the fillet makes them) got 2 to 12 points on its equator, and the fillet failed. At every scale,
+    // that pair gives no point, and a sphere resting on a cylinder still gives its one touch, on both surfaces
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1000.0)]
+    [InlineData(10000.0)]
+    public void CylinderSphere_TouchPoints_OnlyWhereTheyTouch(double theSize)
+    {
+        double r = theSize / 2 * (1 - 2e-16), off = 1.8189894035458565E-16 * theSize;
+        Cylinder3D aCyl = new(new CoordinateSystem(new Point3D(-off, off, -1.5 * theSize), new Direction3D(0, 0, -1), new Direction3D(1, 0, 0)), r);
+        Sphere3D aBall = new(new CoordinateSystem(new Point3D(0, 0, -1.5 * theSize), Direction3D.D.Z, Direction3D.D.X), r);
+        IntQuadQuad anInt = new(aCyl, new Quadric(aBall), 1.0e-7);
+        Assert.True(anInt.IsDone);
+        Assert.Equal(0, anInt.PntCount);
+
+        // A ball r / 2 resting on the cylinder's outside, its centre 1.5 r from the axis: the touch at (r, 0) from the axis,
+        // as a point; or, at a large size, where the root finder splits DIS's double root by rounding into a loop wider
+        // than the tolerance (1.5e-8 of the size: about the square root of rounding), as that loop (decision 93301 keeps
+        // such a curve), within 3e-8 of the size
+        Sphere3D aRest = new(new CoordinateSystem(new Point3D(1.5 * r - off, off, -1.2 * theSize), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), r / 2);
+        anInt = new IntQuadQuad(aCyl, new Quadric(aRest), 1.0e-7);
+        Assert.True(anInt.IsDone);
+        Point3D aTouch = new(r - off, off, -1.2 * theSize);
+        var aFound = new List<Point3D>();
+        for (int i = 1; i <= anInt.PntCount; i++)
+        {
+            aFound.Add(anInt.Point(i));
+        }
+        for (int i = 1; i <= anInt.CurveCount; i++)
+        {
+            Curve aC = anInt.Curve(i);
+            aC.Domain(out double aFirst, out double aLast);
+            for (int k = 0; k <= 20; k++)
+            {
+                aFound.Add(aC.Value(aFirst + (aLast - aFirst) * k / 20));
+            }
+        }
+        Assert.True(theSize > 1 ? aFound.Count > 0 : anInt.PntCount == 1 && anInt.CurveCount == 0, $"{anInt.PntCount} points, {anInt.CurveCount} curves");
+        foreach (Point3D aP in aFound)
+        {
+            Assert.True(aP.DistanceTo(aTouch) < 3e-8 * theSize, $"{aP} is {aP.DistanceTo(aTouch)} from the touch");
+            Assert.Equal(r / 2, aP.DistanceTo(aRest.Origin), 1e-7 * Math.Max(1, theSize));
+            Assert.Equal(r, new Line3D(aCyl.Axis).DistanceTo(aP), 1e-7 * Math.Max(1, theSize));
+        }
+    }
 }

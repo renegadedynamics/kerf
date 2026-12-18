@@ -692,9 +692,21 @@ internal class IntQuadQuad
         const int samples = 64;
         double step = (M_PI + M_PI) / samples;
         Span<double> values = stackalloc double[samples];
+        double least = double.MaxValue, most = double.MinValue;
         for (int k = 0; k < samples; k++)
         {
             values[k] = Dis(k * step);
+            least = Math.Min(least, values[k]);
+            most = Math.Max(most, values[k]);
+        }
+        // A DIS flat to rounding has no touch to find: the surfaces are tangent along a whole circle (a sphere centred on
+        // the cylinder's axis, of its radius, as a fillet's corner ball in its edge's cylinder), and its "maxima" are
+        // rounding's. Rounding is about 1e-16 of the terms' size; DIS is taken as flat within 1e-11 of it, a geometric
+        // difference of about 1e-11 of the radii
+        double size = Math.Abs(c1) + Math.Abs(css) + Math.Abs(ccc) + 2.0 * (Math.Abs(csc) + Math.Abs(cs) + Math.Abs(cc));
+        if (!(most - least > 1e-11 * size))
+        {
+            return;
         }
         for (int k = 0; k < samples; k++)
         {

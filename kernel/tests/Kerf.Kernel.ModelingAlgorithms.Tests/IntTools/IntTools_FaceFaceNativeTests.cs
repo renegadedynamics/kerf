@@ -293,7 +293,7 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
 
     private sealed class Tally
     {
-        public int Cases, SameOutcome, Lines, IdenticalLines, Records, IdenticalRecords, Values, Points, IdenticalPoints;
+        public int Cases, SameOutcome, Lines, IdenticalLines, Records, IdenticalRecords, Values, Points, IdenticalPoints, Attributed;
         public double MaxDeviation;
         public string MaxDeviationWhat = "";
         public readonly List<string> Differences = [];
@@ -337,11 +337,13 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
             return;
         }
         bool aLineIdentical = true;
+        int aLine = 0;
         for (int i = 2; i < aN.Length; i++)
         {
             string aTag = aN[i].Split(' ')[0];
             if (aTag == "line")
             {
+                aLine++;
                 if (i > 2)
                 {
                     theTally.IdenticalLines += aLineIdentical ? 1 : 0;
@@ -365,6 +367,10 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
                 continue;
             }
             aLineIdentical = aTag == "pnt" && aLineIdentical;
+            if (aTag is "c3" or "s3" && Attributed(theCase, aLine, theTally))
+            {
+                continue;
+            }
             if (aTag is "s3" or "s1" or "s2")
             {
                 double aDev = SampleDeviation(aN[i], aP[i], aTag == "s3" ? 3 : 2);
@@ -389,6 +395,54 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
         }
     }
 
+    // Attributed (decision 93302): OCCT approximates a cylinder's curve on a sphere in 3D only (to 1e-5, p-curves by
+    // projection) when it passes through the sphere's pole, its axis within 1e-7 (squared) of the pole; Kerf also when the
+    // curve passes within 0.03 of the smaller radius of the polar axis, where the approximation with p-curves lost curves
+    // or made them up to 2% long. Case 374 (cylinder/sphere, no p-curves asked) has a line that passes that near: its 3D
+    // curve isn't native's (the line's presence, its tolerances and its 2D curves are; the samples differ by 4.3e-7,
+    // within the 1e-5), and with the reach taken back to OCCT's it is native's to the bit. It is checked instead: 201
+    // points of the port's curve on both surfaces, within the line's stated tolerance
+    private static readonly HashSet<int> NearPole = [374];
+
+    private static bool Attributed(Case theCase, int theLine, Tally theTally)
+    {
+        if (!NearPole.Contains(theCase.Id))
+        {
+            return false;
+        }
+        (Face aF1, Face aF2) = CaseFaces(theCase);
+        Variant aV = Variants[theCase.Variant];
+        FaceFace aFF = new();
+        aFF.SetParameters(aV.Approx, aV.Approx1, aV.Approx2, aV.TolApprox);
+        aFF.SetFuzzyValue(aV.Fuzz);
+        aFF.Perform(aV.Reverse ? aF2 : aF1, aV.Reverse ? aF1 : aF2, false);
+        if (aV.Prepare != 0)
+        {
+            aFF.PrepareLines3D(aV.Prepare == 2);
+        }
+        IntersectionCurve aIC = aFF.Lines().Value(theLine);
+        Assert.NotNull(aIC.Curve());
+        Curve3D aC = aIC.Curve()!;
+        double aWorst = 0.0;
+        foreach (Face aF in new[] { aF1, aF2 })
+        {
+            Surface aS = Tool.Surface(aF)!;
+            Func<Point3D, double> anOff = aS switch
+            {
+                CylindricalSurface c => p => Math.Abs(new Line3D(c.Cylinder.Axis).DistanceTo(p) - c.Cylinder.Radius),
+                SphericalSurface c => p => Math.Abs(p.DistanceTo(c.Sphere.Origin) - c.Sphere.Radius),
+                _ => throw new InvalidOperationException($"case {theCase.Id}: a {aS.GetType().Name}, not a cylinder and a sphere"),
+            };
+            for (int k = 0; k <= 200; k++)
+            {
+                aWorst = Math.Max(aWorst, anOff(aC.Value(aC.FirstParameter + (aC.LastParameter - aC.FirstParameter) * k / 200)));
+            }
+        }
+        Assert.True(aWorst <= aIC.Tolerance(), $"case {theCase.Id}, line {theLine}: {aWorst} from a surface, tolerance {aIC.Tolerance()}");
+        theTally.Attributed++;
+        return true;
+    }
+
     private Tally CompareAll(Func<Case, bool> theFilter)
     {
         Tally aTally = new();
@@ -397,7 +451,7 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
             Compare(aCase, PortRecord(aCase), aTally);
         }
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"{aTally.Cases} pairs, {aTally.SameOutcome} same outcome; {aTally.IdenticalLines}/{aTally.Lines} lines bit-identical; {aTally.IdenticalRecords}/{aTally.Records} curve records ({aTally.Values} values); {aTally.IdenticalPoints}/{aTally.Points} points; largest deviation {aTally.MaxDeviation:E2} {aTally.MaxDeviationWhat}"));
+            $"{aTally.Cases} pairs, {aTally.SameOutcome} same outcome; {aTally.IdenticalLines}/{aTally.Lines} lines bit-identical; {aTally.IdenticalRecords}/{aTally.Records} curve records ({aTally.Values} values); {aTally.IdenticalPoints}/{aTally.Points} points; {aTally.Attributed} curve records attributed; largest deviation {aTally.MaxDeviation:E2} {aTally.MaxDeviationWhat}"));
         foreach (string aDiff in aTally.Differences.Take(40))
         {
             output.WriteLine(aDiff);
