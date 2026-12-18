@@ -279,7 +279,7 @@ public class OperationsDirectTests
         Assert.Null(sweep.AuxiliaryPath);
         Assert.False(sweep.MoveProfileToPath);
         Assert.False(sweep.TurnProfileNormalToPath);
-        Assert.Equal(1e-4, sweep.Tolerance);
+        Assert.Equal(1e-5, sweep.Tolerance); // decision 93201 (placeholder): from OCCT's 1e-4
 
         LoftOptions loft = LoftOptions.Default;
         Assert.True(loft.MakeSolid);
@@ -293,7 +293,7 @@ public class OperationsDirectTests
 
         HelixOptions helix = HelixOptions.Default;
         Assert.Null(helix.EndRadius);
-        Assert.Equal(0.0001, helix.Tolerance);
+        Assert.Equal(1e-5, helix.Tolerance); // decision 93201 (placeholder): from OCCT's 1e-4
         Assert.Equal(8, helix.MaxDegree);
         Assert.Equal(Continuity.C1, helix.Continuity);
     }
@@ -342,7 +342,7 @@ public class OperationsDirectTests
         Assert.Equal(1e-2, t.Angular.Radians);
         Assert.Equal(1e-4, t.EdgeChain);
         Assert.Equal(1e-5, t.Parametric);
-        Assert.Equal(1e-4, t.Approximation3D);
+        Assert.Equal(1e-5, t.Approximation3D); // decision 93201 (placeholder): from OCCT's 1e-4
         Assert.Equal(1e-5, t.Approximation2D);
         Assert.Equal(1e-3, t.Deflection);
 

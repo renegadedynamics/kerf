@@ -60,7 +60,10 @@ public class FilletBlendTests
         chfi3d.Build();
         Assert.False(chfi3d.IsDone);
 
-        ShapeWithHistory<Shape> made = tee.Fillet(edges, radius).Value;
+        // ChFi3d, as MakeFillet runs it, fits to OCCT's 1e-4; the operation fitting to that too comes to the stage
+        long blends = FilletLimits.s_blendsBuilt;
+        ShapeWithHistory<Shape> made = tee.Fillet(edges, radius, new FilletOptions { Tolerances = new FilletTolerances { Approximation3D = 1e-4 } }).Value;
+        Assert.True(FilletLimits.s_blendsBuilt > blends);
         Shape shape = made.Shape;
         Assert.True(shape.Validate().IsValid);
         Assert.Empty(EdgeCrossings.All(tee, shape));
@@ -74,6 +77,14 @@ public class FilletBlendTests
             Assert.Single(made.History.Generated(edge), s => s.Type == ShapeKind.Face);
             Assert.True(made.History.IsRemoved(edge));
         }
+
+        // Fitted to Kerf's 1e-5 (decision 93201, placeholder) ChFi3d's walk builds it itself, and right
+        Shape walked = tee.Fillet(edges, radius).Value.Shape;
+        Assert.True(walked.Validate().IsValid);
+        Assert.Empty(EdgeCrossings.All(tee, walked));
+        Assert.Equal(12, walked.AllFaces().Length);
+        AddsTheRegion(tee, walked, radius);
+        BallTouchesBoth(walked, radius);
     }
 
     // The tee mirrored in z = 0, the same solid, holds its cylinders' faces reversed in its shell. The new faces go in beside the
