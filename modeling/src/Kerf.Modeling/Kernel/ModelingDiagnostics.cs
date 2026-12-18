@@ -1175,4 +1175,24 @@ public static class ModelingDiagnostics
     /// <c>z</c> (the tip): <c>modeling.network-failed</c>.
     /// </summary>
     public static DiagnosticCode NetworkFailed { get; } = new("modeling.network-failed");
+
+    /// <summary>
+    /// A <see cref="NetworkSurface"/> asked tangent or curvature continuous to faces at its boundary
+    /// (<see cref="NetworkSurfaceOptions.TangentTo"/>, <see cref="NetworkSurfaceOptions.CurvatureTo"/>) couldn't be made
+    /// so: the network isn't one the variational fill takes (closed, its boundary not four of its curves meeting at their
+    /// ends), or the fill didn't meet what was asked. The message names the boundary curve, the point and the figure where
+    /// there are some; values <c>section</c> or <c>rail</c> (from 0), <c>x</c>, <c>y</c>, <c>z</c>, and the fill's
+    /// <c>angle</c>, <c>error</c>, <c>deviation</c> and <c>tolerance</c> as it gives them; the patch's own diagnostic is
+    /// kept beside it (decision 93401): <c>modeling.network-not-continuous</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkNotContinuous { get; } = new("modeling.network-not-continuous");
+
+    /// <summary>
+    /// A <see cref="NetworkSurface"/>'s closed curves of one family don't have their seams (where each starts and ends) in
+    /// one place across the other family: one starts between, or on, other curves than the rest, so no surface parameter
+    /// runs round them all alike. Values <c>section</c> or <c>rail</c> (the first closed curve out of line, from 0) and
+    /// <c>other</c> (the first closed curve, from 0), and its start point (decision 93402):
+    /// <c>modeling.network-seams-misaligned</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkSeamsMisaligned { get; } = new("modeling.network-seams-misaligned");
 }

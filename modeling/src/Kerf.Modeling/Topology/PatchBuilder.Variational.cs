@@ -147,7 +147,11 @@ internal static partial class PatchBuilder
 
     // The domain: its outline (anticlockwise, for clipping and inside tests), its parameter box, and the points held
     private sealed record FillDomain(List<Point2D> Outline, double U0, double V0, double Width, double Height, List<FillSample> Samples,
-                                     List<FillPiece> Pieces, Point3D Center, List<FillCorner> Corners);
+                                     List<FillPiece> Pieces, Point3D Center, List<FillCorner> Corners)
+    {
+        // The points held along curves inside the loop (PatchBuilder.Through), each curve's run numbered after the loop's
+        public List<FillSample> Through { get; init; } = [];
+    }
 
     // A domain corner, and the directions of its two sides leaving it (into the domain's wedge between them)
     private readonly record struct FillCorner(Point2D At, Vector2D Out, Vector2D Back);
@@ -165,6 +169,9 @@ internal static partial class PatchBuilder
         public double Angle { get; set; }
         // The largest curvature error at the points held on edges asked curvature continuous, relative (NaN if none)
         public double Bent { get; set; } = double.NaN;
+        // Where it is largest: the run (its index given) and the point held
+        public int BentRun { get; set; } = -1;
+        public Point3D BentAt { get; set; }
         public int Rounds { get; set; }
         // Where the curvature's rounds stopped at FillCurvatureRounds unsettled, the move of the last round relative to the
         // largest target; else NaN
@@ -289,6 +296,20 @@ internal static partial class PatchBuilder
                 refused = FillDeclined(declined);
             return null;
         }
+        // Curves inside the loop to pass through, placed on the domain (decision 93401)
+        List<Point2D[]>? paths = null;
+        if (loop.Through is { } through)
+        {
+            if (ThroughSamples(domain, loop, through, out var unmapped) is not { } mapped)
+            {
+                refused = Diagnostic.Error(ModelingDiagnostics.PatchFailed, $"The curves inside the loop couldn't be placed on the variational fill's domain: {unmapped}.");
+                return null;
+            }
+            domain = domain with { Through = mapped.Samples };
+            paths = mapped.Paths;
+        }
+        // The worst curve inside off the face as measured, for the refusal: its index, deviation and where
+        (int Curve, double Off, Point3D At)? throughOff = null;
         s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"domain in {System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds:F0} ms"));
         bool tangent = loop.Runs.Any(r => r.Support is not null);
         bool curved = loop.Runs.Any(r => r.Curved);
@@ -298,7 +319,8 @@ internal static partial class PatchBuilder
         FillGrid? previous = null;
         bool faceFailed = false;
         double settle = double.NaN, lastDeviation = double.NaN, lastAngle = double.NaN, lastBent = double.NaN, lastRounds = double.NaN;
-        int lastCells = 0;
+        int lastCells = 0, lastBentRun = -1;
+        Point3D lastBentAt = default;
         // Said in a refusal where the last grid's curvature rounds stopped unsettled
         string Rounds() => double.IsNaN(lastRounds) ? "" : string.Create(CultureInfo.InvariantCulture,
             $" Its curvature's rounds at {lastCells} cells hadn't settled after {FillCurvatureRounds}: the last still moved the curvature targets by {lastRounds:G3} of the largest.");
@@ -311,7 +333,7 @@ internal static partial class PatchBuilder
             cancel.ThrowIfCancellationRequested();
             settle = double.NaN;
             lastCells = cells;
-            if (Solved(domain, cells, tangent, loop.Runs.Count, loop.Diagonal, previous, cancel) is not { } grid)
+            if (Solved(domain, cells, tangent, loop.Runs.Count + (loop.Through?.Curves.Count ?? 0), loop.Diagonal, previous, cancel) is not { } grid)
             {
                 refused = Diagnostic.Error(ModelingDiagnostics.PatchFailed, string.Create(CultureInfo.InvariantCulture,
                     $"The patch's variational surface couldn't be solved at {cells} cells: its system isn't positive definite in working precision."))
@@ -319,6 +341,7 @@ internal static partial class PatchBuilder
                 return null;
             }
             (lastDeviation, lastAngle, lastBent, lastRounds) = (grid.Deviation, grid.Angle, grid.Bent, grid.RoundsUnsettled);
+            (lastBentRun, lastBentAt) = (grid.BentRun, grid.BentAt);
             double move = double.NaN;
             string where = "";
             // The points the move is measured at: the inside grid, and the band along the outline at this grid's cells
@@ -370,8 +393,20 @@ internal static partial class PatchBuilder
                     var made = FaceOf(grid, domain, loop);
                     s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"face in {System.Diagnostics.Stopwatch.GetElapsedTime(finishing).TotalMilliseconds:F0} ms"));
                     var measure = made is { } built ? Measured(PatchConstruction.Variational, built, loop) : null;
+                    // Each curve inside, measured on the face both ways (decision 93401): off its tolerance, the next grid
+                    bool throughWithin = true;
+                    if (made is { } shaped && loop.Through is { } held && measure is not null && Within(measure.Report, loop))
+                    {
+                        var (deviation, worstAt) = ThroughMeasured(shaped, held, paths!);
+                        (held.Deviation, held.WorstAt, held.Poles) = (deviation, worstAt, grid.Nu * grid.Nv);
+                        int worstCurve = Array.IndexOf(deviation, deviation.Max());
+                        throughWithin = deviation[worstCurve] <= tolerance;
+                        throughOff = throughWithin ? null : (worstCurve, deviation[worstCurve], worstAt[worstCurve]);
+                    }
                     if (made is not { } face)
                         faceFailed = true;
+                    else if (!throughWithin)
+                        measuredOff = true;
                     else if (measure is not null && Within(measure.Report with { CurvatureError = null }, loop) && !Within(measure.Report, loop))
                     {
                         // Met its loop and tangency, but not its faces' bending as measured on the face: said with the figures
@@ -415,12 +450,15 @@ internal static partial class PatchBuilder
             return null;
         }
         double limit = tolerance * SettledTolerance;
+        // The edge and point held where the curvature was furthest off, where known
+        Diagnostic BentWhere(Diagnostic d) => lastBentRun < 0 ? d
+            : d.WithValue("edge", lastBentRun + 1).WithValue("x", lastBentAt.X).WithValue("y", lastBentAt.Y).WithValue("z", lastBentAt.Z);
         bool off = lastDeviation > tolerance / 2 || lastAngle > angular / 2;
         bool unbent = !off && lastBent > bendable / 2;
         refused = unbent
-            ? Diagnostic.Error(ModelingDiagnostics.PatchNotCurvatureContinuous, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's variational surface doesn't bend as the faces it is asked curvature continuous to at {lastCells} cells: its curvature differs from theirs by up to {lastBent:G3} of the larger at the points held, {(lastCells < ladder[^1] ? $"too far to come within half its curvature tolerance ({bendable / 2:G3}) by {ladder[^1]} cells" : $"more than half its curvature tolerance ({bendable / 2:G3})")}.{Rounds()}"))
-                .WithValue("error", lastBent).WithValue("tolerance", bendable).WithValue("cells", lastCells)
+            ? BentWhere(Diagnostic.Error(ModelingDiagnostics.PatchNotCurvatureContinuous, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's variational surface doesn't bend as the faces it is asked curvature continuous to at {lastCells} cells: its curvature differs from theirs by up to {lastBent:G3} of the larger at the points held{(lastBentRun >= 0 ? $", along edge {lastBentRun + 1} at {Formatting.Point(lastBentAt)}" : "")}, {(lastCells < ladder[^1] ? $"too far to come within half its curvature tolerance ({bendable / 2:G3}) by {ladder[^1]} cells" : $"more than half its curvature tolerance ({bendable / 2:G3})")}.{Rounds()}"))
+                .WithValue("error", lastBent).WithValue("tolerance", bendable).WithValue("cells", lastCells))
             : off
             ? Diagnostic.Error(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
                 $"The patch's variational surface is {lastDeviation:G3} mm off its boundary at {lastCells} cells{(double.IsNaN(lastAngle) ? "" : $", and up to {lastAngle:G3}° from the faces asked tangent")}{(lastCells < ladder[^1] ? $", too far to come within half its tolerance ({tolerance / 2:G3} mm{(double.IsNaN(lastAngle) ? "" : $", {angular / 2:G3}°")}) by {ladder[^1]} cells" : $", more than half its tolerance ({tolerance / 2:G3} mm{(double.IsNaN(lastAngle) ? "" : $", {angular / 2:G3}°")})")}.{Rounds()}"))
@@ -429,6 +467,11 @@ internal static partial class PatchBuilder
             ? Diagnostic.Error(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
                 $"The patch's variational surface isn't settled by its loop at {lastCells} cells: its inside moves {settle:G3} mm from the grid before, more than {limit:G3} (half its tolerance).{Rounds()}"))
                 .WithValue("move", settle).WithValue("limit", limit)
+            : throughOff is var (curveOff, offBy, offAt)
+            ? Diagnostic.Error(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's variational surface met its loop and settled, but measured as a face it is {offBy:G3} mm from {loop.Through!.Curves[curveOff].Name}, which it is to pass through, at {Formatting.Point(offAt)}, more than its tolerance of {tolerance:G3} mm, at {lastCells} cells.{Rounds()}"))
+                .WithValue("deviation", offBy).WithValue("tolerance", tolerance).WithValue("cells", lastCells).WithValue("through", curveOff)
+                .WithValue("x", offAt.X).WithValue("y", offAt.Y).WithValue("z", offAt.Z)
             : Diagnostic.Error(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
                 $"The patch's variational surface met its loop at its points held and settled, but{(measuredOff ? " measured as a face it is outside its tolerance" : " the grid before it was outside its tolerance")} at {lastCells} cells.{Rounds()}"))
                 .WithValue("deviation", lastDeviation).WithValue("tolerance", tolerance).WithValue("cells", lastCells);
@@ -989,7 +1032,7 @@ internal static partial class PatchBuilder
         Span<double> values = stackalloc double[(p + 1) * (p + 1)];
         Span<double> across = stackalloc double[(p + 1) * (p + 1)];
         Span<int> index = stackalloc int[(p + 1) * (p + 1)];
-        foreach (var sample in domain.Samples)
+        foreach (var sample in domain.Through.Count == 0 ? domain.Samples : domain.Samples.Concat(domain.Through))
         {
             int spanU = Span(sample.U, uKnots, nu), spanV = Span(sample.V, vKnots, nv);
             Basis(spanU, sample.U, uKnots, bu);
@@ -1241,7 +1284,9 @@ internal static partial class PatchBuilder
         var runDeviation = new double[runCount];
         double angle = double.NaN, worstDeviation = -1, bent = double.NaN, acrossOff = 0, alongOff = 0, twistOff = 0;
         FillSample worst = default;
-        foreach (var sample in domain.Samples)
+        int bentRun = -1;
+        Point3D bentAt = default;
+        foreach (var sample in domain.Through.Count == 0 ? domain.Samples : domain.Samples.Concat(domain.Through))
         {
             var at = measured.At(sample.U, sample.V, out var du, out var dv);
             double off = at.DistanceTo(sample.Target);
@@ -1271,6 +1316,8 @@ internal static partial class PatchBuilder
                             twistOff = Math.Max(twistOff, Math.Abs(turned.Form(along, acrossW) - faceBend.Form(along, acrossW)) / big);
                         }
                     }
+                    if (!(error <= bent))
+                        (bentRun, bentAt) = (sample.Run, sample.Target);
                     bent = Math.Max(double.IsNaN(bent) ? 0 : bent, error);
                 }
             }
@@ -1280,6 +1327,7 @@ internal static partial class PatchBuilder
         grid.Deviation = runDeviation.Max();
         grid.Angle = angle;
         grid.Bent = bent;
+        (grid.BentRun, grid.BentAt) = (bentRun, bentAt);
         s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"  bent across {acrossOff:G3} along {alongOff:G3} twist {twistOff:G3}"));
         grid.Rounds = rounds;
         grid.RoundsUnsettled = roundsUnsettled;
