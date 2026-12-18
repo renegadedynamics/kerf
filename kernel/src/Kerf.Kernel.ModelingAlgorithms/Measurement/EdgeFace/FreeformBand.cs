@@ -1180,13 +1180,13 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     private bool Sheeted(double u0, double u1, double v0, double v1, Vec? d)
     {
         Sheet shown = Shown(u0, u1, v0, v1, d);
-        if (shown == Sheet.Unshown || NenMode == 1 || !ReachesNaturalEdge(u0, u1, v0, v1))
+        if (shown == Sheet.Unshown || !ReachesNaturalEdge(u0, u1, v0, v1))
         {
             return shown != Sheet.Unshown;
         }
 
         // An offset's natural edge is no curve of its basis's poles (nor is its closed seam taken as one: Seams): not shown
-        if (NenMode == 2 || _s.IsOffset || BoxParts(u0, u1, v0, v1) is not { } parts)
+        if (_s.IsOffset || BoxParts(u0, u1, v0, v1) is not { } parts)
         {
             return false;
         }
@@ -1199,9 +1199,6 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         };
         return axis is { } a && NaturalSidesConvex(parts, u0, u1, v0, v1, a);
     }
-
-    // TEMP measurement switch: 1 the base (no check), 2 refuse at every natural edge, else the convexity check
-    private static readonly int NenMode = Environment.GetEnvironmentVariable("KERF_NEN_OFF") switch { "1" => 1, "a" => 2, _ => 0 };
 
     /// <summary>
     /// Whether the track box (the near cells') reaches a natural edge of the surface: an edge of its parameters' range that is
