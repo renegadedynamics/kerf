@@ -146,6 +146,147 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.Throws<ModelingException>(() => new ProjectedCurve(Circle(P(50, 0, 5), Z, 2), [Plane(P(0, 0, 0), Z, X, -10, 10, -10, 10)], new ProjectionOptions { Direction = V(0, 0, -1) }));
     }
 
+    [Fact]
+    public void A_wire_with_a_corner_keeps_its_corner_on_the_cylinder()
+    {
+        // Two lines meeting at (0, 0, 10) at a right angle in plan, projected down onto the cylinder r = 3 about x: z = √(9 − y²)
+        var wire = Wire.FromEdges([Segment(P(-2, -2, 10), P(0, 0, 10)), Segment(P(0, 0, 10), P(2, -2, 10))]).Value;
+        var made = ProjectedCurve.Make(wire, [Cylinder(P(-5, 0, 0), X, Y, 3, 0, 10)], new ProjectionOptions { Direction = V(0, 0, -1), Near = P(0, 0, 5) });
+        Assert.True(made.IsSuccess, Codes(made));
+        var r = made.Value.Report;
+        double worst = Along(made.Value.Edge).Max(q => Math.Abs(q.Z - Math.Sqrt(9 - q.Y * q.Y)));
+        output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}, pieces {r.Pieces}");
+        Assert.Equal(2, r.Pieces);
+        Assert.True(worst <= r.AppliedTolerance);
+        // The corner is where it was, on the cylinder's top
+        Assert.True(Along(made.Value.Edge).Min(q => (q - P(0, 0, 3)).Magnitude) < 1e-9);
+    }
+
+    [Fact]
+    public void A_closed_curve_running_off_the_face_through_its_own_start_is_one_arc_across_its_start()
+    {
+        // The circle r = 2 about (-4, 0, 5) starts at (-2, 0, 5), inside the face x from -5 to 5; it runs off at x = -5
+        var made = ProjectedCurve.Make(Circle(P(-4, 0, 5), Z, 2), [Plane(P(0, 0, 0), Z, X, -5, 5, -5, 5)], new ProjectionOptions { Direction = V(0, 0, -1) });
+        Assert.True(made.IsSuccess, Codes(made));
+        var r = made.Value.Report;
+        Assert.Equal(1, r.Branches);
+        // The arc kept is where x ≥ -5: cos θ ≥ -1/2, θ from -120° to 120°: it starts at 240° of the turn and runs on through
+        // the circle's start to 120°, so its start is further along than its end
+        Assert.Equal(2.0 / 3, r.Start, 6);
+        Assert.Equal(1.0 / 3, r.End, 6);
+        Assert.True(Math.Abs(made.Value.Edge.StartPoint().X + 5) < 1e-8 && Math.Abs(made.Value.Edge.EndPoint().X + 5) < 1e-8);
+        Assert.True(Math.Abs(made.Value.Edge.Length - 2 * (4 * Math.PI / 3)) < 1e-4);
+        Assert.True(made.Value.Edge.PositionAt(0.5).X > -2.001);
+    }
+
+    [Fact]
+    public void A_circle_wider_than_a_cylinder_falls_into_four_arcs_each_ending_at_the_silhouette()
+    {
+        // The circle r = 4 about (0, 10, 0) in the xz plane, along -y onto the cylinder r = 3 about z: where |x| < 3, front and
+        // back, above and below: four curves. Near the front top, the arc y = √(9 − x²), z = √(16 − x²)
+        var cylinder = Cylinder(P(0, 0, -5), Z, X, 3, 0, 10);
+        var circle = Circle(P(0, 10, 0), Y, 4);
+        var refused = ProjectedCurve.Make(circle, [cylinder], new ProjectionOptions { Direction = V(0, -1, 0) });
+        output.WriteLine(string.Join("; ", refused.Diagnostics.Select(d => d.Message)));
+        foreach (var shape in refused.Diagnostics.SelectMany(d => d.Shapes).Skip(2))
+            output.WriteLine(shape.Type == ShapeKind.Wire ? $"{((Wire)shape).StartPoint()} to {((Wire)shape).EndPoint()}" : shape.Type.ToString());
+        Assert.True(refused.IsFailure);
+        var error = Assert.Single(refused.Diagnostics, d => d.IsError);
+        Assert.Equal(ModelingDiagnostics.IntersectionCount, error.Code);
+        Assert.True(error.TryGetValue("branches", out double n) && n == 4, n.ToString());
+
+        var watch = Stopwatch.StartNew();
+        var made = ProjectedCurve.Make(circle, [cylinder], new ProjectionOptions { Direction = V(0, -1, 0), Near = P(0, 5, 4) });
+        output.WriteLine($"{watch.ElapsedMilliseconds} ms; {Codes(made)}; {made.Diagnostics.FirstOrDefault()?.Message}");
+        if (made.IsSuccess)
+        {
+            var r = made.Value.Report;
+            double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 3), Math.Abs(Math.Sqrt(q.X * q.X + q.Z * q.Z) - 4)));
+            output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}, pieces {r.Pieces}, from {made.Value.Edge.StartPoint()} to {made.Value.Edge.EndPoint()}");
+            Assert.True(worst <= r.AppliedTolerance);
+            Assert.True(Along(made.Value.Edge).All(q => q.Y > -1e-6 && q.Z > 0));
+            // It reaches the silhouette x = ±3 (to the tolerance: the projection's slope is infinite there)
+            Assert.True(Math.Abs(Math.Abs(made.Value.Edge.StartPoint().X) - 3) < 1e-6 && Math.Abs(Math.Abs(made.Value.Edge.EndPoint().X) - 3) < 1e-6);
+        }
+        else
+        {
+            Assert.Equal(ModelingDiagnostics.CurveInexact, Assert.Single(made.Diagnostics, d => d.IsError).Code);
+        }
+    }
+
+    [Fact]
+    public void Projected_square_onto_two_faces_the_nearest_jumps_between_them_and_the_curve_falls_in_two()
+    {
+        // Two parallel plates, z = 0 under x < 0 and z = 1 under x > 0 but offset in y, so the nearest point from a line along
+        // x at y = 0, z = 3 jumps from one to the other where they overlap in plan
+        var low = Plane(P(0, 0, 0), Z, X, -5, 1, -1, 1);
+        var high = Plane(P(0, 0, 1), Z, X, 0, 5, -1, 1);
+        var refused = ProjectedCurve.Make(Segment(P(-4, 0, 3), P(4, 0, 3)), [low, high]);
+        output.WriteLine(string.Join("; ", refused.Diagnostics.Select(d => d.Message)));
+        foreach (var shape in refused.Diagnostics.SelectMany(d => d.Shapes).Skip(3))
+            output.WriteLine(shape.Type == ShapeKind.Wire ? $"{((Wire)shape).StartPoint()} to {((Wire)shape).EndPoint()}" : shape.Type.ToString());
+        Assert.True(refused.IsFailure);
+        Assert.Equal(ModelingDiagnostics.IntersectionCount, Assert.Single(refused.Diagnostics, d => d.IsError).Code);
+        var made = ProjectedCurve.Make(Segment(P(-4, 0, 3), P(4, 0, 3)), [low, high], new ProjectionOptions { Near = P(4, 0, 1) });
+        Assert.True(made.IsSuccess, Codes(made));
+        Assert.All(Along(made.Value.Edge), q => Assert.True(Math.Abs(q.Z - 1) < 1e-12 && q.X >= -1e-9, q.ToString()));
+        Assert.True(Math.Abs(made.Value.Edge.StartPoint().X) < 1e-8, made.Value.Edge.StartPoint().ToString());
+    }
+
+    [Fact]
+    public void A_curve_projected_onto_a_freeform_face_is_measured_against_it()
+    {
+        // The network surface z = x y / 10 over [0, 10]²: a circle about (5, 5) projected down lies on z = x y / 10
+        var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(P(0, y, 0), P(10, y, y)));
+        var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(P(x, 0, 0), P(x, 10, x)));
+        var surface = NetworkSurface.Make(sections, rails).Value;
+        var face = Assert.Single(surface.Faces());
+        var made = ProjectedCurve.Make(Circle(P(5, 5, 20), Z, 3), [face], new ProjectionOptions { Direction = V(0, 0, -1) });
+        Assert.True(made.IsSuccess, Codes(made));
+        var r = made.Value.Report;
+        double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(q.Z - q.X * q.Y / 10), Math.Abs((q - P(5, 5, q.Z)).Magnitude - 3)));
+        output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}");
+        Assert.True(worst <= r.AppliedTolerance);
+
+        // And the section of that face with the plane x = 4 is the line z = 0.4 y
+        var cut = SectionCurve.Make(face, Plane(P(4, 0, 0), X, Y, -1, 11, -1, 11));
+        Assert.True(cut.IsSuccess, Codes(cut));
+        double off = Along(cut.Value.Edge).Max(q => Math.Max(Math.Abs(q.X - 4), Math.Abs(q.Z - 0.4 * q.Y)));
+        output.WriteLine($"section deviation {cut.Value.Report.Deviation:G3}, measured here {off:G3}, exact {cut.Value.Report.Exact}");
+        Assert.True(off <= cut.Value.Report.AppliedTolerance);
+        Assert.True(cut.Value.Report.Deviation >= 0.5 * off);
+    }
+
+    [Fact]
+    public void Each_is_fast_enough_to_drag()
+    {
+        var plane = Plane(P(0, 0, 0), Z, X, -10, 10, -10, 10);
+        var cylinder = Cylinder(P(0, 0, -5), Z, X, 3, 0, 10);
+        var sphere = Sphere(P(0, 0, 0), 1);
+        var cases = new (string Name, Func<bool> Run)[]
+        {
+            ("circle onto a plane", () => ProjectedCurve.Make(Circle(P(1, 2, 5), Z, 2), [plane], new ProjectionOptions { Direction = V(0, 0, -1) }).IsSuccess),
+            ("circle onto a cylinder", () => ProjectedCurve.Make(Circle(P(0, 10, 0), Y, 1), [cylinder], new ProjectionOptions { Direction = V(0, -1, 0), Near = P(0, 10, 0) }).IsSuccess),
+            ("circle square onto a sphere", () => ProjectedCurve.Make(Circle(P(0, 0, 0), Z, 5), [sphere]).IsSuccess),
+            ("plane through a sphere", () => SectionCurve.Make(Plane(P(0, 0, 0.5), Z, X, -5, 5, -5, 5), sphere).IsSuccess),
+            ("two views", () => SectionCurve.FromViews(Circle(P(0, 0, 0), Z, 2), V(0, 0, 1), Segment(P(-5, 0, -2.5), P(5, 0, 2.5)), V(0, 1, 0)).IsSuccess),
+        };
+        foreach (var (name, run) in cases)
+        {
+            Assert.True(run(), name);
+            var times = new List<double>();
+            for (int i = 0; i < 5; i++)
+            {
+                var watch = Stopwatch.StartNew();
+                run();
+                times.Add(watch.Elapsed.TotalMilliseconds);
+            }
+            times.Sort();
+            output.WriteLine($"{name}: median {times[2]:F1} ms");
+            Assert.True(times[2] < 2000, $"{name}: {times[2]} ms");
+        }
+    }
+
     // ---- ProjectedCurve square to the faces ----
 
     [Fact]

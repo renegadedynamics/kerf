@@ -14,6 +14,8 @@ namespace Kerf.Modeling;
 /// </summary>
 internal static class CurveTracer
 {
+    // The most jumps the fit may find and send back to the tracing
+    private const int MostJumps = 64;
     // Samples along each edge of the given curve to start with
     private const int StartSamples = 32;
     // A stretch of the curve is split no finer than this share of one edge's parameter
@@ -98,6 +100,18 @@ internal static class CurveTracer
         for (int i = 0; i < b.Length; i++)
         {
             var c = b[i].AsCurve();
+            if (c.TryGetLine(out _))
+            {
+                // A line swept is a plane, met far faster than its sweep: the parallelogram its ends sweep
+                Point3D p0 = b[i].StartPoint(), p1 = b[i].EndPoint();
+                var along = (p1 - p0) * (1 / (p1 - p0).Magnitude);
+                var normal = along.Cross(db);
+                var plane = new Plane3D(new CoordinateSystem(p0, new Direction3D(normal.X, normal.Y, normal.Z), new Direction3D(along.X, along.Y, along.Z)));
+                var sweep = db * reach;
+                var outline = Failures.Get(ShapeFactory.Polygon([p0 - sweep, p1 - sweep, p1 + sweep, p0 + sweep], closed: true), () => "the second view's line swept");
+                faces[i] = Failures.Get(ShapeFactory.FromPlane(plane, outline), () => "the second view's line swept along its direction");
+                continue;
+            }
             var swept = new ExtrusionSurface(Trimmed(b[i]), new Direction3D(db.X, db.Y, db.Z));
             faces[i] = Failures.Get(Face.FromSurface(swept, (c.Range, new Interval(-reach, reach))), () => "the second view's curve swept along its direction");
         }
@@ -302,7 +316,7 @@ internal static class CurveTracer
             _source = source;
             _faces = faces;
             _surfaces = [.. faces.Select(f => f.AsSurface())];
-            _classifiers = [.. faces.Select(f => f.ParameterClassifier(Tolerances.Linear))];
+            _classifiers = [.. faces.Select(f => f.ParameterClassifier(OnFace))];
             _ranges = [.. faces.Select(f => f.ParameterRange())];
             _direction = direction is { } d ? new Direction3D(d.X, d.Y, d.Z) : null;
             _merge = merge;
@@ -416,7 +430,7 @@ internal static class CurveTracer
     private static bool IsSteep(Sample a, Sample b, (int A, int B, double D)[] pairs, double tolerance)
     {
         double step = (a.Source - b.Source).Magnitude;
-        return pairs.Any(p => p.D > Steep * step + 10 * tolerance);
+        return pairs.Any(p => p.D > Steep * step + tolerance);
     }
 
     /// <summary>The samples along [t0, t1], refined until each link is clear: the same number of hits each side matched one
@@ -484,7 +498,7 @@ internal static class CurveTracer
                         if (j < 0 || next[j] is not null)
                             continue;
                         var (back, _, _) = Nearest(b.Hits[j].Point, a.Hits);
-                        if (back == i && d1 <= 0.25 * d2 && d1 <= Steep * step + 10 * tolerance)
+                        if (back == i && d1 <= 0.25 * d2 && d1 <= Steep * step + tolerance)
                             next[j] = open[i];
                     }
                 }
@@ -527,35 +541,68 @@ internal static class CurveTracer
             var b = projector.At(start[i]);
             Walk(projector, samples[^1], b, FinestShare, tolerance, samples);
         }
-        var branches = Branches(samples, tolerance);
-        // A closed curve's branch running through its start is one branch, from before the start to after it
-        if (source.Closed && branches.Count > 1)
-            branches = Wrapped(branches, samples, source.Count, tolerance);
-        int touches = branches.Count(c => Span(c) <= tolerance);
-        branches = [.. branches.Where(c => Span(c) > tolerance)];
-        if (branches.Count == 0)
-            throw Refusal(ModelingDiagnostics.ProjectionMisses, touches == 0
-                    ? "The curve, projected, meets none of the faces anywhere along it."
-                    : string.Create(CultureInfo.InvariantCulture, $"The curve, projected, meets the faces only at {touches} point{(touches == 1 ? "" : "s")}, with no stretch of curve on them."),
-                [("touches", touches)], request.Given);
-        var branch = Chosen(branches.Select(c => c.Select(x => x.H.Point).ToList()).ToList(), request.Near, size, request.Given,
-                            "The curve, projected, falls into");
-        var chosen = branches[branch];
+        for (int round = 0; ; round++)
+        {
+            var branches = Branches(samples, tolerance);
+            // A closed curve's branch running through its start is one branch, from before the start to after it
+            if (source.Closed && branches.Count > 1)
+                branches = Wrapped(branches, samples, source.Count, tolerance);
+            int touches = branches.Count(c => Span(c) <= tolerance);
+            branches = [.. branches.Where(c => Span(c) > tolerance)];
+            if (branches.Count == 0)
+                throw Refusal(ModelingDiagnostics.ProjectionMisses, touches == 0
+                        ? "The curve, projected, meets none of the faces anywhere along it."
+                        : string.Create(CultureInfo.InvariantCulture, $"The curve, projected, meets the faces only at {touches} point{(touches == 1 ? "" : "s")}, with no stretch of curve on them."),
+                    [("touches", touches)], request.Given);
+            var branch = Chosen(branches.Select(c => c.Select(x => x.H.Point).ToList()).ToList(), request.Near, size, request.Given,
+                                "The curve, projected, falls into");
+            var chosen = branches[branch];
 
-        var (curve, deviation, worst, pieces) = Fitted(chosen, projector, source, tolerance, size);
+            var fitted = Fitted(chosen, projector, source, tolerance, size);
+            if (fitted.Jump is { } jump && round < MostJumps)
+            {
+                // The fit found the projection jumping where the tracing saw it move smoothly (a jump small beside the
+                // samples' spacing): the samples are split there and the branches found again
+                Split(samples, projector, jump, source.Count);
+                continue;
+            }
+            return Finished(fitted, chosen, branches.Count, source, tolerance, size, request.Given);
+        }
+    }
+
+    // Two samples either side of a jump the fit found, the second breaking the link between them
+    private static void Split(List<Sample> samples, Projector projector, (double A, double B) jump, int count)
+    {
+        foreach (var (t, isBreak) in new[] { (jump.A, false), (jump.B, true) })
+        {
+            double at = t > count ? t - count : t;
+            var sample = projector.At(at);
+            sample.Break = isBreak;
+            int i = samples.FindIndex(x => x.T >= at);
+            if (i < 0)
+                samples.Add(sample);
+            else if (samples[i].T == at)
+                samples[i].Break |= isBreak;
+            else
+                samples.Insert(i, sample);
+        }
+    }
+
+    private static (Edge, ProjectionReport) Finished(Fit fitted, List<(Sample S, Hit H)> chosen, int branches, Source source, double tolerance,
+                                                     double size, Shape[] given)
+    {
+        var (curve, deviation, worst, pieces) = (fitted.Curve!, fitted.Deviation, fitted.Worst, fitted.Pieces);
         if (deviation > tolerance)
             throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The projected curve couldn't be fitted within its tolerance of {tolerance:G3}: it is {deviation:G3} from the true projection at {worst.Describe()}."),
-                At(worst, ("deviation", deviation), ("tolerance", tolerance)), request.Given);
+                At(worst, ("deviation", deviation), ("tolerance", tolerance)), given);
         bool exact = deviation <= RoundingShare * Math.Max(1, size);
         if (!exact)
             Approximate(deviation, tolerance);
         double from = source.Fraction(chosen[0].S.T), to = source.Fraction(chosen[^1].S.T);
         if (source.Closed && chosen[^1].S.T > source.Count)
             to = source.Fraction(chosen[^1].S.T - source.Count);
-        if (to <= from && chosen[^1].S.T >= source.Count - 1e-12)
-            to = 1;
-        return (EdgeExtensions.FromCurve(curve), new ProjectionReport(deviation, tolerance, exact, branches.Count, pieces, from, to));
+        return (EdgeExtensions.FromCurve(curve), new ProjectionReport(deviation, tolerance, exact, branches, pieces, from, to));
     }
 
     private static void Approximate(double deviation, double tolerance) =>
@@ -571,17 +618,22 @@ internal static class CurveTracer
         return most;
     }
 
-    // A closed curve's last branch, ending at its end, and first, starting at its start, joined where they meet there
+    // A closed curve's branches ending at its end each joined to the one starting at its start where they meet there
     private static List<List<(Sample S, Hit H)>> Wrapped(List<List<(Sample S, Hit H)>> branches, List<Sample> samples, int count, double tolerance)
     {
-        var first = branches.FirstOrDefault(c => c[0].S == samples[0]);
-        var last = branches.FirstOrDefault(c => c[^1].S == samples[^1]);
-        if (first is null || last is null || ReferenceEquals(first, last) || (first[0].H.Point - last[^1].H.Point).Magnitude > 10 * tolerance)
-            return branches;
-        var joined = new List<(Sample S, Hit H)>(last);
-        foreach (var (s, h) in first.Skip(1))
-            joined.Add((new Sample(s.T + count, s.Source, s.Hits) { Break = s.Break }, h));
-        return [.. branches.Where(c => c != first && c != last), joined];
+        var result = new List<List<(Sample S, Hit H)>>(branches);
+        foreach (var last in branches.Where(c => c[^1].S == samples[^1]))
+        {
+            var first = result.FirstOrDefault(c => c[0].S == samples[0] && !ReferenceEquals(c, last) && (c[0].H.Point - last[^1].H.Point).Magnitude <= tolerance);
+            if (first is null || !result.Contains(last))
+                continue;
+            var joined = new List<(Sample S, Hit H)>(last);
+            foreach (var (s, h) in first.Skip(1))
+                joined.Add((new Sample(s.T + count, s.Source, s.Hits) { Break = s.Break }, h));
+            result.Remove(first);
+            result[result.IndexOf(last)] = joined;
+        }
+        return result;
     }
 
     /// <summary>The branch to take: the only one, or the one nearest the near point; refused otherwise.</summary>
@@ -639,8 +691,11 @@ internal static class CurveTracer
     /// points is further than half the tolerance from it, then measured at a quarter, half and three quarters between every
     /// two points; the pieces joined end to end.
     /// </summary>
-    private static (Curve3D Curve, double Deviation, Point3D Worst, int Pieces) Fitted(List<(Sample S, Hit H)> branch, Projector projector,
-                                                                                    Source source, double tolerance, double size)
+    /// <summary>A branch fitted: its curve, measured; or, where the fit found the projection jumping between two of its
+    /// points, those points' parameters and no curve.</summary>
+    private sealed record Fit(Curve3D? Curve, double Deviation, Point3D Worst, int Pieces, (double A, double B)? Jump);
+
+    private static Fit Fitted(List<(Sample S, Hit H)> branch, Projector projector, Source source, double tolerance, double size)
     {
         var pieces = new List<List<(double T, Point3D P, int Face)>>();
         var current = new List<(double T, Point3D P, int Face)> { (branch[0].S.T, branch[0].H.Point, branch[0].H.Face) };
@@ -652,6 +707,9 @@ internal static class CurveTracer
             {
                 // Find where it crosses to the other face, finely: the piece before ends there, the next starts there
                 var (before, after) = Crossing(projector, (last.T, last.P, last.Face), (s.T, h.Point, h.Face));
+                // Apart where the faces change: the projection jumps there, from one face to another not joined to it
+                if ((after.P - before.P).Magnitude > tolerance)
+                    return new Fit(null, 0, before.P, 0, (before.T, after.T));
                 if (before.T > last.T)
                     current.Add(before);
                 pieces.Add(current);
@@ -677,18 +735,20 @@ internal static class CurveTracer
         var worst = pieces[0][0].P;
         foreach (var piece in pieces)
         {
-            var (fit, d, at) = Piece(piece, projector, tolerance, size);
-            curves.Add(fit);
+            var (fit, d, at, jump) = Piece(piece, projector, tolerance, size);
+            if (jump is not null)
+                return new Fit(null, 0, at, 0, jump);
+            curves.Add(fit!);
             if (d > deviation)
                 (deviation, worst) = (d, at);
         }
         if (curves.Count == 1)
-            return (curves[0], deviation, worst, 1);
+            return new Fit(curves[0], deviation, worst, 1, null);
         double gap = 0;
         for (int i = 1; i < curves.Count; i++)
             gap = Math.Max(gap, (curves[i].StartPoint - curves[i - 1].EndPoint).Magnitude);
         var joined = Failures.Get(GeometryOperations.Join(curves, Math.Max(Tolerances.Linear, 2 * gap)), () => "the projected curve's pieces joined");
-        return (joined, deviation + gap, worst, curves.Count);
+        return new Fit(joined, deviation + gap, worst, curves.Count, null);
     }
 
     private static bool IsJoint(double t) => Math.Abs(t - Math.Round(t)) <= 1e-12 * Math.Max(1, Math.Abs(t));
@@ -722,8 +782,8 @@ internal static class CurveTracer
         return (a, b);
     }
 
-    private static (BoundedCurve3D Curve, double Deviation, Point3D Worst) Piece(List<(double T, Point3D P, int Face)> given, Projector projector,
-                                                                                double tolerance, double size)
+    private static (BoundedCurve3D? Curve, double Deviation, Point3D Worst, (double, double)? Jump) Piece(List<(double T, Point3D P, int Face)> given,
+                                                                                Projector projector, double tolerance, double size)
     {
         var token = Cancellation.Current;
         // Points too close to tell apart are one (the interpolation refuses them)
@@ -748,8 +808,13 @@ internal static class CurveTracer
                 if (truth is not { } q)
                     continue;
                 double err = (curve.Evaluate(tm) - q).Magnitude;
-                if (err > 0.5 * tolerance && (q - nodes[i - 1].P).Magnitude > apart && (q - nodes[i].P).Magnitude > apart)
-                    add.Add((i, tm, q));
+                if (!(err > 0.5 * tolerance))
+                    continue;
+                // Off by more than the fit may be, between two points too close to split, or with the true point at one of
+                // them: the projection jumps there
+                if (nodes[i].T - nodes[i - 1].T <= FinestShare * Math.Max(1, Math.Abs(tm)) || (q - nodes[i - 1].P).Magnitude <= apart || (q - nodes[i].P).Magnitude <= apart)
+                    return (null, err, q, (nodes[i - 1].T, nodes[i].T));
+                add.Add((i, tm, q));
             }
             if (add.Count == 0 || nodes.Count + add.Count > MostFitPoints)
             {
@@ -781,7 +846,7 @@ internal static class CurveTracer
                     if (e > deviation && Truth(projector, t, a.P, b.P) is { } at)
                         (deviation, worst) = (e, at);
                 }
-                return (curve, deviation, worst);
+                return (curve, deviation, worst, null);
             }
             for (int k = add.Count - 1; k >= 0; k--)
                 nodes.Insert(add[k].After, (add[k].T, add[k].P));
