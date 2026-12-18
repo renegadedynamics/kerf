@@ -10,22 +10,24 @@ namespace Kerf.Booleans;
 /// curves on both faces, and the points where the faces only touch.</summary>
 public sealed class SectionCurves
 {
-    internal SectionCurves(ImmutableArray<SectionCurve> curves, ImmutableArray<SectionTouch> touches)
+    internal SectionCurves(ImmutableArray<SectionPiece> curves, ImmutableArray<SectionTouch> touches)
     {
         Curves = curves;
         Touches = touches;
     }
 
     /// <summary>The curves where the faces meet, each inside both faces and ending on a boundary of one, or closed.</summary>
-    public ImmutableArray<SectionCurve> Curves { get; }
+    public ImmutableArray<SectionPiece> Curves { get; }
 
     /// <summary>The points where the faces touch with no curve through them (a sphere resting on a plane).</summary>
     public ImmutableArray<SectionTouch> Touches { get; }
 }
 
-/// <summary>A curve where two faces meet: <paramref name="Curve"/> over <paramref name="Range"/>, and its curves in the first
-/// face's and the second face's parameters over the same range; within <paramref name="Tolerance"/> of both faces.</summary>
-public sealed record SectionCurve(Curve3D Curve, Interval Range, Curve2D OnFirst, Curve2D OnSecond, double Tolerance);
+/// <summary>A piece of the curve where two faces meet, ending where it leaves either face (or closed): <paramref name="Curve"/>
+/// over <paramref name="Range"/>, and its curves in the first face's and the second face's parameters over the same range;
+/// within <paramref name="Tolerance"/> of both faces. Pieces that meet end to end are one branch of the section, which
+/// Kerf.Modeling's <c>SectionCurve</c> joins into one curve.</summary>
+public sealed record SectionPiece(Curve3D Curve, Interval Range, Curve2D OnFirst, Curve2D OnSecond, double Tolerance);
 
 /// <summary>A point where two faces touch, with its parameters on the first face and on the second.</summary>
 public readonly record struct SectionTouch(Point3D Point, Point2D OnFirst, Point2D OnSecond);

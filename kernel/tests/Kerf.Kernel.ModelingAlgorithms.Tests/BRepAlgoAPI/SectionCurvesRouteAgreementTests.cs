@@ -54,7 +54,7 @@ public class SectionCurvesRouteAgreementTests(ITestOutputHelper output)
     static Face Tor(Map m, Point3D o, double R, double r, Vector3D? z = null, Vector3D? x = null) => Patch(new ToroidalSurface(Frame(m, o, z ?? Z, x ?? X), R * m.Scale, r * m.Scale), 0, TwoPi, 0, TwoPi);
     static Face Cone(Map m, Point3D o, double alphaDeg, double v0, double v1, Vector3D? z = null, Vector3D? x = null) => Patch(new ConicalSurface(Frame(m, o, z ?? Z, x ?? X), Angle.FromRadians(alphaDeg * Math.PI / 180), 0), 0, TwoPi, v0 * m.Scale, v1 * m.Scale);
 
-    static double Length(SectionCurve c)
+    static double Length(SectionPiece c)
     {
         double l = 0; Point3D prev = c.Curve.Evaluate(c.Range.Minimum);
         for (int k = 1; k <= 4000; k++) { Point3D p = c.Curve.Evaluate(c.Range.Minimum + c.Range.Length * k / 4000); l += p.DistanceTo(prev); prev = p; }
@@ -70,7 +70,7 @@ public class SectionCurvesRouteAgreementTests(ITestOutputHelper output)
         }
         a.TryGetSurface(out Surface? sa); b.TryGetSurface(out Surface? sb);
         double eqMax = 0, pc = 0, tolMax = 0, ratio = 0;
-        foreach (SectionCurve c in s!.Curves)
+        foreach (SectionPiece c in s!.Curves)
         {
             tolMax = Math.Max(tolMax, c.Tolerance);
             double cpc = 0;
@@ -92,7 +92,7 @@ public class SectionCurvesRouteAgreementTests(ITestOutputHelper output)
             {
                 Point3D q = m.Pt(q0);
                 double best = double.PositiveInfinity;
-                foreach (SectionCurve c in s.Curves)
+                foreach (SectionPiece c in s.Curves)
                     for (int k = 0; k <= 4000; k++) best = Math.Min(best, c.Curve.Evaluate(c.Range.Minimum + c.Range.Length * k / 4000).DistanceTo(q));
                 foreach (SectionTouch sp in s.Touches) best = Math.Min(best, sp.Point.DistanceTo(q));
                 cover = Math.Max(cover, best);
@@ -130,7 +130,7 @@ public class SectionCurvesRouteAgreementTests(ITestOutputHelper output)
             {
                 a.TryGetSurface(out Surface? sa);
                 b.TryGetSurface(out Surface? sb);
-                foreach (SectionCurve c in found!.Curves)
+                foreach (SectionPiece c in found!.Curves)
                 {
                     for (int k = 0; k <= 200; k++)
                     {

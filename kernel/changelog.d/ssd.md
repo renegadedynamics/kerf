@@ -1,7 +1,7 @@
 ### New
 
 - **`BooleanOperations.SectionCurves(Face first, Face second, options, cancellationToken)`** (decision 92501): the
-  section of two faces as geometry, `Result<SectionCurves>`, without building a shape. Each `SectionCurve` has its 3D
+  section of two faces as geometry, `Result<SectionCurves>`, without building a shape. Each `SectionPiece` has its 3D
   curve and range, its curves in both faces' parameters (`OnFirst`, `OnSecond`) and a `Tolerance` that covers all
   three; each `SectionTouch` (in `Touches`) is a point where the faces only touch, with its parameters on both. Pairs of planes,
   cylinders, cones, spheres and tori bounded by their own parameter ranges (`Face.FromSurface`'s, an extruded line or

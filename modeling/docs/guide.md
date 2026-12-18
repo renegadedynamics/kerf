@@ -984,6 +984,9 @@ those answers change.
 
 **A bridge surface** between two faces' edges is a `SurfaceLoft` of the two edges, each as a wire (`Wire.FromEdges([edge])`),
 with a `Curvature` (or `Tangent`) end on each face: G2 across both edges, measured and proved as every loft's ends are (above).
+Ask `Curvature` for G2; `Tangent` gives G1 only, its curvature across the gap free (between a cylinder r = 2 and a plane,
+measured from the surface itself: with `Curvature` ends, normals within 1e-16 rad and curvature within 1e-15 of the
+faces' at both edges; with `Tangent` ends, the same normals but curvature 17% off the cylinder's).
 
 ```csharp
 var bridgeSurface = SurfaceLoft([wireA, wireB], new ModelLoftOptions
@@ -992,6 +995,60 @@ var bridgeSurface = SurfaceLoft([wireA, wireB], new ModelLoftOptions
     End = new SectionCondition.Curvature([faceB]),
 });
 ```
+
+### Projected and section curves: curves on faces, where faces meet, and from two views
+
+`ProjectedCurve` lays a curve onto faces; `SectionCurve` is the curve where two faces meet, or (`FromViews`) the 3D curve
+that looks like one curve from one side and like another from a second side. Each is one edge, measured against the
+true curve, with a `Report`.
+
+```csharp
+// A circle projected down onto a face: along a direction, or (no Direction) square to the faces
+var onTop = ProjectedCurve.Make(new CenterArc(new Point3D(0, 0, 50), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)),
+                                part.Faces().GroupBy(Axis3D.ZAxis).Last(), new ProjectionOptions { Direction = new Vector3D(0, 0, -1) });
+if (onTop.TryGetValue(out var curve))
+    Console.WriteLine($"{curve.Report.Deviation:G3} mm from the true projection, {curve.Report.Start:P0} to {curve.Report.End:P0} of the circle");
+
+// Where a plane cuts a sphere, and a path from its plan (seen down z) and its elevation (seen along y)
+Result<SectionCurve> cut = SectionCurve.Make(planeFace, sphereFace);
+Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), elevation, new Vector3D(0, 1, 0));
+```
+
+- **Along a direction** each point of the curve goes both ways along the line through it, onto every face it meets.
+  **Square to the faces** (the default) each point goes to the nearest point of the faces' surfaces, which must lie
+  inside a face.
+- **Where it leaves the faces** the curve ends; `Report.Start` and `Report.End` say where along the curve given (fractions
+  of its length; `Start` past `End` where it runs through a closed curve's start). A projection meeting the faces nowhere,
+  or only at points, fails `modeling.projection-misses`.
+- **Several curves** (a line projected onto a cylinder meets its top and its bottom; a projection across a gap; two
+  cylinders crossing meet in two loops): give `Near`, a point, and the curve passing nearest it is taken; without it, or
+  with two equally near, it fails `modeling.intersection-count` with `branches`, each curve among the error's shapes
+  after the inputs, so it can be shown and picked. Faces that don't meet fail the same way, `branches` 0.
+- **Measured.** A projected curve is a cubic B-spline through projected points, one piece per face it crosses and per edge
+  of the curve given (corners kept where they meet), refined until the true projection, found afresh between every two
+  of its points, is within half the tolerance, then measured at eighths between them, the largest refined to their
+  peak: `Report.Deviation`; each fitted piece is then checked on its face by the kernel's certified edge × face meetings,
+  so it never runs off the face (over a hole or a gap) for longer than about twice the tolerance. A section is measured
+  at dense points (128 a piece and eighths of every B-spline span) by the distance to a point of the true curve that
+  Newton's method finds on both faces' surfaces at once, not to each surface alone (which understates it where the faces
+  cross at a shallow angle). At each point measured the figure is an upper bound; between them it is sampled. Unless the curve is the
+  true one to rounding (`Report.Exact`: a line onto a plane, a plane's circle on a sphere) it warns
+  `modeling.curve-approximate` with `deviation` and `tolerance`; past the tolerance it fails `modeling.curve-inexact`.
+  The tolerance is `Tolerance` as given, or 1e-4 mm (1e-5 of the size if smaller).
+- **Touching faces.** Faces that only touch at points, lie on each other over an area (value `overlap`), meet so nearly
+  tangent that the curve's place can't be measured, or are tangent along a curve, fail `modeling.intersection-tangent`:
+  along a tangent curve the place across the faces can't be told from the distance, so only the kernel's closed form is
+  taken (a cylinder lying on a plane gives its line).
+- **Two views.** `FromViews(curveA, directionA, curveB, directionB)` projects `curveA` along `directionA` onto `curveB`
+  swept along `directionB`, so it is measured, chosen among and refused as a projection is. The directions must differ,
+  and no edge of `curveB` may be seen end on. `Report.Start` and `Report.End` say where along `curveA` the curve runs
+  (less than all of it where the views overlap over only part of it).
+- **Time.** `Timeout` (none by default) ends either with `modeling.curve-timed-out`; without one the work is capped.
+  A circle onto a plane or a cylinder takes about 13 ms (most of it the certified check on the face), a plane through
+  a sphere about 3 ms, a plan circle with an elevation line about 14 ms (a curved elevation, swept as a general
+  surface, about 150 ms).
+- Build123d's `project_to_shape` (Kerf's `Operations.Project` onto a plane aside) has no measured form; for a curve
+  onto faces this is it.
 
 ### Network surfaces: one surface through curves in two directions
 
