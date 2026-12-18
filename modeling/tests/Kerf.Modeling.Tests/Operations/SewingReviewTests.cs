@@ -72,6 +72,20 @@ public class SewingReviewTests(ITestOutputHelper output)
         Say("sew 0.05", sheet);
         Assert.True(made.IsSuccess);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.SewToleranceRaised);
+        // Case (a) of decision 94509: every edge of the solid lies within its tolerance (or near a vertex, the vertex's) of
+        // each face's plane, at 201 points: measured here against the planes, not the faces (whose own edges read 0)
+        foreach (var face in made.Value.Faces())
+        {
+            Assert.True(face.TryGetPlane(out var plane));
+            foreach (var edge in face.Edges().Where(e => !e.IsDegenerate))
+                foreach (var p in Kerf.Modeling.Sewing.Samples(edge, 201))
+                {
+                    double allowed = edge.Vertices().Where(v => v.Point.DistanceTo(p) <= v.Tolerance).Select(v => v.Tolerance).Append(edge.Tolerance).Max();
+                    var n = plane.Axis.Direction;
+                    double d = Math.Abs((p - plane.Origin).Dot(new Vector3D(n.X, n.Y, n.Z)));
+                    Assert.True(d <= allowed, FormattableString.Invariant($"{d} from its plane, allowed {allowed}"));
+                }
+        }
         // The slit is the only opening: its width, the arc's height s, is its gap (it was null, "the only one")
         var only = Assert.Single(open.Value);
         Assert.True(only.Gap >= s * 0.999 && only.Gap <= s * 1.001, $"{only.Gap}");
@@ -115,10 +129,13 @@ public class SewingReviewTests(ITestOutputHelper output)
             output.WriteLine(FormattableString.Invariant($"volume {made.Value.Volume:R} valid {made.Value.IsValid}"));
         Assert.True(stated >= truth * 0.999, $"stated {stated} below the true {truth}");
         Assert.True(stated <= truth * 1.001, $"stated {stated} past the true {truth}");
-        // Sewn at twice the gap stated, the warning states the true gap too
-        Assert.True(made.IsSuccess);
-        var raised = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
-        Assert.True(V(raised, "gap") >= truth * 0.999, $"warned {V(raised, "gap")}");
+        // Sewn at twice the gap stated, the sewing keeps the bumped edge, which lies the bump off the top's plane, past its
+        // tolerance: refused (decision 94509, case b; review 2 found the face distance it used read 0 on the face's own
+        // edge), the true gap and distance stated
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.SewInconsistent, made.Error!.Code);
+        Assert.True(V(made.Error, "gap") >= truth * 0.999, $"stated {V(made.Error, "gap")}");
+        Assert.True(V(made.Error, "distance") >= truth * 0.999 && V(made.Error, "distance") > V(made.Error, "tolerance"));
     }
 
     // F3: a long curved seam whose gap waves between 17 samples
@@ -140,27 +157,16 @@ public class SewingReviewTests(ITestOutputHelper output)
             foreach (var e in made.Value.Edges())
                 if (e.Tolerance > 1e-6) output.WriteLine(FormattableString.Invariant($"  edge tol {e.Tolerance:G3} at {e.Center()}"));
         }
-        var raised = made.Diagnostics.SingleOrDefault(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
-        Assert.NotNull(raised);
-        Assert.True(V(raised!, "gap") >= truth * 0.999, $"warned {V(raised!, "gap")} below the true {truth}");
-        // Decision 94509, case (a): the sewn edge carries 0.00352, less than the gap, but the result is consistent (the kept
-        // straight edge lies on both planes; the wall lost its bump): the gap is how far the solid departs from the faces
-        // given, within the tolerance asked, and the warning says so. Checked here: every edge of the solid lies within
-        // its own tolerance of each face it bounds, at 201 points
-        Assert.True(made.IsSuccess);
-        Assert.True(made.Value.IsValid);
-        Assert.Contains("departs from the faces given", raised!.Message);
-        Assert.False(raised.TryGetValue("covered", out _));
-        foreach (var face in made.Value.Faces())
-            foreach (var edge in face.Edges().Where(e => !e.IsDegenerate))
-                foreach (var p in Kerf.Modeling.Sewing.Samples(edge, 201))
-                {
-                    double d = Kerf.Measurement.MeasureOperations.Distance(face, ShapeFactory.VertexAt(p)).Value.Value;
-                    Assert.True(d <= edge.Tolerance, FormattableString.Invariant($"{d} from its face, tolerance {edge.Tolerance}"));
-                }
+        // Decision 94509, case (b): the sewing keeps the bumped spline as the top's edge; it lies the bump off the top's plane,
+        // past the tolerance it states (0.00352). Review 1's run called this case (a), consistent: its check, and this
+        // test's, used the kernel's distance to the face, which counts the face's own edge and so read 0 (review 2). Measured
+        // against the plane, it is refused, the true gap and distance stated
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.SewInconsistent, made.Error!.Code);
+        Assert.True(V(made.Error, "gap") >= truth * 0.999, $"stated {V(made.Error, "gap")} below the true {truth}");
+        Assert.True(V(made.Error, "distance") >= truth * 0.999 && V(made.Error, "distance") > V(made.Error, "tolerance"));
     }
 
-    // F8: cost of the openings on a quilt of many separate squares
     [Theory]
     [InlineData(10)]
     [InlineData(20)]

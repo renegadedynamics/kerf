@@ -104,6 +104,7 @@ internal static class Sewing
         var over = new List<Shape>();
         var gaps = new Dictionary<Shape, double>(ShapeComparer.Same);
         double largest = 0, allowedThere = 0;
+        bool capped = false;
         Point3D at = default;
         foreach (var (image, list) in sources)
         {
@@ -112,7 +113,8 @@ internal static class Sewing
             var sewnEdge = (Edge)image;
             var tolerances = list.Select(e => e.Tolerance).OrderDescending().ToList();
             double allowed = tolerances[0] + tolerances[1];
-            var (gap, where) = Gap(sewnEdge, list);
+            var (gap, where, cut) = Gap(sewnEdge, list);
+            capped |= cut;
             if (gap <= allowed)
                 continue;
             over.Add(image);
@@ -130,23 +132,47 @@ internal static class Sewing
         {
             var edge = (Edge)e;
             var own = sewn.FacesOf[e];
-            var (off, where) = SewingGaps.Largest(edge, p => own.Max(f => SewingGaps.DistanceTo(f, p)));
-            if (off > edge.Tolerance)
+            // How far past what it may be each point is: the edge's tolerance, or near a vertex (within its tolerance) the
+            // vertex's, as the kernel's validity check reads them; the faces measured as their surfaces where planar
+            var vertices = edge.SubShapes<Vertex>().Select(v => (v.Point, v.Tolerance)).ToList();
+            var surfaces = own.Select(SurfaceDistance).ToList();   // the kernel's face distance would read 0 on the face's own edge
+            double Allowed(Point3D p) => vertices.Where(v => v.Point.DistanceTo(p) <= v.Tolerance).Select(v => v.Tolerance).Append(edge.Tolerance).Max();
+            var (off, where, cut) = SewingGaps.Largest(edge, p => surfaces.Max(d => d(p)) - Allowed(p));
+            capped |= cut;
+            off += Allowed(where);
+            if (off > Allowed(where))
                 throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SewInconsistent, string.Create(CultureInfo.InvariantCulture,
                         $"The sewing made an edge {off:G3} mm from its own faces (at {Formatting.Point(where)}), past the {edge.Tolerance:G3} it states: the result would understate its tolerance, so it isn't returned. It closed a gap of {gaps[e]:G3} there; give a smaller sewing tolerance than {tolerance:G3} to leave it open, or make the faces meet."))
                     .WithValue("distance", off).WithValue("tolerance", edge.Tolerance).WithValue("gap", gaps[e])
                     .WithValue("x", where.X).WithValue("y", where.Y).WithValue("z", where.Z).WithShapes([e, .. own.Select(f => (Shape)f)])]);
         }
         return Diagnostic.Warning(ModelingDiagnostics.SewToleranceRaised, string.Create(CultureInfo.InvariantCulture,
-                $"The sewing closed gaps past the faces' own tolerances: {over.Count} edge{(over.Count == 1 ? " was" : "s were")} sewn across a gap of up to {largest:G3} mm (at {Formatting.Point(at)}), where the edges' own tolerances allow {allowedThere:G3}, so the result departs from the faces given by up to that, within the sewing tolerance of {tolerance:G3} mm asked. Each sewn edge lies within its own tolerance of its faces (checked). Give a smaller sewing tolerance to leave such gaps open."))
-            .WithValue("gap", largest).WithValue("tolerance", allowedThere).WithValue("count", over.Count)
+                $"The sewing closed gaps past the faces' own tolerances: {over.Count} edge{(over.Count == 1 ? " was" : "s were")} sewn across a gap of {(capped ? "at least" : "up to")} {largest:G3} mm (at {Formatting.Point(at)}), where the edges' own tolerances allow {allowedThere:G3}, so the result departs from the faces given by {(capped ? "at least" : "up to")} that, within the sewing tolerance of {tolerance:G3} mm asked. {(capped ? "An edge had too many spans to sample each fully, so the figure is a least value, and the sewn edges were measured against their faces only at the points sampled." : "Each sewn edge lies within its own tolerance of its faces (checked).")} Give a smaller sewing tolerance to leave such gaps open."))
+            .WithValue("gap", largest).WithValue("tolerance", allowedThere).WithValue("count", over.Count).WithValue("capped", capped ? 1 : 0)
             .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z).WithShapes(over);
     }
 
+    // The distance from a point to a face's surface (untrimmed): to its plane in closed form, else the surface's nearest
+    // point by projection. Not the kernel's distance to the face: that counts the face's own boundary edges, so an edge's
+    // points would always be at 0 from it (review 2); infinite where the projection finds nothing, which refuses
+    internal static Func<Point3D, double> SurfaceDistance(Face face)
+    {
+        if (face.TryGetPlane(out var plane))
+        {
+            var o = plane.Origin;
+            var n = plane.Axis.Direction;
+            return p => Math.Abs((p - o).Dot(new Vector3D(n.X, n.Y, n.Z)));
+        }
+        if (face.TryGetSurface(out var surface))
+            return p => surface.TryProjectNearest(p, out var nearest) ? nearest.Distance : double.PositiveInfinity;
+        return _ => double.PositiveInfinity;
+    }
+
     // The largest distance between the edges sewn into one, each from every other, and from the sewn edge to each, and where
-    private static (double Gap, Point3D At) Gap(Edge sewnEdge, List<Edge> sources)
+    private static (double Gap, Point3D At, bool Capped) Gap(Edge sewnEdge, List<Edge> sources)
     {
         double largest = 0;
+        bool capped = false;
         Point3D at = default;
         var all = sources.Any(s => s.IsSame(sewnEdge)) ? sources : [sewnEdge, .. sources];
         foreach (var from in all)
@@ -154,24 +180,26 @@ internal static class Sewing
             {
                 if (from.IsSame(to))
                     continue;
-                var (gap, where) = Directed(from, to);
+                var (gap, where, cut) = Directed(from, to);
+                capped |= cut;
                 if (gap > largest)
                     (largest, at) = (gap, where);
             }
-        return (largest, at);
+        return (largest, at, capped);
     }
 
     // The farthest a point of one edge is from another: for two lines, at an end of the first (the distance from a point
     // moving along a line to a segment is convex); otherwise measured
-    private static (double, Point3D) Directed(Edge from, Edge to)
+    private static (double, Point3D, bool) Directed(Edge from, Edge to)
     {
         if (from.GeometryKind == GeometryKind.Line && to.GeometryKind == GeometryKind.Line)
         {
             Point3D a = from.StartPoint(), b = from.EndPoint();
             double da = SewingGaps.DistanceTo(to, a), db = SewingGaps.DistanceTo(to, b);
-            return da >= db ? (da, a) : (db, b);
+            return da >= db ? (da, a, false) : (db, b, false);
         }
-        return SewingGaps.Largest(from, p => SewingGaps.DistanceTo(to, p));
+        var target = new SewingGaps.EdgeDistance(to);
+        return SewingGaps.Largest(from, target.To);
     }
 
     // ---- Openings ----
@@ -226,7 +254,7 @@ internal static class Sewing
                 foreach (var edge in edges)
                 {
                     int self = position[edge];
-                    var (g, p) = SewingGaps.Largest((Edge)edge, q => index.Nearest(q, k => k == self || (!alone && mine.Contains(k))));
+                    var (g, p, _) = SewingGaps.Largest((Edge)edge, q => index.Nearest(q, k => k == self || (!alone && mine.Contains(k))));
                     if (g > largest || where == default)
                         (largest, where) = (g, p);
                 }

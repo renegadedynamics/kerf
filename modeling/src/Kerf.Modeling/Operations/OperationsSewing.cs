@@ -184,9 +184,13 @@ public static partial class Operations
                 d = d.WithValue("gap", value).WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
             each.Add(d.WithShapes(o.Loop is { } w ? new[] { (Shape)w } : o.Edges.Select(e => (Shape)e)));
         }
-        double? smallest = openings.Where(o => o.Gap is not null).Select(o => o.Gap!.Value).DefaultIfEmpty(double.NaN).Min() is var s && double.IsFinite(s) ? s : null;
+        // A tolerance closes an opening only where its far side runs alongside it, a seam or slit: its gap a small part of
+        // its length round (under a hundredth). A missing face's gap is half its width, which no tolerance sews (decision
+        // 94511)
+        double? smallest = openings.Where(o => o.Gap is { } g && g < 0.01 * o.Edges.Sum(e => e.Length)).Select(o => o.Gap!.Value)
+            .DefaultIfEmpty(double.NaN).Min() is var s && double.IsFinite(s) ? s : null;
         string hint = smallest is { } least
-            ? string.Create(CultureInfo.InvariantCulture, $" A sewing tolerance (EncloseOptions.Tolerance) past {least:G3} mm closes the smallest gap; or add the faces missing, or patch the openings (Patch, Opening.Loop).")
+            ? string.Create(CultureInfo.InvariantCulture, $" A sewing tolerance (EncloseOptions.Tolerance) past {least:G3} mm closes the narrowest seam; add the faces missing, or patch the other openings (Patch, Opening.Loop).")
             : " Add the faces missing, or patch the openings (Patch, Opening.Loop).";
         var error = Diagnostic.Error(ModelingDiagnostics.EncloseOpen, string.Create(CultureInfo.InvariantCulture,
                 $"The faces don't close: sewn within {tolerance:G3} mm, {free.Count} edge{(free.Count == 1 ? "" : "s")} {(free.Count == 1 ? "is" : "are")} on one face only, in {openings.Count} opening{(openings.Count == 1 ? "" : "s")}: {string.Join("; ", said)}{(openings.Count > MessageOpenings ? $"; and {openings.Count - MessageOpenings} more (each an enclose-opening after this)" : "")}.{hint}"))

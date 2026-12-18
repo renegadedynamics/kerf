@@ -4,22 +4,29 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Gaps between edges measured for sewing (decision 94507): the largest distance from an edge's points to other edges,
-/// found by sampling the edge where its shape can change (every knot of a B-spline, several points in each span) and
-/// refining each local largest by a one-dimensional search, every distance the kernel's measured distance to the other
-/// edge (a pair of points it found, so never less than the true distance there).
+/// Gaps between edges measured for sewing (decisions 94507, 94510): the largest distance from an edge's points to other
+/// edges, found by sampling the edge where its shape can change (17 even points, every knot of a B-spline and several
+/// points inside every span, none left out) and refining the local largest values by a one-dimensional search. Every
+/// distance is one between actual points (in closed form to a straight edge, by projection onto a B-spline's spans,
+/// else the kernel's measured distance), so never less than the true distance there.
 /// </summary>
 internal static class SewingGaps
 {
-    private const int Uniform = 17;       // points along any edge, ends included
-    private const int PerSpan = 4;        // more inside each B-spline span
-    private const int MostSamples = 2000; // so a crafted edge can't make the measure unbounded
-    private const int Refined = 8;        // local largest values refined, the largest first
-    private const int Steps = 40;         // golden-section steps for each (the bracket shrinks by 0.618⁴⁰)
+    private const int Uniform = 17;            // points along any edge, ends included
+    private const int PerSpan = 4;             // points inside each B-spline span
+    private const int MostSamples = 200_000;   // past this, fewer inside each span, but every span keeps its knots: capped
+    private const int Refined = 8;             // the largest local values refined in any case
+    private const int MostRefined = 64;        // and any other within half the largest, up to this many
+    private const int Steps = 40;              // golden-section steps for each (the bracket shrinks by 0.618⁴⁰)
 
-    /// <summary>The parameters an edge is sampled at, in order, its range's ends included.</summary>
-    internal static List<double> Parameters(Edge edge, out Curve3D? curve)
+    /// <summary>
+    /// The parameters an edge is sampled at, in order, its range's ends included: every knot inside the range and
+    /// <see cref="PerSpan"/> points in every span (fewer, at least the knots, where that would pass
+    /// <see cref="MostSamples"/>, <paramref name="capped"/> then true).
+    /// </summary>
+    internal static List<double> Parameters(Edge edge, out Curve3D? curve, out bool capped)
     {
+        capped = false;
         var list = new List<double>();
         if (!edge.TryGetCurve(out curve, out var range) || curve is null)
             return list;
@@ -27,30 +34,38 @@ internal static class SewingGaps
         var set = new SortedSet<double>();
         for (int i = 0; i < Uniform; i++)
             set.Add(a + (b - a) * i / (Uniform - 1));
-        var basis = curve;
-        while (basis is TrimmedCurve3D trimmed)
-            basis = trimmed.BasisCurve;
-        if (basis is BSplineCurve3D spline)
+        if (Basis(curve) is BSplineCurve3D spline)
         {
             var knots = spline.Knots.Where(k => k > a && k < b).Prepend(a).Append(b).Distinct().Order().ToList();
-            for (int k = 0; k + 1 < knots.Count && set.Count < MostSamples; k++)
-                for (int j = 0; j <= PerSpan; j++)
-                    set.Add(knots[k] + (knots[k + 1] - knots[k]) * j / (PerSpan + 1));
+            int inside = Math.Min(PerSpan, Math.Max(0, MostSamples / Math.Max(1, knots.Count) - 1));
+            capped = inside < PerSpan;
+            for (int k = 0; k + 1 < knots.Count; k++)
+                for (int j = 0; j <= inside; j++)
+                    set.Add(knots[k] + (knots[k + 1] - knots[k]) * j / (inside + 1));
             set.Add(b);
         }
         list.AddRange(set);
         return list;
     }
 
-    /// <summary>
-    /// The largest of <paramref name="distance"/> over the points of <paramref name="edge"/>, and where: sampled as
-    /// <see cref="Parameters"/> says, each of the largest local values refined by golden section between its neighbors.
-    /// </summary>
-    internal static (double Value, Point3D At) Largest(Edge edge, Func<Point3D, double> distance)
+    private static Curve3D Basis(Curve3D curve)
     {
-        var ts = Parameters(edge, out var curve);
+        while (curve is TrimmedCurve3D trimmed)
+            curve = trimmed.BasisCurve;
+        return curve;
+    }
+
+    /// <summary>
+    /// The largest of <paramref name="distance"/> over the points of <paramref name="edge"/>, where, and whether the
+    /// sampling was capped (then the figure is a least value: decision 94510): sampled as <see cref="Parameters"/> says,
+    /// the largest local values refined by golden section between their neighbors (the <see cref="Refined"/> largest,
+    /// and every other within half the largest, up to <see cref="MostRefined"/>).
+    /// </summary>
+    internal static (double Value, Point3D At, bool Capped) Largest(Edge edge, Func<Point3D, double> distance)
+    {
+        var ts = Parameters(edge, out var curve, out bool capped);
         if (curve is null || ts.Count == 0)
-            return (0, default);
+            return (0, default, false);
         var values = ts.Select(t => distance(curve.Evaluate(t))).ToArray();
         int best = 0;
         for (int i = 1; i < values.Length; i++)
@@ -58,9 +73,13 @@ internal static class SewingGaps
                 best = i;
         double largest = values[best];
         var at = curve.Evaluate(ts[best]);
-        var peaks = Enumerable.Range(0, values.Length)
+        var local = Enumerable.Range(0, values.Length)
             .Where(i => (i == 0 || values[i] >= values[i - 1]) && (i == values.Length - 1 || values[i] >= values[i + 1]))
-            .OrderByDescending(i => values[i]).Take(Refined);
+            .OrderByDescending(i => values[i]).ToList();
+        // On a B-spline a peak may hide in any span: every local largest within half the largest is refined (up to
+        // MostRefined); on other curves the largest few
+        bool spline = Basis(curve) is BSplineCurve3D;
+        var peaks = local.Take(Refined).Concat(spline ? local.Skip(Refined).Where(i => values[i] >= 0.5 * largest).Take(MostRefined - Refined) : []);
         foreach (int i in peaks)
         {
             double lo = ts[Math.Max(0, i - 1)], hi = ts[Math.Min(ts.Count - 1, i + 1)];
@@ -88,7 +107,104 @@ internal static class SewingGaps
                 if (f > largest)
                     (largest, at) = (f, curve.Evaluate(x));
         }
-        return (largest, at);
+        return (largest, at, capped);
+    }
+
+    /// <summary>
+    /// How far a point is from an edge, fast where the edge's curve allows (decision 94510): a straight edge in closed
+    /// form; a B-spline (not periodic, any positive weights) by its spans, each bounded by the ball round its poles (the
+    /// span lies in their hull), the spans that could hold the nearest point projected onto by Newton's method from
+    /// several starts; anything else, the kernel's measured distance. Each figure is a distance to an actual point of the
+    /// edge.
+    /// </summary>
+    internal sealed class EdgeDistance
+    {
+        private readonly Edge _edge;
+        private readonly Curve3D? _curve;
+        private readonly (double A, double B, Point3D Center, double Radius)[]? _spans;
+        private readonly (Point3D, Point3D)? _line;
+
+        internal EdgeDistance(Edge edge)
+        {
+            _edge = edge;
+            if (edge.GeometryKind == GeometryKind.Line)
+            {
+                _line = (edge.StartPoint(), edge.EndPoint());
+                return;
+            }
+            if (!edge.TryGetCurve(out var curve, out var range) || curve is null || Basis(curve) is not BSplineCurve3D spline || spline.IsPeriodic)
+                return;
+            var poles = spline.ControlPoints;
+            var flat = spline.KnotSequence;
+            var weights = spline.Weights;
+            int p = spline.Degree, n = poles.Count;
+            if (flat.Count != n + p + 1 || (spline.IsRational && weights.Any(w => !(w > 0))))
+                return;
+            var spans = new List<(double, double, Point3D, double)>();
+            for (int j = p; j < n; j++)
+            {
+                double a = Math.Max(flat[j], range.Minimum), b = Math.Min(flat[j + 1], range.Maximum);
+                if (!(b > a))
+                    continue;
+                double cx = 0, cy = 0, cz = 0;
+                for (int i = j - p; i <= j; i++)
+                    (cx, cy, cz) = (cx + poles[i].X, cy + poles[i].Y, cz + poles[i].Z);
+                var center = new Point3D(cx / (p + 1), cy / (p + 1), cz / (p + 1));
+                double radius = 0;
+                for (int i = j - p; i <= j; i++)
+                    radius = Math.Max(radius, poles[i].DistanceTo(center));
+                spans.Add((a, b, center, radius * (1 + 1e-12) + 1e-12));
+            }
+            if (spans.Count == 0)
+                return;
+            _curve = curve;
+            _spans = [.. spans];
+        }
+
+        internal double To(Point3D p)
+        {
+            if (_line is { } line)
+                return ToSegment(line.Item1, line.Item2, p);
+            if (_spans is null || _curve is null)
+                return DistanceTo(_edge, p);
+            // An actual point first, the nearest span centre's curve point; then every span that could be nearer
+            double best = double.PositiveInfinity;
+            var order = Enumerable.Range(0, _spans.Length).OrderBy(i => _spans[i].Center.DistanceTo(p) - _spans[i].Radius).ToList();
+            foreach (int i in order)
+            {
+                var (sa, sb, c, r) = _spans[i];
+                if (c.DistanceTo(p) - r >= best)
+                    break;
+                best = Math.Min(best, Project(sa, sb, p));
+            }
+            return best;
+        }
+
+        // The least distance found from p to the curve over [a, b]: Newton's method on (C - p)·C' from five starts, kept in
+        // the range; every point it reaches is one of the curve's
+        private double Project(double a, double b, Point3D p)
+        {
+            double best = double.PositiveInfinity;
+            for (int s = 0; s <= 4; s++)
+            {
+                double t = a + (b - a) * s / 4;
+                for (int k = 0; k < 12; k++)
+                {
+                    var d = _curve!.Derivatives(t, 2);
+                    var v = d.Point - p;
+                    best = Math.Min(best, v.Magnitude);
+                    double g = v.Dot(d.FirstDerivative), h = d.FirstDerivative.Dot(d.FirstDerivative) + v.Dot(d.SecondDerivative);
+                    if (!(h > 0))
+                        break;
+                    double next = Math.Clamp(t - g / h, a, b);
+                    if (Math.Abs(next - t) <= 1e-15 * Math.Max(1, Math.Abs(t)))
+                        break;
+                    t = next;
+                }
+                best = Math.Min(best, _curve!.Evaluate(t).DistanceTo(p));
+            }
+            return best;
+        }
     }
 
     /// <summary>
@@ -117,8 +233,7 @@ internal static class SewingGaps
     /// </summary>
     internal sealed class EdgeIndex
     {
-        private readonly List<Edge> _edges;
-        private readonly (Point3D, Point3D, bool)[] _segments;
+        private readonly EdgeDistance[] _distances;
         private readonly BoundingBox?[] _boxes;
         private readonly Dictionary<(int, int, int), List<int>> _cells = [];
         private readonly List<int> _large = [];
@@ -128,8 +243,7 @@ internal static class SewingGaps
 
         internal EdgeIndex(List<Edge> edges)
         {
-            _edges = edges;
-            _segments = [.. edges.Select(e => e.GeometryKind == GeometryKind.Line ? (e.StartPoint(), e.EndPoint(), true) : (default(Point3D), default(Point3D), false))];
+            _distances = [.. edges.Select(e => new EdgeDistance(e))];
             _boxes = [.. edges.Select(e => e.Bounds().TryGetValue(out var b) ? b : (BoundingBox?)null)];
             var known = _boxes.Where(b => b is not null).Select(b => b!.Value).ToList();
             if (known.Count == 0)
@@ -182,8 +296,7 @@ internal static class SewingGaps
             {
                 if (!measured.Add(i) || skip(i) || BoxDistance(_boxes[i], p) >= best)
                     return;
-                var (a, b, straight) = _segments[i];
-                best = Math.Min(best, straight ? ToSegment(a, b, p) : DistanceTo(_edges[i], p));
+                best = Math.Min(best, _distances[i].To(p));
             }
             foreach (int i in _large)
                 Try(i);
