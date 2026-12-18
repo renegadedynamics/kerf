@@ -4015,6 +4015,12 @@ Kerf.Modeling.ModelExtrudeOptions.RoundedCorners		rounded_corners	member	b123d d
 Kerf.Modeling.ModelExtrudeOptions.Taper		taper	member	b123d derived (verify); was Kerf.Modeling.Operations.ExtrudeOptions.Taper
 Kerf.Modeling.ModelExtrudeOptions.TaperCorners		taper_corners	member	b123d derived (verify); was Kerf.Modeling.Operations.ExtrudeOptions.TaperCorners
 Kerf.Modeling.ModelExtrudeOptions.ToString			member	to fill
+Kerf.Modeling.ModelFilletOptions			type	ACT (93203): Fillet's settings, its fit tolerance
+Kerf.Modeling.ModelFilletOptions.Default			member	ACT: the defaults
+Kerf.Modeling.ModelFilletOptions.Equals			member	ACT: record member
+Kerf.Modeling.ModelFilletOptions.GetHashCode			member	ACT: record member
+Kerf.Modeling.ModelFilletOptions.ToString			member	ACT: record member
+Kerf.Modeling.ModelFilletOptions.Tolerance			member	ACT (93203): the kernel's FilletTolerances.Approximation3D, as given
 Kerf.Modeling.ModelHistory			type	
 Kerf.Modeling.ModelHistory.AddedInputs		brought	member	b123d derived (verify); was Kerf.Modeling.ModelHistory.Brought
 Kerf.Modeling.ModelHistory.ExistingInputs		before	member	b123d derived (verify); was Kerf.Modeling.ModelHistory.Before
@@ -4139,6 +4145,7 @@ Kerf.Modeling.ModelSweepOptions.Frame			member	new in 0.12.0 (decisions 3381 to 
 Kerf.Modeling.ModelSweepOptions.GetHashCode			member	to fill
 Kerf.Modeling.ModelSweepOptions.Multisection		multisection	member	b123d derived (verify); was Kerf.Modeling.Operations.SweepOptions.Multisection
 Kerf.Modeling.ModelSweepOptions.ToString			member	to fill
+Kerf.Modeling.ModelSweepOptions.Tolerance			member	ACT (93203): the kernel's SweepOptions.Tolerance, as given
 Kerf.Modeling.ModelTextOptions			type	OPS-A (3109): Text's settings, was its constructor's parameters
 Kerf.Modeling.ModelTextOptions.Align		align	member	OPS-A (3109): was Kerf.Modeling.Text.Align
 Kerf.Modeling.ModelTextOptions.Default			member	OPS-A: the defaults

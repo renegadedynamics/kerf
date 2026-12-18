@@ -463,7 +463,7 @@ public static class Kerf.Modeling.FilletShorthands
   public static Part Chamfer<T>(this T part, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = default, ChamferOptions? options = default) where T : ModelShape
   public static Part Chamfer<T>(this T part, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default) where T : ModelShape
   public static Part Chamfer<T>(this T part, IEnumerable<Edge> edges, double distance, double secondDistance, Face? reference = default, ChamferOptions? options = default) where T : ModelShape
-  public static Part Fillet<T>(this T part, IEnumerable<Edge> edges, double radius) where T : ModelShape
+  public static Part Fillet<T>(this T part, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = default) where T : ModelShape
   public static Sketch Chamfer2D(this Sketch sketch, IEnumerable<Vertex> vertices, double distance, double? secondDistance = default, Edge? reference = default)
   public static Sketch Fillet2D(this Sketch sketch, IEnumerable<Vertex> vertices, double radius)
 public static class Kerf.Modeling.FrameExtensions
@@ -800,6 +800,10 @@ public sealed record Kerf.Modeling.ModelExtrudeOptions : IEquatable<ModelExtrude
   public bool ReverseHoleTaper { get; init; }
   public double MaxTaperDeviation { get; init; }
   public static ModelExtrudeOptions Default { get; }
+public sealed record Kerf.Modeling.ModelFilletOptions : IEquatable<ModelFilletOptions>
+  public ModelFilletOptions()
+  public double? Tolerance { get; init; }
+  public static ModelFilletOptions Default { get; }
 public sealed class Kerf.Modeling.ModelHistory
   public ModelHistory(IEnumerable<Shape>? existingInputs = default, IEnumerable<Shape>? addedInputs = default)
   public IReadOnlyList<Shape> AddedInputs { get; }
@@ -968,6 +972,7 @@ public sealed record Kerf.Modeling.ModelSweepOptions : IEquatable<ModelSweepOpti
   public SweepCorners Corners { get; init; }
   public bool Clean { get; init; }
   public bool Multisection { get; init; }
+  public double? Tolerance { get; init; }
   public static ModelSweepOptions Default { get; }
 public sealed record Kerf.Modeling.ModelTextOptions : IEquatable<ModelTextOptions>
   public ModelTextOptions()
@@ -1216,7 +1221,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Extrude(IShape profile, double amount, ModelExtrudeOptions? options = default)
   public static Result<Part> Extrude<T>(IEnumerable<T> faces, Until until, Shape target, ModelExtrudeOptions? options = default) where T : struct, IShape
   public static Result<Part> Extrude<T>(IEnumerable<T> faces, double amount, ModelExtrudeOptions? options = default) where T : struct, IShape
-  public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius)
+  public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = default)
   public static Result<Part> Hollow(Part target, double thickness, ModelOffsetOptions? options = default)
   public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = default)
   public static Result<Part> Offset(IEnumerable<Part> shapes, double amount, ModelOffsetOptions? options = default)
