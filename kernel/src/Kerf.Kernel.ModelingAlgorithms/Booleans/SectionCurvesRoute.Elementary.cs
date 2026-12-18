@@ -255,7 +255,8 @@ internal static partial class SectionCurvesRoute
         // The section as points and segments, for how near a point comes to it
         var points = new List<Point3D>(touches.Select(t => t.Point));
         var segments = new List<(Point3D, Point3D)>();
-        foreach (SectionCurve c in closedForm ? [] : curves)
+        bool gridded = !closedForm && (curves.Count == 0 || curves.Any(c => !Exact(c.Curve)));
+        foreach (SectionCurve c in gridded ? curves : [])
         {
             Point3D previous = c.Curve.Evaluate(c.Range.Minimum);
             points.Add(previous);
@@ -266,6 +267,8 @@ internal static partial class SectionCurvesRoute
                 previous = p;
             }
         }
+        // The grid's roots come in runs along the section: the search starts at the chord the last one was near
+        int lastNear = 0;
         bool Near(Point3D q, double within)
         {
             foreach (Point3D p in points)
@@ -275,12 +278,15 @@ internal static partial class SectionCurvesRoute
                     return true;
                 }
             }
-            foreach ((Point3D s, Point3D e) in segments)
+            for (int k = 0; k < segments.Count; k++)
             {
+                int m = (lastNear + k) % segments.Count;
+                (Point3D s, Point3D e) = segments[m];
                 Vector3D d = new(s, e), w = new(s, q);
                 double l2 = d.Dot(d), t = l2 > 0 ? Math.Clamp(w.Dot(d) / l2, 0, 1) : 0;
                 if ((s + d * t).DistanceTo(q) <= within)
                 {
+                    lastNear = m;
                     return true;
                 }
             }
@@ -309,7 +315,9 @@ internal static partial class SectionCurvesRoute
         // (2) Where each face, sampled, crosses the other surface. Not for the direct route's answer, whose curves are the
         // analytic intersectors' whole lines and conics, nothing approximated (and where the grid would cost as much as the
         // section: 0.2 to 0.6 ms on a 0.4 to 1.3 ms pair)
-        foreach ((CheckedFace grid, CheckedFace other) in closedForm ? [] : new[] { (a, b), (b, a) })
+        // Nor where every curve the section's way gave is a line or conic: the analytic intersectors' answer there too. It
+        // runs where a curve was approximated, or where there's no curve at all
+        foreach ((CheckedFace grid, CheckedFace other) in gridded ? new[] { (a, b), (b, a) } : [])
         {
             int n = CheckSamples;
             var values = new double[n + 1, n + 1];
@@ -332,25 +340,41 @@ internal static partial class SectionCurvesRoute
                         {
                             continue;
                         }
-                        // The root along the grid's edge, by bisection: a point of the face on the other surface
-                        double lo = 0, hi = 1, flo = values[i, j];
+                        // The root along the grid's edge, bracketed (regula falsi, Illinois): a point of the face on the
+                        // other surface, to 1e-9 of the size; the bracket's halving each third step keeps it to the
+                        // bisection's 60 steps at worst
+                        double lo = 0, hi = 1, flo = values[i, j], fhi = values[i2, j2], rootTol = 1e-9 * Math.Max(1, other.Size);
                         Point3D q = default;
-                        for (int k = 0; k < 45; k++)
+                        double fq = double.NaN;
+                        for (int k = 0, side = 0; k < 60; k++)
                         {
-                            double mid = 0.5 * (lo + hi);
+                            double mid = k % 3 == 2 ? 0.5 * (lo + hi) : (lo * fhi - hi * flo) / (fhi - flo);
+                            if (!(mid > lo && mid < hi))
+                            {
+                                mid = 0.5 * (lo + hi);
+                            }
                             q = grid.Surface.Evaluate(U(i) + (U(i2) - U(i)) * mid, V(j) + (V(j2) - V(j)) * mid);
-                            double f = other.Equation.Value(q, out _);
-                            if (f * flo > 0)
+                            fq = other.Equation.Value(q, out _);
+                            if (Math.Abs(fq) <= rootTol || hi - lo < 1e-15)
+                            {
+                                break;
+                            }
+                            if (fq * flo > 0)
                             {
                                 lo = mid;
-                                flo = f;
+                                flo = fq;
+                                fhi = side == -1 ? fhi / 2 : fhi;
+                                side = -1;
                             }
                             else
                             {
                                 hi = mid;
+                                fhi = fq;
+                                flo = side == 1 ? flo / 2 : flo;
+                                side = 1;
                             }
                         }
-                        if (Math.Abs(other.Equation.Value(q, out _)) > 1e-9 * Math.Max(1, other.Size) || !grid.Inside(q, reach) || !other.Inside(q, reach))
+                        if (!(Math.Abs(fq) <= rootTol) || !grid.Inside(q, reach) || !other.Inside(q, reach))
                         {
                             continue;
                         }
@@ -368,11 +392,13 @@ internal static partial class SectionCurvesRoute
         string? off = null;
         foreach (SectionCurve c in curves)
         {
+            // A line or conic, as made, has no wiggle to miss between 16 points; an approximated curve is taken at 64
+            int n = Exact(c.Curve) ? 16 : 64;
             double length = 0, moved = 0;
             Point3D previous = c.Curve.Evaluate(c.Range.Minimum);
-            for (int k = 0; k <= 64; k++)
+            for (int k = 0; k <= n; k++)
             {
-                Point3D p = c.Curve.Evaluate(c.Range.Minimum + c.Range.Length * k / 64);
+                Point3D p = c.Curve.Evaluate(c.Range.Minimum + c.Range.Length * k / n);
                 length += p.DistanceTo(previous);
                 previous = p;
                 if (!Singular(p) && Project(a.Equation, b.Equation, p) is { } q && !Singular(q))
@@ -394,6 +420,10 @@ internal static partial class SectionCurvesRoute
         }
         return new ElementaryFinding(worst, null, off);
     }
+
+    // Whether a section's curve is a line or a conic (not an approximation)
+    private static bool Exact(Curve3D curve) =>
+        (curve is TrimmedCurve3D t ? t.BasisCurve : curve) is LineCurve3D or ConicCurve3D;
 
     // The point of both surfaces nearest p, by Gauss-Newton's least moves; null if it doesn't settle
     private static Point3D? Project(Implicit a, Implicit b, Point3D p)
