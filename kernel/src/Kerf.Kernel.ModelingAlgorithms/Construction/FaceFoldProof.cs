@@ -624,22 +624,24 @@ internal sealed partial class FaceFoldProof
         return (a.Poles[p, q].Point - a.Poles[0, 0].Point).Cross(a.Poles[0, q].Point - a.Poles[p, 0].Point);
     }
 
-    // Whether the two pieces' poles lie apart along a direction, by more than the margin
+    // Whether the two pieces' poles lie apart along a direction, by more than the margin. Measured from one of a's poles,
+    // not the origin: a face far from the origin would otherwise round its projections by more than the margin
     private bool Parts(Piece a, Piece b, V n)
     {
         var length = n.Length;
         if (!(length > 0) || !double.IsFinite(length))
             return false;
         n /= length;
+        var origin = a.Poles[0, 0].Point;
         double aLow = double.MaxValue, aHigh = double.MinValue, bLow = double.MaxValue, bHigh = double.MinValue;
         foreach (var h in a.Poles)
         {
-            var x = h.Point.Dot(n);
+            var x = (h.Point - origin).Dot(n);
             (aLow, aHigh) = (Math.Min(aLow, x), Math.Max(aHigh, x));
         }
         foreach (var h in b.Poles)
         {
-            var x = h.Point.Dot(n);
+            var x = (h.Point - origin).Dot(n);
             (bLow, bHigh) = (Math.Min(bLow, x), Math.Max(bHigh, x));
         }
         return aHigh + _margin < bLow || bHigh + _margin < aLow;

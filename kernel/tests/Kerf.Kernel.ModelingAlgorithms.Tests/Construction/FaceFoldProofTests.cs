@@ -263,7 +263,7 @@ public class FaceFoldProofTests(ITestOutputHelper output)
 
     private static (Interval, Interval) CoilBounds => (new Interval(3.0 / (CoilPoles - 3), 1 - 3.0 / (CoilPoles - 3)), new Interval(0, 1));
 
-    private static BSplineSurface Coil(double gap)
+    private static BSplineSurface Coil(double gap, double offset = 0)
     {
         const int n = CoilPoles;
         var poles = new Point3D[n, 2];
@@ -272,6 +272,7 @@ public class FaceFoldProofTests(ITestOutputHelper output)
             var a = 2 * Math.PI * (k - 4) / PerTurn;
             var r = 10 + gap * a / (2 * Math.PI);
             (poles[k, 0], poles[k, 1]) = (P(r * Math.Cos(a), r * Math.Sin(a), 0), P(r * Math.Cos(a), r * Math.Sin(a), 10));
+            (poles[k, 0], poles[k, 1]) = (P(poles[k, 0].X + offset, poles[k, 0].Y + offset, offset), P(poles[k, 1].X + offset, poles[k, 1].Y + offset, 10 + offset));
         }
         return Spline(poles, 3, 1);
     }
@@ -575,5 +576,17 @@ public class FaceFoldProofTests(ITestOutputHelper output)
         var found = Prove(s);
         Assert.True(found.Outcome == SurfaceFoldOutcome.NotProved, $"{found}");
         Assert.Contains("crease", found.Reason);
+    }
+
+    [Theory]
+    [InlineData(1e-2, SurfaceFoldOutcome.Proved)]
+    [InlineData(1e-4, SurfaceFoldOutcome.Proved)]
+    [InlineData(1e-9, SurfaceFoldOutcome.NotProved)]
+    public void A_coil_far_from_the_origin_is_proved_as_at_it(double gap, SurfaceFoldOutcome expected)
+    {
+        // Review 1: the slabs that part two pieces projected their poles from the origin, so a face far from it rounded
+        // them by more than the margin. Moved 1e6 each way, the coil's outcomes are those at the origin
+        Assert.Equal(expected, Prove(Coil(gap), CoilBounds).Outcome);
+        Assert.Equal(expected, Prove(Coil(gap, 1e6), CoilBounds).Outcome);
     }
 }
