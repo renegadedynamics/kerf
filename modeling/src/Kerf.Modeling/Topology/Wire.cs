@@ -92,7 +92,7 @@ public static partial class WireExtensions
         {
             var range = curve.Range;
             double param = position <= 0 ? range.Minimum : position >= 1 ? range.Maximum : double.NaN;
-            if (double.IsNaN(param) && curve.ParameterAtLength(position * curve.Length, range.Minimum).TryKeep(out var found))
+            if (double.IsNaN(param) && curve.ParameterAtLength(position * Failures.Measured(() => curve.Length), range.Minimum).TryKeep(out var found))
                 param = found;
             if (double.IsFinite(param) && (curve.Evaluate(param) - target).Magnitude <= Constants.Tolerance)
                 return param;

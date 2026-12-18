@@ -71,7 +71,7 @@ public sealed record BooleanOptions
 /// non-destructive mode, always), and return the result with its history; the engine's alerts become diagnostics,
 /// with the sub-shapes they name (<c>boolean.self-interfering-shape</c>…), and its warnings stay on a success.
 /// </summary>
-public static class BooleanOperations
+public static partial class BooleanOperations
 {
 
     /// <summary>

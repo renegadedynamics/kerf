@@ -449,7 +449,7 @@ public static class BooleanVolumes
                     continue;
                 }
                 double t = global::Kerf.Engine.Topology.Brep.Tool.Tolerance(edge);
-                double length = edge.IntegrateLength().TryGetValue(out double measured) ? measured : double.PositiveInfinity;
+                double length = edge.IntegrateLength().TryGetValue(out double measured) ? measured : RoughLength(edge);
                 reach += Math.PI * t * t * length;
             }
             foreach (Vertex vertex in shape.AllVertices())
@@ -459,6 +459,23 @@ public static class BooleanVolumes
             }
         }
         return reach;
+    }
+
+    // Kerf (decision 92101, fix-up 1): a length refused (an offset of a B-spline whose direction is undefined in a knot span a few
+    // ulps wide) is taken at the curve's parameter, as OCCT measures it: within a few percent on such spans, and a reach is a
+    // magnitude, so that is close enough. Infinite only where even that can't be had: an infinite reach let every rule pass,
+    // so a result past them all was kept as the tolerance's, quietly
+    private static double RoughLength(Edge edge)
+    {
+        try
+        {
+            double length = global::Kerf.Engine.Measurement.AbscissaPoint.Length(new EdgeCurveAdaptor(edge));
+            return double.IsFinite(length) && length >= 0 ? length : double.PositiveInfinity;
+        }
+        catch (Exception e) when (e is UnconfirmedMeasureException || Refusal.IsFailure(e))
+        {
+            return double.PositiveInfinity;
+        }
     }
 
     // A common that made nothing, or a cut that removed nothing, is wrong if there are points well inside both inputs, and for a

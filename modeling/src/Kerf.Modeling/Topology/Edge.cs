@@ -100,7 +100,7 @@ public static partial class EdgeExtensions
         internal (EdgeCurve Curve, double Param, bool Forward) OcctParamAtOfEdge(double position, PositionMode mode = PositionMode.Parameter)
         {
             var curve = self.AsCurve();
-            var length = curve.Length;
+            var length = Failures.Measured(() => curve.Length);
             bool forward = self.IsForward;
             double value;
             if (mode == PositionMode.Parameter)

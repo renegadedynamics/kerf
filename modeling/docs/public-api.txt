@@ -1076,6 +1076,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode NetworkFolds { get; }
   public static DiagnosticCode NetworkInexact { get; }
   public static DiagnosticCode NetworkNotGrid { get; }
+  public static DiagnosticCode NetworkNotProved { get; }
   public static DiagnosticCode NetworkRipples { get; }
   public static DiagnosticCode NetworkTimedOut { get; }
   public static DiagnosticCode NetworkTooComplex { get; }

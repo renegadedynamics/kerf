@@ -597,9 +597,10 @@ internal sealed class ShapeCurve
 
     public Vector3D DerivativeN(double u, int n) => _edge?.Derivative(u, n) ?? _wire!.Derivative(u, n);
 
-    public double Length => _edge?.Length ?? _wire!.Length;
+    // A length the kernel refuses is the layer's failure (kernel decision 92101)
+    public double Length => Failures.Measured(() => _edge?.Length ?? _wire!.Length);
 
-    public double LengthBetween(double u1, double u2) => _edge?.LengthBetween(u1, u2) ?? _wire!.LengthBetween(u1, u2);
+    public double LengthBetween(double u1, double u2) => Failures.Measured(() => _edge?.LengthBetween(u1, u2) ?? _wire!.LengthBetween(u1, u2));
 
     public double ParameterAtLength(double length, double from) =>
         _edge?.ParameterAtLength(length, from).ValueOrFailure() ?? _wire!.ParameterAtLength(length, from).ValueOrFailure();

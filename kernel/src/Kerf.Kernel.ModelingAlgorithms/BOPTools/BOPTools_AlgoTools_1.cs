@@ -25,7 +25,7 @@ namespace Kerf.Engine.Booleans.Tools;
 // to avoid. A frozen sub-shape throws ImmutableObjectException. Ported callers (BOPAlgo's post-passes) give them results
 // they are still building (plan 2.3).
 //
-// Decision 6430: OCCT runs the five loops in parallel when asked. Their bodies write the tolerances of sub-shapes
+// Decision 720: OCCT runs the five loops in parallel when asked. Their bodies write the tolerances of sub-shapes
 // shared between the loop's items (a vertex of several edges or faces, an edge of two faces) with an unsynchronised
 // read-compare-write, and the new values depend on the tolerances read first (CheckEdge's margin 0.1*Tol and its
 // threshold, CorrectWires' and CorrectEdgeTolerance's comparisons). So native's parallel result depends on the
@@ -33,7 +33,7 @@ namespace Kerf.Engine.Booleans.Tools;
 // which is native's serial result (decision 580).
 internal static partial class AlgoTools
 {
-    // The loops write shared sub-shapes: always serial (decision 6430).
+    // The loops write shared sub-shapes: always serial (decision 720).
     private const bool ToRunCorrectionsInParallel = false;
 
     /// <summary>
@@ -41,7 +41,7 @@ internal static partial class AlgoTools
     /// <see cref="CorrectCurveOnSurface"/>. A tolerance that would reach <paramref name="aMaxTol"/> is not set; the
     /// sub-shapes in <paramref name="aMapToAvoid"/> are not changed. Writes into the shape's edges and vertices.
     /// </summary>
-    /// <remarks><paramref name="bRunParallel"/> is ignored: the corrections run serially (decision 6430).</remarks>
+    /// <remarks><paramref name="bRunParallel"/> is ignored: the corrections run serially (decision 720).</remarks>
     public static void CorrectTolerances(in Shape aShape, IndexedSet<Shape> aMapToAvoid, double aMaxTol = 0.0001,
                                          bool bRunParallel = false)
     {
@@ -53,7 +53,7 @@ internal static partial class AlgoTools
     /// Provides valid tolerances for the shape in terms of BRepCheck_InvalidPointOnCurve: each vertex's tolerance
     /// grows to cover its distance to the points of its edges' 3D curves. Writes into the shape's vertices.
     /// </summary>
-    /// <remarks><paramref name="bRunParallel"/> is ignored: the corrections run serially (decision 6430).</remarks>
+    /// <remarks><paramref name="bRunParallel"/> is ignored: the corrections run serially (decision 720).</remarks>
     public static void CorrectPointOnCurve(in Shape aS, IndexedSet<Shape> aMapToAvoid, double aMaxTol = 0.0001,
                                            bool bRunParallel = false)
     {
@@ -82,7 +82,7 @@ internal static partial class AlgoTools
     /// their faces' wires (pcurve ends and 2D self-intersections near them), then edges grow to cover the deviation
     /// of their pcurves from their 3D curves. Writes into the shape's edges and vertices.
     /// </summary>
-    /// <remarks><paramref name="bRunParallel"/> is ignored: the corrections run serially (decision 6430).</remarks>
+    /// <remarks><paramref name="bRunParallel"/> is ignored: the corrections run serially (decision 720).</remarks>
     public static void CorrectCurveOnSurface(in Shape aS, IndexedSet<Shape> aMapToAvoid, double aMaxTol = 0.0001,
                                              bool bRunParallel = false)
     {
@@ -126,7 +126,7 @@ internal static partial class AlgoTools
     /// Corrects the tolerances of the shape's sub-shapes where needed: each vertex at least its edges' tolerances,
     /// each edge and vertex of a face at least the face's. Writes into the shape's edges and vertices.
     /// </summary>
-    /// <remarks><paramref name="bRunParallel"/> is ignored: the corrections run serially (decision 6430).</remarks>
+    /// <remarks><paramref name="bRunParallel"/> is ignored: the corrections run serially (decision 720).</remarks>
     public static void CorrectShapeTolerances(in Shape aShape, IndexedSet<Shape> aMapToAvoid,
                                               bool bRunParallel = false)
     {

@@ -81,6 +81,64 @@ public class SweepWireKernelTests
         Assert.Equal([20.0, 20.0], corner.EdgeLengths.Select(l => Math.Round(l, 9)));
     }
 
+    // Decision 92701: a disc of the bend's own radius reaches its centre and doesn't pass it (Touches, the ratio 1, proved);
+    // within the tolerance either side of it is at it; a hair past it, by more than the tolerance, folds (found at or past
+    // 1, not a touch); a hair inside it by more, which the support's polygons (a millionth of the reach above it) may take as
+    // reaching it, is under 1
+    [Theory]
+    [InlineData(0.0, true, true)]
+    [InlineData(5e-8, true, true)]
+    [InlineData(-5e-8, true, true)]
+    [InlineData(1e-6, false, true)]
+    [InlineData(-1e-6, false, false)]
+    public void Measure_tells_a_section_reaching_a_bend_s_centre_from_one_past_it(double past, bool touches, bool atOrPast)
+    {
+        Wire arc = Wire.FromEdges([Edge.Arc(new Circle3D(Frame3D.XY, 4), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value]).Value;
+        // the disc centred off the path by half its excess, so its reach towards the centre is 4 + past
+        Wire disc = Disc(new Point3D(4 - past / 2, 0, 0), new Vector3D(0, 1, 0), 4 + past / 2);
+        SweepBend bend = Sweeps.Measure([disc], arc).Value.Tightest;
+        Assert.True(bend.Proven);
+        Assert.Equal(touches, bend.Touches);
+        Assert.Equal(atOrPast, bend.Ratio >= 1);
+        if (touches)
+        {
+            Assert.Equal(1, bend.Ratio);
+            Assert.InRange(bend.Extent, 4 - 1e-7, 4 + 1e-7);
+        }
+        else if (atOrPast)
+        {
+            Assert.InRange(bend.Extent, 4 + past - 1e-10, 4 + past + 1e-5);
+        }
+        else
+        {
+            // the polygons' bound, or the exact one where that came within the tolerance of 1
+            Assert.InRange(bend.Ratio, (4 + past - 1e-10) / 4, 1 - 1e-7 / 4);
+        }
+    }
+
+    // Decision 92701: the sweep's own fold check takes a torus whose tube reaches its axis to within the tolerance as a horn
+    // torus, which touches the axis, and one whose tube passes it by more as passing through it (decision 2866)
+    [Theory]
+    [InlineData(0.0, true)]
+    [InlineData(5e-8, true)]
+    [InlineData(1e-6, false)]
+    public void A_horn_torus_builds_and_one_past_it_folds(double past, bool builds)
+    {
+        Wire arc = Wire.FromEdges([Edge.Arc(new Circle3D(Frame3D.XY, 4), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value]).Value;
+        Wire disc = Disc(new Point3D(4, 0, 0), new Vector3D(0, 1, 0), 4 + past);
+        var swept = Sweeps.Sweep(disc, arc);
+        if (builds)
+        {
+            Assert.True(swept.IsSuccess, swept.Error?.Message);
+            double expected = Math.PI * Math.Pow(4 + past, 2) * 2 * Math.PI;
+            Assert.Equal(expected, Volume(swept.Value.Shape), expected * 1e-9);
+        }
+        else
+        {
+            Assert.Equal(ConstructionDiagnostics.SweepFolds, swept.Error?.Code);
+        }
+    }
+
     // The minimal-twist frame turns about the tangent as little as can be: each frame is the one before carried along by
     // the double reflection (Wang et al. 2008) to within the samples' error, on a helix, where Frenet turns by the torsion
     [Fact]

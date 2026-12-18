@@ -462,20 +462,28 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Assert.True(At(error).DistanceTo(expected) <= 1e-9, $"{At(error)} against {expected}");
     }
 
-    [Theory(Skip = "awaits the sound fold proof (lane SFP)")]
+    [Theory]
     [InlineData(0.05)]
     [InlineData(0.02)]
     public void A_sheet_crossing_itself_beside_a_boundary_section_is_refused(double f)
     {
         // Review 2, finding 2: the spirals' second turn crosses the first only a little way in from section 1 (a fraction
-        // f of the way across), which the sampled fold checks miss
+        // f of the way across), which the sampled fold checks missed; the proof finds the crossing (decision 93001)
         double end = 2 * Math.PI + 1, ka = 2 * f, kb = 2 * (1 - f);
         Point3D A(double t) => P((10 + ka * t) * Math.Cos(t), (10 + ka * t) * Math.Sin(t), 0);
         Point3D B(double t) => P((30 - kb * t) * Math.Cos(t), (30 - kb * t) * Math.Sin(t), 10);
         var sa = Spline([.. Enumerable.Range(0, 61).Select(k => A(end * k / 60))]);
         var sb = Spline([.. Enumerable.Range(0, 61).Select(k => B(end * k / 60))]);
         var rails = new[] { 0, 2.0, 3.5, 5.0, end }.Select(t => Line(A(t), B(t)));
-        Refused(NetworkSurface.Make(Shapes([sa, sb]), Shapes(rails)), ModelingDiagnostics.NetworkFolds);
+        var error = Refused(NetworkSurface.Make(Shapes([sa, sb]), Shapes(rails)), ModelingDiagnostics.NetworkFolds);
+        output.WriteLine(error.Message);
+        Assert.Contains("passes through itself", error.Message);
+        // Where the second turn crosses the first: in the half-plane at angle θ (0 ≤ θ ≤ 1) the rulings at θ and θ + 2π
+        // run r = (10 + ka θ) + ((30 - kb θ) - (10 + ka θ)) z / 10 and the same at θ + 2π; equal where
+        // z = 10 ka 2π / ((ka + kb) 2π) = 10 ka / (ka + kb) = 10 f, so close to section 1 (z = 0)
+        var at = At(error);
+        double angle = Math.Atan2(at.Y, at.X);
+        Assert.True(Math.Abs(at.Z - 10 * f) < 0.1 && angle is > -0.01 and < 1.01, $"{at}: angle {angle}, z against {10 * f}");
     }
 
     // Two circles about z (radius 5 at z = 0, 3 at z = 5) and four arcs from them on to a nose at (0, 0, 8)
@@ -542,18 +550,34 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         var (ss, sr) = Spirals([0, 2.0, 3.5, 5.0, 2 * Math.PI + 1]);
         var spiral = Surfaces.Folds(FaceOf(ss, sr)).Value;
         output.WriteLine($"spiral: {spiral}");
-        Assert.Equal(SurfaceFoldKind.CrossesItself, spiral.Kind);
+        Assert.Equal(SurfaceFoldOutcome.CrossesItself, spiral.Outcome);
         Assert.True(spiral.At is { } at && Math.Abs(at.Z - 5) < 0.1, $"{spiral.At}");
         var (bs, br) = BowTie();
         var bow = Surfaces.Folds(FaceOf(bs, br)).Value;
         output.WriteLine($"bow-tie: {bow}");
-        // Not seen, as its remarks say: the flat bow-tie's sheets lie in one plane, so no triangle passes through another,
-        // and its normal vanishes exactly on a row of samples, so the rows either side, facing opposite ways, are never
-        // compared. NetworkSurface refuses it twice over before this check runs (the rails meet; the pinch inside)
-        Assert.Equal(new SurfaceFold(SurfaceFoldKind.None, null), bow);
+        // The flat bow-tie, which the sampled check missed: its normal vanishes along the row v = 1/2 inside it and turns
+        // back across it; the proof says so at the pinch's middle, (0, 0, 5)
+        Assert.Equal(SurfaceFoldOutcome.Folds, bow.Outcome);
+        Assert.True(bow.At is { } b && b.DistanceTo(P(0, 0, 5)) <= 1e-9, $"{bow.At}");
         // The saddle, which neither folds nor crosses
         var (ls, lr) = Saddle(3, 3);
-        Assert.Equal(SurfaceFoldKind.None, Surfaces.Folds(FaceOf(ls, lr)).Value.Kind);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(FaceOf(ls, lr)).Value.Outcome);
+    }
+
+    [Fact]
+    public void A_surface_the_proof_can_not_settle_is_refused_not_built()
+    {
+        // A crease where a derivative stalls (degree 2 through (0, 0), (5, 0), (5, 0), (5, 5), extruded 10 in z): the
+        // proof says NotProved ("a crease"), and the network is refused for it, never built unproved (decision 92911)
+        var poles = new Grid<Point3D>(new Point3D[] {P(0, 0, 0), P(0, 0, 10), P(5, 0, 0), P(5, 0, 10), P(5, 0, 0), P(5, 0, 10), P(5, 5, 0), P(5, 5, 10) }, 4, 2);
+        var crease = new BSplineSurface(poles, [0, 0.5, 1], [0, 1], [3, 1, 3], [2, 2], 2, 1);
+        Assert.Equal(SurfaceFoldOutcome.NotProved, Surfaces.Folds(crease, null).Value.Outcome);
+        var caught = Assert.Throws<ModelingException>(() => NetworkBuilder.ProveUnfolded(crease, [], CancellationToken.None));
+        var error = Assert.Single(caught.Diagnostics, d => d.IsError);
+        Assert.Equal(ModelingDiagnostics.NetworkNotProved, error.Code);
+        output.WriteLine(error.Message);
+        Assert.Contains("crease", error.Message);
+        Assert.Contains("isn't built unproved", error.Message);
     }
 
     [Fact]
@@ -618,8 +642,8 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"6x6: {ms:F1} ms a network"));
         watch.Restart();
         for (int k = 0; k < runs; k++)
-            Assert.Equal(SurfaceFoldKind.None, Surfaces.Folds(first.Faces().Single()).Value.Kind);
-        output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing check: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
+            Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(first.Faces().Single()).Value.Outcome);
+        output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing proof: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
         foreach (var p in Grid(first))
             Assert.True(Math.Abs(p.Z - 2 * Math.Sin(p.X / 3) * Math.Cos(p.Y / 4)) < 0.05, $"{p}");
         Assert.True(ms < 3000, $"{ms} ms"); // about 0.9 s on the dev machine unloaded: a guard against the order of magnitude

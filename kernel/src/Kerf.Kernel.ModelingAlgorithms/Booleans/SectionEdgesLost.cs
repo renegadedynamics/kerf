@@ -69,7 +69,7 @@ internal static class SectionEdgesLost
             {
                 continue;
             }
-            foreach (SectionCurve curve in ff.Curves())
+            foreach (Kerf.Engine.Booleans.Data.SectionCurve curve in ff.Curves())
             {
                 for (NCollection_List<PaveBlock>.Iterator it = new(curve.PaveBlocks()); it.More(); it.Next())
                 {
@@ -124,7 +124,7 @@ internal static class SectionEdgesLost
         }
 
         // Where the section's piece crosses, if it should be an edge of the result and isn't
-        internal Point3D? Lost(int nF1, int nF2, SectionCurve curve, PaveBlock block)
+        internal Point3D? Lost(int nF1, int nF2, Kerf.Engine.Booleans.Data.SectionCurve curve, PaveBlock block)
         {
             if (!block.HasEdge(out int nE))
             {
@@ -184,7 +184,7 @@ internal static class SectionEdgesLost
         // none: a piece the filler dropped, as one it took for an edge or vertex near it (the rim's), or as one it judged
         // outside a face (OCCT #1643's lofts' first attempt, far from every edge). A curve its pieces cover, the usual one, has
         // nothing to look at
-        internal Point3D? Uncovered(int nF1, int nF2, SectionCurve curve)
+        internal Point3D? Uncovered(int nF1, int nF2, Kerf.Engine.Booleans.Data.SectionCurve curve)
         {
             IntersectionCurve crossing = curve.Curve();
             if (crossing.Curve() is not { } line)
@@ -230,7 +230,7 @@ internal static class SectionEdgesLost
         // tolerance, and its middle on its edge's, and null where it isn't so placed. Two tools touching along y = 10 had the
         // piece of their common faces, by the object's top, read at the middle of the wide tool's own piece, which the result
         // has (decision 3424)
-        private (double T1, double T2)? Placed(SectionCurve curve, PaveBlock block)
+        private (double T1, double T2)? Placed(Kerf.Engine.Booleans.Data.SectionCurve curve, PaveBlock block)
         {
             IntersectionCurve crossing = curve.Curve();
             block.Range(out double t1, out double t2);

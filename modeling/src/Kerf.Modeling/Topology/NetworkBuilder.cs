@@ -289,19 +289,13 @@ internal static class NetworkBuilder
                     $"The network surface was fitted approximately, not built exactly through its curves: it is {final.Deviation:G3} mm from them at most, within its tolerance of {tolerance:G3} mm."))
                 .WithValue("deviation", final.Deviation).WithValue("tolerance", tolerance));
 
+        // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 93001). A
+        // sheet can pass through another with no normal turning over and no two curves meeting, beside a boundary curve
+        // too; the 8 x 8 check above is only an early, located refusal
+        ProveUnfolded(surface, shapes, token);
+
         if (!ShapeFactory.FromSurface(surface, checkResult: false).TryGetValue(out var face))
             throw Failures.Expected(ModelingDiagnostics.NetworkFailed, "The network surface's face couldn't be made from its surface.", shapes: shapes);
-        // The kernel's fold and crossing check, as lofts and sweeps have (decision 92911): a sheet can pass through another
-        // with no normal turning over and no two curves meeting
-        token.ThrowIfCancellationRequested();
-        var folds = Surfaces.Folds(face);
-        if (!folds.TryGetValue(out var fold))
-            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.NetworkFailed, "The network surface couldn't be checked for folds and crossings.").WithShapes(shapes), .. folds.Diagnostics]);
-        if (fold.At is { } foldAt)
-            throw Failures.Failed([Located(Diagnostic.Error(ModelingDiagnostics.NetworkFolds, string.Create(CultureInfo.InvariantCulture,
-                $"The network surface {(fold.Kind == SurfaceFoldKind.TurnsOver ? "folds back on itself" : "passes through itself")} near {Formatting.Point(foldAt)}: between its curves it comes round onto itself. Respace or reshape the curves so the surface between them stays apart.")), foldAt)]);
-        foreach (var warning in folds.Diagnostics.Where(d => !d.IsError))
-            WarningLog.Raise(warning);
         var validation = face.Validate();
         if (!validation.IsValid)
             throw Failures.Invalid(face, validation, "The network surface");
@@ -927,6 +921,41 @@ internal static class NetworkBuilder
         }
 
         static string Said(int given) => given < 0 ? "(the surface's edge)" : (given + 1).ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The kernel's proof over the whole surface (decisions 93001, 92911): refused <c>network-folds</c> where it folds or
+    /// crosses itself (at the point the proof confirmed), <c>network-not-proved</c> where it couldn't be proved either way;
+    /// a proof stopped by the time limit is the time limit's refusal.
+    /// </summary>
+    internal static void ProveUnfolded(BSplineSurface surface, Shape[] shapes, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var proved = Surfaces.Folds(surface, surface.Bounds, token);
+        // Stopped by the time limit (or the caller): a cancelled proof is NotProved, but it is the limit that refuses it
+        token.ThrowIfCancellationRequested();
+        if (!proved.TryGetValue(out var proof))
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.NetworkNotProved, "The network surface couldn't be proved free of folds and crossings: the proof failed.").WithShapes(shapes), .. proved.Diagnostics]);
+        foreach (var warning in proved.Diagnostics.Where(d => !d.IsError))
+            WarningLog.Raise(warning);
+        switch (proof.Outcome)
+        {
+            case SurfaceFoldOutcome.Proved:
+                return;
+            case SurfaceFoldOutcome.Folds or SurfaceFoldOutcome.CrossesItself:
+            {
+                string what = proof.Outcome == SurfaceFoldOutcome.Folds ? "folds (its normal vanishes and turns back)" : "passes through itself";
+                var error = Diagnostic.Error(ModelingDiagnostics.NetworkFolds, string.Create(CultureInfo.InvariantCulture,
+                    $"The network surface {what}{(proof.At is { } p ? " at " + Formatting.Point(p) : "")}: between its curves it comes round onto itself (the kernel's proof: {proof.Reason}). Respace or reshape the curves so the surface between them stays apart."));
+                throw Failures.Failed([(proof.At is { } at ? Located(error, at) : error).WithShapes(shapes)]);
+            }
+            default:
+            {
+                var error = Diagnostic.Error(ModelingDiagnostics.NetworkNotProved, string.Create(CultureInfo.InvariantCulture,
+                    $"The network surface couldn't be proved free of folds and crossings{(proof.At is { } p ? " near " + Formatting.Point(p) : "")}: {proof.Reason}. It may be sound, but it isn't built unproved. Respace or reshape the curves there, or add curves."));
+                throw Failures.Failed([(proof.At is { } at ? Located(error, at) : error).WithShapes(shapes)]);
+            }
+        }
     }
 
     // The surface's unit normal at (u, v), or null where its derivatives vanish or are parallel
