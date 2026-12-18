@@ -1007,7 +1007,7 @@ public static partial class SolidExtensions
             shapes: swept.AsShape());
     }
 
-    internal static Shape SweepMultiCore(IEnumerable<Wire> profiles, Wire pathWire, SweepOptions options, Vector3D? up)
+    internal static Shape SweepMultiCore(IEnumerable<Shape> profiles, Wire pathWire, SweepOptions options, Vector3D? up)
     {
         // Checked, a shell too (decision 2866)
         var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, options);

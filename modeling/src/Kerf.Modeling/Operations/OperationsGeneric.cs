@@ -1759,6 +1759,12 @@ public static partial class Operations
         // Sections that are something but have no faces or edges (points) would sweep to nothing
         if (faceList.Count == 0 && edgeList.Count == 0)
             throw Failures.NoFaces("sweep", sectionList, "no faces or curves were given");
+        // A point section is the tip of a multi-section sweep of faces, at its start or end (kernel decision 93804); it was
+        // dropped without a word, so a face and a point swept a cylinder where the cone was asked (785.4 for 261.8)
+        bool tips = sectionList.Any(s => s.IsVertex());
+        if (tips && (!multisection || edgeList.Count > 0 || sectionList.Skip(1).SkipLast(1).Any(s => s.IsVertex())))
+            throw new LayerArgumentException("A point section can only be the first or last section of a multi-section sweep of "
+                                             + "faces (Multisection = true): it is the sweep's tip.", nameof(sections));
 
         // Measured first, refused where it would be wrong (kernel decisions 3383 to 3385): what each section sweeps out
         // lies within the outer wires' and the curves' reach
@@ -1778,7 +1784,9 @@ public static partial class Operations
             {
                 if (multisection)
                     newSolids.Add(Failures.Doing(() => "multi-section sweep",
-                        () => (Solid)SolidExtensions.SweepMultiCore(faceList.Select(f => f.OuterWire().ValueOrFailure()), pathWire, kernel, up)));
+                        () => (Solid)SolidExtensions.SweepMultiCore(tips
+                            ? sectionList.SelectMany(s => s.IsVertex() ? [s] : s.Faces().Select(f => (Shape)f.OuterWire().ValueOrFailure()))
+                            : faceList.Select(f => (Shape)f.OuterWire().ValueOrFailure()), pathWire, kernel, up)));
                 else
                     newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, kernel, up, face)));
             }

@@ -549,7 +549,10 @@ public static class Sweeps
         MakerOutcome.NotNull(spine, nameof(spine));
         Shape[] sections = Sections(profiles, nameof(profiles));
         Shape[] inputs = [.. sections, spine];
-        bool closed = sections.All(static s => s.Type == ShapeKind.Wire && Tool.IsClosed(s));
+        // Kerf (decision 93804): a vertex section (a tip) closes the sweep by itself, so closed wires and vertices make a solid;
+        // a sweep to a point was left an open shell of half a cone's volume, a success
+        bool closed = sections.Any(static s => s.Type == ShapeKind.Wire)
+                      && sections.All(static s => s.Type == ShapeKind.Vertex || s.Type == ShapeKind.Wire && Tool.IsClosed(s));
         if (TolerancePastSize(sections, spine) is { } refused)
         {
             return Result<ShapeWithHistory<Shape>>.Failure(refused);

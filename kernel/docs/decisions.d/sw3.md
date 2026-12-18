@@ -42,3 +42,15 @@ With the full budget they took up to 4,783 pair steps and 11.7 s under the suite
 - a square given twice, as edges, one copy reversed, as two wires, and with a side split in two: 100.
 Two squares that only overlap are never summed: `FillOutline` leaves the second out (`modeling.curves-left-out`), and `FindRegions` makes the three regions of the union, 150.
 
+93804. **A sweep through closed sections and a point (a vertex section at its start or end) is a solid; Kerf.Modeling's multi-section sweep keeps the point as its tip** (`PipeShell.MakeSolid`, `PipeShell.IsTip`, `Sweeps.SweepInFrame`, `OperationsGeneric.SweepCore`). **What was wrong:** two silent wrongs, on base.
+- The kernel's `Sweeps.Sweep([ring, vertex], path)` with `MakeSolid` (the default) came back an open shell, a success. It had no cap, and the divergence theorem gave it half the cone's volume: 130.89969 against 261.79939. A vertex at the start did the same. `Sweeps` asked for a solid only where every section was a closed wire, and OCCT's `MakeSolid` asks both ends to be closed wires to cap them.
+- Kerf.Modeling's `Sweep([disc, vertex], path, Multisection = true)` dropped the vertex without a word. It swept the disc alone: a cylinder, 785.398, where the cone, 261.799, was asked. With the ring as a curve it threw the kernel's "The shape is null".
+
+**Now:**
+- `Sweeps` asks for a solid when the sections are closed wires and points, with at least one wire.
+- In Kerf's sweeps (`OrientsByCaps`), `MakeSolid` takes an end that is a point (a vertex, or a wire of degenerate edges only) as closing the shell by itself, with no cap. Only a wire end is capped.
+- With the first end a point there is no first cap to read the solid's orientation from (decision 3389), so the sign of the volume the shell bounds says, as for a closed spine.
+- Kerf.Modeling passes a point section, in order, to the kernel's multi-section sweep as its first or last section. A point anywhere else, a point with curve sections, or a point in a sweep that isn't multi-section is refused with an `ArgumentException` saying a point can only be a multi-section sweep's tip.
+- `MakeSolid = false` still gives the shell. Lofts to a point were already right (261.79939, kernel and Kerf.Modeling).
+
+**Tested:** `SweepToPointTests` (kernel, 5) checks the cone both ways against π·25·10/3, valid. A point, a ring and a point is solid at π·125·16/15 = 418.879: the section law blends the radius as 5(1 - t²), the sweep's own shape. `SweepTipTests` (Kerf.Modeling, 3) checks the cone both ways and the three refusals.

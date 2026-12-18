@@ -12,3 +12,6 @@
   (`construction.loft-folds`, `construction.sweep-folds`) where the proof confirms it crosses itself. A sweep ending
   edge-on to its last section that folded through itself (6.981 held where 23.862 was right) is refused the same way.
   Ordinary lofts and sweeps cost 1.02x.
+- **Fixed: a sweep through a closed section and a point (a vertex section at its start or end) returned an open shell
+  as a success**, with half the cone's volume and no cap, though a solid was asked (decision 93804). It is now the solid
+  cone. `MakeSolid = false` still gives the shell.
