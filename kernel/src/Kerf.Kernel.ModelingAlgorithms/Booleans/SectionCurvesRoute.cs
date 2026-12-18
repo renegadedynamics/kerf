@@ -23,7 +23,7 @@ namespace Kerf.Booleans;
 /// (IntTools_FaceFace), with the section's checks, or by the section where the direct way can't stand behind its answer
 /// (decision 92501).
 /// </summary>
-internal static class SectionCurvesRoute
+internal static partial class SectionCurvesRoute
 {
     // The sine of the angle below which an edge meets a face tangentially: there it touches, and the point is the
     // section's, with no curve through it (the section's own measure, SectionEdgesLost's)
@@ -87,7 +87,11 @@ internal static class SectionCurvesRoute
                 // As the section warns of its empty result
                 warnings = [.. warnings, Diagnostic.Warning(BooleanDiagnostics.EmptyResult, "The result is empty.")];
             }
-            return Result<SectionCurves>.Success(new SectionCurves([.. direct.Curves], [.. direct.Touches]), warnings);
+            var made = new SectionCurves([.. direct.Curves], [.. direct.Touches]);
+            // Decision 93303: checked against the surfaces' own equations
+            return Checked(first, second, made, closedForm: true,
+                           wrong => Result<SectionCurves>.Invalid(made, wrong, warnings),
+                           () => Result<SectionCurves>.Success(made, warnings));
         }
         return ViaSection(first, second, options, cancellationToken);
     }
@@ -120,9 +124,14 @@ internal static class SectionCurvesRoute
         {
             return Result<SectionCurves>.Failure([.. section.Diagnostics, .. read.Diagnostics]);
         }
-        return invalid
-            ? Result<SectionCurves>.Invalid(curves, section.Diagnostics)
-            : Result<SectionCurves>.Success(curves, section.Diagnostics);
+        if (invalid)
+        {
+            return Result<SectionCurves>.Invalid(curves, section.Diagnostics);
+        }
+        // Decision 93303: a pair of elementary faces checked against the surfaces' own equations
+        return Checked(first, second, curves, closedForm: false,
+                       wrong => Result<SectionCurves>.Invalid(curves, wrong, section.Diagnostics),
+                       () => Result<SectionCurves>.Success(curves, section.Diagnostics));
     }
 
     private static Result<SectionCurves> Read(Shape section, Face first, Face second)

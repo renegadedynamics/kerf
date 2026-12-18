@@ -49,6 +49,15 @@ public static class BooleanDiagnostics
     /// </summary>
     public static DiagnosticCode SectionContactMissed { get; } = new("boolean.section-contact-missed");
 
+    /// <summary>
+    /// An error: a curve of the section of two elementary faces is off their intersection, carrying the section as made
+    /// (decision 93303): <c>boolean.section-curve-off</c>. Its points, taken to the intersection of the surfaces' own
+    /// equations, move by more than 0.2% of its length, though it lies within its tolerance of both faces: where the faces
+    /// are near tangent, as a loop a hair wide where a ball sinks into a cylinder by 1e-8, any curve between them is within
+    /// tolerance of both, and the approximation's was 35% too long.
+    /// </summary>
+    public static DiagnosticCode SectionCurveOff { get; } = new("boolean.section-curve-off");
+
     /// <summary>A warning: the result wasn't simplified, as merging its faces would have moved its boundary; it is the result as
     /// made, which the check judged (decision 2823): <c>boolean.not-simplified</c>.</summary>
     public static DiagnosticCode NotSimplified { get; } = new("boolean.not-simplified");

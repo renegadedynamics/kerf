@@ -538,17 +538,28 @@ internal partial class FaceFace
 
                     if (typs1 == SurfaceKind.Cylinder && typs2 == SurfaceKind.Sphere)
                     {
-                        withPC = ApproxWithPCurves(_hs1.Cylinder(), _hs2.Sphere());
+                        withPC = ApproxWithPCurves(_hs1.Cylinder(), _hs2.Sphere(), wl);
                     }
                     else if (typs1 == SurfaceKind.Sphere && typs2 == SurfaceKind.Cylinder)
                     {
-                        withPC = ApproxWithPCurves(_hs2.Cylinder(), _hs1.Sphere());
+                        withPC = ApproxWithPCurves(_hs2.Cylinder(), _hs1.Sphere(), wl);
+                    }
+                    else if ((typs1 == SurfaceKind.Sphere && typs2 is SurfaceKind.Cone or SurfaceKind.Torus)
+                             || (typs2 == SurfaceKind.Sphere && typs1 is SurfaceKind.Cone or SurfaceKind.Torus))
+                    {
+                        // Kerf (decision 93302): a cone's or torus's curve near the sphere's pole, as a cylinder's
+                        SurfaceAdaptor other = typs1 == SurfaceKind.Sphere ? _hs2 : _hs1;
+                        Func<Point3D, double> radius = other.GetType() == SurfaceKind.Torus
+                            ? _ => other.Torus().MinorRadius
+                            : p => new Line3D(other.Cone().Axis).DistanceTo(p);
+                        withPC = !NearPole(wl, typs1 == SurfaceKind.Sphere ? _hs1.Sphere() : _hs2.Sphere(), radius);
                     }
                     //
                     if (!withPC)
                     {
-                        // OCCT overwrites the member: 1e-5 stays for the following lines and Performs
+                        // OCCT overwrites the member; Kerf restores it after each line (FaceFace.Perform, decision 93302)
                         _tolApprox = tolApproxImp; // 1.e-5;
+                        _raisedForPole = true;
                         approx1 = false;
                         approx2 = false;
                         //
