@@ -382,7 +382,10 @@ public class WireframeCurveTests(ITestOutputHelper output)
         if (made.IsSuccess)
             Assert.All(Along(made.Value.Edge), q => Assert.True(Math.Abs(q.Y) < 1e-9 && Math.Abs(q.Z) < 1e-9, q.ToString()));
         else
-            Assert.Contains(made.Diagnostics, d => d.IsError && (d.Code == ModelingDiagnostics.IntersectionTangent || d.Code == ModelingDiagnostics.IntersectionCount));
+            Assert.Contains(made.Diagnostics, d => d.IsError && (d.Code == ModelingDiagnostics.IntersectionTangent && !d.TryGetValue("overlap", out _)
+                                                                 || d.Code == ModelingDiagnostics.IntersectionCount));
+        // Today the kernel gives the line, in closed form, at its place
+        Assert.True(made.IsSuccess);
     }
 
     // ---- SectionCurve from two views ----
@@ -416,6 +419,71 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.True(onTop.TryGetValue(out var curve), Codes(onTop));
         Assert.All(Along(curve.Edge), q => Assert.True(Math.Abs(q.Z - top) < 1e-12 && Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 10) <= curve.Report.AppliedTolerance));
         Assert.Equal((0.0, 1.0), (curve.Report.Start, curve.Report.End));
+    }
+
+    // ---- Attacks ----
+
+    [Fact]
+    public void A_line_through_a_spheres_center_projected_square_to_it_goes_to_two_points_and_is_refused()
+    {
+        // Each half's nearest point of the sphere is the one point where its line leaves: no stretch of curve, two touches
+        var made = ProjectedCurve.Make(Segment(P(-2, 0, 0), P(2, 0, 0)), [Sphere(P(0, 0, 0), 5)]);
+        Assert.True(made.IsFailure);
+        var error = Assert.Single(made.Diagnostics, d => d.IsError);
+        Assert.Equal(ModelingDiagnostics.ProjectionMisses, error.Code);
+        // Two, and the center itself, where every point of the sphere is nearest
+        Assert.True(error.TryGetValue("touches", out double touches) && touches >= 2, touches.ToString());
+    }
+
+    [Fact]
+    public void Faces_lying_on_each_other_are_refused_as_meeting_in_a_region_not_said_not_to_meet()
+    {
+        var face = Plane(P(0, 0, 0), Z, X, -1, 1, -1, 1);
+        var made = SectionCurve.Make(face, Plane(P(0.5, 0, 0), Z, X, -1, 1, -1, 1));
+        Assert.True(made.IsFailure);
+        var error = Assert.Single(made.Diagnostics, d => d.IsError);
+        output.WriteLine(error.Message);
+        Assert.Equal(ModelingDiagnostics.IntersectionTangent, error.Code);
+        Assert.True(error.TryGetValue("overlap", out double overlap) && overlap == 1);
+    }
+
+    [Fact]
+    public void A_freeform_face_cut_by_a_sphere_is_on_both_by_their_closed_forms()
+    {
+        // z = x y / 10 over [0, 10]² against the sphere r = 3 about (5, 5, 2.5): on the curve both z − x y / 10 = 0 and
+        // |q − c| = 3, measured here from the closed forms
+        var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(P(0, y, 0), P(10, y, y)));
+        var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(P(x, 0, 0), P(x, 10, x)));
+        var face = Assert.Single(NetworkSurface.Make(sections, rails).Value.Faces());
+        var made = SectionCurve.Make(face, Sphere(P(5, 5, 2.5), 3));
+        Assert.True(made.IsSuccess, Codes(made));
+        var r = made.Value.Report;
+        double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(q.Z - q.X * q.Y / 10) / Math.Sqrt(1 + (q.X * q.X + q.Y * q.Y) / 100), Math.Abs((q - P(5, 5, 2.5)).Magnitude - 3)));
+        output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}, pieces {r.Pieces}, exact {r.Exact}");
+        Assert.True(worst <= r.AppliedTolerance);
+        Assert.True(r.Deviation >= 0.5 * worst);
+        Assert.True(made.Value.Edge.IsClosed);
+    }
+
+    [Fact]
+    public void A_section_with_a_time_limit_too_short_ends_with_its_own_failure()
+    {
+        var made = SectionCurve.Make(Plane(P(0, 0, 0.5), Z, X, -5, 5, -5, 5), Sphere(P(0, 0, 0), 1), new SectionCurveOptions { Timeout = TimeSpan.FromTicks(1) });
+        Assert.True(made.IsFailure);
+        Assert.Equal(ModelingDiagnostics.CurveTimedOut, Assert.Single(made.Diagnostics, d => d.IsError).Code);
+    }
+
+    [Fact]
+    public void The_same_inputs_give_the_same_curve_on_many_threads()
+    {
+        var cylinder = Cylinder(P(0, 0, -5), Z, X, 3, 0, 10);
+        Edge Run() => ProjectedCurve.Make(Circle(P(0, 10, 0), Y, 1), [cylinder], new ProjectionOptions { Direction = V(0, -1, 0), Near = P(0, 10, 0) }).Value.Edge;
+        var first = Run();
+        var all = new Edge[8];
+        Parallel.For(0, all.Length, i => all[i] = Run());
+        foreach (var e in all)
+            for (int k = 0; k <= 20; k++)
+                Assert.Equal(first.PositionAt(k / 20.0), e.PositionAt(k / 20.0));
     }
 
     // ---- Arguments and time ----

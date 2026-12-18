@@ -927,6 +927,10 @@ internal static class CurveTracer
                         $"The faces only touch, at {found.Touches.Length} point{(found.Touches.Length == 1 ? "" : "s")} ({p.Describe()} first), with no curve where they meet."),
                     At(p, ("touches", found.Touches.Length)), given);
             }
+            if ((Overlap(a, b, tolerance) ?? Overlap(b, a, tolerance)) is { } shared)
+                throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
+                        $"The faces lie on each other over an area (at {shared.Describe()} among others): they meet in a region, not a curve."),
+                    At(shared, ("overlap", 1)), given);
             throw Refusal(ModelingDiagnostics.IntersectionCount, "The faces don't meet: there is no curve where they do.", [("branches", 0)], given);
         }
 
@@ -977,6 +981,12 @@ internal static class CurveTracer
             if (d > deviation)
                 (deviation, worst) = (d, curve.Evaluate(t));
         }
+        // Tangent all along: faces lying on each other over an area meet in a region, whatever curves (their boundaries) the
+        // section gives
+        if (sine < TangentSine && (Overlap(a, b, tolerance) ?? Overlap(b, a, tolerance)) is { } overlap)
+            throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
+                    $"The faces lie on each other over an area (at {overlap.Describe()} among others): they meet in a region, not a curve."),
+                At(overlap, ("overlap", 1)), given);
         if (sine < TangentSine && !(sine <= ClosedFormSine && deviation <= RoundingShare * Math.Max(1, size)))
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
                     $"The faces are tangent all along the curve where they meet (within {Math.Asin(Math.Min(1, sine)):G3} rad), where its place across them can't be told from their distance; the kernel's section there isn't the closed form, so it isn't taken."),
@@ -989,6 +999,30 @@ internal static class CurveTracer
         if (!exact)
             Approximate(deviation, tolerance);
         return (edge, new SectionCurveReport(deviation, tolerance, exact, chains.Count, chain.Count));
+    }
+
+    // A point of the first face, on a 7 x 7 grid of its parameter box, that lies on the second within the tolerance, with
+    // its neighbors a sixteenth of the box along each parameter: the faces coincide over an area there (the section gives
+    // nothing, or only boundaries, where two faces lie on each other). A tangent line or point isn't an area: one
+    // neighbor leaves the second face
+    private static Point3D? Overlap(Face a, Face b, double tolerance)
+    {
+        var (u0, u1, v0, v1) = a.ParameterRange();
+        var surface = a.AsSurface();
+        var classifier = a.ParameterClassifier(OnFace);
+        for (int i = 1; i <= 7; i++)
+            for (int j = 1; j <= 7; j++)
+            {
+                double u = u0 + (u1 - u0) * i / 8, v = v0 + (v1 - v0) * j / 8;
+                if (Failures.Get(classifier.Classify(new Point2D(u, v)), () => "whether a point is inside the first face") != Containment.In)
+                    continue;
+                double du = (u1 - u0) / 16, dv = (v1 - v0) / 16;
+                var p = surface.Evaluate(u, v);
+                if (b.DistanceTo(p) <= tolerance && b.DistanceTo(surface.Evaluate(u + du, v)) <= tolerance && b.DistanceTo(surface.Evaluate(u, v + dv)) <= tolerance
+                    && b.DistanceTo(surface.Evaluate(u - du, v)) <= tolerance && b.DistanceTo(surface.Evaluate(u, v - dv)) <= tolerance)
+                    return p;
+            }
+        return null;
     }
 
     // The sine of the angle between the two surfaces' normals at their nearest points (0 where parallel either way)

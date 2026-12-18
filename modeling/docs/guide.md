@@ -982,7 +982,8 @@ Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), 
   true one to rounding (`Report.Exact`: a line onto a plane, a plane's circle on a sphere) it warns
   `modeling.curve-approximate` with `deviation` and `tolerance`; past the tolerance it fails `modeling.curve-inexact`.
   The tolerance is `Tolerance` as given, or 1e-4 mm (1e-5 of the size if smaller).
-- **Touching faces.** Faces that only touch at points, or are tangent along a curve, fail `modeling.intersection-tangent`:
+- **Touching faces.** Faces that only touch at points, lie on each other over an area (value `overlap`), or are tangent
+  along a curve, fail `modeling.intersection-tangent`:
   along a tangent curve the place across the faces can't be told from the distance, so only the kernel's closed form is
   taken (a cylinder lying on a plane gives its line).
 - **Two views.** `FromViews(curveA, directionA, curveB, directionB)` projects `curveA` along `directionA` onto `curveB`

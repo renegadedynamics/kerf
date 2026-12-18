@@ -182,7 +182,7 @@ public sealed record SectionCurveReport(double Deviation, double AppliedToleranc
 /// joined into branches. One branch is the curve; of several, <see cref="SectionCurveOptions.Near"/> chooses, or they are
 /// refused (<see cref="ModelingDiagnostics.IntersectionCount"/>). Faces that don't meet are refused the same way (no
 /// branches), and faces that only touch, at points or tangentially along a curve the kernel doesn't give in closed form,
-/// as <see cref="ModelingDiagnostics.IntersectionTangent"/>. The curve is measured at dense points against both faces'
+/// or that lie on each other over an area, as <see cref="ModelingDiagnostics.IntersectionTangent"/>. The curve is measured at dense points against both faces'
 /// surfaces; past the tolerance it is refused (<see cref="ModelingDiagnostics.CurveInexact"/>), and unless it is the true
 /// curve to rounding it is warned of (<see cref="ModelingDiagnostics.CurveApproximate"/>).</para>
 /// <para>"Section" is Kerf's word for the curves where shapes meet; "intersect" is the Boolean common
