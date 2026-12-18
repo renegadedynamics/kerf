@@ -2,7 +2,8 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// Kerf's one rule for tangent and curvature continuity (decision 92403): what a loft's Tangent and Curvature ends are
-/// held to (decisions 3260, 3263), and what a <see cref="BridgeCurve"/> is held to at its ends.
+/// held to (decisions 3260, 3263), what a <see cref="BridgeCurve"/> is held to at its ends, and a <see cref="Patch"/>'s
+/// curvature edges (decision 93101).
 /// </summary>
 internal static class ContinuityRule
 {
@@ -20,6 +21,15 @@ internal static class ContinuityRule
     /// </summary>
     internal static double CurvatureError(Vector3D k1, Vector3D k2, double size) =>
         (k1 - k2).Magnitude / Math.Max(Math.Max(k1.Magnitude, k2.Magnitude), 1 / size);
+
+    /// <summary>
+    /// The relative curvature difference by the same rule for two surfaces at a point: <paramref name="difference"/>, the
+    /// largest difference of their normal curvatures over every direction (1/mm), over the larger of their largest
+    /// curvatures <paramref name="k1"/>, <paramref name="k2"/> and 1/<paramref name="size"/> (a <see cref="Patch"/>'s
+    /// curvature edges, decision 93101).
+    /// </summary>
+    internal static double CurvatureError(double difference, double k1, double k2, double size) =>
+        Math.Abs(difference) / Math.Max(Math.Max(Math.Abs(k1), Math.Abs(k2)), 1 / size);
 
     /// <summary>
     /// The relative difference of two rates of change of curvature (dk/ds, as vectors), by the same rule one order up:

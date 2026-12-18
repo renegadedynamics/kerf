@@ -4279,6 +4279,7 @@ Kerf.Modeling.ModelingDiagnostics.PatchFolds			diagnostic	code modeling.patch-fo
 Kerf.Modeling.ModelingDiagnostics.PatchInexact			diagnostic	code modeling.patch-inexact; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchLoopCrosses			diagnostic	code modeling.patch-loop-crosses; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchNotClosed			diagnostic	code modeling.patch-not-closed; to fill
+Kerf.Modeling.ModelingDiagnostics.PatchNotCurvatureContinuous			diagnostic	code modeling.patch-not-curvature-continuous; new in 0.13.0 (decision 93101)
 Kerf.Modeling.ModelingDiagnostics.PatchNotOneLoop			diagnostic	code modeling.patch-not-one-loop; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchNotTangent			diagnostic	code modeling.patch-not-tangent; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchPointOutside			diagnostic	code modeling.patch-point-outside; to fill
@@ -4382,6 +4383,8 @@ Kerf.Modeling.PatchConstruction.Quadric			enum-member	to fill
 Kerf.Modeling.PatchConstruction.Variational			enum-member	to fill
 Kerf.Modeling.PatchEdgeReport			type	to fill
 Kerf.Modeling.PatchEdgeReport.Boundary			member	to fill
+Kerf.Modeling.PatchEdgeReport.CurvatureError			member	new in 0.13.0 (decision 93101)
+Kerf.Modeling.PatchEdgeReport.CurvatureErrorAt			member	new in 0.13.0 (decision 93101)
 Kerf.Modeling.PatchEdgeReport.Deconstruct			member	to fill
 Kerf.Modeling.PatchEdgeReport.Deviation			member	to fill
 Kerf.Modeling.PatchEdgeReport.Equals			member	to fill
@@ -4393,6 +4396,8 @@ Kerf.Modeling.PatchEdgeReport.TangentTo			member	to fill
 Kerf.Modeling.PatchEdgeReport.ToString			member	to fill
 Kerf.Modeling.PatchOptions			type	to fill
 Kerf.Modeling.PatchOptions.AngularTolerance			member	to fill
+Kerf.Modeling.PatchOptions.CurvatureTo			member	new in 0.13.0 (decision 93101)
+Kerf.Modeling.PatchOptions.CurvatureTolerance			member	new in 0.13.0 (decision 93101)
 Kerf.Modeling.PatchOptions.Default			member	to fill
 Kerf.Modeling.PatchOptions.Equals			member	to fill
 Kerf.Modeling.PatchOptions.GetHashCode			member	to fill
@@ -4406,6 +4411,7 @@ Kerf.Modeling.PatchOptions.Tolerance			member	to fill
 Kerf.Modeling.PatchReport			type	to fill
 Kerf.Modeling.PatchReport.AppliedTolerance			member	to fill
 Kerf.Modeling.PatchReport.Construction			member	to fill
+Kerf.Modeling.PatchReport.CurvatureError			member	new in 0.13.0 (decision 93101)
 Kerf.Modeling.PatchReport.Deconstruct			member	to fill
 Kerf.Modeling.PatchReport.Deviation			member	to fill
 Kerf.Modeling.PatchReport.Edges			member	to fill
