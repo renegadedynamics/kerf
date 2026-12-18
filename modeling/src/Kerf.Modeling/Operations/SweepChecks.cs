@@ -108,7 +108,8 @@ internal static class SweepChecks
             throw Refusal(ModelingDiagnostics.SweepUpAlongPath, Text(clearance.Radians > 0
                 ? (FormattableString)$"The up direction may come within {clearance.Degrees:G3}° of the path's tangent (a bound from the path's curvature between the points checked), where it can't say how the section turns. Give a direction across the path, or ModelSweepFrame.MinimalTwist."
                 : $"The up direction couldn't be shown to stay clear of the path's tangent: the path bends too much between the points checked to tell, and where the direction runs along the path it can't say how the section turns. Give a direction across the path, or ModelSweepFrame.MinimalTwist."), []);
-        if (bend.Ratio >= 1 || !bend.Proven)
+        // Kerf (decision 92701): a section reaching the centre, not past it, pinches the sweep there and builds
+        if ((bend.Ratio >= 1 && !bend.Touches) || !bend.Proven)
             throw Refusal(ModelingDiagnostics.SweepTooTight, Text(bend.Proven
                 ? (FormattableString)$"The section reaches {bend.Extent:G6} towards the centre of a bend of the path of radius {bend.Radius:G6}, {bend.Abscissa:G6} along it, at ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}): past the centre, so the sweep would fold back through itself. Make the section smaller there, or the bend gentler."
                 : $"That the section stays inside the bends of the path couldn't be proved: near ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}), {bend.Abscissa:G6} along it, where its radius is {bend.Radius:G6}, the section may reach {bend.Extent:G6} towards the centre. Make the section smaller there, or the bend gentler."),

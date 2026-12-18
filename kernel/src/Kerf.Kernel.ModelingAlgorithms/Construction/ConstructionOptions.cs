@@ -206,14 +206,23 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
 }
 
 /// <summary>A bend of a sweep's spine against its sections' reach.</summary>
-/// <param name="Ratio">κ times <paramref name="Extent"/>: 1 or more folds the sweep back through itself.</param>
+/// <param name="Ratio">κ times <paramref name="Extent"/>: 1 or more folds the sweep back through itself, unless the bend
+/// <see cref="Touches"/>.</param>
 /// <param name="Radius">The spine's radius of curvature there.</param>
 /// <param name="Extent">The sections' reach towards the centre of curvature.</param>
 /// <param name="Edge">The spine's edge, from 0.</param>
 /// <param name="Abscissa">The distance along the spine.</param>
 /// <param name="Point">The spine's point.</param>
 /// <param name="Proven">False where the ratio is a bound that couldn't be brought below 1 nor shown reached.</param>
-public sealed record SweepBend(double Ratio, double Radius, double Extent, int Edge, double Abscissa, Point3D Point, bool Proven);
+public sealed record SweepBend(double Ratio, double Radius, double Extent, int Edge, double Abscissa, Point3D Point, bool Proven)
+{
+    /// <summary>
+    /// Kerf (decision 92701): the sections reach the centre of a bend to within <c>Precision.Confusion</c>, either side of
+    /// it, and are proved not to pass it by more (<see cref="Ratio"/> then 1): the sweep pinches to a point or a line on the
+    /// bend's axis, as a horn torus does, and is a valid solid, where past the centre it would fold.
+    /// </summary>
+    public bool Touches { get; init; }
+}
 
 /// <summary>A join of a sweep's spine.</summary>
 /// <param name="Index">The edge the join ends, from 0.</param>
