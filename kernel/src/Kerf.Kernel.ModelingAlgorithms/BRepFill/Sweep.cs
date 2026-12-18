@@ -50,6 +50,17 @@ internal sealed class Sweep
     private double _boundTol;
     private double _tol2d;
     private double _tolAngular;
+
+    /// <summary>
+    /// Kerf (decision 93201, placeholder): the tolerance the location law's joins are judged continuous (G0) with: where the
+    /// path's laws meet, and whether a closed path closes. OCCT judges them with the fit tolerance <c>Tol3d</c>, compared
+    /// with how far the sections' rotations differ there (a measure without a unit), so tightening the fit from OCCT's 1e-4
+    /// also turned joins it had always taken as continuous (a turn of 0.001°, 1.7e-5 rad) into corners to trim, which the
+    /// corner's trimming can't do at so small an angle ("Not connected"). The joins are judged as before, at the fit
+    /// tolerance but never finer than OCCT's default 1e-4, so a tighter fit changes only the surfaces' fit, not the sweep's
+    /// topology.
+    /// </summary>
+    private double JoinTolerance => Max(_tol3d, 1.0e-4);
     private double _angMin;
     private double _angMax;
     private ApproxStyle _approxStyle;
@@ -1803,7 +1814,7 @@ internal sealed class Sweep
         BrepBuilder b = new();
         int nbPath = _loc.LawCount;
         bool vclose;
-        vclose = (_loc.IsClosed() && (_loc.IsG1(0, _tol3d) >= 0));
+        vclose = (_loc.IsClosed() && (_loc.IsG1(0, JoinTolerance) >= 0));
         _error = 0.0;
         Surface s;
         Curve3D iso;
@@ -1943,7 +1954,7 @@ internal sealed class Sweep
         bool uclose, vclose, global_vclose, constSection, hasdegen = false;
         constSection = _sec.IsConstant;
         uclose = _sec.IsUClosed;
-        global_vclose = (_loc.IsClosed()) && (_loc.IsG1(0, _tol3d) >= 0);
+        global_vclose = (_loc.IsClosed()) && (_loc.IsG1(0, JoinTolerance) >= 0);
         vclose = global_vclose && (_sec.IsVClosed) && (nbPath == _loc.LawCount);
         _error = 0.0;
 
@@ -2819,7 +2830,7 @@ internal sealed class Sweep
             {
                 if ((ipath > 1) && (ipath <= nbpath))
                 {
-                    isG1 = (_loc.IsG1(iPath - 1, _tol3d, _tolAngular) >= 0);
+                    isG1 = (_loc.IsG1(iPath - 1, JoinTolerance, _tolAngular) >= 0);
                 }
                 else
                 {
@@ -2942,7 +2953,7 @@ internal sealed class Sweep
         }
         else
         { // Shell
-            int nbTrous = _loc.NbHoles(_tol3d), nbPath = _loc.LawCount, nbLaw = _sec.LawCount, ii, jj, nbPart = 1;
+            int nbTrous = _loc.NbHoles(JoinTolerance), nbPath = _loc.LawCount, nbLaw = _sec.LawCount, ii, jj, nbPart = 1;
             int ipath, isec;
             BrepBuilder b = new();
             _uEdges = new NCollection_HArray2<Shape>(1, nbLaw + 1, 1, nbPath);
