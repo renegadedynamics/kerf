@@ -7,3 +7,5 @@
   (`measurement.intersection-unsettled` or `-undecided`). On review 10's sweeps (about 10,000 calls) every answer is
   unchanged but in the polyline ramp tables at a 2.5T gap, where 31 wrong answers and 10 answers the referee counts right
   are now refused.
+  Crossings within a few T of a curved natural edge are still answered (none refused in 2,160 tried) but cost about
+  1.6× there (1.2× with JIT); elsewhere the cost is unchanged.
