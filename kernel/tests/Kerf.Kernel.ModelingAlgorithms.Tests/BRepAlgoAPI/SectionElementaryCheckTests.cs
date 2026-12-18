@@ -212,6 +212,112 @@ public class SectionElementaryCheckTests
         Assert.Null(SectionCurvesRoute.CheckElementary(sphere, cylinder, BooleanOperations.SectionCurves(sphere, cylinder).Value.Curves, []));
     }
 
+    // Review round 2: a cone face that runs past its apex (axis z, semi-angle pi/4, radius 1 at z = 0, apex at z = -1). The
+    // check's cone equation was zero on one nappe only, and the apex read as a crossing; all of these were refused (base
+    // gave the right answer). Each is now the closed form's section, on both routes: a plane x = 0.5 meets the cone in
+    // hyperbolas y^2 + 1/4 = (1 + z)^2, a cylinder r 0.5 about (0.3, 0) in curves at 1 + z = +-rho(theta)
+    private static readonly ConicalSurface Cone45 = new(Frame(Point3D.Origin, Z, X), Angle.FromRadians(Math.PI / 4), 1);
+
+    // z on the double cone face (v -4..3) and on its lower nappe (v -4..-2)
+    private static readonly double ZLow = -4 * Math.Sqrt(0.5), ZHigh = 3 * Math.Sqrt(0.5), ZLowerTop = -2 * Math.Sqrt(0.5);
+
+    [Fact]
+    public void A_cone_face_past_its_apex_is_not_refused()
+    {
+        Face both = Patch(Cone45, 0, 2 * Math.PI, -4, 3), lower = Patch(Cone45, 0, 2 * Math.PI, -4, -2);
+        Face plane = Patch(new PlaneSurface(Frame(new Point3D(0.5, 0, 0), X, Y)), -6, 6, -6, 6);
+        Face apexPlane = Patch(new PlaneSurface(Frame(new Point3D(0, 0, -1), Z, X)), -3, 3, -3, 3);
+        foreach (var (a, b) in new[] { (both, plane), (lower, plane), (both, apexPlane) })
+        {
+            foreach (var (route, made) in BothRoutes(a, b))
+            {
+                Assert.True(made.IsSuccess, $"{route}: {made.Error?.Message}");
+            }
+        }
+        // The hyperbolas' branches, z = -1 +- sqrt(y^2 + 1/4), within the cone face's z
+        Point3D Branch(double t, int s) => new(0.5, t, -1 + s * Math.Sqrt(t * t + 0.25));
+        double yUpper = Math.Sqrt((1 + ZHigh) * (1 + ZHigh) - 0.25), yLower = Math.Sqrt((1 + ZLow) * (1 + ZLow) - 0.25);
+        double upper = Truth(t => Branch(t, 1), -yUpper, yUpper, _ => true), lowerBranch = Truth(t => Branch(t, -1), -yLower, yLower, _ => true);
+        OnConeAndOfLength(both, plane, p => Math.Abs(p.X - 0.5), upper + lowerBranch);
+        OnConeAndOfLength(lower, plane, p => Math.Abs(p.X - 0.5), lowerBranch);
+        // The plane z = -1 touches the cone at its apex only
+        foreach (var (route, made) in BothRoutes(both, apexPlane))
+        {
+            Assert.Empty(made.Value.Curves);
+            Assert.All(made.Value.Touches, t => Assert.True(t.Point.DistanceTo(new Point3D(0, 0, -1)) < 1e-6, route));
+        }
+    }
+
+    [Fact]
+    public void A_cone_face_past_its_apex_meets_a_cylinder_and_a_plane_through_the_apex()
+    {
+        Face both = Patch(Cone45, 0, 2 * Math.PI, -4, 3), lower = Patch(Cone45, 0, 2 * Math.PI, -4, -2);
+        Face cylinder = Patch(new CylindricalSurface(Frame(new Point3D(0.3, 0, 0), Z, X), 0.5), 0, 2 * Math.PI, -3.5, 2);
+        Func<Point3D, double> offCylinder = p => Math.Abs(Math.Sqrt((p.X - 0.3) * (p.X - 0.3) + p.Y * p.Y) - 0.5);
+        Point3D Curve(double t, int s)
+        {
+            double x = 0.3 + 0.5 * Math.Cos(t), y = 0.5 * Math.Sin(t);
+            return new Point3D(x, y, -1 + s * Math.Sqrt(x * x + y * y));
+        }
+        double upper = Truth(t => Curve(t, 1), 0, 2 * Math.PI, _ => true), lowerCurve = Truth(t => Curve(t, -1), 0, 2 * Math.PI, _ => true);
+        OnConeAndOfLength(both, cylinder, offCylinder, upper + lowerCurve);
+        OnConeAndOfLength(lower, cylinder, offCylinder, Truth(t => Curve(t, -1), 0, 2 * Math.PI, p => p.Z <= ZLowerTop));
+        // A plane through the apex, normal (1, 0, 1), tangent to the cone along its generator x = -(1 + z), y = 0: a line
+        // on both nappes, on both surfaces
+        Face tangent = Patch(new PlaneSurface(Frame(new Point3D(0, 0, -1), new Vector3D(1, 0, 1), Y)), -6, 6, -6, 6);
+        foreach (var (route, made) in BothRoutes(both, tangent))
+        {
+            Assert.True(made.IsSuccess, $"{route}: {made.Error?.Message}");
+            foreach (SectionCurve c in made.Value.Curves)
+            {
+                for (int k = 0; k <= 100; k++)
+                {
+                    Point3D p = c.Curve.Evaluate(c.Range.Minimum + c.Range.Length * k / 100);
+                    Assert.True(Math.Abs(p.X + p.Z + 1) / Math.Sqrt(2) < 1e-6 && OffCone(p) < 1e-6, $"{route}: {p} off the section");
+                }
+            }
+        }
+    }
+
+    // How far p is from the cone (both nappes), in the meridian half-plane
+    private static double OffCone(Point3D p) => Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - Math.Abs(1 + p.Z)) * Math.Sqrt(0.5);
+
+    private static void OnConeAndOfLength(Face cone, Face other, Func<Point3D, double> offOther, double truth)
+    {
+        foreach (var (route, made) in BothRoutes(cone, other))
+        {
+            Assert.True(made.IsSuccess, $"{route}: {made.Error?.Message}");
+            foreach (SectionCurve c in made.Value.Curves)
+            {
+                for (int k = 0; k <= 100; k++)
+                {
+                    Point3D p = c.Curve.Evaluate(c.Range.Minimum + c.Range.Length * k / 100);
+                    Assert.True(OffCone(p) < 1e-6 && offOther(p) < 1e-6, $"{route}: {p} off the section");
+                }
+            }
+            Assert.Equal(truth, made.Value.Curves.Sum(Length), 1e-5 * truth);
+        }
+    }
+
+    // The length of the curve f from t0 to t1, over the chords both of whose ends keep (a chord or two short where it
+    // stops, 1e-6 at most here)
+    private static double Truth(Func<double, Point3D> f, double t0, double t1, Func<Point3D, bool> keep)
+    {
+        const int n = 2000000;
+        double length = 0;
+        Point3D previous = f(t0);
+        for (int i = 1; i <= n; i++)
+        {
+            Point3D p = f(t0 + (t1 - t0) * i / n);
+            if (keep(p) && keep(previous))
+            {
+                length += p.DistanceTo(previous);
+            }
+            previous = p;
+        }
+        return length;
+    }
+
     // Booleans of a ball r = 1 and a cone solid whose surface passes near its pole (the axis z through (0.5, 0, 0), radius
     // (2 + (z + 1)) tan a): right, against the volume integrated in closed form (the area common to two discs at each
     // height), or refused. Before, only 0 off was right; the rest were refused

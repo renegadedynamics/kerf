@@ -32,8 +32,11 @@ internal static partial class SectionCurvesRoute
     // The share of a curve's length by which its points may move to the true intersection (3)
     internal const double OffShare = 2e-3;
 
-    // A surface's equation: its signed distance (exact for planes, cylinders, spheres and tori; for a cone, the distance in
-    // the meridian half-plane from its generator), with the gradient
+    // A surface's equation: a signed distance from it, zero on the whole surface, with the gradient. Exact for planes,
+    // cylinders and spheres; for a cone, the distance in the meridian half-plane from the nearer nappe's generator (both
+    // nappes: a face may run past the apex); for a torus, from the nearer of the meridian circle and, for a spindle torus,
+    // its mirror (the inner lemon, where R + r cos v < 0). A cone's apex and a horn or spindle torus's points on its axis are
+    // singular: the gradient there is arbitrary, and the checks leave points within reach of them alone (Singular)
     private readonly record struct Implicit(int Kind, Point3D O, Vector3D A, double R1, double R2, double Sin, double Cos)
     {
         public static Implicit? Of(Surface s) => s switch
@@ -71,13 +74,56 @@ internal static partial class SectionCurvesRoute
                     grad = out1;
                     return rho - R1;
                 case 2:
-                    grad = out1 * Cos - A * Sin;
-                    return rho * Cos - R1 * Cos - h * Sin;
+                {
+                    // The cone's radius at this height, negative past the apex: there the nappe is the other way round
+                    double r = R1 + h * Sin / Cos, s = r < 0 ? -1 : 1;
+                    grad = out1 * Cos - A * (s * Sin);
+                    return (rho - Math.Abs(r)) * Cos;
+                }
                 default:
+                {
                     double qr = rho - R1, q = Math.Sqrt(qr * qr + h * h);
-                    grad = q > 0 ? (out1 * qr + A * h) / q : out1;
-                    return q - R2;
+                    Vector3D g1 = q > 0 ? (out1 * qr + A * h) / q : out1;
+                    double f1 = q - R2;
+                    if (!(R2 > R1 && R1 > 0))
+                    {
+                        grad = g1;
+                        return f1;
+                    }
+                    // A spindle torus: the lemon, the meridian circle mirrored in the axis, is the surface too. Outside the
+                    // apple f1 > 0; between apple and lemon f1 < 0 < f2; inside the lemon f2 < 0 and the sign is back to +
+                    double pr = rho + R1, q2 = Math.Sqrt(pr * pr + h * h), f2 = q2 - R2;
+                    Vector3D g2 = q2 > 0 ? (out1 * pr + A * h) / q2 : out1;
+                    if (f2 <= 0)
+                    {
+                        grad = -g2;
+                        return -f2;
+                    }
+                    if (f1 >= 0 || -f1 <= f2)
+                    {
+                        grad = g1;
+                        return f1;
+                    }
+                    grad = -g2;
+                    return -f2;
+                }
             }
+        }
+
+        // Whether p is within reach of the surface's singular points: a cone's apex, a horn or spindle torus's points on
+        // its axis
+        public bool Singular(Point3D p, double reach)
+        {
+            if (Kind == 2)
+            {
+                return p.DistanceTo(O + A * (-R1 * Cos / Sin)) <= reach;
+            }
+            if (Kind == 4 && R2 >= R1)
+            {
+                double h = Math.Sqrt(R2 * R2 - R1 * R1);
+                return p.DistanceTo(O + A * h) <= reach || p.DistanceTo(O - A * h) <= reach;
+            }
+            return false;
         }
 
         private static Vector3D Perpendicular(Vector3D a)
@@ -241,9 +287,17 @@ internal static partial class SectionCurvesRoute
             return false;
         }
 
+        // Within reach of a cone's apex or a torus's point on its axis, either gradient is arbitrary: (1) and (3) leave such
+        // points alone
+        bool Singular(Point3D p) => a.Equation.Singular(p, reach) || b.Equation.Singular(p, reach);
+
         // (1) A point of the section where the surfaces cross
         foreach (SectionTouch t in touches)
         {
+            if (Singular(t.Point))
+            {
+                continue;
+            }
             a.Equation.Value(t.Point, out Vector3D g1);
             b.Equation.Value(t.Point, out Vector3D g2);
             if (g1.Cross(g2).Magnitude > CrossingSine && a.Inside(t.Point, reach) && b.Inside(t.Point, reach))
@@ -321,7 +375,7 @@ internal static partial class SectionCurvesRoute
                 Point3D p = c.Curve.Evaluate(c.Range.Minimum + c.Range.Length * k / 64);
                 length += p.DistanceTo(previous);
                 previous = p;
-                if (Project(a.Equation, b.Equation, p) is { } q)
+                if (!Singular(p) && Project(a.Equation, b.Equation, p) is { } q && !Singular(q))
                 {
                     moved = Math.Max(moved, p.DistanceTo(q));
                 }

@@ -402,11 +402,15 @@ internal partial class FaceFace
 
     // The least distance from the sphere's polar axis of the walking line's chords: the radius over which the sphere's
     // u turns about the pole as the curve passes it (decision 93302)
-    private static double LeastDistanceFromPolarAxis(WLine wl, in Sphere3D sph)
+    private static double LeastDistanceFromPolarAxis(WLine wl, in Sphere3D sph) => LeastDistanceFromPolarAxis(wl, sph, out _);
+
+    // The same, with the line's point nearest the axis (an end of the nearest chord)
+    private static double LeastDistanceFromPolarAxis(WLine wl, in Sphere3D sph, out Point3D nearest)
     {
         CoordinateSystem frame = sph.CoordinateSystem;
         Vector3D xd = new(frame.XDirection), yd = new(frame.YDirection);
         double least = double.MaxValue, px = 0, py = 0;
+        nearest = frame.Origin;
         int n = wl.NbPnts();
         for (int i = 1; i <= n; i++)
         {
@@ -418,11 +422,17 @@ internal partial class FaceFace
                 double dx = x - px, dy = y - py, l2 = dx * dx + dy * dy;
                 double t = l2 > 0 ? Math.Clamp(-(px * dx + py * dy) / l2, 0, 1) : 0;
                 double qx = px + t * dx, qy = py + t * dy;
-                least = Math.Min(least, Math.Sqrt(qx * qx + qy * qy));
+                double d = Math.Sqrt(qx * qx + qy * qy);
+                if (d < least)
+                {
+                    least = d;
+                    nearest = wl.Point(t < 0.5 ? i - 1 : i).Value();
+                }
             }
             else
             {
                 least = Math.Sqrt(x * x + y * y);
+                nearest = wl.Point(i).Value();
             }
             px = x;
             py = y;
@@ -430,9 +440,14 @@ internal partial class FaceFace
         return least;
     }
 
-    // Whether the line passes within PoleReach of the sphere's radius of its polar axis (decision 93302: sphere/cone and
-    // sphere/torus, which OCCT approximates with p-curves wherever they pass)
-    private static bool NearPole(WLine wl, in Sphere3D sph) => LeastDistanceFromPolarAxis(wl, sph) < PoleReach * sph.Radius;
+    // Whether the line passes within PoleReach of the smaller radius of the sphere's polar axis (decision 93302: sphere/cone
+    // and sphere/torus, which OCCT approximates with p-curves wherever they pass), as for a cylinder: the other radius is a
+    // torus's minor radius, or a cone's radius where the line comes nearest the axis
+    private static bool NearPole(WLine wl, in Sphere3D sph, Func<Point3D, double> otherRadius)
+    {
+        double least = LeastDistanceFromPolarAxis(wl, sph, out Point3D nearest);
+        return least < PoleReach * sph.Radius && least < PoleReach * otherRadius(nearest);
+    }
 
     private static bool ApproxWithPCurves(in Cylinder3D cyl, in Sphere3D sph, WLine wl)
     {

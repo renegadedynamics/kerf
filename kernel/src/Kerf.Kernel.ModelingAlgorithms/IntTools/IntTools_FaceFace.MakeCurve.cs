@@ -548,7 +548,11 @@ internal partial class FaceFace
                              || (typs2 == SurfaceKind.Sphere && typs1 is SurfaceKind.Cone or SurfaceKind.Torus))
                     {
                         // Kerf (decision 93302): a cone's or torus's curve near the sphere's pole, as a cylinder's
-                        withPC = !NearPole(wl, typs1 == SurfaceKind.Sphere ? _hs1.Sphere() : _hs2.Sphere());
+                        SurfaceAdaptor other = typs1 == SurfaceKind.Sphere ? _hs2 : _hs1;
+                        Func<Point3D, double> radius = other.GetType() == SurfaceKind.Torus
+                            ? _ => other.Torus().MinorRadius
+                            : p => new Line3D(other.Cone().Axis).DistanceTo(p);
+                        withPC = !NearPole(wl, typs1 == SurfaceKind.Sphere ? _hs1.Sphere() : _hs2.Sphere(), radius);
                     }
                     //
                     if (!withPC)
