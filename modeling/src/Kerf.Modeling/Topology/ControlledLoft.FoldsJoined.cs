@@ -32,20 +32,27 @@ internal static partial class ControlledLoft
     {
         var (u0, u1) = (Math.Min(a.U0, b.U0), Math.Max(a.U1, b.U1));
         var (v0, v1) = (Math.Min(a.V0, b.V0), Math.Max(a.V1, b.V1));
-        var (along, across) = (new List<(Vector3D Unit, double Slack)>(), new List<(Vector3D Unit, double Slack)>());
+        var pieces = new List<Patch>();
         foreach (var patch in column.Within(u0, u1, v0, v1))
         {
             var (cu0, cu1) = (Math.Max(u0, patch.U0), Math.Min(u1, patch.U1));
             var (cv0, cv1) = (Math.Max(v0, patch.V0), Math.Min(v1, patch.V1));
-            if (!(cu1 > cu0 && cv1 > cv0))
-                continue;
-            var piece = patch.Cut(cu0, cu1, cv0, cv1);
-            if (!piece.Directions(true, along) || !piece.Directions(false, across))
-                return false;
+            if (cu1 > cu0 && cv1 > cv0)
+                pieces.Add(patch.Cut(cu0, cu1, cv0, cv1));
         }
-        if (along.Count == 0 || across.Count == 0)
+        // S_u's cone first, and S_v's only where it holds (decision 95603, from the review of decision 3422: a face that
+        // turns back along u, a hairpin, fails there): the proof fails where either fails, so the order changes nothing
+        // it decides
+        var (along, across) = (new List<(Vector3D Unit, double Slack)>(), new List<(Vector3D Unit, double Slack)>());
+        foreach (var piece in pieces)
+            if (!piece.Directions(true, along))
+                return false;
+        if (along.Count == 0 || Spanned(along) is not { } cu)
             return false;
-        if (Spanned(along) is not { } cu || Spanned(across) is not { } cv)
+        foreach (var piece in pieces)
+            if (!piece.Directions(false, across))
+                return false;
+        if (across.Count == 0 || Spanned(across) is not { } cv)
             return false;
         var between = Angle(cu.Axis, cv.Axis);
         return between - cu.Spread - cv.Spread > 1e-9 && between + cu.Spread + cv.Spread < Math.PI - 1e-9;

@@ -217,7 +217,9 @@ poles that it doesn't fold or pinch and that its parts that don't meet lie apart
 a section meeting only along it); one that does fails with
 `construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
-(a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
+(a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. The proof's work grows with the number
+of the surfaces' Bézier patches (sections of many points, many sections), and its budget with it, to a ceiling of a few
+seconds (decision 95601); it stops when the cancellation in force is cancelled. Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
