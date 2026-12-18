@@ -34,6 +34,8 @@ internal static class CurveTracer
     private const double TangentSine = 1e-3, ClosedFormSine = 1e-9;
     // Each stretch between two of a fit's points is measured at this many steps, and the largest few found refined
     private const int MeasureSteps = 8, RefinedPeaks = 4;
+    // Two surfaces this share of the size (or of 1 mm) apart are one: rounding
+    private const double OneSurfaceShare = 1e-11;
     // Points measured along each piece of a section, and the largest of them refined to their peak
     private const int SectionChecks = 128, SectionPeaks = 8;
     // A projection line's point within this of a face's boundary is on it: finer than the kernel's 1e-7, since a point taken
@@ -208,20 +210,27 @@ internal static class CurveTracer
     {
         if (timeout == Timeout.InfiniteTimeSpan)
             return work();
+        ModelingException TimedOut() => Refusal(ModelingDiagnostics.CurveTimedOut, string.Create(CultureInfo.InvariantCulture,
+                $"The curve couldn't be made within its time limit of {timeout.TotalSeconds:G3} s (the options' Timeout; Timeout.InfiniteTimeSpan for none)."),
+            [("limit", timeout.TotalSeconds)], shapes);
         var outer = Cancellation.Current;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(outer);
         limit.CancelAfter(timeout);
+        T made;
         try
         {
             using (Cancellation.Use(limit.Token))
-                return work();
+                made = work();
         }
         catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.IsCancellationRequested)
         {
-            throw Refusal(ModelingDiagnostics.CurveTimedOut, string.Create(CultureInfo.InvariantCulture,
-                $"The curve couldn't be made within its time limit of {timeout.TotalSeconds:G3} s (the options' Timeout; Timeout.InfiniteTimeSpan for none)."),
-                [("limit", timeout.TotalSeconds)], shapes);
+            throw TimedOut();
         }
+        // Finished past the limit before the timer fired (a limit under the timer's resolution): past it all the same
+        if (watch.Elapsed > timeout)
+            throw TimedOut();
+        return made;
     }
 
     private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)
@@ -1017,7 +1026,7 @@ internal static class CurveTracer
                         $"The section found no curve, only {found.Touches.Length} point{(found.Touches.Length == 1 ? "" : "s")} where the faces touch ({p.Describe()} first). They touch there, or cross at so shallow an angle that their curves lie too close together to trace: either way no curve is given."),
                     At(p, ("touches", found.Touches.Length)), given);
             }
-            if ((Overlap(a, b, tolerance) ?? Overlap(b, a, tolerance)) is { } shared)
+            if ((Overlap(a, b, size) ?? Overlap(b, a, size)) is { } shared)
                 throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
                         $"The faces lie on each other over an area (at {shared.Describe()} among others): they meet in a region, not a curve."),
                     At(shared, ("overlap", 1)), given);
@@ -1078,7 +1087,7 @@ internal static class CurveTracer
         // Tangent all along: faces lying on each other over an area meet in a region, whatever curves (their boundaries) the
         // section gives: an area found on a grid, or the curve itself along a boundary of either face
         var common = sine < TangentSine
-            ? Overlap(a, b, tolerance) ?? Overlap(b, a, tolerance) ?? OneSurface(sa, sb, curve, size, tolerance)
+            ? Overlap(a, b, size) ?? Overlap(b, a, size) ?? OneSurface(a, b, sa, sb, curve, size, tolerance)
             : null;
         if (common is { } overlap)
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
@@ -1157,43 +1166,64 @@ internal static class CurveTracer
         return l > 0 ? n * (1 / l) : null;
     }
 
-    // A point of the curve where the two surfaces are one: stepped a hundredth of the size square to the curve within the
-    // first surface, either way, each point lies on the second within the tolerance. Faces on one surface meet in a region
-    // (or along a common edge), never only in a curve: the section of two such faces is their overlap's outline. Two
-    // surfaces merely tangent along the curve part by about the step squared times the difference of their curvatures
-    // across it (a cylinder r = 1 on a plane, stepped 0.12: 7e-3); seams and the faces' boundaries play no part
-    private static Point3D? OneSurface(Surface sa, Surface sb, Curve3D curve, double size, double tolerance)
+    // A point of the curve where the faces lie on each other beside it. From 7 points of the curve, steps square to it
+    // within the first surface, either way, at distances growing fourfold from 10 times the tolerance to a hundredth of the
+    // size: a stepped point inside both faces and on the second surface to rounding (1e-11 of the size) is a shared region,
+    // however narrow beside the larger steps. Merely tangent surfaces part by about the step squared times their
+    // curvature difference, far above rounding at these steps (a cylinder r = 1 on a plane: 5e-7 at the first). Where the
+    // curve runs along either face's boundary (an overlap's outline, or a tangent contact at an edge), the surfaces must
+    // also be seen to part on both sides, at some step, by more than rounding; otherwise the faces are one surface there
+    // (review 3, M1: a strip 0.1 wide flat on a plane, on one side of the curve, passed one step of 0.2 both ways)
+    private static Point3D? OneSurface(Face a, Face b, Surface sa, Surface sb, Curve3D curve, double size, double tolerance)
     {
-        double step = 1e-2 * Math.Max(1, size);
-        for (int i = 1; i <= 7; i++)
+        double same = OneSurfaceShare * Math.Max(1, size), far = 1e-2 * Math.Max(1, size);
+        var steps = new List<double>();
+        for (double d = Math.Min(10 * tolerance, far); d < far; d *= 4)
+            steps.Add(d);
+        steps.Add(far);
+        var points = Enumerable.Range(1, 7).Select(i => curve.FirstParameter + (curve.LastParameter - curve.FirstParameter) * i / 8).ToList();
+        bool alongBoundary = OnBoundary([a, b], [.. points.Select(curve.Evaluate)], tolerance) is not null;
+        foreach (double t in points)
         {
-            double t = curve.FirstParameter + (curve.LastParameter - curve.FirstParameter) * i / 8;
             var q = curve.Evaluate(t);
             var along = curve.Derivative(t, 1);
-            if (!sa.TryProjectNearest(q, out var pa) || Normal(sa, pa) is not { } n || !(along.Magnitude > 0))
+            if (!sa.TryProjectNearest(q, out var pq) || Normal(sa, pq) is not { } n || !(along.Magnitude > 0))
                 continue;
             var side = along.Cross(n);
-            side *= step / side.Magnitude;
-            bool one = true;
-            foreach (var p in new[] { q + side, q - side })
+            side *= 1 / side.Magnitude;
+            foreach (double sign in (ReadOnlySpan<double>)[1, -1])
             {
-                if (!sa.TryProjectNearest(p, out var onA) || !sb.TryProjectNearest(onA.Point, out var onB) || onB.Distance > tolerance)
+                double parted = 0;
+                foreach (double d in steps)
                 {
-                    one = false;
-                    break;
+                    if (!sa.TryProjectNearest(q + side * (sign * d), out var onA) || !sb.TryProjectNearest(onA.Point, out var onB))
+                        continue;
+                    parted = Math.Max(parted, onB.Distance);
+                    if (onB.Distance <= same && a.DistanceTo(onA.Point) <= tolerance && b.DistanceTo(onA.Point) <= tolerance)
+                        return onA.Point;
                 }
+                if (alongBoundary && parted <= same)
+                    return q;
             }
-            if (one)
-                return q;
         }
         return null;
+    }
+
+    // A point of the curve's, all of whose points lie within the tolerance of the faces' boundaries: the curve runs along them
+    private static Point3D? OnBoundary(Face[] faces, List<Point3D> points, double tolerance)
+    {
+        var edges = faces.SelectMany(f => f.Edges()).ToList();
+        foreach (var p in points)
+            if (!edges.Any(e => e.DistanceTo(p) <= tolerance))
+                return null;
+        return points[points.Count / 2];
     }
 
     // A point of the first face, on a 7 x 7 grid of its parameter box, that lies on the second within the tolerance, with
     // its neighbors a sixteenth of the box along each parameter: the faces coincide over an area there (the section gives
     // nothing, or only boundaries, where two faces lie on each other). A tangent line or point isn't an area: one
     // neighbor leaves the second face
-    private static Point3D? Overlap(Face a, Face b, double tolerance)
+    private static Point3D? Overlap(Face a, Face b, double size)
     {
         var (u0, u1, v0, v1) = a.ParameterRange();
         var surface = a.AsSurface();
@@ -1206,8 +1236,11 @@ internal static class CurveTracer
                     continue;
                 double du = (u1 - u0) / 16, dv = (v1 - v0) / 16;
                 var p = surface.Evaluate(u, v);
-                if (b.DistanceTo(p) <= tolerance && b.DistanceTo(surface.Evaluate(u + du, v)) <= tolerance && b.DistanceTo(surface.Evaluate(u, v + dv)) <= tolerance
-                    && b.DistanceTo(surface.Evaluate(u - du, v)) <= tolerance && b.DistanceTo(surface.Evaluate(u, v - dv)) <= tolerance)
+                // On the second to rounding, not merely within the tolerance: a loose tolerance would take a small cylinder
+                // lying on a plane for a region (review 3)
+                double same = OneSurfaceShare * Math.Max(1, size);
+                if (b.DistanceTo(p) <= same && b.DistanceTo(surface.Evaluate(u + du, v)) <= same && b.DistanceTo(surface.Evaluate(u, v + dv)) <= same
+                    && b.DistanceTo(surface.Evaluate(u - du, v)) <= same && b.DistanceTo(surface.Evaluate(u, v - dv)) <= same)
                     return p;
             }
         return null;
