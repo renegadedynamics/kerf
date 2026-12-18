@@ -1145,7 +1145,7 @@ internal sealed class Sweep
     /// </summary>
     private static void StateFitError(in Face face, double error)
     {
-        if (!(error > Tool.Tolerance(face)) || Tool.Surface(face) is PlaneSurface)
+        if (s_asOcctStatesIt || !(error > Tool.Tolerance(face)) || Tool.Surface(face) is PlaneSurface)
         {
             return;
         }
@@ -1161,6 +1161,14 @@ internal sealed class Sweep
             bb.UpdateVertex(ShapeCasts.Vertex(vertices.Current()), error);
         }
     }
+
+    /// <summary>
+    /// For tests only: on this thread, leave the swept faces' tolerances as OCCT states them (<c>Precision::Confusion</c>,
+    /// understating the fit's error), to make the inputs whose understated tolerance led a Boolean wrong (OCCT #1629's thread),
+    /// which hold that the Booleans' checks still catch such a shape, as a file may carry it.
+    /// </summary>
+    [ThreadStatic]
+    internal static bool s_asOcctStatesIt;
 
     private static void KeepEdge(in Shape face, in Shape edge, NCollection_List<Shape> list)
     {

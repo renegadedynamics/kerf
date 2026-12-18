@@ -19,10 +19,13 @@ namespace Kerf.Tests.Shared;
 internal static class BooleanIssueShapes
 {
     /// <summary>
-    /// OCCT #1629's thread: a block with a bore, and a helical groove fused with a core of the bore's radius. At some depths the
-    /// cut gives two solids, one of them inside out.
+    /// OCCT #1629's thread: a block with a bore, and a helical groove fused with a core of the bore's radius. With the groove's
+    /// swept faces stating the tolerance OCCT gives them (<paramref name="asOcctStatesIt"/>, 1e-7, at up to 1.6e-5 from the true
+    /// sweep), at some depths the cut gives two solids, one of them inside out; stating the fit's error (kernel decision 93202,
+    /// placeholder), the cut is right at once.
     /// </summary>
-    public static (Shape Part, Shape Tool) Thread(double depth, double pitch, double inner, double outer, double side, double deep)
+    public static (Shape Part, Shape Tool) Thread(double depth, double pitch, double inner, double outer, double side, double deep,
+                                                  bool asOcctStatesIt = false)
     {
         Shape bore = new Transform(new ApiMakeCylinder(inner, deep + 1).Shape(),
                                    new Transform3D().WithTranslation(new Vector3D(side / 2, side / 2, side - deep)), true).Shape();
@@ -44,7 +47,15 @@ internal static class BooleanIssueShapes
         var sweep = new MakePipeShell(spine);
         sweep.SetMode(true);
         sweep.Add(profile.Wire());
-        sweep.Build();
+        Kerf.Engine.Construction.Filling.Sweep.s_asOcctStatesIt = asOcctStatesIt;
+        try
+        {
+            sweep.Build();
+        }
+        finally
+        {
+            Kerf.Engine.Construction.Filling.Sweep.s_asOcctStatesIt = false;
+        }
         sweep.MakeSolid();
 
         var fuse = new Fuse(sweep.Shape(), new ApiMakeCylinder(inner, depth + pitch).Shape());

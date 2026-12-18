@@ -15,10 +15,14 @@ public class BooleanVolumeTests
     // OCCT #1629's part less the thread, and what they have in common (decision 2103)
     private const double ThreadCut = 7859.1186, ThreadCommon = 12.5866;
 
-    private static (Shape Part, Shape Tool) Thread() => BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
+    // With its groove's faces stating OCCT's 1e-7 at up to 1.6e-5 from the true sweep, as a file may carry them: the exact
+    // cut is wrong. Stating their fit's error (kernel decision 93202, placeholder) it's right at once (below)
+    private static (Shape Part, Shape Tool) Thread() => BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, asOcctStatesIt: true);
 
+    // The code, if a warning with it was raised (a DiagnosticCode is a struct: FirstOrDefault gave its default, never null,
+    // when none was, so these checks passed whatever was raised)
     private static DiagnosticCode? Raised(WarningLog.Collector warnings, DiagnosticCode code) =>
-        warnings.Raised.Select(r => r.Code).FirstOrDefault(c => c == code);
+        warnings.Raised.Any(r => r.Code == code) ? code : null;
 
     // The check measures against the result's own tolerance, so a clean that raised it could pass a wrong result: a cut of equal
     // cylinders of radius 50000 that removed nothing, wrong by the check, was cleaned into the whole cylinder with a vertex of
@@ -126,6 +130,21 @@ public class BooleanVolumeTests
         Shape common = ShapeExtensions.BoolOp([body], [lip], BooleanKind.Common);
         Assert.True(common.Volume > 0.5 * Math.Min(body.Volume, lip.Volume));
         Assert.NotNull(Raised(warnings, BooleanDiagnostics.RetriedWithInputsSwapped));
+    }
+
+    [Fact]
+    public void The_thread_stating_its_fit_error_is_cut_right_at_once()
+    {
+        // The groove's swept faces state their fit's error, 1.2e-5 to 1.6e-5 (kernel decision 93202, placeholder): the
+        // first attempt is right, the volumes those the retry gave with the faces stating 1e-7
+        (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
+        var block = new Part(part);
+        Result<Part> subtracted = block.Subtract(tool), common = block.Intersect(tool);
+        Assert.Equal(ThreadCut, subtracted.Value.Volume, 3);
+        Assert.Equal(ThreadCommon, common.Value.Volume, 3);
+        Assert.Equal(part.Volume, subtracted.Value.Volume + common.Value.Volume, 3);
+        Assert.DoesNotContain(subtracted.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
+        Assert.DoesNotContain(common.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
     }
 
     [Fact]
