@@ -9,5 +9,6 @@
   sides past their flats) it fails, saying why.
 - **Results change: were refused. `Fillet` and `Chamfer` past both faces' ends beside a straight edge between planes
   are built with the `fillet.past-face-end` warning saying it runs past both; a notch with a shelf under the contact is
-  the round less the notch, no warning** (Kerf decisions 93504 and 93505). Past both is where both faces are past their
-  ends at the same place along the edge; elsewhere it's past one at each place, as before.
+  the round less the notch** (Kerf decisions 93504 to 93506). Past both is where both faces are past their ends at the
+  same place along the edge; elsewhere it's past one at each place, as before. Past both, one that would remove the
+  part's end is refused. The notch gets no warning unless the round cuts into its floor (`fillet.through-wall`).
