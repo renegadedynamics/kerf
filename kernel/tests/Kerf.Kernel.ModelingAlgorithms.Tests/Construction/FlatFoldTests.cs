@@ -95,6 +95,34 @@ public class FlatFoldTests
         Assert.True(Sweeps.Loft(Rings(sections, wobble, height), new LoftOptions { CheckResult = false }).IsSuccess);
     }
 
+    // A near-flat flange: rings of 10 at z = 0, 9 at z1, then 5 at 3 and 10, coaxial
+    private static List<Shape> Flange(double z1)
+    {
+        Wire At(double z, double r) => ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), Direction3D.UnitZ), r)).Value]).Value;
+        return [At(0, 10), At(z1, 9), At(3, 5), At(10, 5)];
+    }
+
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.1)]
+    public void A_near_flat_flange_dipping_through_its_cap_is_refused_saying_what_to_do(double z1)
+    {
+        // The side dips about 2.5e-4 below the cap at z = 0 and comes back up through it, inside its rim (review 3, N2)
+        var loft = Sweeps.Loft(Flange(z1));
+        Assert.Equal(ConstructionDiagnostics.LoftFolds, loft.Error!.Code);
+        Assert.Contains("a plane it meets, inside its outline", loft.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("space those sections further apart, use fewer of them, or join them with straight (ruled) sides", loft.Error.Message, StringComparison.Ordinal);
+        // The dip is too thin for a 101 x 101 sampling to see; the crossing is found exactly
+        Assert.True(loft.TryGetInvalid(out _));
+    }
+
+    [Fact]
+    public void A_flange_whose_second_ring_is_further_up_is_made()
+    {
+        var loft = Sweeps.Loft(Flange(0.5));
+        Assert.True(loft.IsSuccess, loft.Error?.Message);
+    }
+
     [Fact]
     public void A_loft_flaring_past_its_cap_s_plane_outside_its_rim_is_made()
     {
