@@ -322,6 +322,16 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_time_limit_passed_in_the_fill_is_refused_as_timed_out()
+    {
+        var (faces, _, sections, rails) = Network(3, 0.05, 0.02);
+        var (made, ms) = Timed(sections, rails, new NetworkSurfaceOptions { CurvatureTo = [.. faces], Timeout = TimeSpan.FromMilliseconds(100) });
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.NetworkTimedOut, made.Diagnostics.First(d => d.IsError).Code);
+        Assert.True(ms < 5000, $"{ms} ms");
+    }
+
+    [Fact]
     public void Arguments_wrong_on_their_own_throw()
     {
         var (_, _, sections, rails) = Network(2, 0.05, 0.02);
