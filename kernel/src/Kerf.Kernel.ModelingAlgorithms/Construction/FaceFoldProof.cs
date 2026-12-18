@@ -31,7 +31,8 @@ namespace Kerf.Construction;
 /// <para>
 /// <b>Outcomes.</b> Proved only where every step held. A pinch seen (a sampled normal vanishing on a leaf halved six times
 /// each way) is a fold; a crossing is said only where two tiny pieces' sampled triangles cross and Newton's method then
-/// finds a common point of the two pieces to 1e-12 of the size. Anything else unsettled (a normal turning over without
+/// finds a common point of the two pieces to 5e-14 of the size (under the 1e-13 to which seams and poles are identified),
+/// at two parameters that are two points of the face (see Distinct). Anything else unsettled (a normal turning over without
 /// vanishing, two pieces too near to tell apart, the work limit) is not proved, naming where.
 /// </para>
 /// </summary>
@@ -199,25 +200,30 @@ internal sealed partial class FaceFoldProof
             if (vHigh)
                 grid[i, nv - 1] = H.Of(vHighAt, grid[i, nv - 1].W);
         }
-        // Closed sides: the first and last rows of poles equal, with their weights (so the boundary curves are one)
-        bool Equal(bool alongU)
+        // Closed sides: the first and last rows of poles equal, their weights in one ratio (a row's weights scaled together
+        // leave its curve as it is, so the boundary curves are one); the ratio of the first poles' weights
+        bool Equal(bool alongU, out double ratio)
         {
             var count = alongU ? nv : nu;
+            var (first, last) = alongU ? (grid[0, 0], grid[nu - 1, 0]) : (grid[0, 0], grid[0, nv - 1]);
+            ratio = last.W / first.W;
             for (int k = 0; k < count; k++)
             {
                 var (a, b) = alongU ? (grid[0, k], grid[nu - 1, k]) : (grid[k, 0], grid[k, nv - 1]);
-                if ((a.Point - b.Point).Length > near || Math.Abs(a.W - b.W) > 1e-13 * Math.Max(a.W, b.W))
+                if ((a.Point - b.Point).Length > near || Math.Abs(ratio * a.W - b.W) > 1e-13 * Math.Max(ratio * a.W, b.W))
                     return false;
             }
             return true;
         }
-        var closedU = Equal(true);
+        var closedU = Equal(true, out var ratioU);
         // A side closed and its rows poles too (both ends one point) isn't a seam: the two poles are kept apart instead
-        var closedV = !(vLow || vHigh) && Equal(false);
+        double ratioV = 1;
+        var closedV = !(vLow || vHigh) && Equal(false, out ratioV);
+        // The last row the first, scaled by the ratio (exactly the first where the weights are equal)
         for (int k = 0; k < nv && closedU; k++)
-            grid[nu - 1, k] = grid[0, k];
+            grid[nu - 1, k] = ratioU == 1 ? grid[0, k] : ratioU * grid[0, k];
         for (int k = 0; k < nu && closedV; k++)
-            grid[k, nv - 1] = grid[k, 0];
+            grid[k, nv - 1] = ratioV == 1 ? grid[k, 0] : ratioV * grid[k, 0];
         return new FaceFoldProof(grid, p, q, ku, kv, closedU, closedV, vLow, vHigh, vLowAt, vHighAt, size, cancellation).Prove();
     }
 
@@ -711,8 +717,8 @@ internal sealed partial class FaceFoldProof
     /// (along u or v) against the other's parameters, from guesses: where a segment of one's 4 × 4 sampled grid passes
     /// through a triangle of the other's (its edges and ends included, as a crossing on the pieces' own edges is still
     /// one: the two share no parameters), and from the two samples nearest each other. A common point within both pieces
-    /// to 1e-12 of the size (rounding's, not a tolerance's: two sheets a tolerance apart aren't taken to meet) is a point
-    /// the surface passes through twice. Null where none is confirmed.
+    /// to 5e-14 of the size (rounding's, not a tolerance's: two sheets a tolerance apart aren't taken to meet), at two
+    /// points of the face (<see cref="Distinct"/>), is a point the surface passes through twice. Null where none is confirmed.
     /// </summary>
     private V? Crossing(Piece a, Piece b)
     {
@@ -737,6 +743,8 @@ internal sealed partial class FaceFoldProof
             var end = inU ? (1.0, (double)cj / n) : ((double)ci / n, 1.0);
             if (Newton(a, b, start, end, inU ? (double)ci / n : (double)cj / n, (double)ck / n, (double)cm / n) is { } point)
                 return point;
+            if (Touched())
+                return null;
         }
         for (int i = 0; i <= n; i++)
             for (int j = 0; j <= n; j++)
@@ -762,10 +770,26 @@ internal sealed partial class FaceFoldProof
                                 var bt = t0 + guess.U * (t1 - t0) + guess.V * (t2 - t0);
                                 if (Newton(a, b, start, end, guess.T, bs, bt) is { } point)
                                     return point;
+                                if (Touched())
+                                    return null;
                             }
                 }
         return null;
+
+        // Two points met that may be one point of the face: not proved there, and these two pieces looked at no further
+        // (a seam a little open, or a row collapsed nearly to a point, would give the same meeting from every guess)
+        bool Touched()
+        {
+            if (_touched is not { } touched)
+                return false;
+            _touched = null;
+            NotProved(At(touched), "two parts of it meet there within rounding, where they may be one point of the face (a seam a little open, or a row collapsed nearly to a point)");
+            return true;
+        }
     }
+
+    // A meeting Newton's method confirmed at two parameters that aren't shown to be two points of the face
+    private V? _touched;
 
     // Möller and Trumbore's test, a crossing inside the triangle and the segment, their edges and ends included (only a
     // guess: Newton's method confirms it): the segment's share and the triangle's barycentric coordinates
@@ -793,8 +817,8 @@ internal sealed partial class FaceFoldProof
 
     // Newton's method for S(line) = S(u, v) on the face's own surface (its patches, not the pieces, so that a common point a
     // little outside the two pieces, across an edge or a sliver of a span, is still found): the line is a's parameters
-    // from start to end, (u, v) starts at b's (s, t). A common point to 1e-12 of the size at two parameters that are not
-    // one point of the face (round a seam or on a pole's row) is a point the surface passes through twice
+    // from start to end, (u, v) starts at b's (s, t). A common point to 5e-14 of the size at two parameters that are not
+    // one point of the face (Distinct) is a point the surface passes through twice
     private V? Newton(Piece a, Piece b, (double S, double T) start, (double S, double T) end, double lambda, double s, double t)
     {
         var p0 = (U: a.U0 + start.S * (a.U1 - a.U0), V: a.V0 + start.T * (a.V1 - a.V0));
@@ -807,8 +831,18 @@ internal sealed partial class FaceFoldProof
             var (pa, au, av) = OnFace(pu, pv);
             var (pb, bu, bv) = OnFace(u, v);
             var f = pa - pb;
-            if (f.Length <= 1e-12 * _scale)
-                return Distinct((pu, pv), (u, v)) ? pa : null;
+            if (f.Length <= Confirmed * _scale)
+            {
+                switch (Distinct((pu, pv), (u, v), pa))
+                {
+                    case Meeting.Two:
+                        return pa;
+                    case Meeting.Unsure:
+                        _touched = pa;
+                        break;
+                }
+                return null;
+            }
             // J = [dS/dλ along the line, −S_u, −S_v]; solve J·δ = −f by Cramer's rule
             var c0 = d.U * au + d.V * av;
             var (c1, c2) = (-bu, -bv);
@@ -842,17 +876,46 @@ internal sealed partial class FaceFoldProof
         return (point, su / du, sv / dv);
     }
 
-    // Whether two parameter pairs are two points of the face, not one: apart by more than 1e-7 of a side, round a closed
-    // side, and not both on one pole's row
-    private bool Distinct((double U, double V) p, (double U, double V) q)
+    // How near two points must come, of the size, for a crossing: under the 1e-13 to which seams and poles are identified,
+    // so that a seam or a pole a little wider than that is never taken for a crossing of its own two sides
+    private const double Confirmed = 5e-14;
+
+    // What a meeting of two parameter pairs is: one point (Newton's method came to one place twice, or a pole's row)
+    private enum Meeting { One, Unsure, Two }
+
+    // Whether two parameter pairs at one point (at) are two points of the face: apart by more than 1e-7 of a side, round a
+    // closed side, and not both on one pole's row (else one point); then not on or beside opposite rows of an open side (a
+    // seam a little open, or nearly closed by rounding, is no crossing), and the surface leaving the point by more than
+    // 1e-7 of the size along the straight way between them (two points of a row collapsed to within a tolerance are one
+    // point of the face to it). Else unsure: not proved there, never crossing
+    private Meeting Distinct((double U, double V) p, (double U, double V) q, V at)
     {
-        var du = Math.Abs(p.U - q.U);
-        var dv = Math.Abs(p.V - q.V);
-        if (_closedU)
-            du = Math.Min(du, _periodU - du);
-        if (_closedV)
-            dv = Math.Min(dv, _periodV - dv);
+        var du = q.U - p.U;
+        var dv = q.V - p.V;
+        if (_closedU && Math.Abs(du) > _periodU / 2)
+            du -= Math.Sign(du) * _periodU;
+        if (_closedV && Math.Abs(dv) > _periodV / 2)
+            dv -= Math.Sign(dv) * _periodV;
         var onPole = (_poleLow && p.V == _kv[0] && q.V == _kv[0]) || (_poleHigh && p.V == _kv[^1] && q.V == _kv[^1]);
-        return !onPole && (du > 1e-7 * _periodU || dv > 1e-7 * _periodV);
+        if (onPole || !(Math.Abs(du) > 1e-7 * _periodU || Math.Abs(dv) > 1e-7 * _periodV))
+            return Meeting.One;
+        if ((!_closedU && Opposite(p.U, q.U, _ku)) || (!_closedV && Opposite(p.V, q.V, _kv)))
+            return Meeting.Unsure;
+        const int steps = 64;
+        for (int k = 1; k < steps; k++)
+        {
+            var (u, v) = Within(p.U + du * k / steps, p.V + dv * k / steps);
+            if ((OnFace(u, v).S - at).Length > 1e-7 * _scale)
+                return Meeting.Two;
+        }
+        return Meeting.Unsure;
+
+        static bool Opposite(double a, double b, double[] knots)
+        {
+            var beside = 1e-6 * (knots[^1] - knots[0]);
+            var (aLow, aHigh) = (a - knots[0] <= beside, knots[^1] - a <= beside);
+            var (bLow, bHigh) = (b - knots[0] <= beside, knots[^1] - b <= beside);
+            return (aLow && bHigh) || (aHigh && bLow);
+        }
     }
 }

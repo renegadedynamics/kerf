@@ -502,4 +502,45 @@ public class FaceFoldProofTests(ITestOutputHelper output)
             Assert.Equal(SurfaceFoldOutcome.Proved, Prove(knotted).Outcome);
         }
     }
+
+    [Theory]
+    [InlineData(5e-12)]
+    [InlineData(1e-11)]
+    [InlineData(1e-9)]
+    public void A_seam_open_by_rounding_is_not_said_to_cross(double gap)
+    {
+        // Review 1: the octagonal tube's seam open by more than the 1e-13 that closes it, its two sides within rounding of
+        // each other, was taken for a crossing. It is a seam a little open, not a point passed through twice
+        var found = Prove(Extruded(Octagon(5, gap), null, OctagonKnots, OctagonMults, 1));
+        Assert.Equal(SurfaceFoldOutcome.NotProved, found.Outcome);
+    }
+
+    [Fact]
+    public void A_seam_whose_weights_are_proportional_is_closed()
+    {
+        // Review 1: the closed tube with its last row's weights 2, not 1: a row's weights scaled together leave its curve
+        // (here the seam's line) as it is, so the seam is closed and proved across, as with equal weights. The surface is
+        // the same: checked at points either side of the seam against the unweighted tube's
+        var w = Enumerable.Repeat(1.0, 9).ToArray();
+        w[8] = 2;
+        var weighted = Extruded(Octagon(5), w, OctagonKnots, OctagonMults, 1);
+        var plain = Extruded(Octagon(5), null, OctagonKnots, OctagonMults, 1);
+        foreach (var v in (double[])[0, 0.3, 1])
+            Assert.True(weighted.Value(1, v).DistanceTo(plain.Value(1, v)) < 1e-12 && weighted.Value(0, v).DistanceTo(weighted.Value(1, v)) < 1e-12);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(weighted).Outcome);
+    }
+
+    [Theory]
+    [InlineData(1e-11, false)]
+    [InlineData(1e-9, false)]
+    [InlineData(1e-7, true)]
+    [InlineData(1e-5, true)]
+    public void A_cap_whose_apex_ring_is_tiny_is_not_said_to_cross(double ring, bool proved)
+    {
+        // Review 1: the revolved cap (5, 0), (5, 3), (ρ, 4), its apex a ring of radius ρ too wide to be a pole: two points of
+        // the ring at angles a little apart lie within rounding of each other, and were taken for a crossing. The ring is a
+        // row collapsed to within a tolerance, one point of the face to it: not proved, never crossing
+        var found = Prove(Revolved([(5, 0), (5, 3), (ring, 4)], [0, 1], [3, 3], 2));
+        Assert.Equal(proved ? SurfaceFoldOutcome.Proved : SurfaceFoldOutcome.NotProved, found.Outcome);
+    }
 }
