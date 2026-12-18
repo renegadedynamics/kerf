@@ -819,6 +819,10 @@ internal static partial class FilletLimits
         /// <see cref="PastWidth"/> is then the narrower face's least width there.</summary>
         public bool PastBoth { get; init; }
 
+        /// <summary>Whether a contact runs past its face's end somewhere along the edge (3183's cut, whichever finds it), for the
+        /// check that the part's section beside the corner survives at the edge's ends (decision 93506, placeholder).</summary>
+        public bool Past { get; init; }
+
         /// <summary>What the cut does to the volume: takes away where the corner is convex, adds where it's concave.</summary>
         public double Sign => Corner.IsConvex ? -1 : 1;
 

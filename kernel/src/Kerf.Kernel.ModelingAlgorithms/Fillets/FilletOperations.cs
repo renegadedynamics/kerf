@@ -1008,6 +1008,11 @@ public static class FilletOperations
                     // above a face's width, so nothing else pays
                     if (options.CheckResult && judged is { Above: true, Inset: false } over)
                     {
+                        // Not where it took the part's section beside the corner at an end of the edge (SCP review 3's R3-2; 93506)
+                        if (FilletLimits.ChamferRemovesEnd(solid, specs, faces, outcome.Shape()) is { } removes)
+                        {
+                            return new EngineOutcome(false, static () => default, Failure: removes, MoreFailures: [removes]);
+                        }
                         Edge[] overEdges = [.. specs.Select(static s => s.Edge)];
                         outcome = outcome with
                         {

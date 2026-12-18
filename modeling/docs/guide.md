@@ -1290,8 +1290,8 @@ Result<Part> cup = Offset(box, -1.5, new ModelOffsetOptions { Openings = [top] }
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
 is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at
 the same place along the edge it's the same, as if both went on, the warning saying it runs past both; the faces past
-their ends only at different places is past one at each; one that would take the whole of the part's section at an end
-is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
+their ends only at different places is past one at each. Past one or both, one that would take the whole of the
+section beside the corner at an end of the edge (the part's end) is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
 no warning unless the round cuts into the notch's floor (`fillet.through-wall`), and refused where something stands
 proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
 its limit the wall's distance from the edge.

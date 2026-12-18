@@ -177,6 +177,80 @@ public class FilletPastBothTests
         Assert.Equal(40, made.Value.Shape.AllVertices().Max(static v => v.Point.X), 1e-7);
     }
 
+    // SCP review 3's R3-1: the end check is local. A rib behind and a foot below the double taper keep faces on the end plane x 40
+    // away from the corner; the chamfer of 2.5 still takes the whole of the section beside the corner for x ≥ 35 (it built, warned
+    // only as past both, the fin's material in x 30 to 41, y < 3, z > 6 down from 15.833 to 0.208): refused
+    [Fact]
+    public void Past_both_the_section_beside_the_corner_must_survive_however_much_else_is_on_the_end()
+    {
+        Shape fin = DoubleTaper().Fuse(Box(0, 1, 4, 2, 2, 4)).Value.Shape.Fuse(Box(0, 1, 0, 40, 2, 5)).Value.Shape;
+        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5);
+        Assert.False(made.IsSuccess);
+        Assert.Contains("removing the part's end", made.Error!.Message);
+    }
+
+    // R3-2 (on base too): past one face, 3183's cut took the tail too. The double taper with a block beside its start and a wall
+    // behind it (y 6 to 9): the chamfer of 2.5 is past the front's end only, and took the whole section beside the corner for
+    // x ≥ 35 (1333.738333, warned as past a face's end): refused, saying so
+    [Fact]
+    public void Past_one_face_the_section_beside_the_corner_must_survive_too()
+    {
+        Shape fin = DoubleTaper().Fuse(Box(0, 2.8, 0, 2, 3.2, 10)).Value.Shape.Fuse(Box(0, 6, 0, 40, 3, 10)).Value.Shape;
+        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5);
+        Assert.False(made.IsSuccess);
+        Assert.Contains("removing the part's end", made.Error!.Message);
+    }
+
+    // The plain taper's thresholds: the round of 2.5 takes the whole w × w end where its depth at w reaches w, w ≤ 0.7345 (to 0.73
+    // refused, to 0.74 built); the chamfer of d on the taper to 1 where 2 ≤ d
+    [Theory]
+    [InlineData(0.73, 2.5, false, false)]
+    [InlineData(0.74, 2.5, false, true)]
+    [InlineData(1.0, 1.98, true, true)]
+    [InlineData(1.0, 2.02, true, false)]
+    public void The_plain_tapers_end_is_kept_or_refused_at_its_threshold(double end, double size, bool chamfer, bool builds)
+    {
+        Shape fin = DoubleTaper(end);
+        Edge[] edge = AlongX(fin, 0, 10);
+        var made = chamfer ? fin.Chamfer(edge, size) : fin.Fillet(edge, size);
+        Assert.Equal(builds, made.IsSuccess);
+        if (builds)
+        {
+            Assert.Equal(40, made.Value.Shape.AllVertices().Max(static v => v.Point.X), 1e-7);
+        }
+        else
+        {
+            Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
+        }
+    }
+
+    [Fact]
+    public void The_double_tapers_round_is_unchanged()
+    {
+        Shape fin = DoubleTaper();
+        Assert.Equal(123.1930829, Built(fin.Fillet(AlongX(fin, 0, 10), 2.5)), 1e-6);
+    }
+
+    // R3-3: past both on an edge whose end isn't square (the end face at x 40 slanted in plan): not the cut's, and not "a feature
+    // such as a hole": built warned, or refused as past both
+    [Fact]
+    public void Past_both_with_a_slanted_end_isnt_called_a_lost_feature()
+    {
+        Shape plan = Prism(0, 10, (0, 0), (40, 0), (41, 1), (0, 3));
+        Point3D[] side = [new(0, -1, 7), new(41, -1, 9), new(41, -1, 10), new(0, -1, 10)];
+        Shape elevation = Face.FromWire(Wire.Polygon(side, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 5, 0)).Value.Shape;
+        Shape fin = plan.Intersect(elevation).Value.Shape;
+        var made = fin.Fillet(AlongX(fin, 0, 10), 2.5);
+        if (made.IsSuccess)
+        {
+            Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        }
+        else
+        {
+            Assert.DoesNotContain("such as a hole", made.Error!.Message);
+        }
+    }
+
     // SCP review 2's F3: an edge the cut can't take beside one past both gave a different answer by the edges' order. The double
     // taper's edge at R2.5 and its back bottom edge (slanted to the ends, so not the cut's) at 0.3: the same either way
     [Fact]

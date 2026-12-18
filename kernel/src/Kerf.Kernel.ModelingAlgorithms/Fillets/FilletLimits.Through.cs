@@ -368,6 +368,53 @@ internal static partial class FilletLimits
             + $"A smaller {size} keeps it on at least one of them.")
             .WithShapes(edges.Select(static e => (Shape)e));
 
+    private const string RemovingEnd = "removing the part's end";
+
+    // Where the cut past a face's end would take the whole of the part's section beside the corner at an end of the edge (93506)
+    private static Diagnostic RemovesEndFailure(Cutter[] cuts)
+    {
+        bool round = cuts[0].Radius is not null;
+        string what = round ? "fillet" : "chamfer", size = round ? "radius" : "length";
+        Edge[] edges = [.. cuts.Select(static c => c.Corner.Edge)];
+        double value = cuts.Max(static c => c.Radius ?? Math.Max(c.On1, c.On2));
+        return Diagnostic.Error(FilletDiagnostics.TooLarge,
+            $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the end of a face beside the edge, and there the edge's "
+            + $"{(round ? "round" : "chamfer")} as if the face went on would take the whole of the part's section beside the corner at an end of the "
+            + $"edge, {RemovingEnd}, so it isn't built. A smaller {size} keeps it.")
+            .WithShapes(edges.Select(static e => (Shape)e));
+    }
+
+    /// <summary>Whether a chamfer ChFi3d built past a face's end (Judge found the length above a face's width) has taken the part's
+    /// section beside the corner at an end of an edge (decision 93506, placeholder): the failure saying so, else null. Null where an
+    /// edge isn't straight between planes, as nothing is known there.</summary>
+    public static Diagnostic? ChamferRemovesEnd(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, Shape made)
+    {
+        try
+        {
+            if (ChamferSizes(shape, specs) is not { } sizes)
+            {
+                return null;
+            }
+            var neighbours = new Neighbours(shape);
+            var cuts = new Cutter[sizes.Length];
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                if (Read(neighbours, sizes[i].Edge) is not { IsConvex: true } corner)
+                {
+                    return null;
+                }
+                bool referenceIsOne = referenceFaces is null || corner.One.Face.IsSame(referenceFaces[i]);
+                cuts[i] = new Cutter(corner, referenceIsOne ? sizes[i].Sizes.A : sizes[i].Sizes.B, referenceIsOne ? sizes[i].Sizes.B : sizes[i].Sizes.A, null)
+                          with { Past = true };
+            }
+            return KeepsEnds(made, cuts) ? null : RemovesEndFailure(cuts);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// ChFi3d's own result where the size runs past the ends of both faces beside a straight edge at the same place along it (decision
     /// 93504, placeholder; the owner's ruling, overnight 17 December): returned, with 3183's <c>fillet.past-face-end</c> saying it runs
@@ -437,41 +484,75 @@ internal static partial class FilletLimits
             removesEnd = true;
             return null;
         }
-        if (CutThrough(shape, cuts, flushToo: false, out _, out _) is { IsDone: true } cut)
+        if (CutThrough(shape, cuts, flushToo: false, out _, out _) is { } cut)
         {
-            if (KeepsEnds(cut.Shape(), cuts))
+            if (cut.IsDone)
             {
                 return cut;
             }
-            removesEnd = true;
+            removesEnd = cut.Failure is { } failure && failure.Message.Contains(RemovingEnd, StringComparison.Ordinal);
         }
         return null;
     }
 
-    // Whether what's left still has the part's end at each end of each edge cut past both: a face of it on the plane square to the
-    // edge through that end, of some area. The end faces are square to the edge (the cut's conditions), and a cut that took the
-    // whole section there leaves none on that plane
+    // Whether what's left still has the part's section next to the corner at each end of each edge cut past a face's end (past one
+    // or both): on the plane square to the edge through that end, something of what's left within the parallelogram the corner
+    // spans to its contacts (on each face, along its way in, as far as the contact on it). Local: material elsewhere on the end
+    // plane (a rib behind, a foot below) doesn't count (SCP review 3's R3-1). The ends are square to the edge (the cut's
+    // conditions); a cut that took the whole of the section beside the corner there leaves nothing of it, and no round or chamfer
+    // as if the faces went on does that: 1898's class, the face used up (decision 93506, placeholder)
     private static bool KeepsEnds(Shape made, Cutter[] cuts)
     {
+        // A whole circle has no ends
+        Cutter[] past = [.. cuts.Where(static c => c.Rim is null && (c.Past || c.PastBoth || c.PastWidth is not null))];
+        if (past.Length == 0)
+        {
+            return true;
+        }
         Face[] planes = [.. made.AllFaces().Where(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane)];
-        foreach (Cutter cut in cuts.Where(static c => c.PastBoth))
+        foreach (Cutter cut in past)
         {
             foreach (Point3D end in new[] { cut.Corner.Start, cut.Corner.End })
             {
-                bool kept = planes.Any(f =>
+                Shape[] onEnd = [.. planes.Where(f =>
                 {
                     Plane3D plane = new FaceSurfaceAdaptor(f).Plane();
-                    double tolerance = Math.Max(Tolerance, Tool.Tolerance(f));
-                    return Math.Abs(plane.Axis.Direction.Dot(cut.Corner.Along)) >= 1 - 1e-9 && plane.DistanceTo(end) <= tolerance
-                           && Integral.AreaOfFaces(f) > tolerance * tolerance;
-                });
-                if (!kept)
+                    return Math.Abs(plane.Axis.Direction.Dot(cut.Corner.Along)) >= 1 - 1e-9 && plane.DistanceTo(end) <= Math.Max(Tolerance, Tool.Tolerance(f));
+                }).Select(static f => (Shape)f)];
+                if (onEnd.Length == 0 || NearCorner(onEnd, cut, end) <= Tolerance * (cut.On1 + cut.On2))
                 {
                     return false;
                 }
             }
         }
         return true;
+    }
+
+    // The area of these faces (on the end plane through `end`) within the parallelogram from the corner's end along each face's way
+    // in to its contact: their common with that parallelogram's prism, a little either side of the plane
+    private static double NearCorner(Shape[] faces, in Cutter cut, in Point3D end)
+    {
+        Vector3D in1 = new Vector3D(cut.Corner.One.Inward) * cut.On1, in2 = new Vector3D(cut.Corner.Two.Inward) * cut.On2;
+        double slab = Math.Max(1e-6, 10 * Tolerance);
+        Vector3D back = new Vector3D(cut.Corner.Along) * -slab;
+        Point3D p0 = end.Translated(back), p1 = p0.Translated(in1), p2 = p1.Translated(in2), p3 = p0.Translated(in2);
+        var wire = new Kerf.Engine.Construction.Api.MakeWire();
+        wire.Add(new Kerf.Engine.Construction.Api.MakeEdge(p0, p1).Edge());
+        wire.Add(new Kerf.Engine.Construction.Api.MakeEdge(p1, p2).Edge());
+        wire.Add(new Kerf.Engine.Construction.Api.MakeEdge(p2, p3).Edge());
+        wire.Add(new Kerf.Engine.Construction.Api.MakeEdge(p3, p0).Edge());
+        Face section = new Kerf.Engine.Construction.Api.MakeFace(new Plane3D(p0, cut.Corner.Along), wire.Wire()).Face();
+        Shape prism = new Kerf.Engine.Construction.Api.ApiMakePrism(section, new Vector3D(cut.Corner.Along) * (2 * slab)).Shape();
+        var builder = new BrepBuilder();
+        var compound = new Compound();
+        builder.MakeCompound(ref compound);
+        foreach (Shape face in faces)
+        {
+            builder.Add(compound, face);
+        }
+        Shape? common = Boolean(new EngineCommon(), compound, [prism], out _);
+        // A Boolean that fails keeps nothing proved: counted as lost, refused, loud
+        return common is null || common.Value.AllFaces().Length == 0 ? 0 : Integral.Area(common.Value);
     }
 
     private static EngineOutcome? ProvedPastBoth(Shape shape, Cutter[] cuts, EngineOutcome built, IEnumerable<Shape> madeFaces, string what, string size)
@@ -676,11 +757,15 @@ internal static partial class FilletLimits
         for (int i = 0; i < parts.Length; i++)
         {
             Cancellation.ThrowIfRequested();
-            if (Read(neighbours, parts[i].Edge) is not { IsConvex: true } corner || !EndsSquare(neighbours, corner))
+            if (Read(neighbours, parts[i].Edge) is not { IsConvex: true } corner)
             {
                 failed = true;
                 continue;
             }
+            // Ends not square: not the cut's, but its sides are still asked, so an edge past both says so, not a lost feature (SCP
+            // review 3's R3-3)
+            bool square = EndsSquare(neighbours, corner);
+            failed |= !square;
             double on1, on2;
             if (parts[i].Radius is { } r)
             {
@@ -701,7 +786,7 @@ internal static partial class FilletLimits
             {
                 pastBoth = true;
             }
-            if (!within1 || !within2)
+            if (!within1 || !within2 || !square)
             {
                 failed = true;
                 continue;
@@ -828,6 +913,11 @@ internal static partial class FilletLimits
                 {
                     return null;
                 }
+            }
+
+            if (over > 0)
+            {
+                cuts[i] = cuts[i] with { Past = true };
             }
 
             // Past both faces' ends at one place the blend would touch neither face there: nothing of the edge's round is left beside
@@ -1543,6 +1633,14 @@ internal static partial class FilletLimits
         Shape solid = result.Value.AllSolids()[0];
         EngineOutcome? checkedCut = Checked(shape, solid, made ?? new History(), -takenVolume, null,
                                             [.. cuts.Select(static c => ((Shape)c.Corner.Edge, (Func<Face, bool>)(f => c.IsNewFace(f))))], ownSize: true);
+
+        // Past a face's end (one or both), the cut mustn't take the part's section beside the corner at an end of the edge: refused,
+        // saying so (SCP review 3's R3-1 and R3-2: a taper's tail cut off, warned only as past a face's end; decision 93506)
+        if (checkedCut is { IsDone: true } ended && !KeepsEnds(ended.Shape(), cuts))
+        {
+            Diagnostic removes = RemovesEndFailure(cuts);
+            return new EngineOutcome(false, static () => default, Failure: removes, MoreFailures: [removes]);
+        }
         // Past a face's end whose far edge isn't straight along the edge (Judge's widths are those): 3183's warning, the least width
         // found along the edge as what fits (decision 3197)
         if (checkedCut is { IsDone: true } done && cuts.Where(static c => c.PastWidth is not null).ToArray() is { Length: > 0 } pastCuts)

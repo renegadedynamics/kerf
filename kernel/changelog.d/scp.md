@@ -17,9 +17,11 @@
   past its end over a back notch and whose front is past its end over a slot elsewhere, rounded or chamfered 2, is the
   round as if each face went on there, exact, with the past-face-end warning (it was refused "too large … 1.5"). Where
   both are past at one place, the result is the round as if both went on, cut where the part is (FF review 4's double
-  taper R2.5); it's refused where that can't be proved, where it would take the whole of the part's section at an end
-  of the edge (the double taper C2.5; decision 93506), and before the algorithm where both faces are past along the
-  whole edge, as before. A chamfer the algorithm builds past a face's end where the length is above the face's width
+  taper R2.5); it's refused where that can't be proved, where it would take the whole of the part's section beside the
+  corner at an end of the edge (the double taper C2.5; decision 93506), and before the algorithm where both faces are
+  past along the whole edge, as before. **Results change: were silently wrong (on 0.12.0 too).** Past one face's end, a
+  round or chamfer that took the whole of the section beside the corner at an end of the edge (a tapered fin's tail),
+  warned only as past a face's end, is refused the same way. A chamfer the algorithm builds past a face's end where the length is above the face's width
   is now warned `fillet.past-face-end` too, as the round there.
 - **Results change: were refused. A fillet or chamfer whose contact crosses a notch with a shelf or a floor under it,
   within the corner's depth, is the round of the plain faces less the notch** (decision 93505, the owner's ruling: no
