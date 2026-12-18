@@ -44,7 +44,7 @@ internal static partial class NetworkBuilder
         else if (made.TryGetValue(out var exact))
         {
             CheckPoles(exact.Surface, shapes);
-            var measured = Measure(exact.Surface, sections, rails, exact, token);
+            var measured = Measure(exact.Surface, sections, rails, exact, tolerance, token);
             if (measured.Deviation <= tolerance)
                 (gordon, measure) = (exact, measured);
         }

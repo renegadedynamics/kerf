@@ -175,8 +175,9 @@ public enum NetworkFit
     /// <see cref="NetworkSurfaceOptions.Tolerance"/>); built, it is warned of
     /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>), <see cref="NetworkSurfaceReport.Exact"/> is false and
     /// <see cref="NetworkSurfaceReport.Deviation"/> says how far it is. Rational curves (arcs) are fitted like any other,
-    /// so <see cref="NetworkSurfaceOptions.AllowApproximate"/> isn't needed. A network with a closed curve (a tube) isn't
-    /// fitted: it is built exactly, as by default, and <see cref="NetworkSurfaceReport.Exact"/> says so. With
+    /// so <see cref="NetworkSurfaceOptions.AllowApproximate"/> isn't needed. A network with a closed curve (a tube), or with
+    /// curves that end on a curve across them where others of their family run on past it, isn't fitted: it is built
+    /// exactly, as by default, and <see cref="NetworkSurfaceReport.Exact"/> says so. With
     /// <see cref="NetworkSurfaceOptions.TangentTo"/> or <see cref="NetworkSurfaceOptions.CurvatureTo"/> the fitted surface
     /// places the curves for the variational fill, in place of the exact one.
     /// </summary>

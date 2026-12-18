@@ -1042,7 +1042,13 @@ if (made.TryGetValue(out var network))
   (say 0.01) takes fewer poles still.
 - Folds are proved absent, ripples warned of and `Timeout` observed, as for the exact surface. Arcs and other
   rational curves are fitted like any other, without `AllowApproximate`.
-- A network with a closed curve (a tube) isn't fitted: it is built exactly, and `Report.Exact` is true.
+- A network with a closed curve (a tube) isn't fitted: it is built exactly, and `Report.Exact` is true. So is one
+  whose curves end on a curve across them (within the tolerance) while others of their family run on past it.
+- What it refuses as `modeling.network-inexact` though the curves are sound: sections running on past the outermost
+  rails **and** rails running on past the outermost sections (the corners beyond both have no curves to hold them, and
+  the fitted surface strays there); crossings bunched closely together on curves of fine detail; and detail finer than
+  128 spans a curve can follow at the tolerance (a tooth a thousandth of the curve's length, say). Give a looser
+  `Tolerance`, trim the curves to the outermost crossings, or build exactly.
 - With `TangentTo` or `CurvatureTo`, the fitted surface places the curves for the fill in place of the exact one.
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface

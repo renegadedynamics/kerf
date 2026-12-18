@@ -25,9 +25,11 @@ internal static class NetworkFitting
     // Points per span each curve is fitted to, and (other) points per span it is checked at
     private const int FitsPerSpan = 6, ChecksPerSpan = 8;
 
-    /// <summary>One curve of a family: its curve and range, and, by the other family's curves as given, the parameter
-    /// where it crosses each and the point where the two meet (the same point for both curves).</summary>
-    internal readonly record struct Curve(Curve3D Shape, Interval Range, double[] Crossings, Point3D[] Meets, bool Closed);
+    /// <summary>One curve of a family: its curve and range; by the other family's curves as given, the parameter where it
+    /// crosses each, the point where the two meet (the same point for both curves), and whether that point is within the
+    /// tolerance of its start or its end; and its knots inside the range, where it is a B-spline.</summary>
+    internal readonly record struct Curve(Curve3D Shape, Interval Range, double[] Crossings, Point3D[] Meets, bool[] AtStart, bool[] AtEnd,
+                                          double[] Knots, bool Closed);
 
     /// <summary>A fitted curve past the limit at the most spans: which, how far, and where.</summary>
     internal readonly record struct Loose(bool IsSection, int Index, double Deviation, Point3D At, int Spans);
@@ -114,29 +116,46 @@ internal static class NetworkFitting
         int m = family[0].Crossings.Length, count = family.Count;
         var fractions = new double[count][];
         var turned = new bool[count];
+        var nearStart = new bool[count][];
+        var nearEnd = new bool[count][];
         int[] order = [.. Enumerable.Range(0, m).OrderBy(j => family[0].Crossings[j])];
         for (int i = 0; i < count; i++)
         {
             var c = family[i];
             double span = c.Range.Maximum - c.Range.Minimum;
             var f = order.Select(j => Math.Clamp((c.Crossings[j] - c.Range.Minimum) / span, 0, 1)).ToArray();
+            (nearStart[i], nearEnd[i]) = ([.. order.Select(j => c.AtStart[j])], [.. order.Select(j => c.AtEnd[j])]);
             if (f[^1] < f[0])
-                (f, turned[i]) = ([.. f.Select(x => 1 - x)], true);
+                (f, turned[i], nearStart[i], nearEnd[i]) = ([.. f.Select(x => 1 - x)], true, nearEnd[i], nearStart[i]);
             fractions[i] = f;
         }
-        // Where the crossings go: their mean fractions, so every curve crosses the other family at the same parameters;
-        // a crossing at the very end of every curve stays the end
-        var targets = Enumerable.Range(0, m).Select(k => fractions.Average(f => f[k])).ToArray();
+        // A crossing at an end: where the first (or last) crossing is within the tolerance of that end of every curve, each
+        // curve is taken from (or to) its crossing, what little runs on past it left off (measured afterwards with the
+        // rest), so the surface ends on the curve across. On some curves and not others, there is no one place for the
+        // surface to end: not fitted
+        var low = new double[count];
+        var high = Enumerable.Repeat(1.0, count).ToArray();
         for (int k = 0; k < m; k++)
         {
-            bool atStart = fractions.All(f => f[k] <= 1e-12), atEnd = fractions.All(f => f[k] >= 1 - 1e-12);
-            if (atStart || atEnd)
-            {
-                targets[k] = atStart ? 0 : 1;
-                foreach (var f in fractions)
-                    f[k] = targets[k];
-            }
+            bool anyStart = nearStart.Any(n => n[k]), anyEnd = nearEnd.Any(n => n[k]);
+            bool allStart = nearStart.All(n => n[k]), allEnd = nearEnd.All(n => n[k]);
+            if ((anyStart && !(allStart && k == 0)) || (anyEnd && !(allEnd && k == m - 1)))
+                return (null, "curves of a family that end on a curve across them where others run on past it", null);
+            for (int i = 0; i < count; i++)
+                if (allStart)
+                    low[i] = fractions[i][k];
+                else if (allEnd)
+                    high[i] = fractions[i][k];
         }
+        for (int i = 0; i < count; i++)
+        {
+            if (!(high[i] - low[i] > 1e-9))
+                return (null, "a curve with no length between its end crossings", null);
+            for (int k = 0; k < m; k++)
+                fractions[i][k] = nearStart[i][k] ? 0 : nearEnd[i][k] ? 1 : (fractions[i][k] - low[i]) / (high[i] - low[i]);
+        }
+        // Where the crossings go: their mean fractions, so every curve crosses the other family at the same parameters
+        var targets = Enumerable.Range(0, m).Select(k => nearStart[0][k] ? 0 : nearEnd[0][k] ? 1 : fractions.Average(f => f[k])).ToArray();
         for (int i = 0; i < count; i++)
             for (int k = 0; k + 1 < m; k++)
                 if (!(fractions[i][k + 1] - fractions[i][k] > 1e-9) || !(targets[k + 1] - targets[k] > 1e-9))
@@ -166,8 +185,35 @@ internal static class NetworkFitting
         Point3D Given(int i, double w)
         {
             var c = family[i];
-            double f = Math.Clamp(maps[i](w), 0, 1);
+            double f = low[i] + (high[i] - low[i]) * Math.Clamp(maps[i](w), 0, 1);
             return c.Shape.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * (turned[i] ? 1 - f : f));
+        }
+        // Each curve's own knots, as shared parameters (its map inverted by halving: the map rises): the fitted curve is
+        // checked on every span of the curve given, so a feature of a few short spans isn't stepped over (decision 95404)
+        var own = new double[count][];
+        for (int i = 0; i < count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var c = family[i];
+            var at = new List<double>();
+            foreach (double knot in c.Knots)
+            {
+                double g = (knot - c.Range.Minimum) / (c.Range.Maximum - c.Range.Minimum);
+                double f = ((turned[i] ? 1 - g : g) - low[i]) / (high[i] - low[i]);
+                if (!(f > 0 && f < 1))
+                    continue;
+                double a = 0, b = 1;
+                for (int step = 0; step < 60; step++)
+                {
+                    double mid = 0.5 * (a + b);
+                    if (maps[i](mid) < f)
+                        a = mid;
+                    else
+                        b = mid;
+                }
+                at.Add(0.5 * (a + b));
+            }
+            own[i] = [.. at];
         }
 
         // The knots: the blending functions' own, each span halved until every curve of the family fits
@@ -263,17 +309,42 @@ internal static class NetworkFitting
                     }
                 fitted[i] = [.. Enumerable.Range(0, poles).Select(a => new Point3D(px[a], py[a], pz[a]))];
 
-                // Measured against the curve given at other points, the spans' ends among them, and refined about the largest
+                // Measured against the curve given at other points: nine to each stretch between the fit's knots and the
+                // given curve's own, the ends among them, and refined about the largest and every other local peak that
+                // counts (a quarter of the largest)
                 double Off(double w) => At(w).DistanceTo(Given(i, w));
-                double worst = 0, worstAt = 0, step = 0;
-                for (int k = 0; k < spans; k++)
-                    for (int g = 0; g <= ChecksPerSpan; g++)
-                    {
-                        double w = knots[k] + (knots[k + 1] - knots[k]) * g / ChecksPerSpan, d = Off(w);
-                        if (d > worst)
-                            (worst, worstAt, step) = (d, w, (knots[k + 1] - knots[k]) / ChecksPerSpan);
-                    }
-                (worst, worstAt) = Peak(Off, worstAt, step, worst);
+                var breaks = new SortedSet<double>(knots);
+                breaks.UnionWith(own[i]);
+                var checks = new List<double>();
+                double previous = double.NaN;
+                foreach (double next in breaks)
+                {
+                    if (!double.IsNaN(previous))
+                        for (int g = checks.Count == 0 ? 0 : 1; g <= ChecksPerSpan; g++)
+                            checks.Add(previous + (next - previous) * g / ChecksPerSpan);
+                    previous = next;
+                }
+                var offs = new double[checks.Count];
+                double worst = 0, worstAt = 0;
+                for (int k = 0; k < offs.Length; k++)
+                {
+                    if ((k & 1023) == 1023)
+                        token.ThrowIfCancellationRequested();
+                    offs[k] = Off(checks[k]);
+                    if (offs[k] > worst)
+                        (worst, worstAt) = (offs[k], checks[k]);
+                }
+                double sampled = worst;
+                for (int k = 0; k < offs.Length; k++)
+                {
+                    bool peak = (k == 0 || offs[k] >= offs[k - 1]) && (k == offs.Length - 1 || offs[k] >= offs[k + 1]);
+                    if (!peak || !(offs[k] == sampled || offs[k] >= 0.25 * sampled) || !(offs[k] > 0))
+                        continue;
+                    double lo = k == 0 ? checks[k] : checks[k - 1], hi = k == offs.Length - 1 ? checks[k] : checks[k + 1];
+                    var (value, spot) = Peak(Off, lo, hi, checks[k], offs[k]);
+                    if (value > worst)
+                        (worst, worstAt) = (value, spot);
+                }
                 deviation[i] = worst;
                 if (!(worst <= within))
                 {
@@ -288,12 +359,11 @@ internal static class NetworkFitting
         return (null, null, loose);
     }
 
-    // The largest of f within a step either side of w, by golden section: the peak between the points checked
-    private static (double Value, double At) Peak(Func<double, double> f, double w, double step, double value)
+    // The largest of f between a and b, by golden section, starting from its value at w: the peak between points checked
+    private static (double Value, double At) Peak(Func<double, double> f, double a, double b, double w, double value)
     {
-        double a = Math.Max(0, w - step), b = Math.Min(1, w + step);
         const double golden = 0.6180339887498949;
-        for (int k = 0; k < 24; k++)
+        for (int k = 0; k < 16 && b > a; k++)
         {
             double c = b - golden * (b - a), d = a + golden * (b - a), fc = f(c), fd = f(d);
             if (fc > value)

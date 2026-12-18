@@ -37,16 +37,27 @@ public class NetworkFitTests(ITestOutputHelper output)
                 yield return surface.Evaluate(u.Minimum + (u.Maximum - u.Minimum) * i / n, v.Minimum + (v.Maximum - v.Minimum) * j / n);
     }
 
-    // How far the curves are from the face, measured here: each curve's points to the face, at n + 1 points a curve
-    private static double Off(NetworkSurface network, IEnumerable<Edge> curves, int n = 200)
+    // How far the curves are from the face, measured here: each curve's points to the face, at 401 points a curve and,
+    // for a B-spline, at every knot and four points between each two (so a feature of a few short spans is seen; 2,001
+    // points a curve took the tests ten minutes and found the same figures)
+    private static double Off(NetworkSurface network, IEnumerable<Edge> curves, int n = 400)
     {
         var face = network.Faces().Single();
         double largest = 0;
         foreach (var edge in curves)
         {
             var curve = edge.ToCurve();
-            for (int k = 0; k <= n; k++)
-                largest = Math.Max(largest, face.DistanceTo(curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * k / n)));
+            double first = curve.Range.Minimum, last = curve.Range.Maximum;
+            var at = Enumerable.Range(0, n + 1).Select(k => first + (last - first) * k / n).ToList();
+            if (curve.TryGetBSpline(out var spline) && spline is not null)
+            {
+                double[] knots = [first, .. spline.Knots.Where(k => k > first && k < last), last];
+                for (int k = 0; k + 1 < knots.Length; k++)
+                    for (int g = 1; g <= 4; g++)
+                        at.Add(knots[k] + (knots[k + 1] - knots[k]) * g / 4);
+            }
+            foreach (double t in at)
+                largest = Math.Max(largest, face.DistanceTo(curve.Evaluate(t)));
         }
         return largest;
     }
@@ -285,25 +296,111 @@ public class NetworkFitTests(ITestOutputHelper output)
         Assert.True(xs.Min() <= 1e-6 && xs.Max() >= 10 - 1e-6, $"{xs.Min()} to {xs.Max()}");
     }
 
-    [Fact]
-    public void A_sheet_crossing_itself_is_refused_fitted_too()
+    // A cubic B-spline along y from x = 0 to 10 in z = 0 with six spans of length e about x0, its poles at their Greville
+    // points (so it is the straight line) but one beside x0 lifted by h: a tooth a few e wide (the review's F1)
+    private static Edge Toothed(double y, double x0, double e, double h)
     {
-        // NetworkSurfaceTests' spirals whose second turn crosses the first a twentieth of the way in from section 1, where
-        // no two curves meet: refused as a fold fitted too (by the 8 x 8 check here, before the proof that refuses the
-        // exact surface at the crossing)
-        double end = 2 * Math.PI + 1, f = 0.05, ka = 2 * f, kb = 2 * (1 - f);
+        double[] knots = [0, 2, .. Enumerable.Range(-3, 7).Select(k => x0 + k * e), 8, 10];
+        double[] full = [0, 0, 0, .. knots, 10, 10, 10];
+        var poles = Enumerable.Range(0, knots.Length + 2).Select(a => P((full[a + 1] + full[a + 2] + full[a + 3]) / 3, y, 0)).ToArray();
+        int lifted = Enumerable.Range(0, poles.Length).MinBy(a => Math.Abs(poles[a].X - x0));
+        poles[lifted] = P(poles[lifted].X, y, h);
+        int[] multiplicities = [.. knots.Select((_, k) => k == 0 || k == knots.Length - 1 ? 4 : 1)];
+        return ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, 3)).Value;
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0.05)]
+    public void A_narrow_tooth_on_a_curve_given_is_measured_never_stepped_over(double? tolerance)
+    {
+        // Review F1: the tooth is 0.003 wide in a curve of 10 and 0.004 high (a pole lifted by 0.01), between the points
+        // an even sampling takes. It was built with a deviation of 5e-15 stated and the face 67 times the tolerance from
+        // the curve. Now every span of the curve given is measured: at the default tolerance it can't be fitted on 128
+        // spans and is refused with the tooth's figure; where a tolerance given lets it through, the figure stated is no
+        // less than the tooth's height measured here
+        const double x0 = 4.5317;
+        var toothed = Toothed(3, x0, 0.0005, 0.01);
+        var curve = toothed.ToCurve();
+        double height = Enumerable.Range(0, 2001).Max(k => Math.Abs(curve.Evaluate(x0 - 0.002 + 0.004 * k / 2000).Z));
+        output.WriteLine(FormattableString.Invariant($"tooth: {height:G3} high"));
+        Assert.True(height > 1e-3);
+        List<Edge> sections = [Line(P(0, 0, 0), P(10, 0, 0)), toothed, Line(P(0, 6, 0), P(10, 6, 0)), Line(P(0, 10, 0), P(10, 10, 0))];
+        var rails = new[] { 0.0, 3, 6, 10 }.Select(x => Line(P(x, 0, 0), P(x, 10, 0))).ToList();
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), Within with { Tolerance = tolerance });
+        if (tolerance is null)
+        {
+            var error = Refused(made, ModelingDiagnostics.NetworkInexact);
+            output.WriteLine(error.Message);
+            Assert.True(error.TryGetValue("section", out var section) && section == 1);
+            Assert.True(error.TryGetValue("deviation", out var deviation) && deviation >= 0.5 * height, $"{deviation}");
+            Assert.True(error.TryGetValue("x", out var x) && Math.Abs(x - x0) < 0.01, $"{x}");
+            return;
+        }
+        var network = Built(made);
+        Say("toothed, 0.05", network);
+        double off = Off(network, sections);
+        output.WriteLine(FormattableString.Invariant($"  measured here: {off:G3}"));
+        Assert.True(off <= network.Report.Deviation + 1e-9, $"{off} against the report's {network.Report.Deviation}");
+        Assert.True(network.Report.Sections[1].Deviation >= 0.5 * height, $"{network.Report.Sections[1].Deviation}");
+
+        // The exact surface through it holds the tooth: its measure, on the same samples, is unchanged at rounding
+        var exact = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails)));
+        Assert.True(exact.Report.Exact && exact.Report.Deviation <= 1e-9 && Off(exact, sections) <= 1e-9, $"{exact.Report.Deviation}");
+    }
+
+    // The spirals of NetworkSurfaceTests: two sections, each a spline round a spiral for a turn and a sixth (or to `to`),
+    // and straight rails between them; f = 0.05 puts the second turn through the first a twentieth of the way across
+    private static (List<Edge> Sections, List<Edge> Rails) Spirals(double to, double[] at, int lengthened = -1, double on = 0)
+    {
+        const double f = 0.05, ka = 2 * f, kb = 2 * (1 - f);
         Point3D A(double t) => P((10 + ka * t) * Math.Cos(t), (10 + ka * t) * Math.Sin(t), 0);
         Point3D B(double t) => P((30 - kb * t) * Math.Cos(t), (30 - kb * t) * Math.Sin(t), 10);
-        var sa = Spline([.. Enumerable.Range(0, 61).Select(k => A(end * k / 60))]);
-        var sb = Spline([.. Enumerable.Range(0, 61).Select(k => B(end * k / 60))]);
-        var rails = new[] { 0, 2.0, 3.5, 5.0, end }.Select(t => Line(A(t), B(t)));
-        var error = Refused(NetworkSurface.Make(Shapes([sa, sb]), Shapes(rails), Within), ModelingDiagnostics.NetworkFolds);
+        Edge Rail(double t, double past)
+        {
+            var d = (B(t) - A(t)).Normalized();
+            return Line(A(t), B(t) + past * d);
+        }
+        int n = (int)Math.Round(60 * to / (2 * Math.PI + 1));
+        return ([Spline([.. Enumerable.Range(0, n + 1).Select(k => A(to * k / n))]), Spline([.. Enumerable.Range(0, n + 1).Select(k => B(to * k / n))])],
+                [.. at.Select((t, j) => Rail(t, j == lengthened ? on : 0))]);
+    }
+
+    [Fact]
+    public void A_sheet_crossing_itself_is_refused_fitted_as_the_exact_one_is_where_it_crosses()
+    {
+        // The second turn crosses the first near z = 10 f = 0.5, where no two curves meet: the proof finds it on the
+        // fitted surface as on the exact one
+        double end = 2 * Math.PI + 1;
+        var (sections, rails) = Spirals(end, [0, 2.0, 3.5, 5.0, end]);
+        var error = Refused(NetworkSurface.Make(Shapes(sections), Shapes(rails), Within), ModelingDiagnostics.NetworkFolds);
         output.WriteLine(error.Message);
-        // The same spirals short of the second turn (to t = 5) don't cross and fit: the refusal is the crossing's
-        var ta = Spline([.. Enumerable.Range(0, 41).Select(k => A(5.0 * k / 40))]);
-        var tb = Spline([.. Enumerable.Range(0, 41).Select(k => B(5.0 * k / 40))]);
-        var first = Fitted("spirals, first turn", [ta, tb], [.. new[] { 0, 2.0, 3.5, 5.0 }.Select(t => Line(A(t), B(t)))]);
+        Assert.Contains("passes through itself", error.Message);
+        Assert.True(error.TryGetValue("z", out var z) && Math.Abs(z - 0.5) < 0.1, $"{z}");
+
+        // The same spirals short of the second turn (to t = 5) don't cross and fit
+        var (ts, tr) = Spirals(5, [0, 2.0, 3.5, 5.0]);
+        var first = Fitted("spirals, first turn", ts, tr);
         Assert.Equal([0, 1], first.Report.Sections.Select(c => c.Order).Order());
+
+        // Review F2: one rail running on 2e-5 past the outer section, the others ending on it. Every rail's crossing is
+        // within the tolerance of its end, so the surface ends on the section and the rail's 2e-5 is measured with the
+        // rest (it was a sliver past the section, refused as a fold)
+        var (ls, lr) = Spirals(5, [0, 2.0, 3.5, 5.0], lengthened: 1, on: 2e-5);
+        var longer = Fitted("spirals, a rail 2e-5 long", ls, lr);
+        Assert.True(longer.Report.Rails[1].Deviation >= 1.9e-5, $"{longer.Report.Rails[1].Deviation}");
+        Assert.True(Built(NetworkSurface.Make(Shapes(ls), Shapes(lr))).Report.Exact);
+
+        // One rail running on a whole millimeter past it, the others not: no one place for the fitted surface to end, so
+        // it isn't fitted; built exactly or refused as the exact surface is, never a sliver
+        var (ms, mr) = Spirals(5, [0, 2.0, 3.5, 5.0], lengthened: 1, on: 1);
+        var mixed = NetworkSurface.Make(Shapes(ms), Shapes(mr), Within);
+        var plain = NetworkSurface.Make(Shapes(ms), Shapes(mr));
+        output.WriteLine($"a rail 1 mm long: fitted asked {mixed.IsSuccess}, exact {plain.IsSuccess}: {string.Join("; ", mixed.Diagnostics.Select(d => d.Code))}");
+        Assert.Equal(plain.IsSuccess, mixed.IsSuccess);
+        Assert.Equal(plain.Diagnostics.Select(d => d.Code), mixed.Diagnostics.Select(d => d.Code));
+        if (mixed.IsSuccess)
+            Assert.True(mixed.Value.Report.Exact);
 
         // And rails that cross each other are refused before anything is fitted
         var crossed = new List<Edge> { Line(P(0, 0, 0), P(0, 10, 0)), Line(P(3, 0, 0), P(7, 10, 0)), Line(P(7, 0, 0), P(3, 10, 0)), Line(P(10, 0, 0), P(10, 10, 0)) };

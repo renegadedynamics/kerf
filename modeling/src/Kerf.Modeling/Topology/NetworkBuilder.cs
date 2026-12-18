@@ -111,6 +111,12 @@ internal static partial class NetworkBuilder
         public required Point3D[] P { get; init; }       // sample points
         public required double[] Sag { get; init; }      // each piece's midpoint distance from its chord
         public required int Poles { get; init; }
+        // Where it is measured from (decision 95404): the samples above and points of every knot span of a B-spline given
+        // (the knots among them), however many, so a feature of a few short spans isn't stepped over
+        public required double[] MT { get; init; }
+        public required Point3D[] MP { get; init; }
+        public required double[] Knots { get; init; }    // a B-spline's knots inside the range
+        public required int Degree { get; init; }
         public string Name => IsSection ? "section" : "rail";
         // Closed within the tolerance the kernel's Gordon is given, so the report says what the engine built (review 1)
         public bool ClosedWithin(double tolerance) => P[0].DistanceTo(P[^1]) <= tolerance;
@@ -137,7 +143,17 @@ internal static partial class NetworkBuilder
             sag[k] = mid.DistanceTo(Mid(p[k], p[k + 1]));
         }
         var trimmed = new TrimmedCurve3D(curve, range.Minimum, range.Maximum);
-        return new Strand { Index = index, IsSection = isSection, Edge = edge, Curve = trimmed, Range = range, T = t, P = p, Sag = sag, Poles = poles };
+        double[] knots = curve is BSplineCurve3D k3 ? [.. k3.Knots.Where(x => x > range.Minimum && x < range.Maximum)] : [];
+        int degree = curve switch { BSplineCurve3D bd => bd.Degree, BezierCurve3D z => z.Degree, _ => 3 };
+        var mt = new SortedSet<double>(t);
+        double[] ends = [range.Minimum, .. knots, range.Maximum];
+        int each = Math.Max(4, degree + 1);
+        for (int k = 0; k + 1 < ends.Length; k++)
+            for (int g = 0; g <= each; g++)
+                mt.Add(ends[k] + (ends[k + 1] - ends[k]) * g / each);
+        double[] measured = [.. mt];
+        return new Strand { Index = index, IsSection = isSection, Edge = edge, Curve = trimmed, Range = range, T = t, P = p, Sag = sag, Poles = poles,
+                            MT = measured, MP = [.. measured.Select(curve.Evaluate)], Knots = knots, Degree = degree };
     }
 
     private static Point3D Mid(Point3D a, Point3D b) => new(0.5 * (a.X + b.X), 0.5 * (a.Y + b.Y), 0.5 * (a.Z + b.Z));
@@ -255,7 +271,7 @@ internal static partial class NetworkBuilder
         else if (made.TryGetValue(out var exact))
         {
             CheckPoles(exact.Surface, shapes);
-            var measured = Measure(exact.Surface, sections, rails, exact, token);
+            var measured = Measure(exact.Surface, sections, rails, exact, tolerance, token);
             if (measured.Deviation <= tolerance)
                 (gordon, measure) = (exact, measured);
             else
@@ -371,17 +387,14 @@ internal static partial class NetworkBuilder
     private static (GordonSurface Surface, Measured Measure)? Compact(List<Strand> sections, List<Strand> rails,
         Dictionary<(int Section, int Rail), Contact> crossed, double tolerance, Shape[] shapes, bool refuse, CancellationToken token)
     {
-        // A crossing within the meeting distance of a curve's end is at the end, as the kernel's Gordon takes it, so the
-        // surface ends on the curve across it, not a sliver past it
-        double meet = MeetFraction * tolerance;
-        double At(Strand strand, Contact contact) =>
-            strand.P[0].DistanceTo(contact.At) <= meet ? strand.Range.Minimum
-            : strand.P[^1].DistanceTo(contact.At) <= meet ? strand.Range.Maximum
-            : strand.IsSection ? contact.S : contact.R;
-        var s = sections.Select(c => new NetworkFitting.Curve(c.Curve, c.Range, [.. rails.Select(r => At(c, crossed[(c.Index, r.Index)]))],
-            [.. rails.Select(r => crossed[(c.Index, r.Index)].At)], c.ClosedWithin(tolerance))).ToList();
-        var r = rails.Select(c => new NetworkFitting.Curve(c.Curve, c.Range, [.. sections.Select(x => At(c, crossed[(x.Index, c.Index)]))],
-            [.. sections.Select(x => crossed[(x.Index, c.Index)].At)], c.ClosedWithin(tolerance))).ToList();
+        // A crossing within the tolerance of a curve's end is taken as at the end where it is so on every curve of the
+        // family (as the kernel's Gordon snaps it), so the surface ends on the curve across it, not a sliver past it
+        NetworkFitting.Curve Of(Strand c, List<Strand> across, Func<Strand, Contact> met) =>
+            new(c.Curve, c.Range, [.. across.Select(x => c.IsSection ? met(x).S : met(x).R)], [.. across.Select(x => met(x).At)],
+                [.. across.Select(x => c.P[0].DistanceTo(met(x).At) <= tolerance)], [.. across.Select(x => c.P[^1].DistanceTo(met(x).At) <= tolerance)],
+                c.Knots, c.ClosedWithin(tolerance));
+        var s = sections.Select(c => Of(c, rails, x => crossed[(c.Index, x.Index)])).ToList();
+        var r = rails.Select(c => Of(c, sections, x => crossed[(x.Index, c.Index)])).ToList();
         var outcome = NetworkFitting.Fit(s, r, FitFraction * tolerance, token);
         if (outcome.Loose is { } loose)
         {
@@ -397,7 +410,7 @@ internal static partial class NetworkBuilder
             return null;
         CheckPoles(fit.Surface, shapes);
         var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU]);
-        var measured = Measure(fit.Surface, sections, rails, gordon, token);
+        var measured = Measure(fit.Surface, sections, rails, gordon, tolerance, token);
         // Each curve's figure: the larger of the surface measured against it and its fitted curve against it
         var curves = new Dictionary<Strand, NetworkCurveReport>();
         double largest = measured.Deviation;
@@ -463,7 +476,7 @@ internal static partial class NetworkBuilder
             made = k;
         if (made is null || made.Surface.ControlPoints.RowCount * made.Surface.ControlPoints.ColumnCount > PoleLimit)
             return null;
-        return (made, Measure(made.Surface, sections, rails, made, token));
+        return (made, Measure(made.Surface, sections, rails, made, tolerance, token));
     }
 
     // ---- Before building: the poles, and closed curves' seams ----
@@ -799,7 +812,7 @@ internal static partial class NetworkBuilder
     /// grid, then marching), and the surface's iso-parametric line at the curve (the v of a section, the u of a rail, as the
     /// kernel placed it) from the curve. Also each curve's place across the surface and its direction.
     /// </summary>
-    private static Measured Measure(BSplineSurface surface, List<Strand> sections, List<Strand> rails, GordonSurface gordon, CancellationToken token)
+    private static Measured Measure(BSplineSurface surface, List<Strand> sections, List<Strand> rails, GordonSurface gordon, double tolerance, CancellationToken token)
     {
         var (ub, vb) = surface.Bounds;
         var seeds = SeedGrid(surface);
@@ -815,12 +828,17 @@ internal static partial class NetworkBuilder
             token.ThrowIfCancellationRequested();
             // The curve's points from the surface, marching
             double off = 0;
-            Point3D offAt = strand.P[0];
-            var (u, v) = Seed(seeds, strand.P[0]);
-            var uvs = new (double U, double V)[strand.P.Length];
-            for (int k = 0; k < strand.P.Length; k++)
+            double[] ts = strand.MT;
+            Point3D[] ps = strand.MP;
+            Point3D offAt = ps[0];
+            var (u, v) = Seed(seeds, ps[0]);
+            var uvs = new (double U, double V)[ps.Length];
+            var ds = new double[ps.Length];
+            for (int k = 0; k < ps.Length; k++)
             {
-                var p = strand.P[k];
+                if ((k & 255) == 255)
+                    token.ThrowIfCancellationRequested();
+                var p = ps[k];
                 var (q, nu, nv) = NearestOn(surface, p, u, v);
                 double d = q.DistanceTo(p);
                 if (d > 1e-9 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z)) && Seed(seeds, p) is var again && NearestOn(surface, p, again.U, again.V) is var other
@@ -828,23 +846,31 @@ internal static partial class NetworkBuilder
                     (q, nu, nv, d) = (other.At, other.U, other.V, other.At.DistanceTo(p));
                 (u, v) = (nu, nv);
                 uvs[k] = (u, v);
+                ds[k] = d;
                 if (d > off)
                     (off, offAt) = (d, p);
             }
-            // Refined between samples about the largest
-            int at = Array.IndexOf(strand.P, offAt);
-            for (int side = -1; side <= 1; side += 2)
+            // Refined between samples about the largest, and about every other local peak that counts (a thousandth of the
+            // tolerance and a quarter of the largest: rounding's peaks on an exact surface are left)
+            double sampled = off;
+            for (int at = 0; at < ps.Length; at++)
             {
-                int other = at + side;
-                if (other < 0 || other >= strand.P.Length)
+                bool peak = (at == 0 || ds[at] >= ds[at - 1]) && (at == ps.Length - 1 || ds[at] >= ds[at + 1]);
+                if (!peak || !(ds[at] == sampled || ds[at] >= Math.Max(0.25 * sampled, 1e-3 * tolerance)))
                     continue;
-                for (int g = 1; g <= 7; g++)
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    double t = strand.T[at] + (strand.T[other] - strand.T[at]) * g / 8.0;
-                    var p = strand.Curve.Evaluate(t);
-                    var (q, _, _) = NearestOn(surface, p, uvs[at].U, uvs[at].V);
-                    if (q.DistanceTo(p) > off)
-                        (off, offAt) = (q.DistanceTo(p), p);
+                    int other = at + side;
+                    if (other < 0 || other >= ps.Length)
+                        continue;
+                    for (int g = 1; g <= 7; g++)
+                    {
+                        double t = ts[at] + (ts[other] - ts[at]) * g / 8.0;
+                        var p = strand.Curve.Evaluate(t);
+                        var (q, _, _) = NearestOn(surface, p, uvs[at].U, uvs[at].V);
+                        if (q.DistanceTo(p) > off)
+                            (off, offAt) = (q.DistanceTo(p), p);
+                    }
                 }
             }
             // Its place: the nearest of the kernel's isos to its middle's, and its direction against the surface's
@@ -853,7 +879,7 @@ internal static partial class NetworkBuilder
             double at0 = strand.IsSection ? mid.V : mid.U;
             int order = Enumerable.Range(0, iso.Length).MinBy(k => Math.Abs(iso[k] - at0));
             var dd = surface.Derivatives(mid.U, mid.V, 1);
-            var tangent = strand.Curve.Derivative(strand.T[strand.T.Length / 2], 1);
+            var tangent = strand.Curve.Derivative(ts[ts.Length / 2], 1);
             bool reversed = tangent.Dot(strand.IsSection ? dd.DerivativeU : dd.DerivativeV) < 0;
             if (strand.IsSection)
                 sectionAtV[order] = strand.Index;
@@ -862,7 +888,7 @@ internal static partial class NetworkBuilder
             // The surface's iso there from the curve
             double isoValue = iso[order];
             var along = strand.IsSection ? ub : vb;
-            int n = strand.P.Length - 1;
+            int n = ps.Length - 1;
             for (int k = 0; k <= n; k++)
             {
                 double w = along.Minimum + (along.Maximum - along.Minimum) * k / n;
