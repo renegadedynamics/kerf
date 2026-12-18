@@ -218,6 +218,120 @@ internal static class SurfaceFolds
     public static Diagnostic? PinchProblem(in Shape shape, DiagnosticCode code, string what, string advice)
         => shape.IsDefault || Pinch(shape) is not { } found ? null : Folds(found, code, what, advice);
 
+    // The budgeted proof of a side past a cap (decision 93802): leaf and pair steps and joined proofs. The rings that
+    // overshoot need at most 1,517, 70 and 30; the full proof allows 40,000 and 200,000 and joined proofs without limit
+    private const int CapLeafWork = 4000;
+    private const int CapPairWork = 500;
+    private const int CapJoinedWork = 150;
+
+    /// <summary>
+    /// The error for a loft or a sweep a face of which the exact proof, within a small work budget, finds folding or
+    /// passing through itself, with <paramref name="code"/>, or null (decision 93802). Only a confirmed fold or crossing
+    /// refuses; a face not proved within the budget is left to the sampled tests, which passed it.
+    /// </summary>
+    public static Diagnostic? ProofProblem(in Shape shape, DiagnosticCode code, string what, string advice)
+        => shape.IsDefault || BudgetedProof(shape) is not { } found ? null : Folds(found, code, what, advice);
+
+    private static Finding? BudgetedProof(in Shape shape)
+    {
+        // The planar faces (caps): a point of each, its outward normal (the plane's, turned with the face), its box
+        var caps = new List<(Point3D At, Vector3D Out, Point3D Min, Point3D Max)>();
+        for (Explorer faces = new(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            Surface? surface = Tool.Surface(face, out Placement placement);
+            Surface? basis = surface is TrimmedSurface t ? t.BasisSurface : surface;
+            if (basis is PlaneSurface plane)
+            {
+                Point3D origin = plane.Plane.Origin;
+                Vector3D normal = new(plane.Plane.Axis.Direction.X, plane.Plane.Axis.Direction.Y, plane.Plane.Axis.Direction.Z);
+                Point3D tip = origin.Translated(normal);
+                if (!placement.IsIdentity)
+                {
+                    origin = origin.Transformed(placement.Transform);
+                    tip = tip.Transformed(placement.Transform);
+                }
+                Vector3D outward = new Vector3D(origin, tip) * (face.Orientation == Orientation.Reversed ? -1.0 : 1.0);
+                BoundingBox box = Kerf.Measurement.MeasureOperations.BoundsOrThrow(face, optimal: false);
+                caps.Add((origin, outward / outward.Magnitude, box.Minimum, box.Maximum));
+            }
+        }
+
+        if (caps.Count == 0)
+        {
+            return null;
+        }
+
+        BoundingBox all = Kerf.Measurement.MeasureOperations.BoundsOrThrow(shape, optimal: false);
+        double beyond = Math.Max(1e-7 * all.Size.Magnitude, 10 * Kerf.Engine.Foundation.Precision.Confusion());
+        int index = 0;
+        for (Explorer faces = new(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            index++;
+            Face face = ShapeCasts.Face(faces.Current());
+            Surface? surface = Tool.Surface(face, out Placement placement);
+            Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+            if (surface is null || basis is not (BSplineSurface or BezierSurface))
+            {
+                continue;
+            }
+
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            if (!(u1 > u0) || !(v1 > v0) || double.IsInfinity(u1 - u0) || double.IsInfinity(v1 - v0) || !Natural(face, u0, u1, v0, v1))
+            {
+                continue;
+            }
+
+            // Past a cap: a sample on the cap's outer side, within its box
+            double[] us = Parameters(basis, true, u0, u1), vs = Parameters(basis, false, v0, v1);
+            bool past = false;
+            for (int i = 0; i < us.Length && !past; i++)
+            {
+                for (int j = 0; j < vs.Length && !past; j++)
+                {
+                    Point3D at = surface.Value(us[i], vs[j]);
+                    if (!placement.IsIdentity)
+                    {
+                        at = at.Transformed(placement.Transform);
+                    }
+                    foreach (var cap in caps)
+                    {
+                        double distance = new Vector3D(cap.At, at).Dot(cap.Out);
+                        Point3D on = at.Translated(cap.Out * -distance);
+                        if (distance > beyond
+                            && on.X >= cap.Min.X - beyond && on.X <= cap.Max.X + beyond && on.Y >= cap.Min.Y - beyond
+                            && on.Y <= cap.Max.Y + beyond && on.Z >= cap.Min.Z - beyond && on.Z <= cap.Max.Z + beyond)
+                        {
+                            past = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (!past)
+            {
+                continue;
+            }
+
+            SurfaceFoldProof proof = Surfaces.FoldsWithin(face, CapLeafWork, CapPairWork, CapJoinedWork);
+            if (proof.At is not { } found)
+            {
+                continue;
+            }
+
+            switch (proof.Outcome)
+            {
+                case SurfaceFoldOutcome.Folds:
+                    return new Finding(index, found, "pinches or folds back on itself, its normal vanishing there and turning back across it");
+                case SurfaceFoldOutcome.CrossesItself:
+                    return new Finding(index, found, "passes through itself, beyond a plane face it meets");
+            }
+        }
+
+        return null;
+    }
+
     // The first fold across a sample with no normal, on the faces the fold test reads, or null
     private static Finding? Pinch(in Shape shape)
     {

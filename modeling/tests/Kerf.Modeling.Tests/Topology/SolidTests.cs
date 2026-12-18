@@ -333,10 +333,11 @@ public class SolidTests
         Check.AlmostEqual(23.862, swept.Volume, 2);
 
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
-        swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, Clean = false }).Value.Shape.Solids()[0];
-        // 19.830 with the fixed normal (5, 0, 1) this asked for, which is dropped (kernel decision 3383); the minimal-twist
-        // frame on this planar path is the corrected Frenet law, which gave 6.981 before as now
-        Check.AlmostEqual(6.981, swept.Volume, 3);
+        // The path ends along x, in the circle's plane, so the sweep turns the circle edge-on there and folds through itself
+        // near (9.77, -0.98, 0): 6.981 was held, against 23.862 for the same sections square to the path. Refused since
+        // kernel decision 93802, its side past the circle's face proved to cross itself
+        var folded = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, Clean = false });
+        Assert.Equal(global::Kerf.Construction.ConstructionDiagnostics.SweepFolds, folded.Error!.Code);
     }
 
     [Fact]

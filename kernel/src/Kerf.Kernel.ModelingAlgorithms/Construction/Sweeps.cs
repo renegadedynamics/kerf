@@ -556,6 +556,8 @@ public static class Sweeps
         }
         Action<MakePipeShell> frame = FrameOf(options, TwistRate(spine, options, out _));
         MakePipeShell? built = null;
+        // Whether the sweep turned its section round a corner (decision 3385), which pinches its inner side there by design
+        bool cornersTransformed = false;
         return EngineOperation.Run<Shape>(range =>
         {
             var pipe = new MakePipeShell(spine) { OrientsByCaps = true };
@@ -606,6 +608,7 @@ public static class Sweeps
             // through them (decision 2917); a single section is where the sweep starts, so it does
             Diagnostic? misses = sections.Length > 1 ? MissedSection(pipe, options.Tolerance) : null;
             Diagnostic? transformed = options.Transition == TransitionMode.Transformed ? TransformedCorners(pipe, options) : null;
+            cornersTransformed = transformed is not null;
             Diagnostic[] warnings = [.. new[] { misses, transformed }.OfType<Diagnostic>()];
             // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 2866)
             EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs),
@@ -618,12 +621,12 @@ public static class Sweeps
                    ?? (built is null || built.Location is { LawCount: 1 } one && SweepMeasures.Straight(one)
                        ? null : SweepCrossing.Problem(built, SweepMeasures.ReachOf(built), options.Tolerance, SweepAdvice))
                    ?? Validity.Problem(made, "The sweep's result")
-                   // Kerf (decision 93801): a pinch across a sample with no normal, last so the checks above keep their
-                   // reason; not for transformed corners, whose inner side pinches at the corner by design and is warned
-                   // of (SweepTransformedCorner, decision 3385)
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null)
-                   ?? (options.Transition == TransitionMode.Transformed
-                       ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)));
+                   // Kerf (decisions 93801, 93802): a pinch across a sample with no normal, then a side past a cap proved,
+                   // last so the checks above keep their reason; not where corners were transformed, whose inner side
+                   // pinches at the corner by design and is warned of (SweepTransformedCorner, decision 3385)
+                   ?? (cornersTransformed ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
+                   ?? (cornersTransformed ? null : SurfaceFolds.ProofProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)));
     }
 
     /// <summary>
@@ -860,7 +863,8 @@ public static class Sweeps
                    // last, so that a loft refused above keeps the reason given there (decision 2989)
                    ?? SurfaceFolds.MirroredProblem(made, matched, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice)
                    // Kerf (decision 93801): a pinch across a sample with no normal, last for the same reason
-                   ?? SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
+                   ?? SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice)
+                   ?? SurfaceFolds.ProofProblem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
     }
 
     // The loft's surface against its sections' edges, in knots (decision 3082): the warning if the surface has as many as
