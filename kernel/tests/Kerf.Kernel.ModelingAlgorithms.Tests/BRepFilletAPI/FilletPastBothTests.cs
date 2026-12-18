@@ -347,33 +347,34 @@ public class FilletPastBothTests
         return part;
     }
 
+    // The section integrated over y, its pieces split where it kinks or jumps (y 0.5, 1.5, 2), each piece's notch fixed: the part's x
+    // from 0 (2 over the notch, y ≥ 1.5) to 38 under the chamfer's top 10 − max(0, 2 − y), and from 38 to the slanted end, 39.75 −
+    // y / 4, above the slot's ceiling 8.5. Quadratic on each piece, so Simpson is exact: 1398.796875 (SCP review 5's rational integral:
+    // the part 1477.5, the chamfer 78.703125). Review 4's version took the notch's side at y = 1.5 for the piece below it (a jump of 19
+    // at a Simpson end point), and was 0.0031667 low
     private static double SlantedEndChamfer()
     {
         static double Top(double y) => 10 - Math.Max(0, 2 - y);
-        static double Section(double y) => Top(y) * (38 - (y >= 1.5 ? 2 : 0)) + Math.Max(0, Top(y) - 8.5) * (40 - (y + 1) / 4 - 38);
-        return Simpson(Section, 0, 0.5) + Simpson(Section, 0.5, 1.5) + Simpson(Section, 1.5, 2) + Simpson(Section, 2, 4);
+        static Func<double, double> Section(bool notch) => y => Top(y) * (38 - (notch ? 2 : 0)) + Math.Max(0, Top(y) - 8.5) * (39.75 - y / 4 - 38);
+        return Simpson(Section(false), 0, 0.5) + Simpson(Section(false), 0.5, 1.5) + Simpson(Section(true), 1.5, 2) + Simpson(Section(true), 2, 4);
     }
 
     [Fact]
     public void A_chamfer_past_its_faces_to_a_slanted_end_is_built_as_on_base()
     {
-        // Built, as on base (1398.796875), warned as past a face's end (93506's F4); the end check, whose planes are square to the
-        // edge, isn't asked at an end that isn't
+        // Built, as on base, warned as past a face's end (93506's F4); the end check, whose planes are square to the edge, isn't asked
+        // at an end that isn't
         Shape part = SlantedEnd(out Edge[] edge);
         var made = part.Chamfer(edge, 2);
         Assert.Equal(1398.796875, Built(made), 1e-6);
         Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
-        // Within 0.004 of the section's 1398.7937083 (below)
-        Assert.Equal(SlantedEndChamfer(), made.Value.Shape.IntegrateVolume().Value, 0.004);
     }
 
-    // A known limit, as on base (SCP review 4's R4-1, checked by the section integral the reviewer asked for): ChFi3d's chamfer here,
-    // past the front's end over the slot to an end that isn't square, is 0.0031667 over the chamfer as if the faces went on (the
-    // section's 1398.7937083; Simpson is exact on its pieces). Not the cut's (the end isn't square), so nothing proves or replaces it
-    [Fact(Skip = "Known limit (decision 93506, round 3): ChFi3d's chamfer past a face's end to a slanted end is 0.0032 over the as-if chamfer, as on base")]
+    [Fact]
     public void A_chamfer_past_its_faces_to_a_slanted_end_is_the_chamfer_as_if_they_went_on()
     {
         Shape part = SlantedEnd(out Edge[] edge);
+        Assert.Equal(1398.796875, SlantedEndChamfer(), 1e-9);
         Assert.Equal(SlantedEndChamfer(), Built(part.Chamfer(edge, 2)), 1e-6);
     }
 
