@@ -21,4 +21,7 @@
   the poles built are counted after as before. Networks of curves sharing many knots (3 x 3 cubics of 150 knots: 23,716
   poles) still build. Independent splines whose degree the kernel raises (8 x 8 of 29 points: 1.6 million poles) are
   still refused after building, as before.
+- **`NetworkSurface`: `Timeout` is honoured inside the exact build** (kernel decision 93404): a large network of curves
+  whose knots don't line up (8 x 8 independent splines, 1.6 million poles) came back as `modeling.network-timed-out` only
+  after the whole build, up to minutes on a loaded machine; it now returns within a few seconds of the limit.
 - `Patch`: the variational fill's curvature refusal names the edge and point where the curvature is furthest off.

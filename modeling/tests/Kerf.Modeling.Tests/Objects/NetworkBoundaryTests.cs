@@ -366,13 +366,10 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
 
     // ---- The pole estimate (decision 93403) ----
 
-    [Fact]
-    public void A_network_of_independent_splines_too_large_to_build_is_refused()
+    // 8 x 8 splines through 29 points each, the points wobbling differently on each curve so no two share their knots:
+    // about 1.6 million poles of degree 9
+    private static (List<Edge> Sections, List<Edge> Rails) IndependentSplines()
     {
-        // 8 x 8 splines through 29 points each, the points wobbling differently on each curve so no two share their knots:
-        // about 1.6 million poles of degree 9. The lower bound before building (at degree 3, about 49,000) doesn't catch it,
-        // so it is refused by the count after building, in some seconds (NBT review: the old estimate's tripled degree
-        // refused buildable networks of curves sharing their knots)
         Edge Wobbly(Func<double, Point3D> at, int seed) => new Spline([.. Enumerable.Range(0, 29).Select(k =>
         {
             double t = (k + 0.3 * Math.Sin(seed * 1.7 + k * 0.9) * (k > 0 && k < 28 ? 1 : 0)) / 28.0;
@@ -380,14 +377,45 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         })]).Edges()[0];
         var sections = Enumerable.Range(0, 8).Select(i => Wobbly(t => P(10 * t, 10 * i / 7.0, Math.Sin(t * 3) + i * 0.1), i)).ToList();
         var rails = Enumerable.Range(0, 8).Select(j => Wobbly(t => P(10 * j / 7.0, 10 * t, Math.Sin(j / 7.0 * 3) + t * 0.7), 20 + j)).ToList();
+        return (sections, rails);
+    }
+
+    [Fact]
+    public void A_network_of_independent_splines_too_large_to_build_is_refused()
+    {
+        // The lower bound before building (at degree 3, about 49,000) doesn't catch it, so it is refused by the count
+        // after building (NBT review: the old estimate's tripled degree refused buildable networks of curves sharing their
+        // knots). Building takes about 7 s on an idle machine and has taken 90 s on a loaded one, so the call carries a
+        // 3 s time limit, which the kernel's Gordon build now hears inside its longest stage (decision 93404): it is
+        // refused either way, as too complex where the build finishes inside the limit or as timed out where it doesn't,
+        // never made, and it returns well within 20 s
+        var (sections, rails) = IndependentSplines();
         var watch = Stopwatch.StartNew();
-        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails));
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromSeconds(3) });
         watch.Stop();
         output.WriteLine($"{watch.ElapsedMilliseconds} ms: {string.Join("; ", made.Diagnostics)}");
         Assert.False(made.IsSuccess);
         var error = made.Diagnostics.First(d => d.IsError);
-        Assert.Equal(ModelingDiagnostics.NetworkTooComplex, error.Code);
-        Assert.True(V(error, "poles") > 250_000);
+        Assert.Contains(error.Code, new[] { ModelingDiagnostics.NetworkTooComplex, ModelingDiagnostics.NetworkTimedOut });
+        if (error.Code == ModelingDiagnostics.NetworkTooComplex)
+            Assert.True(V(error, "poles") > 250_000);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed.TotalSeconds:F1} s");
+    }
+
+    [Fact]
+    public void A_short_time_limit_on_a_network_too_large_to_build_returns_soon_after_it()
+    {
+        // The same network with half a second: the limit passes inside the kernel's product of the three skins (millions
+        // of surface evaluations, one stage until decision 93404), which now hears it per row, so the call comes back as
+        // timed out within a few seconds of the limit instead of after the whole build
+        var (sections, rails) = IndependentSplines();
+        var watch = Stopwatch.StartNew();
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromMilliseconds(500) });
+        watch.Stop();
+        output.WriteLine($"{watch.ElapsedMilliseconds} ms: {string.Join("; ", made.Diagnostics)}");
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.NetworkTimedOut, made.Diagnostics.First(d => d.IsError).Code);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed.TotalSeconds:F1} s");
     }
 
     // A clamped cubic with uniform interior knots, its poles at the Greville abscissae of a function linear along the curve

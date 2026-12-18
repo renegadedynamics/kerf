@@ -564,10 +564,14 @@ internal class NetworkSurface
             return false;
         }
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+        Cancellation.ThrowIfRequested();
         profileSurface.InsertUKnots(uKnots.Array1(), uMults.Array1(), global::Kerf.Engine.Foundation.Precision.PConfusion(), false);
         guideSurface.InsertUKnots(uKnots.Array1(), uMults.Array1(), global::Kerf.Engine.Foundation.Precision.PConfusion(), false);
         referenceSurface.InsertUKnots(uKnots.Array1(), uMults.Array1(), global::Kerf.Engine.Foundation.Precision.PConfusion(), false);
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+        Cancellation.ThrowIfRequested();
         profileSurface.InsertVKnots(vKnots.Array1(), vMults.Array1(), global::Kerf.Engine.Foundation.Precision.PConfusion(), false);
         guideSurface.InsertVKnots(vKnots.Array1(), vMults.Array1(), global::Kerf.Engine.Foundation.Precision.PConfusion(), false);
         referenceSurface.InsertVKnots(vKnots.Array1(), vMults.Array1(), global::Kerf.Engine.Foundation.Precision.PConfusion(), false);
@@ -875,6 +879,8 @@ internal class NetworkSurface
             return null;
         }
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+        Cancellation.ThrowIfRequested();
         BSplineSurface? guideSurface = MakeGuideSkin(aGuides, aGuideParameters, uBasis.Degree, uBasis.Knots,
                                                            uBasis.Mults, uBasis.FlatKnots);
         if (guideSurface is null)
@@ -902,6 +908,8 @@ internal class NetworkSurface
             }
         }
 
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+        Cancellation.ThrowIfRequested();
         SurfaceBSplSLib.Interpolate(uBasis.Degree, vBasis.Degree, uBasis.FlatKnots, vBasis.FlatKnots, aGuideParameters,
                              profileParameters, referencePoles, referenceWeights, out int inversionProblem);
         if (inversionProblem != 0)
@@ -927,11 +935,15 @@ internal class NetworkSurface
 
         BSplineSurface referenceSurface = new(referencePoles, referenceWeights, uBasis.Knots, vBasis.Knots,
                                                     uBasis.Mults, vBasis.Mults, uBasis.Degree, vBasis.Degree);
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+        Cancellation.ThrowIfRequested();
         if (!AlignSurfaces(profileSurface, guideSurface, referenceSurface))
         {
             status = ResultStatus.KnotAlignmentFailed;
             return null;
         }
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+        Cancellation.ThrowIfRequested();
         return MakeCorrectedProfileSkin(profileSurface, guideSurface, referenceSurface, ref status);
     }
 
