@@ -120,15 +120,85 @@ public class FilletPastBothTests
         w >= d ? d * d / 2 : 2 * w <= d ? w * w : w * w - (2 * w - d) * (2 * w - d) / 2;
 
     [Fact]
-    public void A_chamfer_past_both_faces_of_the_double_taper_is_its_chamfer_with_the_warning()
+    public void A_chamfer_past_both_faces_of_the_double_taper_that_takes_its_end_is_refused()
     {
-        // ChFi3d makes something invalid there (kerf.invalid-result, on base); the cut, past both, with the warning
-        const double d = 2.5;
+        // C2.5 takes the whole square section where 2w ≤ 2.5, x ≥ 35: the cut ended the part at x 35 (70.625, warned only as past
+        // both). No chamfer as if the faces went on removes the part's end: refused, saying so (SCP review 2's F1; ChFi3d's own result
+        // there is invalid)
         Shape fin = DoubleTaper();
-        double removed = 20 * (Simpson(w => SquareChamfered(w, d), 1, 1.25) + Simpson(w => SquareChamfered(w, d), 1.25, d) + (3 - d) * d * d / 2);
-        var made = fin.Chamfer(AlongX(fin, 0, 10), d);
-        Assert.Equal(520.0 / 3 - removed, Built(made), 1e-6);
-        Assert.Contains("BOTH faces", Assert.Single(made.Diagnostics, x => x.Code == FilletDiagnostics.PastFaceEnd).Message);
+        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
+        Assert.Contains("removing the part's end", made.Error.Message);
+    }
+
+    // The double taper narrowing to `end` at x 40 (both its top's width and its front's height)
+    private static Shape DoubleTaper(double end)
+    {
+        Shape plan = Prism(0, 10, (0, 0), (40, 0), (40, end), (0, 3));
+        Point3D[] side = [new(0, -1, 7), new(40, -1, 10 - end), new(40, -1, 10), new(0, -1, 10)];
+        Shape elevation = Face.FromWire(Wire.Polygon(side, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 5, 0)).Value.Shape;
+        return plan.Intersect(elevation).Value.Shape;
+    }
+
+    // The reviewer's repro (SCP review 2's F1): past both, what's built keeps the part's whole length, or it's refused. A taper to 0.5
+    // at C2.5 lost 12 of the 40, silent but for the past-both warning
+    [Theory]
+    [InlineData(1.0, 2.5, false)]
+    [InlineData(1.0, 2.5, true)]
+    [InlineData(0.5, 2.5, false)]
+    [InlineData(0.5, 2.5, true)]
+    [InlineData(0.5, 1.5, false)]
+    [InlineData(0.5, 1.5, true)]
+    public void A_cut_past_both_keeps_the_parts_end_or_is_refused(double end, double size, bool chamfer)
+    {
+        Shape fin = DoubleTaper(end);
+        Edge[] edge = AlongX(fin, 0, 10);
+        var made = chamfer ? fin.Chamfer(edge, size) : fin.Fillet(edge, size);
+        if (made.IsSuccess)
+        {
+            Point3D[] points = [.. made.Value.Shape.AllVertices().Select(static v => v.Point)];
+            Assert.Equal(0, points.Min(static p => p.X), 1e-7);
+            Assert.Equal(40, points.Max(static p => p.X), 1e-7);
+        }
+        else
+        {
+            Assert.Equal(Severity.Error, made.Error!.Severity);
+        }
+    }
+
+    [Fact]
+    public void A_round_past_both_whose_section_survives_is_still_built()
+    {
+        // R2.5 on the double taper to 1 leaves the corner of the 1 × 1 end (the round's depth at 1 is 0.5): built, as above
+        Shape fin = DoubleTaper();
+        var made = fin.Fillet(AlongX(fin, 0, 10), 2.5);
+        Assert.True(made.IsSuccess);
+        Assert.Equal(40, made.Value.Shape.AllVertices().Max(static v => v.Point.X), 1e-7);
+    }
+
+    // SCP review 2's F3: an edge the cut can't take beside one past both gave a different answer by the edges' order. The double
+    // taper's edge at R2.5 and its back bottom edge (slanted to the ends, so not the cut's) at 0.3: the same either way
+    [Fact]
+    public void Past_both_beside_an_edge_the_cut_cant_take_is_the_same_in_either_order()
+    {
+        Shape fin = DoubleTaper();
+        Edge top = AlongX(fin, 0, 10)[0];
+        Edge back = fin.AllEdges().Single(e => e.AllVertices() is { Length: 2 } v && v.Any(p => Math.Abs(p.Point.X) < 1e-9 && Math.Abs(p.Point.Y - 3) < 1e-9 && Math.Abs(p.Point.Z - 7) < 1e-9)
+                                              && v.Any(p => Math.Abs(p.Point.X - 40) < 1e-9 && Math.Abs(p.Point.Y - 1) < 1e-9 && Math.Abs(p.Point.Z - 9) < 1e-9));
+        var one = fin.Fillet([new EdgeFillet(top, 2.5), new EdgeFillet(back, 0.3)]);
+        var two = fin.Fillet([new EdgeFillet(back, 0.3), new EdgeFillet(top, 2.5)]);
+        Assert.Equal(one.IsSuccess, two.IsSuccess);
+        if (one.IsSuccess)
+        {
+            Assert.Equal(one.Value.Shape.IntegrateVolume().Value, two.Value.Shape.IntegrateVolume().Value, 1e-6);
+            Assert.Contains(one.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+            Assert.Contains(two.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        }
+        else
+        {
+            Assert.Equal(one.Error!.Code, two.Error!.Code);
+        }
     }
 
     // FF review 8's N3: a block 40 × 4 × 10, its near top edge (y 0, z 10). A notch through it from the back (y from 1.5) over x a to
@@ -171,6 +241,22 @@ public class FilletPastBothTests
         Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out double limit));
         Assert.Equal(1.5, limit, 1e-9);
 
+        var chamfer = part.Chamfer(AlongX(part, 0, 10), 2);
+        Assert.Equal(NotchedChamfer(2), Built(chamfer), 1e-6);
+        Assert.Single(chamfer.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+    }
+
+    // SCP review 2's F4: past each face at the edge's two ends, the notch over x 0 to 2 and the slot over 38 to 40 (or the other way):
+    // the chamfer was built without the warning (1402.5, on base too), where the round warns
+    [Theory]
+    [InlineData(0.0, 38.0)]
+    [InlineData(38.0, 0.0)]
+    public void Past_each_face_at_the_edges_ends_is_warned_for_a_chamfer_as_for_a_round(double notch, double slot)
+    {
+        Shape part = Notched(notch, slot);
+        var round = part.Fillet(AlongX(part, 0, 10), 2);
+        Assert.Equal(NotchedRound(2), Built(round), 1e-6);
+        Assert.Single(round.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
         var chamfer = part.Chamfer(AlongX(part, 0, 10), 2);
         Assert.Equal(NotchedChamfer(2), Built(chamfer), 1e-6);
         Assert.Single(chamfer.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);

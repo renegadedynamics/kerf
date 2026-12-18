@@ -523,7 +523,10 @@ public class FilletThroughRound2Tests
     {
         Shape cube = Fuse(Shelved(out _), Box(x, -4.8, -5.5, 1, 1, 0.6));
         var made = cube.Fillet(AlongX(cube, -5, -5), 2.5);
-        Assert.False(made.IsSuccess && !made.Diagnostics.Any(d => d.Severity == Severity.Warning));
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletDiagnostics.OffRound, made.Error!.Code);
+        var chamfered = cube.Chamfer(AlongX(cube, -5, -5), 2.5);
+        Assert.False(chamfered.IsSuccess);
     }
 
     [Theory]

@@ -356,11 +356,16 @@ internal static partial class FilletLimits
 
     /// <summary>The failure where the size runs past the ends of both faces beside an edge at the same place along it, and the
     /// algorithm's result there isn't proved the edge's round or chamfer as if both faces went on (decision 93504, placeholder).</summary>
-    public static Diagnostic PastBothFailure(Edge[] edges, double value, string what, string size) =>
+    // removesEnd: the round or chamfer as if both faces went on would take the whole of the part's section at an end of the edge
+    public static Diagnostic PastBothFailure(Edge[] edges, double value, string what, string size, bool removesEnd = false) =>
         Diagnostic.Error(FilletDiagnostics.TooLarge,
             $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the ends of both faces beside the edge at the same place along it, "
-            + $"and what the algorithm made there couldn't be shown to be the edge's {(what == "fillet" ? "round" : "chamfer")} as if both faces went on, so it "
-            + $"isn't built. A smaller {size} keeps it on at least one of them.")
+            + (removesEnd
+                ? $"and there the edge's {(what == "fillet" ? "round" : "chamfer")} as if both faces went on would take the whole of the part's section, "
+                  + "removing the part's end, so it isn't built. "
+                : $"and what the algorithm made there couldn't be shown to be the edge's {(what == "fillet" ? "round" : "chamfer")} as if both faces went on, so it "
+                  + "isn't built. ")
+            + $"A smaller {size} keeps it on at least one of them.")
             .WithShapes(edges.Select(static e => (Shape)e));
 
     /// <summary>
@@ -374,30 +379,42 @@ internal static partial class FilletLimits
     /// and anything kept or taken beside the corner the third. Null where any of that doesn't hold, or the edges aren't such: the size
     /// is then refused, as before. Asked only where it was refused as past both, so nothing else pays.
     /// </summary>
-    public static EngineOutcome? PastBothAccepted(Shape shape, EdgeFillet[] specs, FilletOptions options, EngineOutcome built, IEnumerable<Shape> madeFaces)
+    // removesEnd: refused as what's left would have lost the part's end at an end of an edge (SCP review 2's F1)
+    public static EngineOutcome? PastBothAccepted(Shape shape, EdgeFillet[] specs, FilletOptions options, EngineOutcome built, IEnumerable<Shape> madeFaces,
+                                                  out bool removesEnd)
     {
+        bool lost = false;
+        removesEnd = false;
         if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
         {
             return null;
         }
-        return Safely(() => PastBothAccepted(shape, blocked => StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null, blocked),
-                                             built, madeFaces, "fillet", "radius"));
+        EngineOutcome? accepted = Safely(() => PastBothAccepted(shape, blocked => StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null, blocked),
+                                                                built, madeFaces, "fillet", "radius", out lost));
+        removesEnd = lost;
+        return accepted;
     }
 
-    /// <inheritdoc cref="PastBothAccepted(Shape, EdgeFillet[], FilletOptions, EngineOutcome, IEnumerable{Shape})"/>
+    /// <inheritdoc cref="PastBothAccepted(Shape, EdgeFillet[], FilletOptions, EngineOutcome, IEnumerable{Shape}, out bool)"/>
     public static EngineOutcome? PastBothAccepted(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, EngineOutcome built,
-                                                  IEnumerable<Shape> madeFaces)
+                                                  IEnumerable<Shape> madeFaces, out bool removesEnd)
     {
+        bool lost = false;
+        removesEnd = false;
         if (options.Mode != ChamferMode.ByDistances)
         {
             return null;
         }
-        return Safely(() => PastBothAccepted(shape, blocked => ChamferSizes(shape, specs) is { } sizes ? StraightCuts(shape, sizes, referenceFaces, blocked) : null,
-                                             built, madeFaces, "chamfer", "length"));
+        EngineOutcome? accepted = Safely(() => PastBothAccepted(shape, blocked => ChamferSizes(shape, specs) is { } sizes ? StraightCuts(shape, sizes, referenceFaces, blocked) : null,
+                                                                built, madeFaces, "chamfer", "length", out lost));
+        removesEnd = lost;
+        return accepted;
     }
 
-    private static EngineOutcome? PastBothAccepted(Shape shape, Func<Blocked, Cutter[]?> cutters, EngineOutcome built, IEnumerable<Shape> madeFaces, string what, string size)
+    private static EngineOutcome? PastBothAccepted(Shape shape, Func<Blocked, Cutter[]?> cutters, EngineOutcome built, IEnumerable<Shape> madeFaces, string what, string size,
+                                                   out bool removesEnd)
     {
+        removesEnd = false;
         var blocked = new Blocked();
         if (cutters(blocked) is not null || blocked.PastBothCuts is not { } cuts)
         {
@@ -407,11 +424,54 @@ internal static partial class FilletLimits
         // what's taken inside the corners, the volume identity, validity), with the same warning (CutWith's). The double taper's
         // R2.5, ChFi3d's 123.1931, has the right volume but a B-spline face reaching 25 off the round, to z −20 (vertices outside
         // the part's box): not proved, so the cut stands in
+        // Either way, past both the corner's region can take the whole of the part's section, which no round or chamfer as if the faces
+        // went on leaves: a cross-section gone in the middle splits the part (refused: one solid asked), and at an end of the edge
+        // shortens it (the double taper C2.5 ended at x 35 for 40; a taper to 0.5, 12 of 40 gone). That's 1898's class, the face
+        // used up, so refused, saying so (SCP review 2's F1; decision 93506, placeholder)
         if (built.IsDone && ProvedPastBoth(shape, cuts, built, madeFaces, what, size) is { } proved)
         {
-            return proved;
+            if (KeepsEnds(proved.Shape(), cuts))
+            {
+                return proved;
+            }
+            removesEnd = true;
+            return null;
         }
-        return CutThrough(shape, cuts, flushToo: false, out _, out _);
+        if (CutThrough(shape, cuts, flushToo: false, out _, out _) is { IsDone: true } cut)
+        {
+            if (KeepsEnds(cut.Shape(), cuts))
+            {
+                return cut;
+            }
+            removesEnd = true;
+        }
+        return null;
+    }
+
+    // Whether what's left still has the part's end at each end of each edge cut past both: a face of it on the plane square to the
+    // edge through that end, of some area. The end faces are square to the edge (the cut's conditions), and a cut that took the
+    // whole section there leaves none on that plane
+    private static bool KeepsEnds(Shape made, Cutter[] cuts)
+    {
+        Face[] planes = [.. made.AllFaces().Where(static f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane)];
+        foreach (Cutter cut in cuts.Where(static c => c.PastBoth))
+        {
+            foreach (Point3D end in new[] { cut.Corner.Start, cut.Corner.End })
+            {
+                bool kept = planes.Any(f =>
+                {
+                    Plane3D plane = new FaceSurfaceAdaptor(f).Plane();
+                    double tolerance = Math.Max(Tolerance, Tool.Tolerance(f));
+                    return Math.Abs(plane.Axis.Direction.Dot(cut.Corner.Along)) >= 1 - 1e-9 && plane.DistanceTo(end) <= tolerance
+                           && Integral.AreaOfFaces(f) > tolerance * tolerance;
+                });
+                if (!kept)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static EngineOutcome? ProvedPastBoth(Shape shape, Cutter[] cuts, EngineOutcome built, IEnumerable<Shape> madeFaces, string what, string size)
@@ -437,6 +497,14 @@ internal static partial class FilletLimits
         double slack = Tolerance * Math.Max(Integral.Area(shape), Integral.Area(made));
         double allowed = Allowed(before - takenVolume, ownSize: true) + slack;
         if (leftVolume > allowed || Math.Abs(after - (before - takenVolume)) > allowed)
+        {
+            return null;
+        }
+
+        // And nothing of it outside the part (SCP review 2's F2): with nothing in the tools, nothing outside the part, and the volume
+        // the part's less what the tools take, it's the part less the tools, but for a set of no volume (decision 93506, placeholder)
+        Shape? added = Boolean(new EngineCut(), made, [shape], out _);
+        if (added is null || (added.Value.AllSolids().Length > 0 && Integral.Volume(added.Value) > allowed))
         {
             return null;
         }
@@ -604,13 +672,14 @@ internal static partial class FilletLimits
         }
         var neighbours = new Neighbours(shape);
         var cuts = new Cutter[parts.Length];
-        bool pastBoth = false;
+        bool pastBoth = false, failed = false;
         for (int i = 0; i < parts.Length; i++)
         {
             Cancellation.ThrowIfRequested();
             if (Read(neighbours, parts[i].Edge) is not { IsConvex: true } corner || !EndsSquare(neighbours, corner))
             {
-                return null;
+                failed = true;
+                continue;
             }
             double on1, on2;
             if (parts[i].Radius is { } r)
@@ -626,9 +695,16 @@ internal static partial class FilletLimits
             cuts[i] = new Cutter(corner, on1, on2, parts[i].Radius);
             var past1 = new PastEnd();
             var past2 = new PastEnd();
-            if (!ContactWithin(cuts[i], true, shape, blocked, past1) || !ContactWithin(cuts[i], false, shape, blocked, past2))
+            // Both sides asked, so an edge past both is found whatever fails beside it
+            bool within1 = ContactWithin(cuts[i], true, shape, blocked, past1), within2 = ContactWithin(cuts[i], false, shape, blocked, past2);
+            if (past1.Width is not null && past2.Width is not null && past1.Overlaps(past2, Math.Max(corner.One.Tolerance, corner.Two.Tolerance)))
             {
-                return null;
+                pastBoth = true;
+            }
+            if (!within1 || !within2)
+            {
+                failed = true;
+                continue;
             }
 
             // Past a face's end: its least width where it's past is what fits. A face whose far edge is straight along the edge has
@@ -655,15 +731,20 @@ internal static partial class FilletLimits
             if (past1.Width is not null && past2.Width is not null && past1.Overlaps(past2, Math.Max(corner.One.Tolerance, corner.Two.Tolerance)))
             {
                 cuts[i] = cuts[i] with { PastBoth = true };
-                pastBoth = true;
             }
         }
-        if (pastBoth)
+
+        // An edge the cut can't take leaves no cut known for the edges together, but one past both is said all the same, with no
+        // cuts to hold ChFi3d to (so refused), whatever the edges' order: every edge is asked (SCP review 2's F3: a past-both edge
+        // before a failing one was read as past both, after it as a lost feature; decision 93506, placeholder). A shelf is said
+        // only with the cuts it shapes
+        if (failed || pastBoth)
         {
             if (blocked is not null)
             {
-                blocked.PastBoth = true;
-                blocked.PastBothCuts = cuts;
+                blocked.PastBoth = pastBoth;
+                blocked.PastBothCuts = failed ? null : cuts;
+                blocked.Shelf &= !failed;
             }
             return null;
         }

@@ -462,11 +462,11 @@ public static class FilletOperations
                         // went on, with the warning; else refused (decision 93504, placeholder; the owner's ruling)
                         if (filletPastBoth)
                         {
-                            if (FilletLimits.PastBothAccepted(solid, specs, options, outcome, FilletFaces(fillet)) is { } accepted)
+                            if (FilletLimits.PastBothAccepted(solid, specs, options, outcome, FilletFaces(fillet), out bool filletEnd) is { } accepted)
                             {
                                 return accepted;
                             }
-                            Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
+                            Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius", filletEnd);
                             return new EngineOutcome(false, static () => default, Failure: both);
                         }
                         if (FilletLimits.RoundCut(solid, specs, options, out bool lostOpens, out _) is { } recut)
@@ -986,11 +986,11 @@ public static class FilletOperations
                     // As a fillet's (decision 93504, placeholder)
                     if (chamferPastBoth)
                     {
-                        if (FilletLimits.PastBothAccepted(solid, specs, faces, options, outcome, specs.SelectMany(s => chamfer.Generated(s.Edge))) is { } accepted)
+                        if (FilletLimits.PastBothAccepted(solid, specs, faces, options, outcome, specs.SelectMany(s => chamfer.Generated(s.Edge)), out bool chamferEnd) is { } accepted)
                         {
                             return accepted;
                         }
-                        Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length");
+                        Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length", chamferEnd);
                         return new EngineOutcome(false, static () => default, Failure: both);
                     }
                     if (FilletLimits.ChamferCut(solid, specs, faces, options, false, out bool lostOpens) is { } recut)
@@ -1002,6 +1002,20 @@ public static class FilletOperations
                 }
                 if (outcome.IsDone)
                 {
+                    // Past the end of a face beside the edge, where ChFi3d built it (a face narrowed only at the edge's ends, as by a
+                    // notch at each): 3183's warning, as a fillet's there, which Judge refuses to ChFi3d and the cut builds (SCP review
+                    // 2's F4; decision 93506, placeholder). It was built without a word (on base too). Only where Judge found the length
+                    // above a face's width, so nothing else pays
+                    if (options.CheckResult && judged is { Above: true, Inset: false } over)
+                    {
+                        Edge[] overEdges = [.. specs.Select(static s => s.Edge)];
+                        outcome = outcome with
+                        {
+                            Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings,
+                                        FilletLimits.PastFaceEndWarning(overEdges, specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length", over.Limit)],
+                        };
+                    }
+
                     // A corner's filling further from its edges than their tolerance, kept as OCCT keeps it: said (decision 2797)
                     return chamfer.CornerStrays is { } strays
                         ? outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, CornerWarning(strays)] }
