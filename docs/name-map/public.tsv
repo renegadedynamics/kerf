@@ -261,6 +261,7 @@ Kerf.Construction.SweepBend.Proven			member	new in 0.12.0 (decisions 3381 to 339
 Kerf.Construction.SweepBend.Radius			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Ratio			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.ToString			member	new in 0.12.0 (decisions 3381 to 3394)
+Kerf.Construction.SweepBend.Touches			member	new in 0.13.0 (decision 92701): the sections reach the bend's centre to within the tolerance, either side, not past it; the sweep pinches there (a horn torus), and builds
 Kerf.Construction.SweepFrame			enum	
 Kerf.Construction.SweepFrame.Auxiliary			enum-member	
 Kerf.Construction.SweepFrame.Binormal			enum-member	
