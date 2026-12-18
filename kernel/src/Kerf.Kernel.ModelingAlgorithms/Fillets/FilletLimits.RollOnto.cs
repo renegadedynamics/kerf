@@ -76,7 +76,9 @@ internal static partial class FilletLimits
     /// the whole edge at a straight edge parallel to it, across which a convex cylinder along the edge is tangent to it, and nothing
     /// of the flat's boundary lies between; null otherwise.
     /// </summary>
-    internal static FlatThenRound? ReadFlatThenRound(Shape shape, Neighbours neighbours, Edge edge, Face flat)
+    // reaching: where given, only a flat narrower than this (by more than the tolerance) is read further: a contact within the flat
+    // needs nothing of it, so the probes and the tangent-face test below aren't paid for (review of SCP items 1 and 4, its point 3)
+    internal static FlatThenRound? ReadFlatThenRound(Shape shape, Neighbours neighbours, Edge edge, Face flat, double? reaching = null)
     {
         if (Tool.Degenerated(edge) || neighbours.Normal(flat) is not { } normal)
         {
@@ -155,7 +157,7 @@ internal static partial class FilletLimits
                 found = new FlatThenRound(flat, beyond[0], middle, along, length, into, outward, width, radius);
             }
         }
-        if (found is not { } read || !Inside(flat, middle.Translated(read.Into * (10 * tolerance)), tolerance))
+        if (found is not { } read || reaching is { } on && on <= read.Width + tolerance || !Inside(flat, middle.Translated(read.Into * (10 * tolerance)), tolerance))
         {
             return null;
         }
@@ -200,7 +202,10 @@ internal static partial class FilletLimits
             return null;
         }
         Face other = faces[0].IsSame(reference) ? faces[1] : faces[0];
-        if (neighbours.Normal(other) is not { } otherNormal || ReadFlatThenRound(shape, neighbours, spec.Edge, reference) is not { } chain
+        // Only on a convex edge: on a concave one the chamfer adds material, and the angle's face onto the round isn't this
+        // construction's; 3200's refusal stands there (the review of items 1 and 4, its point 2)
+        if (Read(neighbours, spec.Edge) is not { IsConvex: true }
+            || neighbours.Normal(other) is not { } otherNormal || ReadFlatThenRound(shape, neighbours, spec.Edge, reference) is not { } chain
             || chain.ChordAngle(spec.Distance) is not { } phi)
         {
             return null;
@@ -248,8 +253,10 @@ internal static partial class FilletLimits
     /// onto a tangent face some other way, and no ball is built (the ball larger than the round, both sides rolling, a foot off its
     /// face), with the most that fits where it's known.
     /// </summary>
+    // convex: whether the edge is; on a concave edge the ball isn't rolled on (the chamfer adds material there, and the ball would roll
+    // onto the round's inside): a contact past a flat onto a tangent face is refused, saying so (the review of items 1 and 4, point 2)
     private static (EdgeChamfer Spec, RolledChord Chord)? BallOntoRound(Shape shape, Neighbours neighbours, Edge edge, Face first, Face second, double r, double on,
-                                                                         double perRadius, out string? off, out double? fits)
+                                                                         double perRadius, bool convex, out string? off, out double? fits)
     {
         off = null;
         fits = null;
@@ -262,7 +269,7 @@ internal static partial class FilletLimits
                 continue;
             }
             double tolerance = Math.Max(Tolerance, Tool.Tolerance(both[i]));
-            if (ReadFlatThenRound(shape, neighbours, edge, both[i]) is { } chain && on > chain.Width + tolerance)
+            if (convex && ReadFlatThenRound(shape, neighbours, edge, both[i], on) is { } chain && on > chain.Width + tolerance)
             {
                 chains[i] = chain;
                 continue;
@@ -272,7 +279,7 @@ internal static partial class FilletLimits
             if (OffFaceWidth(shape, edge, both[i], on, ref asked) is { } exit && exit.Width < on - tolerance)
             {
                 off = $"its contact {on.ToString("G6", CultureInfo.InvariantCulture)} from the edge runs past the end of a face beside it onto a face tangent to "
-                      + "it, which the ball isn't rolled onto on an edge like this one";
+                      + (convex ? "it, which the ball isn't rolled onto on an edge like this one" : "it, which the ball isn't rolled onto on a concave edge");
                 fits = exit.Bound ? null : exit.Width / perRadius;
                 return null;
             }
@@ -284,7 +291,8 @@ internal static partial class FilletLimits
         if (chains[0] is not null && chains[1] is not null)
         {
             off = "its contacts run past the ends of both faces beside it onto rounds tangent to them, which the ball isn't rolled onto together";
-            fits = Math.Min(chains[0]!.Value.Width, chains[1]!.Value.Width) / perRadius;
+            // No limit: a ball rolling onto one round, its contact on the other flat, can be larger than either flat's (the review of
+            // items 1 and 4, point 1: a bar's 1.5 builds where 1 was given as the most); what fits isn't known here
             return null;
         }
         FlatThenRound rolled = (chains[0] ?? chains[1])!.Value;
@@ -300,7 +308,8 @@ internal static partial class FilletLimits
         {
             off = $"past the flat {rolled.Width.ToString("G6", CultureInfo.InvariantCulture)} wide beside it the ball would roll onto a round of radius "
                   + $"{rolled.Radius.ToString("G6", CultureInfo.InvariantCulture)}, no larger than the ball, whose offset by it folds";
-            fits = rolled.Width / perRadius <= rolled.Radius ? rolled.Width / perRadius : null;
+            // No limit: a ball smaller than the round rolls onto it, past the flat (the review of items 1 and 4, point 1: on a wall
+            // 3.5 thick rounded 3, 1.7 builds where 0.5 was given as the most); what fits isn't known here
             return null;
         }
         (double X, double Y) s = side.Into, m = side.Inward, centre = (rolled.Width, -rolled.Radius);

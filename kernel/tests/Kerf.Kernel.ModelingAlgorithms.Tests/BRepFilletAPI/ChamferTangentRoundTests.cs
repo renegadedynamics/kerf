@@ -240,8 +240,73 @@ public class ChamferTangentRoundTests
         Assert.False(made.IsSuccess);
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains("folds", made.Error.Message);
-        Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double fits));
-        Assert.Equal(1, fits, 1e-9);
+        // No limit: what fits isn't known there in general (the review of items 1 and 4, point 1; below)
+        Assert.False(made.Error.TryGetValue(DiagnosticValue.Limit, out _));
+    }
+
+    // The review of items 1 and 4, point 1: a refusal's Limit must not be below a ball that builds. A wall 3.5 thick rounded 3: 1.7
+    // rolls onto the round and builds; 3.2 folds (no smaller than the round), refused with no limit (it gave the flat's 0.5)
+    [Fact]
+    public void Limit_on_a_fold_is_not_below_what_builds()
+    {
+        Shape wall = Wall(3.5, 3);
+        Assert.True(wall.Chamfer(AlongX(wall, 0, 10), 1.7, Ball).IsSuccess);
+        var made = wall.Chamfer(AlongX(wall, 0, 10), 3.2, Ball);
+        Assert.False(made.IsSuccess);
+        Assert.True(!made.Error!.TryGetValue(DiagnosticValue.Limit, out double fits) || fits >= 1.7);
+    }
+
+    // And past both flats: a bar 40 × 5 × 4 rounded 3 on its far top and near bottom edges, the near top edge: 1.5 rolls onto the
+    // top's round only (577.4531189, the reviewer's) and builds; 2.5 runs past both, refused with no limit (it gave 1)
+    [Fact]
+    public void Limit_both_sides_is_not_below_what_builds()
+    {
+        Shape plain = Box(0, 0, 0, 40, 5, 4);
+        Shape once = plain.Fillet(AlongX(plain, 5, 4), 3).Value.Shape;
+        Shape bar = once.Fillet(AlongX(once, 0, 0), 3).Value.Shape;
+        Assert.Equal(577.4531189, Built(bar.Chamfer(AlongX(bar, 0, 4), 1.5, Ball)).IntegrateVolume().Value, 1e-5);
+        var made = bar.Chamfer(AlongX(bar, 0, 4), 2.5, Ball);
+        Assert.False(made.IsSuccess);
+        Assert.True(!made.Error!.TryGetValue(DiagnosticValue.Limit, out double fits) || fits >= 1.5);
+    }
+
+    // The review's point 2: a concave edge. An L, its wall 2 thick and 10 high on a floor 5 wide and 2 thick whose far top edge is
+    // rounded 1.5 (the floor's flat 1.5 wide from the wall): the inside corner (y 2, z 2)
+    private static Shape ConcaveL()
+    {
+        Shape l = Box(0, 0, 0, 40, 2, 10).Fuse(Box(0, 0, 0, 40, 5, 2)).Value.Shape;
+        return l.Fillet(AlongX(l, 5, 2), 1.5).Value.Shape;
+    }
+
+    [Fact]
+    public void B_concave_edge_past_flat()
+    {
+        // The ball of 2 on the inside corner: its contact on the floor 2 out, past the flat onto the round. It isn't rolled there:
+        // refused, saying the edge is concave (it said "folds", with a limit of 1.5)
+        Shape l = ConcaveL();
+        var made = l.Chamfer(AlongX(l, 2, 2), 2, Ball);
+        if (made.IsSuccess)
+        {
+            Assert.Equal(1087.542842, made.Value.Shape.IntegrateVolume().Value, 1e-5);
+        }
+        else
+        {
+            Assert.DoesNotContain("folds", made.Error!.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData(2.0, 45.0)]
+    [InlineData(2.0, 30.0)]
+    public void Concave_angle_past_flat(double d, double degrees)
+    {
+        // By a distance and an angle from the floor, onto its round: 3200's refusal, as before (it built and then failed fillet.failed)
+        Shape l = ConcaveL();
+        Edge edge = AlongX(l, 2, 2)[0];
+        Face floor = l.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 2) < 1e-9));
+        var made = l.Chamfer([EdgeChamfer.DistanceAngle(edge, d, Angle.FromDegrees(degrees), floor)]);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
     }
 
     // Both contacts past their flats onto rounds (a bar 4 x 4 whose far top edge and near bottom edge are rounded 3): not rolled

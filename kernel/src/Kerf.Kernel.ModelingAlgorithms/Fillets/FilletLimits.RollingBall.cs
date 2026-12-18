@@ -102,7 +102,7 @@ internal static partial class FilletLimits
             IReadOnlyList<Face> beside = neighbours.Faces(spec.Edge);
             if (beside.Count == 2 && !beside[0].IsSame(beside[1]))
             {
-                if (BallOntoRound(shape, neighbours, spec.Edge, beside[0], beside[1], r, on, corner.ContactPerRadius, out off, out fits) is { } onto)
+                if (BallOntoRound(shape, neighbours, spec.Edge, beside[0], beside[1], r, on, corner.ContactPerRadius, corner.IsConvex, out off, out fits) is { } onto)
                 {
                     rolled.Add(onto.Chord);
                     return onto.Spec;
