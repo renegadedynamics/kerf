@@ -3397,8 +3397,11 @@ internal sealed class Sweep
         trim.Perform();
 
         // Kerf (decision 93201): the miter is the bisecting plane only between two straight legs sweeping one section
+        // without turning it along a leg (as a discrete trihedron may) or about the path at the corner (as Frenet's may on
+        // lines): only then is the second leg's section the first's turned about T1 x T2, and the prisms meet in that plane
         bool miterIsPlanar = theTransition == TransitionStyle.Right && !isTangent && _sec.IsConstant
-                             && _loc.Law(i1).GetCurve()?.GetType() == Line && _loc.Law(i2).GetCurve()?.GetType() == Line;
+                             && _loc.Law(i1).GetCurve()?.GetType() == Line && _loc.Law(i2).GetCurve()?.GetType() == Line
+                             && FrameHolds(i1) && FrameHolds(i2) && FrameTurnsOnlyByTheCorner(i1, i2, T1, T2);
         if (trim.IsDone)
         {
             NCollection_List<Shape> listmodif = new();
@@ -3415,7 +3418,7 @@ internal sealed class Sweep
                 else
                 {
                     _vEdges.SetValue(ii, index, listmodif.First());
-                    if (miterIsPlanar)
+                    if (miterIsPlanar && IsExactFace(_faces.Value(ii, i1)) && IsExactFace(_faces.Value(ii, i2)))
                     {
                         StateMiterOffset(listmodif.First(), p1, (T1 + T2).Normalized());
                     }
@@ -3576,6 +3579,72 @@ internal sealed class Sweep
     /// the intersection states 1.5e-7. Sampled as BRepFill_Sweep's own edge-tolerance update samples (24 points), with a
     /// margin of a tenth.
     /// </summary>
+    // Whether the location law's frame is the same at both ends of law i (the section isn't turned along it)
+    private bool FrameHolds(int i)
+    {
+        Matrix3x3 m1 = new(), m2 = new();
+        Vector3D v1 = new(), v2 = new();
+        _loc.Law(i).GetDomain(out double f, out double l);
+        _loc.Law(i).D0(f, ref m1, ref v1);
+        _loc.Law(i).D0(l, ref m2, ref v2);
+        for (int c = 1; c <= 3; c++)
+        {
+            if ((new Vector3D(m1.Column(c)) - new Vector3D(m2.Column(c))).Magnitude > 1.0e-9)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Whether a leg's face is an exact surface (a plane, cylinder, cone, sphere or torus). Between approximated faces the
+    // miter edge lies off the plane by about their fit's error, which they state (decision 93202): not measured there
+    private static bool IsExactFace(in Shape face)
+    {
+        if (face.IsDefault)
+        {
+            return false;
+        }
+        bool any = false;
+        for (Explorer faces = new(face, global::Kerf.Topology.ShapeKind.Face); faces.More(); faces.Next())
+        {
+            if (new FaceSurfaceAdaptor(ShapeCasts.Face(faces.Current())).GetType() > global::Kerf.Geometry.SurfaceKind.Torus)
+            {
+                return false;
+            }
+            any = true;
+        }
+        return any;
+    }
+
+    // Whether law i2's frame at its start is law i1's at its end turned about T1 x T2 by the corner's angle (Rodrigues)
+    private bool FrameTurnsOnlyByTheCorner(int i1, int i2, Vector3D T1, Vector3D T2)
+    {
+        Matrix3x3 m1 = new(), m2 = new();
+        Vector3D v1 = new(), v2 = new();
+        _loc.Law(i1).GetDomain(out _, out double l);
+        _loc.Law(i1).D0(l, ref m1, ref v1);
+        _loc.Law(i2).GetDomain(out double f, out _);
+        _loc.Law(i2).D0(f, ref m2, ref v2);
+        Vector3D axis = T1.Cross(T2);
+        double sin = axis.Magnitude, cos = T1.Dot(T2);
+        if (sin < 1.0e-12)
+        {
+            return false;
+        }
+        axis /= sin;
+        for (int c = 1; c <= 3; c++)
+        {
+            Vector3D v = new(m1.Column(c));
+            Vector3D turned = v * cos + axis.Cross(v) * sin + axis * (axis.Dot(v) * (1 - cos));
+            if ((turned - new Vector3D(m2.Column(c))).Magnitude > 1.0e-9)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void StateMiterOffset(in Shape miter, Point3D o, Vector3D n)
     {
         for (Explorer edges = new(miter, global::Kerf.Topology.ShapeKind.Edge); edges.More(); edges.Next())
