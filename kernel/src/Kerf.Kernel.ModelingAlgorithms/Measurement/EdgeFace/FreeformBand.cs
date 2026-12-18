@@ -1241,14 +1241,14 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     }
 
     /// <summary>
-    /// Whether every side of the track box [u0, u1] × [v0, v1] lying along a natural edge maps, square to d, to a curve
-    /// convex towards the box's image F(B) (decision 93701): run with the box's boundary (F keeps orientation, d·(S_u × S_v)
-    /// > 0, as the proofs show), d·(C′ × C″) ≥ 0 along each part of it, by the Bernstein coefficients of d·(H × H′), H =
-    /// Q′w − Qw′ (C′ = H/w², so d·(C′ × C″) = d·(H × H′)/w⁴), a coefficient within its rounding of nought taken as straight;
-    /// where two parts meet (a C0 knot) the turn from the first's end tangent to the second's start tangent the same way;
-    /// and the tangents of the whole side within an open half-plane (the control polygons' edges, whose cone holds a
-    /// rational curve's tangents with positive weights), so it turns less than a half turn. Two natural sides meet in a
-    /// convex corner, F keeping orientation; across a side that isn't natural the surface goes on.
+    /// Whether the box's image F(B) lies, square to d, on the inner side of every tangent line of every side of the track
+    /// box [u0, u1] × [v0, v1] that lies along a natural edge (decision 93701), so that no chord between two points of F(B)
+    /// leaves it across a natural side. F(B) lies in the convex hull of its parts' poles (positive weights), so it is enough
+    /// that each pole P of each part does: along each part of a natural side, run with the box's boundary (the proofs show
+    /// d·(S_u × S_v) > 0, so the boundary runs anticlockwise about d), d·(C′ × (P − C)) ≥ 0, by the Bernstein coefficients
+    /// of d·(H × (wP − Q)), H = Q′w − Qw′ (C′ = H/w², P − C = (wP − Q)/w), a coefficient within its rounding of nought taken
+    /// as nought (a bend under the rounding of the points themselves can't be told from straight). A notch, a re-entrant
+    /// corner at a knot, an inward bulge, and a wedge round a pole wider than a half turn all put a pole outside a tangent.
     /// </summary>
     private bool NaturalSidesConvex(List<(Patch Part, bool Left, bool Right, bool Bottom, bool Top)> parts, double u0, double u1, double v0, double v1, Vec d)
     {
@@ -1257,8 +1257,20 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         bool natL = !(pu > 0) && (poles & 1) == 0 && u0 <= _s.UMin + eu, natR = !(pu > 0) && (poles & 2) == 0 && u1 >= _s.UMax - eu;
         bool natB = !(pv > 0) && (poles & 4) == 0 && v0 <= _s.VMin + ev, natT = !(pv > 0) && (poles & 8) == 0 && v1 >= _s.VMax - ev;
 
-        // Each natural side: its parts' curves (poles from the part's anchor, in the order of increasing parameter), with
-        // the sign that runs it with the box's boundary
+        // Every pole of B's parts, from the first part's anchor
+        Vec origin = parts[0].Part.Anchor;
+        var points = new List<Vec>();
+        foreach (var (part, _, _, _, _) in parts)
+        {
+            if (!part.Weights.All(w => w > 0))
+            {
+                return false;
+            }
+
+            Vec shift = part.Anchor - origin;
+            points.AddRange(part.Poles.Select(p => shift + p));
+        }
+
         foreach (var (natural, sign, alongU) in new[] { (natB, 1, true), (natT, -1, true), (natL, -1, false), (natR, 1, false) })
         {
             if (!natural)
@@ -1266,104 +1278,45 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
                 continue;
             }
 
-            var side = new List<(Patch Part, Vec[] Q, double[] W)>();
+            bool any = false;
             foreach (var (part, left, right, bottom, top) in parts)
             {
-                bool on = alongU ? (sign > 0 ? bottom : top) : (sign > 0 ? right : left);
-                if (!on)
+                if (!(alongU ? (sign > 0 ? bottom : top) : (sign > 0 ? right : left)))
                 {
                     continue;
                 }
 
+                any = true;
                 int cols = part.M + 1;
                 int[] places = alongU
                     ? [.. Enumerable.Range(0, part.N + 1).Select(i => (i * cols) + (sign > 0 ? 0 : part.M))]
                     : [.. Enumerable.Range(0, cols).Select(j => ((sign > 0 ? part.N : 0) * cols) + j)];
-                side.Add((part, [.. places.Select(k => part.Poles[k])], [.. places.Select(k => part.Weights[k])]));
-            }
-
-            if (side.Count == 0)
-            {
-                return false;
-            }
-
-            Vec axis = default;
-            foreach (var (_, q, w) in side)
-            {
-                if (!Curving(q, w, d, sign))
+                Vec shift = part.Anchor - origin;
+                if (!Inside([.. places.Select(k => shift + part.Poles[k])], [.. places.Select(k => part.Weights[k])], points, d, sign))
                 {
                     return false;
                 }
-
-                for (int k = 0; k + 1 < q.Length; k++)
-                {
-                    Vec e = q[k + 1] - q[k];
-                    axis += Flat(e) * (1 / Math.Max(Flat(e).Length, double.Epsilon));
-                }
             }
 
-            // Within an open half-plane: less than a half turn along the side
-            double al = axis.Length;
-            if (!(al > 0))
+            if (!any)
             {
                 return false;
-            }
-
-            foreach (var (_, q, _) in side)
-            {
-                for (int k = 0; k + 1 < q.Length; k++)
-                {
-                    Vec e = Flat(q[k + 1] - q[k]);
-                    if (!(axis.Dot(e) / al > 64 * U * (q[k + 1].Length + q[k].Length)))
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            // Where two parts meet: the end tangent of the one before turns the same way into the start tangent of the next
-            foreach (var (a, qa, _) in side)
-            {
-                foreach (var (b, qb, _) in side)
-                {
-                    double aEnd = alongU ? a.U1 : a.V1, bStart = alongU ? b.U0 : b.V0;
-                    double period = alongU ? pu : pv, lo = alongU ? _s.UMin : _s.VMin, hi = alongU ? _s.UMax : _s.VMax;
-                    double e = 1e-9 * (alongU ? a.U1 - a.U0 : a.V1 - a.V0);
-                    bool meet = Math.Abs(aEnd - bStart) <= e || (period > 0 && Math.Abs(aEnd - hi) <= e && Math.Abs(bStart - lo) <= e);
-                    if (!meet || ReferenceEquals(a, b))
-                    {
-                        continue;
-                    }
-
-                    Vec t1 = qa[^1] - qa[^2], t2 = qb[1] - qb[0];
-                    double turn = sign * d.Dot(t1.Cross(t2)), slack = 64 * U * (qa[^1].Length + qa[^2].Length) * (qb[1].Length + qb[0].Length);
-                    if (!(turn >= -slack) || !(Flat(t1).Dot(Flat(t2)) > slack))
-                    {
-                        return false;
-                    }
-                }
             }
         }
 
         return true;
-
-        Vec Flat(Vec x) => x - (d * d.Dot(x));
     }
 
-    // Along a rational Bézier curve (poles q, weights w), whether d·(C′ × C″) is at least nought times the sign, by the
-    // Bernstein coefficients of d·(H × H′), H = Q′w − Qw′ (degree 2n − 1 as formed), each beyond its rounding (one within
-    // its rounding of nought taken as nought: straight); a line (n = 1) is straight
-    private static bool Curving(Vec[] q, double[] w, Vec d, int sign)
+    // Along a rational Bézier curve (poles q, weights w, positive), whether every point P lies on the inner side (sign +1:
+    // the left about d; −1: the right) of every tangent line: d·(C′ × (P − C)) times the sign at least nought, by the
+    // Bernstein coefficients of d·(H × (wP − Q)) (degree 3n − 1 as formed), each beyond its rounding (one within its rounding
+    // of nought taken as nought)
+    private static bool Inside(Vec[] q, double[] w, List<Vec> points, Vec d, int sign)
     {
         int n = q.Length - 1;
         if (n < 1)
         {
             return false;
-        }
-
-        if (n == 1)
-        {
-            return true;
         }
 
         // H's coefficients from the first pole (C − q0 has the same derivatives), as in Hodograph
@@ -1385,32 +1338,44 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             {
                 double f = Binomial(n - 1, i) * Binomial(n, j) / Binomial(r, i + j);
                 g[i + j] += ((dh * w[j]) - (h[j] * dw)) * f;
-                mag[i + j] += ((dh.Length * w[j]) + (h[j].Length * Math.Abs(dw))) * f;
+                mag[i + j] += ((dh.Length * w[j]) + (h[j].Length * Math.Abs(dw)) + (8 * U * (h[i + 1].Length + h[i].Length + h[j].Length) * n * w[j])) * f;
             }
         }
 
-        // H′ (degree r − 1), then d·(H × H′) (degree 2r − 1)
-        int s = (2 * r) - 1;
+        int s = r + n;
         var c = new double[s + 1];
         var mc = new double[s + 1];
-        for (int j = 0; j < r; j++)
+        double gamma = 16 * (s + 8) * U;
+        var f2 = new double[r + 1, n + 1];
+        for (int i = 0; i <= r; i++)
         {
-            Vec dg = (g[j + 1] - g[j]) * r;
-            double mdg = (mag[j + 1] + mag[j] + g[j + 1].Length + g[j].Length) * r;
-            for (int i = 0; i <= r; i++)
+            for (int j = 0; j <= n; j++)
             {
-                double f = Binomial(r, i) * Binomial(r - 1, j) / Binomial(s, i + j);
-                c[i + j] += d.Dot(g[i].Cross(dg)) * f;
-                mc[i + j] += (mag[i] + g[i].Length) * mdg * f;
+                f2[i, j] = Binomial(r, i) * Binomial(n, j) / Binomial(s, i + j);
             }
         }
 
-        double gamma = 16 * (s + 8) * U;
-        for (int k = 0; k <= s; k++)
+        foreach (Vec p in points)
         {
-            if (!(sign * c[k] >= -gamma * mc[k]))
+            Array.Clear(c);
+            Array.Clear(mc);
+            for (int j = 0; j <= n; j++)
             {
-                return false;
+                Vec a = (p - q[j]) * w[j];
+                double ma = w[j] * (p.Length + q[j].Length);
+                for (int i = 0; i <= r; i++)
+                {
+                    c[i + j] += d.Dot(g[i].Cross(a)) * f2[i, j];
+                    mc[i + j] += (mag[i] + g[i].Length) * (a.Length + ma) * f2[i, j];
+                }
+            }
+
+            for (int k = 0; k <= s; k++)
+            {
+                if (!(sign * c[k] >= -gamma * mc[k]))
+                {
+                    return false;
+                }
             }
         }
 
