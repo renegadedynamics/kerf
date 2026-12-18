@@ -32,6 +32,10 @@ internal sealed class NarrowSpan
     /// parameter (decision 3151's table: 8e3 ulps was 1e-9 off at degree 3, 8e5 right).</summary>
     internal const double NarrowUlps = 1e7;
 
+    /// <summary>The code of the failure where a span's length can't be confirmed: <c>measurement.accuracy-unconfirmed</c>,
+    /// public as the kernel's <c>MeasurementDiagnostics.AccuracyUnconfirmed</c>, which sits above this layer.</summary>
+    private static DiagnosticCode AccuracyUnconfirmed { get; } = new("measurement.accuracy-unconfirmed");
+
     private readonly int _p;
     // By derivative s (0, 1 and, for an offset, 2): the span's p + 1 - s homogeneous poles (w x, w y, w z, w), and de Boor's
     // u[k] - u[i + s] and knot differences by step r and pole j, the derivative's spline having degree p - s on the knots
@@ -261,7 +265,7 @@ internal sealed class NarrowSpan
 
             if (run > 1e-9)
             {
-                throw new UnconfirmedMeasureException(Diagnostic.Error(new DiagnosticCode("measurement.accuracy-unconfirmed"),
+                throw new UnconfirmedMeasureException(Diagnostic.Error(AccuracyUnconfirmed,
                     string.Create(System.Globalization.CultureInfo.InvariantCulture,
                         $"The length along an edge's curve on a surface (the edge has no 3D curve) can't be measured: its 2D B-spline's knot span [{a:R}, {b:R}] is only {(b - a) / Ulp(a, b):G3} units in the last place wide and holds {run:G3} of curve, too few parameters to integrate over, and a curve on a surface isn't evaluated from the span's start. Give the edge its 3D curve."))
                     .WithValue("first", a).WithValue("last", b));
@@ -453,7 +457,7 @@ internal sealed class NarrowSpan
     {
         NCollection_Array1<double> flat = spline.InternalKnotSequence();
         double u0 = flat[flat.Lower() + span], u1 = flat[flat.Lower() + span + 1];
-        return new UnconfirmedMeasureException(Diagnostic.Error(new DiagnosticCode("measurement.accuracy-unconfirmed"),
+        return new UnconfirmedMeasureException(Diagnostic.Error(AccuracyUnconfirmed,
             string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"The length along a B-spline curve (degree {spline.Degree}, {spline.ControlPointCount} poles) can't be measured: its knot span [{u0:R}, {u1:R}] is only {(u1 - u0) / Ulp(u0, u1):G3} units in the last place of its knots wide, too few parameters to integrate over, and {why}."))
             .WithValue("first", u0).WithValue("last", u1));
