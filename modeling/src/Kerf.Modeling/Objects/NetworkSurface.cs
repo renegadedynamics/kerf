@@ -115,6 +115,15 @@ public sealed record NetworkSurfaceOptions
     public bool AllowApproximate { get; init; }
 
     /// <summary>
+    /// How the surface is made through its curves: <see cref="NetworkFit.Exact"/>, the default, or
+    /// <see cref="NetworkFit.WithinTolerance"/>, a far smaller and quicker surface within the tolerance of them, for
+    /// previews and for curves whose knots don't line up, measured, warned of
+    /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>) and refused past the tolerance
+    /// (<see cref="ModelingDiagnostics.NetworkInexact"/>).
+    /// </summary>
+    public NetworkFit Fit { get; init; } = NetworkFit.Exact;
+
+    /// <summary>
     /// How long the surface may take: no limit by default, as <see cref="PatchOptions.Timeout"/>; any positive time up to
     /// 4294967294 ms to set one. Past it the surface fails with <see cref="ModelingDiagnostics.NetworkTimedOut"/>. It is
     /// observed between steps (the kernel's Gordon observes it between its stages), so it may run over by the longest step,
@@ -148,13 +157,41 @@ public sealed record NetworkSurfaceOptions
     public double CurvatureTolerance { get; init; } = 1e-3;
 }
 
+/// <summary>How a <see cref="NetworkSurface"/> is made through its curves (<see cref="NetworkSurfaceOptions.Fit"/>).</summary>
+public enum NetworkFit
+{
+    /// <summary>Exactly through the curves given: the kernel's Gordon surface. It keeps every curve's knots, so curves
+    /// whose knots don't line up make a large surface (six 11-point splines each way: 270 x 270 poles of degree 9, about
+    /// a second).</summary>
+    Exact,
+
+    /// <summary>
+    /// Within the tolerance of the curves (decision 95402). Each curve is refitted as a cubic B-spline on one knot vector
+    /// its family shares, crossing the other family at shared parameters and through the points where the curves given
+    /// meet, within a quarter of the tolerance of the curve given; the surface is the Gordon surface of the refitted
+    /// curves on those knots, so it has only their poles (six 11-point splines each way: 27 x 15 of degree 3, in about
+    /// 50 ms). It is measured against the curves given like any other and refused past the tolerance
+    /// (<see cref="ModelingDiagnostics.NetworkInexact"/>, as is a curve that can't be fitted on 128 spans: give a looser
+    /// <see cref="NetworkSurfaceOptions.Tolerance"/>); built, it is warned of
+    /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>), <see cref="NetworkSurfaceReport.Exact"/> is false and
+    /// <see cref="NetworkSurfaceReport.Deviation"/> says how far it is. Rational curves (arcs) are fitted like any other,
+    /// so <see cref="NetworkSurfaceOptions.AllowApproximate"/> isn't needed. A network with a closed curve (a tube) isn't
+    /// fitted: it is built exactly, as by default, and <see cref="NetworkSurfaceReport.Exact"/> says so. With
+    /// <see cref="NetworkSurfaceOptions.TangentTo"/> or <see cref="NetworkSurfaceOptions.CurvatureTo"/> the fitted surface
+    /// places the curves for the variational fill, in place of the exact one.
+    /// </summary>
+    WithinTolerance,
+}
+
 /// <summary>How a <see cref="NetworkSurface"/> was made, and how far it is from its curves.</summary>
 /// <param name="Exact">Whether the surface was built exactly through the curves; false where it was fitted
-/// (<see cref="NetworkSurfaceOptions.AllowApproximate"/>).</param>
+/// (<see cref="NetworkSurfaceOptions.AllowApproximate"/>, or <see cref="NetworkFit.WithinTolerance"/>).</param>
 /// <param name="AppliedTolerance">The tolerance applied, mm: the one given, or by default 1e-4, or 1e-5 times the
 /// network's size if smaller.</param>
 /// <param name="Deviation">The largest distance between the surface and any curve, both ways, mm: each curve's points
-/// from the surface, and the surface's own curve along it (its iso-parametric line) from the curve.</param>
+/// from the surface, and the surface's own curve along it (its iso-parametric line) from the curve. For a surface fitted
+/// within the tolerance (<see cref="NetworkFit.WithinTolerance"/>), no less than each refitted curve's distance from the
+/// curve given at matched parameters, measured densely and refined about its largest.</param>
 /// <param name="CornerGap">The largest gap at which a section and a rail were taken to meet, mm.</param>
 /// <param name="SectionsClosed">Whether the sections are closed, so the surface is closed across them (a tube).</param>
 /// <param name="RailsClosed">Whether the rails are closed, so the surface is closed along them.</param>

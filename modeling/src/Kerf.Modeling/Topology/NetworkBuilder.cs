@@ -41,6 +41,8 @@ internal static partial class NetworkBuilder
         if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
             throw new LayerArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture,
                 $"A network surface's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
+        if (!Enum.IsDefined(options.Fit))
+            throw new LayerArgumentException($"A network surface's Fit must be NetworkFit.Exact or NetworkFit.WithinTolerance, not {(int)options.Fit}.", nameof(options));
         // As a patch's (decision 93401)
         if (options.TangentTo.IsDefault || options.CurvatureTo.IsDefault)
             throw new LayerArgumentException("A network surface's TangentTo and CurvatureTo must be arrays, empty for none.", nameof(options));
@@ -154,12 +156,20 @@ internal static partial class NetworkBuilder
 
         // A lower bound on the poles before anything is built, from the merged knot vectors at the curves' own degree
         // (decision 93403): refused at once only well past the limit; the poles built are counted after, the real gate
-        var (across, along, degree) = Estimate(sections, rails);
-        long estimate = (long)across * along;
-        if (estimate > EstimateMargin * PoleLimit)
+        // Not for a fit asked within the tolerance, whose surface merges no knots (decision 95402), unless it falls back
+        void RefuseTooManyKnots()
+        {
+            var (across, along, degree) = Estimate(sections, rails);
+            long estimate = (long)across * along;
+            if (estimate <= EstimateMargin * PoleLimit)
+                return;
             throw Refusal(ModelingDiagnostics.NetworkTooComplex, string.Create(CultureInfo.InvariantCulture,
-                $"The network surface would take at least {estimate} poles before it is built ({across} across its sections times {along} along its rails, at their degree {degree}: its curves' knots don't line up, so each one's are kept apart), more than {PoleLimit}. Use fewer curves, or curves of fewer poles sharing their knots (each family's curves made alike, as by one fit)."),
+                $"The network surface would take at least {estimate} poles before it is built ({across} across its sections times {along} along its rails, at their degree {degree}: its curves' knots don't line up, so each one's are kept apart), more than {PoleLimit}. Use fewer curves, or curves of fewer poles sharing their knots (each family's curves made alike, as by one fit), or fit it within the tolerance (NetworkSurfaceOptions.Fit)."),
                 [("poles", estimate), ("limit", PoleLimit)], shapes);
+        }
+        bool fit = request.Options.Fit == NetworkFit.WithinTolerance;
+        if (!fit)
+            RefuseTooManyKnots();
 
         // Each section crosses each rail once, within a tenth of the tolerance
         var errors = new List<Diagnostic>();
@@ -212,20 +222,37 @@ internal static partial class NetworkBuilder
             throw Failures.Failed([.. errors]);
 
         // Asked tangent or curvature continuous at the boundary: the variational fill through the curves (decision 93401)
-        if (!request.Options.TangentTo.IsEmpty || !request.Options.CurvatureTo.IsEmpty)
-            return Continuous(request, sections, rails, tolerance, cornerGap, shapes, token);
+        bool continuous = !request.Options.TangentTo.IsEmpty || !request.Options.CurvatureTo.IsEmpty;
+        // Asked fitted within the tolerance (decision 95402): the curves refitted on knots each family shares and the
+        // Gordon surface summed on those, measured against the curves given. A network it doesn't take (a closed curve) is
+        // built exactly, as by default; one it can't hold within the tolerance is refused
+        (GordonSurface Surface, Measured Measure)? compact = null;
+        if (fit)
+        {
+            compact = Compact(sections, rails, crossed, tolerance, shapes, refuse: !continuous, token);
+            if (compact is null)
+                RefuseTooManyKnots();
+        }
+
+        // Asked tangent or curvature continuous at the boundary: the variational fill through the curves (decision 93401),
+        // placed by the fitted surface where one was asked and made
+        if (continuous)
+            return Continuous(request, sections, rails, tolerance, cornerGap, shapes, token, compact);
 
         // The kernel's Gordon surface: exact, or approximate where allowed (and, where not, tried to say what it would give)
         var sectionCurves = sections.Select(c => c.Curve).ToList();
         var railCurves = rails.Select(c => c.Curve).ToList();
-        var made = Surfaces.Gordon(sectionCurves, railCurves, tolerance);
-        GordonSurface? gordon = null;
-        Measured? measure = null;
+        GordonSurface? gordon = compact?.Surface;
+        Measured? measure = compact?.Measure;
+        Result<GordonSurface> made = compact is null ? Surfaces.Gordon(sectionCurves, railCurves, tolerance) : compact.Value.Surface;
         string? inexact = null;
         Diagnostic? kernel = null;
         (Strand Strand, Point3D At)? worst = null;
         double exactDeviation = double.NaN;
-        if (made.TryGetValue(out var exact))
+        if (compact is not null)
+        {
+        }
+        else if (made.TryGetValue(out var exact))
         {
             CheckPoles(exact.Surface, shapes);
             var measured = Measure(exact.Surface, sections, rails, exact, token);
@@ -308,8 +335,8 @@ internal static partial class NetworkBuilder
                 .WithValue("section", ripple.Section).WithValue("rail", ripple.Rail).WithValue("ripple", ripple.Ratio).WithValue("bulge", ripple.Bulge), ripple.At));
         if (gordon.IsApproximate)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NetworkApproximate, string.Create(CultureInfo.InvariantCulture,
-                    $"The network surface was fitted approximately, not built exactly through its curves: it is {final.Deviation:G3} mm from them at most, within its tolerance of {tolerance:G3} mm."))
-                .WithValue("deviation", final.Deviation).WithValue("tolerance", tolerance));
+                    $"The network surface was fitted {(compact is null ? "approximately" : "within its tolerance, as asked (NetworkSurfaceOptions.Fit)")}, not built exactly through its curves: it is {final.Deviation:G3} mm from them at most, within its tolerance of {tolerance:G3} mm."))
+                .WithValue("deviation", final.Deviation).WithValue("tolerance", tolerance).WithValue("fit", compact is null ? 0 : 1));
 
         // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 93001). A
         // sheet can pass through another with no normal turning over and no two curves meeting, beside a boundary curve
@@ -327,6 +354,69 @@ internal static partial class NetworkBuilder
             sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, ripple.Ratio,
             [.. sections.Select(c => final.Curves[c])], [.. rails.Select(c => final.Curves[c])]);
         return (face, report);
+    }
+
+    // A fitted curve is held within this fraction of the tolerance of the curve given, at matched parameters; the rest is
+    // for the gap at the crossings (a tenth) and the measure after
+    internal const double FitFraction = 0.25;
+
+    /// <summary>
+    /// The surface fitted within the tolerance (<see cref="NetworkFit.WithinTolerance"/>, decision 95402): the curves
+    /// refitted on knots each family shares and the Gordon surface summed on them (<see cref="NetworkFitting"/>), measured
+    /// against the curves given both ways like any other, each curve's figure no less than its fitted curve's distance
+    /// from it at matched parameters. Null where the network isn't one the fit takes (a closed curve), which is then built
+    /// exactly; a curve that can't be fitted within the tolerance, or a surface measured past it, is refused where
+    /// <paramref name="refuse"/> (else null too).
+    /// </summary>
+    private static (GordonSurface Surface, Measured Measure)? Compact(List<Strand> sections, List<Strand> rails,
+        Dictionary<(int Section, int Rail), Contact> crossed, double tolerance, Shape[] shapes, bool refuse, CancellationToken token)
+    {
+        // A crossing within the meeting distance of a curve's end is at the end, as the kernel's Gordon takes it, so the
+        // surface ends on the curve across it, not a sliver past it
+        double meet = MeetFraction * tolerance;
+        double At(Strand strand, Contact contact) =>
+            strand.P[0].DistanceTo(contact.At) <= meet ? strand.Range.Minimum
+            : strand.P[^1].DistanceTo(contact.At) <= meet ? strand.Range.Maximum
+            : strand.IsSection ? contact.S : contact.R;
+        var s = sections.Select(c => new NetworkFitting.Curve(c.Curve, c.Range, [.. rails.Select(r => At(c, crossed[(c.Index, r.Index)]))],
+            [.. rails.Select(r => crossed[(c.Index, r.Index)].At)], c.ClosedWithin(tolerance))).ToList();
+        var r = rails.Select(c => new NetworkFitting.Curve(c.Curve, c.Range, [.. sections.Select(x => At(c, crossed[(x.Index, c.Index)]))],
+            [.. sections.Select(x => crossed[(x.Index, c.Index)].At)], c.ClosedWithin(tolerance))).ToList();
+        var outcome = NetworkFitting.Fit(s, r, FitFraction * tolerance, token);
+        if (outcome.Loose is { } loose)
+        {
+            if (!refuse)
+                return null;
+            var strand = (loose.IsSection ? sections : rails)[loose.Index];
+            throw Failures.Failed([Located(Diagnostic.Error(ModelingDiagnostics.NetworkInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"The network surface can't be fitted within its tolerance of {tolerance:G3} mm (NetworkSurfaceOptions.Fit): {strand.Name} {strand.Index + 1}, refitted on {loose.Spans} spans of the knots its family shares, is still {loose.Deviation:G3} mm from the curve given at {Formatting.Point(loose.At)}, more than {FitFraction * tolerance:G3} mm (a quarter of the tolerance). Give a looser Tolerance, or build it exactly (NetworkFit.Exact)."))
+                .WithValue(strand.Name, strand.Index).WithValue("deviation", loose.Deviation).WithValue("tolerance", tolerance).WithValue("fit", 1), loose.At)
+                .WithShapes([strand.Edge])]);
+        }
+        if (outcome.Fit is not { } fit)
+            return null;
+        CheckPoles(fit.Surface, shapes);
+        var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU]);
+        var measured = Measure(fit.Surface, sections, rails, gordon, token);
+        // Each curve's figure: the larger of the surface measured against it and its fitted curve against it
+        var curves = new Dictionary<Strand, NetworkCurveReport>();
+        double largest = measured.Deviation;
+        var worst = measured.Worst;
+        foreach (var (strand, report) in measured.Curves)
+        {
+            double fitted = (strand.IsSection ? fit.SectionDeviation : fit.RailDeviation)[strand.Index];
+            curves[strand] = report with { Deviation = Math.Max(report.Deviation, fitted) };
+            largest = Math.Max(largest, fitted);
+        }
+        measured = measured with { Deviation = largest, Curves = curves };
+        if (measured.Deviation <= tolerance)
+            return (gordon, measured);
+        if (!refuse)
+            return null;
+        throw Failures.Failed([Located(Diagnostic.Error(ModelingDiagnostics.NetworkInexact, string.Create(CultureInfo.InvariantCulture,
+                $"The network surface fitted within its tolerance (NetworkSurfaceOptions.Fit) is {measured.Deviation:G3} mm from {worst.Strand.Name} {worst.Strand.Index + 1} at {Formatting.Point(worst.At)}, more than its tolerance of {tolerance:G3} mm. Give a looser Tolerance, or build it exactly (NetworkFit.Exact)."))
+            .WithValue(worst.Strand.Name, worst.Strand.Index).WithValue("deviation", measured.Deviation).WithValue("tolerance", tolerance).WithValue("fit", 1), worst.At)
+            .WithShapes([worst.Strand.Edge])]);
     }
 
     private static void CheckPoles(BSplineSurface surface, Shape[] shapes)

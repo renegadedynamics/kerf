@@ -1023,6 +1023,28 @@ if (made.TryGetValue(out var surface))
   holes or inner curves rising well off the faces' surface (the fill needs its finer grids); inner curves leaving the
   boundary too steeply for the fill are refused, never built off. Give it a `Timeout` to bound it.
 
+**Fitted within the tolerance, for previews and large networks.** The exact surface keeps every curve's knots, so
+curves with knots of their own make a large, slow surface. Ask for a fitted one instead:
+
+```csharp
+var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance });
+if (made.TryGetValue(out var network))
+    Console.WriteLine($"{network.Report.Deviation} mm from its curves, {network.Report.PoleCount} poles");
+```
+
+- Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
+  surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
+  about 50 ms, against 270 x 270 of degree 9 in about a second).
+- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is how far it is,
+  `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
+- Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
+  point), never built exactly in its place. A `Tolerance` you give is used as given: for a preview, a looser one
+  (say 0.01) takes fewer poles still.
+- Folds are proved absent, ripples warned of and `Timeout` observed, as for the exact surface. Arcs and other
+  rational curves are fitted like any other, without `AllowApproximate`.
+- A network with a closed curve (a tube) isn't fitted: it is built exactly, and `Report.Exact` is true.
+- With `TangentTo` or `CurvatureTo`, the fitted surface places the curves for the fill in place of the exact one.
+
 Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
 (six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the
 fold proof); curves sharing their knots

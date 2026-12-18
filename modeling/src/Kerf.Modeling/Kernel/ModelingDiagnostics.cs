@@ -1114,14 +1114,17 @@ public static class ModelingDiagnostics
     /// <c>z</c>; rational curves of mixed weights do this to an exact construction), or not buildable exactly at all.
     /// Where <see cref="NetworkSurfaceOptions.AllowApproximate"/> wasn't set, value <c>approximate</c> 1, and an
     /// approximation is built to say what it would give: <c>fitted</c>, its measured deviation, and the message says
-    /// whether it would fold: <c>modeling.network-inexact</c>.
+    /// whether it would fold. Asked fitted within the tolerance (<see cref="NetworkFit.WithinTolerance"/>), a curve that
+    /// can't be refitted within a quarter of it, or the fitted surface measured past it: value <c>fit</c> 1, with the
+    /// curve, <c>deviation</c>, <c>tolerance</c> and the point: <c>modeling.network-inexact</c>.
     /// </summary>
     public static DiagnosticCode NetworkInexact { get; } = new("modeling.network-inexact");
 
     /// <summary>
     /// A warning: the <see cref="NetworkSurface"/> was fitted approximately (<see cref="NetworkSurfaceOptions.AllowApproximate"/>),
-    /// not built exactly through its curves; it is within its tolerance of them, measured. Values <c>deviation</c> and
-    /// <c>tolerance</c>: <c>modeling.network-approximate</c>.
+    /// or within its tolerance as asked (<see cref="NetworkFit.WithinTolerance"/>, value <c>fit</c> 1, else 0), not built
+    /// exactly through its curves; it is within its tolerance of them, measured. Values <c>deviation</c>, <c>tolerance</c>
+    /// and <c>fit</c>: <c>modeling.network-approximate</c>.
     /// </summary>
     public static DiagnosticCode NetworkApproximate { get; } = new("modeling.network-approximate");
 
