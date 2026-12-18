@@ -76,16 +76,20 @@ internal static partial class PatchBuilder
             throw new LayerArgumentException($"A patch's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
         if (!(options.AngularTolerance.Radians > 0) || !double.IsFinite(options.AngularTolerance.Radians))
             throw new LayerArgumentException("A patch's angular tolerance must be positive and finite.", nameof(options));
+        if (!(options.CurvatureTolerance > 0) || !double.IsFinite(options.CurvatureTolerance))
+            throw new LayerArgumentException($"A patch's curvature tolerance must be positive and finite, not {options.CurvatureTolerance}.", nameof(options));
         if (options.MaxDegree < 3)
             throw new LayerArgumentException($"A patch's highest degree must be at least 3, not {options.MaxDegree}.", nameof(options));
         if (options.MaxSegments < 1)
             throw new LayerArgumentException($"A patch's most segments must be at least 1, not {options.MaxSegments}.", nameof(options));
         if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
             throw new LayerArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture, $"A patch's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
-        if (options.TangentTo.IsDefault || options.Points.IsDefault)
-            throw new LayerArgumentException("A patch's TangentTo and Points must be arrays, empty for none.", nameof(options));
+        if (options.TangentTo.IsDefault || options.CurvatureTo.IsDefault || options.Points.IsDefault)
+            throw new LayerArgumentException("A patch's TangentTo, CurvatureTo and Points must be arrays, empty for none.", nameof(options));
         if (options.TangentTo.Any(f => f.IsDefault))
             throw new LayerArgumentException("A face given to a patch's TangentTo is null.", nameof(options));
+        if (options.CurvatureTo.Any(f => f.IsDefault))
+            throw new LayerArgumentException("A face given to a patch's CurvatureTo is null.", nameof(options));
         if (options.Points.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)))
             throw new LayerArgumentException("A point given to a patch's Points isn't finite.", nameof(options));
         return new Request(edges.ToImmutable(), options);
@@ -101,7 +105,8 @@ internal static partial class PatchBuilder
         public required Edge Edge { get; set; }          // the given edge, or rebuilt to close a gap
         public double Moved { get; set; }                // how far its ends were moved to close a gap
         public required bool Forward { get; set; }       // the loop runs from its curve's first parameter to its last
-        public Face? Support { get; set; }               // the face it is asked tangent to
+        public Face? Support { get; set; }               // the face it is asked tangent (or curvature continuous) to
+        public bool Curved { get; set; }                 // asked curvature continuous to it (G2), not only tangent
         public Edge SupportEdge { get; set; }            // that face's edge along it
         public PatchTangentMatch? Match { get; set; }
         private Curve3D? _curve;
@@ -567,10 +572,18 @@ internal static partial class PatchBuilder
 
     // ---- Tangency asked ----
 
-    // Each face asked tangent to, matched to the loop's edges lying on it
+    // Each face asked tangent or curvature continuous to, matched to the loop's edges lying on it. A face in both lists is
+    // one face, asked curvature continuous (which is tangent too)
     private static void MatchTangents(List<Run> loop, PatchOptions options, double match)
     {
-        foreach (var face in options.TangentTo)
+        var faces = new List<(Face Face, bool Curved)>();
+        foreach (var face in options.TangentTo.Concat(options.CurvatureTo))
+        {
+            bool curved = options.CurvatureTo.Any(f => f.IsSame(face));
+            if (!faces.Any(x => x.Face.IsSame(face)))
+                faces.Add((face, curved));
+        }
+        foreach (var (face, curved) in faces)
         {
             var faceEdges = face.SubShapes<Edge>().Where(e => !e.IsDegenerate).ToList();
             bool touched = false;
@@ -592,14 +605,14 @@ internal static partial class PatchBuilder
                     continue;
                 if (run.Support is { } already && !already.IsSame(face))
                     throw Refusal(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
-                        $"Edge {run.Index + 1} of the patch's boundary lies on two of the faces it is asked tangent to, so it can't be tangent to both."),
+                        $"Edge {run.Index + 1} of the patch's boundary lies on two of the faces it is asked tangent or curvature continuous to, so it can't be tangent to both."),
                         [("edge", run.Index + 1)], run.Given, already, face);
-                (run.Support, run.SupportEdge, run.Match) = (face, on, how);
+                (run.Support, run.SupportEdge, run.Match, run.Curved) = (face, on, how, curved);
                 touched = true;
             }
             if (!touched)
                 throw Refusal(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
-                    $"A face the patch is asked tangent to holds none of its boundary's edges, nor an edge along one within {match:G3} mm."), [], face);
+                    $"A face the patch is asked {(curved ? "curvature continuous" : "tangent")} to holds none of its boundary's edges, nor an edge along one within {match:G3} mm."), [], face);
         }
     }
 
@@ -625,8 +638,9 @@ internal static partial class PatchBuilder
     // A corner no surface can be tangent at as asked (decision 3327, the reason value): reason 1, two edges asked tangent
     // meet there and their faces' tangent planes differ; reason 2, an edge asked tangent meets one that isn't, and that
     // edge leaves the face's tangent plane there, so a surface along both edges can't be tangent to the face
-    private static void CheckCorners(List<Run> loop, Angle tolerance)
+    private static void CheckCorners(List<Run> loop, PatchOptions options, double size)
     {
+        var tolerance = options.AngularTolerance;
         int n = loop.Count;
         if (n < 2)
             return;
@@ -653,7 +667,10 @@ internal static partial class PatchBuilder
                 over.Add((i + 1, a, b, leaves, 2));
         }
         if (over.Count == 0)
+        {
+            CheckCurvatureCorners(loop, size, options.CurvatureTolerance);
             return;
+        }
         var first = over[0];
         string Said((int Corner, Run A, Run B, double Angle, int Reason) o) => o.Reason == 1
             ? string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edges {o.A.Index + 1} and {o.B.Index + 1}: the faces' tangent planes differ by {o.Angle:F2}°)")
@@ -665,6 +682,25 @@ internal static partial class PatchBuilder
         throw Refusal(ModelingDiagnostics.PatchCornerOverconstrained, string.Create(CultureInfo.InvariantCulture,
             $"The patch can't be tangent as asked at {(over.Count == 1 ? "the corner" : $"{over.Count} corners")} {corners}: {advice}"),
             [("angle", first.Angle), ("corner", first.Corner), ("reason", first.Reason)], [.. over.SelectMany(o => new Shape[] { o.A.Given, o.B.Given }).Distinct(ShapeComparer.Same)]);
+    }
+
+    // Corners no surface can be curvature continuous at as asked (reasons 3 and 4, decision 93103), refused
+    private static void CheckCurvatureCorners(List<Run> loop, double size, double tolerance)
+    {
+        var over = CurvatureCorners(loop, size, tolerance);
+        if (over.Count == 0)
+            return;
+        var first = over[0];
+        string Said((int Corner, Run A, Run B, double Error, int Reason) o) => o.Reason == 3
+            ? string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edges {o.A.Index + 1} and {o.B.Index + 1}: the faces' curvatures differ there by {o.Error:G3} of the larger)")
+            : string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edge {(o.A.Curved ? o.B.Index + 1 : o.A.Index + 1)} bends out of the face edge {(o.A.Curved ? o.A.Index + 1 : o.B.Index + 1)} is asked curvature continuous to differently from that face along its way, by {o.Error:G3} of the larger curvature)");
+        string corners = string.Join(", ", over.Select(Said));
+        string advice = over.All(o => o.Reason == 3)
+            ? "a surface bends one way at a point, and there it would have to bend as both faces do. Ask curvature continuity along fewer edges (tangency along the others), or blend the faces so they bend alike at the corner."
+            : "a surface holding the edge bends along it as the edge does, and there it would have to bend as the face does. Ask curvature continuity along fewer edges, or give edges that bend at the corner as the face does.";
+        throw Refusal(ModelingDiagnostics.PatchCornerOverconstrained, string.Create(CultureInfo.InvariantCulture,
+            $"The patch can't be curvature continuous as asked at {(over.Count == 1 ? "the corner" : $"{over.Count} corners")} {corners}: {advice}"),
+            [("error", first.Error), ("corner", first.Corner), ("reason", first.Reason)], [.. over.SelectMany(o => new Shape[] { o.A.Given, o.B.Given }).Distinct(ShapeComparer.Same)]);
     }
 
     // The face's normal where its edge passes nearest to p (through the edge's curve on the face)
@@ -772,9 +808,10 @@ internal static partial class PatchBuilder
         var (area, points) = Polygon(runs);
         CheckArea(runs, points, area, tolerance, join);
         CheckCrossing(runs, tolerance, join);
-        CheckCorners(runs, options.AngularTolerance);
+        CheckCorners(runs, options, diagonal);
 
         bool tangent = runs.Any(r => r.Support is not null);
+        bool curved = runs.Any(r => r.Curved);
         var sides = Sides(runs, options.AngularTolerance);
         var loop = new Loop(runs, options, tolerance, join, diagonal, sides.Count, area, points);
 
@@ -787,7 +824,8 @@ internal static partial class PatchBuilder
                 && ShapeFactory.FromEdgesInAnyOrder(runs.Select(r => r.Edge)).TryKeep(out var wire)
                 && ShapeFactory.FromWire(wire, planarOnly: true).TryKeep(out var plane)
                 && Measured(PatchConstruction.Plane, plane, loop) is { } planar
-                && (!tangent || planar.Report.TangentAngle is { } a && a.Degrees <= options.AngularTolerance.Degrees))
+                && (!tangent || planar.Report.TangentAngle is { } a && a.Degrees <= options.AngularTolerance.Degrees)
+                && (!curved || planar.Report.CurvatureError <= options.CurvatureTolerance))
                 return Finished(planar, plane, loop);
         }
 
@@ -806,8 +844,24 @@ internal static partial class PatchBuilder
         }
 
         // The variational fill, where it is tried first; the plate where it doesn't apply or refuses, carrying its reason if
-        // the plate refuses too (decision 3327)
-        if (VariationalFor(sides.Count, options))
+        // the plate refuses too (decision 3327). Asked curvature continuous, the fill or nothing: the plate's G2 is never
+        // measured by the kernel and can't be held to the rule (decision 93102)
+        if (curved)
+        {
+            Diagnostic? why = null;
+            if (VariationalFor(sides.Count, options, tangent) && Variational(loop, sides, out why) is { } filled)
+                return filled;
+            var edge = runs.First(r => r.Curved);
+            string said = why is null
+                ? string.Create(CultureInfo.InvariantCulture, $"the variational fill, the one construction that can match curvature, doesn't take a loop of {sides.Count} side{(sides.Count == 1 ? "" : "s")}{(options.Points.IsEmpty ? "" : " or points asked")} (three to eight sides, no points)")
+                : "the variational fill, the one construction that can match curvature, didn't make it (the reason follows)";
+            var error = Diagnostic.Error(ModelingDiagnostics.PatchNotCurvatureContinuous, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch can't be made curvature continuous along edge {edge.Index + 1} as asked: {said}. Ask tangency (TangentTo) instead, or patch the loop in parts."))
+                .WithValue("tolerance", options.CurvatureTolerance).WithValue("edge", edge.Index + 1)
+                .WithShapes([.. runs.Select(r => (Shape)r.Given)]);
+            throw Failures.Failed(why is null ? [error] : [error, why]);
+        }
+        if (VariationalFor(sides.Count, options, tangent))
         {
             if (Variational(loop, sides, out var refused) is { } filled)
                 return filled;
@@ -1041,6 +1095,7 @@ internal static partial class PatchBuilder
     private static bool Within(PatchReport report, Loop loop) =>
         report.Deviation <= loop.Tolerance
         && (report.TangentAngle is null || report.TangentAngle.Value.Degrees <= loop.Options.AngularTolerance.Degrees)
+        && (report.CurvatureError is null || report.CurvatureError <= loop.Options.CurvatureTolerance)
         && report.PointDeviations.All(d => d <= loop.Tolerance);
 
     // The plate's constraints: each edge, tangent (G1) to its face along that face's own edge where it has one
@@ -1331,6 +1386,11 @@ internal static partial class PatchBuilder
             var worst = report.Edges.Select((e, i) => (e, i)).Where(x => x.e.TangentAngle is not null).MaxBy(x => x.e.TangentAngle!.Value.Degrees);
             throw NotTangent(loop.Runs.First(r => r.Index == worst.i), angle.Degrees, options, report.Construction);
         }
+        if (report.CurvatureError is { } bent && !(bent <= options.CurvatureTolerance))
+        {
+            var worst = measure.Curvatures.MaxBy(c => c.Error);
+            throw NotCurved(loop.Runs.First(r => r.Index == worst.Run), worst.Error, worst.At, worst.Patch, worst.Face, report.Construction, options.CurvatureTolerance);
+        }
         var largest = report.Edges.Select((e, i) => (e, i)).MaxBy(x => x.e.Deviation);
         if (largest.e.Deviation > tolerance)
             throw Refusal(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
@@ -1414,6 +1474,10 @@ internal static partial class PatchBuilder
     /// <summary>The report; for each point asked, whether it lies outside the face, and its distance from the untrimmed surface.</summary>
     private sealed record Measure(PatchReport Report, ImmutableArray<bool> Outside, ImmutableArray<double> SurfaceGaps)
     {
+        /// <summary>Each edge asked curvature continuous: its index given, its largest error, where, and the two normal
+        /// curvatures across it there.</summary>
+        public ImmutableArray<(int Run, double Error, Point3D At, double Patch, double Face)> Curvatures { get; init; } = [];
+
         /// <summary>How far a plate's face lies inside from a far finer approximation of its plate (NaN if that couldn't be
         /// made); 0 until measured, which is only where the face meets its boundary.</summary>
         public double Approximation { get; init; }
@@ -1565,6 +1629,7 @@ internal static partial class PatchBuilder
         }
         var reports = new PatchEdgeReport[runs.Count];
         double? largestAngle = null;
+        var curvatures = ImmutableArray.CreateBuilder<(int, double, Point3D, double, double)>();
         for (int i = 0; i < runs.Count; i++)
         {
             var run = runs[i];
@@ -1578,7 +1643,15 @@ internal static partial class PatchBuilder
                 angle = Angle.FromDegrees(worst);
                 largestAngle = Math.Max(largestAngle ?? 0, worst);
             }
-            reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, deviation, run.Support, run.Match, angle);
+            double? bent = null;
+            Point3D? bentAt = null;
+            if (run.Curved && run.Support is { } curvedTo)
+            {
+                var (error, at, kp, kf) = CurvatureError(run, curvedTo, surface, mine, loop.Diagonal);
+                (bent, bentAt) = (error, at);
+                curvatures.Add((run.Index, error, at, kp, kf));
+            }
+            reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, deviation, run.Support, run.Match, angle, bent, bentAt);
         }
         // Each point's distance from the face, within its boundary: a point the surface passes through only beyond the
         // boundary is outside the loop
@@ -1599,8 +1672,9 @@ internal static partial class PatchBuilder
             outside[k] = gap <= loop.Tolerance;
         }
         var report = new PatchReport(construction, loop.Sides, loop.Tolerance, reports.Max(r => r.Deviation),
-                                     largestAngle is { } a ? Angle.FromDegrees(a) : null, [.. reports], [.. deviations]);
-        return new Measure(report, [.. outside], [.. gaps]);
+                                     largestAngle is { } a ? Angle.FromDegrees(a) : null, [.. reports], [.. deviations],
+                                     curvatures.Count == 0 ? null : curvatures.Max(c => c.Item2));
+        return new Measure(report, [.. outside], [.. gaps]) { Curvatures = curvatures.ToImmutable() };
     }
 
     // One of the patch's edges, with its 3D curve and its curve on the patch's surface
