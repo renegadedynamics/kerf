@@ -20,11 +20,17 @@
     found, and the extra edge is said to be left out (`modeling.curves-left-out`);
   - where the extra edges lie along that loop (an arc, its diameter, and the diameter again in two halves), they aren't
     left out, as edges along a loop never were, so what was refused is now the face (the half disc).
-- **Fixed: `FillOutline` could drop a curve that only touches the loop at a few points** (decision 92206). A closed
-  spline through eight points of a circle, with the circle, made the spline's disc and dropped the circle silently (it
-  is 0.113 off the spline between them): the test of an edge lying on another sampled nine points, which landed on the
-  spline's nodes. It now samples 65 points and searches for the largest distance, and two curves between the same ends
-  must each lie on the other. The circle is now said to be left out (`modeling.curves-left-out`).
+- **Fixed: `FillOutline` could drop a curve that only touches the loop at a few points, or a straight edge beside a
+  near-copy of it** (decision 92206). A closed spline through eight points of a circle, with the circle, made the
+  spline's disc and dropped the circle silently (it is 0.113 off the spline between them); a rectangle's top given as a
+  line and again as a spline with a spike 0.1 wide dropped the line. Whether an edge lies on another is now decided
+  exactly, not by sampling: the same line, the same circle or ellipse, or the same spline definition (poles, weights and
+  knots, either way round), with its range covered. Both are now said to be left out (`modeling.curves-left-out`).
+  - **Results change:** a duplicate that is the same curve but defined differently (a spline fitted again, a circle given
+    as a spline, a line given as a spline of more than two poles) is no longer dropped: it is said to be left out, and the
+    message says it runs between the same ends as the loop's edge but can't be shown to be the same curve, so give one of them. Duplicates made the same way
+    (the same circle, arc, ellipse or spline twice, either way round, or turned about the circle's center) still make the
+    face.
 - **Changed: a symmetric extrude is now built as one prism**, owner-approved (decision 92205). This applies to one face
   extruded both ways by an amount, untapered, cleaned, and needing no clean: lines and circles square to the extrusion,
   no two edges in line. It used to be two prisms fused and cleaned.
