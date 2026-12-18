@@ -127,6 +127,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | (ocp-tessellate, for viewers) | `Triangulate(…)` returns a `ShapeMesh` (faces, edges and vertices in the shape's order); `TriangulateTree()` a `MeshNode` tree for assemblies |
 | `make_constrained_arcs(a, b, radius=r)`, `(a, b, c)`, `(a, center=p)`, `(a, radius=r, center_on=c)` | `new ConstrainedArcs(…)` (`ConstrainedArcs.Make(…)` as a result), its constructors, each target a `Tangent` (from an `Edge`, `Axis`, `Vector` or `Vertex`, or `new Tangent(edge, Tangency.Enclosing)`) |
 | `make_constrained_arcs(a, b, center_on=c)` | `ConstrainedArcs.CenteredOn(a, b, c)` (`MakeCenteredOn` as a result): three targets would be ambiguous with the three-tangent form |
+| `Face.make_gordon_surface(profiles, guides, tolerance=…)` | `new NetworkSurface(sections, rails, options)` (`NetworkSurface.Make(…)` as a result; 0.13, decision 92902): the profiles are `sections` and the guides `rails`, as in `Loft`. Each section must cross each rail once, within a tenth of the tolerance, or it is refused; the surface is measured against every curve, and `Report` says how far it is and where each curve lies on it. build123d returns the OCCT surface unchecked |
 | `make_constrained_lines(a, b)`, `(a, axis, angle=…)`, `(a, axis, direction=…)` | `new ConstrainedLines(…)` (`ConstrainedLines.Make(…)`), its constructors |
 
 ## Objects

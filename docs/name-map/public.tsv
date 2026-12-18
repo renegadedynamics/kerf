@@ -110,6 +110,7 @@ Kerf.Construction.ConstructionDiagnostics.FillNotTangent			diagnostic	code const
 Kerf.Construction.ConstructionDiagnostics.FillSlopeKink			diagnostic	code construction.fill-slope-kink; lane PLATEBULGE: a degree-3 fill refused at a straight joint where the slope jumps
 Kerf.Construction.ConstructionDiagnostics.FillUndetermined			diagnostic	code construction.fill-undetermined; lane PLATEBULGE: a filling that leans on a plate polynomial its boundary leaves free
 Kerf.Construction.ConstructionDiagnostics.FillUnmeasured			diagnostic	code construction.fill-unmeasured; lane PLATEBULGE: a fill whose plate couldn't be measured for determinacy (warning)
+Kerf.Construction.ConstructionDiagnostics.GordonFailed			diagnostic	code construction.gordon-failed; new in 0.13.0 (decision 92901)
 Kerf.Construction.ConstructionDiagnostics.HelixFailed			diagnostic	code construction.helix-failed; was Kerf.Construction.Sweeps.HelixFailed
 Kerf.Construction.ConstructionDiagnostics.HelixToleranceExceeded			diagnostic	code construction.helix-tolerance-exceeded; was Kerf.Construction.Sweeps.HelixTolerance
 Kerf.Construction.ConstructionDiagnostics.ImpossibleContact			diagnostic	R1: new property for the inline code construction.impossible-contact
@@ -180,6 +181,16 @@ Kerf.Construction.FillOptions.SamplesPerCurve			member	was Kerf.Construction.Fil
 Kerf.Construction.FillOptions.ToString			member	to fill
 Kerf.Construction.FillOptions.Tolerance2D			member	
 Kerf.Construction.FillOptions.Tolerance3D			member	
+Kerf.Construction.GordonSurface	GeomFill_Gordon::BuildReport		type	new in 0.13.0 (decision 92901)
+Kerf.Construction.GordonSurface.ContactGap			member	new in 0.13.0 (decision 92901)
+Kerf.Construction.GordonSurface.Deconstruct			member	new in 0.13.0 (decision 92901)
+Kerf.Construction.GordonSurface.Equals			member	new in 0.13.0 (decision 92901)
+Kerf.Construction.GordonSurface.GetHashCode			member	new in 0.13.0 (decision 92901)
+Kerf.Construction.GordonSurface.GuideParameters			member	new in 0.13.0 (decision 92901)
+Kerf.Construction.GordonSurface.IsApproximate			member	new in 0.13.0 (decision 92901)
+Kerf.Construction.GordonSurface.ProfileParameters			member	new in 0.13.0 (decision 92901)
+Kerf.Construction.GordonSurface.Surface			member	new in 0.13.0 (decision 92901)
+Kerf.Construction.GordonSurface.ToString			member	new in 0.13.0 (decision 92901)
 Kerf.Construction.HelixOptions			type	
 Kerf.Construction.HelixOptions.Continuity			member	
 Kerf.Construction.HelixOptions.Default			member	
@@ -263,6 +274,7 @@ Kerf.Construction.Surfaces			type
 Kerf.Construction.Surfaces.Coons			member	to fill
 Kerf.Construction.Surfaces.Fill			member	
 Kerf.Construction.Surfaces.Folds			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.Surfaces.Gordon	GeomFill_Gordon		member	new in 0.13.0 (decision 92901)
 Kerf.Construction.SweepBend			type	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Abscissa			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Deconstruct			member	new in 0.12.0 (decisions 3381 to 3394)
@@ -4259,6 +4271,16 @@ Kerf.Modeling.ModelingDiagnostics.LoopTouchesItself		loop_touches_itself	diagnos
 Kerf.Modeling.ModelingDiagnostics.MadeByShared		made_by_shared	diagnostic	code modeling.made-by-shared; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.MadeByUnknown		made_by_unknown	diagnostic	code modeling.made-by-unknown; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.MixedDimensions		mixed_dimensions	diagnostic	code modeling.mixed-dimensions; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.NetworkApproximate			diagnostic	code modeling.network-approximate; new in 0.13.0 (decision 92902)
+Kerf.Modeling.ModelingDiagnostics.NetworkCurvesMiss			diagnostic	code modeling.network-curves-miss; new in 0.13.0 (decision 92902)
+Kerf.Modeling.ModelingDiagnostics.NetworkFailed			diagnostic	code modeling.network-failed; new in 0.13.0 (decision 92902)
+Kerf.Modeling.ModelingDiagnostics.NetworkFolds			diagnostic	code modeling.network-folds; new in 0.13.0 (decision 92902)
+Kerf.Modeling.ModelingDiagnostics.NetworkInexact			diagnostic	code modeling.network-inexact; new in 0.13.0 (decision 92902)
+Kerf.Modeling.ModelingDiagnostics.NetworkNotGrid			diagnostic	code modeling.network-not-grid; new in 0.13.0 (decision 92902)
+Kerf.Modeling.ModelingDiagnostics.NetworkNotProved			diagnostic	code modeling.network-not-proved; new in 0.13.0 (decision 92911)
+Kerf.Modeling.ModelingDiagnostics.NetworkRipples			diagnostic	code modeling.network-ripples; new in 0.13.0 (decision 92902)
+Kerf.Modeling.ModelingDiagnostics.NetworkTimedOut			diagnostic	code modeling.network-timed-out; new in 0.13.0 (decision 92902)
+Kerf.Modeling.ModelingDiagnostics.NetworkTooComplex			diagnostic	code modeling.network-too-complex; new in 0.13.0 (decision 92902)
 Kerf.Modeling.ModelingDiagnostics.NoFaces		no_faces	diagnostic	code modeling.no-faces; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.NoHistory		no_history	diagnostic	code modeling.no-history; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.NoRegions		no_regions	diagnostic	code modeling.no-regions; b123d derived (verify)
@@ -4319,6 +4341,43 @@ Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeli
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
 Kerf.Modeling.ModelingException			type	
 Kerf.Modeling.ModelingException.TryGetInvalid		try_get_invalid	member	b123d derived (verify)
+Kerf.Modeling.NetworkCurveReport			type	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkCurveReport.Deconstruct			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkCurveReport.Deviation			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkCurveReport.Equals			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkCurveReport.GetHashCode			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkCurveReport.Given			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkCurveReport.Order			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkCurveReport.Reversed			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkCurveReport.ToString			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurface		make_gordon_surface	type	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurface.Make			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurface.Options			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurface.Report			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceOptions			type	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceOptions.AllowApproximate			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceOptions.Default			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceOptions.DefaultTolerance			member	to fill
+Kerf.Modeling.NetworkSurfaceOptions.Equals			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceOptions.GetHashCode			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceOptions.Timeout			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceOptions.ToString			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceOptions.Tolerance			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport			type	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.AppliedTolerance			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.CornerGap			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.Deconstruct			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.Deviation			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.Equals			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.Exact			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.GetHashCode			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.PoleCount			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.Rails			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.RailsClosed			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.Ripple			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.Sections			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.SectionsClosed			member	new in 0.13.0 (decision 92902)
+Kerf.Modeling.NetworkSurfaceReport.ToString			member	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NumberDisplay			enum	
 Kerf.Modeling.NumberDisplay.Decimal		decimal	enum-member	b123d derived (verify)
 Kerf.Modeling.NumberDisplay.Fraction		fraction	enum-member	b123d derived (verify)
@@ -4399,6 +4458,7 @@ Kerf.Modeling.PatchOptions.AngularTolerance			member	to fill
 Kerf.Modeling.PatchOptions.CurvatureTo			member	new in 0.13.0 (decision 93101)
 Kerf.Modeling.PatchOptions.CurvatureTolerance			member	new in 0.13.0 (decision 93101)
 Kerf.Modeling.PatchOptions.Default			member	to fill
+Kerf.Modeling.PatchOptions.DefaultTolerance			member	to fill
 Kerf.Modeling.PatchOptions.Equals			member	to fill
 Kerf.Modeling.PatchOptions.GetHashCode			member	to fill
 Kerf.Modeling.PatchOptions.MaxDegree			member	to fill

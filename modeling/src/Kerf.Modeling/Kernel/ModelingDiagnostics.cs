@@ -1091,4 +1091,88 @@ public static class ModelingDiagnostics
     /// <c>rate-error</c> (relative) and <c>tolerance</c> of the one that failed: <c>modeling.bridge-not-continuous</c>.
     /// </summary>
     public static DiagnosticCode BridgeNotContinuous { get; } = new("modeling.bridge-not-continuous");
+
+    /// <summary>
+    /// A section and a rail of a <see cref="NetworkSurface"/> don't cross exactly once: they meet two or more times
+    /// (within the applied tolerance), so which crossing the surface should pass through can't be told. Values
+    /// <c>section</c> and <c>rail</c> (their places in the lists given, from 0; the message counts from 1), <c>count</c>,
+    /// and <c>x</c>, <c>y</c>, <c>z</c> of the second crossing along the section: <c>modeling.network-not-grid</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkNotGrid { get; } = new("modeling.network-not-grid");
+
+    /// <summary>
+    /// A section and a rail of a <see cref="NetworkSurface"/> don't meet: they come no closer than <c>gap</c>, more than
+    /// a tenth of the applied tolerance (<c>limit</c>). Values <c>section</c>, <c>rail</c> (from 0), <c>gap</c>,
+    /// <c>limit</c>, and <c>x</c>, <c>y</c>, <c>z</c> midway between their nearest points:
+    /// <c>modeling.network-curves-miss</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkCurvesMiss { get; } = new("modeling.network-curves-miss");
+
+    /// <summary>
+    /// A <see cref="NetworkSurface"/> isn't within its tolerance of its curves: built and measured further than it from a
+    /// curve (values <c>section</c> or <c>rail</c>, from 0, <c>deviation</c>, <c>tolerance</c>, <c>x</c>, <c>y</c>,
+    /// <c>z</c>; rational curves of mixed weights do this to an exact construction), or not buildable exactly at all.
+    /// Where <see cref="NetworkSurfaceOptions.AllowApproximate"/> wasn't set, value <c>approximate</c> 1, and an
+    /// approximation is built to say what it would give: <c>fitted</c>, its measured deviation, and the message says
+    /// whether it would fold: <c>modeling.network-inexact</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkInexact { get; } = new("modeling.network-inexact");
+
+    /// <summary>
+    /// A warning: the <see cref="NetworkSurface"/> was fitted approximately (<see cref="NetworkSurfaceOptions.AllowApproximate"/>),
+    /// not built exactly through its curves; it is within its tolerance of them, measured. Values <c>deviation</c> and
+    /// <c>tolerance</c>: <c>modeling.network-approximate</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkApproximate { get; } = new("modeling.network-approximate");
+
+    /// <summary>
+    /// A warning: a cell of a <see cref="NetworkSurface"/> bulges from the Coons patch of its own four curves by more than
+    /// a quarter of its diagonal, so the surface waves between its curves while meeting them (uneven spacing along the
+    /// curves does this). Values <c>section</c> and <c>rail</c> (the cell's first section and rail, from 0; -1 where the
+    /// cell is bounded there by the surface's own edge instead), <c>ripple</c> (the bulge over the diagonal),
+    /// <c>bulge</c> (mm), <c>x</c>, <c>y</c>, <c>z</c>: <c>modeling.network-ripples</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkRipples { get; } = new("modeling.network-ripples");
+
+    /// <summary>
+    /// A <see cref="NetworkSurface"/> folds (its normal turning back or vanishing) or crosses itself. Values <c>x</c>,
+    /// <c>y</c>, <c>z</c> and, where it lies between curves that could be told, <c>section</c> and <c>rail</c> of the
+    /// cell (from 0). Two sections, or two rails, that meet anywhere but at an end of both are refused with it before
+    /// anything is built: values <c>section</c> or <c>rail</c> and <c>other</c> (the two, from 0), and the point where
+    /// they first meet. Where every curve of the other family is closed, one pair that is the same curve throughout and
+    /// lies on the closed curves' seam (the first and the last, closing the surface round) isn't refused:
+    /// <c>modeling.network-folds</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkFolds { get; } = new("modeling.network-folds");
+
+    /// <summary>
+    /// A <see cref="NetworkSurface"/> couldn't be proved free of folds and crossings (the kernel's
+    /// <c>Surfaces.Folds</c>
+    /// came back not proved): it may be sound, but it isn't built unproved. The message gives the proof's reason;
+    /// values <c>x</c>, <c>y</c>, <c>z</c> where the proof says where: <c>modeling.network-not-proved</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkNotProved { get; } = new("modeling.network-not-proved");
+
+    /// <summary>
+    /// A <see cref="NetworkSurface"/> would take more poles than 250,000, estimated before it is built from its curves'
+    /// own (their sums, one family times the other) or counted after: values <c>poles</c> and <c>limit</c>:
+    /// <c>modeling.network-too-complex</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkTooComplex { get; } = new("modeling.network-too-complex");
+
+    /// <summary>
+    /// A <see cref="NetworkSurface"/> wasn't made within <see cref="NetworkSurfaceOptions.Timeout"/>: value <c>limit</c>
+    /// (seconds): <c>modeling.network-timed-out</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkTimedOut { get; } = new("modeling.network-timed-out");
+
+    /// <summary>
+    /// The kernel couldn't build a <see cref="NetworkSurface"/> through curves that passed the checks: values
+    /// <c>stage</c> and <c>status</c>, the kernel's (<c>construction.gordon-failed</c>, kept beside it). Also where curves
+    /// of one family meet at a tip: the exact construction failed there (or came out off its curves) and the fitted
+    /// surface folds at the tip, with or without <see cref="NetworkSurfaceOptions.AllowApproximate"/>; values <c>tip</c> 1,
+    /// <c>section</c> or <c>rail</c> and <c>other</c> (two of the curves meeting there, from 0), <c>x</c>, <c>y</c>,
+    /// <c>z</c> (the tip): <c>modeling.network-failed</c>.
+    /// </summary>
+    public static DiagnosticCode NetworkFailed { get; } = new("modeling.network-failed");
 }

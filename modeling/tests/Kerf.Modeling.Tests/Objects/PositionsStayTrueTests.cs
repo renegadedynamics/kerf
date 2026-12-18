@@ -62,6 +62,7 @@ public class PositionsStayTrueTests(ITestOutputHelper output)
         new Text("Kerf", 5, new ModelTextOptions { Path = new CenterArc(P(0, 0), 20, Angle.FromDegrees(30), Angle.FromDegrees(120)), PositionOnPath = 0.1, Rotation = Angle.FromDegrees(25) }),
         new Text("Kerf", 5),
         new Patch([new Line(P(0, 0), P(4, 0, 1)), new Line(P(4, 0, 1), P(4, 3)), new Line(P(4, 3), P(0, 3, 1)), new Line(P(0, 3, 1), P(0, 0))]),
+        new NetworkSurface([new Line(P(0, 0), P(2, 0, 1)), new Line(P(0, 2, 1), P(2, 2))], [new Line(P(0, 0), P(0, 2, 1)), new Line(P(2, 0, 1), P(2, 2))]),
     ];
 
     private sealed record Move(string Name, Func<ModelShape, ModelShape> Apply, Func<ModelShape, Transform3D> Transformation);

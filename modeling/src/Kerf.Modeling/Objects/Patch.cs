@@ -145,11 +145,15 @@ public sealed record PatchOptions
     /// <summary>Points inside the loop the patch is to pass through (a plate surface then). Empty for none.</summary>
     public ImmutableArray<Point3D> Points { get; init; } = [];
 
+    /// <summary>The tolerance applied when none is given, mm, or 1e-5 times the loop's size if that is smaller.</summary>
+    public const double DefaultTolerance = 1e-4;
+
     /// <summary>
-    /// The largest distance accepted between the patch and its boundary or a point asked, in mm; applied as at most 1e-5
-    /// times the loop's size (its box's diagonal), so a small loop is held as closely as a large one.
+    /// The largest distance accepted between the patch and its boundary or a point asked, in mm, used as given. Null, the
+    /// default, for <see cref="DefaultTolerance"/> or 1e-5 times the loop's size (its box's diagonal) if that is smaller,
+    /// so a small loop is held as closely as a large one. <see cref="PatchReport.AppliedTolerance"/> says which was applied.
     /// </summary>
-    public double Tolerance { get; init; } = 1e-4;
+    public double? Tolerance { get; init; }
 
     /// <summary>The largest angle accepted between the patch and a face it is asked tangent to.</summary>
     public Angle AngularTolerance { get; init; } = Angle.FromDegrees(0.01);
@@ -229,7 +233,8 @@ public enum PatchTangentMatch
 /// <summary>How a <see cref="Patch"/> was made, and how far it is from what was asked.</summary>
 /// <param name="Construction">The surface made.</param>
 /// <param name="Sides">The loop's sides: runs of edges meeting within the angular tolerance.</param>
-/// <param name="AppliedTolerance">The tolerance applied, mm: the one asked, or 1e-5 times the loop's size if smaller; on a
+/// <param name="AppliedTolerance">The tolerance applied, mm: the one given, or by default 1e-4, or 1e-5 times the loop's
+/// size if smaller; on a
 /// quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges' own tolerance (decision 3324).</param>
 /// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm. Inside, a plate with no face
 /// asked tangent is only as true as this: it lies about 2.5 times it at most from the plate of the exact loop, as far as its

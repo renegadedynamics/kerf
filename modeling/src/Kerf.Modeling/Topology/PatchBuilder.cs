@@ -72,7 +72,7 @@ internal static partial class PatchBuilder
         }
         if (edges.Count == 0)
             throw new LayerArgumentException("A patch needs the edges of a closed loop, and none were given.", nameof(boundary));
-        if (!(options.Tolerance > 0) || !double.IsFinite(options.Tolerance))
+        if (options.Tolerance is { } asked && (!(asked > 0) || !double.IsFinite(asked)))
             throw new LayerArgumentException($"A patch's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
         if (!(options.AngularTolerance.Radians > 0) || !double.IsFinite(options.AngularTolerance.Radians))
             throw new LayerArgumentException("A patch's angular tolerance must be positive and finite.", nameof(options));
@@ -188,7 +188,7 @@ internal static partial class PatchBuilder
         }
     }
 
-    // The tolerance applied, T = min(asked, 1e-5 x the loop's diagonal), and the join tolerance, a tenth of it; the diagonal
+    // The tolerance applied, T = the one given, or by default min(1e-4, 1e-5 x the loop's diagonal) (decision 92912), and the join tolerance, a tenth of it; the diagonal
     // from the edges' points
     private static (double Tolerance, double Join, double Diagonal) Tolerances(ImmutableArray<Edge> edges, PatchOptions options)
     {
@@ -206,7 +206,7 @@ internal static partial class PatchBuilder
             }
         }
         double diagonal = minX > maxX ? 0 : new Point3D(minX, minY, minZ).DistanceTo(new Point3D(maxX, maxY, maxZ));
-        double tolerance = diagonal > 0 ? Math.Min(options.Tolerance, 1e-5 * diagonal) : options.Tolerance;
+        double tolerance = options.Tolerance ?? (diagonal > 0 ? Math.Min(PatchOptions.DefaultTolerance, 1e-5 * diagonal) : PatchOptions.DefaultTolerance);
         return (tolerance, JoinFraction * tolerance, diagonal);
     }
 

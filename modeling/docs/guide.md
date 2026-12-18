@@ -729,8 +729,8 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
   the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it
   was made tangent to with how that edge was found on it (`Match`: the face's own edge, or one lying along it).
-- **Tolerance.** `Tolerance` (1e-4 mm) is applied as at most 1e-5 times the loop's size, so a small loop is held as
-  closely as a large one. A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
+- **Tolerance.** By default 1e-4 mm, or 1e-5 times the loop's size if that is smaller, so a small loop is held as
+  closely as a large one; a `Tolerance` you give is used as given (`Report.AppliedTolerance` says which). A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
   figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
   `modeling.patch-tolerance-raised` and the figure, naming the patch's edges that carry the larger tolerance:
   everything made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong,
@@ -943,6 +943,61 @@ var bridgeSurface = SurfaceLoft([wireA, wireB], new ModelLoftOptions
     End = new SectionCondition.Curvature([faceB]),
 });
 ```
+
+### Network surfaces: one surface through curves in two directions
+
+`NetworkSurface` makes one face through a grid of curves: `sections` across it and `rails` along it, as `Loft` names
+them (build123d's `make_gordon_surface`, Rhino's NetworkSrf). Every section must cross every rail once. The curves may
+come in any order and either way round; each is an edge, or a wire or curve object of one edge.
+
+```csharp
+// z = x y / 10 over [0, 10]²: three straight sections across, three straight rails along
+var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(new Point3D(0, y, 0), new Point3D(10, y, y)));
+var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(new Point3D(x, 0, 0), new Point3D(x, 10, x)));
+Result<NetworkSurface> made = NetworkSurface.Make(sections, rails);
+if (made.TryGetValue(out var surface))
+    Console.WriteLine(surface.Report.Deviation);   // the largest distance from any curve, measured: rounding level here
+```
+
+Closed sections (circles, say) make a tube, closed across with a seam; capped with `Patch` faces, it sews into a solid
+with `Enclose`.
+
+What you get, and what is refused:
+
+- The surface passes through every curve within the applied tolerance (`NetworkSurfaceOptions.Tolerance`, 1e-4 mm,
+  by default, or 1e-5 times the network's size if smaller; a tolerance you give is used as given), **measured** both ways along every curve after it is built.
+  `Report.Sections` and `Report.Rails` give each curve's place across the surface (`Order`), whether it runs against the
+  surface (`Reversed`) and its own `Deviation`.
+- Only position is matched at the network's boundary (G0): the surface isn't made tangent to faces beside it.
+- A section and a rail that meet twice or more are refused (`modeling.network-not-grid`); ones that miss each other
+  by more than a tenth of the tolerance are refused (`modeling.network-curves-miss`), every such pair at once, each with
+  the two indexes (from 0), the gap and a point. Smaller gaps are closed; `Report.CornerGap` says the largest.
+- Rational curves of mixed weights (circular arcs of different spans: great circles on a sphere) can't be held together
+  by the exact construction, which then misses one family; Kerf measures that and refuses it (`modeling.network-inexact`),
+  saying how far off the approximation would be. With `AllowApproximate = true` the rational curves are fitted by
+  polynomial ones within a twentieth of the tolerance and the surface built through those, measured against the curves
+  given, and warned of (`modeling.network-approximate`); `Report.Exact` is false.
+- Two sections, or two rails, that meet anywhere but at their ends are refused before anything is built
+  (`modeling.network-folds`, with both indexes and the point): the surface between them would pinch and fold over. A
+  surface that folds (its normal turning over, or vanishing inside it) or passes through itself between its curves is
+  refused too (the same code). Where the rails are all closed (circles round a tube), repeat the first section as the
+  last at the rails' seam (where they start): the two are the same curve and close the surface round, the only form the
+  exact construction builds closed rails in; any other two that touch are still refused. The surface is then proved
+  free of folds and self-crossings by the kernel's `Surfaces.Folds` (kernel decision 93001), however small or near a
+  boundary curve the fold or crossing would be: one found is `modeling.network-folds` at the point; a surface the proof
+  can't settle either way (a crease sharper than it can follow, two parts too near to tell apart, its work limit) is
+  refused `modeling.network-not-proved` with the proof's reason, never built unproved. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
+  diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
+  a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
+- Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
+  fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
+  the point and two of the curves). End them short of the tip on a curve across, and close the end another way.
+- More than 250,000 poles is refused (`modeling.network-too-complex`); `Timeout` bounds the time.
+
+Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
+(six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the
+fold proof); curves sharing their knots
+stay small.
 
 ## 4. Selecting faces and edges
 
