@@ -1051,7 +1051,8 @@ public static class ModelingDiagnostics
     /// A <see cref="SectionCurve"/> of two faces that only touch: at points, with no curve through them (the values
     /// <c>touches</c>, <c>x</c>, <c>y</c>, <c>z</c>, the first point), or along a curve where they are tangent, which the
     /// kernel's section doesn't give in closed form (the values <c>angle</c>, the largest angle between the faces along it,
-    /// radians, and <c>x</c>, <c>y</c>, <c>z</c>), or that lie on each other over an area (the values <c>overlap</c> 1 and
+    /// radians, and <c>x</c>, <c>y</c>, <c>z</c>), that lie on each other over an area (the values <c>overlap</c> 1 and
+    /// <c>x</c>, <c>y</c>, <c>z</c>), or that meet so nearly tangent that where the curve lies can't be measured (the values
     /// <c>x</c>, <c>y</c>, <c>z</c>): <c>modeling.intersection-tangent</c> (decision 94704).
     /// </summary>
     public static DiagnosticCode IntersectionTangent { get; } = new("modeling.intersection-tangent");

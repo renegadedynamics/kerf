@@ -978,19 +978,26 @@ Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), 
 - **Measured.** A projected curve is a cubic B-spline through projected points, one piece per face it crosses and per edge
   of the curve given (corners kept where they meet), refined until the true projection, found afresh between every two
   of its points, is within half the tolerance, then measured at eighths between them, the largest refined to their
-  peak: `Report.Deviation`. A section is measured at dense points against both faces' surfaces. Unless the curve is the
+  peak: `Report.Deviation`; each fitted piece is then checked on its face by the kernel's certified edge × face meetings,
+  so it never runs off the face (over a hole or a gap) for longer than about twice the tolerance. A section is measured
+  at dense points (128 a piece and eighths of every B-spline span) by the distance to a point of the true curve that
+  Newton's method finds on both faces' surfaces at once, not to each surface alone (which understates it where the faces
+  cross at a shallow angle). At each point measured the figure is an upper bound; between them it is sampled. Unless the curve is the
   true one to rounding (`Report.Exact`: a line onto a plane, a plane's circle on a sphere) it warns
   `modeling.curve-approximate` with `deviation` and `tolerance`; past the tolerance it fails `modeling.curve-inexact`.
   The tolerance is `Tolerance` as given, or 1e-4 mm (1e-5 of the size if smaller).
-- **Touching faces.** Faces that only touch at points, lie on each other over an area (value `overlap`), or are tangent
-  along a curve, fail `modeling.intersection-tangent`:
+- **Touching faces.** Faces that only touch at points, lie on each other over an area (value `overlap`), meet so nearly
+  tangent that the curve's place can't be measured, or are tangent along a curve, fail `modeling.intersection-tangent`:
   along a tangent curve the place across the faces can't be told from the distance, so only the kernel's closed form is
   taken (a cylinder lying on a plane gives its line).
 - **Two views.** `FromViews(curveA, directionA, curveB, directionB)` projects `curveA` along `directionA` onto `curveB`
-  swept along `directionB`, so it is measured, chosen among and refused as a projection is. The directions must differ.
+  swept along `directionB`, so it is measured, chosen among and refused as a projection is. The directions must differ,
+  and no edge of `curveB` may be seen end on. `Report.Start` and `Report.End` say where along `curveA` the curve runs
+  (less than all of it where the views overlap over only part of it).
 - **Time.** `Timeout` (none by default) ends either with `modeling.curve-timed-out`; without one the work is capped.
-  A circle onto a plane or a cylinder takes about 3 ms, a plane through a sphere 1.3 ms, a plan circle with an
-  elevation line 4.4 ms (a curved elevation, swept as a general surface, about 100 ms).
+  A circle onto a plane or a cylinder takes about 13 ms (most of it the certified check on the face), a plane through
+  a sphere about 3 ms, a plan circle with an elevation line about 14 ms (a curved elevation, swept as a general
+  surface, about 150 ms).
 - Build123d's `project_to_shape` (Kerf's `Operations.Project` onto a plane aside) has no measured form; for a curve
   onto faces this is it.
 
