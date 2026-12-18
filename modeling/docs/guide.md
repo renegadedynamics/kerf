@@ -711,9 +711,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 
 - **Which surface.** A loop in one plane gives a plane, exact. A loop on a sphere, or asked tangent all round to faces
   on one sphere, cylinder, cone or torus, gives that surface trimmed by the loop, exact (`Quadric`, below). A loop of
-  exactly four sides (a side is a run of edges meeting smoothly) gives a Coons patch: its edges are the loop's curves
-  exactly. A loop of three or of five to eight sides, with or without faces asked tangent (`TangentTo`) and no points
-  asked, gives a variational fill (`Variational`): one trimmed B-spline surface of least bending over the loop, within
+  exactly four sides (a side is a run of edges meeting smoothly) with nothing asked tangent gives a Coons patch: its
+  edges are the loop's curves exactly. A loop of three or of five to eight sides, with or without faces asked tangent
+  (`TangentTo`) or curvature continuous (`CurvatureTo`), or of four asked either, and no points asked, gives a
+  variational fill (`Variational`): one trimmed B-spline surface of least bending over the loop, within
   the tolerance of its boundary and settled inside to half of it (it's refused, `modeling.patch-unsettled`, if it
   doesn't settle). Where the fill doesn't apply, or a patch is asked through points (`Points`), the patch is a plate:
   an approximated surface, within the tolerance of its boundary. The fill doesn't apply to two sides or more than
@@ -749,6 +750,29 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   down, which a plate can't, and a box's top asked tangent to itself along its rim would have to fold back. A corner
   where two such edges' faces meet at an angle (a box's top asked tangent to its walls) can't be tangent to both, and
   fails `modeling.patch-corner-overconstrained`, naming the corners.
+- **Curvature (G2).** `CurvatureTo` makes the patch tangent to each face along its edges and bending as the face bends
+  there: the same normal curvature in every direction, which is the same curvature across the edge (Class-A style
+  transitions, a hole closed so its highlights run on unbroken). It's measured densely along every such edge, over
+  every direction at each point, relative to the larger of the two surfaces' largest curvatures and one over the
+  loop's size (Kerf's continuity rule's formula), and held to `CurvatureTolerance`: **1e-3 by default, the patch's own
+  figure**, as its tangency is held to `AngularTolerance` rather than the loft's 1e-7 rad. The patch approximates its
+  loop (within `Tolerance`), and its bending along an edge follows that approximation: a position error δ wobbling
+  over a cell of size h bends the surface by about δ/h², so the 1e-6 that lofts and bridge curves are held to, being
+  exact, is out of any fill's reach. The fill reaches 1e-7 to 3e-4 on the tests' holes. The report says the figure
+  (`CurvatureError`, and each edge's with where it is largest, `CurvatureErrorAt`). A patch past its tolerance fails,
+  `modeling.patch-not-curvature-continuous`, naming the edge, the point and both curvatures across the edge there.
+  Only the variational fill is built for curvature (a plane or quadric only where the faces themselves continue on
+  it): a loop it doesn't take (two sides, more than eight, points asked, a corner it declines) is refused, never left
+  to the plate. A corner no surface can bend at as asked fails `modeling.patch-corner-overconstrained` before anything
+  is built: two curvature edges whose faces bend differently there (a filleted box's corner asked curvature
+  continuous to all three fillets: each bends across the other's axis; ask tangency instead, or blend the corner),
+  or an edge meeting a curvature edge whose curve bends unlike the face along its way.
+
+  ```csharp
+  // A four-sided hole closed G2 to the faces round it
+  Result<Patch> cap = Patch.Make(holeEdges, new PatchOptions { CurvatureTo = [.. faces] });
+  // cap.Value.Report.CurvatureError: the largest relative curvature error measured, e.g. 3.5e-5
+  ```
 - **Refused before anything is built:** a loop that doesn't close (`modeling.patch-not-closed`, with the gap), isn't one
   loop (`modeling.patch-not-one-loop`), crosses or turns back on itself (`modeling.patch-loop-crosses`), or encloses no
   area (`modeling.patch-degenerate`: on a line, two edges on one another, or a sliver). Gaps under a tenth of the

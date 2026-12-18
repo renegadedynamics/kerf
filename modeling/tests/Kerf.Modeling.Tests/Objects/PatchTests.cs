@@ -929,7 +929,7 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_wing_tangent_to_a_cylinder_along_its_seam_is_a_plane_or_a_plate()
+    public void A_wing_tangent_to_a_cylinder_along_its_seam_is_a_plane_or_the_fill()
     {
         Part cylinder = new Cylinder(5, 10);
         var side = cylinder.Faces().Single(f => f.ToSurface().Value.TryGetCylinder(out _));
@@ -942,31 +942,27 @@ public class PatchTests(ITestOutputHelper output)
         Say("wing", plane);
         Assert.Equal(PatchConstruction.Plane, plane.Report.Construction);
         Assert.True(plane.Report.TangentAngle!.Value.Degrees <= 1e-6);
-        // Its far edge bowed out: a plate, tangent along the seam
+        // Its far edge bowed out: four sides asked tangent, the variational fill (decision 93102). It was the plate, which
+        // built again from another sampling moved inside 1.1e-3, eleven times its tolerance, and was refused as not settled
+        // even at 0.05° (decision 3322); the fill is tangent along the seam within 3.4e-5° at the default 0.01°, measured
+        // here at 49 points against the cylinder's normal
         var mid = new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2) + off + new Vector3D(1.5, 0, 0);
         Edge[] bowed = [seam, Line(b, b + off), Spline(b + off, mid, a + off), Line(a + off, a)];
-        // (decision 3322: built again from another sampling, its inside moves 1.1e-3, eleven times its tolerance, so it is
-        // refused as not settled; were it settled, a plate tangent along the seam)
-        var made = Patch.Make([.. bowed.Select(e => (IShape)e)], new PatchOptions { TangentTo = [side], AngularTolerance = Angle.FromDegrees(0.05) });
-        if (made.IsSuccess)
+        var made = Patch.Make([.. bowed.Select(e => (IShape)e)], new PatchOptions { TangentTo = [side] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say("bowed wing", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 0.01);
+        var face = FaceOf(made.Value);
+        double worst = 0;
+        for (int k = 1; k < 50; k++)
         {
-            Say("bowed wing", made.Value);
-            Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
-            Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 0.05);
-            Assert.True(made.Value.Report.Edges[0].TangentAngle!.Value.Degrees <= 0.05);
+            var p = a + (b - a) * (k / 50.0);
+            var angle = face.NormalAt(p).AngleTo(side.NormalAt(p)).Degrees;
+            worst = Math.Max(worst, Math.Min(angle, 180 - angle));
         }
-        else
-        {
-            output.WriteLine(made.Error!.Message);
-            Assert.Equal(ModelingDiagnostics.PatchUnsettled, made.Error!.Code);
-        }
-        // At the default 0.01° the plate can't be made tangent enough along the seam: refused with its figure
-        var tight = Patch.Make([.. bowed.Select(e => (IShape)e)], new PatchOptions { TangentTo = [side] });
-        if (!tight.IsSuccess)
-        {
-            output.WriteLine(tight.Error!.Message);
-            Assert.Contains(tight.Error!.Code, new[] { ModelingDiagnostics.PatchNotTangent, ModelingDiagnostics.PatchUnsettled });
-        }
+        output.WriteLine(FormattableString.Invariant($"tangency measured here {worst:G3}°"));
+        Assert.True(worst <= 0.01, $"{worst}");
     }
 
     [Fact]
