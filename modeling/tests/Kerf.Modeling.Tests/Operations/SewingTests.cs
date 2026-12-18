@@ -453,4 +453,42 @@ public class SewingTests(ITestOutputHelper output)
         Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == GeometryKind.Line).MaxBy(e => e.Center().Z)).Value;
         Assert.Equal(40 + 6 * Math.PI, rimOfSlot.Edges().Sum(e => e.Length), 9);
     }
+
+    [Fact]
+    public void What_sewing_costs()
+    {
+        // Measured, the least of five after a warm run; the bound is loose (a loaded machine, Debug), the figures are the
+        // point: the note's target is under 200 ms for Enclose of 20 faces
+        Part box = new Box(20, 20, 20);
+        var rounded = Shapes(Fillet(box, box.Edges(), 6).Value.Faces());
+        var six = Shapes(BoxFaces());
+        var open = Shapes(BoxFaces().Skip(1));
+        var lifted = Shapes([Moved(BoxFaces()[0], new Vector3D(0, 0, 5e-7)), .. BoxFaces().Skip(1)]);
+        Part slot = Extrude(new SlotCenterToCenter(20, 6), 5).Value;
+        var line = slot.Edges().Where(e => e.GeometryKind == GeometryKind.Line).MaxBy(e => e.Center().Z);
+        double Least(Action run)
+        {
+            run();
+            double least = double.PositiveInfinity;
+            for (int i = 0; i < 5; i++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                run();
+                least = Math.Min(least, watch.Elapsed.TotalMilliseconds);
+            }
+            return least;
+        }
+        var figures = new (string, double)[]
+        {
+            ("Enclose, a box's 6 faces", Least(() => Enclose(six))),
+            ("Enclose, a rounded cube's 26 faces", Least(() => Enclose(rounded))),
+            ("Enclose, 6 faces, a 5e-7 gap warned", Least(() => Enclose(lifted))),
+            ("Enclose refused, one opening", Least(() => Enclose(open))),
+            ("Openings, one opening", Least(() => Openings(open))),
+            ("TangentChain, a slot's rim", Least(() => TangentChain(slot, line))),
+        };
+        foreach (var (what, ms) in figures)
+            output.WriteLine(FormattableString.Invariant($"{what}: {ms:F2} ms"));
+        Assert.All(figures, f => Assert.True(f.Item2 < 5000, f.Item1));
+    }
 }
