@@ -33,6 +33,13 @@ namespace Kerf.Engine.Intersection.Tools;
 /// the knots' own: an adaptor's intervals of continuity leave out the knots a spline of a high degree is smooth at.
 /// </para>
 /// <para>
+/// A rational B-spline surface (not periodic, all its weights positive) is bounded by its poles instead (decision 95301):
+/// the piece of each cell asked about is a rational Bezier patch whose poles are the cell's cut down to it, and the patch
+/// lies in their convex hull, so along a direction the piece lies between its poles' least and greatest. Without that,
+/// the localisation on a rational face (a loft through circles and ellipses, a sweep, an imported part) kept every pair
+/// whose boxes met, down to the finest samples, at an extremum each.
+/// </para>
+/// <para>
 /// <see cref="AllApart"/> proves a whole curve apart from a whole surface by splitting both until each pair of pieces is
 /// apart, for the exact intersection (unit 15AS). There a spline's first and last spans may be carried out to the
 /// adaptor's own ends where those lie beyond its knots, as its evaluation carries the end spans' polynomials on.
@@ -85,6 +92,14 @@ internal sealed class SampleSeparation
     private double _v0;
     private double _v1;
     private double[]? _own;
+    // A rational surface (decision 95301): each cell's poles as a Bezier patch, x w, y w, z w and w, in the adaptor's
+    // placement, made when first asked for; the poles of the piece asked about; room to cut a row of poles down
+    private readonly bool _hull;
+    private readonly double[]?[] _hullCells = [];
+    private readonly double[] _hullPoints = [];
+    private readonly double[] _hullWork = [];
+    private global::Kerf.Engine.Geometry.Conversion.BSplineSurfaceToBezierSurface? _bezier;
+    private int _hullCount;
 
     /// <summary>
     /// For the curve and the surface of a run; with <paramref name="toEnds"/>, a spline's first and last spans reach the
@@ -132,9 +147,12 @@ internal sealed class SampleSeparation
         }
 
         bool surfaceOk = false;
-        if (curveOk && !surface.IsURational && !surface.IsVRational)
+        // Kerf (decision 95301): a rational surface is bounded by the convex hull of its pieces' poles instead, for the
+        // localisation only (not carried out to the ends: weights there needn't stay positive)
+        bool rational = surface.IsURational || surface.IsVRational;
+        if (curveOk && (!rational || !toEnds))
         {
-            if (surface.GetType() == SurfaceKind.BezierSurface)
+            if (surface.GetType() == SurfaceKind.BezierSurface && !rational)
             {
                 _uBreaks = [surface.FirstUParameter(), surface.LastUParameter()];
                 _vBreaks = [surface.FirstVParameter(), surface.LastVParameter()];
@@ -160,6 +178,7 @@ internal sealed class SampleSeparation
         {
             _uNodes = surface.UDegree() + 1;
             _vNodes = surface.VDegree() + 1;
+            _hull = rational;
         }
 
         _usable = curveOk && surfaceOk && _curveNodes <= 26 && _uNodes * _vNodes <= 400;
@@ -167,6 +186,12 @@ internal sealed class SampleSeparation
         {
             _spans = new double[]?[Math.Max(_curveBreaks.Length - 1, 0)];
             _cells = new double[]?[(_uBreaks.Length - 1) * (_vBreaks.Length - 1)];
+            if (_hull)
+            {
+                _hullCells = new double[]?[_cells.Length];
+                _hullPoints = new double[3 * MostSurfaceCells * _uNodes * _vNodes];
+                _hullWork = new double[4 * Math.Max(_uNodes, _vNodes)];
+            }
         }
     }
 
@@ -199,6 +224,11 @@ internal sealed class SampleSeparation
 
         Spans(_uBreaks, u0, u1, out _uFrom, out _uTo);
         Spans(_vBreaks, v0, v1, out _vFrom, out _vTo);
+        if (_hull)
+        {
+            return HullApart(t0, t1, u0, u1, v0, v1, clearance);
+        }
+
         if ((_uTo - _uFrom) * (_vTo - _vFrom) > MostSurfaceCells || HasKink(_uKinks, u0, u1) || HasKink(_vKinks, v0, v1)
             || !IsWithin(_uBreaks, u0, u1) || !IsWithin(_vBreaks, v0, v1))
         {
@@ -523,6 +553,235 @@ internal sealed class SampleSeparation
         }
 
         return most;
+    }
+
+    // Kerf (decision 95301): Apart for a rational surface. A rational patch with positive weights lies in the convex hull
+    // of its poles, and the piece of a cell asked about is a patch whose poles are the cell's cut down to the piece (de
+    // Casteljau's algorithm on the poles times their weights, which keeps the weights positive). Along a direction, the
+    // piece of the surface lies between its poles' least and greatest; the curve's piece is bounded as for a polynomial
+    // surface. The directions tried are the same
+    private bool HullApart(double t0, double t1, double u0, double u1, double v0, double v1, double clearance)
+    {
+        if ((_uTo - _uFrom) * (_vTo - _vFrom) > MostSurfaceCells || !(u0 <= u1) || !(v0 <= v1)
+            || u0 < _uBreaks[0] || u1 > _uBreaks[^1] || v0 < _vBreaks[0] || v1 > _vBreaks[^1])
+        {
+            return false;
+        }
+
+        _hullCount = 0;
+        int uCount = _uBreaks.Length - 1;
+        for (int j = _vFrom; j < _vTo; j++)
+        {
+            for (int i = _uFrom; i < _uTo; i++)
+            {
+                double[]? net = _hullCells[(j * uCount) + i] ??= HullCell(i, j);
+                if (net.Length == 0)
+                {
+                    return false;
+                }
+
+                double uk0 = _uBreaks[i], uk1 = _uBreaks[i + 1], vk0 = _vBreaks[j], vk1 = _vBreaks[j + 1];
+                AddPiece(net, Local(Math.Max(u0, uk0), uk0, uk1), Local(Math.Min(u1, uk1), uk0, uk1),
+                         Local(Math.Max(v0, vk0), vk0, vk1), Local(Math.Min(v1, vk1), vk0, vk1));
+            }
+        }
+
+        Point3D a = _curve.EvalD0(t0), b = _curve.EvalD0(t1);
+        Point3D p00 = _surface.EvalD0(u0, v0), p10 = _surface.EvalD0(u1, v0);
+        Point3D p01 = _surface.EvalD0(u0, v1), p11 = _surface.EvalD0(u1, v1);
+        Span<double> s = [a.X, a.Y, a.Z, b.X, b.Y, b.Z];
+        Span<double> d = [b.X - a.X, b.Y - a.Y, b.Z - a.Z];
+        Span<double> n = stackalloc double[3];
+        Cross([p11.X - p00.X, p11.Y - p00.Y, p11.Z - p00.Z], [p10.X - p01.X, p10.Y - p01.Y, p10.Z - p01.Z], n);
+        Span<double> axis = stackalloc double[3];
+        if (HullSeparates(n, s, clearance) || HullSeparates(d, s, clearance))
+        {
+            return true;
+        }
+
+        Cross(d, n, axis);
+        if (HullSeparates(axis, s, clearance))
+        {
+            return true;
+        }
+
+        Span<double> sides =
+        [
+            p10.X - p00.X, p10.Y - p00.Y, p10.Z - p00.Z, p01.X - p00.X, p01.Y - p00.Y, p01.Z - p00.Z,
+            p11.X - p01.X, p11.Y - p01.Y, p11.Z - p01.Z, p11.X - p10.X, p11.Y - p10.Y, p11.Z - p10.Z,
+        ];
+        for (int k = 0; k < 4; k++)
+        {
+            Span<double> side = sides.Slice(3 * k, 3);
+            Cross(side, n, axis);
+            if (HullSeparates(axis, s, clearance))
+            {
+                return true;
+            }
+
+            Cross(d, side, axis);
+            if (HullSeparates(axis, s, clearance))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static double Local(double x, double first, double last) => Math.Clamp((x - first) / (last - first), 0.0, 1.0);
+
+    private bool HullSeparates(ReadOnlySpan<double> axis, ReadOnlySpan<double> s, double clearance)
+    {
+        double square = (axis[0] * axis[0]) + (axis[1] * axis[1]) + (axis[2] * axis[2]);
+        if (!(square > 0.0))
+        {
+            return false;
+        }
+
+        double qMin = double.MaxValue, qMax = double.MinValue;
+        for (int k = 0; k < _hullCount; k += 3)
+        {
+            double at = (axis[0] * _hullPoints[k]) + (axis[1] * _hullPoints[k + 1]) + (axis[2] * _hullPoints[k + 2]);
+            qMin = Math.Min(qMin, at);
+            qMax = Math.Max(qMax, at);
+        }
+
+        double s0 = (axis[0] * s[0]) + (axis[1] * s[1]) + (axis[2] * s[2]);
+        double s1 = (axis[0] * s[3]) + (axis[1] * s[4]) + (axis[2] * s[5]);
+        double gap = Math.Max(qMin - Math.Max(s0, s1), Math.Min(s0, s1) - qMax);
+        double length = Math.Sqrt(square);
+        double reach = clearance * length;
+        if (!(gap > reach))
+        {
+            return false;
+        }
+
+        reach += _curveFactor * (_curveBound < 0.0 ? MostAlong(axis, _spans, _spanFrom, _spanTo, 0, 0, 1, 0) : length);
+        return gap > reach;
+    }
+
+    // The cell's poles as a Bezier patch, x w, y w, z w, w, by rows along U; none if a weight isn't positive
+    private double[] HullCell(int i, int j)
+    {
+        _bezier ??= new global::Kerf.Engine.Geometry.Conversion.BSplineSurfaceToBezierSurface(
+            (BSplineSurface)_surface.GeomSurfaceOriginal()!);
+        BezierSurface patch = _bezier.Patch(i + 1, j + 1);
+
+        if (patch.UDegree + 1 != _uNodes || patch.VDegree + 1 != _vNodes)
+        {
+            return [];
+        }
+
+        Transform3D placement = _surface.Trsf();
+        bool placed = _surface.HasTrsf;
+        double[] net = new double[4 * _uNodes * _vNodes];
+        int at = 0;
+        for (int ku = 1; ku <= _uNodes; ku++)
+        {
+            for (int kv = 1; kv <= _vNodes; kv++)
+            {
+                Point3D pole = patch.Pole(ku, kv);
+                if (placed)
+                {
+                    pole = pole.Transformed(placement);
+                }
+
+                double w = patch.Weight(ku, kv);
+                if (!(w > 0.0) || !double.IsFinite(pole.X) || !double.IsFinite(pole.Y) || !double.IsFinite(pole.Z))
+                {
+                    return [];
+                }
+
+                net[at++] = pole.X * w;
+                net[at++] = pole.Y * w;
+                net[at++] = pole.Z * w;
+                net[at++] = w;
+            }
+        }
+
+        return net;
+    }
+
+    // Adds the poles of the cell's patch cut down to s0..s1 along U and r0..r1 along V (each within 0..1)
+    private void AddPiece(double[] net, double s0, double s1, double r0, double r1)
+    {
+        int nu = _uNodes, nv = _vNodes;
+        Span<double> piece = stackalloc double[4 * nu * nv];
+        net.AsSpan(0, 4 * nu * nv).CopyTo(piece);
+        Span<double> row = _hullWork;
+        // Along U: each column of the net, in turn
+        for (int kv = 0; kv < nv; kv++)
+        {
+            for (int ku = 0; ku < nu; ku++)
+            {
+                piece.Slice(4 * ((ku * nv) + kv), 4).CopyTo(row.Slice(4 * ku, 4));
+            }
+
+            Cut(row, nu, s0, s1);
+            for (int ku = 0; ku < nu; ku++)
+            {
+                row.Slice(4 * ku, 4).CopyTo(piece.Slice(4 * ((ku * nv) + kv), 4));
+            }
+        }
+
+        // Along V: each row
+        for (int ku = 0; ku < nu; ku++)
+        {
+            Cut(piece.Slice(4 * ku * nv, 4 * nv), nv, r0, r1);
+        }
+
+        for (int k = 0; k < nu * nv; k++)
+        {
+            double w = piece[(4 * k) + 3];
+            _hullPoints[_hullCount++] = piece[4 * k] / w;
+            _hullPoints[_hullCount++] = piece[(4 * k) + 1] / w;
+            _hullPoints[_hullCount++] = piece[(4 * k) + 2] / w;
+        }
+    }
+
+    // The Bezier coefficients (n of them, four numbers each) of the polynomial over 0..1 cut down to a..b: de Casteljau at
+    // b keeping the left part, then at a / b of that keeping the right
+    private static void Cut(Span<double> c, int n, double a, double b)
+    {
+        if (!(b > 0.0))
+        {
+            for (int k = 1; k < n; k++)
+            {
+                c.Slice(0, 4).CopyTo(c.Slice(4 * k, 4));
+            }
+
+            return;
+        }
+
+        if (b < 1.0)
+        {
+            for (int r = 1; r < n; r++)
+            {
+                for (int k = n - 1; k >= r; k--)
+                {
+                    for (int m = 0; m < 4; m++)
+                    {
+                        c[(4 * k) + m] = ((1.0 - b) * c[(4 * (k - 1)) + m]) + (b * c[(4 * k) + m]);
+                    }
+                }
+            }
+        }
+
+        double t = Math.Min(a / b, 1.0);
+        if (t > 0.0)
+        {
+            for (int r = 1; r < n; r++)
+            {
+                for (int k = 0; k < n - r; k++)
+                {
+                    for (int m = 0; m < 4; m++)
+                    {
+                        c[(4 * k) + m] = ((1.0 - t) * c[(4 * k) + m]) + (t * c[(4 * (k + 1)) + m]);
+                    }
+                }
+            }
+        }
     }
 
     private double[] SpanNodes(int i)
