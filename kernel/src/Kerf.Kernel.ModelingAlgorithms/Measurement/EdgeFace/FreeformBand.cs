@@ -1144,7 +1144,8 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     /// Gale–Nikaido form of the mean value theorem over the convex B), else by <see cref="Star"/> (F a local homeomorphism
     /// whose boundary's image is star-shaped, by degree); where it touches one, by <see cref="Star"/> over the pole's fan
     /// (<see cref="PoleFan"/>); an offset only by the first. A ramp's turns lie over each other, so every proof fails on a box
-    /// that holds two: the walk halves on, and at its limits the call is refused, never read across the jump.
+    /// that holds two: the walk halves on, and at its limits the call is refused, never read across the jump. Not shown where
+    /// a cell reaches a natural edge (<see cref="ReachesNaturalEdge"/>; decision 93701).
     /// </summary>
     private bool OneSheetNear(List<Cell> cells)
     {
@@ -1166,7 +1167,219 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         }
 
         double length = sum.Length;
-        return Shown(u0, u1, v0, v1, length > 0.1 * cells.Count ? sum * (1 / length) : null) != Sheet.Unshown;
+        return Sheeted(u0, u1, v0, v1, length > 0.1 * cells.Count ? sum * (1 / length) : null);
+    }
+
+    /// <summary>For the tests: <see cref="OneSheetNear"/>'s answer over a box, d the mean of its parts' normals' axes.</summary>
+    internal bool SheetedOver(double u0, double u1, double v0, double v1) =>
+        BoxParts(u0, u1, v0, v1) is { } parts && Sheeted(u0, u1, v0, v1, MeanAxis(parts));
+
+    // Whether a proof shows the track box one sheet (Shown) and, where the box reaches a natural edge, its image square to
+    // the proof's d (Star's the mean of its box's parts' normals, PoleFan's of its fan's) convex towards the sheet
+    // (decision 93701)
+    private bool Sheeted(double u0, double u1, double v0, double v1, Vec? d)
+    {
+        Sheet shown = Shown(u0, u1, v0, v1, d);
+        if (shown == Sheet.Unshown || !ReachesNaturalEdge(u0, u1, v0, v1))
+        {
+            return shown != Sheet.Unshown;
+        }
+
+        // An offset's natural edge is no curve of its basis's poles (nor is its closed seam taken as one: Seams): not shown
+        if (_s.IsOffset || BoxParts(u0, u1, v0, v1) is not { } parts)
+        {
+            return false;
+        }
+
+        Vec? axis = shown switch
+        {
+            Sheet.Injective => d,
+            Sheet.Star => MeanAxis(parts),
+            _ => FanAxis(u0, u1, v0, v1),
+        };
+        return axis is { } a && NaturalSidesConvex(parts, u0, u1, v0, v1, a);
+    }
+
+    /// <summary>
+    /// Whether the track box (the near cells') reaches a natural edge of the surface: an edge of its parameters' range that is
+    /// neither a seam (periodic or closed: the surface goes on across it) nor a pole (one point: no notch). One sheet over a plane gives a
+    /// continuous signed distance only where the chord between two equally near feet projects over the sheet (decision
+    /// 92801); a natural edge may bend back on itself (a notch, a re-entrant corner at a C0 knot) within the tolerance, so the
+    /// chord can pass over no surface at all and the side jump without passing nought (decision 93701).
+    /// </summary>
+    private bool ReachesNaturalEdge(double u0, double u1, double v0, double v1)
+    {
+        var (pu, pv, poles) = _seams ??= Seams();
+        double eu = 1e-12 * (1 + Math.Abs(_s.UMin) + Math.Abs(_s.UMax)), ev = 1e-12 * (1 + Math.Abs(_s.VMin) + Math.Abs(_s.VMax));
+        return (!(pu > 0) && (((poles & 1) == 0 && u0 <= _s.UMin + eu) || ((poles & 2) == 0 && u1 >= _s.UMax - eu))) ||
+            (!(pv > 0) && (((poles & 4) == 0 && v0 <= _s.VMin + ev) || ((poles & 8) == 0 && v1 >= _s.VMax - ev)));
+    }
+
+    // The d of the pole's fan PoleFan shows one sheet over the track box (as Shown finds the pole), null where none
+    private Vec? FanAxis(double u0, double u1, double v0, double v1)
+    {
+        var (_, _, poles) = _seams ??= Seams();
+        double eu = 1e-12 * (1 + Math.Abs(_s.UMin) + Math.Abs(_s.UMax)), ev = 1e-12 * (1 + Math.Abs(_s.VMin) + Math.Abs(_s.VMax));
+        bool poleL = (poles & 1) != 0 && u0 <= _s.UMin + eu, poleR = (poles & 2) != 0 && u1 >= _s.UMax - eu;
+        bool poleB = (poles & 4) != 0 && v0 <= _s.VMin + ev, poleT = (poles & 8) != 0 && v1 >= _s.VMax - ev;
+        return Fan(u0, u1, v0, v1, poleL, poleR, poleB, poleT) is { } f && BoxParts(f.U0, f.U1, f.V0, f.V1) is { } parts ? MeanAxis(parts) : null;
+    }
+
+    // The mean of the parts' normals' axes, as a unit vector (null where they nearly cancel or have none)
+    private static Vec? MeanAxis(List<(Patch Part, bool Left, bool Right, bool Bottom, bool Top)> parts)
+    {
+        Vec sum = default;
+        foreach (var (part, _, _, _, _) in parts)
+        {
+            if (part.Normal() is { Valid: true } pn)
+            {
+                sum += pn.Axis;
+            }
+        }
+
+        return sum.Length > 0.1 * parts.Count ? sum * (1 / sum.Length) : null;
+    }
+
+    /// <summary>
+    /// Whether the box's image F(B) lies, square to d, on the inner side of every tangent line of every side of the track
+    /// box [u0, u1] × [v0, v1] that lies along a natural edge (decision 93701), so that no chord between two points of F(B)
+    /// leaves it across a natural side. F(B) lies in the convex hull of its parts' poles (positive weights), so it is enough
+    /// that each pole P of each part does: along each part of a natural side, run with the box's boundary (the proofs show
+    /// d·(S_u × S_v) > 0, so the boundary runs anticlockwise about d), d·(C′ × (P − C)) ≥ 0, by the Bernstein coefficients
+    /// of d·(H × (wP − Q)), H = Q′w − Qw′ (C′ = H/w², P − C = (wP − Q)/w), a coefficient within its rounding of nought taken
+    /// as nought (a bend under the rounding of the points themselves can't be told from straight). A notch, a re-entrant
+    /// corner at a knot, an inward bulge, and a wedge round a pole wider than a half turn all put a pole outside a tangent.
+    /// </summary>
+    private bool NaturalSidesConvex(List<(Patch Part, bool Left, bool Right, bool Bottom, bool Top)> parts, double u0, double u1, double v0, double v1, Vec d)
+    {
+        var (pu, pv, poles) = _seams ??= Seams();
+        double eu = 1e-12 * (1 + Math.Abs(_s.UMin) + Math.Abs(_s.UMax)), ev = 1e-12 * (1 + Math.Abs(_s.VMin) + Math.Abs(_s.VMax));
+        bool natL = !(pu > 0) && (poles & 1) == 0 && u0 <= _s.UMin + eu, natR = !(pu > 0) && (poles & 2) == 0 && u1 >= _s.UMax - eu;
+        bool natB = !(pv > 0) && (poles & 4) == 0 && v0 <= _s.VMin + ev, natT = !(pv > 0) && (poles & 8) == 0 && v1 >= _s.VMax - ev;
+
+        // Every pole of B's parts, from the first part's anchor
+        Vec origin = parts[0].Part.Anchor;
+        var points = new List<Vec>();
+        foreach (var (part, _, _, _, _) in parts)
+        {
+            if (!part.Weights.All(w => w > 0))
+            {
+                return false;
+            }
+
+            Vec shift = part.Anchor - origin;
+            points.AddRange(part.Poles.Select(p => shift + p));
+        }
+
+        foreach (var (natural, sign, alongU) in new[] { (natB, 1, true), (natT, -1, true), (natL, -1, false), (natR, 1, false) })
+        {
+            if (!natural)
+            {
+                continue;
+            }
+
+            bool any = false;
+            foreach (var (part, left, right, bottom, top) in parts)
+            {
+                if (!(alongU ? (sign > 0 ? bottom : top) : (sign > 0 ? right : left)))
+                {
+                    continue;
+                }
+
+                any = true;
+                int cols = part.M + 1;
+                int[] places = alongU
+                    ? [.. Enumerable.Range(0, part.N + 1).Select(i => (i * cols) + (sign > 0 ? 0 : part.M))]
+                    : [.. Enumerable.Range(0, cols).Select(j => ((sign > 0 ? part.N : 0) * cols) + j)];
+                Vec shift = part.Anchor - origin;
+                if (!Inside([.. places.Select(k => shift + part.Poles[k])], [.. places.Select(k => part.Weights[k])], points, d, sign))
+                {
+                    return false;
+                }
+            }
+
+            if (!any)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Along a rational Bézier curve (poles q, weights w, positive), whether every point P lies on the inner side (sign +1:
+    // the left about d; −1: the right) of every tangent line: d·(C′ × (P − C)) times the sign at least nought, by the
+    // Bernstein coefficients of d·(H × (wP − Q)) (degree 3n − 1 as formed), each beyond its rounding (one within its rounding
+    // of nought taken as nought)
+    private static bool Inside(Vec[] q, double[] w, List<Vec> points, Vec d, int sign)
+    {
+        int n = q.Length - 1;
+        if (n < 1)
+        {
+            return false;
+        }
+
+        // H's coefficients from the first pole (C − q0 has the same derivatives), as in Hodograph
+        Vec p0 = q[0];
+        var h = new Vec[n + 1];
+        for (int k = 0; k <= n; k++)
+        {
+            h[k] = (q[k] - p0) * w[k];
+        }
+
+        int r = (2 * n) - 1;
+        var g = new Vec[r + 1];
+        var mag = new double[r + 1];
+        for (int i = 0; i < n; i++)
+        {
+            Vec dh = (h[i + 1] - h[i]) * n;
+            double dw = n * (w[i + 1] - w[i]);
+            for (int j = 0; j <= n; j++)
+            {
+                double f = Binomial(n - 1, i) * Binomial(n, j) / Binomial(r, i + j);
+                g[i + j] += ((dh * w[j]) - (h[j] * dw)) * f;
+                mag[i + j] += ((dh.Length * w[j]) + (h[j].Length * Math.Abs(dw)) + (8 * U * (h[i + 1].Length + h[i].Length + h[j].Length) * n * w[j])) * f;
+            }
+        }
+
+        int s = r + n;
+        var c = new double[s + 1];
+        var mc = new double[s + 1];
+        double gamma = 16 * (s + 8) * U;
+        var f2 = new double[r + 1, n + 1];
+        for (int i = 0; i <= r; i++)
+        {
+            for (int j = 0; j <= n; j++)
+            {
+                f2[i, j] = Binomial(r, i) * Binomial(n, j) / Binomial(s, i + j);
+            }
+        }
+
+        foreach (Vec p in points)
+        {
+            Array.Clear(c);
+            Array.Clear(mc);
+            for (int j = 0; j <= n; j++)
+            {
+                Vec a = (p - q[j]) * w[j];
+                double ma = w[j] * (p.Length + q[j].Length);
+                for (int i = 0; i <= r; i++)
+                {
+                    c[i + j] += d.Dot(g[i].Cross(a)) * f2[i, j];
+                    mc[i + j] += (mag[i] + g[i].Length) * (a.Length + ma) * f2[i, j];
+                }
+            }
+
+            for (int k = 0; k <= s; k++)
+            {
+                if (!(sign * c[k] >= -gamma * mc[k]))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Which proof showed a box of track parameters one sheet (<see cref="OneSheetNear"/>).</summary>
@@ -1229,11 +1442,15 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     // the other direction is closed, else across the surface's whole width; out from the pole a quarter of its patches'
     // width, a sixty-fourth, or the least share 16⁻ᵏ that holds the box, or the whole width: the first three of these that
     // hold the box
-    private bool PoleFan(double u0, double u1, double v0, double v1, bool poleL, bool poleR, bool poleB, bool poleT)
+    private bool PoleFan(double u0, double u1, double v0, double v1, bool poleL, bool poleR, bool poleB, bool poleT) =>
+        Fan(u0, u1, v0, v1, poleL, poleR, poleB, poleT) is not null;
+
+    // The fan PoleFan showed one sheet, as a track box (null where none)
+    private (double U0, double U1, double V0, double V1)? Fan(double u0, double u1, double v0, double v1, bool poleL, bool poleR, bool poleB, bool poleT)
     {
         if ((poleL || poleR) == (poleB || poleT) || (poleL && poleR) || (poleB && poleT))
         {
-            return false;
+            return null;
         }
 
         var (pu, pv, _) = _seams ??= Seams();
@@ -1251,11 +1468,11 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             double f0 = low ? (alongV ? _s.VMin : _s.UMin) : (alongV ? _s.VMax : _s.UMax) - h, f1 = f0 + h;
             if (alongV ? Star(around0, around1, f0, f1, false, false, poleB, poleT) : Star(f0, f1, around0, around1, poleL, poleR, false, false))
             {
-                return true;
+                return alongV ? (around0, around1, f0, f1) : (f0, f1, around0, around1);
             }
         }
 
-        return false;
+        return null;
     }
 
     // The parts of the patches over the track box [u0, u1] × [v0, v1] (taken round a periodic or closed seam), each with
@@ -1465,21 +1682,11 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         }
 
         // d: the mean of the parts' normals' axes
-        Vec sum = default;
-        foreach (var (part, _, _, _, _) in parts)
-        {
-            if (part.Normal() is { Valid: true } pn)
-            {
-                sum += pn.Axis;
-            }
-        }
-
-        if (!(sum.Length > 0.1 * parts.Count))
+        if (MeanAxis(parts) is not { } d)
         {
             return false;
         }
 
-        Vec d = sum * (1 / sum.Length);
         var (e1, e2) = Frame(d);
         double half = (Math.PI / 2) - Margin;
         foreach (var (part, _, _, _, _) in parts)

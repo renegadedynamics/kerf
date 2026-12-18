@@ -218,9 +218,16 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   the curve (a feature about 1T to 3.5T across, such as a ramp of that radius with its turns within about 2T) is
   answered where the surface near each part of the curve can be shown one sheet over a plane, and refused
   (`measurement.intersection-unsettled` or `-undecided`) where it can't: a curve crossing two turns within T of each
-  other is refused (decision 92801). An offset's surface near a pole is refused the same way. **A known limit:** a
-  crossing next to a notch or re-entrant corner in a face's natural (untrimmed) boundary, within about the tolerance
-  band of it, can be reported as a `Touch`, with no flag. See decision 92801; a fix is pending. A
+  other is refused (decision 92801). An offset's surface near a pole is refused the same way. Nor is a side read across a
+  part of the curve whose near surface reaches a natural (untrimmed) edge of the face, neither a seam nor a pole, unless
+  the surface there is shown to lie on the inner side of every tangent of that edge: a natural edge that turns back on
+  itself within about T (a notch, a re-entrant corner at a knot or at a pole, an inward bulge) could let the side jump
+  with no surface between. Only straight edges pass in practice (a curved one's control points overshoot its tangents),
+  so a crossing within about T of a curved natural edge is answered only where the walk's pieces come away from the
+  edge. Where it isn't shown, that part is halved on, else refused (`-unsettled` or `-undecided`); an offset surface's
+  natural edge is always treated so (decision 93701). **A known limit:** a notch is covered only where it is in a
+  natural edge; where the near surface's region in parameters ends inside the face, that the surface goes on past it is
+  decision 92801's argument, not checked, and a surface that folds away within about T just past it is not ruled out. A
   `Crossing` away from the face's bounding edges and vertices is never `NearTolerance`, and its distance is no more than
   its located crossing's reach. A curve lying along the surface is a `Stretch` where its run is longer than `StretchLength`; a shorter one,
   or one whose walk runs out of its budget, is a `Touch` with `MayBeTwoCrossings` and the warning.
