@@ -518,7 +518,9 @@ internal static class SurfaceFolds
     private static double? Spindle(ToroidalSurface torus, double v0, double v1)
     {
         double major = torus.MajorRadius, minor = torus.MinorRadius;
-        if (!(minor > major))
+        // Kerf (decision 92701): a horn torus, its tube reaching the axis to within the tolerance (a section round a bend of
+        // its own radius, the arc's radius off it by rounding), touches the axis and doesn't pass it
+        if (!(minor - major > Kerf.Engine.Foundation.Precision.Confusion()))
         {
             return null;
         }

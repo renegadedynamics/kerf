@@ -5,10 +5,10 @@ namespace Kerf.Modeling;
 /// <summary>
 /// A surface spanning a closed loop of edges: a face whose boundary is the loop, measured against it (decisions 3313 to
 /// 3316). The loop's edges, wires or curves may be given in any order and either way round. A planar loop gives a plane;
-/// a loop of four sides (runs of edges meeting smoothly) the Coons patch of them, its boundary exact; any other (two,
-/// three, five or more sides), or one asked tangent to faces (<see cref="PatchOptions.TangentTo"/>) or through points, a
-/// plate surface, within <see cref="PatchOptions.Tolerance"/> of its boundary. <see cref="Report"/> says which, and how
-/// far off it is.
+/// a loop of four sides (runs of edges meeting smoothly) the Coons patch of them, its boundary exact; a loop of three to
+/// eight sides, or of four asked tangent (<see cref="PatchOptions.TangentTo"/>) or curvature continuous
+/// (<see cref="PatchOptions.CurvatureTo"/>), the variational fill; any other, or one through points, a plate surface,
+/// within <see cref="PatchOptions.Tolerance"/> of its boundary. <see cref="Report"/> says which, and how far off it is.
 /// </summary>
 /// <remarks>
 /// A loop that doesn't close, isn't one loop, crosses itself, or encloses no area is refused before anything is built.
@@ -104,6 +104,7 @@ public sealed class Patch : BaseSketchObject
                     Boundary = (Edge)Placed(e.Boundary, moved),
                     PatchEdge = _patchEdgeAt[i] >= 0 && _patchEdgeAt[i] < edges.Count ? edges[_patchEdgeAt[i]] : (Edge)Placed(e.PatchEdge, moved),
                     TangentTo = e.TangentTo is { } face ? (Face)Placed(face, moved) : null,
+                    CurvatureErrorAt = e.CurvatureErrorAt is { } at ? SinceBuiltPoint(at) : null,
                 })],
             };
         }
@@ -130,6 +131,17 @@ public sealed record PatchOptions
     /// </summary>
     public ImmutableArray<Face> TangentTo { get; init; } = [];
 
+    /// <summary>
+    /// Faces the patch is to be curvature continuous to (G2), each along the loop's edges that lie on it, found as for
+    /// <see cref="TangentTo"/>: tangent to the face there, and bending as it bends (the same normal curvature in every
+    /// direction, so the same curvature across the edge), held to <see cref="CurvatureTolerance"/> and measured densely
+    /// along each edge (decision 93101). Only the variational fill (<see cref="PatchConstruction.Variational"/>)
+    /// is built for it, or a plane or quadric that the faces themselves continue: a loop the fill doesn't take is refused
+    /// (<see cref="ModelingDiagnostics.PatchNotCurvatureContinuous"/>), never left to the plate. A face may be in both
+    /// lists. Empty for none.
+    /// </summary>
+    public ImmutableArray<Face> CurvatureTo { get; init; } = [];
+
     /// <summary>Points inside the loop the patch is to pass through (a plate surface then). Empty for none.</summary>
     public ImmutableArray<Point3D> Points { get; init; } = [];
 
@@ -141,6 +153,15 @@ public sealed record PatchOptions
 
     /// <summary>The largest angle accepted between the patch and a face it is asked tangent to.</summary>
     public Angle AngularTolerance { get; init; } = Angle.FromDegrees(0.01);
+
+    /// <summary>
+    /// The largest curvature difference accepted between the patch and a face it is asked curvature continuous to
+    /// (<see cref="CurvatureTo"/>), relative: at each point of the edge, the largest difference of the two surfaces' normal
+    /// curvatures over every direction, over the larger of their largest curvatures and one over the loop's size (the
+    /// formula of Kerf's continuity rule, decision 93101). 1e-3 by default: the patch's surface approximates its loop, and
+    /// its bending along the edge follows that approximation, as its angle does (<see cref="AngularTolerance"/>).
+    /// </summary>
+    public double CurvatureTolerance { get; init; } = 1e-3;
 
     /// <summary>The highest degree a plate surface may take, at its finest.</summary>
     public int MaxDegree { get; init; } = 12;
@@ -154,13 +175,21 @@ public sealed record PatchOptions
     /// cancellation (a <c>Kerf.Cancellation.Use</c> scope) is the bound; any positive time up to 4294967294 ms (about 49.7 days) to set one. Past it
     /// the patch fails with <see cref="ModelingDiagnostics.PatchTimedOut"/>. It's wall-clock time, so a patch close to it can
     /// build on a quiet machine and fail on a busy one. The caller's own cancellation stops it first, as a cancellation.
+    /// On a loop of four sides asked tangent, the variational fill has half the time left and the plate, if the fill runs
+    /// out, the rest; on any other loop the fill has it all. Asked curvature, the fill running out is refused, never left
+    /// to the plate (decision 93105).
     /// </summary>
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 
-    /// <summary>Whether a loop of three or of five to eight sides tries the variational fill
-    /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decision 3327). Internal, a test
+    /// <summary>Whether a loop of three or of five to eight sides, or of four asked tangent or curved, tries the variational fill
+    /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decisions 3327, 93102). Internal, a test
     /// hook: false pins the plate, which still fills every loop the fill declines, so tests can hold it apart.</summary>
     internal bool VariationalFirst { get; init; } = true;
+
+    /// <summary>Under a <see cref="Timeout"/>, the share of the time left that the variational fill has on a loop of four
+    /// sides asked tangent, the plate having the rest if the fill runs out (decision 93105): a half. Internal, a test hook:
+    /// a tiny share makes the fill run out at once, so tests can see the plate after it.</summary>
+    internal double FillTimeShare { get; init; } = 0.5;
 }
 
 /// <summary>Which surface a <see cref="Patch"/> is.</summary>
@@ -181,8 +210,9 @@ public enum PatchConstruction
     Quadric,
 
     /// <summary>A variational surface: one B-spline surface of degree 5 trimmed by the loop, of least bending over a domain
-    /// molded to the loop's corners, through the boundary and tangent to faces as asked, settled against a finer grid to
-    /// half the tolerance (decision 3327).</summary>
+    /// molded to the loop's corners (least variation of curvature where curvature is asked), through the boundary and
+    /// tangent and curvature continuous to faces as asked, settled against a finer grid to half the tolerance (decisions
+    /// 3327, 93101).</summary>
     Variational,
 }
 
@@ -210,16 +240,25 @@ public enum PatchTangentMatch
 /// </param>
 /// <param name="Edges">Each edge of the loop, in the order given.</param>
 /// <param name="PointDeviations">Each point asked, its distance from the patch's face (within its boundary), mm.</param>
+/// <param name="CurvatureError">The largest curvature error along an edge asked curvature continuous
+/// (<see cref="PatchOptions.CurvatureTo"/>), relative, or null if none was: see <see cref="PatchEdgeReport.CurvatureError"/>.</param>
 public sealed record PatchReport(PatchConstruction Construction, int Sides, double AppliedTolerance, double Deviation, Angle? TangentAngle,
-                                 ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations);
+                                 ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations, double? CurvatureError = null);
 
 /// <summary>One edge of a <see cref="Patch"/>'s loop, and the patch's edge along it.</summary>
 /// <param name="Boundary">The edge given; once the patch is moved or mirrored, a copy of it moved with the patch.</param>
 /// <param name="PatchEdge">The patch's own edge along it (one edge may run along several given, as a Coons patch's side),
 /// the same shape as the patch's after any move or mirror.</param>
 /// <param name="Deviation">The largest distance between the two, both ways, mm.</param>
-/// <param name="TangentTo">The face it was asked tangent to, or null; once the patch is moved or mirrored, a copy of it
+/// <param name="TangentTo">The face it was asked tangent to, or curvature continuous to, or null; once the patch is moved or mirrored, a copy of it
 /// moved with the patch (<see cref="Patch.Options"/> holds the face as given).</param>
 /// <param name="Match">How it was found on that face, or null.</param>
 /// <param name="TangentAngle">The largest angle between the patch and that face along it, 0° to 180°, or null.</param>
-public sealed record PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle);
+/// <param name="CurvatureError">Where the edge was asked curvature continuous to that face, the largest difference
+/// between the patch's and the face's normal curvatures along it, over every direction at each point, relative to the
+/// larger of the two surfaces' largest curvatures there and one over the loop's size (the formula of Kerf's continuity
+/// rule, decision 93101), held to <see cref="PatchOptions.CurvatureTolerance"/>; else null.</param>
+/// <param name="CurvatureErrorAt">Where along the edge <paramref name="CurvatureError"/> is largest, or null; once the patch is
+/// moved or mirrored, moved with it.</param>
+public sealed record PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle,
+                                     double? CurvatureError = null, Point3D? CurvatureErrorAt = null);

@@ -32,6 +32,7 @@ Kerf.Booleans.BooleanOperations.Partition			member
 Kerf.Booleans.BooleanOperations.RetryWithSpheresTurned			member	was Kerf.Booleans.BooleanOperations.Turned
 Kerf.Booleans.BooleanOperations.RetryWithVolumeCheck			member	was Kerf.Booleans.BooleanOperations.Retry
 Kerf.Booleans.BooleanOperations.Section			member	
+Kerf.Booleans.BooleanOperations.SectionCurves	IntTools_FaceFace::Perform		member	new in 0.13.0 (decision 92501): two faces' section as geometry (curves with their curves on each face, and points), without the section's shape that BRepAlgoAPI_Section builds; decision 92502 keeps the Modeling name SectionCurve
 Kerf.Booleans.BooleanOperations.Split			member	
 Kerf.Booleans.BooleanOptions			type	
 Kerf.Booleans.BooleanOptions.ApproximateSection			member	
@@ -54,6 +55,27 @@ Kerf.Booleans.CoincidentFaces	BOPAlgo_GlueEnum		enum	was Kerf.Booleans.GlueMode 
 Kerf.Booleans.CoincidentFaces.Full			enum-member	was Kerf.Booleans.GlueMode.Full
 Kerf.Booleans.CoincidentFaces.None			enum-member	was Kerf.Booleans.GlueMode.Off
 Kerf.Booleans.CoincidentFaces.Partial			enum-member	was Kerf.Booleans.GlueMode.Shift
+Kerf.Booleans.SectionCurve	IntTools_Curve		type	new in 0.13.0 (decision 92501): one curve of a two-face section, with its range, its curves on each face and its tolerance
+Kerf.Booleans.SectionCurve.Curve	IntTools_Curve::Curve		member	new in 0.13.0 (decision 92501): the 3D curve
+Kerf.Booleans.SectionCurve.Deconstruct			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurve.Equals			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurve.GetHashCode			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurve.OnFirst	IntTools_Curve::FirstCurve2d		member	new in 0.13.0 (decision 92501): the curve on the first face's surface
+Kerf.Booleans.SectionCurve.OnSecond	IntTools_Curve::SecondCurve2d		member	new in 0.13.0 (decision 92501): the curve on the second face's surface
+Kerf.Booleans.SectionCurve.Range	IntTools_Curve::Bounds		member	new in 0.13.0 (decision 92501): the parameter range of the piece inside both faces
+Kerf.Booleans.SectionCurve.ToString			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurve.Tolerance	IntTools_Curve::Tolerance		member	new in 0.13.0 (decision 92501): the curve's distance from the faces' true section
+Kerf.Booleans.SectionCurves	IntTools_FaceFace		type	new in 0.13.0 (decision 92501): the result of BooleanOperations.SectionCurves, its curves and points
+Kerf.Booleans.SectionCurves.Curves	IntTools_FaceFace::Lines		member	new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurves.Touches	IntTools_FaceFace::Points		member	new in 0.13.0 (decision 92501): isolated points where the faces touch
+Kerf.Booleans.SectionTouch	IntTools_PntOn2Faces		type	new in 0.13.0 (decision 92501): an isolated point of a two-face section, with its parameters on each face; named apart from Kerf.Modeling.SectionPoint (a loft's point section)
+Kerf.Booleans.SectionTouch.Deconstruct			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionTouch.Equals			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionTouch.GetHashCode			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionTouch.OnFirst	IntTools_PntOn2Faces::P1		member	new in 0.13.0 (decision 92501): the point's parameters on the first face
+Kerf.Booleans.SectionTouch.OnSecond	IntTools_PntOn2Faces::P2		member	new in 0.13.0 (decision 92501): the point's parameters on the second face
+Kerf.Booleans.SectionTouch.Point	IntTools_PntOnFace::Pnt		member	new in 0.13.0 (decision 92501): the 3D point
+Kerf.Booleans.SectionTouch.ToString			member	record member; new in 0.13.0 (decision 92501)
 Kerf.Cancellation			type	
 Kerf.Cancellation.Current			member	
 Kerf.Cancellation.Scope			type	
@@ -224,9 +246,23 @@ Kerf.Construction.SphereOptions.MaxLatitude			member
 Kerf.Construction.SphereOptions.MinLatitude			member	
 Kerf.Construction.SphereOptions.SweepAngle			member	was Kerf.Construction.SphereOptions.Angle
 Kerf.Construction.SphereOptions.ToString			member	to fill
+Kerf.Construction.SurfaceFoldOutcome			enum	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldOutcome.CrossesItself			enum-member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldOutcome.Folds			enum-member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldOutcome.NotProved			enum-member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldOutcome.Proved			enum-member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof			type	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.At			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.Deconstruct			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.Equals			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.GetHashCode			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.Outcome			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.Reason			member	new in 0.13.0 (decision 93001)
+Kerf.Construction.SurfaceFoldProof.ToString			member	new in 0.13.0 (decision 93001)
 Kerf.Construction.Surfaces			type	
 Kerf.Construction.Surfaces.Coons			member	to fill
 Kerf.Construction.Surfaces.Fill			member	
+Kerf.Construction.Surfaces.Folds			member	new in 0.13.0 (decision 93001)
 Kerf.Construction.SweepBend			type	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Abscissa			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Deconstruct			member	new in 0.12.0 (decisions 3381 to 3394)
@@ -239,6 +275,7 @@ Kerf.Construction.SweepBend.Proven			member	new in 0.12.0 (decisions 3381 to 339
 Kerf.Construction.SweepBend.Radius			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.Ratio			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepBend.ToString			member	new in 0.12.0 (decisions 3381 to 3394)
+Kerf.Construction.SweepBend.Touches			member	new in 0.13.0 (decision 92701): the sections reach the bend's centre to within the tolerance, either side, not past it; the sweep pinches there (a horn torus), and builds
 Kerf.Construction.SweepFrame			enum	
 Kerf.Construction.SweepFrame.Auxiliary			enum-member	
 Kerf.Construction.SweepFrame.Binormal			enum-member	
@@ -4242,6 +4279,7 @@ Kerf.Modeling.ModelingDiagnostics.PatchFolds			diagnostic	code modeling.patch-fo
 Kerf.Modeling.ModelingDiagnostics.PatchInexact			diagnostic	code modeling.patch-inexact; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchLoopCrosses			diagnostic	code modeling.patch-loop-crosses; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchNotClosed			diagnostic	code modeling.patch-not-closed; to fill
+Kerf.Modeling.ModelingDiagnostics.PatchNotCurvatureContinuous			diagnostic	code modeling.patch-not-curvature-continuous; new in 0.13.0 (decision 93101)
 Kerf.Modeling.ModelingDiagnostics.PatchNotOneLoop			diagnostic	code modeling.patch-not-one-loop; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchNotTangent			diagnostic	code modeling.patch-not-tangent; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchPointOutside			diagnostic	code modeling.patch-point-outside; to fill
@@ -4345,6 +4383,8 @@ Kerf.Modeling.PatchConstruction.Quadric			enum-member	to fill
 Kerf.Modeling.PatchConstruction.Variational			enum-member	to fill
 Kerf.Modeling.PatchEdgeReport			type	to fill
 Kerf.Modeling.PatchEdgeReport.Boundary			member	to fill
+Kerf.Modeling.PatchEdgeReport.CurvatureError			member	new in 0.13.0 (decision 93101)
+Kerf.Modeling.PatchEdgeReport.CurvatureErrorAt			member	new in 0.13.0 (decision 93101)
 Kerf.Modeling.PatchEdgeReport.Deconstruct			member	to fill
 Kerf.Modeling.PatchEdgeReport.Deviation			member	to fill
 Kerf.Modeling.PatchEdgeReport.Equals			member	to fill
@@ -4356,6 +4396,8 @@ Kerf.Modeling.PatchEdgeReport.TangentTo			member	to fill
 Kerf.Modeling.PatchEdgeReport.ToString			member	to fill
 Kerf.Modeling.PatchOptions			type	to fill
 Kerf.Modeling.PatchOptions.AngularTolerance			member	to fill
+Kerf.Modeling.PatchOptions.CurvatureTo			member	new in 0.13.0 (decision 93101)
+Kerf.Modeling.PatchOptions.CurvatureTolerance			member	new in 0.13.0 (decision 93101)
 Kerf.Modeling.PatchOptions.Default			member	to fill
 Kerf.Modeling.PatchOptions.Equals			member	to fill
 Kerf.Modeling.PatchOptions.GetHashCode			member	to fill
@@ -4369,6 +4411,7 @@ Kerf.Modeling.PatchOptions.Tolerance			member	to fill
 Kerf.Modeling.PatchReport			type	to fill
 Kerf.Modeling.PatchReport.AppliedTolerance			member	to fill
 Kerf.Modeling.PatchReport.Construction			member	to fill
+Kerf.Modeling.PatchReport.CurvatureError			member	new in 0.13.0 (decision 93101)
 Kerf.Modeling.PatchReport.Deconstruct			member	to fill
 Kerf.Modeling.PatchReport.Deviation			member	to fill
 Kerf.Modeling.PatchReport.Edges			member	to fill

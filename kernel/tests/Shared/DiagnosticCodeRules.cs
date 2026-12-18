@@ -44,6 +44,7 @@ public static class DiagnosticCodeRules
         ("kernel/src/Kerf.Kernel.Foundation/Results/LengthPastEndException.cs", "Code"),
         ("kernel/src/Kerf.Kernel.Foundation/Geometry/ShapeBox.cs", "UnknownCode"),
         ("kernel/src/Kerf.Kernel.Foundation/Geometry/ShapeBox.cs", "MeasuredCode"),
+        ("kernel/src/Kerf.Kernel.ModelingData/GProp/NarrowSpan.cs", "AccuracyUnconfirmed"),
         ("kernel/src/Kerf.Kernel.ModelingAlgorithms/Meshing/MeshAnalysis.cs", "NotFinite"),
         ("kernel/src/Kerf.Kernel.ModelingAlgorithms/Meshing/MeshAnalysis.cs", "OutOfRange"),
         ("kernel/src/Kerf.Kernel.ModelingAlgorithms/Meshing/TriangleMesh.cs", "Malformed"),

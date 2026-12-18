@@ -19,7 +19,7 @@ namespace Kerf.Construction;
 /// through further curves and points, over OCCT's <c>BRepOffsetAPI_MakeFilling</c>; and the Coons patch of two, three or
 /// four sides, over OCCT's <c>GeomFill_BSplineCurves</c>.
 /// </summary>
-public static class Surfaces
+public static partial class Surfaces
 {
     private static readonly Diagnostic Failure = Diagnostic.Error(ConstructionDiagnostics.FillFailed, "The filling couldn't be built.");
 

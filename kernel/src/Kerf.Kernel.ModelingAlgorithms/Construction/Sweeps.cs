@@ -566,7 +566,16 @@ public static class Sweeps
                 pipe.Add(section, options.MoveProfileToPath, options.TurnProfileNormalToPath);
             }
             SetCorners(pipe, options);
-            pipe.Build(range);
+            try
+            {
+                pipe.Build(range);
+            }
+            catch (Kerf.Engine.Construction.Filling.Sweep.CornerNearAxisException near)
+            {
+                // Kerf (decision 92701): a corner too near the axis to sweep, said as the sweep's failure
+                return new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(ConstructionDiagnostics.SweepFailed, near.Message));
+            }
+
             if (pipe.IsDone && options.MakeSolid && closed && !pipe.MakeSolid())
             {
                 return new EngineOutcome(false, static () => default,

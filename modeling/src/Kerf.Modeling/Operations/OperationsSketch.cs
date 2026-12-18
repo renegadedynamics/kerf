@@ -415,7 +415,9 @@ public static partial class Operations
         var wires = OneD.EdgesToWires(outerEdges.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
         // One closed wire of them all is the face, as it always was; otherwise the loop among them, if there is one, so
         // that what's left out is said whatever the order (unit 16F)
-        var loop = wires.Count == 1 && wires[0].IsClosed ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
+        // A closed edge chained with others (the same circle given twice, or two circles meeting at their seams) isn't one
+        // loop: the wire passes its seam twice. Such a wire goes to LoopAmong, which drops the duplicate (decision 92204)
+        var loop = wires.Count == 1 && wires[0].IsClosed && !HoldsClosedEdgeAmongOthers(wires[0]) ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
         if (!loop.IsClosed)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed,
                 $"FillOutline makes one face from one closed loop, and the edges given don't close: the loop is open from "
@@ -437,7 +439,7 @@ public static partial class Operations
         }
         var leftOut = EdgesLeftOut(outerEdges, pendingFace);
         if (leftOut.Count > 0)
-            throw CurvesLeftOut(leftOut, outerEdges.Count);
+            throw CurvesLeftOut(leftOut, outerEdges.Count, pendingFace);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
         // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
@@ -503,11 +505,88 @@ public static partial class Operations
         while (pruned);
 
         var closed = ends.Count == 0 ? [] : OneD.EdgesToWires(ends.Select(e => e.Edge).Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9).Where(w => w.IsClosed).ToList();
-        return closed.Count > 0 ? closed[0] : null;
+        if (closed.Count == 0)
+            return CycleAmong(ends.Select(e => (e.Edge, e.Start, e.End)).ToList());
+        // A closed edge is a loop by itself: chained with another (two circles meeting at their seams) the wire passes the
+        // seam twice, so the loop is the closed edge alone, and the other is said to be left out (decision 92204)
+        if (HoldsClosedEdgeAmongOthers(closed[0]))
+            return OneD.EdgesToWires([ends.First(e => ClosesOnItself(e.Edge)).Edge], 1e-9)[0];
+        return closed[0];
 
         bool Met(int index, Point3D point) =>
             ends.Where((_, j) => j != index).Any(o => o.Start.IsNear(point) || o.End.IsNear(point));
     }
+
+    // A closed wire of edges that form a cycle when chaining them end to end didn't close (an arc, its diameter and the
+    // other half of its circle: the chain runs arc, diameter, other half and stays open, though arc and diameter close),
+    // or null if they form none. The edges' ends are grouped into points, and a walk finds a cycle among them (decision
+    // 92204): so the loop is found, and the edge it leaves out is said to be left out rather than the loop not closed
+    private static Wire? CycleAmong(List<(Edge Edge, Point3D Start, Point3D End)> edges)
+    {
+        if (edges.Count < 2)
+            return null;
+        var points = new List<Point3D>();
+        int PointOf(Point3D p)
+        {
+            for (int i = 0; i < points.Count; i++)
+                if (points[i].IsNear(p))
+                    return i;
+            points.Add(p);
+            return points.Count - 1;
+        }
+        var links = edges.Select(e => (From: PointOf(e.Start), To: PointOf(e.End))).ToList();
+        // Depth first from each point not yet reached; a link to a point on the current path, other than the link that
+        // came in, closes a cycle: the links from that point along the path, and this one
+        var depth = Enumerable.Repeat(-1, points.Count).ToArray();
+        var path = new List<int>();   // the links walked, in order
+        for (int root = 0; root < points.Count; root++)
+        {
+            if (depth[root] >= 0)
+                continue;
+            var cycle = Walk(root, -1, 0);
+            if (cycle != null)
+            {
+                var wires = OneD.EdgesToWires(cycle.Select(i => edges[i].Edge), 1e-9);
+                return wires.Count == 1 && wires[0].IsClosed ? wires[0] : null;
+            }
+        }
+        return null;
+
+        List<int>? Walk(int at, int cameBy, int level)
+        {
+            depth[at] = level;
+            for (int i = 0; i < links.Count; i++)
+            {
+                if (i == cameBy || (links[i].From != at && links[i].To != at))
+                    continue;
+                int next = links[i].From == at ? links[i].To : links[i].From;
+                if (depth[next] >= 0)
+                {
+                    if (depth[next] > level)
+                        continue;   // reached already from below: that cycle was looked at there
+                    // The path's links from depth[next] on, and this link
+                    return [.. path.Skip(depth[next]), i];
+                }
+                path.Add(i);
+                var found = Walk(next, i, level + 1);
+                if (found != null)
+                    return found;
+                path.RemoveAt(path.Count - 1);
+            }
+            return null;
+        }
+    }
+
+    // Whether a wire holds a closed edge and other edges too: such a wire passes the closed edge's seam more than once
+    private static bool HoldsClosedEdgeAmongOthers(Wire wire)
+    {
+        var edges = wire.Edges();
+        return edges.Count > 1 && edges.Any(ClosesOnItself);
+    }
+
+    // Whether an edge ends where it starts: closed, or (in a wire whose builder gave its ends vertices of their own) with
+    // its ends at one point
+    private static bool ClosesOnItself(Edge edge) => edge.IsClosed || edge.PositionAt(0).IsNear(edge.PositionAt(1));
 
     // Where a closed loop touches itself: a point where more than two of its edges' ends meet, or an end of one lying on
     // another edge that doesn't end there; null if it doesn't. Only asked once the face has failed
@@ -529,12 +608,12 @@ public static partial class Operations
     private static string Point(Point3D p) =>
         $"({Formatting.Component(p.X, null)}, {Formatting.Component(p.Y, null)}, {Formatting.Component(p.Z, null)})";
 
-    // Whether two edges run between the same ends (either way) through the same middle
+    // Whether two edges run between the same ends (either way) along the same carrier: each lies on the other (decision
+    // 92206). Both ways, as an edge can lie on part of a longer one between the same ends (a full circle and an arc that
+    // starts and ends at its seam); each way is a few comparisons
     private static bool Coincident(Edge a, Edge b)
     {
-        Point3D a0 = a.PositionAt(0), a1 = a.PositionAt(1), b0 = b.PositionAt(0), b1 = b.PositionAt(1);
-        return ((a0.IsNear(b0) && a1.IsNear(b1)) || (a0.IsNear(b1) && a1.IsNear(b0)))
-               && EdgeLiesOn(b, a);
+        return SameEnds(a, b) && EdgeLiesOn(b, a) && EdgeLiesOn(a, b);
     }
 
     // The edges given that aren't part of the face's boundary: neither one of its edges nor lying along them (a copy the
@@ -543,39 +622,354 @@ public static partial class Operations
     {
         var boundary = face.Edges();
         var own = new HashSet<Edge>(boundary, ShapeComparer<Edge>.Same);
+        var outer = face.OuterWire().ValueOrFailure().Edges();
         var leftOut = new List<Edge>();
         foreach (var edge in given)
         {
             if (own.Contains(edge))
                 continue;
             // A copy of one of the face's edges, else lying along its boundary (along part of an edge, or across several)
-            if (!boundary.Any(b => Coincident(b, edge)) && !EdgeLiesOn(edge, face.OuterWire().ValueOrFailure()))
+            if (!boundary.Any(b => Coincident(b, edge)) && !LiesAlong(edge, outer))
                 leftOut.Add(edge);
         }
         return leftOut;
     }
 
-    // Whether an edge lies along a curve: points along it all within tolerance of the curve
-    private static bool EdgeLiesOn(Edge edge, Shape curve)
+    // Whether an edge lies on another: on its carrier, within its range (decision 92206)
+    private static bool EdgeLiesOn(Edge edge, Edge on) => OnSameCurve(edge, on) || LiesAlong(edge, [on]);
+
+    // Whether an edge lies along some edges: they are on its carrier, and their ranges on it cover its own (decision 92206).
+    // Lying along lets an edge be dropped without a word, so it is decided exactly, never by sampling: the same line, the
+    // same circle or ellipse, or the same spline definition (or the very same curve object); anything else isn't lying
+    // along, however close, and is said to be left out
+    private static bool LiesAlong(Edge edge, IReadOnlyList<Edge> along)
     {
-        const int samples = 8;
-        for (int i = 0; i <= samples; i++)
-            if (curve.DistanceTo(edge.PositionAt(i / (double)samples)) > Constants.Tolerance)
-                return false;
-        return true;
+        var carrier = Carrier.Of(edge);
+        if (carrier is null)
+            return false;
+        var spans = new List<(double Lo, double Hi)>();
+        foreach (var other in along)
+        {
+            if (OnSameCurve(edge, other))
+                return true;
+            if (carrier.SpanOf(other) is { } span)
+                spans.Add(span);
+        }
+        return spans.Count > 0 && carrier.CoveredBy(spans);
     }
 
-    private static ModelingException CurvesLeftOut(List<Edge> leftOut, int given)
+    // The curve an edge runs along, compared exactly with another edge's (decision 92206): a line (a line, or a spline of
+    // degree 1 with two poles), a circle, an ellipse, a spline (B-spline or Bezier) by its definition, or any other curve by
+    // its object alone. Each kind is compared only with its own kind, within the tolerance; another edge on the same carrier
+    // gives its span in this edge's parameter on it (for a line, the distance along it), and the edge lies along those
+    // edges where their spans cover its own
+    private sealed class Carrier
+    {
+        private enum Kind { Line, Conic, Spline, Other }
+
+        private readonly Kind _kind;
+        private readonly Curve3D _local;
+        private readonly Placement _placement;
+        private readonly double _lo, _hi;      // the edge's own span
+        private readonly double _period;       // 0 if not periodic
+        private readonly double _slack;        // the tolerance, in the parameter
+        private readonly Point3D _origin;      // a line's point and direction, a conic's center and frame
+        private readonly Direction3D _direction;
+        private readonly Frame3D _frame;
+        private readonly bool _circle;
+        private readonly double _major, _minor;
+        private readonly SplineDefinition? _spline;
+
+        private const double Tol = Constants.Tolerance;
+
+        private Carrier(Kind kind, Curve3D local, Placement placement, double lo, double hi)
+        {
+            _kind = kind; _local = local; _placement = placement; _lo = lo; _hi = hi;
+        }
+
+        private Carrier(Curve3D local, Placement placement, double lo, double hi, Point3D origin, Direction3D direction)
+            : this(Kind.Line, local, placement, lo, hi)
+        {
+            _origin = origin; _direction = direction; _slack = Tol;
+        }
+
+        private Carrier(Curve3D local, Placement placement, Interval range, Frame3D frame, bool circle, double major, double minor)
+            : this(Kind.Conic, local, placement, Math.Min(range.Minimum, range.Maximum), Math.Max(range.Minimum, range.Maximum))
+        {
+            _frame = frame; _origin = frame.Origin; _direction = frame.ZDirection; _circle = circle; _major = major; _minor = minor;
+            _period = 2 * Math.PI;
+            _slack = Tol / major;   // the point moves at most major per radian
+        }
+
+        private Carrier(Curve3D local, Placement placement, Interval range, SplineDefinition spline)
+            : this(Kind.Spline, local, placement, Math.Min(range.Minimum, range.Maximum), Math.Max(range.Minimum, range.Maximum))
+        {
+            _spline = spline;
+            double span = spline.Knots[^1] - spline.Knots[0];
+            _period = spline.Periodic ? span : 0;
+            _slack = 1e-9 * span;
+        }
+
+        public static Carrier? Of(Edge edge)
+        {
+            if (!edge.TryGetLocalCurve(out var local, out var range, out var placement) || !edge.TryGetCurve(out var placed, out _))
+                return null;
+            placed = Basis(placed);
+            if (LineOf(placed) is var (origin, direction))
+            {
+                double s0 = Along(origin, direction, placed.Evaluate(range.Minimum)), s1 = Along(origin, direction, placed.Evaluate(range.Maximum));
+                return new Carrier(local, placement, Math.Min(s0, s1), Math.Max(s0, s1), origin, direction);
+            }
+            return placed switch
+            {
+                CircleCurve3D c when c.Radius > Tol => new Carrier(local, placement, range, c.Frame, true, c.Radius, c.Radius),
+                EllipseCurve3D e when e.MinorRadius > Tol => new Carrier(local, placement, range, e.Frame, false, e.MajorRadius, e.MinorRadius),
+                _ when SplineDefinition.Of(placed) is { } spline => new Carrier(local, placement, range, spline),
+                _ => new Carrier(Kind.Other, local, placement, Math.Min(range.Minimum, range.Maximum), Math.Max(range.Minimum, range.Maximum)),
+            };
+        }
+
+        // A trimmed curve's basis, whose parameter is the trimmed curve's
+        private static Curve3D Basis(Curve3D curve)
+        {
+            while (curve is TrimmedCurve3D trimmed)
+                curve = trimmed.BasisCurve;
+            return curve;
+        }
+
+        // A line's point and direction: a line, or a spline of degree 1 with two poles (a segment between them)
+        private static (Point3D, Direction3D)? LineOf(Curve3D curve)
+        {
+            if (curve is LineCurve3D line)
+                return (line.Axis.Origin, line.Axis.Direction);
+            var poles = curve switch
+            {
+                BSplineCurve3D { Degree: 1, ControlPointCount: 2, IsPeriodic: false } s => s.ControlPoints,
+                BezierCurve3D { Degree: 1 } b => b.ControlPoints,
+                _ => null,
+            };
+            if (poles is null || poles[0].DistanceTo(poles[1]) <= Tol)
+                return null;
+            return (poles[0], new Direction3D(new Vector3D(poles[1].X - poles[0].X, poles[1].Y - poles[0].Y, poles[1].Z - poles[0].Z)));
+        }
+
+        private static double Along(Point3D origin, Direction3D direction, Point3D p) =>
+            (p.X - origin.X) * direction.X + (p.Y - origin.Y) * direction.Y + (p.Z - origin.Z) * direction.Z;
+
+        private static double Sine(Direction3D a, Direction3D b)
+        {
+            double dot = a.Dot(b);
+            return Math.Sqrt(Math.Max(0, 1 - dot * dot));
+        }
+
+        // The other edge's span in this carrier's parameter, if it lies on this carrier; null if not
+        public (double Lo, double Hi)? SpanOf(Edge other)
+        {
+            if (!other.TryGetLocalCurve(out var local, out var range, out var placement))
+                return null;
+            double lo = Math.Min(range.Minimum, range.Maximum), hi = Math.Max(range.Minimum, range.Maximum);
+            // The very same curve, placed the same: the same parameter. Not for a line, whose span is a distance along it,
+            // not a parameter (a spline of degree 1 taken as a line has its knots' parameter): measured below by its ends
+            if (_kind != Kind.Line && ReferenceEquals(local, _local) && placement.Equals(_placement))
+                return (lo, hi);
+            if (_kind == Kind.Other || !other.TryGetCurve(out var placed, out _))
+                return null;
+            placed = Basis(placed);
+            switch (_kind)
+            {
+                case Kind.Line:
+                {
+                    // A segment whose two ends are within the tolerance of this line is, all of it; and a point of this
+                    // edge with the same foot as one of the segment's is within the tolerance of it
+                    if (LineOf(placed) is null)
+                        return null;
+                    Point3D p0 = placed.Evaluate(lo), p1 = placed.Evaluate(hi);
+                    if (FromLine(p0) > Tol || FromLine(p1) > Tol)
+                        return null;
+                    double s0 = Along(_origin, _direction, p0), s1 = Along(_origin, _direction, p1);
+                    return (Math.Min(s0, s1), Math.Max(s0, s1));
+                }
+                case Kind.Conic:
+                {
+                    // The same center, plane (either way round), radii and, for an ellipse, major axis (either way): the
+                    // two curves' points at matching parameters are within the sum of those differences of each other
+                    ConicCurve3D? conic = _circle ? placed as CircleCurve3D : placed as EllipseCurve3D;
+                    if (conic is null)
+                        return null;
+                    var frame = conic.Frame;
+                    double major = conic is CircleCurve3D c ? c.Radius : ((EllipseCurve3D)conic).MajorRadius;
+                    double minor = conic is CircleCurve3D c2 ? c2.Radius : ((EllipseCurve3D)conic).MinorRadius;
+                    double off = frame.Origin.DistanceTo(_origin) + Math.Abs(major - _major) + Math.Abs(minor - _minor)
+                                 + _major * Sine(frame.ZDirection, _direction);
+                    if (!_circle && _major - _minor > Tol)
+                        off += _major * Sine(frame.XDirection, _frame.XDirection);
+                    if (off > Tol)
+                        return null;
+                    // Its start's parameter on this carrier, running the same way if its plane faces the same way
+                    double start = ParameterOf(placed.Evaluate(lo)), length = hi - lo;
+                    return frame.ZDirection.Dot(_direction) > 0 ? (start, start + length) : (start - length, start);
+                }
+                case Kind.Spline:
+                    return SplineDefinition.Of(placed) is { } spline && _spline!.SameAs(spline, out var toHere)
+                        ? (Math.Min(toHere(lo), toHere(hi)), Math.Max(toHere(lo), toHere(hi)))
+                        : null;
+                default:
+                    return null;
+            }
+        }
+
+        private double FromLine(Point3D p)
+        {
+            double s = Along(_origin, _direction, p);
+            double dx = p.X - _origin.X - s * _direction.X, dy = p.Y - _origin.Y - s * _direction.Y, dz = p.Z - _origin.Z - s * _direction.Z;
+            return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        // A conic's parameter of a point on it (its angle, scaled for an ellipse)
+        private double ParameterOf(Point3D p)
+        {
+            double dx = p.X - _origin.X, dy = p.Y - _origin.Y, dz = p.Z - _origin.Z;
+            var x = _frame.XDirection;
+            var y = _frame.YDirection;
+            return Math.Atan2((dx * y.X + dy * y.Y + dz * y.Z) / _minor, (dx * x.X + dy * x.Y + dz * x.Z) / _major);
+        }
+
+        // Whether the spans cover this edge's own, within the slack (on a periodic carrier, each span repeating)
+        public bool CoveredBy(List<(double Lo, double Hi)> spans)
+        {
+            if (_period > 0 && spans.Any(s => s.Hi - s.Lo >= _period - _slack))
+                return true;
+            double at = _lo;
+            for (int pass = 0; pass < 2 * spans.Count + 2; pass++)
+            {
+                if (at >= _hi - _slack)
+                    return true;
+                double reach = at;
+                foreach (var (lo, hi) in spans)
+                {
+                    double shift = _period > 0 ? _period * Math.Floor((at + _slack - lo) / _period) : 0;
+                    if (lo + shift <= at + _slack && hi + shift > reach)
+                        reach = hi + shift;
+                }
+                if (reach <= at)
+                    return false;
+                at = reach;
+            }
+            return at >= _hi - _slack;
+        }
+    }
+
+    // A spline's definition: degree, poles, weights (relative to the first), knots and multiplicities, and whether periodic
+    private sealed record SplineDefinition(int Degree, bool Periodic, IReadOnlyList<Point3D> Poles, double[] Weights, IReadOnlyList<double> Knots, IReadOnlyList<int> Multiplicities)
+    {
+        public static SplineDefinition? Of(Curve3D curve) => curve switch
+        {
+            BSplineCurve3D s => new(s.Degree, s.IsPeriodic, s.ControlPoints, Relative(s.IsRational ? s.Weights : null, s.ControlPointCount), s.Knots, s.Multiplicities),
+            BezierCurve3D b => new(b.Degree, false, b.ControlPoints, Relative(b.IsRational ? b.Weights : null, b.ControlPointCount), b.Knots, b.Multiplicities),
+            _ => null,
+        };
+
+        // The diagonal of the poles' box
+        private double Extent()
+        {
+            double x0 = Poles.Min(p => p.X), x1 = Poles.Max(p => p.X), y0 = Poles.Min(p => p.Y), y1 = Poles.Max(p => p.Y);
+            double z0 = Poles.Min(p => p.Z), z1 = Poles.Max(p => p.Z);
+            return Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
+        }
+
+        // Weights relative to the first (1s where the curve isn't rational)
+        private static double[] Relative(IReadOnlyList<double>? weights, int count) =>
+            weights is null || weights.Count != count ? [.. Enumerable.Repeat(1.0, count)] : [.. weights.Select(w => w / weights[0])];
+
+        // Whether the other is this definition: its poles each within the tolerance of this one's (so every point is, the
+        // weights and basis being the same), its weights and multiplicities the same, and its knots this one's mapped by
+        // one affine map; in either order, but a periodic one only forward (its reversal shifts its poles). Gives the map
+        // from the other's parameter to this one's
+        public bool SameAs(SplineDefinition other, out Func<double, double> toHere)
+        {
+            toHere = t => t;
+            int n = Poles.Count, m = Knots.Count;
+            if (other.Degree != Degree || other.Periodic != Periodic || other.Poles.Count != n || other.Knots.Count != m)
+                return false;
+            double k0 = Knots[0], span = Knots[^1] - k0, o0 = other.Knots[0], oLast = other.Knots[^1], oSpan = oLast - o0;
+            if (!(span > 0) || !(oSpan > 0))
+                return false;
+            double scale = oSpan / span, slack = 1e-9 * oSpan;
+            if (Matches(false))
+            {
+                toHere = t => k0 + (t - o0) / scale;
+                return true;
+            }
+            if (!Periodic && Matches(true))
+            {
+                toHere = t => k0 + (oLast - t) / scale;
+                return true;
+            }
+            return false;
+
+            bool Matches(bool reversed)
+            {
+                // A point moves at most by the largest pole's move, and by the largest relative change of a weight times
+                // the poles' extent (the derivative of the point in a weight's log is a convex share of P_i - C): together
+                // within the tolerance
+                double poleMove = 0, weightChange = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    int j = reversed ? n - 1 - i : i;
+                    poleMove = Math.Max(poleMove, Poles[i].DistanceTo(other.Poles[j]));
+                    weightChange = Math.Max(weightChange, Math.Abs(Weights[i] - other.Weights[j] / (reversed ? other.Weights[n - 1] : 1)) / Weights[i]);
+                }
+                if (poleMove + weightChange * Extent() > Constants.Tolerance)
+                    return false;
+                for (int i = 0; i < m; i++)
+                {
+                    int j = reversed ? m - 1 - i : i;
+                    double expected = reversed ? oLast - scale * (Knots[i] - k0) : o0 + scale * (Knots[i] - k0);
+                    if (other.Multiplicities[j] != Multiplicities[i] || Math.Abs(other.Knots[j] - expected) > slack)
+                        return false;
+                }
+                return true;
+            }
+        }
+    }
+
+    // Whether the edge's curve is the other's own curve object, placed the same, its range within the other's. Internal
+    // for the tests, which pin which edges take the shortcut (no shared counter: operations are safe across threads)
+    internal static bool OnSameCurve(Edge edge, Edge on)
+    {
+        if (!edge.TryGetLocalCurve(out var curve, out var range, out var placement)
+            || !on.TryGetLocalCurve(out var onCurve, out var onRange, out var onPlacement)
+            || !ReferenceEquals(curve, onCurve) || !placement.Equals(onPlacement))
+            return false;
+        double lo = Math.Min(range.Minimum, range.Maximum), hi = Math.Max(range.Minimum, range.Maximum);
+        double onLo = Math.Min(onRange.Minimum, onRange.Maximum), onHi = Math.Max(onRange.Minimum, onRange.Maximum);
+        return lo >= onLo && hi <= onHi;
+    }
+
+    private static ModelingException CurvesLeftOut(List<Edge> leftOut, int given, Face face)
     {
         var first = leftOut[0];
         var where = first.IsClosed
             ? $"the first a closed curve through {Point(first.PositionAt(0))}"
             : $"the first from {Point(first.PositionAt(0))} to {Point(first.PositionAt(1))}";
         var count = leftOut.Count == 1 ? $"1 of the {given} edges given isn't" : $"{leftOut.Count} of the {given} edges given aren't";
+        // An edge between the same ends as one of the loop's: a copy defined another way (a refit, a spline for a line) or a
+        // near miss, which isn't shown to lie on it (decision 92206). Asked only on failure, and only of the ends
+        var twin = face.Edges().Where(b => SameEnds(first, b)).Cast<Edge?>().FirstOrDefault();
+        var alike = twin is not { } like ? "" : $" It runs between the same ends as the loop's edge from {Point(like.PositionAt(0))} to "
+            + $"{Point(like.PositionAt(1))}, but isn't the same line, circle, ellipse or spline definition, so it can't be shown "
+            + "to be the same curve: if the two are meant to be one, give only one of them.";
         return Failures.Expected(ModelingDiagnostics.CurvesLeftOut,
-            $"FillOutline makes one face from one closed loop, and {count} part of it ({where}). "
+            $"FillOutline makes one face from one closed loop, and {count} part of it ({where}).{alike} "
             + "Leave out what isn't the loop, or use FindRegions for faces from any set of curves.",
             shapes: [.. leftOut.Select(e => (Shape)e)]);
+    }
+
+    // Whether two edges run between the same ends, either way
+    private static bool SameEnds(Edge edge, Edge other)
+    {
+        Point3D a0 = edge.PositionAt(0), a1 = edge.PositionAt(1), b0 = other.PositionAt(0), b1 = other.PositionAt(1);
+        return (a0.IsNear(b0) && a1.IsNear(b1)) || (a0.IsNear(b1) && a1.IsNear(b0));
     }
 
     // ---- make_hull ----
