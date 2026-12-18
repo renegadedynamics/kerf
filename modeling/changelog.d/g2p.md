@@ -19,7 +19,13 @@
   `Report.Construction` is `Variational`. Measured on square holes in quadratics, 10 to 100 times tighter in angle
   (1.6e-5° to 3.9e-5° against the plate's 0.00014° to 0.00185°), and 0.8 to 1.4 s against 65 to 470 ms. A loop the
   plate refused as unsettled (a cylinder's seam wing with a bowed edge) is made. Where the fill declines the loop, the
-  plate is tried as before.
+  plate is tried as before. Under a `Timeout`, the fill has half the time left and the plate, if the fill runs out, the
+  rest (decision 93105): a limit twice what the plate takes is still met, by the plate if not the fill. Where both run
+  out, `modeling.patch-timed-out` names both. Curvature loops never fall to the plate, under a limit too.
+- **A corner where an edge asked curvature continuous meets one asked tangent to another face** is also refused
+  (`modeling.patch-corner-overconstrained`, reason 4) where that face twists along the edge differently from the face
+  asked curvature continuous: a surface tangent to a face along an edge twists along it as the face does.
+- **A patch's measure refuses a point it can't measure** (a NaN), which it used to skip.
 
 ### Breaking changes
 

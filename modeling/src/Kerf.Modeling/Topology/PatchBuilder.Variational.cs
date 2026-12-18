@@ -166,6 +166,9 @@ internal static partial class PatchBuilder
         // The largest curvature error at the points held on edges asked curvature continuous, relative (NaN if none)
         public double Bent { get; set; } = double.NaN;
         public int Rounds { get; set; }
+        // Where the curvature's rounds stopped at FillCurvatureRounds unsettled, the move of the last round relative to the
+        // largest target; else NaN
+        public double RoundsUnsettled { get; set; } = double.NaN;
         public double[] RunDeviation { get; set; } = [];
         public FillSample WorstSample { get; init; }
         public string Timing { get; set; } = "";
@@ -294,8 +297,11 @@ internal static partial class PatchBuilder
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         FillGrid? previous = null;
         bool faceFailed = false;
-        double settle = double.NaN, lastDeviation = double.NaN, lastAngle = double.NaN, lastBent = double.NaN;
+        double settle = double.NaN, lastDeviation = double.NaN, lastAngle = double.NaN, lastBent = double.NaN, lastRounds = double.NaN;
         int lastCells = 0;
+        // Said in a refusal where the last grid's curvature rounds stopped unsettled
+        string Rounds() => double.IsNaN(lastRounds) ? "" : string.Create(CultureInfo.InvariantCulture,
+            $" Its curvature's rounds at {lastCells} cells hadn't settled after {FillCurvatureRounds}: the last still moved the curvature targets by {lastRounds:G3} of the largest.");
         bool measuredOff = false;
         var ladder = new List<int>();
         for (int cells = FillFirstGrid; Poles(domain, cells) <= FillMostPoles; cells = ladder.Count % 2 == 1 ? cells * 3 / 2 : cells * 4 / 3)
@@ -312,7 +318,7 @@ internal static partial class PatchBuilder
                     .WithValue("cells", cells);
                 return null;
             }
-            (lastDeviation, lastAngle, lastBent) = (grid.Deviation, grid.Angle, grid.Bent);
+            (lastDeviation, lastAngle, lastBent, lastRounds) = (grid.Deviation, grid.Angle, grid.Bent, grid.RoundsUnsettled);
             double move = double.NaN;
             string where = "";
             // The points the move is measured at: the inside grid, and the band along the outline at this grid's cells
@@ -371,7 +377,7 @@ internal static partial class PatchBuilder
                         // Met its loop and tangency, but not its faces' bending as measured on the face: said with the figures
                         var worst = measure.Curvatures.MaxBy(c => c.Error);
                         var run = loop.Runs.First(r => r.Index == worst.Run);
-                        refused = NotCurved(run, worst.Error, worst.At, worst.Patch, worst.Face, PatchConstruction.Variational, bendable).Diagnostics[0];
+                        refused = NotCurved(run, worst.Error, worst.At, worst.Patch, worst.Face, PatchConstruction.Variational, bendable, Rounds()).Diagnostics[0];
                         return null;
                     }
                     else if (measure is null || !Within(measure.Report, loop))
@@ -413,18 +419,18 @@ internal static partial class PatchBuilder
         bool unbent = !off && lastBent > bendable / 2;
         refused = unbent
             ? Diagnostic.Error(ModelingDiagnostics.PatchNotCurvatureContinuous, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's variational surface doesn't bend as the faces it is asked curvature continuous to at {lastCells} cells: its curvature differs from theirs by up to {lastBent:G3} of the larger at the points held, {(lastCells < ladder[^1] ? $"too far to come within half its curvature tolerance ({bendable / 2:G3}) by {ladder[^1]} cells" : $"more than half its curvature tolerance ({bendable / 2:G3})")}."))
+                $"The patch's variational surface doesn't bend as the faces it is asked curvature continuous to at {lastCells} cells: its curvature differs from theirs by up to {lastBent:G3} of the larger at the points held, {(lastCells < ladder[^1] ? $"too far to come within half its curvature tolerance ({bendable / 2:G3}) by {ladder[^1]} cells" : $"more than half its curvature tolerance ({bendable / 2:G3})")}.{Rounds()}"))
                 .WithValue("error", lastBent).WithValue("tolerance", bendable).WithValue("cells", lastCells)
             : off
             ? Diagnostic.Error(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's variational surface is {lastDeviation:G3} mm off its boundary at {lastCells} cells{(double.IsNaN(lastAngle) ? "" : $", and up to {lastAngle:G3}° from the faces asked tangent")}{(lastCells < ladder[^1] ? $", too far to come within half its tolerance ({tolerance / 2:G3} mm{(double.IsNaN(lastAngle) ? "" : $", {angular / 2:G3}°")}) by {ladder[^1]} cells" : $", more than half its tolerance ({tolerance / 2:G3} mm{(double.IsNaN(lastAngle) ? "" : $", {angular / 2:G3}°")})")}."))
+                $"The patch's variational surface is {lastDeviation:G3} mm off its boundary at {lastCells} cells{(double.IsNaN(lastAngle) ? "" : $", and up to {lastAngle:G3}° from the faces asked tangent")}{(lastCells < ladder[^1] ? $", too far to come within half its tolerance ({tolerance / 2:G3} mm{(double.IsNaN(lastAngle) ? "" : $", {angular / 2:G3}°")}) by {ladder[^1]} cells" : $", more than half its tolerance ({tolerance / 2:G3} mm{(double.IsNaN(lastAngle) ? "" : $", {angular / 2:G3}°")})")}.{Rounds()}"))
                 .WithValue("deviation", lastDeviation).WithValue("tolerance", tolerance).WithValue("cells", lastCells)
             : settle > limit
             ? Diagnostic.Error(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's variational surface isn't settled by its loop at {lastCells} cells: its inside moves {settle:G3} mm from the grid before, more than {limit:G3} (half its tolerance)."))
+                $"The patch's variational surface isn't settled by its loop at {lastCells} cells: its inside moves {settle:G3} mm from the grid before, more than {limit:G3} (half its tolerance).{Rounds()}"))
                 .WithValue("move", settle).WithValue("limit", limit)
             : Diagnostic.Error(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's variational surface met its loop at its points held and settled, but{(measuredOff ? " measured as a face it is outside its tolerance" : " the grid before it was outside its tolerance")} at {lastCells} cells."))
+                $"The patch's variational surface met its loop at its points held and settled, but{(measuredOff ? " measured as a face it is outside its tolerance" : " the grid before it was outside its tolerance")} at {lastCells} cells.{Rounds()}"))
                 .WithValue("deviation", lastDeviation).WithValue("tolerance", tolerance).WithValue("cells", lastCells);
         return null;
     }
@@ -1155,6 +1161,7 @@ internal static partial class PatchBuilder
         }
         var result = new Point3D[poles];
         int rounds = 0;
+        double roundsUnsettled = double.NaN;
         if (dof == 3)
         {
             var b = new double[n];
@@ -1208,8 +1215,13 @@ internal static partial class PatchBuilder
                 }
                 if (s_fillTrace is { } roundTrace && (rounds <= 5 || rounds % 10 == 0))
                     roundTrace(string.Create(CultureInfo.InvariantCulture, $"  round {rounds}: targets move {change / Math.Max(largest, 1e-300):G3} of the largest ({largest:G3})"));
-                if (change <= FillCurvatureSettled * largest || rounds >= FillCurvatureRounds)
+                if (change <= FillCurvatureSettled * largest)
                     break;
+                if (rounds >= FillCurvatureRounds)
+                {
+                    roundsUnsettled = change / Math.Max(largest, 1e-300);
+                    break;
+                }
                 cancel.ThrowIfCancellationRequested();
             }
             for (int a = 0; a < poles; a++)
@@ -1270,6 +1282,7 @@ internal static partial class PatchBuilder
         grid.Bent = bent;
         s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"  bent across {acrossOff:G3} along {alongOff:G3} twist {twistOff:G3}"));
         grid.Rounds = rounds;
+        grid.RoundsUnsettled = roundsUnsettled;
         grid.Timing = string.Create(CultureInfo.InvariantCulture, $"assemble {assembled:F0} gather {gathered:F0} factor {factored:F0} solve {solved:F0} measure {Lap():F0} ms");
         return grid;
     }

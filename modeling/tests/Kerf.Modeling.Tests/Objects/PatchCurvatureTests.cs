@@ -19,7 +19,9 @@ public class PatchCurvatureTests(ITestOutputHelper output)
 
     // z = a x² + b y² over the plan parallelogram O + s A + t B (s, t in [0, 1]): a Bézier patch of degree 2, its poles the
     // polynomial's blossom (each pole's plan point the average of its parameters', its height the symmetrized bilinear form)
-    private static Face Quadratic(double a, double b, Point2D o, Vector2D along, Vector2D away)
+    // With an extra height h(s, t) of degree two at most in each, added to the poles exactly: each Bernstein row of degree
+    // two through h at 0, 1/2 and 1 has the middle pole 2 h(1/2) - (h(0) + h(1)) / 2
+    private static Face Quadratic(double a, double b, Point2D o, Vector2D along, Vector2D away, Func<double, double, double>? extra = null)
     {
         Point2D At(double s, double t) => new(o.X + s * along.X + t * away.X, o.Y + s * along.Y + t * away.Y);
         double Form(Point2D p, Point2D q) => a * p.X * q.X + b * p.Y * q.Y;
@@ -32,10 +34,17 @@ public class PatchCurvatureTests(ITestOutputHelper output)
                 var (t1, t2) = pairs[j];
                 var plan = At(0.5 * (s1 + s2), 0.5 * (t1 + t2));
                 double z = 0.5 * (Form(At(s1, t1), At(s2, t2)) + Form(At(s1, t2), At(s2, t1)));
-                poles[i * 3 + j] = P(plan.X, plan.Y, z);
+                poles[i * 3 + j] = P(plan.X, plan.Y, z + (extra is null ? 0 : Pole(extra, i, j)));
             }
         var surface = new BSplineSurface(new Grid<Point3D>(poles, 3, 3), [0.0, 1.0], [0.0, 1.0], [3, 3], [3, 3], 2, 2);
         return ShapeFactory.FromSurface(surface, (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+    }
+
+    // The (i, j) pole of h's Bézier form of degree (2, 2)
+    private static double Pole(Func<double, double, double> h, int i, int j)
+    {
+        static double Row(Func<double, double> f, int k) => k == 1 ? 2 * f(0.5) - 0.5 * (f(0) + f(1)) : f(k / 2.0);
+        return Row(s => Row(t => h(s, t), j), i);
     }
 
     // The face's edge whose middle lies over the plan point
@@ -48,7 +57,8 @@ public class PatchCurvatureTests(ITestOutputHelper output)
 
     // A regular n-gon hole of radius r about (cx, cy), turned by 0.3 rad, in z = a x² + b y²: a face of the quadratic outside
     // each side (the side and a strip r wide beyond it), and the hole's edges, one each, in order round it
-    private static (List<Face> Faces, List<Edge> Hole) Holed(int n, double a, double b, double cx = 0.2, double cy = -0.1, double r = 1)
+    // (with, for each side, an extra height of degree two at most over its face's own (s, t), s along the side, t away)
+    private static (List<Face> Faces, List<Edge> Hole) Holed(int n, double a, double b, Func<int, Func<double, double, double>?>? extra = null, double cx = 0.2, double cy = -0.1, double r = 1)
     {
         var corners = Enumerable.Range(0, n).Select(i => new Point2D(cx + r * Math.Cos(0.3 + 2 * Math.PI * i / n), cy + r * Math.Sin(0.3 + 2 * Math.PI * i / n))).ToList();
         var faces = new List<Face>();
@@ -58,7 +68,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
             Point2D p = corners[i], q = corners[(i + 1) % n];
             var along = q - p;
             var outward = new Vector2D(along.Y, -along.X) * (r / along.Magnitude);
-            var face = Quadratic(a, b, p, along, outward);
+            var face = Quadratic(a, b, p, along, outward, extra?.Invoke(i));
             faces.Add(face);
             hole.Add(Side(face, new Point2D(0.5 * (p.X + q.X), 0.5 * (p.Y + q.Y))));
         }
@@ -400,5 +410,134 @@ public class PatchCurvatureTests(ITestOutputHelper output)
         }
         else
             output.WriteLine("plate, as before: refused");
+    }
+
+    // ---- Review 1: the twist at a corner, and the time limit ----
+
+    // The largest principal curvature's size of the forms ((E, F, G), (L, M, N)): the roots of det(II - k I) = 0
+    private static double Principal(double e, double f, double g, double l, double m, double n)
+    {
+        double qa = e * g - f * f, qb = -(e * n + g * l - 2 * f * m), qc = l * n - m * m, root = Math.Sqrt(Math.Max(0, qb * qb - 4 * qa * qc));
+        return Math.Max(Math.Abs((-qb + root) / (2 * qa)), Math.Abs((-qb - root) / (2 * qa)));
+    }
+
+    [Fact]
+    public void A_curvature_edge_meeting_a_tangent_edge_whose_face_twists_differently()
+    {
+        // Side 1's face is the quadratic plus c t s (s - 1) over its own (s, t): along the side (t = 0) the same edge, and at
+        // its ends the same normal and normal curvature along it, but a twist (geodesic torsion) differing by c / (|A| |B|)
+        // in plan. A surface tangent to that face along side 1 twists there as it does, and one curvature continuous to
+        // side 0's face as that does: no surface can, refused before anything is built (reason 4), the figure closed form
+        double a = 0.05, b = 0.02, c = 0.02;
+        var (faces, hole) = Holed(4, a, b, i => i == 1 ? (s, t) => c * t * s * (s - 1) : null);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var made = Patch.Make(hole.Select(e => (IShape)e), new PatchOptions { CurvatureTo = [faces[0]], TangentTo = [faces[1], faces[2], faces[3]] });
+        output.WriteLine($"{watch.ElapsedMilliseconds} ms: {string.Join("; ", made.Diagnostics)}");
+        Assert.False(made.IsSuccess);
+        var error = made.Diagnostics.First(d => d.IsError);
+        Assert.Equal(ModelingDiagnostics.PatchCornerOverconstrained, error.Code);
+        Assert.Equal(4, V(error, "reason"));
+        // Closed form, at side 1's start (the hole's second corner, turned 0.3 + pi/2 about (0.2, -0.1))
+        var corner = new Point2D(0.2 + Math.Cos(0.3 + Math.PI / 2), -0.1 + Math.Sin(0.3 + Math.PI / 2));
+        var next = new Point2D(0.2 + Math.Cos(0.3 + Math.PI), -0.1 + Math.Sin(0.3 + Math.PI));
+        var along = next - corner;
+        double length = along.Magnitude;
+        var (ax, ay) = (along.X / length, along.Y / length);
+        var (bx, by) = (ay, -ax);                      // outward, |B| = r = 1
+        double x = corner.X, y = corner.Y, zx = 2 * a * x, zy = 2 * b * y, root = Math.Sqrt(1 + zx * zx + zy * zy);
+        var way = new Vector3D(ax, ay, zx * ax + zy * ay).Normalized();
+        var normal = new Vector3D(-zx, -zy, 1).Normalized();
+        var across = normal.Cross(way).Normalized();
+        // The extra height's plan Hessian there: -c (A B' + B A') / (|A| |B|), so its II(way, across) over the root
+        double hxx = -c * 2 * ax * bx / length, hxy = -c * (ax * by + ay * bx) / length, hyy = -c * 2 * ay * by / length;
+        double twist = (hxx * way.X * across.X + hxy * (way.X * across.Y + way.Y * across.X) + hyy * way.Y * across.Y) / root;
+        var ((e1, f1, g1), (l1, m1, n1)) = Forms(a, b, x, y);
+        double kA = Principal(e1, f1, g1, l1, m1, n1), kB = Principal(e1, f1, g1, l1 + hxx / root, m1 + hxy / root, n1 + hyy / root);
+        double expected = Math.Abs(twist) / Math.Max(Math.Max(kA, kB), 1 / Size(hole));
+        output.WriteLine(FormattableString.Invariant($"error {V(error, "error"):G9} against {expected:G9} closed form"));
+        Assert.True(expected > 1e-3);
+        Assert.Equal(expected, V(error, "error"), expected * 1e-6);
+        // The same loop with side 1 tangent to the plain quadratic's face is made: the twist alone refused it
+        var (plain, plainHole) = Holed(4, a, b);
+        Assert.True(Patch.Make(plainHole.Select(e => (IShape)e), new PatchOptions { CurvatureTo = [plain[0]], TangentTo = [plain[1], plain[2], plain[3]] }).IsSuccess);
+    }
+
+    // The patch's largest angle to the quadratic's closed-form normal, measured here along every side at 39 points (degrees)
+    private static double AngleToQuadratic(Face face, List<Edge> hole, double a, double b)
+    {
+        var surface = face.ToSurface().Value;
+        double worst = 0;
+        foreach (var edge in hole)
+        {
+            var c = edge.ToCurve();
+            for (int k = 1; k < 40; k++)
+            {
+                var p = c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * k / 40);
+                var (uv, _) = face.ParametersOf(p);
+                var d = surface.Derivatives(uv.X, uv.Y, 1);
+                var n = d.DerivativeU.Cross(d.DerivativeV).Normalized();
+                var q = new Vector3D(-2 * a * p.X, -2 * b * p.Y, 1).Normalized();
+                worst = Math.Max(worst, Math.Acos(Math.Min(1, Math.Abs(n.Dot(q)))) * 180 / Math.PI);
+            }
+        }
+        return worst;
+    }
+
+    [Fact]
+    public void A_four_sided_tangent_hole_whose_fill_runs_out_of_time_is_the_plate()
+    {
+        // Decision 93105: the fill stopped by its share of the time limit falls to the plate with what is left. The share is
+        // made tiny by the test hook, so the fill runs out at once whatever the machine's speed; the limit is generous
+        var (faces, hole) = Holed(4, 0.05, 0.02);
+        var (made, ms) = Timed(hole, new PatchOptions { TangentTo = [.. faces], Timeout = TimeSpan.FromSeconds(60), FillTimeShare = 1e-9 });
+        Assert.True(made.IsSuccess);
+        Say("fill out of time, then", made.Value, ms);
+        Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+        double angle = AngleToQuadratic(made.Value.Faces().Single(), hole, 0.05, 0.02);
+        output.WriteLine(FormattableString.Invariant($"measured here: {angle:G3}°"));
+        Assert.True(angle <= 0.011, $"{angle}°");
+    }
+
+    [Fact]
+    public void A_four_sided_tangent_hole_under_a_time_limit_the_plate_met()
+    {
+        // Review 1's repro, made robust to the machine's load: the limit is measured, eight times what the plate alone takes,
+        // so the plate has four times its own time after the fill's half. Whichever builds, a limit the plate met is met
+        var (faces, hole) = Holed(4, 0.05, 0.02);
+        var (alone, plateMs) = Timed(hole, new PatchOptions { TangentTo = [.. faces], VariationalFirst = false });
+        Assert.True(alone.IsSuccess);
+        var limit = TimeSpan.FromMilliseconds(Math.Max(8 * plateMs, 40));
+        var plate = Patch.Make(hole.Select(e => (IShape)e), new PatchOptions { TangentTo = [.. faces], VariationalFirst = false, Timeout = limit });
+        var (fill, fillMs) = Timed(hole, new PatchOptions { TangentTo = [.. faces], Timeout = limit });
+        output.WriteLine(FormattableString.Invariant($"plate alone {plateMs} ms; limit {limit.TotalMilliseconds} ms; plate {(plate.IsSuccess ? "made" : "refused")}; default {(fill.IsSuccess ? fill.Value.Report.Construction.ToString() : "refused")} in {fillMs} ms"));
+        Assert.True(!plate.IsSuccess || fill.IsSuccess);
+        if (fill.IsSuccess)
+            Assert.True(AngleToQuadratic(fill.Value.Faces().Single(), hole, 0.05, 0.02) <= 0.011);
+    }
+
+    [Fact]
+    public void A_four_sided_tangent_fill_given_all_the_time_and_running_out_names_both()
+    {
+        // The fill given the whole limit (the hook) runs out of it: no time is left for the plate, said so, loudly
+        var (faces, hole) = Holed(4, 0.05, 0.02);
+        var (made, ms) = Timed(hole, new PatchOptions { TangentTo = [.. faces], Timeout = TimeSpan.FromMilliseconds(250), FillTimeShare = 1 });
+        Assert.False(made.IsSuccess);
+        var error = made.Diagnostics.First(d => d.IsError);
+        output.WriteLine($"{ms} ms: {error}");
+        Assert.Equal(ModelingDiagnostics.PatchTimedOut, error.Code);
+        Assert.Contains("variational fill", error.Message);
+        Assert.Contains("plate", error.Message);
+    }
+
+    [Fact]
+    public void A_curvature_hole_under_a_tight_limit_times_out_and_never_falls_to_the_plate()
+    {
+        // Curvature is never left to the plate (decision 93102), under a time limit too: the fill runs out, refused loudly
+        var (faces, hole) = Holed(4, 0.05, 0.02);
+        var (made, ms) = Timed(hole, new PatchOptions { CurvatureTo = [.. faces], Timeout = TimeSpan.FromMilliseconds(150) });
+        Assert.False(made.IsSuccess);
+        output.WriteLine($"{ms} ms");
+        Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Diagnostics.First(d => d.IsError).Code);
+        Assert.DoesNotContain("plate", made.Diagnostics.First(d => d.IsError).Message);
     }
 }

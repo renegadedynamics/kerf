@@ -107,11 +107,16 @@ internal static partial class PatchBuilder
     // continuous to two faces meet and the faces bend differently there (the patch's bending there is each face's);
     // reason 4, an edge asked curvature continuous meets one that isn't (or is tangent only, or to another face's G1), and
     // that edge's curve bends out of the face's plane differently from the face along its way (the patch holds the curve,
-    // so bends along it as the curve does). Each with the relative difference by ContinuityRule
-    private static List<(int Corner, Run A, Run B, double Error, int Reason)> CurvatureCorners(List<Run> loop, double size, double tolerance)
+    // so bends along it as the curve does); or that edge is asked tangent to another face, which twists along its way
+    // (the geodesic torsion, II(way, way⊥)) differently from the face: a surface tangent to a face along an edge turns its
+    // normal along it as the face does, so twists there as that face does (review 1 of G2P). Each with the relative
+    // difference by ContinuityRule. Where a face's bending or the edge's curvature can't be read at the corner, that
+    // corner isn't checked here: the measure samples every edge asked curvature continuous to its ends, and an
+    // unreadable bending there measures as an infinite error, refused (loud, only later)
+    private static List<(int Corner, Run A, Run B, double Error, int Reason, bool Twist)> CurvatureCorners(List<Run> loop, double size, double tolerance)
     {
         int n = loop.Count;
-        var over = new List<(int, Run, Run, double, int)>();
+        var over = new List<(int, Run, Run, double, int, bool)>();
         if (n < 2)
             return over;
         for (int i = 0; i < n; i++)
@@ -130,7 +135,7 @@ internal static partial class PatchBuilder
                     bb = bb.Negated();
                 var (error, _, _, _) = Compared(ba, bb, na, size);
                 if (error > tolerance)
-                    over.Add((i + 1, a, b, error, 3));
+                    over.Add((i + 1, a, b, error, 3, false));
                 continue;
             }
             // One curved, the other not: the other's curve's normal curvature against the face's along its way
@@ -142,7 +147,24 @@ internal static partial class PatchBuilder
             var (_, _, k1, k2) = Compared(bend, bend, normal, size);
             double error2 = ContinuityRule.CurvatureError(along - faces, along, k1, size);
             if (error2 > tolerance)
-                over.Add((i + 1, a, b, error2, 4));
+            {
+                over.Add((i + 1, a, b, error2, 4, false));
+                continue;
+            }
+            // The other asked tangent to another face: that face's twist along the way against this one's
+            if (other.Support is not { } tangentTo || tangentTo.IsSame(face) || BendNear(tangentTo, other.SupportEdge, corner) is not var (nt, bt))
+                continue;
+            if (nt.Dot(normal) < 0)
+                bt = bt.Negated();
+            var across = normal.Cross(way);
+            if (!(across.Magnitude > 0))
+                continue;
+            across = across.Normalized();
+            var (_, _, _, kt) = Compared(bt, bt, normal, size);
+            double twist = bend.Form(way, across), theirs = bt.Form(way, across);
+            double error3 = ContinuityRule.CurvatureError(twist - theirs, k1, kt, size);
+            if (error3 > tolerance)
+                over.Add((i + 1, a, b, error3, 4, true));
         }
         return over;
     }
@@ -182,10 +204,10 @@ internal static partial class PatchBuilder
         return (largest, run.At(worst.S), kp, kf);
     }
 
-    private static ModelingException NotCurved(Run run, double error, Point3D at, double patch, double face, PatchConstruction construction, double tolerance)
+    private static ModelingException NotCurved(Run run, double error, Point3D at, double patch, double face, PatchConstruction construction, double tolerance, string said = "")
     {
         var diagnostic = Diagnostic.Error(ModelingDiagnostics.PatchNotCurvatureContinuous, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's {Name(construction)} doesn't bend as the face it is asked curvature continuous to along edge {run.Index + 1}: at {Formatting.Point(at)} their curvatures differ by {error:G3} of the larger (across the edge, {patch:G6} /mm against the face's {face:G6} /mm), more than its curvature tolerance of {tolerance:G3}."))
+                $"The patch's {Name(construction)} doesn't bend as the face it is asked curvature continuous to along edge {run.Index + 1}: at {Formatting.Point(at)} their curvatures differ by {error:G3} of the larger (across the edge, {patch:G6} /mm against the face's {face:G6} /mm), more than its curvature tolerance of {tolerance:G3}.{said}"))
             .WithValue("tolerance", tolerance).WithValue("edge", run.Index + 1);
         foreach (var (name, value) in (ReadOnlySpan<(string, double)>)[("error", error), ("x", at.X), ("y", at.Y), ("z", at.Z), ("patch", patch), ("face", face)])
             if (double.IsFinite(value))

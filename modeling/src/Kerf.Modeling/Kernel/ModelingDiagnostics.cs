@@ -868,8 +868,10 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchUnsettled { get; } = new("modeling.patch-unsettled");
 
     /// <summary>
-    /// A <see cref="Patch"/> took longer than its time limit (<see cref="PatchOptions.Timeout"/>). Value <c>limit</c> (s); the
-    /// loop's edges are its shapes: <c>modeling.patch-timed-out</c>.
+    /// A <see cref="Patch"/> took longer than its time limit (<see cref="PatchOptions.Timeout"/>); where the variational fill
+    /// ran out of its share and the plate after it ran out too, or had no time left, the message names both (decision
+    /// 93105); after a plate's own refusal, it says the fill ran out. Value <c>limit</c> (s); the loop's edges are its
+    /// shapes: <c>modeling.patch-timed-out</c>.
     /// </summary>
     public static DiagnosticCode PatchTimedOut { get; } = new("modeling.patch-timed-out");
 
@@ -903,8 +905,9 @@ public static class ModelingDiagnostics
     /// along the edge (decision 93101); or no construction that can hold curvature takes the loop (the variational fill
     /// declined or refused it, the reason following, and the plate is never used for curvature). Values <c>error</c> and
     /// <c>tolerance</c> (relative), <c>edge</c> (from 1), <c>x</c>, <c>y</c>, <c>z</c> (the worst point, mm),
-    /// <c>patch</c> and <c>face</c> (the two surfaces' normal curvatures across the edge there, 1/mm) where measured; the
-    /// edge and the face are its shapes: <c>modeling.patch-not-curvature-continuous</c>.
+    /// <c>patch</c> and <c>face</c> (the two surfaces' normal curvatures across the edge there, 1/mm) where measured. Its
+    /// shapes: where measured, the edge and the face; where no construction takes the loop, the loop's edges, and no face:
+    /// <c>modeling.patch-not-curvature-continuous</c>.
     /// </summary>
     public static DiagnosticCode PatchNotCurvatureContinuous { get; } = new("modeling.patch-not-curvature-continuous");
 
@@ -915,7 +918,8 @@ public static class ModelingDiagnostics
     /// (decision 3328); <c>reason</c> 3, two edges asked curvature continuous meet and their faces bend differently
     /// there (a filleted box's corner asked curvature continuous to its fillets: each bends across the other's way);
     /// <c>reason</c> 4, an edge asked curvature continuous meets one that isn't, and that edge's curve bends out of the
-    /// face's plane differently from the face along its way (decision 93103). Values <c>angle</c> (degrees, between the
+    /// face's plane differently from the face along its way, or is asked tangent to another face that twists along its way
+    /// differently from the face (decision 93103, review 1 of lane G2P). Values <c>angle</c> (degrees, between the
     /// faces' normals, or the edge's way out of the plane; reasons 1 and 2), <c>error</c> (relative, the curvatures'
     /// difference by <c>ContinuityRule</c>; reasons 3 and 4), <c>corner</c> (from 1) and <c>reason</c>; the two edges are its shapes:
     /// <c>modeling.patch-corner-overconstrained</c>.

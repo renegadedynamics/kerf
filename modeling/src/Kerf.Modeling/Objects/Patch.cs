@@ -175,6 +175,9 @@ public sealed record PatchOptions
     /// cancellation (a <c>Kerf.Cancellation.Use</c> scope) is the bound; any positive time up to 4294967294 ms (about 49.7 days) to set one. Past it
     /// the patch fails with <see cref="ModelingDiagnostics.PatchTimedOut"/>. It's wall-clock time, so a patch close to it can
     /// build on a quiet machine and fail on a busy one. The caller's own cancellation stops it first, as a cancellation.
+    /// On a loop of four sides asked tangent, the variational fill has half the time left and the plate, if the fill runs
+    /// out, the rest; on any other loop the fill has it all. Asked curvature, the fill running out is refused, never left
+    /// to the plate (decision 93105).
     /// </summary>
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 
@@ -182,6 +185,11 @@ public sealed record PatchOptions
     /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decisions 3327, 93102). Internal, a test
     /// hook: false pins the plate, which still fills every loop the fill declines, so tests can hold it apart.</summary>
     internal bool VariationalFirst { get; init; } = true;
+
+    /// <summary>Under a <see cref="Timeout"/>, the share of the time left that the variational fill has on a loop of four
+    /// sides asked tangent, the plate having the rest if the fill runs out (decision 93105): a half. Internal, a test hook:
+    /// a tiny share makes the fill run out at once, so tests can see the plate after it.</summary>
+    internal double FillTimeShare { get; init; } = 0.5;
 }
 
 /// <summary>Which surface a <see cref="Patch"/> is.</summary>

@@ -691,12 +691,16 @@ internal static partial class PatchBuilder
         if (over.Count == 0)
             return;
         var first = over[0];
-        string Said((int Corner, Run A, Run B, double Error, int Reason) o) => o.Reason == 3
+        string Said((int Corner, Run A, Run B, double Error, int Reason, bool Twist) o) => o.Reason == 3
             ? string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edges {o.A.Index + 1} and {o.B.Index + 1}: the faces' curvatures differ there by {o.Error:G3} of the larger)")
+            : o.Twist
+            ? string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edge {(o.A.Curved ? o.B.Index + 1 : o.A.Index + 1)} is asked tangent to a face that twists along it differently from the face edge {(o.A.Curved ? o.A.Index + 1 : o.B.Index + 1)} is asked curvature continuous to, by {o.Error:G3} of the larger curvature)")
             : string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edge {(o.A.Curved ? o.B.Index + 1 : o.A.Index + 1)} bends out of the face edge {(o.A.Curved ? o.A.Index + 1 : o.B.Index + 1)} is asked curvature continuous to differently from that face along its way, by {o.Error:G3} of the larger curvature)");
         string corners = string.Join(", ", over.Select(Said));
         string advice = over.All(o => o.Reason == 3)
             ? "a surface bends one way at a point, and there it would have to bend as both faces do. Ask curvature continuity along fewer edges (tangency along the others), or blend the faces so they bend alike at the corner."
+            : over.Any(o => o.Twist)
+            ? "a surface holding an edge bends along it as the edge does, and one tangent to a face along it twists along it as that face does, and there it would have to bend as the face asked curvature continuous does. Ask curvature continuity along fewer edges, or give edges and faces that bend and twist at the corner as the face does."
             : "a surface holding the edge bends along it as the edge does, and there it would have to bend as the face does. Ask curvature continuity along fewer edges, or give edges that bend at the corner as the face does.";
         throw Refusal(ModelingDiagnostics.PatchCornerOverconstrained, string.Create(CultureInfo.InvariantCulture,
             $"The patch can't be curvature continuous as asked at {(over.Count == 1 ? "the corner" : $"{over.Count} corners")} {corners}: {advice}"),
@@ -780,15 +784,16 @@ internal static partial class PatchBuilder
     {
         var timeout = request.Options.Timeout;
         if (timeout == Timeout.InfiniteTimeSpan)
-            return Built(request);
+            return Built(request, null);
         // The time limit as a token joined to the caller's, in force over every kernel call the patch makes (review 2, S1)
         var outer = Cancellation.Current;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        var time = new TimeLimit(timeout, System.Diagnostics.Stopwatch.GetTimestamp() + (long)(timeout.TotalSeconds * System.Diagnostics.Stopwatch.Frequency), outer);
         limit.CancelAfter(timeout);
         try
         {
             using (Cancellation.Use(limit.Token))
-                return Built(request);
+                return Built(request, time);
         }
         catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.IsCancellationRequested)
         {
@@ -798,7 +803,17 @@ internal static partial class PatchBuilder
         }
     }
 
-    private static (Face Face, PatchReport Report) Built(Request request)
+    /// <summary>A patch's time limit in force: how long, when it ends (a <see cref="System.Diagnostics.Stopwatch"/> timestamp),
+    /// and the caller's own token, to tell the caller's cancellation from the limit's.</summary>
+    private sealed record TimeLimit(TimeSpan Timeout, long Ends, CancellationToken Caller)
+    {
+        public TimeSpan Left => TimeSpan.FromSeconds(Math.Max(0, Ends - System.Diagnostics.Stopwatch.GetTimestamp()) / (double)System.Diagnostics.Stopwatch.Frequency);
+    }
+
+    // The least time worth giving the plate after the fill ran out of its share; less is said as none left
+    private static readonly TimeSpan PlateLeastTime = TimeSpan.FromMilliseconds(1);
+
+    private static (Face Face, PatchReport Report) Built(Request request, TimeLimit? time)
     {
         var options = request.Options;
         var (tolerance, join, diagonal) = Tolerances(request.Edges, options);
@@ -863,8 +878,14 @@ internal static partial class PatchBuilder
         }
         if (VariationalFor(sides.Count, options, tangent))
         {
-            if (Variational(loop, sides, out var refused) is { } filled)
+            // Under a time limit, a loop of four sides asked tangent (the plate's before decision 93102 gave it to the fill)
+            // gives the fill a share of what is left and the plate the rest; any other loop gives the fill all of it. A fill
+            // stopped by the limit falls to the plate with what is left, or is refused naming both (decision 93105)
+            var (made, refused, ranOut) = FillWithin(loop, sides, time, sides.Count == 4 && tangent ? options.FillTimeShare : 1);
+            if (made is { } filled)
                 return filled;
+            if (ranOut is { } fillTook)
+                return PlateAfterFill(loop, time!, fillTook);
             if (refused is not null)
             {
                 try
@@ -879,6 +900,55 @@ internal static partial class PatchBuilder
         }
 
         return Plate(loop);
+    }
+
+    // The variational fill, under its share of the time limit if there is one: what it made, or why it refused, or how long
+    // it ran before the limit (its share, or the whole) stopped it. The caller's own cancellation passes through
+    private static ((Face Face, PatchReport Report)? Made, Diagnostic? Refused, TimeSpan? RanOut) FillWithin(Loop loop, List<List<Run>> sides, TimeLimit? time, double share)
+    {
+        if (time is null)
+            return (Variational(loop, sides, out var refused), refused, null);
+        long begun = System.Diagnostics.Stopwatch.GetTimestamp();
+        using var mine = CancellationTokenSource.CreateLinkedTokenSource(Cancellation.Current);
+        if (share < 1)
+            mine.CancelAfter(TimeSpan.FromTicks(Math.Max(PlateLeastTime.Ticks, (long)(time.Left.Ticks * share))));
+        try
+        {
+            using (Cancellation.Use(mine.Token))
+                return (Variational(loop, sides, out var refused), refused, null);
+        }
+        catch (OperationCanceledException) when (!time.Caller.IsCancellationRequested && mine.IsCancellationRequested)
+        {
+            return (null, null, System.Diagnostics.Stopwatch.GetElapsedTime(begun));
+        }
+    }
+
+    // The plate, after the fill ran out of its time: with what is left of the limit, refused naming both if none is or the
+    // plate runs out too; the plate's own refusal carries the fill's running out
+    private static (Face Face, PatchReport Report) PlateAfterFill(Loop loop, TimeLimit time, TimeSpan fillTook)
+    {
+        var shapes = loop.Runs.Select(r => (Shape)r.Given).ToArray();
+        ModelingException Both(TimeSpan left) => Refusal(ModelingDiagnostics.PatchTimedOut, string.Create(CultureInfo.InvariantCulture,
+            $"The patch couldn't be made within its time limit of {time.Timeout.TotalSeconds:G3} s (PatchOptions.Timeout; Timeout.InfiniteTimeSpan for none): the variational fill ran {fillTook.TotalSeconds:G3} s without finishing, and the plate, tried after it, {(left > TimeSpan.Zero ? $"didn't finish in the {left.TotalSeconds:G3} s left" : "had no time left")}."),
+            [("limit", time.Timeout.TotalSeconds)], shapes);
+        var left = time.Left;
+        if (left < PlateLeastTime || Cancellation.Current.IsCancellationRequested)
+            throw Both(TimeSpan.Zero);
+        try
+        {
+            return Plate(loop);
+        }
+        catch (OperationCanceledException) when (!time.Caller.IsCancellationRequested)
+        {
+            throw Both(left);
+        }
+        catch (ModelingException plate) when (plate.Diagnostics.All(d => d.Code != ModelingDiagnostics.PatchTimedOut))
+        {
+            var ranOut = Diagnostic.Error(ModelingDiagnostics.PatchTimedOut, string.Create(CultureInfo.InvariantCulture,
+                    $"The variational fill, tried first, ran {fillTook.TotalSeconds:G3} s without finishing, its share of the patch's time limit of {time.Timeout.TotalSeconds:G3} s."))
+                .WithValue("limit", time.Timeout.TotalSeconds).WithShapes(shapes);
+            throw Failures.Failed([.. plate.Diagnostics, ranOut], plate);
+        }
     }
 
     // Whether a loop of this many sides is made a Coons patch. Ruling 3 (decision 3314): four sides only; two- and
@@ -1491,21 +1561,31 @@ internal static partial class PatchBuilder
     }
 
     // The largest value of f over [0, 1]: sampled at `samples` intervals, each local largest then refined by Brent's method
-    // between its neighbors (decision 3318)
-    internal static double Largest(Func<double, double> f, int samples)
+    // between its neighbors (decision 3318). Infinite if f is NaN anywhere it is taken (Max skips NaN, which would hide a
+    // point that can't be measured), so the measure refuses it
+    internal static double Largest(Func<double, double> given, int samples)
     {
+        bool unmeasured = false;
+        double F(double s)
+        {
+            double value = given(s);
+            unmeasured |= double.IsNaN(value);
+            return value;
+        }
         var values = new double[samples + 1];
         for (int k = 0; k <= samples; k++)
-            values[k] = f((double)k / samples);
+            values[k] = F((double)k / samples);
+        if (unmeasured)
+            return double.PositiveInfinity;
         double best = values.Max();
         for (int k = 0; k <= samples; k++)
         {
             double left = k > 0 ? values[k - 1] : double.NegativeInfinity, right = k < samples ? values[k + 1] : double.NegativeInfinity;
             if (values[k] < left || values[k] < right || (values[k] == left && values[k] == right))
                 continue;
-            best = Math.Max(best, BrentLargest(f, Math.Max(0, (k - 1.0) / samples), Math.Min(1, (k + 1.0) / samples), (double)k / samples, values[k]));
+            best = Math.Max(best, BrentLargest(F, Math.Max(0, (k - 1.0) / samples), Math.Min(1, (k + 1.0) / samples), (double)k / samples, values[k]));
         }
-        return best;
+        return unmeasured ? double.PositiveInfinity : best;
     }
 
     // Brent's minimization of -f on [a, b] from x (golden sections and parabolic steps), returning the largest f seen
