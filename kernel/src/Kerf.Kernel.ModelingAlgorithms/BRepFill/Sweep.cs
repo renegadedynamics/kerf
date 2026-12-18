@@ -3396,6 +3396,9 @@ internal sealed class Sweep
         trim.AddVEdges(_vEdges!, index);
         trim.Perform();
 
+        // Kerf (decision 93201): the miter is the bisecting plane only between two straight legs sweeping one section
+        bool miterIsPlanar = theTransition == TransitionStyle.Right && !isTangent && _sec.IsConstant
+                             && _loc.Law(i1).GetCurve()?.GetType() == Line && _loc.Law(i2).GetCurve()?.GetType() == Line;
         if (trim.IsDone)
         {
             NCollection_List<Shape> listmodif = new();
@@ -3412,7 +3415,7 @@ internal sealed class Sweep
                 else
                 {
                     _vEdges.SetValue(ii, index, listmodif.First());
-                    if (theTransition == TransitionStyle.Right && !isTangent)
+                    if (miterIsPlanar)
                     {
                         StateMiterOffset(listmodif.First(), p1, (T1 + T2).Normalized());
                     }
@@ -3566,9 +3569,10 @@ internal sealed class Sweep
     }
 
     /// <summary>
-    /// Kerf (decision 93201, placeholder): a miter edge states at least its distance from the bisecting plane it belongs
-    /// on. The trimming intersects the two legs' faces, which meet at the turn's angle; at a turn of about 1e-4 rad the
-    /// intersection's round-off (some 3e-11) is magnified by 1/angle, leaving the edge up to 2.5e-7 off the plane while
+    /// Kerf (decision 93201, placeholder): a miter edge between two straight legs sweeping one section states at least its
+    /// distance from the bisecting plane it belongs on (where a leg is curved, or the section changes, the true miter
+    /// isn't that plane, and nothing is measured). The trimming intersects the two legs' faces, which meet at the turn's
+    /// angle; at a turn of about 1e-4 rad the intersection's round-off (some 3e-11) is magnified by 1/angle, leaving the edge up to 2.5e-7 off the plane while
     /// the intersection states 1.5e-7. Sampled as BRepFill_Sweep's own edge-tolerance update samples (24 points), with a
     /// margin of a tenth.
     /// </summary>
@@ -3625,6 +3629,14 @@ internal sealed class Sweep
             if ((index == 1) || (index == _loc.LawCount + 1))
             {
                 if (!_loc.IsClosed() || !_sec.IsVClosed)
+                {
+                    return extrap;
+                }
+                // Kerf (decision 93201, placeholder): only a closing join that is a hole (as NbHoles judges it, at the
+                // join tolerance) is a corner, trimmed by PerformCorner(1); a continuous one is sewn without trimming, so
+                // OCCT's extension there was left overlapping: a valid-looking closed sweep invalid and too large by the
+                // section's area times twice the extension (a closed path turning 1e-6 rad where it closes)
+                if (_loc.IsG1(_loc.LawCount, JoinTolerance, 1.0e-12) != -1)
                 {
                     return extrap;
                 }

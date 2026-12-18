@@ -7,6 +7,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests;
 
 using Kerf.Modeling;
+using Kerf.Healing;
 
 public class SweepWireTests
 {
@@ -93,6 +94,74 @@ public class SweepWireTests
     {
         double a = degrees * Math.PI / 180;
         return new Polyline(P(0, 0), P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)));
+    }
+
+    // Review 2 (F1): a miter onto an arc isn't on the bisecting plane, so its edges aren't measured against it (they stated
+    // up to 0.074 from it while 1e-13 off their faces). Not R 10 at 1 rad: a long edge along the arc's tube states 1.9e-3
+    // while 2e-13 off its faces, as before this lane (overstated, the safe way; a known limit)
+    [Theory]
+    [InlineData(1.0, 3.0)]
+    [InlineData(0.5, 3.0)]
+    public void A_miter_onto_an_arc_states_a_tolerance_near_the_fit(double turn, double radius)
+    {
+        var u = new Vector3D(Math.Sin(turn), Math.Cos(turn), 0);
+        var line = new Line(P(20, 0) - 20 * u, P(20, 0));
+        var arc = new CenterArc(P(20 - radius, 0), radius, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var made = Sweep(line.PlacementAt(0) * new Rectangle(2, 1), line.Edges().Concat(arc.Edges()), new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.IsValid);
+        double worst = ((Kerf.Topology.Shape)made.Value.Shape).SubShapes<Edge>().Max(e => e.Tolerance);
+        Assert.True(worst < 1e-3, $"an edge states {worst:G3}");
+    }
+
+    [Theory]
+    [InlineData(1e-6, 1.1, null)]
+    [InlineData(7.5e-5, 1.1, null)]
+    [InlineData(2.37e-4, 1.1, 1e-3)]
+    // Review 2 (F2): a closed path whose closing join turns below the join tolerance is sewn there without a corner, yet OCCT
+    // extended its ends past it as for one: valid by the kernel's check, too large by the section's area times twice the
+    // extension, and unorientable once cleaned. Now not extended there, and a clean that would make it invalid isn't kept
+    public void A_closed_path_nearly_straight_where_it_closes_is_right(double a, double reach, double? tolerance)
+    {
+        double w = reach / Math.Sqrt(1.25), h = w / 2;
+        Point3D[] pts = [P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)), P(20 + 20 * Math.Cos(a), -30), P(0, -30), P(0, 0)];
+        double length = Enumerable.Range(0, pts.Length).Sum(i => (pts[(i + 1) % pts.Length] - pts[i]).Magnitude);
+        var loop = new Polyline(pts, close: true);
+        var made = Sweep(loop.PlacementAt(0) * new Rectangle(w, h), loop, new ModelSweepOptions { Corners = SweepCorners.Mitered, Tolerance = tolerance });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        {
+            Assert.True(made.Value.Shape.IsValid, $"returned invalid, volume {made.Value.Shape.Volume:R} want {w * h * length:R}, {((Kerf.Topology.Shape)made.Value.Shape).AllSolids()[0].Validate().ToDiagnostic("the sweep").Message}");
+            Assert.Equal(w * h * length, made.Value.Shape.Volume, w * h * length * 1e-9);
+        }
+    }
+
+    [Theory]
+    [InlineData(1.0e-4, 0.011)]
+    [InlineData(1.02e-4, 0.011)]
+    [InlineData(1.05e-4, 0.011)]
+    [InlineData(1.1e-4, 0.011)]
+    [InlineData(1.2e-4, 0.011)]
+    [InlineData(1.5e-4, 0.011)]
+    [InlineData(1.0e-4, 0.0011)]
+    [InlineData(2e-4, 0.0011)]
+    [InlineData(1e-3, 0.0011)]
+    [InlineData(1e-2, 0.0011)]
+    // Review 2 (F3), a known limit: a section reaching 0.011 or less round a turn just past the join tolerance can't be
+    // mitered. The trimming needs the legs extended past the corner by enough that their faces part by well over the
+    // intersector's 1e-7 (1e-2 at 1e-4 rad), which is the section's own size, so its sides merge into one vertex, and a
+    // smaller extension leaves them "Not connected" (tried: a tenth of the reach). Right or refused loudly
+    public void Small_sections_just_past_the_join_tolerance_are_right_or_refused(double a, double reach)
+    {
+        double w = reach / Math.Sqrt(1.25), h = w / 2;
+        var path = new Polyline(P(0, 0), P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)));
+        var made = Sweep(path.PlacementAt(0) * new Rectangle(w, h), path, new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        if (!made.IsSuccess)
+        {
+            Assert.NotNull(made.Error!.Code.Value);
+            return;
+        }
+        Assert.True(made.Value.Shape.IsValid);
+        Assert.Equal(w * h * 40, made.Value.Shape.Volume, w * h * 40 * 1e-9);
     }
 
     [Theory]
