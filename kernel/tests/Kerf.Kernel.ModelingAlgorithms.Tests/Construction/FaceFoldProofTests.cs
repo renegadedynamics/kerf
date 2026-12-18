@@ -4,6 +4,7 @@ using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Geometry;
+using Kerf.Topology;
 using Xunit.Abstractions;
 using Gordon = Kerf.Engine.Construction.Surfaces.Gordon;
 
@@ -351,5 +352,46 @@ public class FaceFoldProofTests(ITestOutputHelper output)
         var found = Prove(Spline(crossing, 1, 1));
         Assert.Equal(SurfaceFoldOutcome.CrossesItself, found.Outcome);
         Assert.True(found.At is { } at && Math.Abs(at.X - 7.5) < 1e-9 && Math.Abs(at.Y) < 1e-9, $"{found.At}");
+    }
+
+    // ---- The face, and what isn't a face to prove ----
+
+    private static BSplineSurface BowTie() => Spline(new[,] { { P(-5, 0, 0), P(5, 0, 10) }, { P(5, 0, 0), P(-5, 0, 10) } }, 1, 1);
+
+    [Fact]
+    public void A_face_is_proved_over_its_box_and_where_it_folds_is_said_in_its_placement()
+    {
+        // The bow-tie as a face, moved 100 along x: its pinch at (100, 0, 5)
+        var face = ShapeFactory.FromSurface(BowTie(), checkResult: false).Value;
+        var moved = face.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(100, 0, 0))));
+        var found = Surfaces.Folds(moved).Value;
+        Assert.Equal(SurfaceFoldOutcome.Folds, found.Outcome);
+        Assert.True(found.At is { } at && at.DistanceTo(P(100, 0, 5)) < 1e-9, $"{found.At}");
+        // Its lower half alone (v up to 0.4, short of the pinch) is proved: the face's box is what is proved
+        var lower = ShapeFactory.FromSurface(BowTie(), (new Interval(0, 1), new Interval(0, 0.4)), checkResult: false).Value;
+        Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(lower).Value.Outcome);
+        // A plane's face at once; a cylinder's face across its seam
+        var plane = ShapeFactory.FromSurface(new PlaneSurface(new CoordinateSystem()), (new Interval(0, 1), new Interval(0, 1)), boundary: null).Value;
+        Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(plane).Value.Outcome);
+        var tube = ShapeFactory.FromSurface(new CylindricalSurface(new CoordinateSystem(), 5), (new Interval(0, 2 * Math.PI), new Interval(0, 10)), boundary: null).Value;
+        Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(tube).Value.Outcome);
+    }
+
+    [Fact]
+    public void Hostile_and_cancelled_inputs_are_not_proved_and_never_throw()
+    {
+        // Every pole one point: collapsed both ways
+        var point = Spline(new[,] { { P(1, 1, 1), P(1, 1, 1) }, { P(1, 1, 1), P(1, 1, 1) } }, 1, 1);
+        Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(point).Outcome);
+        // A box outside the surface, and an empty one
+        Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(BowTie(), (new Interval(2, 3), new Interval(0, 1))).Outcome);
+        Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(BowTie(), (new Interval(0.5, 0.5), new Interval(0, 1))).Outcome);
+        Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(BowTie(), (new Interval(0, double.PositiveInfinity), new Interval(0, 1))).Outcome);
+        // Cancelled before it starts: not proved, saying so
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        var stopped = Surfaces.Folds(RuledSpirals(0.05), null, cancelled.Token).Value;
+        Assert.Equal(SurfaceFoldOutcome.NotProved, stopped.Outcome);
+        Assert.Contains("cancelled", stopped.Reason);
     }
 }

@@ -531,10 +531,12 @@ internal sealed partial class FaceFoldProof
         }
 
         /// <summary>
-        /// A pinch seen in the patch (its normal vanishing beside its derivatives), or its normal turning over between its
-        /// corners and middle (<c>Pinch</c> false: perhaps a fold, perhaps a bend too sharp to tell from one).
+        /// A pinch seen in the patch (its normal vanishing beside its derivatives, at a point <paramref name="inside"/> the
+        /// face), or its normal turning over between its corners and middle, or vanishing on the face's boundary
+        /// (<c>Pinch</c> false: perhaps a fold, perhaps a bend too sharp to tell from one, or a corner where two sides meet
+        /// tangent, which a valid face may have).
         /// </summary>
-        public (V At, bool Pinch)? Folds()
+        public (V At, bool Pinch)? Folds(Func<double, double, bool> inside)
         {
             ReadOnlySpan<(double, double)> at = [(0.5, 0.5), (0, 0), (1, 0), (0, 1), (1, 1), (0.5, 0), (0.5, 1), (0, 0.5), (1, 0.5)];
             Span<V> normals = stackalloc V[at.Length];
@@ -546,9 +548,16 @@ internal sealed partial class FaceFoldProof
                 (points[i], normals[i]) = (s, su.Cross(sv));
                 scale = Math.Max(scale, su.Length + sv.Length);
             }
+            (V At, bool Pinch)? edge = null;
             for (int i = 0; i < at.Length; i++)
                 if (!(normals[i].Length > 1e-9 * scale * scale))
-                    return (points[i], true);
+                {
+                    if (inside(U0 + at[i].Item1 * (U1 - U0), V0 + at[i].Item2 * (V1 - V0)))
+                        return (points[i], true);
+                    edge ??= (points[i], false);
+                }
+            if (edge is not null)
+                return edge;
             for (int i = 0; i < at.Length; i++)
                 for (int j = i + 1; j < at.Length; j++)
                     if (normals[i].Dot(normals[j]) < 0)

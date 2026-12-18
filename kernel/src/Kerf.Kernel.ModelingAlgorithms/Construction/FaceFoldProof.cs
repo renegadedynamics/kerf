@@ -247,6 +247,7 @@ internal sealed partial class FaceFoldProof
 
     private Finding Prove()
     {
+        _cancellation.ThrowIfCancellationRequested();
         // Leaves: each patch halved until proved (no fold, and one-to-one), or until a pinch is seen, or too deep
         var leaves = new List<Piece>();
         var stack = new Stack<Piece>(_roots);
@@ -266,7 +267,7 @@ internal sealed partial class FaceFoldProof
             // Only a small patch's normals can be compared for a fold: a large one bends legitimately by more than a right
             // angle across it. A normal that vanishes there is a pinch; one that turns over is a fold, or a bend too sharp
             // to tell from one
-            if (Math.Min(piece.DepthU, piece.DepthV) >= 6 && piece.Folds() is { } seen)
+            if (Math.Min(piece.DepthU, piece.DepthV) >= 6 && piece.Folds(Inside) is { } seen)
             {
                 if (seen.Pinch)
                     return new Finding(Outcome.Folds, At(seen.At), "its normal vanishes there: it pinches or folds");
@@ -307,6 +308,11 @@ internal sealed partial class FaceFoldProof
         }
         return _unproved ?? new Finding(Outcome.Proved, null, "proved free of folds and self-crossings");
     }
+
+    // Whether a parameter pair lies inside the face, off its boundary (a closed side's seam is inside; a pole's row isn't,
+    // but there the normal is the tip's limit, which is proved, not sampled to vanish)
+    private bool Inside(double u, double v) =>
+        (_closedU || (u > _ku[0] && u < _ku[^1])) && (_closedV || (v > _kv[0] && v < _kv[^1]));
 
     // The patch (by its index along a direction) that holds a parameter
     private static int RootIndex(double[] knots, double x)

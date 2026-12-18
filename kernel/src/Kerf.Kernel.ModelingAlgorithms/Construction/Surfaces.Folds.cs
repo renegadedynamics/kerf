@@ -24,7 +24,7 @@ public static partial class Surfaces
     /// <para>A closed face's seam (its first and last rows of poles equal) and a pole (a boundary row of poles all one
     /// point, as a sphere's) are proved across: points that are one point there count as one. A row collapsed inside the
     /// box is a pinch, not a pole.</para>
-    /// <para><see cref="SurfaceFoldOutcome.Folds"/> is said only where the normal is seen to vanish;
+    /// <para><see cref="SurfaceFoldOutcome.Folds"/> is said only where the normal is seen to vanish inside the face;
     /// <see cref="SurfaceFoldOutcome.CrossesItself"/> only where a point common to two separate parts of the surface is
     /// found by Newton's method to 1e-12 of its size (two parts a tolerance apart don't count as meeting). Anything else not proved is
     /// <see cref="SurfaceFoldOutcome.NotProved"/>, naming where and why: a normal that turns over without being seen to
