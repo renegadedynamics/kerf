@@ -3630,6 +3630,12 @@ Kerf.Modeling.EllipticalCenterArc			type
 Kerf.Modeling.EllipticalCenterArc.Make		EllipticalCenterArc	member	decision 3037: the object's own Make; was Operations.MakeEllipticalCenterArc
 Kerf.Modeling.EllipticalStartArc			type	
 Kerf.Modeling.EllipticalStartArc.Make		EllipticalStartArc	member	decision 3037: the object's own Make; was Operations.MakeEllipticalStartArc
+Kerf.Modeling.EncloseOptions			type	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.Default			member	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.Equals			member	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.GetHashCode			member	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.ToString			member	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.Tolerance			member	new in 0.13.0 (decision 94501)
 Kerf.Modeling.Export2D			type	
 Kerf.Modeling.Export2D.DefaultColorIndex		default_color_index	member	b123d derived (verify)
 Kerf.Modeling.Export2D.DefaultLineType		default_line_type	member	b123d derived (verify)
@@ -4218,7 +4224,9 @@ Kerf.Modeling.ModelingDiagnostics.EncloseInvalid			diagnostic	code modeling.encl
 Kerf.Modeling.ModelingDiagnostics.EncloseNoVolume			diagnostic	code modeling.enclose-no-volume; to fill
 Kerf.Modeling.ModelingDiagnostics.EncloseNotManifold			diagnostic	code modeling.enclose-not-manifold; to fill
 Kerf.Modeling.ModelingDiagnostics.EncloseOpen			diagnostic	code modeling.enclose-open; to fill
+Kerf.Modeling.ModelingDiagnostics.EncloseOpening			diagnostic	code modeling.enclose-opening; new in 0.13.0 (decision 94503)
 Kerf.Modeling.ModelingDiagnostics.EncloseSelfIntersects			diagnostic	code modeling.enclose-self-intersects; to fill
+Kerf.Modeling.ModelingDiagnostics.EncloseToleranceRaised			diagnostic	code modeling.enclose-tolerance-raised; new in 0.13.0 (decision 94502)
 Kerf.Modeling.ModelingDiagnostics.ExtentNotReached		limit_not_reached	diagnostic	code modeling.extent-not-reached; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LimitNotReached
 Kerf.Modeling.ModelingDiagnostics.ExtrudeFailed		extrude_failed	diagnostic	code modeling.extrude-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.FaceFailed		face_failed	diagnostic	code modeling.face-failed; b123d derived (verify)
@@ -4401,6 +4409,16 @@ Kerf.Modeling.NumberDisplay.Decimal		decimal	enum-member	b123d derived (verify)
 Kerf.Modeling.NumberDisplay.Fraction		fraction	enum-member	b123d derived (verify)
 Kerf.Modeling.OffsetShorthands			type	decision 90704: the parts' offset shorthands
 Kerf.Modeling.OffsetShorthands.OffsetFaces			member	decision 90704
+Kerf.Modeling.Opening			type	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Contains			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Deconstruct			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Edges			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Equals			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Gap			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.GapAt			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.GetHashCode			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Loop			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.ToString			member	new in 0.13.0 (decision 94503)
 Kerf.Modeling.Operations			type	
 Kerf.Modeling.Operations.BoundingBox		BoundBox	member	b123d name-map.md
 Kerf.Modeling.Operations.Chamfer		chamfer	member	b123d derived (verify)
@@ -4410,7 +4428,7 @@ Kerf.Modeling.Operations.CutCounterBoreHole		cut_counter_bore_hole	member	b123d 
 Kerf.Modeling.Operations.CutCounterSinkHole		cut_counter_sink_hole	member	b123d derived (verify)
 Kerf.Modeling.Operations.CutHole		cut_hole	member	b123d derived (verify)
 Kerf.Modeling.Operations.Draft		draft	member	b123d derived (verify)
-Kerf.Modeling.Operations.Enclose			member	to fill
+Kerf.Modeling.Operations.Enclose			member	decision 3317; options (sewing tolerance) and openings since 0.13.0 (decisions 94501, 94503)
 Kerf.Modeling.Operations.Extrude		extrude	member	b123d name-map.md
 Kerf.Modeling.Operations.FillOutline		make_face	member	decision 3041; was MakeFace
 Kerf.Modeling.Operations.Fillet		fillet	member	b123d name-map.md
@@ -4424,16 +4442,18 @@ Kerf.Modeling.Operations.MeshToSolids			member	decision 3041; was MakeMeshSolids
 Kerf.Modeling.Operations.Mirror		fix	member	b123d name-map.md
 Kerf.Modeling.Operations.Offset		to_align_offset	member	b123d name-map.md
 Kerf.Modeling.Operations.OffsetFaces			member	decision 90704; SolidCore's Offset Face
+Kerf.Modeling.Operations.Openings			member	new in 0.13.0 (decision 94503)
 Kerf.Modeling.Operations.Project		project	member	b123d derived (verify)
 Kerf.Modeling.Operations.ProjectPoints		project	member	b123d name-map.md
 Kerf.Modeling.Operations.ProjectWorkplane		project_workplane	member	b123d derived (verify)
 Kerf.Modeling.Operations.Revolve		revolve	member	b123d derived (verify)
 Kerf.Modeling.Operations.Scale		rotate	member	b123d name-map.md
 Kerf.Modeling.Operations.Section		section	member	b123d derived (verify)
-Kerf.Modeling.Operations.Sew			member	decision 3045; was Shell.MakeSheet
+Kerf.Modeling.Operations.Sew			member	decision 3045; was Shell.MakeSheet; any surface, SheetOptions since 0.13.0 (decision 94504)
 Kerf.Modeling.Operations.Split		split	member	b123d name-map.md
 Kerf.Modeling.Operations.SurfaceLoft			member	was Kerf.Modeling.Operations.ControlledSurfaceLoft (decision 3309)
 Kerf.Modeling.Operations.Sweep		sweep	member	b123d name-map.md
+Kerf.Modeling.Operations.TangentChain			member	new in 0.13.0 (decision 94505)
 Kerf.Modeling.Operations.Thicken		thicken	member	b123d name-map.md
 Kerf.Modeling.Operations.Trace		trace	member	b123d derived (verify)
 Kerf.Modeling.OrientedBoxExtensions			type	to fill
@@ -4955,6 +4975,13 @@ Kerf.Modeling.ShapeTrace.IsDescendant		is_descendant	member	b123d derived (verif
 Kerf.Modeling.ShapeTrace.IsGenerated		is_generated	member	b123d derived (verify)
 Kerf.Modeling.ShapeTrace.IsModified		is_modified	member	b123d derived (verify)
 Kerf.Modeling.ShapeTrace.IsUntouched		is_untouched	member	b123d derived (verify)
+Kerf.Modeling.SheetOptions			type	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.Default			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.Equals			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.GetHashCode			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.MergeCoplanar			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.ToString			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.Tolerance			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
 Kerf.Modeling.SheetSurface			enum	
 Kerf.Modeling.SheetSurface.Inside		inside	enum-member	b123d derived (verify)
 Kerf.Modeling.SheetSurface.Middle		mid	enum-member	b123d derived (verify); was Kerf.Modeling.SheetSurface.Mid

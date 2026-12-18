@@ -592,9 +592,10 @@ public static class ModelingDiagnostics
     public static DiagnosticCode FaceFailed { get; } = new("modeling.face-failed");
 
     /// <summary>
-    /// Faces couldn't be sewn into a sheet (decision 3045): a face that is neither planar nor cylindrical (or a cylinder of
-    /// no radius), faces that don't sew into one connected shell, or a shell that isn't valid or has an edge shared by more
-    /// than two faces: <c>modeling.sheet-failed</c>, carrying the faces or the shell.
+    /// Faces couldn't be sewn into a sheet (decisions 3045 and 94504): faces that don't sew into one connected shell, or a
+    /// shell that isn't valid or has an edge shared by more than two faces; and, for a sheet's 2D fillet or chamfer and
+    /// <c>CutSheet</c>, a face that is neither planar nor cylindrical (or a cylinder of no radius) (<see cref="Operations.Sew"/>
+    /// takes faces of any surface): <c>modeling.sheet-failed</c>, carrying the faces or the shell.
     /// </summary>
     public static DiagnosticCode SheetFailed { get; } = new("modeling.sheet-failed");
 
@@ -963,37 +964,55 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchFillDeclined { get; } = new("modeling.patch-fill-declined");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> don't close: sewn, they leave free edges,
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/> don't close: sewn, they leave free edges,
     /// which are its shapes, their number its <c>count</c> value: <c>modeling.enclose-open</c>.
     /// </summary>
     public static DiagnosticCode EncloseOpen { get; } = new("modeling.enclose-open");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> close, but don't make one valid solid: a face
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/> close, but don't make one valid solid: a face
     /// was left out by the sewing, they sew into more than one shell, or the solid isn't valid. Its shapes are what was
     /// made: <c>modeling.enclose-invalid</c>.
     /// </summary>
     public static DiagnosticCode EncloseInvalid { get; } = new("modeling.enclose-invalid");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/>, sewn, have edges on more than two faces (a
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, sewn, have edges on more than two faces (a
     /// fin, or a face doubled), so they bound no one solid. Value <c>count</c>; the edges are its shapes:
     /// <c>modeling.enclose-not-manifold</c>.
     /// </summary>
     public static DiagnosticCode EncloseNotManifold { get; } = new("modeling.enclose-not-manifold");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> cross one another away from the edges they
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/> cross one another away from the edges they
     /// share (a roof pushed through the floor), so the solid would pass through itself, though the validity check passes it.
     /// The two faces are its shapes: <c>modeling.enclose-self-intersects</c>.
     /// </summary>
     public static DiagnosticCode EncloseSelfIntersects { get; } = new("modeling.enclose-self-intersects");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> close, but enclose no volume to speak of
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/> close, but enclose no volume to speak of
     /// (under a millionth of their box's). Value <c>volume</c>: <c>modeling.enclose-no-volume</c>.
     /// </summary>
     public static DiagnosticCode EncloseNoVolume { get; } = new("modeling.enclose-no-volume");
+
+    /// <summary>
+    /// One opening of the faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, after its
+    /// <see cref="EncloseOpen"/> failure, one for each (decision 94503): its loop of free edges its shape (a wire
+    /// <see cref="Patch"/> can span; its edges where they don't close into one loop). Values <c>opening</c> (from 1),
+    /// <c>edges</c>, and, where there is another opening, <c>gap</c> (mm, its largest distance from another opening's edges)
+    /// and <c>x</c>, <c>y</c>, <c>z</c> (where): <c>modeling.enclose-opening</c>. An info.
+    /// </summary>
+    public static DiagnosticCode EncloseOpening { get; } = new("modeling.enclose-opening");
+
+    /// <summary>
+    /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/> or
+    /// <see cref="Operations.Openings"/> closed a gap between edges further apart than their own tolerances allow (the sum
+    /// of the two largest), within the sewing tolerance (decision 94502). The sewn edges carry tolerances that cover it.
+    /// Values <c>gap</c> (mm, the largest), <c>tolerance</c> (what the edges there allow), <c>count</c> (edges) and
+    /// <c>x</c>, <c>y</c>, <c>z</c> (where); the sewn edges are its shapes: <c>modeling.enclose-tolerance-raised</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseToleranceRaised { get; } = new("modeling.enclose-tolerance-raised");
 
     // ---- Wireframe: reference points, splines through points, joined curves (decisions 3411 to 3416) ----
 

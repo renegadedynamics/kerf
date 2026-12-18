@@ -807,12 +807,57 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   measures off the loop) leaves the loop to the Coons patch or the plate.
 - **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
   `modeling.patch-timed-out`, with the limit.
-- **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward, and checks what it made. Faces
-  that leave edges free fail `modeling.enclose-open`, the free edges its shapes; an edge shared by more than two faces,
-  `modeling.enclose-not-manifold`; faces that cross one another, `modeling.enclose-self-intersects`, the two faces its
-  shapes; a solid with no volume, `modeling.enclose-no-volume`; and anything else that doesn't make one valid solid,
-  `modeling.enclose-invalid`, with the kernel's reason. A closed surface of one face, a sphere or a torus, encloses its
-  solid too. (`Sew` makes sheets of planar and cylindrical faces.)
+- **`Enclose`** sews faces of any surface within 1e-6 mm (or `EncloseOptions.Tolerance`) into one solid, turned outward,
+  and checks what it made. Faces that leave edges free fail `modeling.enclose-open`, the free edges its shapes, each
+  opening listed (see *Sewing* below); an edge shared by more than two faces, `modeling.enclose-not-manifold`; faces that
+  cross one another, `modeling.enclose-self-intersects`, the two faces its shapes; a solid with no volume,
+  `modeling.enclose-no-volume`; a face given twice, and anything else that doesn't make one valid solid,
+  `modeling.enclose-invalid`, with the reason. A closed surface of one face, a sphere or a torus, encloses its solid too.
+
+### Sewing: openings, gaps and quilts
+
+`Enclose` makes a solid of faces that close; `Sew` makes one sheet of faces that needn't (an open quilt of patches,
+network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, 1e-6 mm by
+default, and never grows a tolerance silently: a gap it closed past the edges' own tolerances is the warning
+`modeling.enclose-tolerance-raised`, with the gap and where.
+
+```csharp
+Part box = new Box(20, 20, 10);
+var top = box.Faces().MaxBy(f => f.Center().Z);
+var walls = box.Faces().Where(f => !f.IsSame(top)).Select(f => (IShape)f).ToList();
+
+// One opening, the rim: its loop patches it
+Opening rim = Openings(walls).Value.Single();          // rim.Edges.Length 4, rim.Gap null (no other opening)
+Part closed = Enclose([.. walls, new Patch([rim.Loop!])]).Value;              // 4000
+
+// The top lifted 0.03 off the walls: two openings, 0.03 apart, refused with the figure ...
+var lifted = top.Moved(Placement.Translation(new Vector3D(0, 0, 0.03)));
+Result<Part> open = Enclose([.. walls, lifted]);        // modeling.enclose-open: "... 0.03 mm at most from another opening's edges ..."
+// ... and sewn with a tolerance past it, saying so
+Result<Part> sewn = Enclose([.. walls, lifted], new EncloseOptions { Tolerance = 0.05 });   // warning enclose-tolerance-raised, gap 0.03
+
+// A quilt of any faces; the side of a slot from one of its edges
+Sketch quilt = Sew([.. walls]).Value;
+Part slot = Extrude(new SlotCenterToCenter(20, 6), 5).Value;
+Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == GeometryKind.Line).MaxBy(e => e.Center().Z)).Value;   // 40 + 6π long
+```
+
+- **Openings.** An opening is a run of free edges (each on one face only) round a hole, in order: `Opening.Edges` (the
+  edges you gave, so `Opening.Contains(edge)` finds the opening of a picked edge) and `Opening.Loop`, the edges as one
+  closed wire, ready for `Patch` (null where they don't close into one loop). `Opening.Gap` is the farthest any point of
+  its edges is from another opening's edges, at `GapAt`: a seam left open shows as two openings whose gap is its width (a
+  tolerance past it sews them), a missing face as an opening with a large gap, or none (null) when it is the only one.
+  `modeling.enclose-open` lists the same, and one info `modeling.enclose-opening` follows it for each opening, with its
+  loop, `edges`, `gap` and the point.
+- **Gaps closed.** Two edges each within its own tolerance of a curve may be the sum of their tolerances apart; a sewn
+  edge made of edges further apart than that is said, `modeling.enclose-tolerance-raised` (`gap`, `tolerance`, `count`,
+  `x`, `y`, `z`, the sewn edges its shapes). The result carries it, and so does every part made from it.
+- **`Sew`** takes faces of any surface (and shapes holding them) and makes one sheet, a `Sketch` of one shell, checked
+  valid with no edge on more than two faces, or fails `modeling.sheet-failed`. `SheetOptions.MergeCoplanar` merges the
+  faces in one plane that touch first.
+- **`TangentChain(within, picked)`** follows `within`'s edges from the picked one, at each end along the one edge whose
+  tangent carries on within 0.5° (or the angle you give), and stops where none does or more than one does. A closed run
+  is a closed wire.
 
 ### Wireframe: points, splines through them, curves joined
 
