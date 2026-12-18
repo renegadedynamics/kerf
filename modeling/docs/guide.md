@@ -968,7 +968,8 @@ What you get, and what is refused:
   by default, or 1e-5 times the network's size if smaller; a tolerance you give is used as given), **measured** both ways along every curve after it is built.
   `Report.Sections` and `Report.Rails` give each curve's place across the surface (`Order`), whether it runs against the
   surface (`Reversed`) and its own `Deviation`.
-- Only position is matched at the network's boundary (G0): the surface isn't made tangent to faces beside it.
+- By default only position is matched at the network's boundary (G0). To make it tangent or curvature continuous to
+  the faces round a hole, see below.
 - A section and a rail that meet twice or more are refused (`modeling.network-not-grid`); ones that miss each other
   by more than a tenth of the tolerance are refused (`modeling.network-curves-miss`), every such pair at once, each with
   the two indexes (from 0), the gap and a point. Smaller gaps are closed; `Report.CornerGap` says the largest.
@@ -992,7 +993,35 @@ What you get, and what is refused:
 - Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
   fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
   the point and two of the curves). End them short of the tip on a curve across, and close the end another way.
-- More than 250,000 poles is refused (`modeling.network-too-complex`); `Timeout` bounds the time.
+- More than 250,000 poles is refused (`modeling.network-too-complex`), estimated before anything is built from the
+  curves' knots where far past it; `Timeout` bounds the time.
+- Closed curves of one family must start in the same place across the other: on the same curve, or between the same
+  two. Otherwise the closed curves' seams don't line up, and it is refused (`modeling.network-seams-misaligned`).
+
+**Tangent or curvature continuous to the faces round it.** Give the faces whose edges are the network's boundary curves
+in `TangentTo` (G1) or `CurvatureTo` (G2), as for a `Patch`:
+
+```csharp
+// A square hole in a smooth body, its four edges `hole` (on the faces `around`), with curves across it to shape the fill
+var sections = new IShape[] { hole[0], middleAcross, hole[2] };
+var rails = new IShape[] { hole[3], middleAlong, hole[1] };
+var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { CurvatureTo = [.. around] });
+if (made.TryGetValue(out var surface))
+    Console.WriteLine($"{surface.Report.Deviation} mm, {surface.Report.TangentAngle}, {surface.Report.CurvatureError}");
+```
+
+- The surface is then the variational fill of the four boundary curves (`Patch`'s, decision 93401) through the inner
+  curves: **approximate**, so `Report.Exact` is false. Every curve is held within the tolerance and measured both ways,
+  as for the exact surface (`Report.Deviation`, and each curve's).
+- The angle to each face (`AngularTolerance`, 0.01°) and the curvature error (`CurvatureTolerance`, relative, 1e-3) are
+  measured densely along each boundary curve: `Report.TangentAngle` and `CurvatureError`, and each boundary curve's own.
+  Past either, it is refused (`modeling.network-not-continuous`), naming the boundary curve, the point and the figure;
+  an inner curve the surface can't be held to is `modeling.network-inexact`, naming it.
+- The boundary must be four of the network's curves, its first and last section and rail, each ending where it meets
+  the next; a closed network (a tube) is refused. Faces that bend differently at a corner are refused as for a `Patch`.
+- It takes about 1 to 2 s for a 4 x 4 network on smooth faces, longer where inner curves make the fill bend sharply
+  (about 9 s for curves rising well off the faces' surface); inner curves leaving the boundary too steeply for the fill
+  are refused, never built off.
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
 (six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the

@@ -1154,8 +1154,9 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NetworkNotProved { get; } = new("modeling.network-not-proved");
 
     /// <summary>
-    /// A <see cref="NetworkSurface"/> would take more poles than 250,000, estimated before it is built from its curves'
-    /// own (their sums, one family times the other) or counted after: values <c>poles</c> and <c>limit</c>:
+    /// A <see cref="NetworkSurface"/> would take more poles than 250,000: estimated before it is built from its curves'
+    /// merged knot vectors (refused then only past twice the cap, as the estimate is rough), or counted after: values
+    /// <c>poles</c> and <c>limit</c>:
     /// <c>modeling.network-too-complex</c>.
     /// </summary>
     public static DiagnosticCode NetworkTooComplex { get; } = new("modeling.network-too-complex");

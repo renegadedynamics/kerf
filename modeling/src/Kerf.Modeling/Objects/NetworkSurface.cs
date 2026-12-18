@@ -9,7 +9,12 @@ namespace Kerf.Modeling;
 /// each one lies on the surface. Closed sections (or rails) give a surface closed that way, a tube.
 /// </summary>
 /// <remarks>
-/// <para>Only position is asked at the network's boundary (G0): the surface isn't made tangent to anything beside it.</para>
+/// <para>By default only position is asked at the network's boundary (G0). Asked tangent or curvature continuous to faces
+/// along its boundary curves (<see cref="NetworkSurfaceOptions.TangentTo"/>, <see cref="NetworkSurfaceOptions.CurvatureTo"/>),
+/// it is the variational fill of its four boundary curves through its inner curves instead, approximate, every curve held
+/// within the tolerance and measured both ways, the angle and curvature measured densely along the boundary, or refused
+/// (<see cref="ModelingDiagnostics.NetworkNotContinuous"/>; decision 93401). Closed curves of one family must start in the
+/// same place across the other (<see cref="ModelingDiagnostics.NetworkSeamsMisaligned"/>).</para>
 /// <para>Refused before anything is built: a section and a rail that meet twice or more
 /// (<see cref="ModelingDiagnostics.NetworkNotGrid"/>), or that miss each other by more than a tenth of the applied
 /// tolerance (<see cref="ModelingDiagnostics.NetworkCurvesMiss"/>); smaller gaps are closed, and the largest is
