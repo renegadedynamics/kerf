@@ -544,71 +544,52 @@ public static partial class Operations
     }
 
     /// <summary>
-    /// Faces sewn into one sheet, a shell, each face's record kept; with <paramref name="mergeCoplanar"/>, the faces lying in
-    /// one plane and touching merged into one first (decision 3045). It was <c>Shell.MakeSheet</c>. The kernel's
-    /// <c>HealingOperations.Sew</c> sews any shapes; this one makes a sheet of faces, as the 2D fillet and chamfer of a
-    /// sheet do.
-    /// </summary>
-    /// <param name="faces">The faces, meeting edge to edge.</param>
-    /// <param name="mergeCoplanar">Merge the faces in one plane that touch, first.</param>
-    /// <returns>
-    /// The sheet, or the failure <see cref="ModelingDiagnostics.SheetFailed"/>: a face neither planar nor cylindrical, faces
-    /// that don't sew into one connected shell, or a shell not valid or not manifold.
-    /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
-    public static Result<Sketch> Sew(IEnumerable<Face> faces, bool mergeCoplanar = false)
-    {
-        LayerArgumentNullException.ThrowIfNull(faces);
-        var list = faces.ToList();
-        return Failures.Try(() =>
-        {
-            var sheet = SewnSheet(list, mergeCoplanar);
-            return (Sketch)new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Sew");
-        });
-    }
-
-    /// <summary>
-    /// Faces sewn into one closed solid (decision 3317): patches (<see cref="Patch"/>) and the faces of sketches, parts and
-    /// shells, meeting edge to edge within 1e-6 mm, any surface. The solid is turned outward, its volume positive. Unlike
-    /// <see cref="Sew(IEnumerable{Face}, bool)"/>, which makes sheets of planar and cylindrical faces, it takes faces of any
-    /// surface and makes a solid of them.
+    /// Faces sewn into one closed solid (decisions 3317 and 94501): patches (<see cref="Patch"/>), network surfaces, and the
+    /// faces of sketches, parts and shells, meeting edge to edge within <see cref="EncloseOptions.Tolerance"/> (1e-6 mm by
+    /// default), any surface. The solid is turned outward, its volume positive. <see cref="Sew"/> makes an open sheet of
+    /// faces; <see cref="Openings"/> finds what keeps faces from closing.
     /// </summary>
     /// <param name="surfaces">The faces, or shapes holding them.</param>
+    /// <param name="options">The sewing tolerance; <see cref="EncloseOptions.Default"/> if null.</param>
     /// <returns>
-    /// The solid, or a failure: <see cref="ModelingDiagnostics.EncloseOpen"/> where the faces leave edges free (they are its
-    /// shapes); <see cref="ModelingDiagnostics.EncloseNotManifold"/> where an edge is on more than two faces;
+    /// The solid, with the warning <see cref="ModelingDiagnostics.SewToleranceRaised"/> where the sewing closed a gap
+    /// past the edges' own tolerances (the gap, where, and the sewn edges); or a failure:
+    /// <see cref="ModelingDiagnostics.EncloseOpen"/> where the faces leave edges free (they are its shapes), followed by
+    /// one <see cref="ModelingDiagnostics.EncloseOpening"/> for each opening, its loop and largest gap;
+    /// <see cref="ModelingDiagnostics.EncloseNotManifold"/> where an edge is on more than two faces;
     /// <see cref="ModelingDiagnostics.EncloseInvalid"/> where sewing left a face out, made more than one shell, or the solid
     /// isn't valid; <see cref="ModelingDiagnostics.EncloseSelfIntersects"/> where faces cross away from their shared edges;
     /// <see cref="ModelingDiagnostics.EncloseNoVolume"/> where they enclose none;
     /// <see cref="ModelingDiagnostics.NoFaces"/> where no faces were given.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="surfaces"/> is null.</exception>
-    public static Result<Part> Enclose(IEnumerable<IShape> surfaces)
+    public static Result<Part> Enclose(IEnumerable<IShape> surfaces, EncloseOptions? options = null)
     {
         var given = Listed(surfaces);
-        return Failures.Try(() => EncloseCore(given));
+        options ??= EncloseOptions.Default;
+        return Failures.Try(() => EncloseCore(given, options.Tolerance));
     }
 
-    private static Part EncloseCore(List<IShape> given)
+    private static Part EncloseCore(List<IShape> given, double tolerance)
     {
         using var log = HistoryLog.Open();
         log.Bring(given);
         var faces = given.SelectMany(g => g.AsShape().IsDefault ? [] : g.AsShape().SubShapes<Face>().ToList()).ToList();
         if (faces.Count == 0)
             throw Failures.NoFaces("enclose", given.Select(g => g.AsShape()));
-        var sewing = Failures.Get(HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { Tolerance = 1e-6 }), () => "enclose");
+        var sewing = Sewing.Sew(faces, tolerance, checkResult: true, "enclose");
         var sewn = sewing.Shape;
         // Each edge's uses: once on each face it bounds, twice on a face it is a seam of
-        var uses = new Dictionary<Shape, int>(ShapeComparer.Same);
-        foreach (var face in sewn.SubShapes<Face>())
-            foreach (var edge in face.SubShapes<Edge>())
-                if (!edge.IsDegenerate)
-                    uses[edge] = uses.GetValueOrDefault(edge) + 1;
-        Shape[] free = [.. uses.Where(u => u.Value == 1).Select(u => u.Key)];
-        if (free.Length > 0)
-            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseOpen, string.Create(CultureInfo.InvariantCulture,
-                $"The faces don't close: sewn within 1e-6 mm, {free.Length} edge{(free.Length == 1 ? "" : "s")} {(free.Length == 1 ? "is" : "are")} on one face only, so they enclose nothing. Add the faces missing, or patch the openings (Patch)."))
-                .WithValue("count", free.Length).WithShapes(free)]);
+        var uses = sewing.FacesOf.ToDictionary(u => u.Key, u => u.Value.Count, ShapeComparer.Same);
+        // A face the sewing left out (given twice, or lying on another) is the cause of whatever follows: said first
+        var dropped = Sewing.Dropped(sewing, faces);
+        if (dropped.Count > 0)
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
+                $"The faces don't make one solid: the sewing left out face{(dropped.Count == 1 ? "" : "s")} {string.Join(", ", dropped.Select(i => i + 1))} of the {faces.Count} given, as {(dropped.Count == 1 ? "it duplicates" : "they duplicate")} another (given twice, or lying on another face). Leave out the extra faces."))
+                .WithValue("count", dropped.Count).WithShapes(dropped.Select(i => (Shape)faces[i]))]);
+        var free = sewing.Free;
+        if (free.Count > 0)
+            throw Open(Sewing.Openings(sewing, faces), free, tolerance);
         Shape[] fins = [.. uses.Where(u => u.Value > 2).Select(u => u.Key)];
         if (fins.Length > 0)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseNotManifold, string.Create(CultureInfo.InvariantCulture,
@@ -677,6 +658,16 @@ public static partial class Operations
                     shared.Any(e => MeasureOperations.Distance(e, ShapeFactory.VertexAt(p)).TryGetValue(out var d) && d.Value <= near)
                     || corners.Any(v => v.Point.DistanceTo(p) <= near);
                 var section = Kerf.Booleans.BooleanOperations.Section([faces[i]], [faces[j]]);
+                // Faces tangent along the edge they share (a fillet's cylinder into its corner sphere) can fail the exact
+                // section: tried again with a fuzzy tolerance of 1e-6, or the pair's largest edge tolerance if more, which
+                // is under the distance from a shared edge where a crossing counts (decision 94506)
+                if (!section.IsSuccess)
+                {
+                    double fuzzy = Math.Max(1e-6, faces[i].SubShapes<Edge>().Concat(faces[j].SubShapes<Edge>()).Max(e => e.Tolerance));
+                    var again = Kerf.Booleans.BooleanOperations.Section([faces[i]], [faces[j]], new Kerf.Booleans.BooleanOptions { FuzzyTolerance = fuzzy });
+                    if (again.IsSuccess)
+                        section = again;
+                }
                 if (!section.TryGetValue(out var cut))
                     throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
                         $"The faces couldn't be checked for crossing one another: the kernel's section of faces {i + 1} and {j + 1} of the solid failed, its diagnostics following."))
