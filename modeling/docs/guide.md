@@ -958,7 +958,11 @@ What you get, and what is refused:
   surface that folds (its normal turning over, or vanishing inside it) or passes through itself between its curves is
   refused too (the same code). Where the rails are all closed (circles round a tube), repeat the first section as the
   last at the rails' seam (where they start): the two are the same curve and close the surface round, the only form the
-  exact construction builds closed rails in; any other two that touch are still refused. Those two are sampled, as a loft's are: evidence, not proof. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
+  exact construction builds closed rails in; any other two that touch are still refused. The surface is then proved
+  free of folds and self-crossings by the kernel's `Surfaces.Folds` (kernel decision 93001), however small or near a
+  boundary curve the fold or crossing would be: one found is `modeling.network-folds` at the point; a surface the proof
+  can't settle either way (a crease sharper than it can follow, two parts too near to tell apart, its work limit) is
+  refused `modeling.network-not-proved` with the proof's reason, never built unproved. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
   diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
   a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
 - Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
@@ -967,7 +971,8 @@ What you get, and what is refused:
 - More than 250,000 poles is refused (`modeling.network-too-complex`); `Timeout` bounds the time.
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
-(six 11-point splines each way: 270 x 270 poles of degree 9, about 0.9 s with its checks); curves sharing their knots
+(six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the
+fold proof); curves sharing their knots
 stay small.
 
 ## 4. Selecting faces and edges
