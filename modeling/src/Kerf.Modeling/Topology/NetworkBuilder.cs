@@ -10,7 +10,7 @@ namespace Kerf.Modeling;
 /// rail once, within a tenth of the tolerance), the kernel's Gordon surface built through it, and the surface measured
 /// against every curve both ways, its cells against their Coons patches, and its normals for folds.
 /// </summary>
-internal static class NetworkBuilder
+internal static partial class NetworkBuilder
 {
     // The most poles a network surface may take (the design note's cap)
     internal const int PoleLimit = 250_000;
@@ -41,6 +41,15 @@ internal static class NetworkBuilder
         if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
             throw new LayerArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture,
                 $"A network surface's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
+        // As a patch's (decision 93401)
+        if (options.TangentTo.IsDefault || options.CurvatureTo.IsDefault)
+            throw new LayerArgumentException("A network surface's TangentTo and CurvatureTo must be arrays, empty for none.", nameof(options));
+        if (options.TangentTo.Any(f => f.IsDefault) || options.CurvatureTo.Any(f => f.IsDefault))
+            throw new LayerArgumentException($"A face given to a network surface's {(options.TangentTo.Any(f => f.IsDefault) ? "TangentTo" : "CurvatureTo")} is null.", nameof(options));
+        if (!(options.AngularTolerance.Radians > 0) || !double.IsFinite(options.AngularTolerance.Radians))
+            throw new LayerArgumentException("A network surface's angular tolerance must be positive and finite.", nameof(options));
+        if (!(options.CurvatureTolerance > 0) || !double.IsFinite(options.CurvatureTolerance))
+            throw new LayerArgumentException($"A network surface's curvature tolerance must be positive and finite, not {options.CurvatureTolerance}.", nameof(options));
         return new Request(s, r, options);
     }
 
@@ -143,17 +152,19 @@ internal static class NetworkBuilder
         double meet = MeetFraction * tolerance;
         var shapes = all.Select(c => (Shape)c.Edge).ToArray();
 
-        // The poles' estimate before anything is built: a surface through the network has at most about as many poles
-        // across as its sections' together, and along as its rails'
-        long estimate = (long)sections.Sum(c => c.Poles) * rails.Sum(c => c.Poles);
-        if (estimate > PoleLimit)
+        // A lower bound on the poles before anything is built, from the merged knot vectors at the curves' own degree
+        // (decision 93403): refused at once only well past the limit; the poles built are counted after, the real gate
+        var (across, along, degree) = Estimate(sections, rails);
+        long estimate = (long)across * along;
+        if (estimate > EstimateMargin * PoleLimit)
             throw Refusal(ModelingDiagnostics.NetworkTooComplex, string.Create(CultureInfo.InvariantCulture,
-                $"The network surface would take about {estimate} poles (its sections' {sections.Sum(c => c.Poles)} times its rails' {rails.Sum(c => c.Poles)}), more than {PoleLimit}. Use fewer curves, or curves of fewer poles."),
+                $"The network surface would take at least {estimate} poles before it is built ({across} across its sections times {along} along its rails, at their degree {degree}: its curves' knots don't line up, so each one's are kept apart), more than {PoleLimit}. Use fewer curves, or curves of fewer poles sharing their knots (each family's curves made alike, as by one fit)."),
                 [("poles", estimate), ("limit", PoleLimit)], shapes);
 
         // Each section crosses each rail once, within a tenth of the tolerance
         var errors = new List<Diagnostic>();
         var crossings = new List<Point3D>();
+        var crossed = new Dictionary<(int Section, int Rail), Contact>();
         double cornerGap = 0;
         foreach (var s in sections)
             foreach (var r in rails)
@@ -184,14 +195,25 @@ internal static class NetworkBuilder
                 }
                 cornerGap = Math.Max(cornerGap, contact.Gap);
                 crossings.Add(contact.At);
+                crossed[(s.Index, r.Index)] = contact;
             }
         // No two sections, and no two rails, meet but at their ends (decision 92910): two rails that cross make the
         // surface between them fold over (a bow-tie) or pass through itself, whatever the normals do
         var tips = new List<Tip>();
         MeetOnlyAtEnds(sections, rails, tolerance, size, errors, tips, token);
         MeetOnlyAtEnds(rails, sections, tolerance, size, errors, tips, token);
+        // Closed curves of one family with their seams in one place (decision 93402)
+        if (errors.Count == 0)
+        {
+            SeamsAligned(sections, rails, crossed, tolerance, errors);
+            SeamsAligned(rails, sections, crossed, tolerance, errors);
+        }
         if (errors.Count > 0)
             throw Failures.Failed([.. errors]);
+
+        // Asked tangent or curvature continuous at the boundary: the variational fill through the curves (decision 93401)
+        if (!request.Options.TangentTo.IsEmpty || !request.Options.CurvatureTo.IsEmpty)
+            return Continuous(request, sections, rails, tolerance, cornerGap, shapes, token);
 
         // The kernel's Gordon surface: exact, or approximate where allowed (and, where not, tried to say what it would give)
         var sectionCurves = sections.Select(c => c.Curve).ToList();
@@ -292,7 +314,8 @@ internal static class NetworkBuilder
         // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 93001). A
         // sheet can pass through another with no normal turning over and no two curves meeting, beside a boundary curve
         // too; the 8 x 8 check above is only an early, located refusal
-        ProveUnfolded(surface, shapes, token);
+        token.ThrowIfCancellationRequested();
+        ProveUnfolded(Surfaces.Folds(surface, surface.Bounds, token), shapes, token);
 
         if (!ShapeFactory.FromSurface(surface, checkResult: false).TryGetValue(out var face))
             throw Failures.Expected(ModelingDiagnostics.NetworkFailed, "The network surface's face couldn't be made from its surface.", shapes: shapes);
@@ -351,6 +374,92 @@ internal static class NetworkBuilder
         if (made is null || made.Surface.ControlPoints.RowCount * made.Surface.ControlPoints.ColumnCount > PoleLimit)
             return null;
         return (made, Measure(made.Surface, sections, rails, made, token));
+    }
+
+    // ---- Before building: the poles, and closed curves' seams ----
+
+    // The lower bound refuses at once only past this many times the limit (decision 93403)
+    internal const int EstimateMargin = 2;
+
+    /// <summary>
+    /// A lower bound on the poles the kernel's Gordon surface would take, across and along, from the merged knot vectors
+    /// (decision 93403), and the degree assumed. Gordon puts each family's curves on one knot vector: every curve's interior
+    /// knots, as fractions of its range (curves made alike share theirs, merged within 1e-9; independent ones stay apart),
+    /// and the other family's crossings at the degree. The degree is the curves' own: the kernel sometimes raises it (to
+    /// three times, for independent cubic splines) and sometimes keeps it (cubics sharing their knots), which can't be told
+    /// before building, so it is not assumed raised; the count after building catches what this misses (NBT review).
+    /// </summary>
+    private static (long Across, long Along, int Degree) Estimate(List<Strand> sections, List<Strand> rails)
+    {
+        var all = sections.Concat(rails).Select(c => c.Curve.ToBSpline().TryGetValue(out var b) ? b : null).ToList();
+        int highest = all.Max(b => b?.Degree ?? 1);
+        int degree = Math.Max(1, highest);
+        long Along(List<Strand> family, int crossings)
+        {
+            // Each merged knot's multiplicity: its largest over the curves that have it
+            var knots = new SortedDictionary<double, int>();
+            foreach (var strand in family)
+            {
+                if (!strand.Curve.ToBSpline().TryGetValue(out var b))
+                    continue;
+                double first = b.Knots[0], span = b.Knots[^1] - first;
+                for (int k = 1; k + 1 < b.Knots.Count; k++)
+                {
+                    double at = Math.Round((b.Knots[k] - first) / span, 9);
+                    int multiplicity = Math.Min(degree, b.Multiplicities[k] + degree - b.Degree);
+                    knots[at] = Math.Max(knots.GetValueOrDefault(at), multiplicity);
+                }
+            }
+            return degree + 1 + knots.Values.Sum() + (long)Math.Max(0, crossings - 2) * degree;
+        }
+        return (Along(sections, rails.Count), Along(rails, sections.Count), degree);
+    }
+
+    /// <summary>
+    /// The closed curves of a family, each against the first, refused where its seam (where it starts and ends) isn't in the
+    /// same place across the other family: on the same curve of it, or between the same two (decision 93402). A surface
+    /// closed round them has its seam along one line across; a closed curve starting elsewhere would twist the surface
+    /// round onto itself, which the kernel either can't order or builds pinched.
+    /// </summary>
+    private static void SeamsAligned(List<Strand> family, List<Strand> across, Dictionary<(int Section, int Rail), Contact> crossed, double tolerance,
+                                     List<Diagnostic> errors)
+    {
+        var closed = family.Where(c => c.ClosedWithin(tolerance)).ToList();
+        if (closed.Count < 2)
+            return;
+        // Where each starts: on a curve across (its crossing at the start), or between the last and first crossed
+        (bool On, int A, int B)? Seam(Strand x)
+        {
+            var at = new List<(double F, int Index, bool Start)>();
+            foreach (var c in across)
+            {
+                if (!crossed.TryGetValue(x.IsSection ? (x.Index, c.Index) : (c.Index, x.Index), out var contact))
+                    return null;
+                double t = x.IsSection ? contact.S : contact.R;
+                at.Add(((t - x.Range.Minimum) / (x.Range.Maximum - x.Range.Minimum), c.Index, contact.At.DistanceTo(x.P[0]) <= tolerance));
+            }
+            var on = at.Where(a => a.Start).Select(a => a.Index).DefaultIfEmpty(-1).Min();
+            if (on >= 0)
+                return (true, on, on);
+            at.Sort((p, q) => p.F.CompareTo(q.F));
+            return (false, Math.Min(at[0].Index, at[^1].Index), Math.Max(at[0].Index, at[^1].Index));
+        }
+        string Said((bool On, int A, int B) seam, string other) => seam.On
+            ? $"on {other} {seam.A + 1}"
+            : $"between {other}s {seam.A + 1} and {seam.B + 1}";
+        if (Seam(closed[0]) is not { } first)
+            return;
+        string name = closed[0].Name, other = across[0].Name;
+        foreach (var x in closed.Skip(1))
+        {
+            if (Seam(x) is not { } seam || seam == first)
+                continue;
+            errors.Add(Located(Diagnostic.Error(ModelingDiagnostics.NetworkSeamsMisaligned, string.Create(CultureInfo.InvariantCulture,
+                    $"The closed {name}s' seams don't line up: {name} {closed[0].Index + 1} starts and ends {Said(first, other)}, but {name} {x.Index + 1} {Said(seam, other)}, at {Formatting.Point(x.P[0])}. A closed curve's start is the surface's seam, so every closed {name} must start in the same place across the {other}s: on the same {other}, or between the same two. Start {name} {x.Index + 1} there."))
+                .WithValue(name, x.Index).WithValue("other", closed[0].Index), x.P[0])
+                .WithShapes([closed[0].Edge, x.Edge]));
+            return;
+        }
     }
 
     // ---- Where a section meets a rail ----
@@ -713,7 +822,7 @@ internal static class NetworkBuilder
     }
 
     // The point of the surface nearest p, by Gauss-Newton steps from (u, v), kept in the surface's bounds
-    private static (Point3D At, double U, double V) NearestOn(Surface surface, Point3D p, double u, double v)
+    internal static (Point3D At, double U, double V) NearestOn(Surface surface, Point3D p, double u, double v)
     {
         var (us, vs) = surface.Bounds;
         var q = surface.Evaluate(u, v);
@@ -931,7 +1040,12 @@ internal static class NetworkBuilder
     internal static void ProveUnfolded(BSplineSurface surface, Shape[] shapes, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var proved = Surfaces.Folds(surface, surface.Bounds, token);
+        ProveUnfolded(Surfaces.Folds(surface, surface.Bounds, token), shapes, token);
+    }
+
+    /// <summary>The proof given, as <see cref="ProveUnfolded(BSplineSurface, Shape[], CancellationToken)"/>.</summary>
+    internal static void ProveUnfolded(Result<SurfaceFoldProof> proved, Shape[] shapes, CancellationToken token)
+    {
         // Stopped by the time limit (or the caller): a cancelled proof is NotProved, but it is the limit that refuses it
         token.ThrowIfCancellationRequested();
         if (!proved.TryGetValue(out var proof))

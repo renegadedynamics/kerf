@@ -58,7 +58,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     // A regular n-gon hole of radius r about (cx, cy), turned by 0.3 rad, in z = a x² + b y²: a face of the quadratic outside
     // each side (the side and a strip r wide beyond it), and the hole's edges, one each, in order round it
     // (with, for each side, an extra height of degree two at most over its face's own (s, t), s along the side, t away)
-    private static (List<Face> Faces, List<Edge> Hole) Holed(int n, double a, double b, Func<int, Func<double, double, double>?>? extra = null, double cx = 0.2, double cy = -0.1, double r = 1)
+    internal static (List<Face> Faces, List<Edge> Hole) Holed(int n, double a, double b, Func<int, Func<double, double, double>?>? extra = null, double cx = 0.2, double cy = -0.1, double r = 1)
     {
         var corners = Enumerable.Range(0, n).Select(i => new Point2D(cx + r * Math.Cos(0.3 + 2 * Math.PI * i / n), cy + r * Math.Sin(0.3 + 2 * Math.PI * i / n))).ToList();
         var faces = new List<Face>();
@@ -76,21 +76,21 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     }
 
     // z = a x² + b y²'s first and second fundamental forms at (x, y) in plan coordinates, the normal turned up (+z)
-    private static ((double E, double F, double G) First, (double L, double M, double N) Second) Forms(double a, double b, double x, double y)
+    internal static ((double E, double F, double G) First, (double L, double M, double N) Second) Forms(double a, double b, double x, double y)
     {
         double zx = 2 * a * x, zy = 2 * b * y, root = Math.Sqrt(1 + zx * zx + zy * zy);
         return ((1 + zx * zx, zx * zy, 1 + zy * zy), (2 * a / root, 0, 2 * b / root));
     }
 
     // Its normal curvature at (x, y) in the direction over the plan vector (wx, wy), closed form: II / I
-    private static double Expected(double a, double b, double x, double y, double wx, double wy)
+    internal static double Expected(double a, double b, double x, double y, double wx, double wy)
     {
         var ((e, f, g), (l, m, n)) = Forms(a, b, x, y);
         return (l * wx * wx + 2 * m * wx * wy + n * wy * wy) / (e * wx * wx + 2 * f * wx * wy + g * wy * wy);
     }
 
     // Its largest principal curvature's size at (x, y): the roots of det(II - k I) = 0
-    private static double Principal(double a, double b, double x, double y)
+    internal static double Principal(double a, double b, double x, double y)
     {
         var ((e, f, g), (l, m, n)) = Forms(a, b, x, y);
         double qa = e * g - f * f, qb = -(e * n + g * l - 2 * f * m), qc = l * n - m * m, root = Math.Sqrt(Math.Max(0, qb * qb - 4 * qa * qc));
@@ -98,7 +98,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     }
 
     // The patch's normal curvature at p in the direction of w (projected onto its tangent plane), against its normal turned up
-    private static double NormalCurvature(Face face, Point3D p, Vector3D w)
+    internal static double NormalCurvature(Face face, Point3D p, Vector3D w)
     {
         var surface = face.ToSurface().Value;
         var (uv, _) = face.ParametersOf(p);
@@ -115,7 +115,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     }
 
     // The loop's size as Patch takes it: its box's diagonal
-    private static double Size(IEnumerable<Edge> loop)
+    internal static double Size(IEnumerable<Edge> loop)
     {
         var points = loop.SelectMany(e => { var c = e.ToCurve(); return Enumerable.Range(0, 17).Select(k => c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * k / 16)); }).ToList();
         return P(points.Min(q => q.X), points.Min(q => q.Y), points.Min(q => q.Z)).DistanceTo(P(points.Max(q => q.X), points.Max(q => q.Y), points.Max(q => q.Z)));
@@ -124,7 +124,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     // The patch's normal curvature against the quadratic's, measured here along each hole side given (by index) at 39
     // points, across the side, along it and between in plan, relative as the rule has it: over the larger of the two
     // largest curvatures and one over the loop's size (the patch's own largest taken as the quadratic's, which it must equal)
-    private static double Against(Face face, List<Edge> hole, IEnumerable<int> sides, double a, double b)
+    internal static double Against(Face face, List<Edge> hole, IEnumerable<int> sides, double a, double b)
     {
         double size = Size(hole), worst = 0;
         foreach (int i in sides)
@@ -415,7 +415,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     // ---- Review 1: the twist at a corner, and the time limit ----
 
     // The largest principal curvature's size of the forms ((E, F, G), (L, M, N)): the roots of det(II - k I) = 0
-    private static double Principal(double e, double f, double g, double l, double m, double n)
+    internal static double Principal(double e, double f, double g, double l, double m, double n)
     {
         double qa = e * g - f * f, qb = -(e * n + g * l - 2 * f * m), qc = l * n - m * m, root = Math.Sqrt(Math.Max(0, qb * qb - 4 * qa * qc));
         return Math.Max(Math.Abs((-qb + root) / (2 * qa)), Math.Abs((-qb - root) / (2 * qa)));

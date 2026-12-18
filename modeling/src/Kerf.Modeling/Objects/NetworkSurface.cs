@@ -9,7 +9,12 @@ namespace Kerf.Modeling;
 /// each one lies on the surface. Closed sections (or rails) give a surface closed that way, a tube.
 /// </summary>
 /// <remarks>
-/// <para>Only position is asked at the network's boundary (G0): the surface isn't made tangent to anything beside it.</para>
+/// <para>By default only position is asked at the network's boundary (G0). Asked tangent or curvature continuous to faces
+/// along its boundary curves (<see cref="NetworkSurfaceOptions.TangentTo"/>, <see cref="NetworkSurfaceOptions.CurvatureTo"/>),
+/// it is the variational fill of its four boundary curves through its inner curves instead, approximate, every curve held
+/// within the tolerance and measured both ways, the angle and curvature measured densely along the boundary, or refused
+/// (<see cref="ModelingDiagnostics.NetworkNotContinuous"/>; decision 93401). Closed curves of one family must start in the
+/// same place across the other (<see cref="ModelingDiagnostics.NetworkSeamsMisaligned"/>).</para>
 /// <para>Refused before anything is built: a section and a rail that meet twice or more
 /// (<see cref="ModelingDiagnostics.NetworkNotGrid"/>), or that miss each other by more than a tenth of the applied
 /// tolerance (<see cref="ModelingDiagnostics.NetworkCurvesMiss"/>); smaller gaps are closed, and the largest is
@@ -116,6 +121,31 @@ public sealed record NetworkSurfaceOptions
     /// a few hundred ms on a large surface; the face's validity check at the end doesn't observe it.
     /// </summary>
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
+
+    /// <summary>
+    /// Faces the surface is to be tangent to (G1), each along the network's boundary curves that lie on it: the face's own
+    /// edges, or edges along them, matched as for <see cref="PatchOptions.TangentTo"/>. Empty, the default, for none: the
+    /// exact Gordon surface, G0 at the boundary. With any face here or in <see cref="CurvatureTo"/>, the surface is the
+    /// variational fill of the boundary curves through the inner ones instead (decision 93401): approximate, so
+    /// <see cref="NetworkSurfaceReport.Exact"/> is false, held within the tolerance of every curve, measured both ways, its
+    /// angle to each face held to <see cref="AngularTolerance"/> and measured densely along its edges.
+    /// </summary>
+    public ImmutableArray<Face> TangentTo { get; init; } = [];
+
+    /// <summary>
+    /// Faces the surface is to be curvature continuous to (G2), each along the network's boundary curves that lie on it,
+    /// found as for <see cref="TangentTo"/>: tangent there and bending as the face bends, held to
+    /// <see cref="CurvatureTolerance"/>, as <see cref="PatchOptions.CurvatureTo"/>. A face may be in both lists. Empty for none.
+    /// </summary>
+    public ImmutableArray<Face> CurvatureTo { get; init; } = [];
+
+    /// <summary>The largest angle accepted between the surface and a face it is asked tangent or curvature continuous to,
+    /// as <see cref="PatchOptions.AngularTolerance"/>.</summary>
+    public Angle AngularTolerance { get; init; } = Angle.FromDegrees(0.01);
+
+    /// <summary>The largest curvature difference accepted between the surface and a face it is asked curvature continuous
+    /// to, relative, as <see cref="PatchOptions.CurvatureTolerance"/> (Kerf's continuity rule's formula, decision 93101).</summary>
+    public double CurvatureTolerance { get; init; } = 1e-3;
 }
 
 /// <summary>How a <see cref="NetworkSurface"/> was made, and how far it is from its curves.</summary>
@@ -133,9 +163,18 @@ public sealed record NetworkSurfaceOptions
 /// cell's diagonal: 0 for a cell that is its Coons patch; past 0.25 is warned of.</param>
 /// <param name="Sections">Each section, in the order given.</param>
 /// <param name="Rails">Each rail, in the order given.</param>
+/// <param name="TangentAngle">The largest angle between the surface and a face it was asked tangent or curvature continuous
+/// to (<see cref="NetworkSurfaceOptions.TangentTo"/>, <see cref="NetworkSurfaceOptions.CurvatureTo"/>), 0° to 180°, or null
+/// if none was.</param>
+/// <param name="CurvatureError">The largest curvature error along a boundary curve asked curvature continuous, relative, or
+/// null if none was.</param>
+/// <remarks>Asked tangent or curvature continuous, the surface is the variational fill (decision 93401): <c>Exact</c> is
+/// false, <c>Deviation</c> is measured as for the exact surface (every curve both ways), and <c>Ripple</c> is NaN, as the
+/// fill has no cells of Gordon's isos to compare with Coons patches.</remarks>
 public sealed record NetworkSurfaceReport(bool Exact, double AppliedTolerance, double Deviation, double CornerGap,
                                           bool SectionsClosed, bool RailsClosed, int PoleCount, double Ripple,
-                                          ImmutableArray<NetworkCurveReport> Sections, ImmutableArray<NetworkCurveReport> Rails);
+                                          ImmutableArray<NetworkCurveReport> Sections, ImmutableArray<NetworkCurveReport> Rails,
+                                          Angle? TangentAngle = null, double? CurvatureError = null);
 
 /// <summary>One curve of a <see cref="NetworkSurface"/>'s network, and where it lies on the surface.</summary>
 /// <param name="Given">Its place in the list given, from 0.</param>
@@ -143,4 +182,8 @@ public sealed record NetworkSurfaceReport(bool Exact, double AppliedTolerance, d
 /// order the sections cross them.</param>
 /// <param name="Reversed">Whether it runs against the surface's direction along it.</param>
 /// <param name="Deviation">The largest distance between it and the surface, both ways, mm.</param>
-public sealed record NetworkCurveReport(int Given, int Order, bool Reversed, double Deviation);
+/// <param name="TangentAngle">For a boundary curve asked tangent or curvature continuous to a face, the largest angle
+/// between the surface and that face along it, 0° to 180°; else null.</param>
+/// <param name="CurvatureError">For a boundary curve asked curvature continuous to a face, the largest curvature error along
+/// it, relative (as <see cref="PatchEdgeReport.CurvatureError"/>); else null.</param>
+public sealed record NetworkCurveReport(int Given, int Order, bool Reversed, double Deviation, Angle? TangentAngle = null, double? CurvatureError = null);

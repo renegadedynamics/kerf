@@ -47,7 +47,12 @@ internal static partial class PatchBuilder
     private static readonly TimeSpan LongestTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
 
     /// <summary>What was asked, checked on its own.</summary>
-    internal sealed record Request(ImmutableArray<Edge> Edges, PatchOptions Options);
+    internal sealed record Request(ImmutableArray<Edge> Edges, PatchOptions Options)
+    {
+        /// <summary>Curves inside the loop to pass through (a network's, decision 93401), or null: then the variational fill
+        /// or nothing.</summary>
+        public FillThrough? Through { get; init; }
+    }
 
     /// <summary>The edges given and the options, checked as a caller could check them, without geometry.</summary>
     internal static Request Given(IEnumerable<IShape> boundary, PatchOptions options)
@@ -777,7 +782,18 @@ internal static partial class PatchBuilder
 
     /// <summary>The loop and what was worked out about it, for the constructions.</summary>
     private sealed record Loop(List<Run> Runs, PatchOptions Options, double Tolerance, double Join, double Diagonal, int Sides,
-                               Vector3D Area, List<Point3D> Points);
+                               Vector3D Area, List<Point3D> Points)
+    {
+        public FillThrough? Through { get; init; }
+    }
+
+    /// <summary>
+    /// The variational fill of the loop through the curves inside it (decision 93401), tangent and curvature continuous as
+    /// asked, measured as any fill is and against each curve both ways; refused where the fill doesn't take the loop or
+    /// doesn't meet it: never another construction, which couldn't pass through the curves.
+    /// </summary>
+    internal static (Face Face, PatchReport Report) BuildThrough(Request request, FillThrough through) =>
+        Built(request with { Through = through }, null);
 
     /// <summary>The patch: its face and its report. Failures are thrown as the layer's.</summary>
     internal static (Face Face, PatchReport Report) Build(Request request)
@@ -828,7 +844,19 @@ internal static partial class PatchBuilder
         bool tangent = runs.Any(r => r.Support is not null);
         bool curved = runs.Any(r => r.Curved);
         var sides = Sides(runs, options.AngularTolerance);
-        var loop = new Loop(runs, options, tolerance, join, diagonal, sides.Count, area, points);
+        var loop = new Loop(runs, options, tolerance, join, diagonal, sides.Count, area, points) { Through = request.Through };
+
+        // Through curves inside: the variational fill, or refused (decision 93401)
+        if (loop.Through is not null)
+        {
+            Diagnostic? why = null;
+            if (VariationalFor(sides.Count, options, tangent) && Variational(loop, sides, out why) is { } filled)
+                return filled;
+            var error = Diagnostic.Error(ModelingDiagnostics.PatchFailed, string.Create(CultureInfo.InvariantCulture,
+                    $"The variational fill, the one construction that passes through curves inside its loop, {(why is null ? $"doesn't take a loop of {sides.Count} side{(sides.Count == 1 ? "" : "s")} with nothing asked tangent" : "didn't make it (the reason follows)")}."))
+                .WithShapes([.. runs.Select(r => (Shape)r.Given)]);
+            throw Failures.Failed(why is null ? [error] : [error, why]);
+        }
 
         // A plane, if the loop lies in one
         if (options.Points.IsEmpty && area.Magnitude > 0)
