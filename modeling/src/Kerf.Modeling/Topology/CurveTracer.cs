@@ -1087,7 +1087,7 @@ internal static class CurveTracer
         // Tangent all along: faces lying on each other over an area meet in a region, whatever curves (their boundaries) the
         // section gives: an area found on a grid, or the curve itself along a boundary of either face
         var common = sine < TangentSine
-            ? Overlap(a, b, size) ?? Overlap(b, a, size) ?? OneSurface(a, b, sa, sb, curve, size, tolerance)
+            ? Overlap(a, b, size) ?? Overlap(b, a, size) ?? OneSurface(a, b, sa, sb, curve, size, tolerance) ?? OneSurface(b, a, sb, sa, curve, size, tolerance)
             : null;
         if (common is { } overlap)
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
@@ -1166,19 +1166,23 @@ internal static class CurveTracer
         return l > 0 ? n * (1 / l) : null;
     }
 
-    // A point of the curve where the faces lie on each other beside it. From 7 points of the curve, steps square to it
-    // within the first surface, either way, at distances growing fourfold from 10 times the tolerance to a hundredth of the
-    // size: a stepped point inside both faces and on the second surface to rounding (1e-11 of the size) is a shared region,
-    // however narrow beside the larger steps. Merely tangent surfaces part by about the step squared times their
-    // curvature difference, far above rounding at these steps (a cylinder r = 1 on a plane: 5e-7 at the first). Where the
-    // curve runs along either face's boundary (an overlap's outline, or a tangent contact at an edge), the surfaces must
-    // also be seen to part on both sides, at some step, by more than rounding; otherwise the faces are one surface there
-    // (review 3, M1: a strip 0.1 wide flat on a plane, on one side of the curve, passed one step of 0.2 both ways)
+    // A point of the curve where the faces lie on each other beside it (decision 94704; run in both orders, so the answer
+    // never depends on which face is first). From 7 points of the curve, steps square to it within the first surface,
+    // either way, at distances growing fourfold from the tolerance to a hundredth of the size, each projected onto both
+    // surfaces:
+    // - a step whose projection lies on the second surface's end (its parameter bound) says nothing: not known;
+    // - a known step on both faces themselves, and on the second surface, to rounding (1e-11 of the size) is a shared
+    //   region, unless the largest known step's parting, scaled back by the square of the steps (as merely tangent surfaces
+    //   part), would itself be within four times rounding there: then nothing tells a shared region from a gentle tangency;
+    // - where the curve runs along either face's boundary, each side must be seen to part by more than rounding at some
+    //   known step; a side with no such step (all at rounding, or not known) is a shared region.
+    // Merely tangent surfaces part by about the step squared times their curvature difference (a cylinder r = 1 on a plane:
+    // 5e-9 at a step of 1e-4)
     private static Point3D? OneSurface(Face a, Face b, Surface sa, Surface sb, Curve3D curve, double size, double tolerance)
     {
         double same = OneSurfaceShare * Math.Max(1, size), far = 1e-2 * Math.Max(1, size);
         var steps = new List<double>();
-        for (double d = Math.Min(10 * tolerance, far); d < far; d *= 4)
+        for (double d = Math.Min(tolerance, far); d < far; d *= 4)
             steps.Add(d);
         steps.Add(far);
         var points = Enumerable.Range(1, 7).Select(i => curve.FirstParameter + (curve.LastParameter - curve.FirstParameter) * i / 8).ToList();
@@ -1193,20 +1197,38 @@ internal static class CurveTracer
             side *= 1 / side.Magnitude;
             foreach (double sign in (ReadOnlySpan<double>)[1, -1])
             {
-                double parted = 0;
+                var known = new List<(double Step, double Apart, Point3D At)>();
                 foreach (double d in steps)
                 {
-                    if (!sa.TryProjectNearest(q + side * (sign * d), out var onA) || !sb.TryProjectNearest(onA.Point, out var onB))
+                    if (!sa.TryProjectNearest(q + side * (sign * d), out var onA) || !sb.TryProjectNearest(onA.Point, out var onB) || AtEnd(sb, onB))
                         continue;
-                    parted = Math.Max(parted, onB.Distance);
-                    if (onB.Distance <= same && a.DistanceTo(onA.Point) <= tolerance && b.DistanceTo(onA.Point) <= tolerance)
-                        return onA.Point;
+                    known.Add((d, onB.Distance, onA.Point));
                 }
-                if (alongBoundary && parted <= same)
+                if (known.Count > 0)
+                {
+                    var largest = known[^1];
+                    foreach (var (d, apart, at) in known)
+                    {
+                        double tangentWouldBe = largest.Apart * (d / largest.Step) * (d / largest.Step);
+                        if (apart <= same && tangentWouldBe > 4 * same && a.DistanceTo(at) <= same && b.DistanceTo(at) <= same)
+                            return at;
+                    }
+                }
+                if (alongBoundary && !known.Any(k => k.Apart > same))
                     return q;
             }
         }
         return null;
+    }
+
+    // Whether a surface point lies on the surface's own end: a parameter at a bound that isn't periodic
+    private static bool AtEnd(Surface s, SurfacePoint p)
+    {
+        var (u, v) = s.Bounds;
+        static bool At(double x, Interval range, bool periodic) =>
+            !periodic && double.IsFinite(range.Length) && range.Length < 1e100
+            && (Math.Abs(x - range.Minimum) <= 1e-9 * range.Length || Math.Abs(x - range.Maximum) <= 1e-9 * range.Length);
+        return At(p.U, u, s.IsUPeriodic) || At(p.V, v, s.IsVPeriodic);
     }
 
     // A point of the curve's, all of whose points lie within the tolerance of the faces' boundaries: the curve runs along them
