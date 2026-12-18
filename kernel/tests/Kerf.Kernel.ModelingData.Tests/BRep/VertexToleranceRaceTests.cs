@@ -25,10 +25,31 @@ public class VertexToleranceRaceTests
     [Fact]
     public void A_larger_raise_is_never_lost_to_a_concurrent_smaller_one()
     {
+        Vertex aV = new();
+        Assert.Equal(0, LostRounds(
+            () => { aV = new Vertex(); new BrepBuilder().MakeVertex(ref aV, new Point3D(1, 2, 3), 1e-12); },
+            (aB, t) => aB.UpdateVertex(aV, t),
+            () => Tool.Tolerance(aV)));
+    }
+
+    /// <summary>The same for an edge's tolerance (<c>BRep_Builder::UpdateEdge(E, Tol)</c>, <c>BRep_TEdge::UpdateTolerance</c>).</summary>
+    [Fact]
+    public void A_larger_raise_of_an_edge_is_never_lost_to_a_concurrent_smaller_one()
+    {
+        Edge anE = new();
+        Assert.Equal(0, LostRounds(
+            () => { anE = new Edge(); var aB = new BrepBuilder(); aB.MakeEdge(ref anE); aB.UpdateEdge(anE, 1e-12); },
+            (aB, t) => aB.UpdateEdge(anE, t),
+            () => Tool.Tolerance(anE)));
+    }
+
+    // Rounds in which a shape's tolerance ended below the larger value: each round makes a new shape, then one thread steps
+    // its tolerance up by small values while another raises it once to 1.0 after a random spin
+    private static int LostRounds(Action theMake, Action<BrepBuilder, double> theRaise, Func<double> theTolerance)
+    {
         const int rounds = 3000;
         const int steps = 400;
         const double large = 1.0;
-        Vertex aV = new();
         int lost = 0;
         using var start = new Barrier(3);
         using var done = new Barrier(3);
@@ -46,7 +67,7 @@ public class VertexToleranceRaceTests
                 start.SignalAndWait();
                 for (int k = 1; k <= steps; k++)
                 {
-                    aB.UpdateVertex(aV, 1e-9 * k);
+                    theRaise(aB, 1e-9 * k);
                 }
                 done.SignalAndWait();
             }
@@ -58,7 +79,7 @@ public class VertexToleranceRaceTests
             {
                 start.SignalAndWait();
                 Thread.SpinWait(delays[r]);
-                aB.UpdateVertex(aV, large);
+                theRaise(aB, large);
                 done.SignalAndWait();
             }
         });
@@ -66,21 +87,20 @@ public class VertexToleranceRaceTests
         once.Start();
         for (int r = 0; r < rounds; r++)
         {
-            aV = new Vertex();
-            new BrepBuilder().MakeVertex(ref aV, new Point3D(1, 2, 3), 1e-12);
+            theMake();
             start.SignalAndWait();
             done.SignalAndWait();
-            if (Tool.Tolerance(aV) != large)
+            if (theTolerance() != large)
             {
                 lost++;
             }
         }
         stepping.Join();
         once.Join();
-        Assert.Equal(0, lost);
+        return lost;
     }
 
-    /// <summary>A raise never lowers, and a NaN, a smaller value or an equal one leaves the tolerance as it is.</summary>
+    /// <summary>A raise (of a vertex or an edge) never lowers, and a NaN, a smaller value or an equal one leaves the tolerance as it is.</summary>
     [Fact]
     public void A_raise_keeps_the_larger_value()
     {
@@ -95,5 +115,13 @@ public class VertexToleranceRaceTests
         Assert.Equal(1e-5, Tool.Tolerance(aV));
         aB.UpdateVertex(aV, 2e-5);
         Assert.Equal(2e-5, Tool.Tolerance(aV));
+        Edge anE = new();
+        aB.MakeEdge(ref anE);
+        aB.UpdateEdge(anE, 1e-5);
+        aB.UpdateEdge(anE, 1e-6);
+        aB.UpdateEdge(anE, double.NaN);
+        Assert.Equal(1e-5, Tool.Tolerance(anE));
+        aB.UpdateEdge(anE, 2e-5);
+        Assert.Equal(2e-5, Tool.Tolerance(anE));
     }
 }
