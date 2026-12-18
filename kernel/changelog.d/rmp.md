@@ -5,6 +5,5 @@
   and answered where its parts come to lie near one turn, or refused (`measurement.intersection-unsettled` or
   `-undecided`). On review 8's ramp grid (144 calls) the result went from 51 wrong, 38 right and 55 refused to 52 right
   and 92 refused; none that was right before is refused now. Near a pole of an offset surface the same check refuses
-  where the walk needs it. **Still a known limit, not changed by this:** a crossing next to a notch or re-entrant corner
-  in a face's natural (untrimmed) boundary, within about T, can be reported as a `Touch`, unflagged (decision 92801); a
-  fix is pending.
+  where the walk needs it. A crossing next to a notch in a face's natural boundary is covered by NEN's entry
+  (decision 93701).
