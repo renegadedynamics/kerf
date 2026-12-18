@@ -7,6 +7,7 @@ using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Surfaces;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -465,7 +466,7 @@ internal abstract class LocationLaw : Transient
             for (ii = 1, length = 0.0; ii <= nbE; ii++)
             {
                 _laws!.Value(ii).GetDomain(out _, out _);
-                length += AbscissaPoint.Length(_laws.Value(ii).GetCurve()!, _tol);
+                length += LengthOf(_laws.Value(ii).GetCurve()!, _tol);
                 _length.SetValue(ii + 1, length);
             }
 
@@ -670,11 +671,11 @@ internal abstract class LocationLaw : Transient
             }
             else
             {
-                AbscissaPoint absC = new(_tol,
-                                                _laws.Value(iedge).GetCurve()!,
-                                                abcissa - _length.Value(iedge),
-                                                f);
-                u = absC.Parameter();
+                CurveAdaptorBase curve = _laws.Value(iedge).GetCurve()!;
+                // Kerf (decision 92101, fix-up 2): a path with a knot span a few ulps wide is walked span by span
+                u = NarrowSpan.AnyIn(curve)
+                    ? global::Kerf.Topology.CurveMeasures.ParameterAtLength(curve, abcissa - _length.Value(iedge), f)
+                    : new AbscissaPoint(_tol, curve, abcissa - _length.Value(iedge), f).Parameter();
             }
             index = iedge;
         }
@@ -809,10 +810,16 @@ internal abstract class LocationLaw : Transient
             CurvilinearBounds(index, out _, out length);
         }
 
-        length += AbscissaPoint.Length(_laws!.Value(index).GetCurve()!,
-                                              _laws.Value(index).GetCurve()!.FirstParameter(),
-                                              param,
-                                              _tol);
+        CurveAdaptorBase curve = _laws!.Value(index).GetCurve()!;
+        length += NarrowSpan.AnyIn(curve)
+            ? global::Kerf.Topology.CurveMeasures.Measure(curve, curve.FirstParameter(), param)
+            : AbscissaPoint.Length(curve, curve.FirstParameter(), param, _tol);
         return length;
     }
+
+    // Kerf (decision 92101, fix-up 2): the length of a law's curve, span by span with each narrow knot span measured from its
+    // start where it has one (OCCT's integration at the parameter put a multi-profile sweep's sections off by the length's
+    // error); every other curve as OCCT measures it
+    private static double LengthOf(CurveAdaptorBase curve, double tol) =>
+        NarrowSpan.AnyIn(curve) ? global::Kerf.Topology.CurveMeasures.Measure(curve) : AbscissaPoint.Length(curve, tol);
 }
