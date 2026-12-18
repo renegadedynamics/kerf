@@ -399,9 +399,13 @@ internal static partial class PatchBuilder
                     {
                         var (deviation, worstAt) = ThroughMeasured(shaped, held, paths!);
                         (held.Deviation, held.WorstAt, held.Poles) = (deviation, worstAt, grid.Nu * grid.Nv);
-                        int worstCurve = Array.IndexOf(deviation, deviation.Max());
-                        throughWithin = deviation[worstCurve] <= tolerance;
-                        throughOff = throughWithin ? null : (worstCurve, deviation[worstCurve], worstAt[worstCurve]);
+                        // A network with no inner curves (2 x 2) holds none: nothing to measure but the loop (NBT review)
+                        if (deviation.Length > 0)
+                        {
+                            int worstCurve = Array.IndexOf(deviation, deviation.Max());
+                            throughWithin = deviation[worstCurve] <= tolerance;
+                            throughOff = throughWithin ? null : (worstCurve, deviation[worstCurve], worstAt[worstCurve]);
+                        }
                     }
                     if (made is not { } face)
                         faceFailed = true;

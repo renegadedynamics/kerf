@@ -367,10 +367,12 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     // ---- The pole estimate (decision 93403) ----
 
     [Fact]
-    public void A_network_of_independent_splines_too_large_to_build_is_refused_at_once()
+    public void A_network_of_independent_splines_too_large_to_build_is_refused()
     {
         // 8 x 8 splines through 29 points each, the points wobbling differently on each curve so no two share their knots:
-        // about 1.6 million poles built before; refused before anything is built, at once
+        // about 1.6 million poles of degree 9. The lower bound before building (at degree 3, about 49,000) doesn't catch it,
+        // so it is refused by the count after building, in some seconds (NBT review: the old estimate's tripled degree
+        // refused buildable networks of curves sharing their knots)
         Edge Wobbly(Func<double, Point3D> at, int seed) => new Spline([.. Enumerable.Range(0, 29).Select(k =>
         {
             double t = (k + 0.3 * Math.Sin(seed * 1.7 + k * 0.9) * (k > 0 && k < 28 ? 1 : 0)) / 28.0;
@@ -385,7 +387,64 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         Assert.False(made.IsSuccess);
         var error = made.Diagnostics.First(d => d.IsError);
         Assert.Equal(ModelingDiagnostics.NetworkTooComplex, error.Code);
-        Assert.True(V(error, "poles") > 2 * 250_000);
-        Assert.True(watch.ElapsedMilliseconds < 3000, $"{watch.ElapsedMilliseconds} ms");
+        Assert.True(V(error, "poles") > 250_000);
+    }
+
+    // A clamped cubic with uniform interior knots, its poles at the Greville abscissae of a function linear along the curve
+    private static BSplineCurve3D Uniform(Func<double, Point3D> at, int interior, int degree = 3)
+    {
+        int n = interior + degree + 1;
+        var knots = Enumerable.Range(0, interior + 2).Select(k => (double)k / (interior + 1)).ToArray();
+        var mults = Enumerable.Range(0, interior + 2).Select(k => k == 0 || k == interior + 1 ? degree + 1 : 1).ToArray();
+        double Flat(int idx) => idx <= degree ? 0 : idx >= n ? 1 : (double)(idx - degree) / (interior + 1);
+        var poles = Enumerable.Range(0, n).Select(i => at(Enumerable.Range(1, degree).Sum(j => Flat(i + j)) / degree)).ToArray();
+        return new BSplineCurve3D(poles, knots, mults, degree);
+    }
+
+    [Theory]
+    [InlineData(150)]
+    [InlineData(120)]
+    public void A_network_of_cubics_sharing_many_knots_builds(int interior)
+    {
+        // 3 x 3 cubics with the same uniform knots on z = 0.05 x y: the kernel keeps degree 3 (about 23,700 poles at 150),
+        // where the old estimate assumed degree 9 and refused it (1.1 million). The surface is z = 0.05 x y, measured here
+        var s = Enumerable.Range(0, 3).Select(i => Uniform(t => P(10 * t, 5.0 * i, 0.05 * (10 * t) * (5.0 * i)), interior)).ToList();
+        var r = Enumerable.Range(0, 3).Select(j => Uniform(t => P(5.0 * j, 10 * t, 0.05 * (5.0 * j) * (10 * t)), interior)).ToList();
+        var made = NetworkSurface.Make(Shapes(s.Select(c => ShapeFactory.FromCurve(c).Value)), Shapes(r.Select(c => ShapeFactory.FromCurve(c).Value)));
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.True(made.Value.Report.PoleCount < 250_000);
+        var face = made.Value.Faces().Single();
+        double off = 0;
+        for (int i = 0; i <= 10; i++)
+            for (int j = 0; j <= 10; j++)
+                off = Math.Max(off, face.DistanceTo(P(i, j, 0.05 * i * j)));
+        output.WriteLine($"{made.Value.Report.PoleCount} poles; from z = 0.05 x y {off:G3}");
+        Assert.True(off < 1e-6, $"{off}");
+    }
+
+    [Fact]
+    public void A_two_by_two_network_tangent_to_its_faces_is_the_patch_of_its_loop()
+    {
+        // No inner curves: the fill holds none (it measured an empty list before, NBT review), so it is the G1 patch
+        var (faces, hole) = Holed(4, 0.05, 0.02);
+        var made = NetworkSurface.Make([hole[0], hole[2]], [hole[3], hole[1]], new NetworkSurfaceOptions { TangentTo = [.. faces] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        var patch = Patch.Make(hole.Select(e => (IShape)e), new PatchOptions { TangentTo = [.. faces] });
+        Assert.True(patch.IsSuccess, string.Join("; ", patch.Diagnostics));
+        Assert.True(made.Value.Report.TangentAngle is { } angle && angle.Degrees <= 0.01, $"{made.Value.Report.TangentAngle}");
+        Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+        // The two surfaces agree inside: points of the patch over the hole's plan grid, from the network's face
+        var face = made.Value.Faces().Single();
+        var patched = patch.Value.Faces().Single();
+        double apart = 0;
+        for (int i = 1; i < 8; i++)
+            for (int j = 1; j < 8; j++)
+            {
+                var x = X(i / 8.0, j / 8.0);
+                var on = P(x.X, x.Y, 0.05 * x.X * x.X + 0.02 * x.Y * x.Y);
+                apart = Math.Max(apart, Math.Abs(face.DistanceTo(on) - patched.DistanceTo(on)));
+            }
+        output.WriteLine($"apart {apart:G3}; {made.Value.Report.PoleCount} poles");
+        Assert.True(apart < 1e-3, $"{apart}");
     }
 }

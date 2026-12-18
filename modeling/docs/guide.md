@@ -993,8 +993,8 @@ What you get, and what is refused:
 - Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
   fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
   the point and two of the curves). End them short of the tip on a curve across, and close the end another way.
-- More than 250,000 poles is refused (`modeling.network-too-complex`), estimated before anything is built from the
-  curves' knots where far past it; `Timeout` bounds the time.
+- More than 250,000 poles is refused (`modeling.network-too-complex`), refused before anything is built where a lower
+  bound from the curves' knots is far past it, otherwise counted once built; `Timeout` bounds the time.
 - Closed curves of one family must start in the same place across the other: on the same curve, or between the same
   two. Otherwise the closed curves' seams don't line up, and it is refused (`modeling.network-seams-misaligned`).
 
@@ -1019,9 +1019,9 @@ if (made.TryGetValue(out var surface))
   an inner curve the surface can't be held to is `modeling.network-inexact`, naming it.
 - The boundary must be four of the network's curves, its first and last section and rail, each ending where it meets
   the next; a closed network (a tube) is refused. Faces that bend differently at a corner are refused as for a `Patch`.
-- It takes about 1 to 2 s for a 4 x 4 network on smooth faces, longer where inner curves make the fill bend sharply
-  (about 9 s for curves rising well off the faces' surface); inner curves leaving the boundary too steeply for the fill
-  are refused, never built off.
+- It takes about 1 to 2 s for a 4 x 4 network closing a gently curved hole, and about 4 to 16 s for strongly curved
+  holes or inner curves rising well off the faces' surface (the fill needs its finer grids); inner curves leaving the
+  boundary too steeply for the fill are refused, never built off. Give it a `Timeout` to bound it.
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
 (six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the

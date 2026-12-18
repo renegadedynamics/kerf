@@ -152,13 +152,13 @@ internal static partial class NetworkBuilder
         double meet = MeetFraction * tolerance;
         var shapes = all.Select(c => (Shape)c.Edge).ToArray();
 
-        // The poles' estimate before anything is built, from the merged knot vectors (decision 93403): refused at once
-        // only well past the limit, as the estimate is rough; the poles built are counted after
+        // A lower bound on the poles before anything is built, from the merged knot vectors at the curves' own degree
+        // (decision 93403): refused at once only well past the limit; the poles built are counted after, the real gate
         var (across, along, degree) = Estimate(sections, rails);
         long estimate = (long)across * along;
         if (estimate > EstimateMargin * PoleLimit)
             throw Refusal(ModelingDiagnostics.NetworkTooComplex, string.Create(CultureInfo.InvariantCulture,
-                $"The network surface would take about {estimate} poles before it is built ({across} across its sections times {along} along its rails, of degree about {degree}: its curves' knots don't line up, so each one's are kept apart), more than {PoleLimit}. Use fewer curves, or curves of fewer poles sharing their knots (each family's curves made alike, as by one fit)."),
+                $"The network surface would take at least {estimate} poles before it is built ({across} across its sections times {along} along its rails, at their degree {degree}: its curves' knots don't line up, so each one's are kept apart), more than {PoleLimit}. Use fewer curves, or curves of fewer poles sharing their knots (each family's curves made alike, as by one fit)."),
                 [("poles", estimate), ("limit", PoleLimit)], shapes);
 
         // Each section crosses each rail once, within a tenth of the tolerance
@@ -378,22 +378,22 @@ internal static partial class NetworkBuilder
 
     // ---- Before building: the poles, and closed curves' seams ----
 
-    // The estimate refuses at once only past this many times the limit: it is rough either way (decision 93403)
+    // The lower bound refuses at once only past this many times the limit (decision 93403)
     internal const int EstimateMargin = 2;
 
     /// <summary>
-    /// The poles the kernel's Gordon surface would take, across and along, estimated from the merged knot vectors (decision
-    /// 93403), and the degree taken. Gordon puts each family's curves on one knot vector: every curve's interior knots, as
-    /// fractions of its range (curves made alike share theirs, merged within 1e-9; independent ones stay apart), and the
-    /// other family's crossings, each knot at the merged degree's multiplicity less the curve's own continuity there. Its
-    /// reparametrization raises curves above degree 1 to about three times their degree (the kernel's product degree),
-    /// so a family of independent cubic splines grows to degree 9 and a knot apart for each of every curve's.
+    /// A lower bound on the poles the kernel's Gordon surface would take, across and along, from the merged knot vectors
+    /// (decision 93403), and the degree assumed. Gordon puts each family's curves on one knot vector: every curve's interior
+    /// knots, as fractions of its range (curves made alike share theirs, merged within 1e-9; independent ones stay apart),
+    /// and the other family's crossings at the degree. The degree is the curves' own: the kernel sometimes raises it (to
+    /// three times, for independent cubic splines) and sometimes keeps it (cubics sharing their knots), which can't be told
+    /// before building, so it is not assumed raised; the count after building catches what this misses (NBT review).
     /// </summary>
     private static (long Across, long Along, int Degree) Estimate(List<Strand> sections, List<Strand> rails)
     {
         var all = sections.Concat(rails).Select(c => c.Curve.ToBSpline().TryGetValue(out var b) ? b : null).ToList();
-        int highest = all.Max(b => b?.Degree ?? 3);
-        int degree = highest <= 1 ? 1 : Math.Min(BSplineCurve3D.MaxDegree, 3 * highest);
+        int highest = all.Max(b => b?.Degree ?? 1);
+        int degree = Math.Max(1, highest);
         long Along(List<Strand> family, int crossings)
         {
             // Each merged knot's multiplicity: its largest over the curves that have it
