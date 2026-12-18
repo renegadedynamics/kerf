@@ -4250,6 +4250,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftFaceSliver			diagnostic	code modeling.loft
 Kerf.Modeling.ModelingDiagnostics.LoftFaceUnderLoft			diagnostic	code modeling.loft-face-under-loft; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFacesCurvatureDiffer			diagnostic	code modeling.loft-faces-curvature-differ; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFacesDisagree			diagnostic	code modeling.loft-faces-disagree; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftFacesSplit			diagnostic	code modeling.loft-faces-split; new in 0.13.0 (decision 94603)
 Kerf.Modeling.ModelingDiagnostics.LoftFailed		loft_failed	diagnostic	code modeling.loft-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftHolesAmbiguous			diagnostic	code modeling.loft-holes-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftInexact		loft_inexact	diagnostic	code modeling.loft-inexact; b123d derived (verify)

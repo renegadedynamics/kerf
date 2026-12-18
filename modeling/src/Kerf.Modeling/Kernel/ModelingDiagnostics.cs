@@ -231,6 +231,15 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
 
     /// <summary>
+    /// An info: a loft's loop without corners, smooth joins or connectors (one that would be one face round, decision
+    /// 94601) is left a face between each two joined points, and why: its faces would meet at a slight angle between
+    /// sections, they are rational of several spans, or joined they would stray or not make a valid result (decision
+    /// 94603). <c>modeling.loft-faces-split</c>, its values <c>loop</c> (0 the outer, a hole's place after it, -1 every
+    /// loop where the joined result failed) and <c>faces</c> (the faces it is left in). The shape is the same either way.
+    /// </summary>
+    public static DiagnosticCode LoftFacesSplit { get; } = new("modeling.loft-faces-split");
+
+    /// <summary>
     /// A loft whose surfaces couldn't be shown free of folds or crossings near a point, though none was found
     /// there: it is refused, as it may be wrong, with <c>modeling.loft-not-proved</c>, its values <c>x</c>, <c>y</c> and
     /// <c>z</c>. A surface that bends very sharply (a twist close to half a turn) reaches it.

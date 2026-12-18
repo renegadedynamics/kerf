@@ -210,22 +210,19 @@ var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation
 ```
 
 The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every corner, smooth join and
-connector is an edge along the loft, and the faces share their edges as built. A loop with no corners and no smooth
-joins (circles, ellipses, closed splines; not a rounded rectangle or a slot, whose tangent joins stay edges) is one side
-face round, with a seam edge where its first face starts, as in OCCT's ThruSections and other CAD systems: the faces it
-would be cut into at its breakpoints, joined exactly, so the shape is the same (`LoftReport.LateralFaces` is
-`LoftLateralFaces.Joined`). Where every section is a circle on one axis and the loft joins them without twist, that face
-lies on the exact cylinder, cone or surface of revolution (`LoftLateralFaces.Revolved`), and each section's edge is its
-circle. A connector other than the seam, or faces that would meet at a slight crease between sections (turned ellipses,
-a spline to a circle, whose curves the pairing joins at paces in different ratios), keep the loop's faces apart
-(`LoftLateralFaces.Split`), so the one face is always smooth across and offsets as the faces did.
-`LoftReport.LateralFaceCount` gives the count, and each hole's `HoleChain` its own.
+connector is an edge along the loft, and the faces share their edges as built. A loop of circles on one axis, joined
+without twist, is one side face round, with a seam edge where its first face starts, as in OCCT's ThruSections and other
+CAD systems: the exact cylinder, cone or surface of revolution the loft lies on (`LoftReport.LateralFaces` is
+`LoftLateralFaces.Revolved`), each section's edge its circle. Other loops without corners (ellipses, offset circles,
+splines) keep a face between each two joined points in 0.13.0 (`LoftLateralFaces.Split`): joining them exactly is built,
+but held back until the kernel's shell opens every such face. `LoftReport.LateralFaceCount` gives the count, and each
+hole's `HoleChain` its own.
 
 ```csharp
 var tube = Loft([Frame3D.XY * new Circle(10), Frame3D.XY.Offset(20) * new Circle(6)]).Value;
 // tube.Report.LateralFaces == LoftLateralFaces.Revolved: one conical side face, two circular edges and a seam line
 var funnel = Loft([Frame3D.XY * new Ellipse(12, 4), Frame3D.XY.Offset(20) * new Circle(8)]).Value;
-// funnel.Report.LateralFaces == LoftLateralFaces.Joined: one B-spline side face round, with a seam
+// funnel.Report.LateralFaces == LoftLateralFaces.Split: two B-spline side faces, as in 0.12.0
 ```
 
 Before it returns, the loft proves from its surfaces' poles that it doesn't fold or pinch and that its parts that don't

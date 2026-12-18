@@ -179,8 +179,8 @@ public class ControlledLoftTests
     [InlineData("duct, quadrants to corners", 5159.183886262558, 4, 45.0, false)]
     // The handle and the ring at the figures every precision gives since the integration breaks where a boundary crosses the
     // surface's knots: 4931.015011241718 and 15406.985779733835 before, the default's alone (decision 2978)
-    [InlineData("handle, tangent both ends", 4931.0084026063305, 1, 0.0, true)] // circles: one face round (decision 94601), two before
-    [InlineData("handle, free", 6434.393090935633, 1, 0.0, true)] // circles: one face round (decision 94601), two before
+    [InlineData("handle, tangent both ends", 4931.0084026063305, 2, 0.0, true)]
+    [InlineData("handle, free", 6434.393090935633, 2, 0.0, true)]
     [InlineData("twisted rectangles, connectors", 4000.0, 4, 90.0, false)]
     [InlineData("twisted rectangles, automatic", 6500.0, 4, 0.0, true)]
     [InlineData("twisted rectangles, connectors, normal both ends", 4493.496437401836, 4, 90.0, false)]
@@ -495,7 +495,7 @@ public class ControlledLoftTests
             Assert.Equal(result.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
             Assert.Equal(0, warning.Values.Single(x => x.Name == "section").Value);
             // The part between two joined points it is in, from the seam: a face where the loop is split; counted against
-            // the faces made split (the ellipse to the circle is one face round, decision 94601)
+            // the faces made split
             Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Report.LateralFaceCount - 1);
         }
         // Lines, circles and a duct of both: within a thousandth, so no warning

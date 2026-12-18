@@ -20,8 +20,8 @@ public class LoftOneFaceTests
     private static Wire Circle(double r, double z, double x = 0, double turn = 0) =>
         ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Level(z, x, turn), r)).Value]).Value;
 
-    private static Wire Ellipse(double a, double b, double z, double turn = 0) =>
-        ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Level(z, 0, turn), a, b))).Value]).Value;
+    private static Wire Ellipse(double a, double b, double z, double turn = 0, double x = 0) =>
+        ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Level(z, x, turn), a, b))).Value]).Value;
 
     private static Face Holed(Wire outer, params Wire[] holes) => ShapeFactory.FromWires(outer, holes, fix: true).Value;
 
@@ -62,9 +62,24 @@ public class LoftOneFaceTests
     private static Wire Square(double s, double z) =>
         ShapeFactory.Polygon([P(s / 2, s / 2, z), P(-s / 2, s / 2, z), P(-s / 2, -s / 2, z), P(s / 2, -s / 2, z)], closed: true).Value;
 
+    // With joined B-spline faces on (decision 94603 holds them back by default until the kernel's shell opens every one)
+    private static T On<T>(Func<T> make)
+    {
+        var was = ControlledLoft.BSplineJoinsOn.Value;
+        ControlledLoft.BSplineJoinsOn.Value = true;
+        try
+        {
+            return make();
+        }
+        finally
+        {
+            ControlledLoft.BSplineJoinsOn.Value = was;
+        }
+    }
+
     private static LoftedPart Made(IEnumerable<Shape> sections, ModelLoftOptions? options = null)
     {
-        var result = Loft(sections, options ?? new ModelLoftOptions());
+        var result = On(() => Loft(sections, options ?? new ModelLoftOptions()));
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.True(result.Value.Part.IsValid);
         return result.Value;
@@ -73,7 +88,7 @@ public class LoftOneFaceTests
     private static Solid SolidOf(LoftedPart made) => made.Part.Solids().Single();
 
     public static TheoryData<string> JoinedCases => ["ellipse to circle", "offset circles", "twisted, drawing order", "tip",
-        "ring", "circle in two arcs", "far from the origin", "a thousandth", "square ends", "noovershoot ellipses"];
+        "ring", "circle in two arcs", "far from the origin", "far, 1e6", "far, 1e7", "a thousandth", "a hundred-thousandth", "square ends", "noovershoot ellipses"];
 
     // Loops without corners whose faces cut meet at an angle between sections (the pairing joins the sections' curves at
     // paces whose ratio changes along the loft), or whose columns are rational and of several spans: they stay split
@@ -95,6 +110,9 @@ public class LoftOneFaceTests
         "ring" => (() => [RingCircle(0, 5), RingCircle(90, 4), RingCircle(180, 6), RingCircle(270, 4.5)], new() { Closed = true }),
         "circle in two arcs" => (() => [TwoArcs(10, 0), Ellipse(8, 5, 20)], new()),
         "far from the origin" => (() => [Circle(10, 0, 1e4), Circle(6, 20, 1e4 + 5)], new()),
+        "far, 1e6" => (() => [Ellipse(12, 4, 0, 0, 1e6), Circle(8, 20, 1e6 + 3)], new()),
+        "far, 1e7" => (() => [Ellipse(12, 4, 0, 0, 1e7), Circle(8, 20, 1e7 + 3)], new()),
+        "a hundred-thousandth" => (() => [Ellipse(12e-5, 4e-5, 0), Circle(8e-5, 20e-5)], new()),
         "a thousandth" => (() => [Ellipse(12e-3, 4e-3, 0), Circle(8e-3, 20e-3)], new()),
         "square ends" => (() => [Ellipse(12, 4, 0), Circle(8, 20), Ellipse(9, 6, 35)], new() { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() }),
         "noovershoot ellipses" => (() => [Ellipse(12, 4, 0), Ellipse(14, 6, 10), Ellipse(14, 6, 20), Ellipse(10, 4, 30)], new() { Interpolation = LoftInterpolation.NoOvershoot }),
@@ -302,7 +320,7 @@ public class LoftOneFaceTests
     public void A_surface_loft_of_circles_is_one_sheet_face()
     {
         Shape[] Sections() => [Circle(10, 0), Ellipse(9, 6, 15), Circle(7, 30)];
-        var made = SurfaceLoft(Sections());
+        var made = On(() => SurfaceLoft(Sections()));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(LoftLateralFaces.Joined, made.Value.Report.LateralFaces);
         Assert.Single(made.Value.Surface.Faces());
@@ -357,6 +375,10 @@ public class LoftOneFaceTests
         Assert.Equal(ControlledLoftTests.PolesHash(SolidOf(split)), ControlledLoftTests.PolesHash(SolidOf(made)));
         // The faces either side of a breakpoint meet at a crease, measured: a joined face would hold it inside
         Assert.InRange(Crease(SolidOf(made)), 1e-6, 0.1);
+        // Said, with the faces it is left in (decision 94603)
+        var said = Assert.Single(On(() => Loft(sections(), options)).Diagnostics, d => d.Code == ModelingDiagnostics.LoftFacesSplit && d.Values.Single(x => x.Name == "loop").Value == 0);
+        Assert.Equal(Severity.Info, said.Severity);
+        Assert.Equal(made.Report.LateralFaceCount, said.Values.Single(x => x.Name == "faces").Value);
     }
 
     [Theory]
@@ -365,5 +387,31 @@ public class LoftOneFaceTests
     {
         var (sections, options) = Case(name);
         Assert.InRange(Crease(SolidOf(LoftSplit.Made(() => Made(sections(), options)))), 0, 1e-7);
+    }
+
+    // Review (F1): Hollow with an opening failed ("Intersecting wires") on some lofts joined into one B-spline face, where the
+    // faces cut shell; so those stay split by default (decision 94603), and Hollow opens them as before. The exact faces
+    // (Revolved) shell as the cut ones do
+    [Theory]
+    [InlineData("seven ellipses")]
+    [InlineData("square ends")]
+    [InlineData("circles, smooth")]
+    [InlineData("circle to a smaller")]
+    public void Hollow_with_an_opening_opens_a_loft_as_its_faces_cut(string name)
+    {
+        var (sections, options) = name == "seven ellipses"
+            ? (() => [Ellipse(12, 4, 0), Ellipse(10, 6, 5), Ellipse(14, 3, 12), Ellipse(8, 8, 18), Ellipse(20, 5, 26), Ellipse(9, 7, 31), Ellipse(11, 2, 40)], new ModelLoftOptions())
+            : Case(name);
+        var made = Loft(sections(), options);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(Revolved.Contains(name) ? LoftLateralFaces.Revolved : LoftLateralFaces.Split, made.Value.Report.LateralFaces);
+        var split = LoftSplit.Made(() => Loft(sections(), options)).Value.Part;
+        double Opened(Part p)
+        {
+            var result = Hollow(p, -0.3, new ModelOffsetOptions { Openings = [p.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!] });
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            return result.Value.Volume;
+        }
+        Assert.Equal(Opened(split), Opened(made.Value.Part), 1e-6 * split.Volume);
     }
 }

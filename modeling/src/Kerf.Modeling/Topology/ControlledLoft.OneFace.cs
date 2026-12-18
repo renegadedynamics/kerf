@@ -36,6 +36,10 @@ internal static partial class ControlledLoft
     // For tests: the joins and the exact surfaces turned off, so a loft can be compared with its faces as decision 2712 cut them
     internal static readonly AsyncLocal<bool> JoinsOff = new();
 
+    // For tests and until the kernel's shell opens every joined face: loops joined into one B-spline face kept so
+    // (decision 94603); off, such loops stay split and say so
+    internal static readonly AsyncLocal<bool> BSplineJoinsOn = new();
+
     /// <summary>
     /// The loop's columns joined into one surface (decision 94601), or null where the loop keeps a face per column: an open
     /// loop; a section with a corner or a smooth join (decision 3376: where its shape changes, a rounded rectangle's eight,
@@ -50,8 +54,9 @@ internal static partial class ControlledLoft
     /// reparametrized u), and each section's curve so joined against the column's, to 1e-12 of the loft's size or its
     /// reach from the origin, whichever is larger; past that, null.
     /// </summary>
-    private static JoinedLoop? JoinOf(Loop loop, bool open)
+    private static JoinedLoop? JoinOf(Loop loop, bool open, out string? why)
     {
+        why = null;
         if (JoinsOff.Value || open)
             return null;
         var columns = loop.Columns;
@@ -94,13 +99,14 @@ internal static partial class ControlledLoft
             grids[j] = grid;
             knots[j] = [.. raised.UKnotSequence];
             if (knots[j][0] != 0 || knots[j][^1] != 1)
-                return null;
+                return Unjoined(out why, Unjoin.Odd);
             for (int s = 0; s < k; s++)
                 curves[j][s] = column.Curves[s].Degree == degree ? column.Curves[s] : HCurve.Of(column.Curves[s].ToBSpline().WithDegree(degree), false);
         }
 
+        var oneSpanAll = knots.All(x => x.Length == 2 * (degree + 1));
         if (degree < 2)
-            return null;
+            return Unjoined(out why, Unjoin.Odd);
         // Each column made to run on from the one before at the same pace, in homogeneous coordinates, which is what
         // taking the shared knot out asks (each step the same surface): its weights scaled by one factor to meet the one
         // before's at the row they share; a column of one span (a conic's arc, decision 2712) given the Möbius
@@ -115,6 +121,12 @@ internal static partial class ControlledLoft
         (factors[0], lambdas[0], widths[0]) = (1, 1, 1);
         var made = new H4[count][,];
         made[0] = grids[0];
+        // The fit is made about the loop's center and in units of its size, so it is the same wherever the loft lies and
+        // at any scale (the conditions are unchanged by moving the points and scaling them: homogeneous coordinates
+        // (w (P − O) / L, w) are a linear map of (w P, w)), and the weights and the coordinates weigh alike
+        var center = loop.Sections[0].Centroid;
+        var unit = 1 / Math.Max(loop.Sections.Max(x => x.Size), double.Epsilon);
+        H4 Near(H4 h) => new((h.X - h.W * center.X) * unit, (h.Y - h.W * center.Y) * unit, (h.Z - h.W * center.Z) * unit, h.W);
         for (int j = 1; j < count; j++)
         {
             var before = made[j - 1];
@@ -124,14 +136,14 @@ internal static partial class ControlledLoft
             var factor = before[last, 0].W / here[0, 0].W;
             for (int m = 0; m < nv; m++)
                 if (!(Math.Abs(before[last, m].W / here[0, m].W - factor) <= 1e-12 * Math.Abs(factor)))
-                    return null;
+                    return Unjoined(out why, Unjoin.Weights);
             var endPace = degree / (1 - kb[last]);
             var startPace = degree / kh[degree + 1];
             // The slope the one before ends at, over this one's pace at its start: what λ·H1 − H0 must be a positive
             // multiple c of, on every row
             var ends = new H4[nv];
             for (int m = 0; m < nv; m++)
-                ends[m] = (endPace / startPace) * (before[last, m] - before[last - 1, m]);
+                ends[m] = (endPace / startPace) * (Near(before[last, m]) - Near(before[last - 1, m]));
             var oneSpan = kh.Length == 2 * (degree + 1);
             double lambda = 1, c;
             if (oneSpan)
@@ -140,7 +152,7 @@ internal static partial class ControlledLoft
                 double a11 = 0, a12 = 0, a22 = 0, r1 = 0, r2 = 0;
                 for (int m = 0; m < nv; m++)
                 {
-                    var (g0, g1, e) = (factor * here[0, m], factor * here[1, m], ends[m]);
+                    var (g0, g1, e) = (factor * Near(here[0, m]), factor * Near(here[1, m]), ends[m]);
                     a11 += Dot4(g1, g1);
                     a12 -= Dot4(g1, e);
                     a22 += Dot4(e, e);
@@ -156,20 +168,20 @@ internal static partial class ControlledLoft
                 double dot = 0, square = 0;
                 for (int m = 0; m < nv; m++)
                 {
-                    var d = factor * (here[1, m] - here[0, m]);
+                    var d = factor * (Near(here[1, m]) - Near(here[0, m]));
                     dot += Dot4(ends[m], d);
                     square += Dot4(ends[m], ends[m]);
                 }
                 c = dot / square;
             }
             if (!(lambda > 0) || !(c > 0) || !double.IsFinite(lambda) || !double.IsFinite(c))
-                return null;
+                return Unjoined(out why, Unjoin.Crease, oneSpanAll);
             for (int m = 0; m < nv; m++)
             {
-                var d = lambda * (factor * here[1, m]) - factor * here[0, m];
+                var d = lambda * (factor * Near(here[1, m])) - factor * Near(here[0, m]);
                 var off = d - c * ends[m];
                 if (!(Math.Sqrt(Dot4(off, off)) <= 1e-9 * Math.Sqrt(Dot4(d, d))))
-                    return null;
+                    return Unjoined(out why, Unjoin.Crease, oneSpanAll);
             }
             var grid = new H4[nu, nv];
             var power = factor;
@@ -215,7 +227,7 @@ internal static partial class ControlledLoft
         }
         var uBasis = new LoftBasis(degree, [.. flat]);
         if (at != total || uBasis.PoleCount != total)
-            return null;
+            return Unjoined(out why, Unjoin.Odd);
         var surface = SurfaceOf(joined, uBasis, vBasis);
 
         // Checked against each column's own surface at five points of each span across and along
@@ -223,7 +235,9 @@ internal static partial class ControlledLoft
         foreach (var p in loop.Points)
             reach = Math.Max(reach, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
         var size = loop.Sections.Max(x => x.Size);
-        var tolerance = 1e-12 * Math.Max(size, reach);
+        // 1e-12 of the size, and no finer than the coordinates' own rounding (eight units in the last place of the reach
+        // from the origin: no surface there is held nearer, the columns' own neither)
+        var tolerance = 1e-12 * size + 8 * 2.220446049250313e-16 * reach;
         var (vValues, _) = vBasis.Distinct();
         for (int j = 0; j < count; j++)
         {
@@ -237,7 +251,7 @@ internal static partial class ControlledLoft
                             var u = uValues[a] + (uValues[a + 1] - uValues[a]) * x / 4;
                             var w = vValues[b] + (vValues[b + 1] - vValues[b]) * y / 4;
                             if (!(surface.Evaluate(origins[j] + widths[j] * u, w).DistanceTo(own.Evaluate(Mobius(u, lambdas[j]), w)) <= tolerance))
-                                return null;
+                                return Unjoined(out why, Unjoin.Strays);
                         }
         }
 
@@ -252,7 +266,7 @@ internal static partial class ControlledLoft
             {
                 var curve = curves[j][s];
                 if (curve.Knots.Length != knots[j].Length || !curve.Knots.AsSpan().SequenceEqual(knots[j]))
-                    return null;
+                    return Unjoined(out why, Unjoin.Odd);
                 // Its last pole as made here, λ^n of the one before's (its first is the one before's last, kept)
                 if (j > 0)
                     scale *= lastWeight / curve.Poles[0].W;
@@ -265,7 +279,7 @@ internal static partial class ControlledLoft
             }
             var row = new HCurve(degree, [.. flat], [.. list]);
             if (row.Poles.Length != total)
-                return null;
+                return Unjoined(out why, Unjoin.Odd);
             for (int j = 0; j < count; j++)
             {
                 var (uValues, _) = LoftBasis.DistinctKnots(curves[j][s].Knots);
@@ -274,12 +288,28 @@ internal static partial class ControlledLoft
                     {
                         var u = uValues[a] + (uValues[a + 1] - uValues[a]) * x / 4;
                         if (!(row.PointAt(origins[j] + widths[j] * u).DistanceTo(curves[j][s].PointAt(Mobius(u, lambdas[j]))) <= tolerance))
-                            return null;
+                            return Unjoined(out why, Unjoin.Strays);
                     }
             }
             rows[s] = row;
         }
         return new JoinedLoop { Grid = joined, U = uBasis, V = vBasis, Surface = surface, Curves = rows, Count = count, End = origins[count] };
+    }
+
+    private enum Unjoin { Odd, Weights, Crease, Strays }
+
+    // Why a loop without corners stays split, for the info modeling.loft-faces-split (decision 94603)
+    private static JoinedLoop? Unjoined(out string? why, Unjoin reason, bool oneSpan = true)
+    {
+        why = reason switch
+        {
+            Unjoin.Crease when !oneSpan => "its faces are rational B-splines of several spans (as fitted to pair evenly, or a conic beside a spline), which can't be joined smooth across exactly",
+            Unjoin.Crease => "its faces meet at a slight angle between the sections (the pairing joins the sections' curves at paces in different ratios there), and one face round would hold that crease",
+            Unjoin.Weights => "its faces' weights don't meet in one ratio along a shared edge",
+            Unjoin.Strays => "joined, its surface or a section's curve would stray from its faces' past 1e-12 of its size",
+            _ => "its faces couldn't be brought to one form to join",
+        };
+        return null;
     }
 
     // A Möbius reparametrization of [0, 1] (λ^i on a Bézier's i-th poles gives the same curve at s(u))
@@ -292,7 +322,7 @@ internal static partial class ControlledLoft
     /// it) on one axis, no tip, not a ring. Each band's surface, from the joined surface's curve along its seam (its
     /// meridian, in the plane of the axis and the seam): where that is straight, the cylinder or cone through the band's two
     /// circles; else the surface of revolution of the meridian over the band. Each is checked against the joined surface
-    /// at five points of each span across and along it, within <paramref name="tolerance"/> (the plain faces' of decision
+    /// at seventeen points of each span across it and five along, within <paramref name="tolerance"/> (the plain faces' of decision
     /// 3377), and its normal must point the way the joined surface's does; where either fails, null, and the loop keeps
     /// the joined B-spline surface.
     /// </summary>
@@ -411,14 +441,14 @@ internal static partial class ControlledLoft
                 band = new ExactBand(surface, v0, v1, piece, new Interval(v0, v1),
                     new LineCurve2D(new Point2D(2 * Math.PI, 0), new Direction2D(0, 1)), new LineCurve2D(new Point2D(0, 0), new Direction2D(0, 1)));
             }
-            // The joined surface on it at five points of each span across and along the band, and facing the same way
+            // The joined surface on it at seventeen points of each span across (every 11° of a half circle) and five along the band (review F5), and facing the same way
             var inBand = vValues.Where(x => x > v0 && x < v1).Prepend(v0).Append(v1).ToArray();
             for (int a = 0; a + 1 < uValues.Length; a++)
                 for (int c = 0; c + 1 < inBand.Length; c++)
-                    for (int x = 0; x <= 4; x++)
+                    for (int x = 0; x <= 16; x++)
                         for (int y = 0; y <= 4; y++)
                         {
-                            var u = uValues[a] + (uValues[a + 1] - uValues[a]) * x / 4;
+                            var u = uValues[a] + (uValues[a + 1] - uValues[a]) * x / 16;
                             var w = inBand[c] + (inBand[c + 1] - inBand[c]) * y / 4;
                             var d = join.Surface.Derivatives(u, w, 1);
                             var p = d.Point;

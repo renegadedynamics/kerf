@@ -451,6 +451,8 @@ public enum LoftLateralFaces
     /// <see cref="LoftInterpolation.NoOvershoot"/> loft through more than two sections), with a seam edge where its first
     /// face starts: the faces it would be split into, their surfaces joined end to end, exactly (each step the same surface,
     /// no fitting), so the shape is the same, and smooth (C1) across where they met. Each section is one edge round it.
+    /// Not given in 0.13.0 (decision 94603): the kernel's shell can't yet open every such face, so these loops stay
+    /// <see cref="Split"/> until it can.
     /// </summary>
     Joined,
 
@@ -759,9 +761,9 @@ public sealed record LoftReport
 
     /// <summary>
     /// The lateral faces round the loft (in each band, for a <see cref="LoftInterpolation.Straight"/> or
-    /// <see cref="LoftInterpolation.NoOvershoot"/> loft): 1 where its sections have no corners (<see cref="LateralFaces"/>
-    /// <see cref="LoftLateralFaces.Joined"/> or <see cref="LoftLateralFaces.Revolved"/>: a loft of circles has one face with a seam edge,
-    /// decision 94601); else one between each pair of neighboring joined points, a face also cut where a section's arc of a
+    /// <see cref="LoftInterpolation.NoOvershoot"/> loft): 1 where <see cref="LateralFaces"/> is
+    /// <see cref="LoftLateralFaces.Revolved"/> (a loft of coaxial circles has one face with a seam edge, decisions 94601 to
+    /// 94603); else one between each pair of neighboring joined points, a face also cut where a section's arc of a
     /// circle or an ellipse would span more than half a turn (decision 2712).
     /// </summary>
     public required int LateralFaceCount { get; init; }
