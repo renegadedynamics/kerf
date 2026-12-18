@@ -20,7 +20,13 @@ B-spline surface that isn't periodic is bounded cell by cell (a cell is one knot
 rational Bezier patch whose poles are the cell's cut down to the piece by de Casteljau's algorithm on the weighted poles,
 and with positive weights it lies in the convex hull of those poles; along each direction decision 2282 tries, the piece
 of the surface lies between its poles' least and greatest projection, and the curve's piece is bounded as there. A pair
-proved further apart than twice the criteria is dropped, as decision 2282 drops it. Nothing is bounded, and the
+proved further apart than twice the criteria is dropped, as decision 2282 drops it. The same bound answers decision
+2283's `RestIsApart` (whether what's left of a sample of the curve beside a touch already found is apart from a sample of
+the surface), which on a rational face now passes over pairs it used to run an extremum for. The cells are found by
+their knots' values among the converter's patches: the converter cuts the spline to its parameter bounds first, so on
+knots that aren't clamped its first patch starts at the bounds' first knot, and a cell outside the bounds has no patch
+and is not bounded (review 1: taken by index, the wrong patch was used, and crossings were missed or the index was out
+of range). Nothing is bounded, and the
 localisation goes on as before, for a cell with a weight that isn't positive, a range beyond the knots, more than 16 cells,
 a periodic or rational curve, or when the separation is carried out to the ends for the exact intersection (decision
 2282's `AllApart`, unit 15AS: weights there needn't stay positive). Polynomial surfaces take the path they took.

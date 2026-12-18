@@ -99,6 +99,8 @@ internal sealed class SampleSeparation
     private readonly double[] _hullPoints = [];
     private readonly double[] _hullWork = [];
     private global::Kerf.Engine.Geometry.Conversion.BSplineSurfaceToBezierSurface? _bezier;
+    private NCollection_Array1<double>? _bezierU;
+    private NCollection_Array1<double>? _bezierV;
     private int _hullCount;
 
     /// <summary>
@@ -661,12 +663,30 @@ internal sealed class SampleSeparation
         return gap > reach;
     }
 
-    // The cell's poles as a Bezier patch, x w, y w, z w, w, by rows along U; none if a weight isn't positive
+    // The cell's poles as a Bezier patch, x w, y w, z w, w, by rows along U; none if a weight isn't positive, or if the
+    // cell isn't one of the converter's patches. The converter cuts the spline to its parameter bounds first, so on knots
+    // that aren't clamped its patches start at the first knot of the bounds, not the first knot: a cell is found by its
+    // knots' values, and one outside the bounds (where the spline has no polynomial of its own) has none
     private double[] HullCell(int i, int j)
     {
-        _bezier ??= new global::Kerf.Engine.Geometry.Conversion.BSplineSurfaceToBezierSurface(
-            (BSplineSurface)_surface.GeomSurfaceOriginal()!);
-        BezierSurface patch = _bezier.Patch(i + 1, j + 1);
+        if (_bezier is null)
+        {
+            _bezier = new global::Kerf.Engine.Geometry.Conversion.BSplineSurfaceToBezierSurface(
+                (BSplineSurface)_surface.GeomSurfaceOriginal()!);
+            _bezierU = new NCollection_Array1<double>(1, _bezier.UPatchCount + 1);
+            _bezierV = new NCollection_Array1<double>(1, _bezier.VPatchCount + 1);
+            _bezier.UKnots(_bezierU);
+            _bezier.VKnots(_bezierV);
+        }
+
+        int uPatch = PatchOf(_bezierU!, _uBreaks[i], _uBreaks[i + 1]);
+        int vPatch = PatchOf(_bezierV!, _vBreaks[j], _vBreaks[j + 1]);
+        if (uPatch == 0 || vPatch == 0)
+        {
+            return [];
+        }
+
+        BezierSurface patch = _bezier.Patch(uPatch, vPatch);
 
         if (patch.UDegree + 1 != _uNodes || patch.VDegree + 1 != _vNodes)
         {
@@ -701,6 +721,20 @@ internal sealed class SampleSeparation
         }
 
         return net;
+    }
+
+    // The patch (from 1) of the converter's knots running from first to last exactly, or 0
+    private static int PatchOf(NCollection_Array1<double> knots, double first, double last)
+    {
+        for (int k = knots.Lower(); k < knots.Upper(); k++)
+        {
+            if (knots.Value(k) == first && knots.Value(k + 1) == last)
+            {
+                return k - knots.Lower() + 1;
+            }
+        }
+
+        return 0;
     }
 
     // Adds the poles of the cell's patch cut down to s0..s1 along U and r0..r1 along V (each within 0..1)
