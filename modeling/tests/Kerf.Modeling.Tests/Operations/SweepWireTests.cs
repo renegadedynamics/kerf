@@ -164,6 +164,83 @@ public class SweepWireTests
         Assert.Equal(w * h * 40, made.Value.Shape.Volume, w * h * 40 * 1e-9);
     }
 
+    // Review 3 (G1): a line swept round review 2's loop as a shell. The kernel's shell is valid (5 faces, the line's length
+    // times the path's); the shell's own clean, unchecked, unified the faces at the near-straight closing join into one
+    // invalid face, returned as made. Now cleaned only where that stays valid, else kept as swept, and refused if invalid
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(5e-5)]
+    [InlineData(0.0)]
+    public void A_shell_along_a_path_nearly_straight_where_it_closes_is_valid_and_honest(double a)
+    {
+        Point3D[] pts = [P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)), P(20 + 20 * Math.Cos(a), -30), P(0, -30), P(0, 0)];
+        double length = Enumerable.Range(0, pts.Length).Sum(i => (pts[(i + 1) % pts.Length] - pts[i]).Magnitude);
+        var loop = new Polyline(pts, close: true);
+        var made = Sweep(loop.PlacementAt(0) * new Line(P(-0.5, 0), P(0.5, 0)), loop, new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Kerf.Topology.Shape shell = made.Value.Shape;
+        Assert.True(shell.IsValid);
+        Assert.Equal(length, shell.Area, length * 1e-9);
+        var (ratio, where) = Honesty(shell);
+        Assert.True(ratio <= 1, where);
+    }
+
+    // The kernel's own shell there, before Modeling cleans it: valid, five faces, area the line's length times the path's
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(0.0)]
+    public void The_kernel_shell_along_that_path_is_valid(double a)
+    {
+        Point3D[] pts = [P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)), P(20 + 20 * Math.Cos(a), -30), P(0, -30), P(0, 0)];
+        double length = Enumerable.Range(0, pts.Length).Sum(i => (pts[(i + 1) % pts.Length] - pts[i]).Magnitude);
+        var loop = new Polyline(pts, close: true);
+        var section = (Kerf.Topology.Shape)(loop.PlacementAt(0) * new Line(P(-0.5, 0), P(0.5, 0)));
+        var profile = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(section.Edges()).Value;
+        var path = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(((Kerf.Topology.Shape)loop).Edges()).Value;
+        var built = global::Kerf.Construction.Sweeps.Sweep(profile, path, new global::Kerf.Construction.SweepOptions { MakeSolid = false, Transition = global::Kerf.Construction.TransitionMode.RightCorner });
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        Kerf.Topology.Shape raw = built.Value.Shape;
+        Assert.True(raw.IsValid);
+        Assert.Equal(5, raw.SubShapes<Face>().Count());
+        Assert.Equal(length, raw.Area, length * 1e-9);
+    }
+
+    // The worst (distance / stated tolerance) over every edge against each face it bounds (41 samples) and every vertex
+    // against each edge and face it bounds (review 2's helper)
+    private static (double Ratio, string Where) Honesty(Kerf.Topology.Shape shape)
+    {
+        double worst = 0;
+        string where = "";
+        foreach (var face in shape.SubShapes<Face>())
+        {
+            foreach (var e in face.SubShapes<Edge>())
+            {
+                if (e.IsDegenerate)
+                {
+                    continue;
+                }
+                for (int i = 0; i <= 40; i++)
+                {
+                    double d = face.DistanceTo(e.PositionAt(i / 40.0));
+                    if (d / e.Tolerance > worst)
+                    {
+                        (worst, where) = (d / e.Tolerance, $"edge tol {e.Tolerance:G3} at {d:G3} from its face");
+                    }
+                }
+                foreach (var v in e.SubShapes<Vertex>())
+                {
+                    var vp = new Point3D(v.X, v.Y, v.Z);
+                    double d = Math.Max(face.DistanceTo(vp), e.DistanceTo(vp));
+                    if (d / v.Tolerance > worst)
+                    {
+                        (worst, where) = (d / v.Tolerance, $"vertex tol {v.Tolerance:G3} at {d:G3} from its edge or face");
+                    }
+                }
+            }
+        }
+        return (worst, where);
+    }
+
     [Theory]
     [InlineData(30.0)]
     [InlineData(90.0)]

@@ -1719,19 +1719,6 @@ public static partial class Operations
         return SweepCore(sections, WireExtensions.MakeWireOrEmpty(edges), options ?? ModelSweepOptions.Default, given);
     }
 
-    // A sweep's result cleaned, unless cleaning made a valid result invalid (ACT review 2: a closed path whose closing join
-    // turns below the join tolerance came back unorientable once its near-coplanar faces there were unified); then the
-    // uncleaned result, which the kernel checked, saying it wasn't cleaned. The sweep never returns an invalid shape as made
-    private static Shape CleanKeepingValid(Shape swept)
-    {
-        var cleaned = swept.Clean();
-        if (cleaned.IsValid || !swept.IsValid)
-            return cleaned;
-        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotCleaned,
-            $"Unable to clean {swept.Describe()}: cleaning it made it invalid, so it is kept as swept, with its extra faces").WithShapes(swept));
-        return swept;
-    }
-
     // The first corner the report has where either edge meeting it is curved, or null
     private static int? CurvedMiter(Wire path, SweepReport report)
     {
@@ -1813,8 +1800,7 @@ public static partial class Operations
 
         if (clean)
         {
-            newSolids = [.. newSolids.Select(CleanKeepingValid)];
-            newShells = [.. newShells.Select(CleanKeepingValid)];
+            newSolids = [.. newSolids.Select(ShapeBuilders.CleanKeepingValid)];
         }
 
         // Everything a sweep makes is its own, whatever its record says: the sections are consumed
