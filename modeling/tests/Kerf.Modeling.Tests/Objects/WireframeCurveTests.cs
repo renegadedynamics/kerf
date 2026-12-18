@@ -406,6 +406,18 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.ThrowsAny<ArgumentException>(() => SectionCurve.FromViews(Circle(P(0, 0, 0), Z, 2), V(0, 0, 1), Segment(P(-5, 0, 0), P(5, 0, 0)), V(0, 0, -3)));
     }
 
+    [Fact]
+    public void The_guides_example_builds()
+    {
+        var part = new Box(100, 100, 20);
+        double top = part.Faces().GroupBy(Axis3D.ZAxis).Last().Single().Center().Z;
+        var onTop = ProjectedCurve.Make(new CenterArc(new Point3D(0, 0, 50), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)),
+                                        part.Faces().GroupBy(Axis3D.ZAxis).Last(), new ProjectionOptions { Direction = new Vector3D(0, 0, -1) });
+        Assert.True(onTop.TryGetValue(out var curve), Codes(onTop));
+        Assert.All(Along(curve.Edge), q => Assert.True(Math.Abs(q.Z - top) < 1e-12 && Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 10) <= curve.Report.AppliedTolerance));
+        Assert.Equal((0.0, 1.0), (curve.Report.Start, curve.Report.End));
+    }
+
     // ---- Arguments and time ----
 
     [Fact]

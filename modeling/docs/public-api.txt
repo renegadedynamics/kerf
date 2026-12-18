@@ -1003,6 +1003,9 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode BridgeNotContinuous { get; }
   public static DiagnosticCode ChamferFailed { get; }
   public static DiagnosticCode ConstructionFailed { get; }
+  public static DiagnosticCode CurveApproximate { get; }
+  public static DiagnosticCode CurveInexact { get; }
+  public static DiagnosticCode CurveTimedOut { get; }
   public static DiagnosticCode CurvesEncloseNothing { get; }
   public static DiagnosticCode CurvesLeftOut { get; }
   public static DiagnosticCode DerivationAmbiguous { get; }
@@ -1025,6 +1028,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode HoleFailed { get; }
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode IntersectionCount { get; }
+  public static DiagnosticCode IntersectionTangent { get; }
   public static DiagnosticCode JoinNotSmooth { get; }
   public static DiagnosticCode LoftCenterlineAmbiguous { get; }
   public static DiagnosticCode LoftCenterlineCorner { get; }
@@ -1120,6 +1124,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PointNotOnCurve { get; }
   public static DiagnosticCode PointNotOnFace { get; }
   public static DiagnosticCode PointOutsideFace { get; }
+  public static DiagnosticCode ProjectionMisses { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SheetFailed { get; }
@@ -1492,6 +1497,28 @@ public class Kerf.Modeling.Polyline : BaseWireObject, IEquatable<ModelShape>, IS
 public enum Kerf.Modeling.PositionMode
   Length = 0
   Parameter = 1
+public sealed class Kerf.Modeling.ProjectedCurve : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
+  public ProjectedCurve(IShape curve, IEnumerable<Face> onto, ProjectionOptions? options = default)
+  public ProjectionOptions Options { get; }
+  public ProjectionReport Report { get; }
+  public static Result<ProjectedCurve> Make(IShape curve, IEnumerable<Face> onto, ProjectionOptions? options = default)
+public sealed record Kerf.Modeling.ProjectionOptions : IEquatable<ProjectionOptions>
+  public ProjectionOptions()
+  public const double DefaultTolerance = 0.0001
+  public Point3D? Near { get; init; }
+  public TimeSpan Timeout { get; init; }
+  public Vector3D? Direction { get; init; }
+  public double? Tolerance { get; init; }
+  public static ProjectionOptions Default { get; }
+public sealed record Kerf.Modeling.ProjectionReport : IEquatable<ProjectionReport>
+  public ProjectionReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double Start, double End)
+  public bool Exact { get; init; }
+  public double AppliedTolerance { get; init; }
+  public double Deviation { get; init; }
+  public double End { get; init; }
+  public double Start { get; init; }
+  public int Branches { get; init; }
+  public int Pieces { get; init; }
 public class Kerf.Modeling.RadiusArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public RadiusArc(Point3D startPoint, Point3D endPoint, double radius, bool shortSagitta = true)
   public static Result<RadiusArc> Make(Point3D startPoint, Point3D endPoint, double radius, bool shortSagitta = true)
@@ -1558,6 +1585,25 @@ public sealed record Kerf.Modeling.SectionCondition.Tangent : SectionCondition, 
   public ImmutableArray<Face> Faces { get; init; }
   public ImmutableArray<FacePick> Picks { get; init; }
   public double Weight { get; init; }
+public sealed class Kerf.Modeling.SectionCurve : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
+  public SectionCurve(Face a, Face b, SectionCurveOptions? options = default)
+  public SectionCurveOptions Options { get; }
+  public SectionCurveReport Report { get; }
+  public static Result<SectionCurve> FromViews(IShape curveA, Vector3D directionA, IShape curveB, Vector3D directionB, SectionCurveOptions? options = default)
+  public static Result<SectionCurve> Make(Face a, Face b, SectionCurveOptions? options = default)
+public sealed record Kerf.Modeling.SectionCurveOptions : IEquatable<SectionCurveOptions>
+  public SectionCurveOptions()
+  public Point3D? Near { get; init; }
+  public TimeSpan Timeout { get; init; }
+  public double? Tolerance { get; init; }
+  public static SectionCurveOptions Default { get; }
+public sealed record Kerf.Modeling.SectionCurveReport : IEquatable<SectionCurveReport>
+  public SectionCurveReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces)
+  public bool Exact { get; init; }
+  public double AppliedTolerance { get; init; }
+  public double Deviation { get; init; }
+  public int Branches { get; init; }
+  public int Pieces { get; init; }
 public abstract record Kerf.Modeling.SectionPoint : IEquatable<SectionPoint>
 public sealed record Kerf.Modeling.SectionPoint.Near : SectionPoint, IEquatable<SectionPoint.Near>, IEquatable<SectionPoint>
   public Near(Point3D Point)
