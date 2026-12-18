@@ -795,21 +795,6 @@ public static class FilletOperations
                     faces[i] = plane;
                 }
             }
-            // A distance and an angle whose contact runs past its planar reference face's end onto a convex round tangent to it, on a
-            // straight edge between planes: the angle measured from the reference face, as the chamfer by the two distances that
-            // gives (the owner's ruling; decision 93501, placeholder). It was refused (decision 3200), which still holds elsewhere
-            var angled = new List<FilletLimits.RolledChord>();
-            if (options.CheckResult && options.Mode == ChamferMode.ByDistances)
-            {
-                for (int i = 0; i < given.Length; i++)
-                {
-                    if (given[i].Angle?.Radians is not null && FilletLimits.AngleOntoRound(solid, given[i], faces[i]) is { } measured)
-                    {
-                        given[i] = measured.Spec;
-                        angled.Add(measured.Chord);
-                    }
-                }
-            }
             ChamfMode mode = options.Mode switch
             {
                 ChamferMode.ByDistances => ChamfMode.ClassicChamfer,
@@ -842,6 +827,7 @@ public static class FilletOperations
             bool sectionAsked = false;
             FilletLimits.Fit? judged = null;
             // The reaches the check by volume holds a result to, found when first asked (decision 3085)
+            var angled = new List<FilletLimits.RolledChord>();
             var chamferReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.ChamferReaches(solid, given, options), LazyThreadSafetyMode.None);
             Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
             {
@@ -850,7 +836,26 @@ public static class FilletOperations
                 // round 6; decision 3200)
                 if (options.CheckResult && FilletLimits.AngleOffFace(solid, specs, faces) is { } offFace)
                 {
-                    return new EngineOutcome(false, static () => default, Failure: offFace, MoreFailures: [offFace]);
+                    // Unless the contact runs past the reference face's end onto a convex round tangent to it, on a straight edge
+                    // between planes: there the angle is measured from the reference face, as the chamfer by the two distances that
+                    // gives, held to its contacts on the result (the owner's ruling; decision 93501, placeholder). Only where it was
+                    // refused, so nothing else pays. specs is given here, so given changes with it
+                    if (options.Mode == ChamferMode.ByDistances)
+                    {
+                        for (int i = 0; i < specs.Length; i++)
+                        {
+                            if (specs[i].Angle?.Radians is not null && FilletLimits.AngleOntoRound(solid, specs[i], faces[i]) is { } measured)
+                            {
+                                specs[i] = measured.Spec;
+                                angled.Add(measured.Chord);
+                            }
+                        }
+                    }
+                    Diagnostic? still = angled.Count == 0 ? offFace : FilletLimits.AngleOffFace(solid, specs, faces);
+                    if (still is not null)
+                    {
+                        return new EngineOutcome(false, static () => default, Failure: still, MoreFailures: [still]);
+                    }
                 }
 
                 // Past a tight corner, where asked: collapsed, beside ChFi3d, which isn't asked (decision 1988)

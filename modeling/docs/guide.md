@@ -1301,10 +1301,14 @@ chord**: the straight-line distance from the edge, in the plane square to it, to
 flat face that's the distance along it; where the chamfer runs past the face's end onto a face tangent to it, as onto a
 round beyond a flat, it meets that face where it is that far from the edge (OCCT's own measure, and build123d's): on a fin
 2 thick whose far top edge is rounded 1, chamfering the near top edge 1.5 meets the round at (1.4943, 9.8693) from the
-edge's (0, 10), 1.5 away, and the side 1.5 down (Kerf decision 3199). A chamfer by a distance and an angle whose distance
-runs off its reference face onto a tangent face is refused (`modeling.chamfer-failed`, with how far from the edge the
-face meets the tangent one as what fits; Kerf decision 3200): its angle would be measured from the next face, not the
-reference face. It isn't tried again by two distances, which would build that other chamfer. Distances must be
+edge's (0, 10), 1.5 away, and the side 1.5 down (Kerf decision 3199). **An angle is measured from the reference face**:
+where the distance runs off the reference face onto a round tangent to it, the chamfer's face goes through the contact
+on the round at the angle from the reference face's own plane. On that fin, 1.5 at 45° from the top meets the round at
+(1.4943, 9.8693) and the side 1.625 down (Kerf decision 93501). This is built on a straight edge between planes whose
+reference face ends at a straight edge along it, onto a convex round. Elsewhere such a chamfer is refused
+(`modeling.chamfer-failed`, with how far from the edge the face meets the tangent one as what fits; Kerf decision
+3200): a whole circle's rim, a far edge at a slant, a concave round. It isn't tried again by two distances, which would
+build another chamfer. Distances must be
 above zero and the angle between 0° and 90°, or the call throws `ArgumentOutOfRangeException`. The angle and the angle
 the faces make must also come to less than 180°, or the chamfer's face never meets the other face: on two planes that
 is the failure `modeling.no-solution`, whose message gives the largest angle that fits (under 60° on a hexagonal

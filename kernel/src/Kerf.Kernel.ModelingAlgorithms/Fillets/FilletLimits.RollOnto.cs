@@ -100,17 +100,9 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        Vector3D into = outward.Cross(along);
-        into *= 1 / into.Magnitude;
+        Vector3D across = outward.Cross(along);
+        across *= 1 / across.Magnitude;
         double tolerance = Math.Max(Tolerance, Tool.Tolerance(flat));
-        if (!Inside(flat, middle.Translated(into * (10 * tolerance)), tolerance))
-        {
-            into = into * -1;
-            if (!Inside(flat, middle.Translated(into * (10 * tolerance)), tolerance))
-            {
-                return null;
-            }
-        }
         FlatThenRound? found = null;
         foreach (Edge boundary in neighbours.Edges(flat))
         {
@@ -124,6 +116,8 @@ internal static partial class FilletLimits
                 continue;
             }
             Vector3D w0 = new(middle, b.Value(b.FirstParameter())), w1 = new(middle, b.Value(b.LastParameter()));
+            // The flat lies between the edge and its far edge, so the way in is the far edge's side
+            Vector3D into = w0.Dot(across) >= 0 ? across : across * -1;
             double width = w0.Dot(into);
             double s0 = w0.Dot(along), s1 = w1.Dot(along);
             if (width <= 10 * tolerance || Math.Abs(w1.Dot(into) - width) > tolerance
@@ -161,13 +155,13 @@ internal static partial class FilletLimits
                 found = new FlatThenRound(flat, beyond[0], middle, along, length, into, outward, width, radius);
             }
         }
-        if (found is not { } read)
+        if (found is not { } read || !Inside(flat, middle.Translated(read.Into * (10 * tolerance)), tolerance))
         {
             return null;
         }
 
-        // Nothing of the flat's boundary between the edge and the far edge: the flat holds the way in at five places along the edge
-        // and four depths, and no edge of it with a tangent face across comes nearer (decision 3200's exact test)
+        // The flat on the far edge's side, and nothing of its boundary between the edge and the far edge: the flat holds the way in
+        // at five places along the edge and four depths, and no edge of it with a tangent face across comes nearer (decision 3200's exact test)
         for (int i = 0; i <= 4; i++)
         {
             double at = (i / 4.0 - 0.5) * length * (1 - 1e-6);
