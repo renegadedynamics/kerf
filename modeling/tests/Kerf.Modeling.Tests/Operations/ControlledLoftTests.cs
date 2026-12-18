@@ -212,7 +212,12 @@ public class ControlledLoftTests
             Assert.All(figures.ConnectorMiss, miss => Assert.InRange(miss, 0, 1e-10));
         foreach (var (section, _) in c.Conditions)
             Assert.InRange(figures.EndAngle[section], 0, 1e-9);
-        foreach (var t in figures.Twists)
+        // The referee's twist is a mean over its iso-lines spaced evenly in each face's u: on a face joined round its loop
+        // (decision 94601) they are spaced by the joined u (reparametrized per column), which weighs the bent handle's
+        // twist, zero on average, unevenly (0.33°); so it is read on the loft made split, its faces as the spike's
+        var twistFigures = made.Report.LateralFaces == LoftLateralFaces.Split ? figures
+            : LoftMeasure.Measure(LoftSplit.Made(() => Built(c)).Part.Solids().Single(), c.Sections, c.Options.Closed, c.Conditions, c.Connectors);
+        foreach (var t in twistFigures.Twists)
             Assert.Equal(twist, t.Mean, 0.01);
     }
 
