@@ -129,7 +129,8 @@ internal sealed partial class FaceFoldProof
     /// <summary>
     /// A rational Bézier patch of the surface, in homogeneous form, over [U0, U1] × [V0, V1] of the face's parameters (after
     /// any exchange of u and v the proof made). <see cref="TipLow"/> (<see cref="TipHigh"/>) says its row v = V0 (V1) lies on
-    /// a pole, every pole of the row the point <see cref="Tip"/>.
+    /// a pole, every pole of the row the point <see cref="LowTip"/> (<see cref="HighTip"/>). A patch may reach both poles
+    /// (a lemon in one span of v): each row keeps its own point, and the patch is proved only once halved across.
     /// </summary>
     internal sealed class Piece
     {
@@ -145,7 +146,12 @@ internal sealed partial class FaceFoldProof
         public int Depth => DepthU + DepthV;
         public bool TipLow { get; init; }
         public bool TipHigh { get; init; }
-        public V Tip { get; init; }
+        public V LowTip { get; init; }
+        public V HighTip { get; init; }
+
+        // The one tip a patch on a single pole reaches (the tip factor's and the directions' from it; a patch reaching both
+        // poles is never proved or parted by them, see Directions and FromTip)
+        public V Tip => TipHigh && !TipLow ? HighTip : LowTip;
 
         /// <summary>The leaf's cones of S_u and S_v, once proved (<see cref="Proved"/>); null where not.</summary>
         public Cone? ConeU { get; private set; }
@@ -237,30 +243,30 @@ internal sealed partial class FaceFoldProof
             Piece a, b;
             if (inU)
             {
-                a = new Piece { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, TipLow = TipLow, TipHigh = TipHigh, Tip = Tip };
-                b = new Piece { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, TipLow = TipLow, TipHigh = TipHigh, Tip = Tip };
+                a = new Piece { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, TipLow = TipLow, TipHigh = TipHigh, LowTip = LowTip, HighTip = HighTip };
+                b = new Piece { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, TipLow = TipLow, TipHigh = TipHigh, LowTip = LowTip, HighTip = HighTip };
             }
             else
             {
                 // Halved across, only the half that keeps a tip's row reaches the tip
-                a = new Piece { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, TipLow = TipLow, Tip = Tip };
-                b = new Piece { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, TipHigh = TipHigh, Tip = Tip };
+                a = new Piece { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, TipLow = TipLow, LowTip = LowTip };
+                b = new Piece { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, TipHigh = TipHigh, HighTip = HighTip };
             }
             a.SnapTips();
             b.SnapTips();
             return (a, b);
         }
 
-        // A tip's row the tip to the bit, keeping its weights: de Casteljau's means of w·T round by an ulp or so, and the
+        // Each tip's row its own tip to the bit, keeping its weights: de Casteljau's means of w·T round by an ulp or so, and the
         // tip's factor takes the row as exactly T (a change to the surface of that rounding, far under any tolerance)
         private void SnapTips()
         {
             for (int i = 0; i <= P; i++)
             {
                 if (TipLow)
-                    Poles[i, 0] = H.Of(Tip, Poles[i, 0].W);
+                    Poles[i, 0] = H.Of(LowTip, Poles[i, 0].W);
                 if (TipHigh)
-                    Poles[i, Q] = H.Of(Tip, Poles[i, Q].W);
+                    Poles[i, Q] = H.Of(HighTip, Poles[i, Q].W);
             }
         }
 

@@ -95,7 +95,7 @@ internal sealed partial class FaceFoldProof
                 var piece = new Piece
                 {
                     P = p, Q = q, Poles = poles, U0 = ku[a], U1 = ku[a + 1], V0 = kv[b], V1 = kv[b + 1],
-                    TipLow = low, TipHigh = high, Tip = low ? lowTip : highTip,
+                    TipLow = low, TipHigh = high, LowTip = lowTip, HighTip = highTip,
                 };
                 _rootGrid[a, b] = piece;
                 _leavesOf[a, b] = [];

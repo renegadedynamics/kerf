@@ -479,4 +479,27 @@ public class FaceFoldProofTests(ITestOutputHelper output)
         var sphere = new SphericalSurface(new CoordinateSystem(), 5);
         Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(sphere, (new Interval(0, Math.PI), new Interval(-2, 1))).Outcome);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_lemon_with_both_poles_in_one_span_is_proved(bool swap)
+    {
+        // Review 1: one span of v reaching both poles kept one tip for both rows, so halving snapped both to one point and
+        // proved another surface. The lemon (r, z) = (0, 0), (5, 5), (0, 10) at degree 2, and a cubic (0, 0), (5, 2), (5, 8),
+        // (0, 10), each revolved: one-to-one but at its poles, as with a knot at v = 1/2. Along u too (swap)
+        var lemon = Revolved([(0, 0), (5, 5), (0, 10)], [0, 1], [3, 3], 2, swap);
+        var cubic = Revolved([(0, 0), (5, 2), (5, 8), (0, 10)], [0, 1], [4, 4], 3, swap);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(lemon).Outcome);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(cubic).Outcome);
+        foreach (var s in (BSplineSurface[])[lemon, cubic])
+        {
+            var knotted = new BSplineSurface(s);
+            if (swap)
+                knotted.InsertUKnot(0.5, 1, 0, true);
+            else
+                knotted.InsertVKnot(0.5, 1, 0, true);
+            Assert.Equal(SurfaceFoldOutcome.Proved, Prove(knotted).Outcome);
+        }
+    }
 }
