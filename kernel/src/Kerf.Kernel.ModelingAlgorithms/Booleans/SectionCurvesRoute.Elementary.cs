@@ -220,6 +220,15 @@ internal static partial class SectionCurvesRoute
     // intersection, and the first proof of a miss
     internal readonly record struct ElementaryFinding(double WorstOffShare, string? Missed, string? Off);
 
+    // The result, with CheckElementary's verdict, its fits watched in a scope of their own (decision 2797): the section's
+    // and the direct way's scopes have closed by now, so an inexact fit is a warning on the result, not an escape, and an
+    // expected failure in the check is the result's error, as at every public boundary (decision 3010)
+    private static Result<SectionCurves> Checked(Face first, Face second, SectionCurves made, bool closedForm,
+                                                 Func<Diagnostic, Result<SectionCurves>> wrong, Func<Result<SectionCurves>> right)
+        => InexactFits.Watched(() => CheckElementary(first, second, made.Curves, made.Touches, closedForm) is { } error
+            ? wrong(error)
+            : right());
+
     /// <summary>The error if the section of two elementary faces is proved incomplete or off (decision 93303); null if not, or
     /// if the faces aren't both elementary and rectangular. <paramref name="closedForm"/>: the direct route's answer, all lines
     /// and conics, which skips the grid (2).</summary>

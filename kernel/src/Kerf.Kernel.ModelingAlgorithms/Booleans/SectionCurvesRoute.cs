@@ -89,11 +89,9 @@ internal static partial class SectionCurvesRoute
             }
             var made = new SectionCurves([.. direct.Curves], [.. direct.Touches]);
             // Decision 93303: checked against the surfaces' own equations
-            if (CheckElementary(first, second, direct.Curves, direct.Touches, closedForm: true) is { } wrong)
-            {
-                return Result<SectionCurves>.Invalid(made, wrong, warnings);
-            }
-            return Result<SectionCurves>.Success(made, warnings);
+            return Checked(first, second, made, closedForm: true,
+                           wrong => Result<SectionCurves>.Invalid(made, wrong, warnings),
+                           () => Result<SectionCurves>.Success(made, warnings));
         }
         return ViaSection(first, second, options, cancellationToken);
     }
@@ -126,14 +124,14 @@ internal static partial class SectionCurvesRoute
         {
             return Result<SectionCurves>.Failure([.. section.Diagnostics, .. read.Diagnostics]);
         }
-        // Decision 93303: a pair of elementary faces checked against the surfaces' own equations
-        if (!invalid && CheckElementary(first, second, curves.Curves, curves.Touches) is { } wrong)
+        if (invalid)
         {
-            return Result<SectionCurves>.Invalid(curves, wrong, section.Diagnostics);
+            return Result<SectionCurves>.Invalid(curves, section.Diagnostics);
         }
-        return invalid
-            ? Result<SectionCurves>.Invalid(curves, section.Diagnostics)
-            : Result<SectionCurves>.Success(curves, section.Diagnostics);
+        // Decision 93303: a pair of elementary faces checked against the surfaces' own equations
+        return Checked(first, second, curves, closedForm: false,
+                       wrong => Result<SectionCurves>.Invalid(curves, wrong, section.Diagnostics),
+                       () => Result<SectionCurves>.Success(curves, section.Diagnostics));
     }
 
     private static Result<SectionCurves> Read(Shape section, Face first, Face second)
