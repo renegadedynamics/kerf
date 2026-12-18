@@ -161,4 +161,29 @@ public class OutlineLiesOnExactTests
         IsLeftOut(made);
         Assert.Contains("can't be shown to be the same curve: if the two are meant to be one, give only one of them", made.Error!.Message);
     }
+
+    [Fact]
+    public void ASegmentOnTheSameDegreeOneSplineBeyondTheLoopIsLeftOut()
+    {
+        // A spline of degree 1 taken as a line: its span is measured along the line, not by its knots' parameter, which
+        // the same-curve shortcut gave (the segment past the loop was dropped silently)
+        var seg = new BSplineCurve3D([P(0, 0), P(64, 0)], [0, 1000], [2, 2], 1);
+        var sub = ShapeFactory.FromCurve(seg, new Interval(0, 64)).Value;
+        double w = sub.PositionAt(1).X;
+        IShape[] box = [sub, L(w, 0, w, 5), L(w, 5, 0, 5), L(0, 5, 0, 0)];
+        foreach (var extra in new[] { ShapeFactory.FromCurve(seg).Value, ShapeFactory.FromCurve(seg, new Interval(500, 1000)).Value })
+            IsLeftOut(FillOutline([.. box, extra]));
+    }
+
+    [Fact]
+    public void RationalTwinsWhoseWeightsDifferAtScaleAreLeftOut()
+    {
+        // A relative weight change of 0.9e-9 moves the middle by more than the tolerance at this size
+        static BSplineCurve3D Rat(double w1) => new([P(0, 0), P(1e5, 1e5), P(2e5, 0)], [0, 1], [3, 3], 2, false, [1, w1, 1]);
+        Assert.True(Rat(1).Evaluate(0.5).DistanceTo(Rat(1 + 0.9e-9).Evaluate(0.5)) > Constants.Tolerance);
+        var made = FillOutline([ShapeFactory.FromCurve(Rat(1)).Value, ShapeFactory.FromCurve(Rat(1 + 0.9e-9)).Value, L(2e5, 0, 0, 0)]);
+        Assert.True(made.IsFailure);
+        // The same weights: the same definition
+        Assert.True(FillOutline([ShapeFactory.FromCurve(Rat(1.5)).Value, ShapeFactory.FromCurve(Rat(1.5)).Value, L(2e5, 0, 0, 0)]).IsSuccess);
+    }
 }

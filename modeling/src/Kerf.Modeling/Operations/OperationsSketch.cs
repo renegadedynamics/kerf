@@ -768,8 +768,10 @@ public static partial class Operations
             if (!other.TryGetLocalCurve(out var local, out var range, out var placement))
                 return null;
             double lo = Math.Min(range.Minimum, range.Maximum), hi = Math.Max(range.Minimum, range.Maximum);
-            if (ReferenceEquals(local, _local) && placement.Equals(_placement))
-                return (lo, hi);   // the very same curve, placed the same: the same parameter
+            // The very same curve, placed the same: the same parameter. Not for a line, whose span is a distance along it,
+            // not a parameter (a spline of degree 1 taken as a line has its knots' parameter): measured below by its ends
+            if (_kind != Kind.Line && ReferenceEquals(local, _local) && placement.Equals(_placement))
+                return (lo, hi);
             if (_kind == Kind.Other || !other.TryGetCurve(out var placed, out _))
                 return null;
             placed = Basis(placed);
@@ -867,6 +869,14 @@ public static partial class Operations
             _ => null,
         };
 
+        // The diagonal of the poles' box
+        private double Extent()
+        {
+            double x0 = Poles.Min(p => p.X), x1 = Poles.Max(p => p.X), y0 = Poles.Min(p => p.Y), y1 = Poles.Max(p => p.Y);
+            double z0 = Poles.Min(p => p.Z), z1 = Poles.Max(p => p.Z);
+            return Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
+        }
+
         // Weights relative to the first (1s where the curve isn't rational)
         private static double[] Relative(IReadOnlyList<double>? weights, int count) =>
             weights is null || weights.Count != count ? [.. Enumerable.Repeat(1.0, count)] : [.. weights.Select(w => w / weights[0])];
@@ -899,12 +909,18 @@ public static partial class Operations
 
             bool Matches(bool reversed)
             {
+                // A point moves at most by the largest pole's move, and by the largest relative change of a weight times
+                // the poles' extent (the derivative of the point in a weight's log is a convex share of P_i - C): together
+                // within the tolerance
+                double poleMove = 0, weightChange = 0;
                 for (int i = 0; i < n; i++)
                 {
                     int j = reversed ? n - 1 - i : i;
-                    if (Poles[i].DistanceTo(other.Poles[j]) > Constants.Tolerance || Math.Abs(Weights[i] - other.Weights[j] / (reversed ? other.Weights[n - 1] : 1)) > 1e-9 * Weights[i])
-                        return false;
+                    poleMove = Math.Max(poleMove, Poles[i].DistanceTo(other.Poles[j]));
+                    weightChange = Math.Max(weightChange, Math.Abs(Weights[i] - other.Weights[j] / (reversed ? other.Weights[n - 1] : 1)) / Weights[i]);
                 }
+                if (poleMove + weightChange * Extent() > Constants.Tolerance)
+                    return false;
                 for (int i = 0; i < m; i++)
                 {
                     int j = reversed ? m - 1 - i : i;
