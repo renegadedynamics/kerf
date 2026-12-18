@@ -53,7 +53,7 @@ public class PositionsStayTrueTests(ITestOutputHelper output)
         new ParabolicCenterArc(P(0, 0), 1, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(90)),
         new Helix(2, 6, 1), new Spline([P(0, 0), P(2, 3), P(5, 1), P(7, 4)]), new Bezier([P(0, 0), P(2, 4), P(5, 4), P(6, 0)]),
         new BSpline([P(0, 0), P(1, 3), P(4, 3), P(5, 0)], [0, 0, 0, 0, 1, 1, 1, 1], 3),
-        new BlendCurve(new Line(P(0, 0), P(2, 0)).Edge, new Line(P(4, 2), P(4, 5)).Edge, Continuity.C1),
+        new BridgeCurve(new BridgeEnd(new Line(P(0, 0), P(2, 0)).Edge, 1.0) { Continuity = GeometricContinuity.G1 }, new BridgeEnd(new Line(P(4, 2), P(4, 5)).Edge, 0.0) { Continuity = GeometricContinuity.G1 }),
         new IntersectingLine(P(0, 0), new Vector3D(1, 1, 0), new Line(P(5, 0), P(5, 10))),
         new ConstrainedArcs(new CenterArc(P(0, 0), 3, Angle.FromDegrees(0), Angle.FromDegrees(180)).Edge, new Line(P(-5, -1), P(5, -1)).Edge, 1.0),
         new ConstrainedLines(new CenterArc(P(0, 0), 3, Angle.FromDegrees(0), Angle.FromDegrees(180)).Edge, P(6, 6)),

@@ -18,11 +18,14 @@ diagnostics, the same ids in the same order and the same numbers to the bit
 | Redundant constraints | `sketching.redundant`, one issue for each | warning: the sketch is solved |
 | Conflicting constraints | `sketching.conflicting`, the smallest set found | error |
 | Not converged | `sketching.not-converged` (17A's), completed; the fewest constraints the solver can't meet, apart, as `sketching.suspected-conflict` | error; the fewest a warning beside it |
+| Unsatisfied | `sketching.unsatisfied`: every equation holds but a constraint doesn't, the other way round or outside its ends (an angle met at 210° for 30°, a point left beyond a line's ends) | error |
+| Degenerate | `sketching.degenerate`: the solved geometry collapsed (a line of no length, a circle or arc of no radius, an arc whose ends meet, an ellipse of no radius), so no edge can be made of it | error |
 | Flipped | `sketching.flipped`, one issue for all the flips | warning |
 | Ambiguous | `sketching.ambiguous`, one issue for each pair of tangencies touching at one point (17E), and one for each set of constraints that only just hold together where curves touch (17F) | warning |
 | A side chosen | `sketching.side-chosen`, one for each distance met on a side nothing was drawn on (K4) | warning |
 | Another answer near | `sketching.other-answer-near`, with `SketchSolveOptions.AlternativeSolutionDistance` only, one at most (request 24) | warning |
 | A line shrunk | `sketching.line-shrunk`, one for each line shrunk under a quarter of its drawn length to meet an angle drawn far from holding (K4) | warning |
+| Projected geometry degenerated | `sketching.projection-degenerate`, one issue for all such entities, from every solve of the sketch: reference geometry projected end-on or edge-on (a straight edge seen end-on is a point, a circle or arc seen edge-on a line); its ids the entities (19D3) | warning |
 | Driven dimensions | `SketchSolution.DrivenValues` (17A's) | - |
 | A tag with nothing to be on | `sketching.tag-not-on-curve`, from `SketchSolution.ToCurve`, not the solve: one for each tag on a point no curve ends at (a center, a spline's inner control point, a point entity) or on a curve left out of the `Curve`; its ids the tag, then the point or curve (decision 3405) | warning |
 | A derived point not found | `sketching.derived-point-failed`, one for each `PointBetween` whose `from` or `to` isn't on its curve once solved (within 1e-6); its id the point's; asking for the point then throws (decision 3417) | warning |

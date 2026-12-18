@@ -116,18 +116,6 @@ public class CurveDifferentialTests
     }
 
     [Fact]
-    public void BlendCurve()
-    {
-        var c0 = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
-        var c1 = new Spline(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0), new Point3D(-2, 7, 0));
-        Same(new BlendCurve(c0, c1, Continuity.C0), 3.16227766017, new Point3D(0, 2, 0), new Point3D(-3, 3, 0), new Point3D(-1.11, 2.37, 0));
-        Same(new BlendCurve(c0, c1, Continuity.C1), 3.190101400443163, new Point3D(0, 2, 0), new Point3D(-3, 3, 0), new Point3D(-1.15482669186, 2.22958150515, 0));
-        Same(new BlendCurve(c0, c1, Continuity.C2), 3.21583263285, new Point3D(0, 2, 0), new Point3D(-3, 3, 0), new Point3D(-1.17314166977, 2.16238740454, 0));
-        Same(new BlendCurve(c0, c1, endPoints: (c0.PositionAt(0), c1.PositionAt(1)), weights: (2, 0.5)),
-             8.170118916310992, new Point3D(2, 0, 0), new Point3D(-2, 7, 0), new Point3D(0.775471220097, 2.72210821189, 0));
-    }
-
-    [Fact]
     public void FilletPolyline()
     {
         void Same(Wire p, double length, int edges, Point3D start, Point3D mid, Point3D end)

@@ -79,9 +79,6 @@ public class Kerf.Modeling.Bezier : BaseEdgeObject, IEquatable<ModelShape>, ISha
   public Bezier(params Point3D[] controlPoints)
   public static Result<Bezier> Make(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = default)
   public static Result<Bezier> Make(params Point3D[] controlPoints)
-public class Kerf.Modeling.BlendCurve : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
-  public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? weights = default)
-  public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? weights = default)
 public static class Kerf.Modeling.BoundingBoxExtensions
   public static Vector3D AlignmentOffset(this BoundingBox box, Alignment align)
   public static bool Contains(this BoundingBox box, BoundingBox other, double tolerance = 1E-06)
@@ -107,6 +104,34 @@ public readonly record struct Kerf.Modeling.BoxCorners : IEquatable<BoxCorners>
   public Point3D Maximum { get; init; }
   public Point3D Minimum { get; init; }
   public BoundingBox ToBoundingBox()
+public sealed class Kerf.Modeling.BridgeCurve : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
+  public BridgeCurve(BridgeEnd start, BridgeEnd end)
+  public BridgeEnd End { get; }
+  public BridgeEnd Start { get; }
+  public BridgeReport Report { get; }
+  public static Result<BridgeCurve> Make(BridgeEnd start, BridgeEnd end)
+public sealed record Kerf.Modeling.BridgeEnd : IEquatable<BridgeEnd>
+  public BridgeEnd(IShape Curve, CurvePosition At)
+  public CurvePosition At { get; init; }
+  public GeometricContinuity Continuity { get; init; }
+  public IShape Curve { get; init; }
+  public bool Flip { get; init; }
+  public double Weight { get; init; }
+public sealed record Kerf.Modeling.BridgeEndReport : IEquatable<BridgeEndReport>
+  public BridgeEndReport(GeometricContinuity Continuity, bool AtCurveEnd, double Gap, Angle? TangentAngle, double CurvatureError, double CurvatureRateError)
+  public Angle? TangentAngle { get; init; }
+  public GeometricContinuity Continuity { get; init; }
+  public bool AtCurveEnd { get; init; }
+  public double CurvatureError { get; init; }
+  public double CurvatureRateError { get; init; }
+  public double Gap { get; init; }
+public sealed record Kerf.Modeling.BridgeReport : IEquatable<BridgeReport>
+  public BridgeReport(int Degree, BridgeEndReport Start, BridgeEndReport End, double MaxCurvature, int Inflections)
+  public BridgeEndReport End { get; init; }
+  public BridgeEndReport Start { get; init; }
+  public double MaxCurvature { get; init; }
+  public int Degree { get; init; }
+  public int Inflections { get; init; }
 public class Kerf.Modeling.CenterArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public CenterArc(Point3D center, double radius, Angle startAngle, Angle sweepAngle)
   public CenterArc(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent)
@@ -477,6 +502,11 @@ public static class Kerf.Modeling.FrameExtensions
   public static bool Contains(this Frame3D frame, Axis3D axis, double tolerance = 1E-06)
   public static bool Contains(this Frame3D frame, Point3D point, double tolerance = 1E-06)
   public static bool IsNear(this Frame3D frame, Frame3D other, double linearTolerance = 1E-05, Angle? angularTolerance = default)
+public enum Kerf.Modeling.GeometricContinuity
+  G0 = 0
+  G1 = 1
+  G2 = 2
+  G3 = 3
 public enum Kerf.Modeling.GeometryKind
   Plane = 0
   Cylinder = 1
@@ -961,6 +991,11 @@ public sealed record Kerf.Modeling.ModelThickenOptions : IEquatable<ModelThicken
 public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode BoxNotFinite { get; }
   public static DiagnosticCode BoxNotKnown { get; }
+  public static DiagnosticCode BridgeEndUndefined { get; }
+  public static DiagnosticCode BridgeEndsCoincide { get; }
+  public static DiagnosticCode BridgeFlipAtEnd { get; }
+  public static DiagnosticCode BridgeLoops { get; }
+  public static DiagnosticCode BridgeNotContinuous { get; }
   public static DiagnosticCode ChamferFailed { get; }
   public static DiagnosticCode ConstructionFailed { get; }
   public static DiagnosticCode CurvesEncloseNothing { get; }
@@ -1097,6 +1132,8 @@ public sealed class Kerf.Modeling.ModelingException : ResultFailureException, IS
 public enum Kerf.Modeling.NumberDisplay
   Decimal = 0
   Fraction = 1
+public static class Kerf.Modeling.OffsetShorthands
+  public static Part OffsetFaces(this Part part, IEnumerable<Face> faces, double distance)
 public static class Kerf.Modeling.Operations
   public static Curve Mirror(Curve shape, Frame3D about)
   public static Curve Mirror(IEnumerable<Curve> shapes, Frame3D about)
@@ -1184,6 +1221,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = default)
   public static Result<Part> Offset(IEnumerable<Part> shapes, double amount, ModelOffsetOptions? options = default)
   public static Result<Part> Offset(Part shape, double amount, ModelOffsetOptions? options = default)
+  public static Result<Part> OffsetFaces(Part target, IEnumerable<Face> faces, double distance)
   public static Result<Part> Revolve(IEnumerable<IShape> profiles, Axis3D axis, Angle? angle = default, ModelRevolveOptions? options = default)
   public static Result<Part> Revolve(IShape profile, Axis3D axis, Angle? angle = default, ModelRevolveOptions? options = default)
   public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis3D axis, Angle? angle = default, ModelRevolveOptions? options = default) where T : struct, IShape

@@ -30,7 +30,7 @@ namespace Kerf.Kernel.Oracle.Tests;
 /// either: both sides read them as the pcurve of an edge from the same BRep file the port writes.
 /// </para>
 /// <para>
-/// Results OCCT leaves uninitialised are masked (decision 5980), and whole cases whose native results depend on
+/// Results OCCT leaves uninitialised are masked (decision 802), and whole cases whose native results depend on
 /// uninitialised memory are attributed by kind; every other token must be identical.
 /// </para>
 /// </remarks>

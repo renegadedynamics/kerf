@@ -717,7 +717,11 @@ public static class ModelingDiagnostics
     /// that point the sides carried straight on would cross each other, a solid that isn't the taper: <c>modeling.taper-changes-shape</c>.
     /// The error's <see cref="DiagnosticValue.Bound"/> is how far along the extrusion the outline first changes (in the model's
     /// units), so a taper shorter than that may be built; at the bound itself, and past it, it fails. Its shape is the profile. Kerf doesn't
-    /// build the roof such an outline makes.
+    /// build the roof such an outline makes. A shell of a taper whose inner wall's outline changes shape is refused with it too,
+    /// carrying as its <see cref="DiagnosticValue.Limit"/> the thickness that keeps it (decision 2940). Also a warning on a
+    /// tapered extrusion that is built (decision 2937): a hole, moved by the taper, meets the outer outline or another hole
+    /// part way along, so past there it opens through the side; its <see cref="DiagnosticValue.Bound"/> is where they meet,
+    /// with <c>sampled</c> where that was read from sampled points, and <c>face</c>.
     /// </summary>
     public static DiagnosticCode TaperChangesShape { get; } = new("modeling.taper-changes-shape");
 
@@ -1028,4 +1032,44 @@ public static class ModelingDiagnostics
     /// <c>join</c>, the measured turn in radians <c>angle</c>: <c>modeling.join-not-smooth</c>.
     /// </summary>
     public static DiagnosticCode JoinNotSmooth { get; } = new("modeling.join-not-smooth");
+
+    // ---- Bridge curves (decisions 92401 to 92406) ----
+
+    /// <summary>
+    /// A <see cref="BridgeCurve"/>'s end has no direction or curvature to continue: the curve's speed falls to nothing
+    /// there (a Bézier whose control point sits on its end), or the point is a corner or a curvature break of the curve
+    /// (a wire's joint, a B-spline's knot) for the continuity asked. Values <c>end</c> (0 the start, 1 the end), <c>x</c>,
+    /// <c>y</c>, <c>z</c>, and at a break <c>angle</c> (radians), <c>curvature-error</c> or <c>rate-error</c> (relative). A closed
+    /// edge's seam is such a point, its curve's two ends compared:
+    /// <c>modeling.bridge-end-undefined</c>.
+    /// </summary>
+    public static DiagnosticCode BridgeEndUndefined { get; } = new("modeling.bridge-end-undefined");
+
+    /// <summary>
+    /// A <see cref="BridgeCurve"/>'s two ends are the same point (within <see cref="Constants.Tolerance"/>), so there is
+    /// nothing to bridge. Values <c>distance</c>, <c>x</c>, <c>y</c>, <c>z</c>: <c>modeling.bridge-ends-coincide</c>.
+    /// </summary>
+    public static DiagnosticCode BridgeEndsCoincide { get; } = new("modeling.bridge-ends-coincide");
+
+    /// <summary>
+    /// A <see cref="BridgeEnd"/> at an end of an open curve, asked G1 or more, is flipped. There the bridge always leaves
+    /// outward, carrying on from the curve; flipped, it would run back along it (a cusp). At a G0 end Flip is passed over,
+    /// as direction means nothing there. Value <c>end</c>:
+    /// <c>modeling.bridge-flip-at-end</c>.
+    /// </summary>
+    public static DiagnosticCode BridgeFlipAtEnd { get; } = new("modeling.bridge-flip-at-end");
+
+    /// <summary>
+    /// The bridge asked for would cross or touch itself, or stop and turn back (a cusp): it would meet its end conditions,
+    /// but not as a curve anyone means. Lower a weight or move an end. Values <c>x</c>, <c>y</c>, <c>z</c> (where) and
+    /// <c>t</c> (the bridge's parameter there, 0 to 1): <c>modeling.bridge-loops</c>.
+    /// </summary>
+    public static DiagnosticCode BridgeLoops { get; } = new("modeling.bridge-loops");
+
+    /// <summary>
+    /// The bridge, measured after it was built, misses the continuity asked at an end (by rounding on extreme input):
+    /// values <c>end</c>, <c>continuity</c> (0 to 3), <c>gap</c> (mm), <c>angle</c> (radians), <c>curvature-error</c> and
+    /// <c>rate-error</c> (relative) and <c>tolerance</c> of the one that failed: <c>modeling.bridge-not-continuous</c>.
+    /// </summary>
+    public static DiagnosticCode BridgeNotContinuous { get; } = new("modeling.bridge-not-continuous");
 }

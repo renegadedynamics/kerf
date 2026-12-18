@@ -9,7 +9,7 @@ internal static partial class ControlledLoft
 {
     // How closely a Curvature end must follow its faces' bending: the difference in normal curvature in any direction the
     // loft sets, over the larger of the face's largest principal curvature and one over the section's size (decision 3260)
-    private const double CurvatureTolerance = 1e-6;
+    private const double CurvatureTolerance = ContinuityRule.CurvatureTolerance;
 
     // A curvature end's fields are refined to this share of the tolerance, so an independent measure, which agrees with
     // the loft's own to about 1%, finds it within the tolerance too (decision 3263, review 3 of L5)
