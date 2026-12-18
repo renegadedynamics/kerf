@@ -362,6 +362,7 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
         Tape.KnownItem("pair 159", new Tape.TapePoint(67500, 264936, 1272787347, 36314, 22610), KnownCauses.DistancePairs);
         Tape.KnownItem("pair 291", new Tape.TapePoint(120929, 470559, 3817942847, 65159, 39180), KnownCauses.SearchCredit);
         Tape.KnownItem("pair 332", new Tape.TapePoint(140660, 542150, 2797696787, 75792, 45114), KnownCauses.DistancePairs);
+        Tape.KnownItem("pair 408", new Tape.TapePoint(175368, 672878, 460000141, 94463, 55271), KnownCauses.NearerFoot);
         Tape.KnownItem("pair 431", new Tape.TapePoint(185155, 710072, 135515537, 99764, 57906), KnownCauses.DistancePairs);
         Tape.KnownItem("pair 444", new Tape.TapePoint(190678, 730113, 646061523, 102748, 59238), KnownCauses.DistancePairs);
         Tape.KnownItem("pair 455", new Tape.TapePoint(196234, 750507, 1291964327, 105802, 60581), KnownCauses.DistancePairs);

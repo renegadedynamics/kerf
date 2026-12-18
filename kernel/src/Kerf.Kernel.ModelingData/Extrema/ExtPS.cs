@@ -393,6 +393,27 @@ internal class ExtPS
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 94802): the index of the nearest extremum (the first of equally near ones), or 0 where the search
+    /// isn't done or found none.
+    /// </summary>
+    internal int NearestIndex()
+    {
+        if (!IsDone)
+        {
+            return 0;
+        }
+        int nearest = 0;
+        for (int n = 1; n <= _sqDist.Length(); n++)
+        {
+            if (nearest == 0 || _sqDist.Value(n) < _sqDist.Value(nearest))
+            {
+                nearest = n;
+            }
+        }
+        return nearest;
+    }
+
     /// <summary>The point of the Nth extremum distance.</summary>
     public POnSurf Point(int n)
     {

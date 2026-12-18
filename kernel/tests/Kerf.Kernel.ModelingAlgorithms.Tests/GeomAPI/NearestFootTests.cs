@@ -119,4 +119,23 @@ public class NearestFootTests
         Assert.Equal(occt.Length + 1, now.Length);
         Assert.All(occt, e => Assert.Contains(e, now));
     }
+
+    // Decision 94802: ExtPS.NearestIndex, which ChFi3d's corner ends now read where OCCT read Point(1), is the nearest
+    // extremum's index (here the added one, last); 0 where the search found none
+    [Fact]
+    public void The_nearest_extremums_index_is_the_nearest_not_the_first()
+    {
+        var adaptor = new SurfaceAdaptor(Patch());
+        var p = new Point3D(35, 20, -2);
+        var ext = new ExtPS(p, adaptor, 1e-9, 1e-9, ExtFlag.ExtFlag_MIN);
+        Assert.True(ext.ExtCount > 1);
+        int nearest = ext.NearestIndex();
+        Assert.Equal(ext.ExtCount, nearest);
+        for (int i = 1; i <= ext.ExtCount; i++)
+        {
+            Assert.True(ext.SquareDistance(nearest) <= ext.SquareDistance(i));
+        }
+        Assert.True(ext.SquareDistance(1) > ext.SquareDistance(nearest));
+        Assert.Equal(0, new ExtPS().NearestIndex());
+    }
 }

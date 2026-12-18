@@ -13,3 +13,8 @@
   compares every value as before and checks each added point apart from native (on the surface, in the range, nearer than
   native's nearest): 227 of 2,186 random projections through `ExtPS`, 201 through `ProjectPointOnSurf`, and 3 of 18,678
   points on the corpus's faces.
+- **A fillet corner's end projected onto an extended face reads the nearest projection, and fails loudly where there is
+  none** (decision 94802). OCCT read the first extremum, unchecked, and kept stale parameters where the search wasn't
+  done. On the fillet corpus the path runs three times, each with one extremum: statuses are unchanged.
+- Not changed: the curve/surface extrema (`GenExtCS`) share the defect (15 of 150 random curve/patch pairs gave a least
+  distance up to 2.17 too far); a follow-up.

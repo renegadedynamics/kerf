@@ -38,3 +38,25 @@ per test. Tests: `NearestFootTests` (a Bézier patch where OCCT's nearest is 0.5
 a bound left; points where OCCT was right give OCCT's extrema exactly), the oracle's
 `ExtPS_through_GeomAPI_ProjectPointOnSurf`, `ProjectPointOnSurf_InitThenPerform` and
 `Context_projectors_match_native_projectors_initialised_alike`.
+
+Ruled (lane coordinator, 18 December 2026): the deviation from native is accepted. It is a native defect that the
+port fixes (listed in occt-issues.md), checked apart from native rather than listed value by value. Its effect on the
+BRepExtrema twin scenes, where `DistShapeShape` reads these extrema: pairs 209 and 309 find a nearer pair than native
+(listed known differences), 299 and 324 a nearer one still than decision 2735 alone found; pair 332's known item
+finds 39.966 where it found 40.223 (native 40.345); and pair 408, now a known item, finds a fourth solution, 1.7e-7
+nearer than its second (4.7820125 against 4.7820126) at a point 5.0e-4 from it on the same face, its least distance
+(4.7304802) native's to the bit.
+
+The curve/surface extrema (`GenExtCS`) refine their particle swarm's global minimum with the same root search: on 150
+random cubic Bézier curves against bicubic patches, 15 gave a least distance further than a point of the curve projected
+onto the surface (by more than 1e-6, at most 2.17: 15.87 against 13.69). The surface/surface extrema (`GenExtSS`)
+minimise with BFGS and missed none of 80 pairs. Not changed here: a follow-up.
+
+94802. **A fillet corner's end projected onto an extended face takes the nearest extremum, and fails loudly where there
+is none** (`ChFi3d_Builder::PerformIntersectionAtEnd`, at both ends; `ExtPS.NearestIndex`). Where the 2D curve of the
+corner's edge on the face before it isn't found, ChFi3d extends that face and projects the end point there with
+`Extrema_ExtPS` (MIN), then reads `Point(1)`: the first extremum found, not the nearest, and with no count checked. With
+several extrema the end's parameters could be a far foot's; with none, OCCT throws out of range, and where the search
+isn't done it keeps the parameters it had (0, 0, or the other end's), unsaid. Now the nearest extremum is read, and
+where the search isn't done or found none the corner fails with `StdFail_NotDone` ("the end of the corner's edge isn't
+projected onto the extended face"), which the fillet reports as its corner's failure.
