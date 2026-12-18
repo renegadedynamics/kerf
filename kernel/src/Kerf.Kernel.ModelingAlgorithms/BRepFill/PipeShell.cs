@@ -132,6 +132,33 @@ internal sealed class PipeShell : Transient
     // purpose  : Construct a plane of filling if exists
     //=======================================================================
 
+    // Kerf (decision 93804): whether a sweep's end is a point: a vertex, or a wire of degenerate edges only
+    private static bool IsTip(in Shape end)
+    {
+        if (end.IsDefault)
+        {
+            return false;
+        }
+
+        if (end.Type == ShapeKind.Vertex)
+        {
+            return true;
+        }
+
+        bool any = false;
+        for (Explorer edges = new(end, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            if (!Tool.Degenerated(ShapeCasts.Edge(edges.Current())))
+            {
+                return false;
+            }
+
+            any = true;
+        }
+
+        return any;
+    }
+
     private static bool PerformPlan(ref Shape s)
     {
         bool isDegen = true;
@@ -1137,19 +1164,23 @@ internal sealed class PipeShell : Transient
         bool b = _shape.ClosedFlag;
         BrepBuilder bs = new();
 
+        // Kerf (decision 93804): in Kerf's sweeps, an end that is a point (a vertex section, the tip of a cone) closes the
+        // shell there by itself and takes no cap; OCCT asked both ends to be closed wires, so a sweep to a point was left
+        // an open shell
+        bool firstTip = OrientsByCaps && IsTip(_first), lastTip = OrientsByCaps && IsTip(_last);
         if (!b)
         {
             if (!_first.IsDefault && !_last.IsDefault)
             {
-                b = (_first.ClosedFlag && _last.ClosedFlag);
+                b = (_first.ClosedFlag || firstTip) && (_last.ClosedFlag || lastTip);
             }
             if (b)
             {
                 // It is necessary to block the extremities
-                b = PerformPlan(ref _first);
+                b = firstTip || PerformPlan(ref _first);
                 if (b)
                 {
-                    b = PerformPlan(ref _last);
+                    b = lastTip || PerformPlan(ref _last);
                     if (b)
                     {
                         if (_shape.TShape()!.IsFrozen)
@@ -1164,20 +1195,20 @@ internal sealed class PipeShell : Transient
                             }
                             _shape = shell;
                         }
-                        if (!_first.IsDefault && !IsSameOriented(_first, _shape))
+                        if (!_first.IsDefault && !firstTip && !IsSameOriented(_first, _shape))
                         {
                             _first.Reverse();
                         }
-                        if (!_last.IsDefault && !IsSameOriented(_last, _shape))
+                        if (!_last.IsDefault && !lastTip && !IsSameOriented(_last, _shape))
                         {
                             _last.Reverse();
                         }
 
-                        if (!_first.IsDefault)
+                        if (!_first.IsDefault && !firstTip)
                         {
                             bs.Add(_shape, ShapeCasts.Face(_first));
                         }
-                        if (!_last.IsDefault)
+                        if (!_last.IsDefault && !lastTip)
                         {
                             bs.Add(_shape, ShapeCasts.Face(_last));
                         }

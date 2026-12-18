@@ -40,6 +40,8 @@ namespace Kerf.Construction;
 /// </summary>
 /// <remarks>
 /// Evidence, not proof: a fold or a crossing smaller than a grid cell, or right beside a face's boundary, isn't seen.
+/// A side passing through a planar cap inside its outline is <see cref="CapProblem"/>'s (decision 93802). Folds across a sample
+/// with no normal are <see cref="PinchProblem"/>'s (decision 93801), asked after the other checks.
 /// </remarks>
 internal static class SurfaceFolds
 {
@@ -70,7 +72,7 @@ internal static class SurfaceFolds
     private const int Finer = 6;
 
     /// <summary>What was found: on which face (from 1), where, and what it does, for the words.</summary>
-    internal readonly record struct Finding(int Face, Point3D At, string What);
+    internal readonly record struct Finding(int Face, Point3D At, string What, string? Advice = null);
 
     /// <summary>The first fold or crossing found on <paramref name="shape"/>'s faces, or null.</summary>
     public static Finding? Find(in Shape shape)
@@ -207,6 +209,236 @@ internal static class SurfaceFolds
         => shape.IsDefault || (Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found ? null : Folds(found, code, what, advice);
 
     /// <summary>
+    /// The error for a loft or a sweep whose surface pinches or folds across a sample with no normal, with
+    /// <paramref name="code"/>, or null (decision 93801): each sample compared with the next one along its row and column
+    /// that has a normal, past those that have none, as <see cref="Problem"/> compares only neighbours that both have one.
+    /// Asked last, after the other checks, so that a result they refuse (sections in one plane enclosing nothing, a path in
+    /// the section's plane) keeps their reason.
+    /// </summary>
+    public static Diagnostic? PinchProblem(in Shape shape, DiagnosticCode code, string what, string advice)
+        => shape.IsDefault || Pinch(shape) is not { } found ? null : Folds(found, code, what, advice);
+
+    /// <summary>
+    /// Kerf (decision 93802): the first place a B-spline side passes through a planar face of the shape strictly inside its
+    /// outline, or null. Faces of a solid meet only along their edges, so a side crossing a cap's plane where the crossing
+    /// lies inside the cap, clear of its boundary, crosses the cap: the solid passes through itself there. The side's grid
+    /// of samples is read along each row and column for a change of side of the plane (both samples clear of it by 1e-7 of
+    /// the shape's size, and ten of the side's and the cap's tolerances), the crossing found on the surface by halving to the
+    /// last bit, and its foot classified in the cap with the clearance a thousandth of the size (or ten of those
+    /// tolerances): In there is inside, clear of every edge. A pierce nearer the rim than that isn't told from the side's
+    /// approximation meeting it, and isn't refused.
+    /// </summary>
+    // What to do where a side passes through its cap (review 3, N2): near-flat flanges, sections close together near an end
+    private const string PierceAdvice =
+        "The side overshoots the section at that face and comes back through it, as a smooth loft does where its sections near an "
+        + "end are close together or change size sharply: space those sections further apart, use fewer of them, or join them "
+        + "with straight (ruled) sides. ";
+
+    private static Finding? Pierced(in Shape shape)
+    {
+        var caps = new List<(int Index, Face Face, PlaneSurface Plane, Placement Placement, Point3D At, Vector3D Normal, Point3D Min, Point3D Max)>();
+        double capTolerance = 0;
+        int index = 0;
+        for (Explorer faces = new(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            index++;
+            Face face = ShapeCasts.Face(faces.Current());
+            Surface? surface = Tool.Surface(face, out Placement placement);
+            if ((surface is TrimmedSurface t ? t.BasisSurface : surface) is PlaneSurface plane)
+            {
+                Point3D origin = plane.Plane.Origin, tip = origin.Translated(new Vector3D(plane.Plane.Axis.Direction.X, plane.Plane.Axis.Direction.Y, plane.Plane.Axis.Direction.Z));
+                if (!placement.IsIdentity)
+                {
+                    (origin, tip) = (origin.Transformed(placement.Transform), tip.Transformed(placement.Transform));
+                }
+                Vector3D normal = new(origin, tip);
+                BoundingBox box = Kerf.Measurement.MeasureOperations.BoundsOrThrow(face, optimal: false);
+                caps.Add((index, face, plane, placement, origin, normal / normal.Magnitude, box.Minimum, box.Maximum));
+                capTolerance = Math.Max(capTolerance, Tool.Tolerance(face));
+                for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())
+                {
+                    capTolerance = Math.Max(capTolerance, Tool.Tolerance(ShapeCasts.Edge(edges.Current())));
+                }
+            }
+        }
+
+        if (caps.Count == 0)
+        {
+            return null;
+        }
+
+        double size = Kerf.Measurement.MeasureOperations.BoundsOrThrow(shape, optimal: false).Size.Magnitude;
+        double floor = 1e-7 * size, clearFloor = 1e-3 * size;
+        index = 0;
+        for (Explorer faces = new(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            index++;
+            Face face = ShapeCasts.Face(faces.Current());
+            Surface? surface = Tool.Surface(face, out Placement placement);
+            Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+            if (surface is null || basis is not (BSplineSurface or BezierSurface))
+            {
+                continue;
+            }
+
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            if (!(u1 > u0) || !(v1 > v0) || double.IsInfinity(u1 - u0) || double.IsInfinity(v1 - v0) || !Natural(face, u0, u1, v0, v1))
+            {
+                continue;
+            }
+
+            // Clear of the plane by 1e-7 of the size, and of the cap's boundary by a thousandth of the size, or ten of the
+            // tolerances the side and the cap are made to: a swept or lofted side is an approximation, and where it meets the
+            // cap's rim it strays across the plane (SolidTests.SweepMulti's right sweep crosses it 4e-4 inside a rim of radius
+            // 1, the shape 12 across). The overshoots this is for pierce 0.25 to 0.71 inside rims of 10
+            double slack = 10 * Math.Max(Tool.Tolerance(face), capTolerance);
+            double apart = Math.Max(floor, slack), clear = Math.Max(clearFloor, slack);
+            double[] us = Parameters(basis, true, u0, u1), vs = Parameters(basis, false, v0, v1);
+            Point3D At(double u, double v) => placement.IsIdentity ? surface.Value(u, v) : surface.Value(u, v).Transformed(placement.Transform);
+            var points = new Point3D[us.Length, vs.Length];
+            for (int i = 0; i < us.Length; i++)
+            {
+                for (int j = 0; j < vs.Length; j++)
+                {
+                    points[i, j] = At(us[i], vs[j]);
+                }
+            }
+
+            foreach (var cap in caps)
+            {
+                double Side(Point3D p) => new Vector3D(cap.At, p).Dot(cap.Normal);
+                Point3D? Through(double ua, double va, double ub, double vb)
+                {
+                    double a = 0, b = 1, sa = Side(At(ua, va));
+                    for (int k = 0; k < 60; k++)
+                    {
+                        if (k == 10)
+                        {
+                            // Ten halvings in, the bracket is 1/1024 of the grid's step, and the side between its ends strays
+                            // from their chord by its sag, L²κ/8, under the chord's length L but where the side bends on a
+                            // radius under L/8. A bracket whose ends' feet lie outside the cap's box grown by the clearance
+                            // and that length, on the same side of it, can't hold a crossing inside the cap: the side
+                            // crossing a cap's plane far from the cap (a disc swept along a helix, once a turn) stops here
+                            // (review 3, N1)
+                            Point3D pa = At(ua + a * (ub - ua), va + a * (vb - va)), pb = At(ua + b * (ub - ua), va + b * (vb - va));
+                            double grow = clear + pa.DistanceTo(pb);
+                            Point3D fa = pa.Translated(cap.Normal * -Side(pa)), fb = pb.Translated(cap.Normal * -Side(pb));
+                            if (fa.X < cap.Min.X - grow && fb.X < cap.Min.X - grow || fa.X > cap.Max.X + grow && fb.X > cap.Max.X + grow
+                                || fa.Y < cap.Min.Y - grow && fb.Y < cap.Min.Y - grow || fa.Y > cap.Max.Y + grow && fb.Y > cap.Max.Y + grow
+                                || fa.Z < cap.Min.Z - grow && fb.Z < cap.Min.Z - grow || fa.Z > cap.Max.Z + grow && fb.Z > cap.Max.Z + grow)
+                            {
+                                return null;
+                            }
+                        }
+
+                        double m = 0.5 * (a + b), sm = Side(At(ua + m * (ub - ua), va + m * (vb - va)));
+                        if (sm == 0)
+                        {
+                            a = b = m;
+                            break;
+                        }
+                        if ((sm > 0) == (sa > 0))
+                        {
+                            (a, sa) = (m, sm);
+                        }
+                        else
+                        {
+                            b = m;
+                        }
+                    }
+                    double t = 0.5 * (a + b);
+                    Point3D on = At(ua + t * (ub - ua), va + t * (vb - va));
+                    // The foot on the cap's plane, in the cap's own parameters
+                    Point3D foot = on.Translated(cap.Normal * -Side(on));
+                    // A foot outside the cap's box, grown by the clearance, can't be inside the cap: the box holds the face.
+                    // Asked before the projection and the classification, which a side crossing the cap's plane far from
+                    // it (a disc swept along a helix, once a turn) would otherwise pay for each time (review 3, N1)
+                    if (foot.X < cap.Min.X - clear || foot.X > cap.Max.X + clear || foot.Y < cap.Min.Y - clear
+                        || foot.Y > cap.Max.Y + clear || foot.Z < cap.Min.Z - clear || foot.Z > cap.Max.Z + clear)
+                    {
+                        return null;
+                    }
+                    Point3D local = cap.Placement.IsIdentity ? foot : foot.Transformed(cap.Placement.Transform.Inverted());
+                    var projection = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface(local, cap.Plane);
+                    if (projection.NbPoints() == 0)
+                    {
+                        return null;
+                    }
+                    projection.LowerDistanceParameters(out double pu, out double pv);
+                    var classifier = new Kerf.Engine.Classification.FaceClassifier();
+                    classifier.Perform(cap.Face, new Point2D(pu, pv), clear);
+                    return classifier.State() == Containment.In ? on : null;
+                }
+
+                for (int i = 0; i < us.Length; i++)
+                {
+                    for (int j = 0; j < vs.Length; j++)
+                    {
+                        double here = Side(points[i, j]);
+                        if (Math.Abs(here) <= apart)
+                        {
+                            continue;
+                        }
+                        foreach (var (a, b) in (ReadOnlySpan<(int, int)>)[(i + 1, j), (i, j + 1)])
+                        {
+                            if (a >= us.Length || b >= vs.Length)
+                            {
+                                continue;
+                            }
+                            double there = Side(points[a, b]);
+                            if (Math.Abs(there) > apart && (there > 0) != (here > 0)
+                                && Through(us[i], vs[j], us[a], vs[b]) is { } through)
+                            {
+                                return new Finding(index, through, $"passes through face {cap.Index}, a plane it meets, inside its outline", PierceAdvice);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The error for a loft or a sweep a side of which passes through a planar face of it (a cap) inside the cap's outline,
+    /// with <paramref name="code"/>, or null (decision 93802; <see cref="Pierced"/>). Asked last, after the other checks.
+    /// </summary>
+    public static Diagnostic? CapProblem(in Shape shape, DiagnosticCode code, string what, string advice)
+        => shape.IsDefault || Pierced(shape) is not { } found ? null : Folds(found, code, what, advice);
+
+    // The first fold across a sample with no normal, on the faces the fold test reads, or null
+    private static Finding? Pinch(in Shape shape)
+    {
+        int index = 0;
+        for (Explorer faces = new(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            index++;
+            Face face = ShapeCasts.Face(faces.Current());
+            Surface? surface = Tool.Surface(face, out Placement placement);
+            Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+            if (surface is null || basis is PlaneSurface or ElementarySurface)
+            {
+                continue;
+            }
+
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            if (!(u1 > u0) || !(v1 > v0) || double.IsInfinity(u1 - u0) || double.IsInfinity(v1 - v0) || !Natural(face, u0, u1, v0, v1))
+            {
+                continue;
+            }
+
+            var grid = new Sampled(index, surface, placement, Parameters(basis!, true, u0, u1), Parameters(basis!, false, v0, v1));
+            if (grid.Fold(pastVanished: true) is { } fold)
+            {
+                return new Finding(index, grid.Placed(fold), "turns over");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The error for a loft whose sections, as it matched them (<paramref name="matched"/>), turn it inside out
     /// (<see cref="Mirrored"/>, decision 2989), with <paramref name="code"/>, or null. It reads no sample of the result, so no
     /// rounding can make it pass; the loft runs it after its other checks, so one they refuse keeps their reason.
@@ -220,7 +452,7 @@ internal static class SurfaceFolds
         string which = found.Face > 0 ? $"face {found.Face} {found.What}" : found.What;
         return Diagnostic.Error(code,
             $"The {what}'s surface folds back on itself or crosses itself: {which} near {where}, so the {what} crosses itself and "
-            + $"its volume is wrong. {advice}");
+            + $"its volume is wrong. {found.Advice}{advice}");
     }
 
     // Points along each edge of a section, in the wire's order, from each edge's start as the wire runs
@@ -615,8 +847,12 @@ internal static class SurfaceFolds
 
         public Point3D Placed(Point3D p) => Placement.IsIdentity ? p : p.Transformed(Placement.Transform);
 
-        // The first fold, or null
-        public Point3D? Fold()
+        // The first fold between neighbouring samples that both have a normal, or null; with pastVanished, only between a sample
+        // and the next one along its row or column that has a normal, past one or more that have none (Kerf, decision
+        // 93801): a fold whose vanishing row falls exactly on a row of samples (a smooth loft pinched at mid-height, a flat
+        // bow-tie) leaves those samples with no normal, and the rows either side, facing opposite ways, were never compared;
+        // halved between them, the vanishing normal between opposite ones is the pinch
+        public Point3D? Fold(bool pastVanished = false)
         {
             for (int i = 0; i < U.Length; i++)
             {
@@ -627,14 +863,26 @@ internal static class SurfaceFolds
                         continue;
                     }
 
-                    if (i + 1 < U.Length && Defined[i + 1, j] && Normals[i, j].Dot(Normals[i + 1, j]) < Turning
-                        && Confirmed(Surface, U[i], V[j], U[i + 1], V[j], Normals[i, j], Normals[i + 1, j]) is { } across)
+                    int a = i + 1;
+                    while (a < U.Length && !Defined[a, j])
+                    {
+                        a++;
+                    }
+
+                    if (a < U.Length && (a > i + 1) == pastVanished && Normals[i, j].Dot(Normals[a, j]) < Turning
+                        && Confirmed(Surface, U[i], V[j], U[a], V[j], Normals[i, j], Normals[a, j]) is { } across)
                     {
                         return across;
                     }
 
-                    if (j + 1 < V.Length && Defined[i, j + 1] && Normals[i, j].Dot(Normals[i, j + 1]) < Turning
-                        && Confirmed(Surface, U[i], V[j], U[i], V[j + 1], Normals[i, j], Normals[i, j + 1]) is { } along)
+                    int b = j + 1;
+                    while (b < V.Length && !Defined[i, b])
+                    {
+                        b++;
+                    }
+
+                    if (b < V.Length && (b > j + 1) == pastVanished && Normals[i, j].Dot(Normals[i, b]) < Turning
+                        && Confirmed(Surface, U[i], V[j], U[i], V[b], Normals[i, j], Normals[i, b]) is { } along)
                     {
                         return along;
                     }
