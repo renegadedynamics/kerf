@@ -59,6 +59,10 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         ["49D4D096EBCC3C79"] = "decision 2973, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's REVOLD result, the regularity of its shallow corners' edges",
         // CFE900_id160gdu.rle: the LFORM result's shape hash, its counts and the rest of the record the same
         ["CCC7DD8A4A3F1808"] = "decision 2973, a prism or revolution codes a profile's corner G1 only within 1e-12 radians, not 0.00175 (upstream 3f3d32d9f3, BRepSweep_Trsf): CFE900_id160gdu.rle's LFORM result, the regularity of its shallow corners' edges",
+        // The draft prism's sides are swept (BRepFill_Draft, BRepFill_Sweep) and now state their fit's error (decision 93202,
+        // placeholder); with the faces stating as OCCT does (StatesAsOcct) both results are native's, hash for hash
+        ["FD506F31792B0436"] = "decision 93202 (placeholder), swept faces state their fit's error: CFE900_ger60gdc.rle's DPRISM result, its faces' tolerances",
+        ["40ABAA5B518D16DB"] = "decision 93202 (placeholder), swept faces state their fit's error: CFE900_ger60gdc.rle's DPRISM2 result, its faces' tolerances",
     };
 
     private static string Metadata(string theKey) =>
