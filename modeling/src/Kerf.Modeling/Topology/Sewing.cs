@@ -19,7 +19,7 @@ internal static class Sewing
 
     /// <summary>
     /// <paramref name="faces"/> sewn within <paramref name="tolerance"/> (the kernel's <c>HealingOperations.Sew</c>), the
-    /// gaps closed past the faces' own tolerances raised as one warning (<see cref="ModelingDiagnostics.EncloseToleranceRaised"/>).
+    /// gaps closed past the faces' own tolerances raised as one warning (<see cref="ModelingDiagnostics.SewToleranceRaised"/>).
     /// </summary>
     internal static Sewn Sew(List<Face> faces, double tolerance, bool checkResult, string what)
     {
@@ -128,7 +128,7 @@ internal static class Sewing
         string carry = covered
             ? "The sewn edges carry tolerances that cover it, and so does everything made from them."
             : string.Create(CultureInfo.InvariantCulture, $"The sewn edges' tolerances don't all cover it (the one there carries {carried:G3}, the least {least:G3}): the solid's edges are further from its faces than their tolerances say.");
-        return Diagnostic.Warning(ModelingDiagnostics.EncloseToleranceRaised, string.Create(CultureInfo.InvariantCulture,
+        return Diagnostic.Warning(ModelingDiagnostics.SewToleranceRaised, string.Create(CultureInfo.InvariantCulture,
                 $"The sewing closed gaps past the faces' own tolerances: {over.Count} edge{(over.Count == 1 ? " was" : "s were")} sewn across a gap of up to {largest:G3} mm (at {Formatting.Point(at)}), where the edges' own tolerances allow {allowedThere:G3}. {carry} Within the sewing tolerance of {tolerance:G3} mm; give a smaller one to leave such gaps open."))
             .WithValue("gap", largest).WithValue("tolerance", allowedThere).WithValue("count", over.Count).WithValue("covered", covered ? 1 : 0)
             .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z).WithShapes(over);

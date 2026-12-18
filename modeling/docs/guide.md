@@ -819,7 +819,7 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 `Enclose` makes a solid of faces that close; `Sew` makes one sheet of faces that needn't (an open quilt of patches,
 network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, 1e-6 mm by
 default, and never grows a tolerance silently: a gap it closed past the edges' own tolerances is the warning
-`modeling.enclose-tolerance-raised`, with the gap and where.
+`modeling.sew-tolerance-raised`, with the gap and where.
 
 ```csharp
 Part box = new Box(20, 20, 10);
@@ -834,7 +834,7 @@ Part closed = Enclose([.. walls, new Patch([rim.Loop!])]).Value;              //
 var lifted = top.Moved(Placement.Translation(new Vector3D(0, 0, 0.03)));
 Result<Part> open = Enclose([.. walls, lifted]);        // modeling.enclose-open: "... 0.03 mm at most from another opening's edges ..."
 // ... and sewn with a tolerance past it, saying so
-Result<Part> sewn = Enclose([.. walls, lifted], new EncloseOptions { Tolerance = 0.05 });   // warning enclose-tolerance-raised, gap 0.03
+Result<Part> sewn = Enclose([.. walls, lifted], new EncloseOptions { Tolerance = 0.05 });   // warning sew-tolerance-raised, gap 0.03
 
 // A quilt of any faces; the side of a slot from one of its edges
 Sketch quilt = Sew([.. walls]).Value;
@@ -854,7 +854,7 @@ Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == Ge
   `modeling.enclose-open` lists the same, and one info `modeling.enclose-opening` follows it for each opening, with its
   loop, `edges`, `gap` and the point.
 - **Gaps closed.** Two edges each within its own tolerance of a curve may be the sum of their tolerances apart; a sewn
-  edge made of edges further apart than that is said, `modeling.enclose-tolerance-raised` (`gap`, `tolerance`, `count`,
+  edge made of edges further apart than that is said, `modeling.sew-tolerance-raised` (`gap`, `tolerance`, `count`,
   `x`, `y`, `z`, the sewn edges its shapes). The result carries it, and so does every part made from it.
 - **`Sew`** takes faces of any surface (and shapes holding them) and makes one sheet, a `Sketch` of one shell, checked
   valid with no edge on more than two faces, or fails `modeling.sheet-failed`. `SheetOptions.MergeCoplanar` merges the

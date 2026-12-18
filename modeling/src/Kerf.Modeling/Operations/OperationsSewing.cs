@@ -13,7 +13,7 @@ public sealed record EncloseOptions
 
     /// <summary>
     /// The largest gap the sewing closes between edges, mm: 1e-6 by default. Edges further apart stay free. A gap closed
-    /// that is more than the edges' own tolerances allow is a warning, <see cref="ModelingDiagnostics.EncloseToleranceRaised"/>,
+    /// that is more than the edges' own tolerances allow is a warning, <see cref="ModelingDiagnostics.SewToleranceRaised"/>,
     /// with the gap, never a tolerance raised without a word.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Not finite and more than zero.</exception>
@@ -33,7 +33,7 @@ public sealed record SheetOptions
 
     /// <summary>
     /// The largest gap the sewing closes between edges, mm: 1e-6 by default, as <see cref="EncloseOptions.Tolerance"/>.
-    /// A gap closed past the edges' own tolerances is the warning <see cref="ModelingDiagnostics.EncloseToleranceRaised"/>.
+    /// A gap closed past the edges' own tolerances is the warning <see cref="ModelingDiagnostics.SewToleranceRaised"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Not finite and more than zero.</exception>
     public double Tolerance
@@ -79,7 +79,7 @@ public static partial class Operations
     /// <param name="surfaces">The faces, or shapes holding them (sketches, parts, shells).</param>
     /// <param name="options">The sewing tolerance and the coplanar merge; <see cref="SheetOptions.Default"/> if null.</param>
     /// <returns>
-    /// The sheet, with the warning <see cref="ModelingDiagnostics.EncloseToleranceRaised"/> where the sewing closed a gap past
+    /// The sheet, with the warning <see cref="ModelingDiagnostics.SewToleranceRaised"/> where the sewing closed a gap past
     /// the edges' own tolerances; or the failure <see cref="ModelingDiagnostics.SheetFailed"/>: faces that don't sew into one
     /// connected shell, or a shell not valid or not manifold; <see cref="ModelingDiagnostics.NoFaces"/> where no faces were
     /// given.

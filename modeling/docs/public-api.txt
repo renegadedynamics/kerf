@@ -1020,7 +1020,6 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode EncloseOpen { get; }
   public static DiagnosticCode EncloseOpening { get; }
   public static DiagnosticCode EncloseSelfIntersects { get; }
-  public static DiagnosticCode EncloseToleranceRaised { get; }
   public static DiagnosticCode ExtentNotReached { get; }
   public static DiagnosticCode ExtrudeFailed { get; }
   public static DiagnosticCode FaceFailed { get; }
@@ -1128,6 +1127,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PointOutsideFace { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode SelectorNotApplicable { get; }
+  public static DiagnosticCode SewToleranceRaised { get; }
   public static DiagnosticCode SheetFailed { get; }
   public static DiagnosticCode SplineFailed { get; }
   public static DiagnosticCode SplinePointsCoincident { get; }

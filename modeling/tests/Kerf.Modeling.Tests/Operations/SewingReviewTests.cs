@@ -71,12 +71,12 @@ public class SewingReviewTests(ITestOutputHelper output)
         var sheet = Sew(Shapes(given.Skip(wallFirst ? 0 : 1).Take(5)), new SheetOptions { Tolerance = 0.05 });
         Say("sew 0.05", sheet);
         Assert.True(made.IsSuccess);
-        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.EncloseToleranceRaised);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         // The slit is the only opening: its width, the arc's height s, is its gap (it was null, "the only one")
         var only = Assert.Single(open.Value);
         Assert.True(only.Gap >= s * 0.999 && only.Gap <= s * 1.001, $"{only.Gap}");
         Assert.Contains("past 0.01 mm closes", enc.Error!.Message);
-        var raised = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.EncloseToleranceRaised);
+        var raised = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.True(V(raised, "gap") >= s * 0.999);
     }
 
@@ -117,7 +117,7 @@ public class SewingReviewTests(ITestOutputHelper output)
         Assert.True(stated <= truth * 1.001, $"stated {stated} past the true {truth}");
         // Sewn at twice the gap stated, the warning states the true gap too
         Assert.True(made.IsSuccess);
-        var raised = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.EncloseToleranceRaised);
+        var raised = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.True(V(raised, "gap") >= truth * 0.999, $"warned {V(raised, "gap")}");
     }
 
@@ -140,7 +140,7 @@ public class SewingReviewTests(ITestOutputHelper output)
             foreach (var e in made.Value.Edges())
                 if (e.Tolerance > 1e-6) output.WriteLine(FormattableString.Invariant($"  edge tol {e.Tolerance:G3} at {e.Center()}"));
         }
-        var raised = made.Diagnostics.SingleOrDefault(d => d.Code == ModelingDiagnostics.EncloseToleranceRaised);
+        var raised = made.Diagnostics.SingleOrDefault(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.NotNull(raised);
         Assert.True(V(raised!, "gap") >= truth * 0.999, $"warned {V(raised!, "gap")} below the true {truth}");
         // The sewn edge carries 0.00352 there, less than the gap: said, not claimed covered
@@ -209,8 +209,8 @@ public class SewingReviewTests(ITestOutputHelper output)
         Say("coplanar sheet 0.05", sheet);
         if (sheet.IsSuccess)
             output.WriteLine(FormattableString.Invariant($"sheet area {sheet.Value.Area:R} given {a.Area + b.Area:R}"));
-        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.EncloseToleranceRaised);
-        Assert.Contains(sheet.Diagnostics, d => d.Code == ModelingDiagnostics.EncloseToleranceRaised);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.SewToleranceRaised);
+        Assert.Contains(sheet.Diagnostics, d => d.Code == ModelingDiagnostics.SewToleranceRaised);
     }
 
     [Fact]

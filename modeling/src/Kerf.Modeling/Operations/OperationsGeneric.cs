@@ -552,7 +552,7 @@ public static partial class Operations
     /// <param name="surfaces">The faces, or shapes holding them.</param>
     /// <param name="options">The sewing tolerance; <see cref="EncloseOptions.Default"/> if null.</param>
     /// <returns>
-    /// The solid, with the warning <see cref="ModelingDiagnostics.EncloseToleranceRaised"/> where the sewing closed a gap
+    /// The solid, with the warning <see cref="ModelingDiagnostics.SewToleranceRaised"/> where the sewing closed a gap
     /// past the edges' own tolerances (the gap, where, and the sewn edges); or a failure:
     /// <see cref="ModelingDiagnostics.EncloseOpen"/> where the faces leave edges free (they are its shapes), followed by
     /// one <see cref="ModelingDiagnostics.EncloseOpening"/> for each opening, its loop and largest gap;

@@ -110,12 +110,12 @@ public class SewingTests(ITestOutputHelper output)
         Say("sewn within 0.05", sewn);
         Assert.True(sewn.IsSuccess);
         Assert.True(sewn.Value.IsValid);
-        var raised = Assert.Single(sewn.Diagnostics, d => d.Code == ModelingDiagnostics.EncloseToleranceRaised);
+        var raised = Assert.Single(sewn.Diagnostics, d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.Equal(Severity.Warning, raised.Severity);
         Assert.Equal(g, V(raised, "gap"), 1e-6);
         Assert.Equal(4, V(raised, "count"));
         // The part carries it too
-        Assert.Contains(sewn.Value.Warnings, d => d.Code == ModelingDiagnostics.EncloseToleranceRaised);
+        Assert.Contains(sewn.Value.Warnings, d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         // Its volume lies between the walls' (4000) and the lifted top's (4000 + 400 · 0.03)
         Assert.InRange(sewn.Value.Volume, 4000 - 1e-6, 4000 + 400 * g + 1e-6);
         output.WriteLine(FormattableString.Invariant($"volume {sewn.Value.Volume:R}"));
@@ -133,7 +133,7 @@ public class SewingTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess);
         Assert.True(made.Value.IsValid);
         Assert.Equal(4000, made.Value.Volume, 4000 * 1e-6);
-        var raised = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.EncloseToleranceRaised).ToList();
+        var raised = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.SewToleranceRaised).ToList();
         if (said)
         {
             var d = Assert.Single(raised);
@@ -385,7 +385,7 @@ public class SewingTests(ITestOutputHelper output)
         Say("squares 4e-7 apart", made);
         Assert.True(made.IsSuccess);
         Assert.Single(made.Value.Shells());
-        var raised = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.EncloseToleranceRaised);
+        var raised = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.Equal(4e-7, V(raised, "gap"), 1e-9);
         // A smaller tolerance leaves them apart, refused as no one shell
         Assert.Equal(ModelingDiagnostics.SheetFailed, Sew([a, b], new SheetOptions { Tolerance = 1e-7 }).Error!.Code);
@@ -447,7 +447,7 @@ public class SewingTests(ITestOutputHelper output)
         Assert.Equal(ModelingDiagnostics.EncloseOpen, open.Error!.Code);
         Assert.Contains("0.03 mm at most from another opening's edges", open.Error.Message);
         Result<Part> sewn = Enclose([.. walls, lifted], new EncloseOptions { Tolerance = 0.05 });
-        Assert.Equal(0.03, V(sewn.Diagnostics.Single(d => d.Code == ModelingDiagnostics.EncloseToleranceRaised), "gap"), 1e-6);
+        Assert.Equal(0.03, V(sewn.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised), "gap"), 1e-6);
         Sketch quilt = Sew([.. walls]).Value;
         Assert.Equal(5, quilt.Faces().Count);
         Part slot = Extrude(new SlotCenterToCenter(20, 6), 5).Value;

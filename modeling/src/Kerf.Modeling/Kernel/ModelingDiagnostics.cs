@@ -1006,13 +1006,14 @@ public static class ModelingDiagnostics
     public static DiagnosticCode EncloseOpening { get; } = new("modeling.enclose-opening");
 
     /// <summary>
-    /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/> or
-    /// <see cref="Operations.Openings"/> closed a gap between edges further apart than their own tolerances allow (the sum
+    /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/>,
+    /// <see cref="Operations.Openings"/>, or a sheet's 2D fillet, chamfer or <c>CutSheet</c> closed a gap between edges further apart than their own tolerances allow (the sum
     /// of the two largest), within the sewing tolerance (decision 94502). The sewn edges carry tolerances that cover it.
     /// Values <c>gap</c> (mm, the largest), <c>tolerance</c> (what the edges there allow), <c>count</c> (edges) and
-    /// <c>x</c>, <c>y</c>, <c>z</c> (where); the sewn edges are its shapes: <c>modeling.enclose-tolerance-raised</c>.
+    /// <c>x</c>, <c>y</c>, <c>z</c> (where), <c>covered</c> (1 where every sewn edge's tolerance is at least its gap, else 0);
+    /// the sewn edges are its shapes: <c>modeling.sew-tolerance-raised</c> (decision 94507 measures it).
     /// </summary>
-    public static DiagnosticCode EncloseToleranceRaised { get; } = new("modeling.enclose-tolerance-raised");
+    public static DiagnosticCode SewToleranceRaised { get; } = new("modeling.sew-tolerance-raised");
 
     // ---- Wireframe: reference points, splines through points, joined curves (decisions 3411 to 3416) ----
 
