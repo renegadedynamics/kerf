@@ -1198,6 +1198,15 @@ internal class Bop : ToolsProvider
 
             // new solids
             NCollection_List<Shape> lsr = bs.Areas();
+            // Kerf (decision 94001): each face used by one solid of the operation's result bounds it, so one the builder
+            // kept in no solid was lost, which OCCT drops without an alert where its shell didn't close (avoiding internal
+            // shapes): the knurl of bug25983_1 fused with its mirror lost one whole piece of a knurl (32.8 for 54.04), and with
+            // its faces stating its fit's error everything
+            if (LostFaces(sfs, lsr))
+            {
+                AddError(new AlertSolidBuilderFailed());
+                return;
+            }
             //
             // add new solids to result
             itLS.Initialize(lsr);
@@ -1214,6 +1223,15 @@ internal class Bop : ToolsProvider
         {
             Shape sx = dmsts.ValueAt(i - 1);
             bb.Add(rc, sx);
+        }
+        //
+        // Kerf (decision 94001): a fuse of solids holds them, so one that builds no solid has failed, though OCCT returns it
+        // as a result: the knurl of OCCT's bug25983_1, its faces stating its fit's error, fused with its mirror, gave an empty
+        // compound with no alert (its split faces met in no closed shell)
+        if (_operation == global::Kerf.Engine.Booleans.Operation.Fuse && msa.Count != 0 && !new Iterator(rc).More())
+        {
+            AddError(new AlertSolidBuilderFailed());
+            return;
         }
         //
         if (lsc.IsEmpty())
@@ -1725,6 +1743,27 @@ internal class Bop : ToolsProvider
 
     // Stores the faces of the given solid into outgoing maps:
     // <theMFS> - not internal faces with reference to solid.
+    // Whether a face of the list is in none of the solids (decision 94001)
+    private static bool LostFaces(NCollection_List<Shape> faces, NCollection_List<Shape> solids)
+    {
+        HashSet<Shape> kept = new(ShapeHasher.Instance);
+        for (NCollection_List<Shape>.Iterator itS = new(solids); itS.More(); itS.Next())
+        {
+            for (Explorer exp = new(itS.Value(), ShapeKind.Face); exp.More(); exp.Next())
+            {
+                kept.Add(exp.Current());
+            }
+        }
+        for (NCollection_List<Shape>.Iterator itF = new(faces); itF.More(); itF.Next())
+        {
+            if (!kept.Contains(itF.Value()))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void MapFacesToBuildSolids(in Shape sol,
                                               IndexedMap<Shape, NCollection_List<Shape>> mfs)
     {
