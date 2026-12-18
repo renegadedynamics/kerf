@@ -2095,7 +2095,7 @@ public static class BooleanVolumes
         public Here Near(Face face, FaceSurfaceAdaptor surface)
         {
             List<(Placement Placement, InFace Classifier)> faces = [];
-            List<ResultPlane> planes = [];
+            List<ResultPlane>? planes = null;
             if (Tool.Surface(face, out Placement here) is { } own)
             {
                 if (_onSurface.TryGetValue(own, out var sharing))
@@ -2107,15 +2107,34 @@ public static class BooleanVolumes
                     Direction3D normal = surface.Plane().Axis.Direction;
                     if (s_scanAllPlanes)
                     {
-                        planes.AddRange(_planes.Where(p => p.World.Axis.Direction.IsParallel(normal, 1e-9)));
+                        planes = [.. _planes.Where(p => p.World.Axis.Direction.IsParallel(normal, 1e-9))];
                     }
                     else
                     {
-                        Parallel(normal, planes);
+                        planes = ParallelTo(normal);
                     }
                 }
             }
-            return new Here(faces, planes);
+            return new Here(faces, planes ?? []);
+        }
+
+        // Kerf (lane PRF3, decision 94103): the planes Parallel finds for a normal, found once for each normal and given
+        // again to every face with the same one, bit for bit: what Parallel finds depends on the normal and the planes
+        // alone, and the planes are fixed once made. A perforated plate's 330 faces have a handful of normals between them,
+        // and each face found its many parallel planes afresh, on every cut. The list is shared, so Here only reads it
+        private Dictionary<(long X, long Y, long Z), List<ResultPlane>>? _parallelTo;
+
+        private List<ResultPlane> ParallelTo(in Direction3D normal)
+        {
+            (long, long, long) key = (BitConverter.DoubleToInt64Bits(normal.X), BitConverter.DoubleToInt64Bits(normal.Y), BitConverter.DoubleToInt64Bits(normal.Z));
+            _parallelTo ??= [];
+            if (!_parallelTo.TryGetValue(key, out List<ResultPlane>? found))
+            {
+                found = [];
+                Parallel(normal, found);
+                _parallelTo[key] = found;
+            }
+            return found;
         }
 
         // Kerf (decision 2703): the planes whose normal IsParallel to `normal` within 1e-9, in _planes' order: what the scan

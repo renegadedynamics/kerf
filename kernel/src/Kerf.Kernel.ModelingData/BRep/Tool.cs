@@ -1773,7 +1773,8 @@ internal static class Tool
     }
 
     // modified by NIZNHY-PKV Fri Oct 17 14:09:58 2008 f
-    private static bool IsPlane(Surface? aS)
+    // Kerf (lane PRF3, decision 94104): internal, for the wire check's face-wide shortcut, which must ask what IsClosed asks
+    internal static bool IsPlane(Surface? aS)
     {
         bool bRet;
         PlaneSurface? gp;

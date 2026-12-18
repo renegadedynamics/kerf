@@ -448,7 +448,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         // A record that doesn't say what became of every part of what the step was given would credit the rest, rebuilt
         // unnamed, to the step: unknown instead, said by FacesMadeBy (the operations that keep what they were given guard
         // their records more closely: KeepsAllOf)
-        if (rule != CreditRule.ConsumeAll && record.Unaccounted(inputs.Select(i => i._shape), made._shape).Count > 0)
+        // Each shape's tracked sub-shapes, explored once for the questions below (decision 94102)
+        var tracked = new ModelHistory.TrackedMemo();
+        if (rule != CreditRule.ConsumeAll && record.Unaccounted(inputs.Select(i => i._shape), made._shape, tracked).Count > 0)
             return Lineage.AllUnknown(step, ancestors, gaps, made._shape);
         var credits = new Dictionary<Shape, Credit>(ShapeComparer.Same);
         foreach (var input in inputs)
@@ -457,7 +459,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 continue;
             // Read once, as the operation works out its own lineage: no index kept for it
             var read = input.KeysReader(keepIndex: false);
-            var subs = ModelHistory.TrackedSubshapes([input._shape]);
+            var subs = ModelHistory.TrackedSubshapes([input._shape], tracked);
             var read1 = new Credit[subs.Length];
             // A key two of the input's sub-shapes share: the same object given twice (a move or a split makes keys of their
             // own, decision 2759), so a link to either is marked as not telling which
@@ -486,7 +488,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         }
         bool given = inputs.Count > 0 || record.ExistingInputs.Count + record.AddedInputs.Count > 0;
         return Lineage.Of(step, ancestors, record, made._shape, s => credits.TryGetValue(s, out var c) ? c : null, rule, gaps, given,
-                          madeFromGone: madeFromGone);
+                          madeFromGone: madeFromGone, tracked: tracked);
     }
 
     /// <summary>A sub-shape of this object where its history and lineage recorded it: moved back if the object has moved since.</summary>
