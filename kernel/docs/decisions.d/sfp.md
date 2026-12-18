@@ -2,8 +2,8 @@
 
 93001. **`Surfaces.Folds(Face)` and `Surfaces.Folds(Surface, bounds)` prove a face's surface free of folds and self-crossings over its parameter box, or say loudly that they can't** (`Construction/FaceFoldProof.cs`, `FaceFoldProof.Piece.cs`, `Surfaces.Folds.cs`). The result is `Result<SurfaceFoldProof>`: an outcome (`SurfaceFoldOutcome`), a point `At` in the face's placement, and a `Reason`. The outcome is one of:
 - `Proved`;
-- `Folds`: the normal is seen to vanish inside the face;
-- `CrossesItself`: one point is found at two parameters that are not one point of the face;
+- `Folds`: the normal is seen to vanish inside the face and to turn back across that point;
+- `CrossesItself`: one point is found, to 5e-14 of the size, at two parameters shown to be two points of the face (93002);
 - `NotProved`: where and why.
 
 The facade never fails: an engine failure and a face with no surface are `NotProved`.
@@ -17,7 +17,7 @@ The facade never fails: an engine failure and a face with no surface are `NotPro
    S_u lies in its cone and S_v in its, so the normal never vanishes. Over the patch's rectangle, which is convex, S(q) − S(p) = Δu·Ā + Δv·B̄ with Ā and B̄ nonzero and not parallel, so the patch is also one-to-one (decision 3422's argument).
 
    Halved six times each way, a patch still not proved is sampled at nine points:
-   - a vanishing normal inside the face is `Folds`;
+   - a vanishing normal inside the face (S_u and S_v parallel to 1e-9 rad at the sample, or either 1e-9 of its own fastest over the samples, each measured at its own sample, since a rational patch's speed may vary by millions within it) is `Folds` only where the normal turns back across it: the normals 1e-6 of a side either way, along u, v or a diagonal, each derivative above rounding, point within 1e-3 rad of opposite ways. Across a fold or a pinch the normal is ±δ·its gradient to δ², so it does. Where it doesn't, as at a derivative stalling at a crease (a doubled pole), it is `NotProved`;
    - one on the face's boundary, or a normal that turns over, is `NotProved`. These may be a bend too sharp to tell from a fold, or a valid corner where two sides meet tangent.
 
    A patch halved 18 times in all and still not proved is `NotProved`.
@@ -28,8 +28,10 @@ The facade never fails: an engine failure and a face with no surface are `NotPro
    - **Apart.** For the remaining pairs, the joined proof is tried first over the rectangle holding both, which settles pieces near in parameters. Then the pieces are halved until one of these parts them: their boxes; the plane square to the line between their middles; or a slab along either's normal or square to a side of each, which parts two skew rulings of a sheet a turn apart. Each piece is halved in turn, across the way its poles bend more, since halving a ruled piece along its rulings would only multiply the pairs. At depth 8 the joined proof is tried once over the whole pair.
 
      A crossing is looked for every six halvings (see 93002). At depth 24 the pair is `NotProved` ("too near to tell apart").
-4. **Seams.** A side is closed if its first and last rows of poles and weights are equal to 1e-13 of the size; they are then snapped equal, so the surface is continuous across the seam. Pieces either side of a closed side touch, and the joined proof runs across it. A rectangle wider than a period is never proved.
-5. **Poles.** A pole is a boundary row whose poles are all one point T to 1e-13 of the size; the row is snapped to T, keeping its weights. Pole rows along u are handled by exchanging u and v; poles along both directions are `NotProved`. On a pole's row, S − T = v·Hh/w, so S_u = v·(Hh_u·w − Hh·w_u)/w². The tip numerator's control vectors bound S_u's direction off the pole and its limit on it (0.12.1's `ProvedAtTip`).
+4. **Seams.** A side is closed if its first and last rows of poles are equal to 1e-13 of the size and their weights are in one ratio to 1e-13: a row's weights scaled together leave its curve as it is. The last row is then snapped to the first times that ratio (exactly the first where the weights are equal), so the surface is continuous across the seam. Pieces either side of a closed side touch, and the joined proof runs across it. A rectangle wider than a period is never proved.
+
+   **The rectangle asked about.** A span wider than a period, beyond 1e-9 of it (a face box's rounding), is `NotProved` ("wider than a period"): it covers the surface more than once, and a trimmed surface would fold it back into one period. So is a range outside a non-periodic surface, beyond 1e-9 of its range: it is not cut back to the surface. Within that rounding, the span is brought back to the period or the surface. Both are checked on the surface as given, before a trimmed surface is made of it, and again on the B-spline.
+5. **Poles.** A pole is a boundary row whose poles are all one point T to 1e-13 of the size; the row is snapped to T, keeping its weights. A patch may reach both poles (a lemon in one span): it keeps each pole's own point, snapped on its own row, and is proved only once halved across. Pole rows along u are handled by exchanging u and v; poles along both directions are `NotProved`. On a pole's row, S − T = v·Hh/w, so S_u = v·(Hh_u·w − Hh·w_u)/w². The tip numerator's control vectors bound S_u's direction off the pole and its limit on it (0.12.1's `ProvedAtTip`).
 
    In a joined rectangle that reaches the pole's row:
    - two points off the row are joined by a segment off the row, where that bound holds;
@@ -52,7 +54,10 @@ The facade never fails: an engine failure and a face with no surface are `NotPro
 - an interior crease (a C0 knot) sharper than the cones allow;
 - two parts of the face closer than the halvings can part (coil turns 1e-8 apart);
 - poles along both directions;
-- a near-closed side whose rows differ by more than 1e-13 of the size;
+- a near-closed side whose rows differ by more than 1e-13 of the size (never `CrossesItself` either: see 93002);
+- a row collapsed nearly to a point, but not to 1e-13 of the size (as a revolved cap's apex ring of 1e-9);
+- a crease where a derivative stalls (its normal vanishes without turning back);
+- a span wider than a period, or a range outside a non-periodic surface;
 - a surface of a kind other than B-spline, Bézier, plane, cylinder, cone, sphere or torus;
 - a face trimmed inside its box, which is proved over the whole box.
 
@@ -62,7 +67,12 @@ The facade never fails: an engine failure and a face with no surface are `NotPro
 - the two nearest of the two pieces' 4 × 4 samples, along a line of one's parameters each way;
 - each sampled segment of one passing through a sampled triangle of the other, edges included (a crossing on the pieces' own edges is still one).
 
-The unknowns are a point along the line of one piece's parameters and the other's (u, v). It runs on the face's own patches, not the pieces, so a crossing just across a piece's edge or a sliver of a span is still found. A crossing is said only where the two points agree to 1e-12 of the size (rounding's, not a tolerance's: two sheets 1e-9 apart are `NotProved`) and the two parameter pairs are two points of the face: more than 1e-7 of a side apart round a closed side, and not both on a pole's row. That is a point the surface passes through twice. Anything less is `NotProved`. The tests check every crossing independently:
+The unknowns are a point along the line of one piece's parameters and the other's (u, v). It runs on the face's own patches, not the pieces, so a crossing just across a piece's edge or a sliver of a span is still found. A crossing is said only where the two points agree to 5e-14 of the size, under the 1e-13 to which seams and poles are identified (rounding's, not a tolerance's: two sheets 1e-9 apart are `NotProved`), and the two parameter pairs are shown to be two points of the face:
+- more than 1e-7 of a side apart round a closed side, and not both on a pole's row (else one point: Newton's method came to one place twice);
+- not on or beside (1e-6 of the side) opposite rows of an open side;
+- the surface leaving the point by more than 1e-7 of the size along the straight way between them.
+
+That is a point the surface passes through twice. The last two keep a seam open by a little more than 1e-13, or a row collapsed nearly to a point, from being taken for a crossing of its own two sides (review 1: an octagonal tube open by 5e-12, a cap whose apex was a ring of 1e-9). A meeting that fails them is `NotProved` there ("may be one point of the face"), and that pair is searched no further. Anything less is `NotProved`. The tests check every crossing independently:
 - the spiral's point is found by a fine search of the sheet's first turn and of its second;
 - the rational loop's crossing is at (10, 0.27) by its formula;
 - a crease's crossing is at x = 7.5 by its lines.

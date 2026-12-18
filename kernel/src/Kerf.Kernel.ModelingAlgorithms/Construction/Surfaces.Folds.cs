@@ -21,15 +21,19 @@ public static partial class Surfaces
     /// boxes meet are proved to share no point: by their boxes or a plane between them, halving to a depth; next to each
     /// other, by the cones of the rectangle that holds both. A fold or a crossing anywhere, however small and however near
     /// the boundary, a flat bow-tie included, keeps the face from being <see cref="SurfaceFoldOutcome.Proved"/>.</para>
-    /// <para>A closed face's seam (its first and last rows of poles equal) and a pole (a boundary row of poles all one
-    /// point, as a sphere's) are proved across: points that are one point there count as one. A row collapsed inside the
-    /// box is a pinch, not a pole.</para>
-    /// <para><see cref="SurfaceFoldOutcome.Folds"/> is said only where the normal is seen to vanish inside the face;
-    /// <see cref="SurfaceFoldOutcome.CrossesItself"/> only where a point common to two separate parts of the surface is
-    /// found by Newton's method to 1e-12 of its size (two parts a tolerance apart don't count as meeting). Anything else not proved is
-    /// <see cref="SurfaceFoldOutcome.NotProved"/>, naming where and why: a normal that turns over without being seen to
-    /// vanish, two parts too near to tell apart, an interior crease sharper than the cones allow, a near-closed seam,
-    /// poles along both directions, or the work limit. It is never proved where it isn't.</para>
+    /// <para>A closed face's seam (its first and last rows of poles equal, their weights equal or in one ratio, to 1e-13 of
+    /// its size) and a pole (a boundary row of poles all one point, as a sphere's) are proved across: points that are one
+    /// point there count as one. A row collapsed inside the box is a pinch, not a pole.</para>
+    /// <para><see cref="SurfaceFoldOutcome.Folds"/> is said only where the normal is seen to vanish inside the face and to
+    /// turn back across that point; <see cref="SurfaceFoldOutcome.CrossesItself"/> only where a point common to two
+    /// separate parts of the surface is found by Newton's method to 5e-14 of its size (two parts a tolerance apart don't
+    /// count as meeting), at parameters shown to be two points of the face: not beside opposite sides of an open face (a
+    /// seam a little open), and with the surface leaving the point between them (not a row collapsed nearly to a point).
+    /// Anything else not proved is <see cref="SurfaceFoldOutcome.NotProved"/>, naming where and why: a normal that turns
+    /// over without being seen to vanish, or vanishes without turning back (a crease where a derivative stalls), two parts
+    /// too near to tell apart, an interior crease sharper than the cones allow, a near-closed seam or a row nearly a point
+    /// (never said to cross), poles along both directions, a box wider than a period or outside the surface, or the work
+    /// limit. It is never proved where it isn't.</para>
     /// <para>B-spline and Bézier surfaces, and the trimmed ones of them, are proved over the face's parameter box; a
     /// cylinder, cone, sphere and torus are converted to a B-spline exactly first; a plane is proved at once. Other kinds
     /// are not proved. A face trimmed inside its box is proved over the whole box, so a fold outside the face but within
@@ -140,7 +144,7 @@ public enum SurfaceFoldOutcome
     /// <summary>Proved: its normal never vanishes, and it passes through no point twice.</summary>
     Proved,
 
-    /// <summary>It folds or pinches: its normal is seen to vanish at <see cref="SurfaceFoldProof.At"/>.</summary>
+    /// <summary>It folds or pinches: its normal is seen to vanish at <see cref="SurfaceFoldProof.At"/>, turning back across it.</summary>
     Folds,
 
     /// <summary>It passes through itself: <see cref="SurfaceFoldProof.At"/> is a point found on two separate parts of it.</summary>

@@ -21,8 +21,8 @@ namespace Kerf.Construction;
 /// between them or a slab along a normal, halving to a depth, and by the joined proof where they are near in parameters.
 /// </para>
 /// <para>
-/// <b>Seams and poles.</b> A side whose first and last rows of poles are equal (to 1e-13 of the size; snapped equal) is
-/// closed: pieces either side of it touch, and the joined proof runs across it on the unwrapped parameters. A boundary row
+/// <b>Seams and poles.</b> A side whose first and last rows of poles are equal, their weights in one ratio (to 1e-13 of
+/// the size; snapped so) is closed: pieces either side of it touch, and the joined proof runs across it on the unwrapped parameters. A boundary row
 /// all of whose poles are one point (to 1e-13 of the size; snapped) is a pole: there S_u is v·(Hh_u·w − Hh·w_u)/w², the
 /// tip's factor taken out (decision 3252), so the cones bound its direction off the pole and its limit on it, and every
 /// point off the pole's row lies away from the pole (S − T is the integral of S_v from the row). The pole's row is one
@@ -30,7 +30,7 @@ namespace Kerf.Construction;
 /// </para>
 /// <para>
 /// <b>Outcomes.</b> Proved only where every step held. A pinch seen (a sampled normal vanishing on a leaf halved six times
-/// each way) is a fold; a crossing is said only where two tiny pieces' sampled triangles cross and Newton's method then
+/// each way, and turning back across that point) is a fold; a crossing is said only where two tiny pieces' sampled triangles cross and Newton's method then
 /// finds a common point of the two pieces to 5e-14 of the size (under the 1e-13 to which seams and poles are identified),
 /// at two parameters that are two points of the face (see Distinct). Anything else unsettled (a normal turning over without
 /// vanishing, two pieces too near to tell apart, the work limit) is not proved, naming where.
