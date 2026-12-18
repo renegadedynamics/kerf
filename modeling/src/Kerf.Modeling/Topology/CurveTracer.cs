@@ -551,6 +551,7 @@ internal static class CurveTracer
             var b = projector.At(start[i]);
             Walk(projector, samples[^1], b, FinestShare, tolerance, samples);
         }
+        var clean = new Dictionary<(double, double, int, Point3D), Fit>();
         for (int round = 0; ; round++)
         {
             var branches = Branches(samples, tolerance);
@@ -564,28 +565,47 @@ internal static class CurveTracer
                         ? "The curve, projected, meets none of the faces anywhere along it."
                         : string.Create(CultureInfo.InvariantCulture, $"The curve, projected, meets the faces only at {touches} point{(touches == 1 ? "" : "s")}, with no stretch of curve on them."),
                     [("touches", touches)], request.Given);
-            var branch = Chosen(branches.Select(c => c.Select(x => x.H.Point).ToList()).ToList(), request.Near, size, request.Given,
-                                "The curve, projected, falls into");
-            var chosen = branches[branch];
-
-            var fitted = Fitted(chosen, projector, source, tolerance, size);
-            if (fitted.Jump is null && fitted.Lost is null)
-                return Finished(fitted, chosen, branches.Count, source, tolerance, size, request.Given);
+            // Every branch fitted and checked before any is counted, chosen or shown, so the count and the branches shown
+            // are the true ones (a branch the tracing joined across a hole is two); a branch already fitted is kept
+            var fits = new Fit[branches.Count];
+            var redo = new List<Fit>();
+            for (int i = 0; i < branches.Count; i++)
+            {
+                var key = (branches[i][0].S.T, branches[i][^1].S.T, branches[i].Count, branches[i][0].H.Point);
+                if (!clean.TryGetValue(key, out var fit))
+                {
+                    fit = Fitted(branches[i], projector, source, tolerance, size);
+                    if (fit.Jump is null && fit.Lost is null)
+                        clean[key] = fit;
+                    else
+                        redo.Add(fit);
+                }
+                fits[i] = fit;
+            }
+            if (redo.Count == 0)
+            {
+                var branch = Chosen(branches.Select(c => c.Select(x => x.H.Point).ToList()).ToList(), request.Near, size, request.Given,
+                                    "The curve, projected, falls into");
+                return Finished(fits[branch], branches[branch], branches.Count, source, tolerance, size, request.Given);
+            }
             if (round >= MostJumps)
                 throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
-                        $"The projection couldn't be traced: after {MostJumps} rounds the fit still finds it leaving the faces or jumping between points the tracing linked, near {fitted.Worst.Describe()}."),
-                    At(fitted.Worst), request.Given);
-            if (fitted.Jump is { } jump)
+                        $"The projection couldn't be traced: after {MostJumps} rounds the fit still finds it leaving the faces or jumping between points the tracing linked, near {redo[0].Worst.Describe()}."),
+                    At(redo[0].Worst), request.Given);
+            foreach (var fitted in redo)
             {
-                // The fit found the projection jumping where the tracing saw it move smoothly (a jump small beside the
-                // samples' spacing): the samples are split there and the branches found again
-                Split(samples, projector, jump, source.Count);
-            }
-            else
-            {
-                // The fit found a point where the projection isn't on the branch's face (a hole, a gap, another face
-                // rising between samples): it is traced afresh either side of that point and the branches found again
-                Reveal(samples, projector, fitted.Lost!.Value, source.Count, tolerance);
+                if (fitted.Jump is { } jump)
+                {
+                    // The fit found the projection jumping where the tracing saw it move smoothly (a jump small beside the
+                    // samples' spacing): the samples are split there and the branches found again
+                    Split(samples, projector, jump, source.Count);
+                }
+                else
+                {
+                    // The fit found a point where the projection isn't on the branch's face (a hole, a gap, another face
+                    // rising between samples): it is traced afresh either side of that point and the branches found again
+                    Reveal(samples, projector, fitted.Lost!.Value, source.Count, tolerance);
+                }
             }
         }
     }
@@ -1025,7 +1045,6 @@ internal static class CurveTracer
         var widest = worst;
         var parameters = Checked(curve, SectionChecks * chain.Count);
         var measured = new List<(double D, double T)>();
-        var along = new List<Point3D>();
         (double D, double Sine) Off(double t)
         {
             var q = curve.Evaluate(t);
@@ -1040,13 +1059,14 @@ internal static class CurveTracer
             Cancellation.Current.ThrowIfCancellationRequested();
             var (d, s) = Off(t);
             var q = curve.Evaluate(t);
-            along.Add(q);
             measured.Add((d, t));
             if (d > deviation)
                 (deviation, worst) = (d, q);
             if (s > sine)
                 (sine, widest) = (s, q);
         }
+        // Nothing is measured finer than the point Newton's method settles to: the deviation is at least that
+        deviation = Math.Max(deviation, settled);
         // The largest few refined to their peak
         foreach (int k in Enumerable.Range(0, measured.Count).OrderByDescending(k => measured[k].D).Take(SectionPeaks))
         {
@@ -1058,11 +1078,11 @@ internal static class CurveTracer
         // Tangent all along: faces lying on each other over an area meet in a region, whatever curves (their boundaries) the
         // section gives: an area found on a grid, or the curve itself along a boundary of either face
         var common = sine < TangentSine
-            ? Overlap(a, b, tolerance) ?? Overlap(b, a, tolerance) ?? OnBoundary([a, b], along, tolerance)
+            ? Overlap(a, b, tolerance) ?? Overlap(b, a, tolerance) ?? OneSurface(sa, sb, curve, size, tolerance)
             : null;
         if (common is { } overlap)
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
-                    $"The faces lie on each other over an area (at {overlap.Describe()} among others): they meet in a region, not a curve, and the curve the section gives is that region's boundary."),
+                    $"The faces lie on each other over an area (at {overlap.Describe()} among others): they meet in a region (or along a common edge), not only in a curve, and the curve the section gives is that region's outline."),
                 At(overlap, ("overlap", 1)), given);
         if (sine < TangentSine && !(sine <= ClosedFormSine && deviation <= RoundingShare * Math.Max(1, size)))
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
@@ -1137,15 +1157,36 @@ internal static class CurveTracer
         return l > 0 ? n * (1 / l) : null;
     }
 
-    // A point of the curve's, all of whose points lie within the tolerance of the faces' boundaries: the curve runs along
-    // them (where two faces lie on each other, the section is their overlap's outline, of pieces of either's boundary)
-    private static Point3D? OnBoundary(Face[] faces, List<Point3D> points, double tolerance)
+    // A point of the curve where the two surfaces are one: stepped a hundredth of the size square to the curve within the
+    // first surface, either way, each point lies on the second within the tolerance. Faces on one surface meet in a region
+    // (or along a common edge), never only in a curve: the section of two such faces is their overlap's outline. Two
+    // surfaces merely tangent along the curve part by about the step squared times the difference of their curvatures
+    // across it (a cylinder r = 1 on a plane, stepped 0.12: 7e-3); seams and the faces' boundaries play no part
+    private static Point3D? OneSurface(Surface sa, Surface sb, Curve3D curve, double size, double tolerance)
     {
-        var edges = faces.SelectMany(f => f.Edges()).ToList();
-        foreach (var p in points)
-            if (!edges.Any(e => e.DistanceTo(p) <= tolerance))
-                return null;
-        return points[points.Count / 2];
+        double step = 1e-2 * Math.Max(1, size);
+        for (int i = 1; i <= 7; i++)
+        {
+            double t = curve.FirstParameter + (curve.LastParameter - curve.FirstParameter) * i / 8;
+            var q = curve.Evaluate(t);
+            var along = curve.Derivative(t, 1);
+            if (!sa.TryProjectNearest(q, out var pa) || Normal(sa, pa) is not { } n || !(along.Magnitude > 0))
+                continue;
+            var side = along.Cross(n);
+            side *= step / side.Magnitude;
+            bool one = true;
+            foreach (var p in new[] { q + side, q - side })
+            {
+                if (!sa.TryProjectNearest(p, out var onA) || !sb.TryProjectNearest(onA.Point, out var onB) || onB.Distance > tolerance)
+                {
+                    one = false;
+                    break;
+                }
+            }
+            if (one)
+                return q;
+        }
+        return null;
     }
 
     // A point of the first face, on a 7 x 7 grid of its parameter box, that lies on the second within the tolerance, with
