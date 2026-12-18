@@ -219,7 +219,9 @@ public class SweepWireTests
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         var warning = Assert.Single(swept.Value.Shape.Warnings, w => w.Code.Value == "geometry.conversion-inexact");
         Assert.Equal(1e-6, warning.Values.Single(v => v.Name == "largest").Value, 12);
-        Assert.Equal(1e-8, warning.Values.Single(v => v.Name == "tolerance").Value, 1e-10);
+        // The fit wanted: 1e-5 of the reach of 1e-4 (kernel decision 93201, placeholder; 1e-4 of it, 1e-8, before), against
+        // the least a sweep is fitted to, 1e-6
+        Assert.Equal(1e-9, warning.Values.Single(v => v.Name == "tolerance").Value, 1e-11);
     }
 
     // Review 1, S1: a rib along a semicircle of radius 2 reaching within 0.002 to 0.01 of its centre; its planar and
