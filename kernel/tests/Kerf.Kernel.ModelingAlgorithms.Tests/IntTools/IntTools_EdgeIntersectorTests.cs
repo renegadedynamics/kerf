@@ -112,6 +112,79 @@ public class IntTools_EdgeIntersectorTests
         }
     }
 
+    // Decision 95301: a rational B-spline face with a knot inside each way is localised, and the pairs its poles' hull
+    // proves apart are dropped. The twelve edges of a box through it meet it where they meet the face's two halves split at
+    // the U knot (each half has two U knots, so isn't localised: the exact intersection answers there)
+    [Fact]
+    public void EdgeFace_OnARationalKnottedFace_MeetsItWhereItsHalvesAre()
+    {
+        Point3D[] aPoles = new Point3D[25];
+        double[] aWeights = new double[25];
+        for (int i = 0; i < 5; i++)
+        {
+            for (int j = 0; j < 5; j++)
+            {
+                aPoles[(i * 5) + j] = new Point3D(2.5 * i, 2.5 * j, 3 * Math.Sin(0.8 * i) * Math.Cos(0.6 * j));
+                aWeights[(i * 5) + j] = 0.5 + (1.5 * (((i * 7) + (j * 3)) % 5) / 4.0);
+            }
+        }
+        BSplineSurface aSurface = new(new Grid<Point3D>(aPoles, 5, 5), [0, 1, 2.2], [0, 0.5, 1], [4, 1, 4], [4, 1, 4], 3, 3,
+                                      weights: new Grid<double>(aWeights, 5, 5));
+        global::Kerf.Topology.Face aWhole = new MakeFace(aSurface, 0, 2.2, 0, 1, 1e-7).Face();
+        global::Kerf.Topology.Face[] aHalves =
+        [
+            new MakeFace(aSurface.Segmented(0, 1, 0, 1), 0, 1, 0, 1, 1e-7).Face(),
+            new MakeFace(aSurface.Segmented(1, 2.2, 0, 1), 1, 2.2, 0, 1, 1e-7).Face(),
+        ];
+        List<double> Meets(global::Kerf.Topology.Edge theEdge, params global::Kerf.Topology.Face[] theFaces)
+        {
+            List<double> aParams = [];
+            foreach (global::Kerf.Topology.Face aFace in theFaces)
+            {
+                EdgeFace anEF = new();
+                anEF.SetEdge(theEdge);
+                anEF.SetFace(aFace);
+                Tool.Range(theEdge, out double f, out double l);
+                anEF.SetRange(f, l);
+                anEF.Perform();
+                Assert.True(anEF.IsDone);
+                for (int k = 1; k <= anEF.CommonParts().Length(); k++)
+                {
+                    Assert.Equal(ShapeKind.Vertex, anEF.CommonParts().Value(k).Type());
+                    aParams.Add(anEF.CommonParts().Value(k).VertexParameter1());
+                }
+            }
+            aParams.Sort();
+            // a point on the knot is found on both halves
+            return [.. aParams.Where((t, i) => i == 0 || t - aParams[i - 1] > 1e-6)];
+        }
+        int aMet = 0;
+        foreach ((double x0, double y0) in new[] { (3.0, 3.0), (1.0, 4.5), (4.0, 0.5) })
+        {
+            double x1 = x0 + 4, y1 = y0 + 4, z0 = -2, z1 = 2;
+            foreach ((Point3D a, Point3D b) in new[]
+                     {
+                         (new Point3D(x0, y0, z0), new Point3D(x0, y0, z1)), (new Point3D(x1, y0, z0), new Point3D(x1, y0, z1)),
+                         (new Point3D(x1, y1, z0), new Point3D(x1, y1, z1)), (new Point3D(x0, y1, z0), new Point3D(x0, y1, z1)),
+                         (new Point3D(x0, y0, z0), new Point3D(x1, y0, z0)), (new Point3D(x0, y0, z1), new Point3D(x1, y0, z1)),
+                         (new Point3D(x0, y0, z0), new Point3D(x0, y1, z0)), (new Point3D(x0, y0, z1), new Point3D(x0, y1, z1)),
+                         (new Point3D(x1, y0, z0), new Point3D(x1, y1, z0)), (new Point3D(x1, y0, z1), new Point3D(x1, y1, z1)),
+                         (new Point3D(x0, y1, z0), new Point3D(x1, y1, z0)), (new Point3D(x0, y1, z1), new Point3D(x1, y1, z1)),
+                     })
+            {
+                global::Kerf.Topology.Edge anEdge = new MakeEdge(a, b).Edge();
+                List<double> aWholeMeets = Meets(anEdge, aWhole), aHalvesMeet = Meets(anEdge, aHalves);
+                Assert.Equal(aHalvesMeet.Count, aWholeMeets.Count);
+                for (int k = 0; k < aWholeMeets.Count; k++)
+                {
+                    Assert.Equal(aHalvesMeet[k], aWholeMeets[k], 1e-7);
+                }
+                aMet += aWholeMeets.Count;
+            }
+        }
+        Assert.True(aMet >= 6, $"{aMet} meetings");
+    }
+
     [Fact]
     public void EdgeFace_NotStarted_AndDegenerated()
     {
