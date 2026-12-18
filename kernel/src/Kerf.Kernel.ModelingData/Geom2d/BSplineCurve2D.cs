@@ -2358,6 +2358,53 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
         return copy;
     }
 
+    /// <summary>
+    /// Kerf (decision 95701): the periodic copy SetPeriodic makes where it is this same curve, else null (see
+    /// <see cref="BSplineCurve3D.PeriodicIfSame"/>: a clamped closed curve whose end weights differ is another curve
+    /// once periodic).
+    /// </summary>
+    internal BSplineCurve2D? PeriodicIfSame(double tolerance)
+    {
+        BSplineCurve2D copy = new BSplineCurve2D(this);
+        if (_periodic)
+        {
+            return copy;
+        }
+        copy.SetPeriodic();
+        return AgreesWith(copy, tolerance) ? copy : null;
+    }
+
+    /// <summary>
+    /// Kerf (decision 95701): whether <paramref name="other"/>, whose breakpoints are among this curve's knots, is this
+    /// curve on its range: on every span, at 2·Degree + 3 parameters, the two lie within <paramref name="tolerance"/>
+    /// (plus the rounding of the poles' size). Two rational spans of degree p that meet at 2p + 1 parameters are the
+    /// same span.
+    /// </summary>
+    internal bool AgreesWith(Curve2D other, double tolerance)
+    {
+        double size = 0;
+        for (int i = _poles.Lower(); i <= _poles.Upper(); i++)
+        {
+            Point2D p = _poles[i];
+            size = Math.Max(size, Math.Max(Math.Abs(p.X), Math.Abs(p.Y)));
+        }
+        double allowed = tolerance + 1.0e-14 * size;
+        int samples = 2 * _deg + 2;
+        for (int k = FirstUKnotIndex(); k < LastUKnotIndex(); k++)
+        {
+            double u0 = _knots[k], u1 = _knots[k + 1];
+            for (int s = 0; s <= samples; s++)
+            {
+                double u = s == samples ? u1 : u0 + (u1 - u0) * s / samples;
+                if (Value(u).DistanceSquaredTo(other.Value(u)) > allowed * allowed)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /// <summary>A copy of this periodic curve with its origin at the knot of index Index.</summary>
     internal BSplineCurve2D WithOrigin(int index)
     {

@@ -815,6 +815,27 @@ internal partial class UnifySameDomain : Transient
                             isPeriodicCopy  = true;
                         }
 
+                        // Kerf (decision 95701): made periodic only where the periodic surface is this one. SetUPeriodic
+                        // drops the last row of poles and lets the first stand in for it, so a surface whose end rows'
+                        // weights are in another ratio (a loft joined round its loop, cut in two and fused again) became
+                        // another surface and the fused solid another solid (6583.89 for 6470.58), valid and unsaid.
+                        // Left as it is, the merged face isn't valid and the operation says so. The periodic form may lie
+                        // as far off as the seam's own tolerance: a surface closed only to its edges' tolerance is snapped
+                        // shut within it, as before.
+                        BSplineSurface trial = (BSplineSurface)bSplineSurface.Copy();
+                        if (toMakeUPeriodic)
+                        {
+                            trial.SetUPeriodic();
+                        }
+                        if (toMakeVPeriodic)
+                        {
+                            trial.SetVPeriodic();
+                        }
+                        if (!bSplineSurface.AgreesWith(trial, Math.Max(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(edgeWith2pcurves))))
+                        {
+                            toMakeUPeriodic = toMakeVPeriodic = false;
+                        }
+
                         if (toMakeUPeriodic)
                         {
                             bSplineSurface.SetUPeriodic();

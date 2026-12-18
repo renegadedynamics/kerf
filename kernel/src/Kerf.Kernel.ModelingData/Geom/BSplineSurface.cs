@@ -3460,6 +3460,50 @@ public sealed partial class BSplineSurface : BoundedSurface
         return copy;
     }
 
+    /// <summary>
+    /// Kerf (decision 95701): whether <paramref name="other"/>, whose breakpoints are among this surface's knots, is
+    /// this surface on its bounds: on every patch, at (2·UDegree + 3) by (2·VDegree + 3) parameters, the two lie within
+    /// <paramref name="tolerance"/> (plus the rounding of the poles' size). Two rational patches of degrees p and q that
+    /// meet on a grid of 2p + 1 by 2q + 1 are the same patch. SetUPeriodic and SetVPeriodic drop the last row of poles
+    /// and let the first stand in for it: a surface closed with its end rows' weights in another ratio (a loft joined
+    /// round its loop) becomes another surface.
+    /// </summary>
+    internal bool AgreesWith(Surface other, double tolerance)
+    {
+        double size = 0;
+        for (int i = _poles.LowerRow(); i <= _poles.UpperRow(); i++)
+        {
+            for (int j = _poles.LowerCol(); j <= _poles.UpperCol(); j++)
+            {
+                Point3D p = _poles[i, j];
+                size = Math.Max(size, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+            }
+        }
+        double allowed = tolerance + 1.0e-14 * size;
+        int uSamples = 2 * _uDeg + 2, vSamples = 2 * _vDeg + 2;
+        for (int ku = FirstUKnotIndex(); ku < LastUKnotIndex(); ku++)
+        {
+            double u0 = _uKnots[ku], u1 = _uKnots[ku + 1];
+            for (int kv = FirstVKnotIndex(); kv < LastVKnotIndex(); kv++)
+            {
+                double v0 = _vKnots[kv], v1 = _vKnots[kv + 1];
+                for (int su = 0; su <= uSamples; su++)
+                {
+                    double u = su == uSamples ? u1 : u0 + (u1 - u0) * su / uSamples;
+                    for (int sv = 0; sv <= vSamples; sv++)
+                    {
+                        double v = sv == vSamples ? v1 : v0 + (v1 - v0) * sv / vSamples;
+                        if (EvalD0(u, v).DistanceSquaredTo(other.EvalD0(u, v)) > allowed * allowed)
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     /// <summary>A copy made U-periodic (see <see cref="SetUPeriodic"/>).</summary>
     public BSplineSurface WithUPeriodic()
     {

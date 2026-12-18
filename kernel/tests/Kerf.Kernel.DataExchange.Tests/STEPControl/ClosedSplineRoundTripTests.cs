@@ -1,0 +1,266 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Exchange.Step.Export.Geometry;
+using Kerf.Engine.Exchange.Step.Geometry;
+using Kerf.Engine.Healing.Checks;
+using Kerf.Exchange;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+using StepToGeom = Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom;
+
+namespace Kerf.Kernel.DataExchange.Tests.STEPControl;
+
+/// <summary>
+/// A closed B-spline written to STEP and read back is the same curve (lane STX). The reader makes a closed curve
+/// periodic, as OCCT's does (CAX-IF TRJ4), by dropping its last pole; a clamped rational curve whose end weights
+/// differ (a loft joined round its loop: weights 1 to 3.06 along the joined edge) then became another curve, and a
+/// joined loft read back another solid, 6583.89 for 6470.58, valid and unsaid. Now the curve is made periodic only
+/// where its periodic form is the same curve.
+/// </summary>
+public class ClosedSplineRoundTripTests
+{
+    private static Shape Fixture(string name)
+    {
+        using Stream stream = typeof(ClosedSplineRoundTripTests).Assembly.GetManifestResourceStream($"STEPControl.Issues.{name}.brep")!;
+        Result<Shape> read = Brep.Read(stream);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        return read.Value;
+    }
+
+    private static Shape ThroughStep(Shape shape)
+    {
+        using var stream = new MemoryStream();
+        Result written = Step.Write(shape, stream);
+        Assert.True(written.IsSuccess, written.Error?.Message);
+        stream.Position = 0;
+        Result<ModelNode> read = Step.Read(stream);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        return read.Value.ToShape().Value;
+    }
+
+    private static double Volume(Shape shape) => shape.AllSolids().Sum(s => s.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value);
+
+    private static double Area(Shape shape) => shape.IntegrateArea(new MassOptions { Tolerance = 1e-9 }).Value;
+
+    // ---- the lofts of lane THK, joined round their loops into one closed rational face and split into faces
+
+    [Theory]
+    [InlineData("loft-ellipse-square-ends")]
+    [InlineData("loft-seven-ellipses")]
+    [InlineData("loft-seven-ellipses-square")]
+    public void A_joined_loft_reads_back_from_STEP_as_the_same_solid(string name)
+    {
+        Shape joined = Fixture(name + "-joined");
+        Shape split = Fixture(name + "-split");
+        double volume = Volume(joined);
+        double area = Area(joined);
+        // the joined loft is the split one's solid: the measure is independent of how its side is cut into faces
+        Assert.Equal(Volume(split), volume, 1e-7 * volume);
+        Assert.Equal(Area(split), area, 1e-7 * area);
+
+        foreach (Shape shape in new[] { joined, split })
+        {
+            Shape read = ThroughStep(shape);
+            Assert.True(new Analyzer(read).IsValid());
+            Assert.Equal(volume, Volume(read), 1e-7 * volume);
+            Assert.Equal(area, Area(read), 1e-7 * area);
+        }
+    }
+
+    [Fact]
+    public void The_ellipse_with_square_ends_is_its_measured_volume()
+    {
+        // lane THK's figure for the loft, which a read made 6583.89
+        Assert.Equal(6470.58, Volume(ThroughStep(Fixture("loft-ellipse-square-ends-joined"))), 0.005);
+    }
+
+    [Theory]
+    [InlineData("loft-ellipse-square-ends")]
+    [InlineData("loft-seven-ellipses")]
+    public void A_joined_loft_cut_in_two_and_fused_again_is_never_another_solid(string name)
+    {
+        // the fuse unifies the two halves of the side face, on one surface, across the seam; making that surface
+        // periodic dropped its last row of poles, weighted 3.06 where the first is 1, and the fuse was another valid
+        // solid (6583.89 for 6470.58). The surface is no longer made periodic; the face unified without it isn't
+        // valid, so the simplified fuse is refused, loud (a known limit), and the fuse unsimplified is the loft.
+        Shape loft = Fixture(name + "-joined");
+        double volume = Volume(loft);
+        Shape box = Solid.Box(100, 100, 100, new Frame3D(new Point3D(-100, -50, -10), Direction3D.D.Z)).Value.Shape;
+        var apart = new BooleanOptions { Simplify = false };
+        Shape a = BooleanOperations.Cut([loft], [box], apart).Value.Shape;
+        Shape b = BooleanOperations.Intersect([loft], [box], apart).Value.Shape;
+        Result<ShapeWithHistory<Shape>> fused = BooleanOperations.Fuse([a], [b]);
+        if (fused.IsSuccess)
+        {
+            Assert.True(new Analyzer(fused.Value.Shape).IsValid());
+            Assert.Equal(volume, Volume(fused.Value.Shape), 1e-7 * volume);
+        }
+        else
+        {
+            Assert.Contains("isn't valid", fused.Error!.Message);
+        }
+
+        Result<ShapeWithHistory<Shape>> unsimplified = BooleanOperations.Fuse([a], [b], apart);
+        Assert.True(unsimplified.IsSuccess, unsimplified.Error?.Message);
+        Assert.True(new Analyzer(unsimplified.Value.Shape).IsValid());
+        Assert.Equal(volume, Volume(unsimplified.Value.Shape), 1e-7 * volume);
+    }
+
+    // ---- curves converted to STEP entities and back
+
+    private static NCollection_Array1<T> Array<T>(params T[] values) => NCollection_Array1<T>.From(values);
+
+    // A closed loop, degree 2, clamped: its first and last poles meet
+    private static readonly Point3D[] LoopPoles =
+        [new(0, 0, 0), new(2, 0, 0), new(2, 2, 1), new(0, 2, 0), new(-1, 1, 0), new(0, 0, 0)];
+
+    private static BSplineCurve3D ClampedLoop(double[] weights) =>
+        new(Array(LoopPoles), Array(weights), Array(0.0, 1.0, 2.0, 3.0, 4.0), Array(3, 1, 1, 1, 3), 2, false);
+
+    private static BSplineCurve3D ThroughStep(BSplineCurve3D curve)
+    {
+        StepBSplineCurveWithKnotsAndRationalBSplineCurve written = new MakeBSplineCurveWithKnotsAndRationalBSplineCurve(curve).Value();
+        return StepToGeom.MakeBSplineCurve(written)!;
+    }
+
+    private static BSplineCurve2D ThroughStep(BSplineCurve2D curve)
+    {
+        StepBSplineCurveWithKnotsAndRationalBSplineCurve written = new MakeBSplineCurveWithKnotsAndRationalBSplineCurve(curve).Value();
+        return StepToGeom.MakeBSplineCurve2d(written)!;
+    }
+
+    // The largest distance between the two curves over the first's range, at 64 parameters a span
+    private static double Distance(Curve3D a, Curve3D b)
+    {
+        double most = 0;
+        for (int i = 0; i <= 640; i++)
+        {
+            double u = a.FirstParameter + (a.LastParameter - a.FirstParameter) * i / 640.0;
+            most = Math.Max(most, a.Value(u).DistanceTo(b.Value(u)));
+        }
+        return most;
+    }
+
+    private static double Distance(Curve2D a, Curve2D b)
+    {
+        double most = 0;
+        for (int i = 0; i <= 640; i++)
+        {
+            double u = a.FirstParameter + (a.LastParameter - a.FirstParameter) * i / 640.0;
+            most = Math.Max(most, a.Value(u).DistanceTo(b.Value(u)));
+        }
+        return most;
+    }
+
+    [Fact]
+    public void A_closed_rational_curve_whose_end_weights_differ_stays_clamped()
+    {
+        BSplineCurve3D curve = ClampedLoop([1, 2, 1, 2, 1, 3]);
+        Assert.True(curve.IsClosed);
+        // the periodic form OCCT makes (its last pole and weight dropped) is another curve
+        Assert.True(Distance(curve, curve.WithPeriodic()) > 0.1);
+
+        BSplineCurve3D read = ThroughStep(curve);
+        Assert.False(read.IsPeriodic);
+        Assert.Equal(6, read.ControlPointCount);
+        Assert.Equal(curve.Weights, read.Weights);
+        Assert.True(Distance(curve, read) < 1e-15);
+    }
+
+    [Fact]
+    public void A_closed_rational_curve_whose_end_weights_agree_is_still_made_periodic()
+    {
+        BSplineCurve3D curve = ClampedLoop([1, 2, 1, 2, 1, 1]);
+        BSplineCurve3D read = ThroughStep(curve);
+        Assert.True(read.IsPeriodic);
+        Assert.Equal(5, read.ControlPointCount);
+        Assert.True(Distance(curve, read) < 1e-14);
+    }
+
+    [Fact]
+    public void A_circle_as_a_clamped_rational_spline_is_still_made_periodic()
+    {
+        // the circle of radius 2 as nine poles (weights 1 and √2/2), clamped: closed, its end weights both 1
+        double h = Math.Sqrt(0.5);
+        Point3D[] poles = [new(2, 0, 0), new(2, 2, 0), new(0, 2, 0), new(-2, 2, 0), new(-2, 0, 0), new(-2, -2, 0), new(0, -2, 0), new(2, -2, 0), new(2, 0, 0)];
+        var circle = new BSplineCurve3D(Array(poles), Array(1, h, 1, h, 1, h, 1, h, 1), Array(0.0, 1, 2, 3, 4), Array(3, 2, 2, 2, 3), 2, false);
+        BSplineCurve3D read = ThroughStep(circle);
+        Assert.True(read.IsPeriodic);
+        Assert.Equal(8, read.ControlPointCount);
+        for (int i = 0; i <= 400; i++)
+        {
+            double u = 4.0 * i / 400;
+            Assert.Equal(2.0, read.Value(u).DistanceTo(new Point3D(0, 0, 0)), 1e-14);
+        }
+        Assert.True(Distance(circle, read) < 1e-14);
+    }
+
+    [Fact]
+    public void A_periodic_spline_round_trips_periodic()
+    {
+        Point3D[] poles = [new(0, 0, 0), new(3, 0, 1), new(4, 3, 0), new(1, 4, -1), new(-2, 2, 0)];
+        var plain = new BSplineCurve3D(Array(poles), Array(0.0, 1, 2, 3, 4, 5), Array(1, 1, 1, 1, 1, 1), 3, true);
+        var rational = new BSplineCurve3D(Array(poles), Array(1.0, 2, 0.5, 1.5, 3), Array(0.0, 1, 2, 3, 4, 5), Array(1, 1, 1, 1, 1, 1), 3, true);
+        foreach (BSplineCurve3D curve in new[] { plain, rational })
+        {
+            BSplineCurve3D read = ThroughStep(curve);
+            Assert.True(read.IsPeriodic);
+            Assert.Equal(5, read.ControlPointCount);
+            Assert.True(Distance(curve, read) < 1e-14);
+        }
+    }
+
+    [Fact]
+    public void A_closed_rational_curve_in_2D_whose_end_weights_differ_stays_clamped()
+    {
+        Point2D[] poles = [new(0, 0), new(2, 0), new(2, 2), new(0, 2), new(-1, 1), new(0, 0)];
+        var curve = new BSplineCurve2D(Array(poles), Array(1.0, 2, 1, 2, 1, 3), Array(0.0, 1, 2, 3, 4), Array(3, 1, 1, 1, 3), 2, false);
+        Assert.True(Distance(curve, curve.WithPeriodic()) > 0.1);
+
+        BSplineCurve2D read = ThroughStep(curve);
+        Assert.False(read.IsPeriodic);
+        Assert.Equal(6, read.ControlPointCount);
+        Assert.True(Distance(curve, read) < 1e-15);
+
+        var agreeing = new BSplineCurve2D(Array(poles), Array(1.0, 2, 1, 2, 1, 1), Array(0.0, 1, 2, 3, 4), Array(3, 1, 1, 1, 3), 2, false);
+        BSplineCurve2D periodic = ThroughStep(agreeing);
+        Assert.True(periodic.IsPeriodic);
+        Assert.True(Distance(agreeing, periodic) < 1e-14);
+    }
+
+    // ---- a surface closed in U whose end rows' weights are in another ratio
+
+    [Fact]
+    public void A_surface_closed_in_U_whose_end_weights_differ_reads_back_unchanged()
+    {
+        var poles = new NCollection_Array2<Point3D>(1, 6, 1, 2);
+        var weights = new NCollection_Array2<double>(1, 6, 1, 2);
+        double[] w = [1, 2, 1, 2, 1, 3];
+        for (int i = 1; i <= 6; i++)
+        {
+            for (int j = 1; j <= 2; j++)
+            {
+                Point3D p = LoopPoles[i - 1];
+                poles[i, j] = new Point3D(p.X, p.Y, p.Z + 5 * (j - 1));
+                weights[i, j] = w[i - 1];
+            }
+        }
+        var surface = new BSplineSurface(poles, weights, Array(0.0, 1.0, 2.0, 3.0, 4.0), Array(0.0, 1.0), Array(3, 1, 1, 1, 3), Array(2, 2), 2, 1);
+        var written = new MakeBSplineSurfaceWithKnotsAndRationalBSplineSurface(surface).Value();
+        BSplineSurface read = StepToGeom.MakeBSplineSurface(written)!;
+        Assert.False(read.IsUPeriodic);
+        Assert.Equal(6, read.UControlPointCount);
+        double most = 0;
+        for (int i = 0; i <= 120; i++)
+        {
+            for (int j = 0; j <= 4; j++)
+            {
+                most = Math.Max(most, surface.Value(4.0 * i / 120, j / 4.0).DistanceTo(read.Value(4.0 * i / 120, j / 4.0)));
+            }
+        }
+        Assert.True(most < 1e-15);
+    }
+}

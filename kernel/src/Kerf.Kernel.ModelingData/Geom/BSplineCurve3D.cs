@@ -2264,6 +2264,54 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
         return copy;
     }
 
+    /// <summary>
+    /// Kerf (decision 95701): the periodic copy <see cref="SetPeriodic"/> makes where it is this same curve, else null.
+    /// SetPeriodic drops the poles past the periodic count and lets the first stand in for them: a clamped closed
+    /// curve whose last weight differs from its first (a loft joined round its loop) becomes another curve. The copy
+    /// is kept where it agrees with this curve within <paramref name="tolerance"/> (<see cref="AgreesWith"/>).
+    /// </summary>
+    internal BSplineCurve3D? PeriodicIfSame(double tolerance)
+    {
+        if (_periodic)
+        {
+            return CopyBSpline();
+        }
+        BSplineCurve3D copy = CopyBSpline();
+        copy.SetPeriodic();
+        return AgreesWith(copy, tolerance) ? copy : null;
+    }
+
+    /// <summary>
+    /// Kerf (decision 95701): whether <paramref name="other"/>, whose breakpoints are among this curve's knots, is this
+    /// curve on its range: on every span, at 2·Degree + 3 parameters, the two lie within <paramref name="tolerance"/>
+    /// (plus the rounding of the poles' size). Two rational spans of degree p that meet at 2p + 1 parameters are the
+    /// same span.
+    /// </summary>
+    internal bool AgreesWith(Curve3D other, double tolerance)
+    {
+        double size = 0;
+        for (int i = _poles.Lower(); i <= _poles.Upper(); i++)
+        {
+            Point3D p = _poles[i];
+            size = Math.Max(size, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+        }
+        double allowed = tolerance + 1.0e-14 * size;
+        int samples = 2 * _deg + 2;
+        for (int k = FirstUKnotIndex(); k < LastUKnotIndex(); k++)
+        {
+            double u0 = _knots[k], u1 = _knots[k + 1];
+            for (int s = 0; s <= samples; s++)
+            {
+                double u = s == samples ? u1 : u0 + (u1 - u0) * s / samples;
+                if (EvalD0(u).DistanceSquaredTo(other.EvalD0(u)) > allowed * allowed)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     internal BSplineCurve3D WithOrigin(int index)
     {
         BSplineCurve3D copy = CopyBSpline();
