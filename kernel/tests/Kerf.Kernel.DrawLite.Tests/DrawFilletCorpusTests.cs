@@ -264,9 +264,16 @@ public class DrawFilletCorpusTests(ITestOutputHelper output) : ICorpusTest
 
     // a case fails only for an attributed reason
     private static void Check(DrawCaseRun theRun)
-        => Assert.True(!theRun.Status.StartsWith("FAILED", StringComparison.Ordinal) || KnownFailures.ContainsKey(theRun.Case.Id)
-                       || OnlyTheHonestToleranceDiffers(theRun.Case.Id, theRun.Log),
-                       $"{theRun.Case.Id}: {theRun.Status}");
+        => Assert.True(!theRun.Status.StartsWith("FAILED", StringComparison.Ordinal) || IsAttributed(theRun), $"{theRun.Case.Id}: {theRun.Status}");
+
+    /// <summary>
+    /// Whether a run fails for a reason this test attributes: one of <see cref="KnownFailures"/>, or one of
+    /// <see cref="HonestTolerances"/> failing only for that (<see cref="OnlyTheHonestToleranceDiffers"/>). The other corpus
+    /// tests that run fillet and chamfer cases (6L's Booleans, 7W, 7G) accept a fillet failure through this alone, so the
+    /// narrow predicate holds wherever such a case runs.
+    /// </summary>
+    internal static bool IsAttributed(DrawCaseRun theRun)
+        => KnownFailures.ContainsKey(theRun.Case.Id) || OnlyTheHonestToleranceDiffers(theRun.Case.Id, theRun.Log);
 
     /// <summary>
     /// Lane ACT (0.13.0, decision 93202): the cases whose rounds, fitted to native's 1e-4, now state the fit's error plus that
