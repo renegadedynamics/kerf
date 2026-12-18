@@ -389,4 +389,54 @@ public class HarnessTests
         Assert.Contains(aDifferences, d => d.Contains("IsDeleted", StringComparison.Ordinal));
         Assert.Contains(aDifferences, d => d.Contains("Modified", StringComparison.Ordinal));
     }
+
+    // ---- Stated tolerances (kernel decision 93202, placeholder)
+
+    // A square swept along a helix, its faces stating OCCT's 1e-7 (asOcct) or the error their fit reached
+    private static (string Text, double Error) HelixSweep(bool asOcct)
+    {
+        var aCylinder = new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 3.0);
+        var aLine = new LineCurve2D(new Point2D(0, 0), new Direction2D(2 * Math.PI, 1.5));
+        Wire aSpine = new MakeWire(new MakeEdge(aLine, aCylinder, 0, 1.5 * Math.Sqrt(4 * Math.PI * Math.PI + 2.25)).InternalEdge()).InternalWire();
+        Kerf.Engine.Construction.Library.BrepLibrary.BuildCurves3d(aSpine, 1e-5, Continuity.C1, 14, 0);
+        var aProfile = new MakePolygon();
+        aProfile.Add(new Point3D(2.8, 0, -0.2));
+        aProfile.Add(new Point3D(3.2, 0, -0.2));
+        aProfile.Add(new Point3D(3.2, 0, 0.2));
+        aProfile.Add(new Point3D(2.8, 0, 0.2));
+        aProfile.Close();
+        var aSweep = new MakePipeShell(aSpine);
+        aSweep.SetMode(true);
+        aSweep.Add(aProfile.Wire());
+        aSweep.StatesAsOcct = asOcct;
+        aSweep.Build();
+        Assert.True(aSweep.IsDone);
+        return (BRepTextComparison.Write(aSweep.Shape()), aSweep.ErrorOnSurface());
+    }
+
+    [Fact]
+    public void StatedTolerances_RaisedToTheFitError_OnlyThosePass()
+    {
+        (string aNative, double anError) = HelixSweep(asOcct: true);
+        (string aPort, double aPortError) = HelixSweep(asOcct: false);
+        Assert.Equal(anError, aPortError); // the same fit: only the stated tolerances differ
+        Assert.True(anError > 1e-7);
+        Assert.False(BRepTextComparison.Compare(aNative, aPort).IsIdenticalMaskingFree);
+
+        Assert.True(BRepTextComparison.IsIdenticalButStatedTolerances(aNative, aPort, anError, out int aRaised));
+        Assert.True(aRaised >= 4, $"{aRaised} tolerances raised"); // the four swept faces at least
+        // a tolerance above the bound, or lowered, isn't passed; nor is any other token
+        Assert.False(BRepTextComparison.IsIdenticalButStatedTolerances(aNative, aPort, anError / 2, out _));
+        Assert.False(BRepTextComparison.IsIdenticalButStatedTolerances(aPort, aNative, anError, out _));
+        Assert.False(BRepTextComparison.IsIdenticalButStatedTolerances(aNative, aPort, double.NaN, out _));
+        int aTShapes = aPort.IndexOf("TShapes ", StringComparison.Ordinal);
+        int aDigit = aPort.IndexOfAny("123456789".ToCharArray(), aPort.IndexOf("\nFa\n", aTShapes, StringComparison.Ordinal) + 4);
+        aDigit = aPort.IndexOf(' ', aDigit) + 1; // past the tolerance: a later token of the face's line (its surface's index)
+        aDigit = aPort.IndexOfAny("0123456789".ToCharArray(), aDigit);
+        string aMoved = aPort[..aDigit] + (char)(aPort[aDigit] == '9' ? '8' : aPort[aDigit] + 1) + aPort[(aDigit + 1)..];
+        Assert.False(BRepTextComparison.IsIdenticalButStatedTolerances(aNative, aMoved, anError, out _));
+        // and where nothing differs, nothing is raised
+        Assert.True(BRepTextComparison.IsIdenticalButStatedTolerances(aNative, aNative, anError, out int aNone));
+        Assert.Equal(0, aNone);
+    }
 }

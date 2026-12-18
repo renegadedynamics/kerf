@@ -44,6 +44,10 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
 {
     private readonly ShapeFixOracleRun myRun = new(output, "b3dc");
 
+    // Kernel decision 93202 (placeholder): a sweep's port side sets this to its ErrorOnSurface, the most a swept face's
+    // stated tolerance may be raised above native's; NaN for every other case (no tolerance may then differ)
+    private double myStatedBound = double.NaN;
+
     public void Dispose() => myRun.Dispose();
 
     private const double DegToRad = Math.PI / 180.0;
@@ -53,7 +57,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
 
     private sealed class Tally
     {
-        public int Cases, Identical, FreeMasked, SameError, Canonical, Attributed, Intended, Snapshot;
+        public int Cases, Identical, FreeMasked, Stated, SameError, Canonical, Attributed, Intended, Snapshot;
         public readonly List<string> Failures = [];
         public readonly Dictionary<string, int> Attributions = [];
     }
@@ -150,10 +154,16 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         {
             aTally.Failures.Add($"{theName}: the port changed its frozen operands");
         }
+        // decision 93202: a swept face, its edges and vertices state the error its fit reached (at most the sweep's
+        // ErrorOnSurface), where native states 1e-7; every other token of the text must be identical
+        double aStatedBound = myStatedBound;
+        myStatedBound = double.NaN;
+        bool isStated = aNErr is null && aPErr is null && !BRepTextComparison.Compare(aNText!, aPText!).IsIdenticalMaskingFree
+                        && BRepTextComparison.IsIdenticalButStatedTolerances(aNText!, aPText!, aStatedBound, out _);
         // in a known item, the port's result or error is compared with its snapshot, and nothing more is asked of native
         // (decision 2994)
         if (Tape.PortOnly(theName + " result", aPErr is null ? Tape.TextOf(aPText!) : "error " + aPErr, aNErr is null ? Tape.TextOf(aNText!) : "error " + aNErr,
-                          aNErr == aPErr && (aNErr is not null || BRepTextComparison.Compare(aNText!, aPText!).IsIdenticalMaskingFree)))
+                          aNErr == aPErr && (aNErr is not null || isStated || BRepTextComparison.Compare(aNText!, aPText!).IsIdenticalMaskingFree)))
         {
             aTally.Snapshot++;
             return;
@@ -180,6 +190,11 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         if (aDiff.IsIdenticalMaskingFree)
         {
             aTally.FreeMasked++;
+            return;
+        }
+        if (isStated)
+        {
+            aTally.Stated++;
             return;
         }
         // Native's GeomFill_GuideTrihedronAC::D2 is wrong (OCCT #1681, decision 1776), so a sweep along a guide can differ
@@ -284,7 +299,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         int aCases = 0, aFailures = 0;
         foreach ((string anAlgo, Tally t) in myTallies)
         {
-            output.WriteLine($"{anAlgo}: {t.Cases} cases: {t.Identical} byte-identical, {t.FreeMasked} Free-masked, {t.SameError} the same error, "
+            output.WriteLine($"{anAlgo}: {t.Cases} cases: {t.Identical} byte-identical, {t.FreeMasked} Free-masked, {t.Stated} but for tolerances stated to the fit's error (decision 93202), {t.SameError} the same error, "
                              + $"{t.Canonical} canonical (native varies), {t.Attributed} attributed, {t.Intended} intended differences (laws), "
                              + $"{t.Snapshot} a known item's snapshot, {t.Failures.Count} failing");
             foreach ((string aWhy, int aCount) in t.Attributions)
@@ -497,6 +512,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
             {
                 aB.MakeSolid();
             }
+            myStatedBound = aB.IsDone ? aB.ErrorOnSurface() : double.NaN;
             return aB.Shape();
         }, theIsGuided: theCall.Mode == 3);
     }

@@ -106,6 +106,82 @@ internal static class BRepTextComparison
         return string.Join("\n", Masked(aLines, FlagLines(aLines)));
     }
 
+    /// <summary>
+    /// Kernel decision 93202 (placeholder): true if the texts are the same, the Free flags masked, but for the stated
+    /// tolerances of some vertices, edges and faces, each of which the port states no lower than native and no higher than
+    /// <paramref name="theBound"/> (the sweep's <c>ErrorOnSurface</c>, the most its faces' fits are off): a swept face, its
+    /// edges and vertices state the error its fit reached, where OCCT left the face and its edges at 1e-7. Every other
+    /// token (the geometry, the flags, the sub-shapes, the representations) must be identical, so no other difference is
+    /// passed. <paramref name="theRaised"/> counts the tolerances the port states higher than native.
+    /// </summary>
+    public static bool IsIdenticalButStatedTolerances(string theNative, string thePort, double theBound, out int theRaised)
+    {
+        theRaised = 0;
+        string[] aNative = SplitLines(theNative);
+        string[] aPort = SplitLines(thePort);
+        if (aNative.Length != aPort.Length)
+        {
+            return false;
+        }
+        aNative = Masked(aNative, FlagLines(aNative));
+        aPort = Masked(aPort, FlagLines(aPort));
+        Dictionary<int, int> aTolerances = ToleranceTokens(aNative);
+        IFormatProvider anInvariant = System.Globalization.CultureInfo.InvariantCulture;
+        // the text writes 15 significant digits, so the bound is compared as written (it may round up)
+        double aBound = double.Parse(theBound.ToString("G15", anInvariant), anInvariant);
+        for (int i = 0; i < aNative.Length; ++i)
+        {
+            if (string.Equals(aNative[i], aPort[i], StringComparison.Ordinal))
+            {
+                continue;
+            }
+            if (!aTolerances.TryGetValue(i, out int aToken))
+            {
+                return false;
+            }
+            string[] aN = aNative[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string[] aP = aPort[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (aN.Length != aP.Length || aToken >= aN.Length)
+            {
+                return false;
+            }
+            for (int k = 0; k < aN.Length; ++k)
+            {
+                if (k != aToken && !string.Equals(aN[k], aP[k], StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+            if (!double.TryParse(aN[aToken], System.Globalization.NumberStyles.Float, anInvariant, out double aNTol)
+                || !double.TryParse(aP[aToken], System.Globalization.NumberStyles.Float, anInvariant, out double aPTol)
+                || !(aPTol > aNTol) || !(aPTol <= aBound))
+            {
+                return false;
+            }
+            ++theRaised;
+        }
+        return true;
+    }
+
+    // The lines of the TShapes section holding a stated tolerance, each with its token's index: a vertex's is the line
+    // after "Ve" (its only token), an edge's the first token of the line after "Ed", a face's the second of the line after
+    // "Fa" (TopTools_ShapeSet.Write; BRepTools_ShapeSet.WriteGeometry)
+    private static Dictionary<int, int> ToleranceTokens(string[] theLines)
+    {
+        var aResult = new Dictionary<int, int>();
+        int aStart = Array.FindIndex(theLines, l => l.StartsWith("TShapes ", StringComparison.Ordinal));
+        for (int i = Math.Max(aStart, 0) + 1; aStart >= 0 && i + 1 < theLines.Length; ++i)
+        {
+            switch (theLines[i].Trim())
+            {
+                case "Ve": aResult[i + 1] = 0; break;
+                case "Ed": aResult[i + 1] = 0; break;
+                case "Fa": aResult[i + 1] = 1; break;
+            }
+        }
+        return aResult;
+    }
+
     private static string[] SplitLines(string theText) => theText.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
     private static string[] Masked(string[] theLines, List<int> theFlagLines)

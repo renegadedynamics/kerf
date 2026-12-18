@@ -636,6 +636,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
 
         N.TopoDS_Shape aNRes = aN.Shape();
         Shape aPRes = aP.Shape();
+        myStatedBound = aP.ErrorOnSurface();
         if (!CompareShapes(aWhat + " result", aNRes, aPRes, true))
         {
             return;
@@ -754,6 +755,11 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     // Compares the shapes: BRep text, then with the Free column masked, then canonically. Counts the results' outcomes.
     private bool myIsGuided, myGuidedDiffers;
 
+    // Kernel decision 93202 (placeholder): the most a swept face's stated tolerance may be raised above native's, the
+    // port's ErrorOnSurface of the sweep being compared; and the shapes identical but for such tolerances
+    private double myStatedBound;
+    private int myStatedRaised;
+
     private bool CompareShapes(string theWhat, N.TopoDS_Shape theN, in Shape theP, bool theCount)
     {
         if (theN.IsNull() || theP.IsDefault)
@@ -772,9 +778,19 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         }
         string aNT = NativeText(theN), aPT = PortText(theP);
         BRepTextDiff aDiff = BRepTextComparison.Compare(aNT, aPT);
-        if (Tape.PortOnly(theWhat, Tape.TextOf(aPT), Tape.TextOf(aNT), aDiff.IsIdentical || aDiff.IsIdenticalMaskingFree))
+        // decision 93202: a swept face, its edges and vertices state the error its fit reached (at most ErrorOnSurface),
+        // where native states 1e-7; every other token of the text must be identical
+        bool isStated = !aDiff.IsIdentical && !aDiff.IsIdenticalMaskingFree
+                        && BRepTextComparison.IsIdenticalButStatedTolerances(aNT, aPT, myStatedBound, out _);
+        if (Tape.PortOnly(theWhat, Tape.TextOf(aPT), Tape.TextOf(aNT), aDiff.IsIdentical || aDiff.IsIdenticalMaskingFree || isStated))
         {
             return true; // a known item's, compared with its snapshot of the port's own (decision 2994)
+        }
+        if (isStated)
+        {
+            myIdentical += theCount ? 1 : 0;
+            myStatedRaised += theCount ? 1 : 0;
+            return true;
         }
         if (myIsGuided && !aDiff.IsIdentical && !aDiff.IsIdenticalMaskingFree)
         {
@@ -813,7 +829,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     {
         output.WriteLine($"{theWhat}: {myCases} cases; {myExceptions} same exception on both sides, {myNotDone} not done on "
                          + $"both sides, {myBuilt} built ({mySolids} solids): {myIdentical} identical BRep text "
-                         + $"({myFreeMasked} with the Free column masked), {myCanonical} canonically identical; first and "
+                         + $"({myFreeMasked} with the Free column masked, {myStatedRaised} but for tolerances stated to the fit's error, decision 93202), {myCanonical} canonically identical; first and "
                          + $"last shapes identical {myBoundsIdentical}; Generated identical {myHistory} ({myHistoryOrder} "
                          + $"in another order); Simulate identical {mySimulated}; differences: {myDifferences.Count}");
         foreach (string aDiff in myDifferences.Take(40))
