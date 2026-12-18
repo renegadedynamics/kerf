@@ -117,7 +117,7 @@ public class DrawCheapGapsCorpusTests(ITestOutputHelper output) : ICorpusTest
     // a case passes, or has no data, or fails for an attributed reason
     private static void Check(DrawCaseRun theRun)
         => Assert.True(CheckExact(theRun) || theRun.Passed || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
-                       || KnownFailures.ContainsKey(theRun.Case.Id) || DrawFilletCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id),
+                       || KnownFailures.ContainsKey(theRun.Case.Id) || DrawFilletCorpusTests.IsAttributed(theRun),
                        $"{theRun.Case.Id}: {theRun.Status}");
 
     [Fact]
