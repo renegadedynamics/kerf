@@ -211,11 +211,14 @@ public class SweepTouchTests
     // Review 2: a closed turn of the diamond whose corner is within a hair of the axis: the corner's path, collapsed to its
     // vertex, is a circle about the axis on the next face, and the vertex's tolerance now holds the whole of it (1.1 times
     // its diameter), not only its ends, which lie on the vertex. Cutting away the half beyond the plane x = 0 must give half
-    // the volume or fail loudly: at 1e-6 and 1e-5 the Boolean fails, saying the edges it lost (it threw "Intersecting wires"
-    // with the vertex's tolerance at 1e-7); at 1e-4, where the corner's path isn't collapsed, it gives half
+    // the volume or fail loudly: at 1e-6 the Boolean fails, saying the edges it lost (it threw "Intersecting wires" with the
+    // vertex's tolerance at 1e-7); at 1e-5 and 1e-4, where the corner's path isn't collapsed, it gives half. Fitted to 1e-5
+    // (decision 93201) the micro-edge rule (BuildEdge, judged at the edge's tolerance, the fit) no longer collapses it: the path is
+    // a real circle edge (radius 1e-5, length 6.3e-5), and the vertex lies on it and on both cones (measured: 2e-21 and 0
+    // off), so its 1e-7 is honest; fitted to 1e-4 that path was collapsed and its vertex held 2.2e-5
     [Theory]
     [InlineData(1e-6, 2.2e-6)]
-    [InlineData(1e-5, 2.2e-5)]
+    [InlineData(1e-5, 1e-7)]
     [InlineData(1e-4, 1e-7)]
     public void A_closed_turn_of_a_corner_a_hair_from_the_axis_holds_its_path_and_cuts_in_half_or_says_not(double gap, double tolerance)
     {
@@ -227,7 +230,7 @@ public class SweepTouchTests
         Assert.Equal(volume, part.Volume, volume * 1e-9);
         Assert.Equal(tolerance, ((Kerf.Topology.Shape)part).AllVertices().Max(v => v.Tolerance), tolerance * 1e-3);
         var half = part.Subtract(new Box(100, 100, 100, Placement.Translation(50, 0, 0)));
-        if (gap >= 1e-4)
+        if (gap >= 1e-5)
         {
             Assert.True(half.IsSuccess, half.Error?.Message);
         }

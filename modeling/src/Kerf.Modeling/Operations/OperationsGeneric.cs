@@ -502,12 +502,12 @@ public static partial class Operations
         return ChamferCore(Given(target), list, distance, secondDistance, angle, reference, null, target as ModelShape);
     }
 
-    internal static Part EdgeFilletOrThrow(IShape target, IEnumerable<Edge> edges, double radius)
+    internal static Part EdgeFilletOrThrow(IShape target, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = null)
     {
         LayerArgumentNullException.ThrowIfNull(target);
         var list = Selection(edges, nameof(edges), "edge", "to fillet");
         FilletRadius(radius);
-        return (Part)FilletCore(Given(target), list, radius, target as ModelShape);
+        return (Part)FilletCore(Given(target), list, radius, target as ModelShape, options);
     }
 
     internal static ModelShape VertexFilletOrThrow(IShape target, IEnumerable<Vertex> vertices, double radius)
@@ -798,7 +798,8 @@ public static partial class Operations
 
     // ---- fillet ----
 
-    /// <summary><paramref name="target"/>, a 3D object, with the edges filleted.</summary>
+    /// <summary><paramref name="target"/>, a 3D object, with the edges filleted, the rounds fitted to
+    /// <paramref name="options"/>' tolerance (<see cref="ModelFilletOptions.Tolerance"/>).</summary>
     /// <remarks>
     /// 3D fillets propagate along chains of tangent edges (around a rounded slot, or the top of a box whose vertical edges
     /// were rounded earlier), which OpenCascade offers no way to stop: fillet the whole chain in one call, with the radius
@@ -813,8 +814,8 @@ public static partial class Operations
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own (taken from another copy of
     /// it), carrying them.
     /// </returns>
-    public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius) =>
-        Failures.Try(() => EdgeFilletOrThrow(target, edges, radius));
+    public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = null) =>
+        Failures.Try(() => EdgeFilletOrThrow(target, edges, radius, options));
 
     /// <summary>
     /// <paramref name="target"/>, a sketch (its faces, or a sheet), with the corners at the vertices filleted.
@@ -859,7 +860,7 @@ public static partial class Operations
     public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius) =>
         Failures.Try(() => VertexFilletOrThrow(target, vertices, radius));
 
-    private static ModelShape FilletCore(Shape target, IEnumerable<Shape> objects, double radius, ModelShape? given)
+    private static ModelShape FilletCore(Shape target, IEnumerable<Shape> objects, double radius, ModelShape? given, ModelFilletOptions? options = null)
     {
         using var log = HistoryLog.Open();
         log.Bring(given);
@@ -880,7 +881,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D fillet operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o));
+                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), options?.Kernel);
                 return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
             }
             case 2:
@@ -1768,7 +1769,7 @@ public static partial class Operations
         var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach));
         // Fitted as closely for their size as sections of size 1 are (review 1, M1), or saying not
         var kernel = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach,
-            SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options));
+            SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options), options.Tolerance);
 
         // Sweep to create solids
         var newSolids = new List<Shape>();
@@ -1799,8 +1800,7 @@ public static partial class Operations
 
         if (clean)
         {
-            newSolids = [.. newSolids.Select(s => s.Clean())];
-            newShells = [.. newShells.Select(s => s.Clean())];
+            newSolids = [.. newSolids.Select(ShapeBuilders.CleanKeepingValid)];
         }
 
         // Everything a sweep makes is its own, whatever its record says: the sections are consumed

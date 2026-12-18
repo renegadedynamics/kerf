@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;
+using Kerf.Healing;
 
 namespace Kerf.Modeling;
 
@@ -247,8 +248,24 @@ internal static class ShapeBuilders
         // Not closed into a solid
         options = options with { MakeSolid = false };
         var built = Failures.GetSwept(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
-        var result = (Shell)built.Shape;
-        return result.Clean();
+        return (Shell)CleanKeepingValid(built.Shape);
+    }
+
+    // A sweep's result cleaned, unless cleaning would make it invalid (ACT review 2: a closed path whose closing join turns
+    // below the join tolerance came back unorientable, a solid, or as one face, a shell, once its near-coplanar faces there
+    // were unified); then as swept, saying it wasn't cleaned. Never an invalid shape as made: one that comes from the kernel
+    // invalid is refused (kerf.invalid-result), solid or shell (review 3: the shell's own clean went unchecked)
+    internal static Shape CleanKeepingValid(Shape swept)
+    {
+        var cleaned = swept.Clean();
+        if (cleaned.IsValid)
+            return cleaned;
+        var report = swept.Validate();
+        if (!report.IsValid)
+            throw Failures.Invalid(swept, report, "the sweep");
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotCleaned,
+            $"Unable to clean {swept.Describe()}: cleaning it made it invalid, so it is kept as swept, with its extra faces").WithShapes(swept));
+        return swept;
     }
 
     // Before D3, the public Solid.MakeBox

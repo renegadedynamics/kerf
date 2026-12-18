@@ -200,14 +200,14 @@ public static partial class Shape3DExtensions
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
-        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges) =>
+        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null) =>
             Failures.Uncarried(() =>
             {
                 var edgeItems = edges.Select(e => e).ToList();
                 // As a chamfer's: said as the selection's fault, not as an argument the kernel refused
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                     throw foreign;
-                var filleted = self.AsShape().Fillet(edgeItems, radius);
+                var filleted = self.AsShape().Fillet(edgeItems, radius, options);
                 if (!filleted.TryKeep(out var built))
                 {
                     string details = "";

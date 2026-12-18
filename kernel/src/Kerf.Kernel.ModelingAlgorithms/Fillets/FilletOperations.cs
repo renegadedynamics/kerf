@@ -121,8 +121,12 @@ public sealed record FilletTolerances
     /// <summary>The 2D tolerance (<c>T2d</c>).</summary>
     public double Parametric { get; init; } = 1e-5;
 
-    /// <summary>The 3D approximation tolerance (<c>TApp3d</c>).</summary>
-    public double Approximation3D { get; init; } = 1e-4;
+    /// <summary>
+    /// The 3D approximation tolerance (<c>TApp3d</c>): how far the fitted round may be from the rolling ball's true surface;
+    /// 1e-5 by default (Kerf, decision 93201 (placeholder): OCCT's is 1e-4, which left a cylinder-to-cylinder round 1e-5 off,
+    /// where 1e-5 gives 1.5e-6 at no measured cost). Each fillet face's tolerance is at least the error its fit reached.
+    /// </summary>
+    public double Approximation3D { get; init; } = 1e-5;
 
     /// <summary>The 2D approximation tolerance (<c>TolApp2d</c>).</summary>
     public double Approximation2D { get; init; } = 1e-5;

@@ -50,6 +50,17 @@ internal sealed class Sweep
     private double _boundTol;
     private double _tol2d;
     private double _tolAngular;
+
+    /// <summary>
+    /// Kerf (decision 93201, placeholder): the tolerance the location law's joins are judged continuous (G0) with: where the
+    /// path's laws meet, and whether a closed path closes. OCCT judges them with the fit tolerance <c>Tol3d</c>, compared
+    /// with how far the sections' rotations differ there (a measure without a unit), so tightening the fit from OCCT's 1e-4
+    /// also turned joins it had always taken as continuous (a turn of 0.001°, 1.7e-5 rad) into corners to trim, which the
+    /// corner's trimming can't do at so small an angle ("Not connected"). The joins are judged as before, at the fit
+    /// tolerance but never finer than OCCT's default 1e-4, so a tighter fit changes only the surfaces' fit, not the sweep's
+    /// topology.
+    /// </summary>
+    private double JoinTolerance => Max(_tol3d, 1.0e-4);
     private double _angMin;
     private double _angMax;
     private ApproxStyle _approxStyle;
@@ -1125,6 +1136,40 @@ internal sealed class Sweep
     // Fonction : KeepEdge
     // Objet : Find edges of the face supported by the same Curve.
     //=======================================================================
+    /// <summary>
+    /// Kerf (decision 93202, placeholder): a swept face holds, as its tolerance, at least the error its surface's fit
+    /// reached against the sweep's law (<c>GeomFill_Sweep::ErrorOnSurface</c>), and its edges and their vertices at least
+    /// that too, so that no face claims to be closer to the true sweep than it is. OCCT gives the face
+    /// <c>Precision::Confusion</c> and only the vertices the error, so a helix tube fitted to 1e-4 stated 1e-7 on a face
+    /// 2.2e-5 off. A face made a plane (the swept surface was found planar within the edges' tolerance) is exact.
+    /// </summary>
+    private void StateFitError(in Face face, double error)
+    {
+        if (StatesAsOcct || !(error > Tool.Tolerance(face)) || Tool.Surface(face) is PlaneSurface)
+        {
+            return;
+        }
+
+        var bb = new BrepBuilder();
+        bb.UpdateFace(face, error);
+        for (Explorer edges = new(face, global::Kerf.Topology.ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            bb.UpdateEdge(ShapeCasts.Edge(edges.Current()), error);
+        }
+        for (Explorer vertices = new(face, global::Kerf.Topology.ShapeKind.Vertex); vertices.More(); vertices.Next())
+        {
+            bb.UpdateVertex(ShapeCasts.Vertex(vertices.Current()), error);
+        }
+    }
+
+    /// <summary>
+    /// For tests only: leave this sweep's faces' tolerances as OCCT states them (<c>Precision::Confusion</c>, understating the
+    /// fit's error), to make the inputs whose understated tolerance led a Boolean wrong (OCCT #1629's thread), which hold that
+    /// the Booleans' checks still catch such a shape, as a file may carry it. Set per sweep through
+    /// <see cref="PipeShell.StatesAsOcct"/>; no library state outside the call.
+    /// </summary>
+    internal bool StatesAsOcct { get; set; }
+
     private static void KeepEdge(in Shape face, in Shape edge, NCollection_List<Shape> list)
     {
         list.Clear();
@@ -1777,7 +1822,7 @@ internal sealed class Sweep
         BrepBuilder b = new();
         int nbPath = _loc.LawCount;
         bool vclose;
-        vclose = (_loc.IsClosed() && (_loc.IsG1(0, _tol3d) >= 0));
+        vclose = (_loc.IsClosed() && (_loc.IsG1(0, JoinTolerance) >= 0));
         _error = 0.0;
         Surface s;
         Curve3D iso;
@@ -1917,7 +1962,7 @@ internal sealed class Sweep
         bool uclose, vclose, global_vclose, constSection, hasdegen = false;
         constSection = _sec.IsConstant;
         uclose = _sec.IsUClosed;
-        global_vclose = (_loc.IsClosed()) && (_loc.IsG1(0, _tol3d) >= 0);
+        global_vclose = (_loc.IsClosed()) && (_loc.IsG1(0, JoinTolerance) >= 0);
         vclose = global_vclose && (_sec.IsVClosed) && (nbPath == _loc.LawCount);
         _error = 0.0;
 
@@ -2699,6 +2744,8 @@ internal sealed class Sweep
                               exchUV[isec, ipath],
                               uReverse[isec, ipath],
                               ref face);
+                    // Kerf (decision 93202, placeholder): the face states the error its fit reached
+                    StateFitError(face, tabErr[isec, ipath]);
                     _faces.SetValue(isec, iPath, face);
                 }
             }
@@ -2791,7 +2838,7 @@ internal sealed class Sweep
             {
                 if ((ipath > 1) && (ipath <= nbpath))
                 {
-                    isG1 = (_loc.IsG1(iPath - 1, _tol3d, _tolAngular) >= 0);
+                    isG1 = (_loc.IsG1(iPath - 1, JoinTolerance, _tolAngular) >= 0);
                 }
                 else
                 {
@@ -2914,7 +2961,7 @@ internal sealed class Sweep
         }
         else
         { // Shell
-            int nbTrous = _loc.NbHoles(_tol3d), nbPath = _loc.LawCount, nbLaw = _sec.LawCount, ii, jj, nbPart = 1;
+            int nbTrous = _loc.NbHoles(JoinTolerance), nbPath = _loc.LawCount, nbLaw = _sec.LawCount, ii, jj, nbPart = 1;
             int ipath, isec;
             BrepBuilder b = new();
             _uEdges = new NCollection_HArray2<Shape>(1, nbLaw + 1, 1, nbPath);
@@ -3349,6 +3396,12 @@ internal sealed class Sweep
         trim.AddVEdges(_vEdges!, index);
         trim.Perform();
 
+        // Kerf (decision 93201): the miter is the bisecting plane only between two straight legs sweeping one section
+        // without turning it along a leg (as a discrete trihedron may) or about the path at the corner (as Frenet's may on
+        // lines): only then is the second leg's section the first's turned about T1 x T2, and the prisms meet in that plane
+        bool miterIsPlanar = theTransition == TransitionStyle.Right && !isTangent && _sec.IsConstant
+                             && _loc.Law(i1).GetCurve()?.GetType() == Line && _loc.Law(i2).GetCurve()?.GetType() == Line
+                             && FrameHolds(i1) && FrameHolds(i2) && FrameTurnsOnlyByTheCorner(i1, i2, T1, T2);
         if (trim.IsDone)
         {
             NCollection_List<Shape> listmodif = new();
@@ -3365,6 +3418,10 @@ internal sealed class Sweep
                 else
                 {
                     _vEdges.SetValue(ii, index, listmodif.First());
+                    if (miterIsPlanar && IsExactFace(_faces.Value(ii, i1)) && IsExactFace(_faces.Value(ii, i2)))
+                    {
+                        StateMiterOffset(listmodif.First(), p1, (T1 + T2).Normalized());
+                    }
                 }
             }
 
@@ -3514,6 +3571,122 @@ internal sealed class Sweep
         return true;
     }
 
+    /// <summary>
+    /// Kerf (decision 93201, placeholder): a miter edge between two straight legs sweeping one section states at least its
+    /// distance from the bisecting plane it belongs on (where a leg is curved, or the section changes, the true miter
+    /// isn't that plane, and nothing is measured). The trimming intersects the two legs' faces, which meet at the turn's
+    /// angle; at a turn of about 1e-4 rad the intersection's round-off (some 3e-11) is magnified by 1/angle, leaving the edge up to 2.5e-7 off the plane while
+    /// the intersection states 1.5e-7. Sampled as BRepFill_Sweep's own edge-tolerance update samples (24 points), with a
+    /// margin of a tenth.
+    /// </summary>
+    // Whether the location law's frame is the same at both ends of law i (the section isn't turned along it)
+    private bool FrameHolds(int i)
+    {
+        Matrix3x3 m1 = new(), m2 = new();
+        Vector3D v1 = new(), v2 = new();
+        _loc.Law(i).GetDomain(out double f, out double l);
+        _loc.Law(i).D0(f, ref m1, ref v1);
+        _loc.Law(i).D0(l, ref m2, ref v2);
+        for (int c = 1; c <= 3; c++)
+        {
+            if ((new Vector3D(m1.Column(c)) - new Vector3D(m2.Column(c))).Magnitude > 1.0e-9)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Whether a leg's face is an exact surface (a plane, cylinder, cone, sphere or torus). Between approximated faces the
+    // miter edge lies off the plane by about their fit's error, which they state (decision 93202): not measured there
+    private static bool IsExactFace(in Shape face)
+    {
+        if (face.IsDefault)
+        {
+            return false;
+        }
+        bool any = false;
+        for (Explorer faces = new(face, global::Kerf.Topology.ShapeKind.Face); faces.More(); faces.Next())
+        {
+            if (new FaceSurfaceAdaptor(ShapeCasts.Face(faces.Current())).GetType() > global::Kerf.Geometry.SurfaceKind.Torus)
+            {
+                return false;
+            }
+            any = true;
+        }
+        return any;
+    }
+
+    // Whether law i2's frame at its start is law i1's at its end turned about T1 x T2 by the corner's angle (Rodrigues)
+    private bool FrameTurnsOnlyByTheCorner(int i1, int i2, Vector3D T1, Vector3D T2)
+    {
+        Matrix3x3 m1 = new(), m2 = new();
+        Vector3D v1 = new(), v2 = new();
+        _loc.Law(i1).GetDomain(out _, out double l);
+        _loc.Law(i1).D0(l, ref m1, ref v1);
+        _loc.Law(i2).GetDomain(out double f, out _);
+        _loc.Law(i2).D0(f, ref m2, ref v2);
+        Vector3D axis = T1.Cross(T2);
+        double sin = axis.Magnitude, cos = T1.Dot(T2);
+        if (sin < 1.0e-12)
+        {
+            return false;
+        }
+        axis /= sin;
+        for (int c = 1; c <= 3; c++)
+        {
+            Vector3D v = new(m1.Column(c));
+            Vector3D turned = v * cos + axis.Cross(v) * sin + axis * (axis.Dot(v) * (1 - cos));
+            if ((turned - new Vector3D(m2.Column(c))).Magnitude > 1.0e-9)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void StateMiterOffset(in Shape miter, Point3D o, Vector3D n)
+    {
+        for (Explorer edges = new(miter, global::Kerf.Topology.ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            StateMiterEdgeOffset(ShapeCasts.Edge(edges.Current()), o, n);
+        }
+    }
+
+    private static void StateMiterEdgeOffset(Edge e, Point3D o, Vector3D n)
+    {
+        if (Tool.Degenerated(e))
+        {
+            return;
+        }
+        Curve3D? curve = Tool.Curve(e, out double fpar, out double lpar);
+        if (curve is null)
+        {
+            return;
+        }
+        const int ncontrol = 23;
+        double off = 0.0;
+        for (int i = 0; i <= ncontrol; i++)
+        {
+            off = Max(off, Math.Abs(new Vector3D(o, curve.Value(fpar + i * (lpar - fpar) / ncontrol)).Dot(n)));
+        }
+        off *= 1.1; // sampled, so a margin
+        if (off <= Tool.Tolerance(e))
+        {
+            return;
+        }
+        BrepBuilder bb = new();
+        bb.UpdateEdge(e, off);
+        double vtol = off * 1.01;
+        foreach (Vertex v in new[] { Exploration.FirstVertex(e), Exploration.LastVertex(e) })
+        {
+            if (!v.IsDefault && Tool.Tolerance(v) < vtol)
+            {
+                bb.UpdateVertex(v, vtol);
+            }
+        }
+    }
+
     //=================================================================================================
 
     private double EvalExtrapol(int index, TransitionStyle transition)
@@ -3525,6 +3698,14 @@ internal sealed class Sweep
             if ((index == 1) || (index == _loc.LawCount + 1))
             {
                 if (!_loc.IsClosed() || !_sec.IsVClosed)
+                {
+                    return extrap;
+                }
+                // Kerf (decision 93201, placeholder): only a closing join that is a hole (as NbHoles judges it, at the
+                // join tolerance) is a corner, trimmed by PerformCorner(1); a continuous one is sewn without trimming, so
+                // OCCT's extension there was left overlapping: a valid-looking closed sweep invalid and too large by the
+                // section's area times twice the extension (a closed path turning 1e-6 rad where it closes)
+                if (_loc.IsG1(_loc.LawCount, JoinTolerance, 1.0e-12) != -1)
                 {
                     return extrap;
                 }
@@ -3575,7 +3756,10 @@ internal sealed class Sweep
             //  modified by NIZHNY-MKK  Fri Oct 31 18:57:51 2003
             double coef = 2.0;
             r *= coef;
-            extrap = Max(Math.Abs(zmin), Math.Abs(zmax)) + 100 * _tol3d;
+            // Kerf (decision 93201, placeholder): the margin at the joins' tolerance, not the fit's. A turn just above it is a
+            // corner, and over a margin of 100 times the 1e-5 fit its legs' faces part by only about 1e-7, too little for
+            // the trimming to cut them ("Not connected" where OCCT's 1e-4 mitered it).
+            extrap = Max(Math.Abs(zmin), Math.Abs(zmax)) + 100 * JoinTolerance;
             extrap += r * Math.Tan(alpha / 2);
         }
         return extrap;

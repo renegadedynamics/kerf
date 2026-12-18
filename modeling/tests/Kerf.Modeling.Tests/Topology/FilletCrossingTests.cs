@@ -8,7 +8,8 @@ namespace Kerf.Modeling.Tests.Topology;
 /// <summary>
 /// A fillet whose edges cross fails, carrying the result (kernel decision 2123; OCCT #1570): the kernel's error passes
 /// through, with its code <c>fillet.self-intersecting</c> and the edges, as a chamfer's does; OCCT #1570's fillet, on the
-/// ball since kernel decision 2160, fails for an edge's tolerance instead.
+/// ball since kernel decision 2160, fails for an edge's tolerance instead, when fitted to OCCT's 1e-4 (at Kerf's 1e-5,
+/// decision 93201, it is clean).
 /// </summary>
 public class FilletCrossingTests
 {
@@ -24,7 +25,9 @@ public class FilletCrossingTests
     {
         Part part = Issue1570();
         var edges = part.Edges();
-        Result<Part> crossed = Fillet(part, [edges[0], edges[7]], 5.5);
+        // Fitted to OCCT's 1e-4: the walk leaves slivers where the fillets' ends meet
+        var occt = new ModelFilletOptions { Tolerance = 1e-4 };
+        Result<Part> crossed = Fillet(part, [edges[0], edges[7]], 5.5, occt);
         Assert.True(crossed.IsFailure);
         // On the ball (kernel decision 2160) one of the two slivers where the fillets' ends meet is gone and the other's
         // edge is made with a tolerance of 2.4e10: the kernel's FilletIssueTests hold the same
@@ -33,12 +36,18 @@ public class FilletCrossingTests
         Assert.True(invalid!.IsValid);
 
         // The shorthand throws the same, and the result carries the shape
-        var thrown = Assert.Throws<ModelingException>(() => part.FilletedOrThrow(5.5, [edges[0], edges[7]]));
+        var thrown = Assert.Throws<ModelingException>(() => part.FilletedOrThrow(5.5, [edges[0], edges[7]], occt.Kernel));
         Assert.Equal(DiagnosticCode.InvalidResult, thrown.Diagnostics[0].Code);
         Assert.True(thrown.TryGetInvalid(out _));
 
         // Below it the fillet is clean
-        Assert.True(Fillet(part, [edges[0], edges[7]], 5).IsSuccess);
+        Assert.True(Fillet(part, [edges[0], edges[7]], 5, occt).IsSuccess);
+
+        // Fitted to the default 1e-5 (kernel decision 93201, placeholder) the walk finds no sliver: clean at 5.5, as the
+        // kernel's FilletIssueTests check
+        Part clean = Fillet(part, [edges[0], edges[7]], 5.5).Value;
+        Assert.True(clean.IsValid);
+        Assert.Empty(EdgeCrossings.All(((IShape)part).AsShape(), ((IShape)clean).AsShape()));
     }
 
     [Fact]
@@ -46,9 +55,20 @@ public class FilletCrossingTests
     {
         Part part = Issue1570();
         var edges = part.Edges();
+        // Fitted to 1e-5 the fillet builds clean up to about 8.6 (at 8.7 it's refused as invalid); fitted to 1e-4 it stopped
+        // at about 5.3, where the slivers began
         double largest = part.FindMaximumFilletRadius([edges[0], edges[7]], tolerance: 0.5).Value;
-        Assert.InRange(largest, 4.6, 5.3);
-        Assert.True(Fillet(part, [edges[0], edges[7]], largest).IsSuccess);
+        Assert.InRange(largest, 8.0, 8.7);
+        Part made = Fillet(part, [edges[0], edges[7]], largest).Value;
+        Assert.True(made.IsValid);
+        Assert.Empty(EdgeCrossings.All(((IShape)part).AsShape(), ((IShape)made).AsShape()));
+        Assert.Equal(Fillet(part, [edges[0], edges[7]], 5).Value.Faces().Count, made.Faces().Count);
+        Assert.All(made.Edges(), e => Assert.True(e.Tolerance < 1.5e-5));
+        // A round takes away its section times its length: the volume falls as the radius squared, so at the largest it is
+        // where 5's and 8's put it, to 1 mm³ of the 590 taken away past 5 (it is 0.1 off: no sliver, no bulge)
+        double v5 = Fillet(part, [edges[0], edges[7]], 5).Value.Volume, v8 = Fillet(part, [edges[0], edges[7]], 8).Value.Volume;
+        Assert.Equal(v5 - (v5 - v8) * (largest * largest - 25) / (64 - 25), made.Volume, 1.0);
+        Assert.True(Fillet(part, [edges[0], edges[7]], 8.7).IsFailure);
     }
 
     [Fact]

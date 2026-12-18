@@ -151,8 +151,12 @@ public sealed record SweepOptions
     /// <summary>Rotate each profile to be orthogonal to the spine's tangent.</summary>
     public bool TurnProfileNormalToPath { get; init; }
 
-    /// <summary>The 3D tolerance of the approximation.</summary>
-    public double Tolerance { get; init; } = 1e-4;
+    /// <summary>
+    /// The 3D tolerance of the approximation: how far the swept surfaces may be from the true sweep; 1e-5 by default (Kerf,
+    /// decision 93201 (placeholder); OCCT's is 1e-4). Each swept face's tolerance is at least the error its fit reached
+    /// (decision 93202 (placeholder)).
+    /// </summary>
+    public double Tolerance { get; init; } = 1e-5;
 
     /// <summary>
     /// Kerf (decision 3385): the smallest turn of the spine treated as a corner by <see cref="Transition"/>, which is also
@@ -272,8 +276,12 @@ public sealed record HelixOptions
     /// <summary>The radius at the top, for a conical helix; null for the start radius (a cylindrical one).</summary>
     public double? EndRadius { get; init; }
 
-    /// <summary>The 3D tolerance of the approximation.</summary>
-    public double Tolerance { get; init; } = 0.0001;
+    /// <summary>
+    /// The 3D tolerance of the approximation: how far the helix's B-splines may be from the true helix; 1e-5 by default
+    /// (Kerf, decision 93201 (placeholder); OCCT's is 1e-4). Each edge's tolerance is the error the fit reached, as OCCT
+    /// gives it.
+    /// </summary>
+    public double Tolerance { get; init; } = 1e-5;
 
     /// <summary>The highest degree of the approximating B-splines.</summary>
     public int MaxDegree { get; init; } = 8;

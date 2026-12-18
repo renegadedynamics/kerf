@@ -7,6 +7,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests;
 
 using Kerf.Modeling;
+using Kerf.Healing;
 
 public class SweepWireTests
 {
@@ -95,6 +96,151 @@ public class SweepWireTests
         return new Polyline(P(0, 0), P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)));
     }
 
+    // Review 2 (F1): a miter onto an arc isn't on the bisecting plane, so its edges aren't measured against it (they stated
+    // up to 0.074 from it while 1e-13 off their faces). Not R 10 at 1 rad: a long edge along the arc's tube states 1.9e-3
+    // while 2e-13 off its faces, as before this lane (overstated, the safe way; a known limit)
+    [Theory]
+    [InlineData(1.0, 3.0)]
+    [InlineData(0.5, 3.0)]
+    public void A_miter_onto_an_arc_states_a_tolerance_near_the_fit(double turn, double radius)
+    {
+        var u = new Vector3D(Math.Sin(turn), Math.Cos(turn), 0);
+        var line = new Line(P(20, 0) - 20 * u, P(20, 0));
+        var arc = new CenterArc(P(20 - radius, 0), radius, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var made = Sweep(line.PlacementAt(0) * new Rectangle(2, 1), line.Edges().Concat(arc.Edges()), new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.IsValid);
+        double worst = ((Kerf.Topology.Shape)made.Value.Shape).SubShapes<Edge>().Max(e => e.Tolerance);
+        Assert.True(worst < 1e-3, $"an edge states {worst:G3}");
+    }
+
+    [Theory]
+    [InlineData(1e-6, 1.1, null)]
+    [InlineData(7.5e-5, 1.1, null)]
+    [InlineData(2.37e-4, 1.1, 1e-3)]
+    // Review 2 (F2): a closed path whose closing join turns below the join tolerance is sewn there without a corner, yet OCCT
+    // extended its ends past it as for one: valid by the kernel's check, too large by the section's area times twice the
+    // extension, and unorientable once cleaned. Now not extended there, and a clean that would make it invalid isn't kept
+    public void A_closed_path_nearly_straight_where_it_closes_is_right(double a, double reach, double? tolerance)
+    {
+        double w = reach / Math.Sqrt(1.25), h = w / 2;
+        Point3D[] pts = [P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)), P(20 + 20 * Math.Cos(a), -30), P(0, -30), P(0, 0)];
+        double length = Enumerable.Range(0, pts.Length).Sum(i => (pts[(i + 1) % pts.Length] - pts[i]).Magnitude);
+        var loop = new Polyline(pts, close: true);
+        var made = Sweep(loop.PlacementAt(0) * new Rectangle(w, h), loop, new ModelSweepOptions { Corners = SweepCorners.Mitered, Tolerance = tolerance });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        {
+            Assert.True(made.Value.Shape.IsValid, $"returned invalid, volume {made.Value.Shape.Volume:R} want {w * h * length:R}, {((Kerf.Topology.Shape)made.Value.Shape).AllSolids()[0].Validate().ToDiagnostic("the sweep").Message}");
+            Assert.Equal(w * h * length, made.Value.Shape.Volume, w * h * length * 1e-9);
+        }
+    }
+
+    [Theory]
+    [InlineData(1.0e-4, 0.011)]
+    [InlineData(1.02e-4, 0.011)]
+    [InlineData(1.05e-4, 0.011)]
+    [InlineData(1.1e-4, 0.011)]
+    [InlineData(1.2e-4, 0.011)]
+    [InlineData(1.5e-4, 0.011)]
+    [InlineData(1.0e-4, 0.0011)]
+    [InlineData(2e-4, 0.0011)]
+    [InlineData(1e-3, 0.0011)]
+    [InlineData(1e-2, 0.0011)]
+    // Review 2 (F3), a known limit: a section reaching 0.011 or less round a turn just past the join tolerance can't be
+    // mitered. The trimming needs the legs extended past the corner by enough that their faces part by well over the
+    // intersector's 1e-7 (1e-2 at 1e-4 rad), which is the section's own size, so its sides merge into one vertex, and a
+    // smaller extension leaves them "Not connected" (tried: a tenth of the reach). Right or refused loudly
+    public void Small_sections_just_past_the_join_tolerance_are_right_or_refused(double a, double reach)
+    {
+        double w = reach / Math.Sqrt(1.25), h = w / 2;
+        var path = new Polyline(P(0, 0), P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)));
+        var made = Sweep(path.PlacementAt(0) * new Rectangle(w, h), path, new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        if (!made.IsSuccess)
+        {
+            Assert.NotNull(made.Error!.Code.Value);
+            return;
+        }
+        Assert.True(made.Value.Shape.IsValid);
+        Assert.Equal(w * h * 40, made.Value.Shape.Volume, w * h * 40 * 1e-9);
+    }
+
+    // Review 3 (G1): a line swept round review 2's loop as a shell. The kernel's shell is valid (5 faces, the line's length
+    // times the path's); the shell's own clean, unchecked, unified the faces at the near-straight closing join into one
+    // invalid face, returned as made. Now cleaned only where that stays valid, else kept as swept, and refused if invalid
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(5e-5)]
+    [InlineData(0.0)]
+    public void A_shell_along_a_path_nearly_straight_where_it_closes_is_valid_and_honest(double a)
+    {
+        Point3D[] pts = [P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)), P(20 + 20 * Math.Cos(a), -30), P(0, -30), P(0, 0)];
+        double length = Enumerable.Range(0, pts.Length).Sum(i => (pts[(i + 1) % pts.Length] - pts[i]).Magnitude);
+        var loop = new Polyline(pts, close: true);
+        var made = Sweep(loop.PlacementAt(0) * new Line(P(-0.5, 0), P(0.5, 0)), loop, new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Kerf.Topology.Shape shell = made.Value.Shape;
+        Assert.True(shell.IsValid);
+        Assert.Equal(length, shell.Area, length * 1e-9);
+        var (ratio, where) = Honesty(shell);
+        Assert.True(ratio <= 1, where);
+    }
+
+    // The kernel's own shell there, before Modeling cleans it: valid, five faces, area the line's length times the path's
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(0.0)]
+    public void The_kernel_shell_along_that_path_is_valid(double a)
+    {
+        Point3D[] pts = [P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)), P(20 + 20 * Math.Cos(a), -30), P(0, -30), P(0, 0)];
+        double length = Enumerable.Range(0, pts.Length).Sum(i => (pts[(i + 1) % pts.Length] - pts[i]).Magnitude);
+        var loop = new Polyline(pts, close: true);
+        var section = (Kerf.Topology.Shape)(loop.PlacementAt(0) * new Line(P(-0.5, 0), P(0.5, 0)));
+        var profile = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(section.Edges()).Value;
+        var path = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(((Kerf.Topology.Shape)loop).Edges()).Value;
+        var built = global::Kerf.Construction.Sweeps.Sweep(profile, path, new global::Kerf.Construction.SweepOptions { MakeSolid = false, Transition = global::Kerf.Construction.TransitionMode.RightCorner });
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        Kerf.Topology.Shape raw = built.Value.Shape;
+        Assert.True(raw.IsValid);
+        Assert.Equal(5, raw.SubShapes<Face>().Count());
+        Assert.Equal(length, raw.Area, length * 1e-9);
+    }
+
+    // The worst (distance / stated tolerance) over every edge against each face it bounds (41 samples) and every vertex
+    // against each edge and face it bounds (review 2's helper)
+    private static (double Ratio, string Where) Honesty(Kerf.Topology.Shape shape)
+    {
+        double worst = 0;
+        string where = "";
+        foreach (var face in shape.SubShapes<Face>())
+        {
+            foreach (var e in face.SubShapes<Edge>())
+            {
+                if (e.IsDegenerate)
+                {
+                    continue;
+                }
+                for (int i = 0; i <= 40; i++)
+                {
+                    double d = face.DistanceTo(e.PositionAt(i / 40.0));
+                    if (d / e.Tolerance > worst)
+                    {
+                        (worst, where) = (d / e.Tolerance, $"edge tol {e.Tolerance:G3} at {d:G3} from its face");
+                    }
+                }
+                foreach (var v in e.SubShapes<Vertex>())
+                {
+                    var vp = new Point3D(v.X, v.Y, v.Z);
+                    double d = Math.Max(face.DistanceTo(vp), e.DistanceTo(vp));
+                    if (d / v.Tolerance > worst)
+                    {
+                        (worst, where) = (d / v.Tolerance, $"vertex tol {v.Tolerance:G3} at {d:G3} from its edge or face");
+                    }
+                }
+            }
+        }
+        return (worst, where);
+    }
+
     [Theory]
     [InlineData(30.0)]
     [InlineData(90.0)]
@@ -119,6 +265,84 @@ public class SweepWireTests
         var corner = Assert.Single(mitered.Report.Corners);
         Assert.Equal(degrees, corner.Angle.Degrees, degrees * 1e-6);
         Assert.Equal(SweepCorners.Mitered, corner.Treatment);
+    }
+
+    // A turn just above where the joins count as continuous (1e-4) is a corner to trim. The legs are extended past the
+    // corner by a margin of 100 times the tolerance before they're trimmed; at the 1e-5 fit that margin times the angle
+    // fell to the intersector's 1e-7, the legs' faces too close to cross, "Not connected", where OCCT's 1e-4 mitered it.
+    [Theory]
+    [InlineData(1e-4, 2.0, 1.0)]
+    [InlineData(1.5e-4, 2.0, 1.0)]
+    [InlineData(2e-4, 2.0, 1.0)]
+    [InlineData(1e-4, 20.0, 10.0)]
+    [InlineData(1.2e-4, 20.0, 10.0)]
+    public void A_tiny_turn_between_continuous_and_trimmable_is_mitered(double radians, double w, double h)
+    {
+        var path = new Polyline(new Point3D(0, 0, 0), new Point3D(20, 0, 0),
+            new Point3D(20 + 20 * Math.Cos(radians), 20 * Math.Sin(radians), 0));
+        var made = Sweep(path.PlacementAt(0) * new Rectangle(w, h), path,
+            new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.IsValid);
+        Assert.Equal(w * h * 40, made.Value.Shape.Volume, w * h * 40 * 1e-9);
+        AssertMiterEdgesHonest(made.Value.Shape, radians);
+    }
+
+    // Each edge on the miter (both ends on the bisecting plane through the corner) states at least its distance from that
+    // plane, sampled along it (near 1e-4 rad the trimming's round-off, magnified by 1/angle, puts it 2.5e-7 off).
+    private static void AssertMiterEdgesHonest(Shape shape, double radians)
+    {
+        var corner = new Point3D(20, 0, 0);
+        var normal = new Vector3D(1 + Math.Cos(radians), Math.Sin(radians), 0);
+        normal /= Math.Sqrt(normal.Dot(normal));
+        double Off(Point3D p) => Math.Abs((p - corner).Dot(normal));
+        int count = 0;
+        foreach (var e in shape.Edges())
+        {
+            if (Off(e.PositionAt(0)) > 1e-3 || Off(e.PositionAt(1)) > 1e-3)
+            {
+                continue;
+            }
+            count++;
+            double off = Enumerable.Range(0, 21).Max(i => Off(e.PositionAt(i / 20.0)));
+            Assert.True(e.Tolerance >= off, $"A miter edge {off:G3} from the miter plane states {e.Tolerance:G3}");
+        }
+        Assert.True(count >= 2, $"{count} miter edges"); // the top and bottom faces, coplanar across the turn, are one face
+    }
+
+    // Turns from 2e-5 to 1e-3 rad along an open path, through where the joins stop counting as continuous, at sections
+    // reaching 0.11, 1.1 and 11 from the path: no refusal band there (OCCT refused some of these), each valid, its volume
+    // the section's area times the path's length, its miter edges honest. Smaller sections and closed paths: known limits
+    // (Small_sections_just_past_the_join_tolerance_are_right_or_refused, decision 93201).
+    [Theory]
+    [InlineData(0.11)]
+    [InlineData(1.1)]
+    [InlineData(11.0)]
+    public void Tiny_turns_through_the_join_tolerance_all_build(double reach)
+    {
+        var bad = new List<string>();
+        double w = reach / Math.Sqrt(1.25), h = w / 2;
+        for (double a = 2e-5; a <= 1e-3 * 1.0001; a *= 1.05)
+        {
+            var path = new Polyline(new Point3D(0, 0, 0), new Point3D(20, 0, 0),
+                new Point3D(20 + 20 * Math.Cos(a), 20 * Math.Sin(a), 0));
+            var made = Sweep(path.PlacementAt(0) * new Rectangle(w, h), path, new ModelSweepOptions { Corners = SweepCorners.Mitered });
+            if (!made.IsSuccess || !made.Value.Shape.IsValid)
+            {
+                bad.Add($"{a:G4}: {made.Error?.Message ?? "invalid"}");
+                continue;
+            }
+            if (Math.Abs(made.Value.Shape.Volume - w * h * 40) > w * h * 40 * 1e-9)
+            {
+                bad.Add($"{a:G4}: volume {made.Value.Shape.Volume:R}");
+            }
+            if (made.Value.Report.Corners.Length > 0)
+            {
+                try { AssertMiterEdgesHonest(made.Value.Shape, a); }
+                catch (Exception e) { bad.Add($"{a:G4}: {e.Message}"); }
+            }
+        }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
     }
 
     [Theory]
@@ -219,7 +443,9 @@ public class SweepWireTests
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         var warning = Assert.Single(swept.Value.Shape.Warnings, w => w.Code.Value == "geometry.conversion-inexact");
         Assert.Equal(1e-6, warning.Values.Single(v => v.Name == "largest").Value, 12);
-        Assert.Equal(1e-8, warning.Values.Single(v => v.Name == "tolerance").Value, 1e-10);
+        // The fit wanted: 1e-5 of the reach of 1e-4 (kernel decision 93201, placeholder; 1e-4 of it, 1e-8, before), against
+        // the least a sweep is fitted to, 1e-6
+        Assert.Equal(1e-9, warning.Values.Single(v => v.Name == "tolerance").Value, 1e-11);
     }
 
     // Review 1, S1: a rib along a semicircle of radius 2 reaching within 0.002 to 0.01 of its centre; its planar and

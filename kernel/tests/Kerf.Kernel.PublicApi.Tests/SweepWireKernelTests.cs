@@ -340,7 +340,11 @@ public class SweepWireKernelTests
         var swept = Sweeps.Sweep(disc, spine);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweptWithFrenet);
-        Assert.Equal(108.904680, Volume(swept.Value.Shape), 5);
+        // Fitted to 1e-5 (decision 93201, placeholder; 108.904680 at 1e-4). Pappus: pi times the cubic's length, 34.6654317,
+        // is 108.9046654: 1.5e-7 of itself under, as 1e-4's was over, both far inside what the fit allows (its area times
+        // the tolerance, 2e-3)
+        Assert.Equal(108.904649, Volume(swept.Value.Shape), 5);
+        Assert.Equal(108.9046654, Volume(swept.Value.Shape), 3e-5);
         Assert.Equal(0, Sweeps.Measure([disc], spine).Value.LargestTwist.Degrees, 3);
     }
 }

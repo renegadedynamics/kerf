@@ -264,8 +264,43 @@ public class DrawFilletCorpusTests(ITestOutputHelper output) : ICorpusTest
 
     // a case fails only for an attributed reason
     private static void Check(DrawCaseRun theRun)
-        => Assert.True(!theRun.Status.StartsWith("FAILED", StringComparison.Ordinal) || KnownFailures.ContainsKey(theRun.Case.Id),
+        => Assert.True(!theRun.Status.StartsWith("FAILED", StringComparison.Ordinal) || KnownFailures.ContainsKey(theRun.Case.Id)
+                       || OnlyTheHonestToleranceDiffers(theRun.Case.Id, theRun.Log),
                        $"{theRun.Case.Id}: {theRun.Status}");
+
+    /// <summary>
+    /// Lane ACT (0.13.0, decision 93202): the cases whose rounds, fitted to native's 1e-4, now state the fit's error plus that
+    /// 1e-4, over their scripts' checkmaxtol ceiling of 1e-4 (OCCT's understated tolerance): 1.00000000003e-4 to 1.098e-4.
+    /// </summary>
+    internal static readonly HashSet<string> HonestTolerances = new(StringComparer.Ordinal)
+    {
+        "bugs/modalg_7/bug28828_2", "bugs/modalg_7/bug28828_6", "bugs/modalg_7/bug28828_7", "bugs/modalg_7/bug28828_15",
+        "bugs/modalg_7/bug28828_16", "bugs/modalg_7/bug28828_21", "bugs/modalg_7/bug30940_2", "bugs/modalg_7/bug30940_3",
+        "bugs/modalg_7/bug30940_4", "bugs/modalg_7/bug30940_5", "bugs/modalg_7/bug30940_6", "bugs/modalg_7/bug31023",
+    };
+
+    /// <summary>
+    /// Whether one of <see cref="HonestTolerances"/> fails only for that: its errors are "bad tolerance of result", its largest
+    /// tolerance at most 1.1e-4, and otherwise only the figures decision 1784 pins (bug28828_21's volume 446299 and
+    /// bug28828_6's 73604.4, <see cref="MassReferenceCases"/>), each as pinned.
+    /// </summary>
+    internal static bool OnlyTheHonestToleranceDiffers(string theId, string theLog)
+    {
+        if (!HonestTolerances.Contains(theId))
+        {
+            return false;
+        }
+        var aMax = System.Text.RegularExpressions.Regex.Match(theLog, @"Tolerance MAX=(\S+)");
+        if (!aMax.Success || !(double.Parse(aMax.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) <= 1.1e-4))
+        {
+            return false;
+        }
+        string[] aPinned = MassReferenceCases.Figures.TryGetValue(theId, out string[]? aFigures) ? aFigures : [];
+        string[] aErrors = theLog.Split('\n').Select(static l => l.TrimEnd('\r')).Where(static l => l.StartsWith("Error", StringComparison.Ordinal)).ToArray();
+        return aErrors.Count(static e => e == "Error: bad tolerance of result") == 1
+               && aErrors.Where(static e => e != "Error: bad tolerance of result")
+                         .All(e => aPinned.Any(f => e.StartsWith("Error : " + f + ",", StringComparison.Ordinal)));
+    }
 
     /// <summary>The cases the corpus test runs, those only 7N3 made runnable, a row each in DrawFilletCorpusShard*Tests (decision 2082).</summary>
     public static CorpusPlan Corpus { get; } = new(11, () => SharedCorpus.NewlyRunnable(Using7N3, Before7N3, "OCCTNET_7N3_FILTER"), Check);
@@ -344,11 +379,14 @@ public class DrawFilletCorpusTests(ITestOutputHelper output) : ICorpusTest
         // Unit 15AK's envelope of an evolving radius's balls: OK 735, as buildevol/B4 fails, attributed (decision 2273).
         // Unit 15AK2's corners where the ball rests on an edge: OK 715, as 20 of buildevol's I, J and K fail, each
         // attributed (decisions 2337, 2342). Unit 15AK3 builds those corners: OK 733, as 18 of the 20 are built, with
-        // OCCT's areas to the scripts' tolerance, and K3 and K5 still fail, attributed (decision 2416).
+        // OCCT's areas to the scripts' tolerance, and K3 and K5 still fail, attributed (decision 2416). Lane ACT (0.13.0): OK
+        // 723, as 12 of modalg_7's chamfers and fillets state the fit's error plus the approximation tolerance, over their
+        // scripts' checkmaxtol ceiling of 1e-4, each failing only for that (and two for figures decision 1784 pins), checked
+        // by OnlyTheHonestToleranceDiffers (decision 93202).
         Assert.Equal(894, aScans.Count);
         Assert.Empty(aRunnableBefore);
         Assert.Equal(884, aNew.Count);
-        Assert.True(aRuns.Count(r => r.Status == "OK") >= 733, $"{aRuns.Count(r => r.Status == "OK")}");
+        Assert.True(aRuns.Count(r => r.Status == "OK") >= 723, $"{aRuns.Count(r => r.Status == "OK")}");
         Assert.Equal(84, aRuns.Count(r => r.Status.StartsWith("SKIPPED", StringComparison.Ordinal)));
         Assert.All(aRuns, Check);
     }

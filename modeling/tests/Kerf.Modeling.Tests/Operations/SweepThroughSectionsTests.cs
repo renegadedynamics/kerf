@@ -112,24 +112,33 @@ public class SweepThroughSectionsTests
     [Fact]
     public void A_single_section_sweep_is_as_it_was()
     {
-        // Figures from before decision 2917, which changes only sweeps through several sections
+        // Figures from before decision 2917, which changes only sweeps through several sections, as fitted to 1e-5 (kernel
+        // decision 93201, placeholder), and each within 5e-8 of itself of its closed form (Pappus: the section's area times
+        // the path's length, its centre on the path), where fitted to 1e-4 they were 9e-8 and 3.6e-7 short
         var line = HandleLine();
-        Assert.Equal(SingleCircleVolume, Sweep(line.PlacementAt(0) * new Circle(1), line).Value.Shape.Volume, 12);
+        double circle = Sweep(line.PlacementAt(0) * new Circle(1), line).Value.Shape.Volume;
+        Assert.Equal(SingleCircleVolume, circle, 12);
+        Assert.Equal(Math.PI * line.Length, circle, 5e-8 * circle);
         var wavy = PathOf("spline");
-        Assert.Equal(SingleRoundedVolume, Sweep(wavy.PlacementAt(0) * new RectangleRounded(1.8, 1.1, 0.3), wavy).Value.Shape.Volume, 12);
+        var rounded = new RectangleRounded(1.8, 1.1, 0.3);
+        double tube = Sweep(wavy.PlacementAt(0) * rounded, wavy).Value.Shape.Volume;
+        Assert.Equal(SingleRoundedVolume, tube, 12);
+        Assert.Equal(rounded.Area * wavy.Length, tube, 5e-8 * tube);
     }
 
     // The figures every precision gives since the integration breaks where a boundary crosses the surface's knots
-    // (decision 2978): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them
-    private const double SingleCircleVolume = 81.45779243261475;
+    // (decision 2978): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them.
+    // Fitted to 1e-5 (decision 93201, placeholder): 81.45779243261475 and 35.556868422250147 at 1e-4; pi times the
+    // length is 81.4577997746, so 2.3e-6 over, where it was 7.3e-6 short
+    private const double SingleCircleVolume = 81.4578021144988;
     // Along the 3D spline the minimal-twist frame turns the rounded rectangle less than the corrected Frenet law did (kernel
     // decision 3381): 35.55690673435213 before. The sweep is as it was; its measure isn't (decision 3407). Its
     // surfaces are fitted, and its eight edges along the path (18.7 long) grew to 7.1e-5 to 1.2e-4: the faces' figure,
     // 35.556833014946314, moved by 2.6e-6 across the sweep's box with the point it was taken about, and the strips from the
     // faces' boundaries to the edges' curves add 3.54e-5 about any point. Closed, below: 1.26e-5 under the tube's own
     // volume, the section's area times the path's length (Pappus, its centre on the path: 1.9027433388 x 18.6871662079 =
-    // 35.5568810235), where the faces' figure was 4.8e-5 under
-    private const double SingleRoundedVolume = 35.556868422250147;
+    // 35.5568810235), where the faces' figure was 4.8e-5 under. Fitted to 1e-5 (decision 93201, placeholder): 5.2e-7 over
+    private const double SingleRoundedVolume = 35.556881540144246;
 
     // Placed in the path's Frenet frames instead, the four sections along the 3D spline are 11.7°, 152.1° and 161.1° off the
     // frames the sweep carries them in (the first is placed alike), so the surface between them turns against itself and
@@ -143,7 +152,9 @@ public class SweepThroughSectionsTests
         var result = Sweep(sections, path, new ModelSweepOptions { Multisection = true });
         Assert.Equal("construction.sweep-folds", result.Error!.Code.Value);
         var twisted = Enumerable.Range(0, 4).Select(i => (Shape)(path.PlacementAt(i / 3.0) * shapes[i]).Faces()[0]).ToList();
-        Assert.Equal(46.788942, Sweep(twisted, path, new ModelSweepOptions { Multisection = true }).Value.Shape.Volume, 5);
+        // Fitted to 1e-5 (kernel decision 93201, placeholder; 46.788942 at 1e-4): 6.3e-6 above what 1e-6 and 1e-8 give,
+        // 46.7889649 and 46.7889644, where 1e-4's was 2.2e-5 under
+        Assert.Equal(46.788971, Sweep(twisted, path, new ModelSweepOptions { Multisection = true }).Value.Shape.Volume, 5);
     }
 
     [Fact]

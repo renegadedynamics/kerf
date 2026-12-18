@@ -30,6 +30,74 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
     // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
+        // pipe3 1: line 159: native [ 1e-07 1 1 0] port [ 8.11785355162011e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["15F9275DE377D99C"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 1:",
+        // pipe3 2: line 119: native [ 1e-07 1 1 0] port [ 9.95338614783013e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["05A4AEDD0E9523F3"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 2:",
+        // pipe3 3: line 50: native [ 1e-07 1 1 0] port [ 4.30377480278598e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["F24613E88D71B292"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 3:",
+        // pipe3 4: line 180: native [ 1e-07 1 1 0] port [ 9.79845459301976e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["66A052F2E1B8CDD6"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 4:",
+        // pipe3 5: line 53: native [ 1e-07 1 1 0] port [ 8.58386696133263e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["ED4CD5A93C198688"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 5:",
+        // pipe3 6: line 59: native [ 1e-07 1 1 0] port [ 4.88676905767853e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["3BDC1CEEADE4F043"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 6:",
+        // pipe3 7: line 53: native [ 1e-07 1 1 0] port [ 2.33605819164458e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["A4D058DA005A859B"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 7:",
+        // pipe3 8: line 228: native [ 1e-07 1 1 0] port [ 8.76607486035428e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["1F60EB8EA37849CD"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 8:",
+        // pipe3 10: line 111: native [ 1.00005e-07 1 1 0] port [ 9.67990321233561e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["DABAA865F21DD7CB"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 10:",
+        // pipe3 11: line 65: native [ 1e-07 1 1 0] port [ 3.53592253486068e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["67063B65A1ECF894"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 11:",
+        // pipe3 12: line 245: native [ 1e-07 1 1 0] port [ 9.22633208656427e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["A722B63F36652E25"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 12:",
+        // pipe3 13: line 133: native [ 1e-07 1 1 0] port [ 8.45682624414634e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["92E893DBB0F865F4"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 13:",
+        // pipe3 15: line 72: native [ 1e-07 1 1 0] port [ 4.97660980502479e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["5FB9DF64731BD3D1"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 15:",
+        // pipe3 16: line 143: native [ 1.00005e-07 1 1 0] port [ 8.24471256980158e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["BF317BB61266C0B6"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 16:",
+        // pipe3 17: line 132: native [ 1e-07 1 1 0] port [ 8.11362050971508e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["EE49CAE688DD51C0"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 17:",
+        // pipe3 18: line 113: native [ 1e-07 1 1 0] port [ 9.36541466197299e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["AC92DE68540BF7F8"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 18:",
+        // pipe3 19: line 172: native [ 6.71705417154235e-06 1 1 0] port [ 9.89166630253859e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["D98BB7F5F6FE7F00"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 19:",
+        // pipe3 20: line 53: native [ 1e-07 1 1 0] port [ 8.46573490816188e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["A1DA64E659976AAB"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 20:",
+        // pipe3 21: line 72: native [ 1e-07 1 1 0] port [ 8.53943130355069e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["1092E770E26D5E8E"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 21:",
+        // pipe3 22: line 233: native [ 1.00005e-07 1 1 0] port [ 9.6102425147714e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["ED6BB6A1A57E22D4"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 22:",
+        // pipe3 24: line 226: native [7.51680602166481e-05] port [8.5272763118527e-05] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["A1E2384BB0EC6306"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 24:",
+        // pipe3 25: line 115: native [ 1.00005e-07 1 1 0] port [ 7.35962959140072e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["DC92BD0735A5FEC5"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 25:",
+        // pipe3 26: line 133: native [ 1e-07 1 1 0] port [ 8.33307713394708e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["57A322ED674AF9DA"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 26:",
+        // pipe3 27: line 113: native [ 1e-07 1 1 0] port [ 2.59273216177048e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["6E2FA5819A146360"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 27:",
+        // pipe3 28: line 116: native [ 3.88728795388279e-05 1 1 0] port [ 8.34245830764521e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["AC421F4617BC07FA"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 28:",
+        // pipe3 31: line 135: native [ 1.00005e-07 1 1 0] port [ 7.45547697609945e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["420E1BF8C528B068"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 31:",
+        // pipe3 32: line 184: native [ 1e-07 1 1 0] port [ 9.91094670956596e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["AE4C1C800FFAD1E9"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 32:",
+        // pipe3 33: line 109: native [ 1e-07 1 1 0] port [ 6.50300301382219e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["0A90614D47A8FE14"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 33:",
+        // pipe3 34: line 97: native [ 1e-07 1 1 0] port [ 9.00798738996081e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["CB05BABF3A5ED240"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 34:",
+        // pipe3 35: line 90: native [ 1e-07 1 1 0] port [ 7.66737478978516e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["253D3AA5D44DDBD2"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 35:",
+        // pipe3 36: line 53: native [ 1e-07 1 1 0] port [ 5.35808300145648e-06 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["0745F39F10E8FD88"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 36:",
+        // pipe3 38: line 72: native [ 1e-07 1 1 0] port [ 2.49575300459526e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["CDB2C5F101231DA7"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 38:",
+        // pipe3 39: line 175: native [ 1e-07 1 1 0] port [ 6.50782029315037e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["C3A024CB8B57134A"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 39:",
+        // pipe3 40: line 192: native [7.33664689793341e-05] port [7.41134690737291e-05] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["F7011BAFA9CC0745"] = "decision 93202 (placeholder), the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 40:",
         // pipe3 23: line 1: native [STATUS 1 3f1a36e2eb1c432d] port [STATUS 1 3f1661d0d2bcad26] line 2: native [OUT 381] port
         // [OUT 385] line 28: native [7 0 0 3 4 2 -0.22667688221794124 -0.75196082169860989 -1.1877842671126886
         // -0.67360473625152106 -0.30168548394326461 -1.1877842671126881 -1.1205325902851022 0.1485898538120787
@@ -293,22 +361,13 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
         // 1.1665657964791734 -3.0287191425942477 0.80898262987650038 -0.80092336374843254 ] line 31: native [ 0 4
         // 2.1451163217425302 4] port [ 0 2 2.1451163217425302 2]
         ["65761210EFEF88A0"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 30:",
-        // pipe3 9: line 1: native [STATUS 1 3f1a36e2eb1c432d] port [STATUS 1 3f0a02e910c532c8] line 2: native [OUT 425] port
-        // [OUT 408] line 13: native [7 0 0 8 23 4 3.60680519230664 -8.8817841970012523e-16 3.606805192306648
-        // 1.3036811401918553 3.6068051923066133 2.6087344822078573 3.6068051923066871 3.9094631373513993 3.6068051923065902
-        // 5.2171249121207675 3.6068051923066755 6.5185950345428854 3.6068051923066253 7.8241868593644845 3.6068051923066426
-        // 9.1269190994335485 3.6068051923066395 11.081984467240062 3.6068051923065978 11.733919064515907 3.6068051923067812
-        // 12.385799363062263 3.6068051923064215 13.036905638554915 3.6068051923068367 13.689384079705116 3.6068051923065307
-        // 14.343338798626119 3.6068051923066711 14.994692795058132 3.6068051923066102 16.298867235049279 3.6068051923067395
-        // 16.950727852743039 3.6068051923064792 17.602546804413851 3.6068051923068025 18.25443555472113 3.6068051923065285
-        // 18.9064320966901 3.6068051923066911 19.558500951727634 3.6068051923066258 20.21053316960986 3.60680519230664
-        // 20.862346328489298 ] port [8 0 20.862346328489298] line 14: native [ 0 9 10.431173164244649 7 15.646759746366975 7
-        // 20.862346328489298 9] port [1 3.60680519230664 0 0 1 ] line 16: native [7 0 0 7 20 4 0 -4.4408920985006262e-16 0
-        // 0.74534609615016234 0 1.4896478038856149 0 2.2348623245901775 0 2.9798978689134232 0 3.7232388084231789 0
-        // 4.465570827257352 0 5.9592413202955852 0 6.7109430743905598 0 7.4438182804729944 0 8.200871419330019 0
-        // 8.9398464183402719 0 9.6867850182276012 0 11.922594814476735 0 13.413549483342662 0 14.898483572171425 0
-        // 16.393469246926255 0 17.881830635129838 0 19.372065499824 0 20.862346328489298 ] port [8 0 20.862346328489298] line
-        // 17: native [ 0 8 5.2155865821223246 6 10.431173164244649 6 20.862346328489298 8] port [1 0 0 0 1 ]
+        // pipe3 9: line 1: native [STATUS 1 3f1a36e2eb1c432d] port [STATUS 1 3f0a02e910c532c8]; line 2: native [OUT 425] port
+        // [OUT 408]; its pcurves along the profile's edges lines where native's are B-splines of the same lines, its 3D curves
+        // lines where native's are cubics along them, its other B-splines within 1e-4 of native's. Native's fits miss their
+        // tolerance there, so the port keeps the exact lines (decision 2793). The same result run alone, after each of the
+        // cases before it, in reverse and on 8 threads (the determinism lane, decision 93601 once merged): not order-dependent.
+        // This very known difference has been recorded since 5 Dec; an order dependence round 2 saw was most likely the
+        // since-removed [ThreadStatic] switch
         ["93DC17CE819F88E1"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 9:",
     };
 
