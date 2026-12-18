@@ -282,31 +282,37 @@ public class EdgeStripsTests
         return new MakeFace(polygon.Wire(), onlyPlane: true).Face();
     }
 
-    // The least time of some reads of the area gate of the face, in ticks
+    // The time of one read of the area gate of the face, in ticks
     private static long GateTicks(Face face)
     {
-        long best = long.MaxValue;
-        for (int r = 0; r < 7; r++)
-        {
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            Assert.False(EdgeStrips.MayNeedAreaClosing(face));
-            best = Math.Min(best, System.Diagnostics.Stopwatch.GetTimestamp() - start);
-        }
-        return best;
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        Assert.False(EdgeStrips.MayNeedAreaClosing(face));
+        return System.Diagnostics.Stopwatch.GetTimestamp() - start;
     }
 
     [Fact]
     public void Area_gate_of_a_lone_face_is_linear_in_its_edges()
     {
         // Review 2's S1: the lone face's read compared each edge with every earlier one, so 50,000 edges took 638 ms where the
-        // base took 10. Four times the edges must take about four times as long, not sixteen: the bound of 10 leaves room
-        // for a shared machine's noise either way
-        Face small = Polygon(10_000), large = Polygon(40_000);
+        // base took 10. What this guards: that the read grows about linearly, not quadratically, in the face's edges. Eight
+        // times the edges take about 8 times as long if linear (about 10 with the larger face out of cache), 64 if
+        // quadratic; the bound of 24 sits between with room for noise either way.
+        // Proof against a busy machine: the two faces' reads alternate, so a burst of load falls on both rather than on
+        // one, and each face's time is the least of its 15 reads, which is the read the load missed
+        Face small = Polygon(5_000), large = Polygon(40_000);
         double exact = 0.5 * 40_000 * 100 * Math.Sin(2 * Math.PI / 40_000);
         Assert.Equal(1, ((Shape)large).IntegrateArea().Value / exact, 1e-9);
+        long leastSmall = long.MaxValue, leastLarge = long.MaxValue;
         GateTicks(small);
-        double ratio = (double)GateTicks(large) / GateTicks(small);
-        Assert.True(ratio < 10, $"40,000 edges took {ratio:F1} times as long as 10,000");
+        GateTicks(large);
+        for (int r = 0; r < 15; r++)
+        {
+            leastSmall = Math.Min(leastSmall, GateTicks(small));
+            leastLarge = Math.Min(leastLarge, GateTicks(large));
+        }
+
+        double ratio = (double)leastLarge / leastSmall;
+        Assert.True(ratio < 24, $"40,000 edges took {ratio:F1} times as long as 5,000");
     }
 
     // A box whose shell keeps its closed flag with a face taken out: a BREP file carries the flag as written, and a shell

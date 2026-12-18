@@ -1738,6 +1738,10 @@ public class EdgeFaceIntersectTests
         var result = EdgeOf(curve, new Interval(curve.FirstParameter, curve.LastParameter)).FindMeetings(face, Options);
         clock.Stop();
         Assert.True(result.IsSuccess || result.Diagnostics[0].Code == MeasurementDiagnostics.IntersectionUnsettled);
-        Assert.True(clock.Elapsed.TotalSeconds < 30, $"{clock.Elapsed.TotalSeconds:F1} s");
+        // What this guards: that the call ends near its work limit rather than running on, as it did for 209 s. It takes
+        // about 3.5 s in Release and 23 s in Debug alone, and a full run's load took it to 35 s, past the old bound of 30.
+        // The bound of 60 s leaves that room in either configuration, and the regression's 209 s fails it by more than
+        // three times. One run: a second would double a long test's cost for little
+        Assert.True(clock.Elapsed.TotalSeconds < 60, $"{clock.Elapsed.TotalSeconds:F1} s");
     }
 }

@@ -43,6 +43,27 @@ public class SharedKnotsTests
         Assert.Equal(new[] { 0.0, 1.0, 2.5 }, third.InternalKnots().AsSpan().ToArray());
     }
 
+    // The cause of the test above failing now and then: the table had one slot a hash, seeded per process, so in about
+    // one process of 300 a spline's knots landed in the same slot as its unit weights or flat knots, evicted each other at
+    // every freeze, and no two splines ever shared them (no retry could help). With two slots a set and a fixed hash, a
+    // spline whose knots share a set with its weights is found by search, and its twin shares them on every run
+    [Fact]
+    public void Knots_in_the_same_set_as_their_own_weights_are_still_shared()
+    {
+        int Set(NCollection_Array1<double> a) => SharedArrays<double>.SetOf(a.AsSpan(), a.Lower());
+        int weights = Set(Spline(0).InternalWeightsArray());
+        double last = Enumerable.Range(0, 100_000).Select(k => 3 + (k / 1024.0)).First(l =>
+            Set(Spline(0, l).InternalKnots()) == weights && Set(Spline(0, l).InternalKnotSequence()) != weights);
+
+        BSplineCurve3D first = Spline(6, last), second = Spline(7, last);
+        first.Freeze();
+        second.Freeze();
+
+        Assert.Same(first.InternalKnots(), second.InternalKnots());
+        Assert.Same(first.InternalKnotSequence(), second.InternalKnotSequence());
+        Assert.Equal(new[] { 0.0, 1.0, last }, second.InternalKnots().AsSpan().ToArray());
+    }
+
     [Fact]
     public void A_copy_of_a_frozen_spline_has_its_own_knots_to_change()
     {

@@ -521,7 +521,12 @@ public partial class SectionContactMissedTests
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([patch], [Face.FromSurface(plane.Surface, plane.Bounds).Value.AsShape()]);
 
-        Assert.True(clock.Elapsed.TotalSeconds < 5, $"{clock.Elapsed.TotalSeconds:F1} s");
+        // What this guards: the cones' cost and the splitting coming back, which took 22 s. The call takes about 1 s in
+        // Release and 4 s in Debug alone, and a full run's load took it to 5.5 to 6 s, past the old bound of 5 (a loaded
+        // machine also starves the call's parallel loops, so the slowdown can be several times). The bound of 12 s leaves
+        // that room in either configuration and the regression's 22 s still fails it. One run, not the best of several:
+        // it guards against a jump, and repeating the call would cost more than it buys
+        Assert.True(clock.Elapsed.TotalSeconds < 12, $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
     }
 
