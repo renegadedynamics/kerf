@@ -827,7 +827,7 @@ var top = box.Faces().MaxBy(f => f.Center().Z);
 var walls = box.Faces().Where(f => !f.IsSame(top)).Select(f => (IShape)f).ToList();
 
 // One opening, the rim: its loop patches it
-Opening rim = Openings(walls).Value.Single();          // rim.Edges.Length 4, rim.Gap null (no other opening)
+Opening rim = Openings(walls).Value.Single();          // rim.Edges.Length 4, rim.Gap 10 (from its own other edges)
 Part closed = Enclose([.. walls, new Patch([rim.Loop!])]).Value;              // 4000
 
 // The top lifted 0.03 off the walls: two openings, 0.03 apart, refused with the figure ...
@@ -845,8 +845,12 @@ Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == Ge
 - **Openings.** An opening is a run of free edges (each on one face only) round a hole, in order: `Opening.Edges` (the
   edges you gave, so `Opening.Contains(edge)` finds the opening of a picked edge) and `Opening.Loop`, the edges as one
   closed wire, ready for `Patch` (null where they don't close into one loop). `Opening.Gap` is the farthest any point of
-  its edges is from another opening's edges, at `GapAt`: a seam left open shows as two openings whose gap is its width (a
-  tolerance past it sews them), a missing face as an opening with a large gap, or none (null) when it is the only one.
+  its edges is from another opening's edges, at `GapAt`; for the only opening, from its own other edges. A seam left open
+  shows as two openings whose gap is its width, and a slit as one opening whose gap is its width: a tolerance past it
+  sews them. A missing face shows as a large gap (about half its width). It is null only for a lone round hole of one
+  edge. The figure is measured along the opening's edges at every knot and several points in each span, each local
+  largest refined; each distance is one between actual points. It is sampled, not proved: a feature narrower than the
+  sampling on a curve without knots there could still be missed.
   `modeling.enclose-open` lists the same, and one info `modeling.enclose-opening` follows it for each opening, with its
   loop, `edges`, `gap` and the point.
 - **Gaps closed.** Two edges each within its own tolerance of a curve may be the sum of their tolerances apart; a sewn

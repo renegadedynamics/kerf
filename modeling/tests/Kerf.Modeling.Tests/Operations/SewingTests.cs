@@ -63,13 +63,14 @@ public class SewingTests(ITestOutputHelper output)
         var opening = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.EncloseOpening);
         Assert.Equal(Severity.Info, opening.Severity);
         Assert.Equal(4, V(opening, "edges"));
-        Assert.True(double.IsNaN(V(opening, "gap")));   // no other opening
+        // The only opening: its gap is from its own other edges, at most 10 (a side's middle from the corners beside it)
+        Assert.Equal(10, V(opening, "gap"), 1e-9);
 
         // The same from Openings, and its loop spans the top: the box again
         var found = Openings(Shapes(faces.Skip(1))).Value;
         var only = Assert.Single(found);
         Assert.Equal(4, only.Edges.Length);
-        Assert.Null(only.Gap);
+        Assert.Equal(10, only.Gap!.Value, 1e-9);
         Assert.NotNull(only.Loop);
         Assert.Equal(80, only.Edges.Sum(e => e.Length), 9);
         var lid = Patch.Make([only.Loop!]).Value;
@@ -278,7 +279,7 @@ public class SewingTests(ITestOutputHelper output)
         var rest = faces.Where(f => !f.IsSame(corner)).ToList();
         var opening = Assert.Single(Openings(Shapes(rest)).Value);
         Assert.Equal(3, opening.Edges.Length);
-        Assert.Null(opening.Gap);
+        Assert.True(opening.Gap > 0);   // the only opening: from its own other edges
         var beside = rest.Where(f => f.Edges().Any(opening.Contains)).ToList();
         Assert.Equal(3, beside.Count);
         var made = Patch.Make([opening.Loop!], new PatchOptions { TangentTo = [.. beside] });
@@ -324,7 +325,7 @@ public class SewingTests(ITestOutputHelper output)
         var opening = Assert.Single(Openings([sewn.Value]).Value);
         Assert.Equal(12, opening.Edges.Length);
         Assert.NotNull(opening.Loop);
-        Assert.Null(opening.Gap);
+        Assert.True(opening.Gap > 0);   // the only opening: from its own other edges
     }
 
     [Fact]
@@ -370,7 +371,7 @@ public class SewingTests(ITestOutputHelper output)
         Assert.Equal(2 * Math.PI * 5 * 10 + Math.PI * 25, sheet.Faces().Sum(f => f.Area), 6);
         // One opening left, the top
         var left = Assert.Single(Openings([sheet]).Value);
-        Assert.Null(left.Gap);
+        Assert.Null(left.Gap);   // one edge closed on itself, the only opening
         // A sphere's face alone is a sheet of one face (it was refused, neither planar nor cylindrical)
         Assert.True(Sew([new Sphere(1).Faces()[0]]).IsSuccess);
     }
@@ -438,7 +439,7 @@ public class SewingTests(ITestOutputHelper output)
         var walls = box.Faces().Where(f => !f.IsSame(top)).Select(f => (IShape)f).ToList();
         Opening rim = Openings(walls).Value.Single();
         Assert.Equal(4, rim.Edges.Length);
-        Assert.Null(rim.Gap);
+        Assert.Equal(10, rim.Gap!.Value, 1e-9);
         Part closed = Enclose([.. walls, new Patch([rim.Loop!])]).Value;
         Assert.Equal(4000, closed.Volume, 9);
         var lifted = top.Moved(Placement.Translation(new Vector3D(0, 0, 0.03)));

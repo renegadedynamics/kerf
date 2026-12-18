@@ -55,9 +55,11 @@ public sealed record SheetOptions
 /// <param name="Loop">Its edges as one closed wire, ready for <see cref="Patch"/>; null where they don't close into one
 /// loop (they stop, or branch where the faces don't say which way).</param>
 /// <param name="Gap">
-/// Its largest gap: the most that a point of its edges is from the nearest free edge of another opening, mm. A small one
-/// is a seam left open (a tolerance at least this sews it); a large one, a face missing. Null where there is no other
-/// opening.
+/// Its largest gap: the most that a point of its edges is from the nearest free edge of another opening, mm; where it is
+/// the only opening, from its own other edges (a slit's width; about half the width of a missing face). Measured at every
+/// knot and several points in each span of its edges, each local largest refined (decision 94507), every distance one
+/// between actual points: sampled, not proved. A small one is a seam left open (a tolerance past it sews it); a large one, a
+/// face missing. Null only for a lone opening of one edge closed on itself (a round hole).
 /// </param>
 /// <param name="GapAt">The point of its edges where <see cref="Gap"/> is reached; null with it.</param>
 public sealed record Opening(ImmutableArray<Edge> Edges, Wire? Loop, double? Gap, Point3D? GapAt)
@@ -159,6 +161,9 @@ public static partial class Operations
         return faces;
     }
 
+    // The openings enclose-open's message names; the rest are counted, each still its own enclose-opening (decision 94508)
+    private const int MessageOpenings = 10;
+
     // The failure enclose-open: the free edges its shapes, then one diagnostic for each opening
     private static ModelingException Open(List<Opening> openings, IReadOnlyList<Shape> free, double tolerance)
     {
@@ -169,9 +174,10 @@ public static partial class Operations
             var o = openings[i];
             string loop = o.Loop is null ? $"a run of {o.Edges.Length} edge{(o.Edges.Length == 1 ? "" : "s")} that doesn't close into one loop" : $"a loop of {o.Edges.Length} edge{(o.Edges.Length == 1 ? "" : "s")}";
             string gap = o.Gap is { } g && o.GapAt is { } at
-                ? string.Create(CultureInfo.InvariantCulture, $", {g:G3} mm at most from another opening's edges (at {Formatting.Point(at)})")
-                : ", the only one";
-            said.Add($"opening {i + 1}, {loop}{gap}");
+                ? string.Create(CultureInfo.InvariantCulture, $", {g:G3} mm at most from {(openings.Count == 1 ? "its own other edges" : "another opening's edges")} (at {Formatting.Point(at)})")
+                : ", the only one, one edge closed on itself";
+            if (i < MessageOpenings)
+                said.Add($"opening {i + 1}, {loop}{gap}");
             var d = Diagnostic.Info(ModelingDiagnostics.EncloseOpening, string.Create(CultureInfo.InvariantCulture, $"Opening {i + 1}: {loop}{gap}."))
                 .WithValue("opening", i + 1).WithValue("edges", o.Edges.Length);
             if (o.Gap is { } value && o.GapAt is { } p)
@@ -183,7 +189,7 @@ public static partial class Operations
             ? string.Create(CultureInfo.InvariantCulture, $" A sewing tolerance (EncloseOptions.Tolerance) past {least:G3} mm closes the smallest gap; or add the faces missing, or patch the openings (Patch, Opening.Loop).")
             : " Add the faces missing, or patch the openings (Patch, Opening.Loop).";
         var error = Diagnostic.Error(ModelingDiagnostics.EncloseOpen, string.Create(CultureInfo.InvariantCulture,
-                $"The faces don't close: sewn within {tolerance:G3} mm, {free.Count} edge{(free.Count == 1 ? "" : "s")} {(free.Count == 1 ? "is" : "are")} on one face only, in {openings.Count} opening{(openings.Count == 1 ? "" : "s")}: {string.Join("; ", said)}.{hint}"))
+                $"The faces don't close: sewn within {tolerance:G3} mm, {free.Count} edge{(free.Count == 1 ? "" : "s")} {(free.Count == 1 ? "is" : "are")} on one face only, in {openings.Count} opening{(openings.Count == 1 ? "" : "s")}: {string.Join("; ", said)}{(openings.Count > MessageOpenings ? $"; and {openings.Count - MessageOpenings} more (each an enclose-opening after this)" : "")}.{hint}"))
             .WithValue("count", free.Count).WithValue("openings", openings.Count).WithShapes(free);
         return Failures.Failed([error, .. each]);
     }
