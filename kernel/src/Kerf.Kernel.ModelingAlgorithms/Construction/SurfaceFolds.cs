@@ -40,6 +40,8 @@ namespace Kerf.Construction;
 /// </summary>
 /// <remarks>
 /// Evidence, not proof: a fold or a crossing smaller than a grid cell, or right beside a face's boundary, isn't seen.
+/// A loft overshooting back through its own cap beside its first section is one (decision 93802). Folds across a sample
+/// with no normal are <see cref="PinchProblem"/>'s (decision 93801), asked after the other checks.
 /// </remarks>
 internal static class SurfaceFolds
 {
@@ -205,6 +207,47 @@ internal static class SurfaceFolds
     /// </summary>
     public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false)
         => shape.IsDefault || (Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found ? null : Folds(found, code, what, advice);
+
+    /// <summary>
+    /// The error for a loft or a sweep whose surface pinches or folds across a sample with no normal, with
+    /// <paramref name="code"/>, or null (decision 93801): each sample compared with the next one along its row and column
+    /// that has a normal, past those that have none, as <see cref="Problem"/> compares only neighbours that both have one.
+    /// Asked last, after the other checks, so that a result they refuse (sections in one plane enclosing nothing, a path in
+    /// the section's plane) keeps their reason.
+    /// </summary>
+    public static Diagnostic? PinchProblem(in Shape shape, DiagnosticCode code, string what, string advice)
+        => shape.IsDefault || Pinch(shape) is not { } found ? null : Folds(found, code, what, advice);
+
+    // The first fold across a sample with no normal, on the faces the fold test reads, or null
+    private static Finding? Pinch(in Shape shape)
+    {
+        int index = 0;
+        for (Explorer faces = new(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            index++;
+            Face face = ShapeCasts.Face(faces.Current());
+            Surface? surface = Tool.Surface(face, out Placement placement);
+            Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+            if (surface is null || basis is PlaneSurface or ElementarySurface)
+            {
+                continue;
+            }
+
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            if (!(u1 > u0) || !(v1 > v0) || double.IsInfinity(u1 - u0) || double.IsInfinity(v1 - v0) || !Natural(face, u0, u1, v0, v1))
+            {
+                continue;
+            }
+
+            var grid = new Sampled(index, surface, placement, Parameters(basis!, true, u0, u1), Parameters(basis!, false, v0, v1));
+            if (grid.Fold(pastVanished: true) is { } fold)
+            {
+                return new Finding(index, grid.Placed(fold), "turns over");
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The error for a loft whose sections, as it matched them (<paramref name="matched"/>), turn it inside out
@@ -615,8 +658,12 @@ internal static class SurfaceFolds
 
         public Point3D Placed(Point3D p) => Placement.IsIdentity ? p : p.Transformed(Placement.Transform);
 
-        // The first fold, or null
-        public Point3D? Fold()
+        // The first fold between neighbouring samples that both have a normal, or null; with pastVanished, only between a sample
+        // and the next one along its row or column that has a normal, past one or more that have none (Kerf, decision
+        // 93801): a fold whose vanishing row falls exactly on a row of samples (a smooth loft pinched at mid-height, a flat
+        // bow-tie) leaves those samples with no normal, and the rows either side, facing opposite ways, were never compared;
+        // halved between them, the vanishing normal between opposite ones is the pinch
+        public Point3D? Fold(bool pastVanished = false)
         {
             for (int i = 0; i < U.Length; i++)
             {
@@ -627,14 +674,26 @@ internal static class SurfaceFolds
                         continue;
                     }
 
-                    if (i + 1 < U.Length && Defined[i + 1, j] && Normals[i, j].Dot(Normals[i + 1, j]) < Turning
-                        && Confirmed(Surface, U[i], V[j], U[i + 1], V[j], Normals[i, j], Normals[i + 1, j]) is { } across)
+                    int a = i + 1;
+                    while (a < U.Length && !Defined[a, j])
+                    {
+                        a++;
+                    }
+
+                    if (a < U.Length && (a > i + 1) == pastVanished && Normals[i, j].Dot(Normals[a, j]) < Turning
+                        && Confirmed(Surface, U[i], V[j], U[a], V[j], Normals[i, j], Normals[a, j]) is { } across)
                     {
                         return across;
                     }
 
-                    if (j + 1 < V.Length && Defined[i, j + 1] && Normals[i, j].Dot(Normals[i, j + 1]) < Turning
-                        && Confirmed(Surface, U[i], V[j], U[i], V[j + 1], Normals[i, j], Normals[i, j + 1]) is { } along)
+                    int b = j + 1;
+                    while (b < V.Length && !Defined[i, b])
+                    {
+                        b++;
+                    }
+
+                    if (b < V.Length && (b > j + 1) == pastVanished && Normals[i, j].Dot(Normals[i, b]) < Turning
+                        && Confirmed(Surface, U[i], V[j], U[i], V[b], Normals[i, j], Normals[i, b]) is { } along)
                     {
                         return along;
                     }

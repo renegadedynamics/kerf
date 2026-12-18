@@ -618,7 +618,12 @@ public static class Sweeps
                    ?? (built is null || built.Location is { LawCount: 1 } one && SweepMeasures.Straight(one)
                        ? null : SweepCrossing.Problem(built, SweepMeasures.ReachOf(built), options.Tolerance, SweepAdvice))
                    ?? Validity.Problem(made, "The sweep's result")
-                   ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null));
+                   // Kerf (decision 93801): a pinch across a sample with no normal, last so the checks above keep their
+                   // reason; not for transformed corners, whose inner side pinches at the corner by design and is warned
+                   // of (SweepTransformedCorner, decision 3385)
+                   ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null)
+                   ?? (options.Transition == TransitionMode.Transformed
+                       ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)));
     }
 
     /// <summary>
@@ -853,7 +858,9 @@ public static class Sweeps
                    ?? Validity.Problem(made, "The loft's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", ConstructionDiagnostics.LoftFolds, exactFirst: true) : null)
                    // last, so that a loft refused above keeps the reason given there (decision 2989)
-                   ?? SurfaceFolds.MirroredProblem(made, matched, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
+                   ?? SurfaceFolds.MirroredProblem(made, matched, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice)
+                   // Kerf (decision 93801): a pinch across a sample with no normal, last for the same reason
+                   ?? SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
     }
 
     // The loft's surface against its sections' edges, in knots (decision 3082): the warning if the surface has as many as
