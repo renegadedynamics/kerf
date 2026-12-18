@@ -78,13 +78,18 @@ public class FaceFoldProofTests(ITestOutputHelper output)
             }
         var surface = Spline(poles, 9, 9, null, 9, 9);
         Assert.Equal(SurfaceFoldOutcome.Proved, Prove(surface).Outcome);
-        var watch = Stopwatch.StartNew();
+        // The least of three proofs, not their mean: the one a busy machine slowed least, so the bound guards the proof's
+        // own cost (an order of magnitude) rather than the machine's load
         const int runs = 3;
+        double ms = double.MaxValue;
         for (int k = 0; k < runs; k++)
+        {
+            var watch = Stopwatch.StartNew();
             Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(surface).Value.Outcome);
-        var ms = watch.Elapsed.TotalMilliseconds / runs;
-        output.WriteLine($"6 x 6 network's surface: {ms:F1} ms a proof");
-        Assert.True(ms < 3000, $"{ms} ms");
+            ms = Math.Min(ms, watch.Elapsed.TotalMilliseconds);
+        }
+        output.WriteLine($"6 x 6 network's surface: {ms:F1} ms a proof at best");
+        Assert.True(ms < 3000, $"{ms} ms at best");
     }
 
     [Fact]
