@@ -118,22 +118,153 @@ public class ChamferTangentRoundTests
         Assert.Equal(9.8693, z2, 1e-4);
     }
 
+    // The angle measured from the reference face (the owner's ruling; decision 93501): the top's contact at the chord d on the round,
+    // the chamfer's face through it at the angle below the top's plane, down to the wall at the contact's depth less y tan(angle).
+    // It was refused (decision 3200): ChFi3d measured the angle from the round's tangent there, 45° at 1.5 giving a setback of 0.542
     [Theory]
-    [InlineData(1.1)]
-    [InlineData(1.5)]
-    public void A_distance_and_angle_off_the_flat_onto_the_round_is_refused(double d)
+    [InlineData(2.0, 1.0, 1.1, 45.0)]
+    [InlineData(2.0, 1.0, 1.5, 45.0)]
+    [InlineData(2.0, 1.0, 1.5, 30.0)]
+    [InlineData(2.0, 1.0, 1.5, 60.0)]
+    [InlineData(2.0, 1.0, 1.9, 20.0)]
+    [InlineData(4.0, 3.0, 1.1, 45.0)]
+    [InlineData(4.0, 3.0, 2.5, 40.0)]
+    public void A_distance_and_angle_off_the_flat_onto_the_round_is_measured_from_the_flat(double w, double r, double d, double degrees)
     {
-        // Its angle was measured from the round's tangent at the contact: 45° at 1.5 gave a setback of 0.542 down the wall, 25.7
-        // mm³ over a 45° chamfer, without a word (decision 3200)
+        Shape wall = Wall(w, r);
+        Edge edge = AlongX(wall, 0, 10)[0];
+        Face top = wall.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        Shape made = Built(wall.Chamfer([EdgeChamfer.DistanceAngle(edge, d, Angle.FromDegrees(degrees), top)]));
+
+        (double y, double z, double phi) = Contact(w, r, d);
+        double wallZ = z - y * Math.Tan(degrees * Math.PI / 180);
+        Assert.True(wallZ > 0);
+        (double Y, double Z)[] poly = [(0, 10), (0, wallZ), (y, z), (w - r, 10)];
+        double want = Before(w, r) - 40 * (Shoelace(poly) + r * r / 2 * (phi - Math.Sin(phi)));
+        Assert.Equal(want, made.IntegrateVolume().Value, 1e-5);
+
+        Point3D[] ends = [.. made.AllVertices().Select(v => v.Point).Where(p => Math.Abs(p.X) < 1e-7)];
+        Assert.Contains(ends, p => Math.Abs(p.Y) < 1e-6 && Math.Abs(p.Z - wallZ) < 1e-6);
+        Assert.Contains(ends, p => Math.Abs(p.Y - y) < 1e-6 && Math.Abs(p.Z - z) < 1e-6);
+    }
+
+    [Fact]
+    public void The_fins_angled_chamfer_is_the_hand_worked_one()
+    {
+        // 1.5 at 45°: the contact (1.4943, 9.8693), the wall 9.8693 - 1.4943 = 8.3750 down to; worked by hand
         Shape wall = Wall(2, 1);
         Edge edge = AlongX(wall, 0, 10)[0];
         Face top = wall.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
-        var made = wall.Chamfer([EdgeChamfer.DistanceAngle(edge, d, Angle.FromDegrees(45), top)]);
+        Shape made = Built(wall.Chamfer([EdgeChamfer.DistanceAngle(edge, 1.5, Angle.FromDegrees(45), top)]));
+        Assert.Contains(made.AllVertices(), v => Math.Abs(v.Point.X) < 1e-7 && Math.Abs(v.Point.Y) < 1e-7 && Math.Abs(v.Point.Z - 8.3750) < 1e-4);
+    }
+
+    // Near misses that must still refuse: the face at the angle reaching the wall below the part (85° from 1.5 would meet it at z -7.2),
+    // and a length past where the chain is ever that far from the edge
+    [Theory]
+    [InlineData(1.5, 85.0)]
+    [InlineData(2.5, 45.0)]
+    public void A_distance_and_angle_onto_the_round_whose_face_misses_the_wall_is_refused(double d, double degrees)
+    {
+        Shape wall = Wall(2, 1);
+        Edge edge = AlongX(wall, 0, 10)[0];
+        Face top = wall.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        var made = wall.Chamfer([EdgeChamfer.DistanceAngle(edge, d, Angle.FromDegrees(degrees), top)]);
+        Assert.False(made.IsSuccess);
+    }
+
+    private static double Shoelace((double Y, double Z)[] poly)
+    {
+        double a = 0;
+        for (int i = 0; i < poly.Length; i++)
+        {
+            var p = poly[i];
+            var q = poly[(i + 1) % poly.Length];
+            a += p.Y * q.Z - q.Y * p.Z;
+        }
+        return Math.Abs(a) / 2;
+    }
+
+    // ---- the rolling-ball chamfer past the flat (the owner's ruling of 15 December; decision 93502) ----
+
+    private static readonly ChamferOptions Ball = new() { Mode = ChamferMode.RollingBall };
+
+    // A ball of radius b on the wall's near top edge: its centre b from the wall (y = b); past the flat, R - b from the round's centre
+    // (w - R, 10 - R), so its height z_c = 10 - R + sqrt((R - b)² - (b - (w - R))²); its feet the wall's (0, z_c) and the round's, the
+    // centre pushed out to R from the round's centre. Worked here, not by the code
+    [Theory]
+    [InlineData(4.0, 3.0, 1.1, 1497.121131)] // SolidCore's figures (lane SC1's research)
+    [InlineData(4.0, 3.0, 1.5, 1454.709780)]
+    [InlineData(4.0, 3.0, 1.8, double.NaN)]
+    [InlineData(6.0, 5.0, 2.5, double.NaN)]
+    public void A_rolling_ball_past_the_flat_rolls_onto_the_round(double w, double r, double b, double solidCore)
+    {
+        double flat = w - r;
+        (double Y, double Z) c = (b, 10 - r + Math.Sqrt((r - b) * (r - b) - (b - flat) * (b - flat)));
+        double k = r / (r - b);
+        (double Y, double Z) foot = (flat + (c.Y - flat) * k, 10 - r + (c.Z - (10 - r)) * k);
+        double phi = Math.Atan2(foot.Y - flat, foot.Z - (10 - r));
+        double want = Before(w, r) - 40 * (Shoelace([(0, 10), (0, c.Z), foot, (flat, 10)]) + r * r / 2 * (phi - Math.Sin(phi)));
+        if (!double.IsNaN(solidCore))
+        {
+            Assert.Equal(solidCore, want, 1e-6);
+        }
+
+        Shape wall = Wall(w, r);
+        Shape made = Built(wall.Chamfer(AlongX(wall, 0, 10), b, Ball));
+        Assert.Equal(want, made.IntegrateVolume().Value, 1e-5);
+        Point3D[] ends = [.. made.AllVertices().Select(v => v.Point).Where(p => Math.Abs(p.X) < 1e-7)];
+        Assert.Contains(ends, p => Math.Abs(p.Y) < 1e-6 && Math.Abs(p.Z - c.Z) < 1e-6);
+        Assert.Contains(ends, p => Math.Abs(p.Y - foot.Y) < 1e-6 && Math.Abs(p.Z - foot.Z) < 1e-6);
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(1.0)]
+    public void A_rolling_ball_on_the_flat_is_the_chamfer_between_the_planes(double b)
+    {
+        Shape wall = Wall(2, 1);
+        Shape made = Built(wall.Chamfer(AlongX(wall, 0, 10), b, Ball));
+        Assert.Equal(Before(2, 1) - 40 * b * b / 2, made.IntegrateVolume().Value, 1e-6);
+    }
+
+    // A ball no smaller than the round past the flat can't roll onto it (its offset folds): refused, as SolidCore refuses it, with the
+    // flat's ball as the most that fits. It was the chord chamfer, silent
+    [Theory]
+    [InlineData(1.1)]
+    [InlineData(1.5)]
+    public void A_rolling_ball_larger_than_the_round_past_the_flat_is_refused(double b)
+    {
+        Shape wall = Wall(2, 1);
+        var made = wall.Chamfer(AlongX(wall, 0, 10), b, Ball);
         Assert.False(made.IsSuccess);
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
-        Assert.Contains("tangent", made.Error.Message);
-        Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double width));
-        Assert.Equal(1, width, 1e-5);
+        Assert.Contains("folds", made.Error.Message);
+        Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double fits));
+        Assert.Equal(1, fits, 1e-9);
+    }
+
+    // Both contacts past their flats onto rounds (a bar 4 x 4 whose far top edge and near bottom edge are rounded 3): not rolled
+    // together, refused; and a ball whose foot would pass the round's far end onto the next face, refused
+    [Fact]
+    public void A_rolling_ball_past_both_flats_is_refused()
+    {
+        Shape plain = Box(0, 0, 0, 40, 4, 4);
+        Shape once = plain.Fillet(AlongX(plain, 4, 4), 3).Value.Shape;
+        Shape bar = once.Fillet(AlongX(once, 0, 0), 3).Value.Shape;
+        var made = bar.Chamfer(AlongX(bar, 0, 4), 1.5, Ball);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
+        Assert.Contains("both faces", made.Error.Message);
+    }
+
+    [Fact]
+    public void A_rolling_ball_whose_foot_passes_the_rounds_end_is_refused()
+    {
+        // The wall 4 thick rounded 3: at 2.2 the ball's foot is past the round's quarter, on the far wall's side
+        Shape wall = Wall(4, 3);
+        var made = wall.Chamfer(AlongX(wall, 0, 10), 2.2, Ball);
+        Assert.False(made.IsSuccess);
     }
 
     [Theory]

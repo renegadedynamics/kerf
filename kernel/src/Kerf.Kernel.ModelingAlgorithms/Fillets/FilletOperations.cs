@@ -795,6 +795,21 @@ public static class FilletOperations
                     faces[i] = plane;
                 }
             }
+            // A distance and an angle whose contact runs past its planar reference face's end onto a convex round tangent to it, on a
+            // straight edge between planes: the angle measured from the reference face, as the chamfer by the two distances that
+            // gives (the owner's ruling; decision 93501, placeholder). It was refused (decision 3200), which still holds elsewhere
+            var angled = new List<FilletLimits.RolledChord>();
+            if (options.CheckResult && options.Mode == ChamferMode.ByDistances)
+            {
+                for (int i = 0; i < given.Length; i++)
+                {
+                    if (given[i].Angle?.Radians is not null && FilletLimits.AngleOntoRound(solid, given[i], faces[i]) is { } measured)
+                    {
+                        given[i] = measured.Spec;
+                        angled.Add(measured.Chord);
+                    }
+                }
+            }
             ChamfMode mode = options.Mode switch
             {
                 ChamferMode.ByDistances => ChamfMode.ClassicChamfer,
@@ -1046,6 +1061,7 @@ public static class FilletOperations
             // And by volume, as a fillet's is (decision 3085)
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
+                ?? FilletLimits.RolledChordsProblem(made, angled, "The chamfer's result")
                 ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)
                 ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths");
 
@@ -2065,7 +2081,7 @@ public static class FilletOperations
         string radius = given.Max(static s => s.Distance).ToString("G6", CultureInfo.InvariantCulture);
         if (!fromFillet)
         {
-            EdgeChamfer[]? converted = FilletLimits.BallDistances(solid, given, out Diagnostic? offFace);
+            EdgeChamfer[]? converted = FilletLimits.BallDistances(solid, given, out Diagnostic? offFace, out List<FilletLimits.RolledChord> rolled);
             if (offFace is not null)
             {
                 return Result<ShapeWithHistory<Shape>>.Failure(offFace);
@@ -2073,6 +2089,14 @@ public static class FilletOperations
             if (converted is not null)
             {
                 Result<ShapeWithHistory<Shape>> chamfered = solid.Chamfer(converted, byDistances, progress, cancellationToken);
+
+                // Where the ball rolled on past a flat onto a round, the result must hold the contacts found for it (decision 93502,
+                // placeholder)
+                if (chamfered.IsSuccess && options.CheckResult
+                    && FilletLimits.RolledChordsProblem(chamfered.Value.Shape, rolled, "The rolling-ball chamfer's result") is { } notThere)
+                {
+                    return Result<ShapeWithHistory<Shape>>.Failure(notThere);
+                }
                 if (chamfered.IsSuccess || chamfered.TryGetInvalid(out _))
                 {
                     return chamfered;
