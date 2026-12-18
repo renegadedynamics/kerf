@@ -518,6 +518,11 @@ public static partial class OffsetOperations
                 ? ConeApexFailure(built, apex.Face, apex.Point, thickness, made.Diagnostics)
                 : Result<ShapeWithHistory<Solid>>.Invalid(built, tooFar, made.Diagnostics);
         }
+        // Nor hold more than the thickness times its faces' area (decision 95801)
+        if (OffsetVolumes.ThickeningHolds(s, thickness, built.Shape, what) is { } tooMuch)
+        {
+            return Result<ShapeWithHistory<Solid>>.Invalid(built, tooMuch, made.Diagnostics);
+        }
         Diagnostic? reachCheck = OffsetReach.Check(s, thickness, options.Join, built.Shape, [], OffsetReach.Kind.Thickening, what, cancellationToken);
         if (reachCheck is { IsError: true })
         {

@@ -127,6 +127,13 @@ public static class OffsetVolumes
             return Wrong(what, FormattableString.Invariant($"from a solid it made a {result.Type}, with no solid in it"));
         }
 
+        // From a solid with no loose faces, one beside its solids: a repair can leave part of a wall outside the solid it
+        // closed, and the solid measure as if it were whole (decision 95801)
+        if (LooseFaces(result) is var loose && loose > 0 && LooseFaces(input) == 0)
+        {
+            return Wrong(what, FormattableString.Invariant($"from a solid it made {loose} face{(loose == 1 ? "" : "s")} in no solid, beside its solid"));
+        }
+
         BoundingBox inputBox = input.BoundsOrThrow(optimal: false), resultBox = result.BoundsOrThrow(optimal: false);
         if (inputBox.IsEmpty || resultBox.IsEmpty)
         {
@@ -159,6 +166,13 @@ public static class OffsetVolumes
         if (distance > 0 && !isWall && after < before - margin)
         {
             return Wrong(what, FormattableString.Invariant($"moved outwards it can't hold less, and its volume is {after:G6} from {before:G6}"));
+        }
+
+        // What the offset adds or takes away, or the wall, is no more than the distance times the area bounding it
+        // (decision 95801)
+        if (TooMuchForItsFaces(input, distance, result, isWall, before, after, margin, what) is { } tooMuch)
+        {
+            return tooMuch;
         }
 
         // A wall made outwards lies outside its input, which is its cavity: a point well inside the input can't be in it
@@ -211,6 +225,70 @@ public static class OffsetVolumes
         }
 
         return null;
+    }
+
+    /// <summary>The error if <paramref name="result"/>, a thickening of <paramref name="input"/> (a face or shell) by
+    /// <paramref name="thickness"/>, holds more than the thickness times the area of its own faces, or null: the bound of
+    /// decision 95801, which a thickening, having no input volume to compare, gets alone.</summary>
+    internal static Diagnostic? ThickeningHolds(Shape input, double thickness, Shape result, string what)
+    {
+        if (result.AllSolids().Length == 0)
+        {
+            return null;
+        }
+        double held = result.IntegrateVolumeOrThrow(Measured);
+        return TooMuchForItsFaces(input, thickness, result, isWall: true, 0, held, MarginOfVolume * Math.Abs(held), what);
+    }
+
+    // The bound of decision 95801. Every point of the material an offset adds or takes away (or of a wall, or a thickening)
+    // lies between the input's surface and its offset, a distance t apart along their normals, so its volume is the integral
+    // over 0..t of the area of its sections parallel to the input: where the input is convex those grow towards the offset
+    // side, and the offset's area bounds them; where it is concave they shrink, and the input's does; a mitre's point,
+    // beyond the round level sets, is a convex piece of inradius at most t, whose volume is at most t times its surface. So
+    // the volume is at most t times the area of what bounds it: the input's surface (less its openings) and the offset's,
+    // and a wall's rims too, all of which are the result's faces for a wall and the input's and the result's for an offset.
+    // Over the suites, a right result holds a half to a little under the whole of it; a repair that closed the wrong side, or
+    // kept the input with the wall, holds many times it.
+    private static Diagnostic? TooMuchForItsFaces(Shape input, double distance, Shape result, bool isWall, double before, double after,
+                                                  double margin, string what)
+    {
+        double held = isWall ? after : Math.Abs(after - before);
+        double faces = result.IntegrateAreaOrThrow(AreaForTheBound) + (isWall ? 0 : input.IntegrateAreaOrThrow(AreaForTheBound));
+        double most = Math.Abs(distance) * faces * (1 + MarginOfArea) + margin;
+        if (!double.IsFinite(faces) || held <= most)
+        {
+            return null;
+        }
+        return Wrong(what, FormattableString.Invariant(
+            $"{(isWall ? "it holds" : distance < 0 ? "it takes away" : "it adds")} {held:G6}, more than its distance, {Math.Abs(distance):G6}, times the area of the faces bounding that, {faces:G6}, can hold ({most:G6})"));
+    }
+
+    // The areas of decision 95801's bound are wanted only to a per cent, which a right result is short of it by a half: measured
+    // to 1e-3 (a joined loft's shell 68 ms where 1e-6 took 350; its area 3e-6 apart), and a per cent allowed past the bound
+    private static readonly MassOptions AreaForTheBound = new() { Tolerance = 1e-3 };
+
+    private const double MarginOfArea = 1e-2;
+
+    // The faces of a shape in none of its solids
+    private static int LooseFaces(Shape shape)
+    {
+        var inSolids = new HashSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+        foreach (Shape solid in shape.AllSolids())
+        {
+            foreach (Shape face in solid.AllFaces())
+            {
+                inSolids.Add(face);
+            }
+        }
+        int loose = 0;
+        foreach (Shape face in shape.AllFaces())
+        {
+            if (!inSolids.Contains(face))
+            {
+                loose++;
+            }
+        }
+        return loose;
     }
 
     // Past the input's tight box, this much of its diagonal is allowed, as a tight box is near its shape
