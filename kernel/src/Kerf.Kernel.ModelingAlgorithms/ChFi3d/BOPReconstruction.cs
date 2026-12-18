@@ -87,7 +87,7 @@ internal sealed partial class BOPReconstruction : Reconstruction
     /// <summary>The pieces of the faces whose surface the fillet extended, with that surface.</summary>
     private readonly Dictionary<Shape, Surface> _onNewSurface = new(ShapeHasher.Instance);
 
-    private static readonly NCollection_List<Shape> EmptyList = new();
+    private static NCollection_List<Shape> EmptyList => NCollection_List<Shape>.SharedEmpty;
 
     /// <summary>A curve's SCI: on a face of the input (<see cref="Face"/> not null) or on a fillet surface.</summary>
     private readonly record struct CurveSupport(Face Face, int Surface, Curve2D PCurve,
