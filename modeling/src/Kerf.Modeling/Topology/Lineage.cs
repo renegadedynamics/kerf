@@ -886,9 +886,11 @@ internal sealed class Lineage
     /// <param name="bornAs">The step a sub-shape whose identity starts here is keyed by, if not <paramref name="step"/>.</param>
     /// <param name="madeFromGone">Input sub-shapes whose images of their own kind are the step's though the sub-shapes are gone
     /// from the result (an outward shell's openings: the owner's exception to rule B, decision 2758).</param>
+    /// <param name="tracked">Where the step's shapes' tracked sub-shapes are kept for its questions, if anywhere (decision 94102).</param>
     public static Lineage Of(HistoryStep step, ImmutableArray<HistoryStep> ancestors, ModelHistory record, Shape result,
                              Func<Shape, Credit?> creditOf, CreditRule rule, ImmutableArray<HistoryStep> gaps, bool given = true,
-                             HistoryStep? bornAs = null, IEnumerable<Shape>? madeFromGone = null)
+                             HistoryStep? bornAs = null, IEnumerable<Shape>? madeFromGone = null,
+                             ModelHistory.TrackedMemo? tracked = null)
     {
         var exceptions = madeFromGone is null ? null : new HashSet<Shape>(madeFromGone, ShapeComparer.Same);
         bornAs ??= step;
@@ -898,12 +900,12 @@ internal sealed class Lineage
         HashSet<Shape>? consumed = null;
         if (rule == CreditRule.ConsumeBrought)
         {
-            consumed = new HashSet<Shape>(ModelHistory.TrackedSubshapes(record.AddedInputs), ShapeComparer.Same);
-            consumed.ExceptWith(ModelHistory.TrackedSubshapes(record.ExistingInputs));
+            consumed = new HashSet<Shape>(ModelHistory.TrackedSubshapes(record.AddedInputs, tracked), ShapeComparer.Same);
+            consumed.ExceptWith(ModelHistory.TrackedSubshapes(record.ExistingInputs, tracked));
         }
         bool consumeAll = rule == CreditRule.ConsumeAll;
         var present = new HashSet<Shape>(ShapeComparer.Same);
-        var resultSubs = ModelHistory.TrackedSubshapes([result]);
+        var resultSubs = ModelHistory.TrackedSubshapes([result], tracked);
         foreach (var sub in resultSubs)
             present.Add(sub);
 
@@ -921,7 +923,7 @@ internal sealed class Lineage
         var seen = new HashSet<Shape>(ShapeComparer.Same);
         foreach (var input in record.ExistingInputs.Concat(record.AddedInputs))
         {
-            foreach (var sub in ModelHistory.TrackedSubshapes([input]))
+            foreach (var sub in ModelHistory.TrackedSubshapes([input], tracked))
             {
                 if (!seen.Add(sub))
                     continue;

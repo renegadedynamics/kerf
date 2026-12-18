@@ -76,4 +76,58 @@ public class TrackedSubshapesTests
         Assert.False(new ModelHistory([], []).AnswersFor([box]));
         Assert.False(new ModelHistory([box], []).AnswersFor([default(Shape)]));
     }
+
+    // Lane PRF3 (decision 94102): one step's lineage reads each shape's tracked sub-shapes from a memo, made once. What it
+    // gives, for one shape and for several (the same twice, reversed, a null among them), is what the general way gives,
+    // in the same order, and a shape asked again is given the same array
+    public static TheoryData<string, string> Pairs => new()
+    {
+        { "box", "cut" }, { "cut", "box" }, { "filleted", "two-solids" }, { "same-solid-twice", "box" },
+        { "face", "box" }, { "wire", "vertex" }, { "cut", "cut" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Pairs))]
+    public void The_memo_gives_what_the_general_way_gives(string first, string second)
+    {
+        var (a, b) = (Make(first), Make(second));
+        var memo = new ModelHistory.TrackedMemo();
+        Shape[][] asks = [[a], [b], [a, b], [b, a], [a, default, b], [a, a.Reversed()], [a, b, a], [], [default]];
+        foreach (var shapes in asks.Concat(asks))
+        {
+            var plain = ModelHistory.TrackedSubshapes(shapes);
+            var memoed = ModelHistory.TrackedSubshapes(shapes, memo);
+            // Several shapes come as a list that isn't one, as the lineage gives them (a Select over the inputs)
+            var listed = ModelHistory.TrackedSubshapes(shapes.Select(s => s), memo);
+            Assert.Equal(plain.Length, memoed.Length);
+            Assert.Equal(plain.Length, listed.Length);
+            for (int i = 0; i < plain.Length; i++)
+            {
+                Assert.True(plain[i].IsSameAndOriented(memoed[i]), $"{first}, {second}: sub-shape {i} differs");
+                Assert.True(plain[i].IsSameAndOriented(listed[i]), $"{first}, {second}: sub-shape {i} differs (listed)");
+            }
+        }
+        Assert.Same(memo.Of(a), ModelHistory.TrackedSubshapes([a], memo));
+        // A reversed shape is another key: its sub-shapes are explored through its orientation
+        var reversed = memo.Of(a.Reversed());
+        var plainReversed = ModelHistory.TrackedSubshapes([a.Reversed()]);
+        Assert.Equal(plainReversed.Length, reversed.Length);
+        for (int i = 0; i < reversed.Length; i++)
+            Assert.True(plainReversed[i].IsSameAndOriented(reversed[i]));
+    }
+
+    [Fact]
+    public void Unaccounted_is_the_same_with_the_memo()
+    {
+        var box = new Box(20, 20, 20);
+        var tool = new Cylinder(4, 40);
+        var cut = box.Subtract(tool).Value.Shape;
+        var record = new ModelHistory([box.Shape], [tool.Shape]);
+        var plain = record.Unaccounted([box.Shape, tool.Shape], cut);
+        var memoed = record.Unaccounted([box.Shape, tool.Shape], cut, new ModelHistory.TrackedMemo());
+        Assert.Equal(plain.Count, memoed.Count);
+        for (int i = 0; i < plain.Count; i++)
+            Assert.True(plain[i].IsSameAndOriented(memoed[i]));
+        Assert.NotEmpty(plain);
+    }
 }
