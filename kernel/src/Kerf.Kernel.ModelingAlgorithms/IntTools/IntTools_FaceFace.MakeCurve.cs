@@ -538,16 +538,16 @@ internal partial class FaceFace
 
                     if (typs1 == SurfaceKind.Cylinder && typs2 == SurfaceKind.Sphere)
                     {
-                        withPC = ApproxWithPCurves(_hs1.Cylinder(), _hs2.Sphere());
+                        withPC = ApproxWithPCurves(_hs1.Cylinder(), _hs2.Sphere(), wl);
                     }
                     else if (typs1 == SurfaceKind.Sphere && typs2 == SurfaceKind.Cylinder)
                     {
-                        withPC = ApproxWithPCurves(_hs2.Cylinder(), _hs1.Sphere());
+                        withPC = ApproxWithPCurves(_hs2.Cylinder(), _hs1.Sphere(), wl);
                     }
                     //
                     if (!withPC)
                     {
-                        // OCCT overwrites the member: 1e-5 stays for the following lines and Performs
+                        // OCCT overwrites the member; Kerf restores it after each line (FaceFace.Perform, decision 93302)
                         _tolApprox = tolApproxImp; // 1.e-5;
                         approx1 = false;
                         approx2 = false;
@@ -986,7 +986,7 @@ internal partial class FaceFace
                                     } // if(myApprox2) {
                                     if (!bIsValid1 || !bIsValid2)
                                     {
-                                        // OCCT overwrites the member (it stays 1e-5), and restarts the whole line
+                                        // OCCT overwrites the member (Kerf restores it after the line), and restarts the whole line
                                         // although its earlier parts are already appended (they are appended again)
                                         _tolApprox = tolApproxImp; // 1.e-5;
                                         tol2d = _tolApprox;

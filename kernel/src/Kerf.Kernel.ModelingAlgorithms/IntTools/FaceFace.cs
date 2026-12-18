@@ -412,9 +412,14 @@ internal partial class FaceFace
             }
             //
             int nbLinIntersector = _intersector.LineCount;
+            // Kerf (decision 93302): MakeCurve raises the member to 1e-5 for a line it approximates in 3D only; OCCT keeps
+            // it raised for every later line of the pair (and every later Perform). It's put back after each line, so a
+            // line approximated with its p-curves keeps the asked tolerance
+            double tolApprox = _tolApprox;
             for (int i = 1; i <= nbLinIntersector; ++i)
             {
                 MakeCurve(i, dom1, dom2, tolArc);
+                _tolApprox = tolApprox;
             }
             //
             ComputeTolReached3d(toRunParallel);

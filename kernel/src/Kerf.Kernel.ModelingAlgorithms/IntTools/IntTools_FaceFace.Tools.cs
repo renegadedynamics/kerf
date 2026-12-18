@@ -7,6 +7,7 @@ using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Geometry.Projection;
+using Kerf.Engine.Intersection.Patches;
 using Kerf.Engine.Intersection.TwoD;
 using Kerf.Engine.Intersection.Walking;
 using Kerf.Engine.Topology;
@@ -395,10 +396,41 @@ internal partial class FaceFace
         return true;
     }
 
-    // How near a sphere's pole, in its radii, the cylinder's curve takes the 3D-only approximation (decision 93302)
+    // How near a sphere's polar axis, in the smaller of the two radii, the cylinder's curve takes the 3D-only
+    // approximation (decision 93302)
     private const double PoleReach = 0.03;
 
-    private static bool ApproxWithPCurves(in Cylinder3D cyl, in Sphere3D sph)
+    // The least distance from the sphere's polar axis of the walking line's chords: the radius over which the sphere's
+    // u turns about the pole as the curve passes it (decision 93302)
+    private static double LeastDistanceFromPolarAxis(WLine wl, in Sphere3D sph)
+    {
+        CoordinateSystem frame = sph.CoordinateSystem;
+        Vector3D xd = new(frame.XDirection), yd = new(frame.YDirection);
+        double least = double.MaxValue, px = 0, py = 0;
+        int n = wl.NbPnts();
+        for (int i = 1; i <= n; i++)
+        {
+            Vector3D w = new(frame.Origin, wl.Point(i).Value());
+            double x = w.Dot(xd), y = w.Dot(yd);
+            if (i > 1)
+            {
+                // the chord from (px, py) to (x, y), projected on the equator's plane, nearest the axis
+                double dx = x - px, dy = y - py, l2 = dx * dx + dy * dy;
+                double t = l2 > 0 ? Math.Clamp(-(px * dx + py * dy) / l2, 0, 1) : 0;
+                double qx = px + t * dx, qy = py + t * dy;
+                least = Math.Min(least, Math.Sqrt(qx * qx + qy * qy));
+            }
+            else
+            {
+                least = Math.Sqrt(x * x + y * y);
+            }
+            px = x;
+            py = y;
+        }
+        return least;
+    }
+
+    private static bool ApproxWithPCurves(in Cylinder3D cyl, in Sphere3D sph, WLine wl)
     {
         bool bRes = true;
         double r1 = cyl.Radius, r2 = sph.Radius;
@@ -419,23 +451,28 @@ internal partial class FaceFace
             //
             apexSph = apexSph.WithXYZ(locSph.XYZ() + r2 * dirSph.XYZ());
             d2 = linCyl.DistanceSquaredTo(apexSph);
-            // Kerf (decision 93302): OCCT asks d2 within 1e-7 of rc2, a curve through the pole itself. A curve that passes
-            // near a pole turns the sphere's u by about pi over a 3D length of its distance from the pole, which the
-            // approximation with p-curves doesn't follow: 1e-4 to 5e-4 off it, sphere r 1 and cylinder r 0.5, every curve
-            // was lost (its tolerance grown to 19, its pieces inside its vertices), and 2e-4 to 3e-3 off it the
-            // curves came out up to 2% long. Within PoleReach of the radius of the sphere the curve is approximated
-            // in 3D only, as through the pole, and its p-curves made by projection.
-            if (Math.Abs(d2 - rc2) < eps || Math.Abs(Math.Sqrt(d2) - r1) < PoleReach * r2)
+            if (Math.Abs(d2 - rc2) < eps)
             {
                 return !bRes;
             }
             //
             apexSph = apexSph.WithXYZ(locSph.XYZ() - r2 * dirSph.XYZ());
             d2 = linCyl.DistanceSquaredTo(apexSph);
-            if (Math.Abs(d2 - rc2) < eps || Math.Abs(Math.Sqrt(d2) - r1) < PoleReach * r2)
+            if (Math.Abs(d2 - rc2) < eps)
             {
                 return !bRes;
             }
+        }
+        // Kerf (decision 93302): OCCT asks d2 within 1e-7 of rc2, a curve through the pole itself. A curve that passes
+        // near a pole turns the sphere's u by about pi over a 3D length of its distance from the polar axis, which the
+        // approximation with p-curves doesn't follow: 1e-4 to 5e-4 off it, sphere r 1 and cylinder r 0.5, every curve
+        // was lost (its tolerance grown to 19, its pieces inside its vertices), and 2e-4 to 3e-3 off it the curves came
+        // out up to 2% long. Where this line passes within PoleReach of the smaller radius of the polar axis (measured
+        // on the line itself, so a curve that keeps away from the pole keeps its p-curves and 1e-7), it is
+        // approximated in 3D only, as through the pole, and its p-curves made by projection.
+        if (LeastDistanceFromPolarAxis(wl, sph) < PoleReach * Math.Min(r1, r2))
+        {
+            return !bRes;
         }
         //
 
