@@ -625,11 +625,11 @@ public static class Sweeps
                        ? null : SweepCrossing.Problem(built, SweepMeasures.ReachOf(built), options.Tolerance, SweepAdvice))
                    ?? Validity.Problem(made, "The sweep's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null)
-                   // Kerf (decisions 93801, 93802): a pinch across a sample with no normal, then a side past a cap proved,
+                   // Kerf (decisions 93801, 93802): a pinch across a sample with no normal, then a side through a cap,
                    // last so the checks above keep their reason; not where corners were transformed, whose inner side
                    // pinches at the corner by design and is warned of (SweepTransformedCorner, decision 3385)
                    ?? (cornersTransformed ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
-                   ?? (cornersTransformed ? null : SurfaceFolds.ProofProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)));
+                   ?? (cornersTransformed ? null : SurfaceFolds.CapProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)));
     }
 
     /// <summary>
@@ -867,7 +867,7 @@ public static class Sweeps
                    ?? SurfaceFolds.MirroredProblem(made, matched, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice)
                    // Kerf (decision 93801): a pinch across a sample with no normal, last for the same reason
                    ?? SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice)
-                   ?? SurfaceFolds.ProofProblem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
+                   ?? SurfaceFolds.CapProblem(made, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
     }
 
     // The loft's surface against its sections' edges, in knots (decision 3082): the warning if the surface has as many as

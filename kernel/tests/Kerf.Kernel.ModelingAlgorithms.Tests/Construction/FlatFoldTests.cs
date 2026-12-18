@@ -14,7 +14,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 /// Lane SW3, lead B (decision 93801): the sampled fold check of lofts and sweeps (<c>SurfaceFolds</c>) never compared
 /// neighbours across a sample whose normal vanished, and coplanar triangles never cross, so a loft pinched on a sample row
 /// and a flat bow-tie built silently. Each sample is now compared with the next one that has a normal. A loft whose side
-/// overshoots past a planar cap and back through it is proved exactly (decision 93802), and refused where it crosses itself.
+/// passes through a planar cap inside its outline (overshooting below its first section and back) is refused (decision 93802).
 /// </summary>
 public class FlatFoldTests
 {
@@ -64,39 +64,53 @@ public class FlatFoldTests
     }
 
     // Rings of radius 10 then 7 + 3|sin 0.9i|, centres wobbling, over z from 0 to 20
-    private static List<Shape> Rings(int sections, double wobble)
+    private static List<Shape> Rings(int sections, double wobble, double height = 20)
     {
         var rings = new List<Shape>();
         for (int i = 0; i < sections; i++)
         {
-            rings.Add(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(Math.Sin(i * 1.3) * 2 * wobble, Math.Cos(i * 0.7) * wobble, i * 20.0 / (sections - 1)),
+            rings.Add(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(Math.Sin(i * 1.3) * 2 * wobble, Math.Cos(i * 0.7) * wobble, i * height / (sections - 1)),
                 Direction3D.UnitZ), i == 0 ? 10 : 7 + 3 * Math.Abs(Math.Sin(i * 0.9)))).Value]).Value);
         }
         return rings;
     }
 
     [Theory]
-    [InlineData(12, 1.0, -1.4)]
-    [InlineData(12, 1.7, -2.9)]
-    [InlineData(14, 1.0, -1.4)]
-    [InlineData(14, 1.7, -2.8)]
-    public void A_loft_overshooting_back_through_its_cap_is_refused(int sections, double wobble, double below)
+    [InlineData(12, 1.0, 20.0)]
+    [InlineData(12, 1.7, 20.0)]
+    [InlineData(14, 1.0, 20.0)]
+    [InlineData(14, 1.7, 20.0)]
+    [InlineData(9, 0.0, 20.0)]   // coaxial rings (review 2)
+    [InlineData(16, 0.0, 10.0)]  // coaxial rings (review 2)
+    [InlineData(10, 2.0, 20.0)]  // review 2's ten rings
+    public void A_loft_overshooting_back_through_its_cap_is_refused(int sections, double wobble, double height)
     {
-        // Through 12 or 14 rings 1.5 to 1.8 apart the smooth loft's side runs below its first ring and back up through the
-        // cap at z = 0 inside its rim, crossing itself: made, valid and silent on base (decision 93802)
-        var loft = Sweeps.Loft(Rings(sections, wobble));
+        // Through closely spaced uneven rings the smooth loft's side runs below its first ring and back up through the cap
+        // at z = 0 inside its rim: made, valid and silent on base (decision 93802)
+        var loft = Sweeps.Loft(Rings(sections, wobble, height));
         Assert.Equal(ConstructionDiagnostics.LoftFolds, loft.Error!.Code);
-        Assert.Contains("passes through itself", loft.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("a plane it meets, inside its outline", loft.Error.Message, StringComparison.Ordinal);
         Assert.True(loft.TryGetInvalid(out ShapeWithHistory<Shape>? made));
-        Assert.True(Lowest(made.Shape) < below, $"the side's lowest point is at z = {Lowest(made.Shape)}");
-        Assert.True(Sweeps.Loft(Rings(sections, wobble), new LoftOptions { CheckResult = false }).IsSuccess);
+        Assert.True(Lowest(made.Shape) < 0, $"the side's lowest point is at z = {Lowest(made.Shape)}");
+        Assert.True(Sweeps.Loft(Rings(sections, wobble, height), new LoftOptions { CheckResult = false }).IsSuccess);
+    }
+
+    [Fact]
+    public void A_loft_flaring_past_its_cap_s_plane_outside_its_rim_is_made()
+    {
+        // A mushroom: from a ring of 5 at z = 0 out and down to 12 at z = -2, up to 12 at z = 3, in to 5 at z = 5. The side
+        // runs below the first cap's plane, but outside its rim, so it doesn't pass through the cap
+        Wire At(double z, double r) => ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), Direction3D.UnitZ), r)).Value]).Value;
+        var loft = Sweeps.Loft([At(0, 5), At(-2, 12), At(3, 12), At(5, 5)]);
+        Assert.True(loft.IsSuccess, loft.Error?.Message);
+        Assert.True(Lowest(loft.Value.Shape) < -1);
     }
 
     [Fact]
     public void A_loft_between_its_rings_is_made()
     {
         // Through 4 rings the side stays above its first ring and below its last: made as before
-        var loft = Sweeps.Loft(Rings(4, 1.0));
+        var loft = Sweeps.Loft(Rings(4, 1.0, 20));
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Assert.True(Lowest(loft.Value.Shape) > -1e-9);
         Assert.Equal(5706.065566, loft.Value.Shape.IntegrateVolume().Value, 1e-5);

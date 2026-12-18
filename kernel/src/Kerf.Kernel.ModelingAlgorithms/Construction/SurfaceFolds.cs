@@ -40,7 +40,7 @@ namespace Kerf.Construction;
 /// </summary>
 /// <remarks>
 /// Evidence, not proof: a fold or a crossing smaller than a grid cell, or right beside a face's boundary, isn't seen.
-/// A loft overshooting back through its own cap beside its first section is one (decision 93802). Folds across a sample
+/// A side passing through a planar cap inside its outline is <see cref="CapProblem"/>'s (decision 93802). Folds across a sample
 /// with no normal are <see cref="PinchProblem"/>'s (decision 93801), asked after the other checks.
 /// </remarks>
 internal static class SurfaceFolds
@@ -218,42 +218,40 @@ internal static class SurfaceFolds
     public static Diagnostic? PinchProblem(in Shape shape, DiagnosticCode code, string what, string advice)
         => shape.IsDefault || Pinch(shape) is not { } found ? null : Folds(found, code, what, advice);
 
-    // The budgeted proof of a side past a cap (decision 93802): leaf and pair steps and joined proofs. The rings that
-    // overshoot need at most 1,517, 70 and 30; the full proof allows 40,000 and 200,000 and joined proofs without limit
-    private const int CapLeafWork = 4000;
-    private const int CapPairWork = 500;
-    private const int CapJoinedWork = 150;
-
     /// <summary>
-    /// The error for a loft or a sweep a face of which the exact proof, within a small work budget, finds folding or
-    /// passing through itself, with <paramref name="code"/>, or null (decision 93802). Only a confirmed fold or crossing
-    /// refuses; a face not proved within the budget is left to the sampled tests, which passed it.
+    /// Kerf (decision 93802): the first place a B-spline side passes through a planar face of the shape strictly inside its
+    /// outline, or null. Faces of a solid meet only along their edges, so a side crossing a cap's plane where the crossing
+    /// lies inside the cap, clear of its boundary, crosses the cap: the solid passes through itself there. The side's grid
+    /// of samples is read along each row and column for a change of side of the plane (both samples clear of it by 1e-7 of
+    /// the shape's size, and ten of the side's and the cap's tolerances), the crossing found on the surface by halving to the
+    /// last bit, and its foot classified in the cap with the clearance a thousandth of the size (or ten of those
+    /// tolerances): In there is inside, clear of every edge. A pierce nearer the rim than that isn't told from the side's
+    /// approximation meeting it, and isn't refused.
     /// </summary>
-    public static Diagnostic? ProofProblem(in Shape shape, DiagnosticCode code, string what, string advice)
-        => shape.IsDefault || BudgetedProof(shape) is not { } found ? null : Folds(found, code, what, advice);
-
-    private static Finding? BudgetedProof(in Shape shape)
+    private static Finding? Pierced(in Shape shape)
     {
-        // The planar faces (caps): a point of each, its outward normal (the plane's, turned with the face), its box
-        var caps = new List<(Point3D At, Vector3D Out, Point3D Min, Point3D Max)>();
+        var caps = new List<(int Index, Face Face, PlaneSurface Plane, Placement Placement, Point3D At, Vector3D Normal)>();
+        double capTolerance = 0;
+        int index = 0;
         for (Explorer faces = new(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
+            index++;
             Face face = ShapeCasts.Face(faces.Current());
             Surface? surface = Tool.Surface(face, out Placement placement);
-            Surface? basis = surface is TrimmedSurface t ? t.BasisSurface : surface;
-            if (basis is PlaneSurface plane)
+            if ((surface is TrimmedSurface t ? t.BasisSurface : surface) is PlaneSurface plane)
             {
-                Point3D origin = plane.Plane.Origin;
-                Vector3D normal = new(plane.Plane.Axis.Direction.X, plane.Plane.Axis.Direction.Y, plane.Plane.Axis.Direction.Z);
-                Point3D tip = origin.Translated(normal);
+                Point3D origin = plane.Plane.Origin, tip = origin.Translated(new Vector3D(plane.Plane.Axis.Direction.X, plane.Plane.Axis.Direction.Y, plane.Plane.Axis.Direction.Z));
                 if (!placement.IsIdentity)
                 {
-                    origin = origin.Transformed(placement.Transform);
-                    tip = tip.Transformed(placement.Transform);
+                    (origin, tip) = (origin.Transformed(placement.Transform), tip.Transformed(placement.Transform));
                 }
-                Vector3D outward = new Vector3D(origin, tip) * (face.Orientation == Orientation.Reversed ? -1.0 : 1.0);
-                BoundingBox box = Kerf.Measurement.MeasureOperations.BoundsOrThrow(face, optimal: false);
-                caps.Add((origin, outward / outward.Magnitude, box.Minimum, box.Maximum));
+                Vector3D normal = new(origin, tip);
+                caps.Add((index, face, plane, placement, origin, normal / normal.Magnitude));
+                capTolerance = Math.Max(capTolerance, Tool.Tolerance(face));
+                for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())
+                {
+                    capTolerance = Math.Max(capTolerance, Tool.Tolerance(ShapeCasts.Edge(edges.Current())));
+                }
             }
         }
 
@@ -262,9 +260,9 @@ internal static class SurfaceFolds
             return null;
         }
 
-        BoundingBox all = Kerf.Measurement.MeasureOperations.BoundsOrThrow(shape, optimal: false);
-        double beyond = Math.Max(1e-7 * all.Size.Magnitude, 10 * Kerf.Engine.Foundation.Precision.Confusion());
-        int index = 0;
+        double size = Kerf.Measurement.MeasureOperations.BoundsOrThrow(shape, optimal: false).Size.Magnitude;
+        double floor = 1e-7 * size, clearFloor = 1e-3 * size;
+        index = 0;
         for (Explorer faces = new(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             index++;
@@ -282,55 +280,98 @@ internal static class SurfaceFolds
                 continue;
             }
 
-            // Past a cap: a sample on the cap's outer side, within its box
+            // Clear of the plane by 1e-7 of the size, and of the cap's boundary by a thousandth of the size, or ten of the
+            // tolerances the side and the cap are made to: a swept or lofted side is an approximation, and where it meets the
+            // cap's rim it strays across the plane (SolidTests.SweepMulti's right sweep crosses it 4e-4 inside a rim of radius
+            // 1, the shape 12 across). The overshoots this is for pierce 0.25 to 0.71 inside rims of 10
+            double slack = 10 * Math.Max(Tool.Tolerance(face), capTolerance);
+            double apart = Math.Max(floor, slack), clear = Math.Max(clearFloor, slack);
             double[] us = Parameters(basis, true, u0, u1), vs = Parameters(basis, false, v0, v1);
-            bool past = false;
-            for (int i = 0; i < us.Length && !past; i++)
+            Point3D At(double u, double v) => placement.IsIdentity ? surface.Value(u, v) : surface.Value(u, v).Transformed(placement.Transform);
+            var points = new Point3D[us.Length, vs.Length];
+            for (int i = 0; i < us.Length; i++)
             {
-                for (int j = 0; j < vs.Length && !past; j++)
+                for (int j = 0; j < vs.Length; j++)
                 {
-                    Point3D at = surface.Value(us[i], vs[j]);
-                    if (!placement.IsIdentity)
-                    {
-                        at = at.Transformed(placement.Transform);
-                    }
-                    foreach (var cap in caps)
-                    {
-                        double distance = new Vector3D(cap.At, at).Dot(cap.Out);
-                        Point3D on = at.Translated(cap.Out * -distance);
-                        if (distance > beyond
-                            && on.X >= cap.Min.X - beyond && on.X <= cap.Max.X + beyond && on.Y >= cap.Min.Y - beyond
-                            && on.Y <= cap.Max.Y + beyond && on.Z >= cap.Min.Z - beyond && on.Z <= cap.Max.Z + beyond)
-                        {
-                            past = true;
-                            break;
-                        }
-                    }
+                    points[i, j] = At(us[i], vs[j]);
                 }
             }
 
-            if (!past)
+            foreach (var cap in caps)
             {
-                continue;
-            }
+                double Side(Point3D p) => new Vector3D(cap.At, p).Dot(cap.Normal);
+                Point3D? Through(double ua, double va, double ub, double vb)
+                {
+                    double a = 0, b = 1, sa = Side(At(ua, va));
+                    for (int k = 0; k < 60; k++)
+                    {
+                        double m = 0.5 * (a + b), sm = Side(At(ua + m * (ub - ua), va + m * (vb - va)));
+                        if (sm == 0)
+                        {
+                            a = b = m;
+                            break;
+                        }
+                        if ((sm > 0) == (sa > 0))
+                        {
+                            (a, sa) = (m, sm);
+                        }
+                        else
+                        {
+                            b = m;
+                        }
+                    }
+                    double t = 0.5 * (a + b);
+                    Point3D on = At(ua + t * (ub - ua), va + t * (vb - va));
+                    // The foot on the cap's plane, in the cap's own parameters
+                    Point3D foot = on.Translated(cap.Normal * -Side(on));
+                    Point3D local = cap.Placement.IsIdentity ? foot : foot.Transformed(cap.Placement.Transform.Inverted());
+                    var projection = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface(local, cap.Plane);
+                    if (projection.NbPoints() == 0)
+                    {
+                        return null;
+                    }
+                    projection.LowerDistanceParameters(out double pu, out double pv);
+                    var classifier = new Kerf.Engine.Classification.FaceClassifier();
+                    classifier.Perform(cap.Face, new Point2D(pu, pv), clear);
+                    return classifier.State() == Containment.In ? on : null;
+                }
 
-            SurfaceFoldProof proof = Surfaces.FoldsWithin(face, CapLeafWork, CapPairWork, CapJoinedWork);
-            if (proof.At is not { } found)
-            {
-                continue;
-            }
-
-            switch (proof.Outcome)
-            {
-                case SurfaceFoldOutcome.Folds:
-                    return new Finding(index, found, "pinches or folds back on itself, its normal vanishing there and turning back across it");
-                case SurfaceFoldOutcome.CrossesItself:
-                    return new Finding(index, found, "passes through itself, beyond a plane face it meets");
+                for (int i = 0; i < us.Length; i++)
+                {
+                    for (int j = 0; j < vs.Length; j++)
+                    {
+                        double here = Side(points[i, j]);
+                        if (Math.Abs(here) <= apart)
+                        {
+                            continue;
+                        }
+                        foreach (var (a, b) in (ReadOnlySpan<(int, int)>)[(i + 1, j), (i, j + 1)])
+                        {
+                            if (a >= us.Length || b >= vs.Length)
+                            {
+                                continue;
+                            }
+                            double there = Side(points[a, b]);
+                            if (Math.Abs(there) > apart && (there > 0) != (here > 0)
+                                && Through(us[i], vs[j], us[a], vs[b]) is { } through)
+                            {
+                                return new Finding(index, through, $"passes through face {cap.Index}, a plane it meets, inside its outline");
+                            }
+                        }
+                    }
+                }
             }
         }
 
         return null;
     }
+
+    /// <summary>
+    /// The error for a loft or a sweep a side of which passes through a planar face of it (a cap) inside the cap's outline,
+    /// with <paramref name="code"/>, or null (decision 93802; <see cref="Pierced"/>). Asked last, after the other checks.
+    /// </summary>
+    public static Diagnostic? CapProblem(in Shape shape, DiagnosticCode code, string what, string advice)
+        => shape.IsDefault || Pierced(shape) is not { } found ? null : Folds(found, code, what, advice);
 
     // The first fold across a sample with no normal, on the faces the fold test reads, or null
     private static Finding? Pinch(in Shape shape)

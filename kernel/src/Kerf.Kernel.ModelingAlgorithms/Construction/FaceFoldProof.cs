@@ -46,11 +46,11 @@ internal sealed partial class FaceFoldProof
 
     // How deep a patch is halved to prove its normal never vanishes, and how many halvings that may take
     private const int MostDepth = 18;
-    internal const int MostLeafWork = 40000;
+    private const int MostLeafWork = 40000;
     // How deep two pieces are halved to part them, how many halvings all pairs may take, and at what depth a pair not yet
     // parted is tried by the joined proof over the whole pair
     private const int MostPartDepth = 24;
-    internal const int MostPairWork = 200000;
+    private const int MostPairWork = 200000;
     private const int JoinedDepth = 8;
 
     private readonly List<Piece> _roots = [];
@@ -62,11 +62,7 @@ internal sealed partial class FaceFoldProof
     private readonly double _margin, _scale;
     private readonly CancellationToken _cancellation;
     private int _pairWork;
-    private int _leafWork;
-    private int _joinedWork;
-    private readonly int _joinedBudget;
-    private int _pairBudget;
-    private readonly int _leafBudget;
+    private int _pairBudget = MostPairWork;
     private int _crossingTries;
     // The work left for a crossing once something isn't proved, and the most crossings tried for (each samples both pieces
     // and runs Newton's method from many guesses)
@@ -80,12 +76,8 @@ internal sealed partial class FaceFoldProof
     private const int MostCutCells = 16;
 
     private FaceFoldProof(H[,] grid, int p, int q, double[] ku, double[] kv, bool closedU, bool closedV, bool tipLow, bool tipHigh, V lowTip, V highTip,
-                          double size, CancellationToken cancellation, int leafWork = MostLeafWork, int pairWork = MostPairWork,
-                          int joinedWork = int.MaxValue)
+                          double size, CancellationToken cancellation)
     {
-        _joinedBudget = joinedWork;
-        _leafBudget = leafWork;
-        _pairBudget = pairWork;
         (_ku, _kv, _closedU, _closedV, _cancellation) = (ku, kv, closedU, closedV, cancellation);
         (_poleLow, _poleHigh) = (tipLow, tipHigh);
         (_periodU, _periodV) = (ku[^1] - ku[0], kv[^1] - kv[0]);
@@ -116,12 +108,11 @@ internal sealed partial class FaceFoldProof
     /// Proves <paramref name="surface"/> over [u0, u1] × [v0, v1] free of folds and self-crossings, or says where it
     /// couldn't. Never throws: an engine failure is not proved.
     /// </summary>
-    public static Finding Prove(BSplineSurface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation = default,
-                                int leafWork = MostLeafWork, int pairWork = MostPairWork, int joinedWork = int.MaxValue)
+    public static Finding Prove(BSplineSurface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation = default)
     {
         try
         {
-            return Run(surface, u0, u1, v0, v1, cancellation, leafWork, pairWork, joinedWork);
+            return Run(surface, u0, u1, v0, v1, cancellation);
         }
         catch (OperationCanceledException)
         {
@@ -133,7 +124,7 @@ internal sealed partial class FaceFoldProof
         }
     }
 
-    private static Finding Run(BSplineSurface given, double u0, double u1, double v0, double v1, CancellationToken cancellation, int leafWork, int pairWork, int joinedWork)
+    private static Finding Run(BSplineSurface given, double u0, double u1, double v0, double v1, CancellationToken cancellation)
     {
         // A span wider than a period, or a range outside the surface, is refused, not cut back (the rectangle asked about
         // is not the one proved)
@@ -233,8 +224,7 @@ internal sealed partial class FaceFoldProof
             grid[nu - 1, k] = ratioU == 1 ? grid[0, k] : ratioU * grid[0, k];
         for (int k = 0; k < nu && closedV; k++)
             grid[k, nv - 1] = ratioV == 1 ? grid[k, 0] : ratioV * grid[k, 0];
-        var proof = new FaceFoldProof(grid, p, q, ku, kv, closedU, closedV, vLow, vHigh, vLowAt, vHighAt, size, cancellation, leafWork, pairWork, joinedWork);
-        return proof.Prove();
+        return new FaceFoldProof(grid, p, q, ku, kv, closedU, closedV, vLow, vHigh, vLowAt, vHighAt, size, cancellation).Prove();
     }
 
     /// <summary>
@@ -294,12 +284,13 @@ internal sealed partial class FaceFoldProof
         // Leaves: each patch halved until proved (no fold, and one-to-one), or until a pinch is seen, or too deep
         var leaves = new List<Piece>();
         var stack = new Stack<Piece>(_roots);
+        int work = 0;
         while (stack.Count > 0)
         {
             var piece = stack.Pop();
-            if (++_leafWork % 256 == 0)
+            if (++work % 256 == 0)
                 _cancellation.ThrowIfCancellationRequested();
-            if (_leafWork > _leafBudget)
+            if (work > MostLeafWork)
                 return new Finding(Outcome.NotProved, Middle(piece), "the work limit was reached proving the normal never vanishes");
             if (piece.Proved())
             {
@@ -690,12 +681,6 @@ internal sealed partial class FaceFoldProof
     /// </summary>
     private bool Joined((double U0, double U1, double V0, double V1) r, bool cut)
     {
-        // Kerf (decision 93802): a budgeted proof stops at its joined proofs' budget, the costliest step, not proved
-        if (++_joinedWork > _joinedBudget)
-        {
-            _pairBudget = Math.Min(_pairBudget, _pairWork);
-            return false;
-        }
         if (r.U1 - r.U0 > _periodU * (1 + 1e-12) || r.V1 - r.V0 > _periodV * (1 + 1e-12))
             return false;
         var (cu, cv) = (new List<Cone>(), new List<Cone>());

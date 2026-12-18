@@ -55,15 +55,7 @@ public static partial class Surfaces
         return InexactFits.Watched(() => FaceFolds(face, cancellationToken));
     }
 
-    // The proof of a face within a work budget, leaves and pairs (decision 93802): as Folds(Face), for the loft's and the
-    // sweep's check, which refuses only what it confirms
-    internal static SurfaceFoldProof FoldsWithin(Face face, int leafWork, int pairWork, int joinedWork)
-        => InexactFits.Watched(() => FaceFolds(face, default, leafWork, pairWork, joinedWork)).Value;
-
     private static Result<SurfaceFoldProof> FaceFolds(Face face, CancellationToken cancellationToken)
-        => FaceFolds(face, cancellationToken, FaceFoldProof.MostLeafWork, FaceFoldProof.MostPairWork, int.MaxValue);
-
-    private static Result<SurfaceFoldProof> FaceFolds(Face face, CancellationToken cancellationToken, int leafWork, int pairWork, int joinedWork)
     {
         Surface? surface = Tool.Surface(face, out Placement placement);
         if (surface is null)
@@ -79,7 +71,7 @@ public static partial class Surfaces
         {
             return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, "the face's parameter box couldn't be read: " + caught.Message);
         }
-        SurfaceFoldProof proof = Proved(surface, u0, u1, v0, v1, cancellationToken, leafWork, pairWork, joinedWork);
+        SurfaceFoldProof proof = Proved(surface, u0, u1, v0, v1, cancellationToken);
         return placement.IsIdentity || proof.At is not { } at ? proof : proof with { At = at.Transformed(placement.Transform) };
     }
 
@@ -107,9 +99,7 @@ public static partial class Surfaces
         return InexactFits.Watched<SurfaceFoldProof>(() => Proved(surface, u0, u1, v0, v1, cancellationToken));
     }
 
-    private static SurfaceFoldProof Proved(Surface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation,
-                                           int leafWork = FaceFoldProof.MostLeafWork, int pairWork = FaceFoldProof.MostPairWork,
-                                           int joinedWork = int.MaxValue)
+    private static SurfaceFoldProof Proved(Surface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation)
     {
         try
         {
@@ -147,7 +137,7 @@ public static partial class Surfaces
             {
                 return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, $"a {surface.GetType().Name} isn't a kind the proof handles");
             }
-            var found = FaceFoldProof.Prove(spline, u0, u1, v0, v1, cancellation, leafWork, pairWork, joinedWork);
+            var found = FaceFoldProof.Prove(spline, u0, u1, v0, v1, cancellation);
             var outcome = found.Outcome switch
             {
                 FaceFoldProof.Outcome.Proved => SurfaceFoldOutcome.Proved,
