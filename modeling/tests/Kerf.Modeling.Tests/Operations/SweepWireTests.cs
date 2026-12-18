@@ -233,9 +233,10 @@ public class SweepWireTests
         Assert.True(count >= 2, $"{count} miter edges"); // the top and bottom faces, coplanar across the turn, are one face
     }
 
-    // Turns from 2e-5 to 1e-3 rad, through where the joins stop counting as continuous, at sections reaching 0.11, 1.1
-    // and 11 from the path: no refusal band (OCCT refused some small sections here), each valid, its volume the
-    // section's area times the path's length, its miter edges honest.
+    // Turns from 2e-5 to 1e-3 rad along an open path, through where the joins stop counting as continuous, at sections
+    // reaching 0.11, 1.1 and 11 from the path: no refusal band there (OCCT refused some of these), each valid, its volume
+    // the section's area times the path's length, its miter edges honest. Smaller sections and closed paths: known limits
+    // (Small_sections_just_past_the_join_tolerance_are_right_or_refused, decision 93201).
     [Theory]
     [InlineData(0.11)]
     [InlineData(1.1)]

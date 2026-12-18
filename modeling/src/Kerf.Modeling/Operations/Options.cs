@@ -110,8 +110,10 @@ public sealed record ModelSweepOptions
     /// Looser than the kernel's own ceiling gives the ceiling's result, not a coarser one: the helix tube at 1e-3 comes out
     /// identical to 1e-4. The path's joins are judged continuous at this tolerance but never finer than 1e-4 (a difference
     /// in the sections' turn, without a unit), so a larger one also widens which turns count as continuous and are swept
-    /// round rather than cut as corners: at 1e-3 a turn of about 7e-4 rad is swept through, valid and honest, but coarser
-    /// than the exact miter the default makes there.
+    /// round rather than cut as corners: along an open path, at 1e-3 a turn of about 7e-4 rad is swept through, valid and
+    /// honest, but coarser than the exact miter the default makes there. A closed path can be refused near such turns
+    /// (<c>construction.sweep-folds</c>), as before. A mitered turn just past the join tolerance can't be cut for a section
+    /// reaching 0.011 or less, and is refused.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Set to a value that isn't finite and more than zero.</exception>
     public double? Tolerance
