@@ -47,15 +47,8 @@ internal static class BooleanIssueShapes
         var sweep = new MakePipeShell(spine);
         sweep.SetMode(true);
         sweep.Add(profile.Wire());
-        Kerf.Engine.Construction.Filling.Sweep.s_asOcctStatesIt = asOcctStatesIt;
-        try
-        {
-            sweep.Build();
-        }
-        finally
-        {
-            Kerf.Engine.Construction.Filling.Sweep.s_asOcctStatesIt = false;
-        }
+        sweep.StatesAsOcct = asOcctStatesIt;
+        sweep.Build();
         sweep.MakeSolid();
 
         var fuse = new Fuse(sweep.Shape(), new ApiMakeCylinder(inner, depth + pitch).Shape());

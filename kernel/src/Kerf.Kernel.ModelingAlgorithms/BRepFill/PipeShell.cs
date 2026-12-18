@@ -170,6 +170,9 @@ internal sealed class PipeShell : Transient
     /// of its volume, before OCCT's ray from infinity; set by Kerf's sweeps only.</summary>
     internal bool OrientsByCaps { get; set; }
 
+    /// <summary>For tests only: the sweep leaves its faces' tolerances as OCCT states them (<see cref="Sweep.StatesAsOcct"/>).</summary>
+    internal bool StatesAsOcct { get; set; }
+
     // Kerf (decision 3398): the volume the solid's shell bounds, signed; null where it isn't finite and non-zero
     private static double? SignedVolume(Solid solid)
     {
@@ -960,6 +963,7 @@ internal sealed class PipeShell : Transient
         mkSw.SetTolerance(_tol3d, _boundTol, 1.0e-5, _tolAngular);
         mkSw.SetAngularControl(_angmin, _angmax);
         mkSw.SetForceApproxC1(_forceApproxC1);
+        mkSw.StatesAsOcct = StatesAsOcct;
         mkSw.SetBounds(ShapeCasts.Wire(_first), ShapeCasts.Wire(_last));
 
         Continuity theContinuity = C2;

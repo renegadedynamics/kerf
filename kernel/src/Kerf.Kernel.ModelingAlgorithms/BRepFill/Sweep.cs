@@ -1143,9 +1143,9 @@ internal sealed class Sweep
     /// <c>Precision::Confusion</c> and only the vertices the error, so a helix tube fitted to 1e-4 stated 1e-7 on a face
     /// 2.2e-5 off. A face made a plane (the swept surface was found planar within the edges' tolerance) is exact.
     /// </summary>
-    private static void StateFitError(in Face face, double error)
+    private void StateFitError(in Face face, double error)
     {
-        if (s_asOcctStatesIt || !(error > Tool.Tolerance(face)) || Tool.Surface(face) is PlaneSurface)
+        if (StatesAsOcct || !(error > Tool.Tolerance(face)) || Tool.Surface(face) is PlaneSurface)
         {
             return;
         }
@@ -1163,12 +1163,12 @@ internal sealed class Sweep
     }
 
     /// <summary>
-    /// For tests only: on this thread, leave the swept faces' tolerances as OCCT states them (<c>Precision::Confusion</c>,
-    /// understating the fit's error), to make the inputs whose understated tolerance led a Boolean wrong (OCCT #1629's thread),
-    /// which hold that the Booleans' checks still catch such a shape, as a file may carry it.
+    /// For tests only: leave this sweep's faces' tolerances as OCCT states them (<c>Precision::Confusion</c>, understating the
+    /// fit's error), to make the inputs whose understated tolerance led a Boolean wrong (OCCT #1629's thread), which hold that
+    /// the Booleans' checks still catch such a shape, as a file may carry it. Set per sweep through
+    /// <see cref="PipeShell.StatesAsOcct"/>; no library state outside the call.
     /// </summary>
-    [ThreadStatic]
-    internal static bool s_asOcctStatesIt;
+    internal bool StatesAsOcct { get; set; }
 
     private static void KeepEdge(in Shape face, in Shape edge, NCollection_List<Shape> list)
     {
