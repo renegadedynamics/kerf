@@ -224,8 +224,8 @@ public static partial class BooleanOperations
 
     private static readonly Diagnostic Failure = Diagnostic.Error(BooleanDiagnostics.Failed, "The Boolean operation failed.");
 
-    // The engine's BOPAlgo_AlertSolidBuilderFailed, as its alerts are named (decision 94001)
-    private static readonly DiagnosticCode SolidBuilderFailed = new("boolean.solid-builder-failed");
+    // The engine's BOPAlgo_AlertSolidBuilderFailed, by the alerts' own map of codes (decision 94001)
+    private static readonly DiagnosticCode SolidBuilderFailed = Engine.Topology.AlertDiagnostics.CodeOf(new Engine.Booleans.AlertSolidBuilderFailed());
 
     extension<TShape>(TShape a) where TShape : struct, IShape<TShape>
     {
