@@ -107,6 +107,11 @@ public sealed record ModelSweepOptions
     /// cylinders, cones and tori, from lines and arcs along lines and arcs) aren't fitted. Each swept face's tolerance is
     /// at least the error its fit reached, which may be more than this, saying so with a warning. Tighter costs little:
     /// a tube along a helix is 2.2e-5 from the true surface at 1e-4, 1.1e-6 at 1e-5 and 3e-9 at 1e-8, in about the same time.
+    /// Looser than the kernel's own ceiling gives the ceiling's result, not a coarser one: the helix tube at 1e-3 comes out
+    /// identical to 1e-4. The path's joins are judged continuous at this tolerance but never finer than 1e-4 (a difference
+    /// in the sections' turn, without a unit), so a larger one also widens which turns count as continuous and are swept
+    /// round rather than cut as corners: at 1e-3 a turn of about 7e-4 rad is swept through, valid and honest, but coarser
+    /// than the exact miter the default makes there.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Set to a value that isn't finite and more than zero.</exception>
     public double? Tolerance

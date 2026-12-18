@@ -363,11 +363,12 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
         ["65761210EFEF88A0"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 30:",
         // pipe3 9: line 1: native [STATUS 1 3f1a36e2eb1c432d] port [STATUS 1 3f0a02e910c532c8]; line 2: native [OUT 425] port
         // [OUT 408]; its pcurves along the profile's edges lines where native's are B-splines of the same lines, its 3D curves
-        // lines where native's are cubics along them, its other B-splines within 1e-4 of native's. Not this case's own
-        // change: its result hangs on the cases run before it in the process (state the port keeps between runs,
-        // not traced further), and the base (86eba07b2), running pipe3 9 alone, makes this very result, byte for byte;
-        // the tolerances the cases before it now state (decision 93202) moved that state
-        ["93DC17CE819F88E1"] = "decision 93202 (placeholder), the swept faces state their fit's error, which moved the state the cases before it leave: pipe3 9: the result the base makes running it alone",
+        // lines where native's are cubics along them, its other B-splines within 1e-4 of native's. Native's fits miss their
+        // tolerance there, so the port keeps the exact lines (decision 2793). The same result run alone, after each of the
+        // cases before it, in reverse and on 8 threads (the determinism lane, decision 93601 once merged): not order-dependent.
+        // This very known difference has been recorded since 5 Dec; an order dependence round 2 saw was most likely the
+        // since-removed [ThreadStatic] switch
+        ["93DC17CE819F88E1"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 9:",
     };
 
     private sealed record Case(string Name, int Mode, bool ForceC1, string Input, string Expected);

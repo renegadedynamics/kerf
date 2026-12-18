@@ -121,6 +121,83 @@ public class SweepWireTests
         Assert.Equal(SweepCorners.Mitered, corner.Treatment);
     }
 
+    // A turn just above where the joins count as continuous (1e-4) is a corner to trim. The legs are extended past the
+    // corner by a margin of 100 times the tolerance before they're trimmed; at the 1e-5 fit that margin times the angle
+    // fell to the intersector's 1e-7, the legs' faces too close to cross, "Not connected", where OCCT's 1e-4 mitered it.
+    [Theory]
+    [InlineData(1e-4, 2.0, 1.0)]
+    [InlineData(1.5e-4, 2.0, 1.0)]
+    [InlineData(2e-4, 2.0, 1.0)]
+    [InlineData(1e-4, 20.0, 10.0)]
+    [InlineData(1.2e-4, 20.0, 10.0)]
+    public void A_tiny_turn_between_continuous_and_trimmable_is_mitered(double radians, double w, double h)
+    {
+        var path = new Polyline(new Point3D(0, 0, 0), new Point3D(20, 0, 0),
+            new Point3D(20 + 20 * Math.Cos(radians), 20 * Math.Sin(radians), 0));
+        var made = Sweep(path.PlacementAt(0) * new Rectangle(w, h), path,
+            new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.IsValid);
+        Assert.Equal(w * h * 40, made.Value.Shape.Volume, w * h * 40 * 1e-9);
+        AssertMiterEdgesHonest(made.Value.Shape, radians);
+    }
+
+    // Each edge on the miter (both ends on the bisecting plane through the corner) states at least its distance from that
+    // plane, sampled along it (near 1e-4 rad the trimming's round-off, magnified by 1/angle, puts it 2.5e-7 off).
+    private static void AssertMiterEdgesHonest(Shape shape, double radians)
+    {
+        var corner = new Point3D(20, 0, 0);
+        var normal = new Vector3D(1 + Math.Cos(radians), Math.Sin(radians), 0);
+        normal /= Math.Sqrt(normal.Dot(normal));
+        double Off(Point3D p) => Math.Abs((p - corner).Dot(normal));
+        int count = 0;
+        foreach (var e in shape.Edges())
+        {
+            if (Off(e.PositionAt(0)) > 1e-3 || Off(e.PositionAt(1)) > 1e-3)
+            {
+                continue;
+            }
+            count++;
+            double off = Enumerable.Range(0, 21).Max(i => Off(e.PositionAt(i / 20.0)));
+            Assert.True(e.Tolerance >= off, $"A miter edge {off:G3} from the miter plane states {e.Tolerance:G3}");
+        }
+        Assert.True(count >= 2, $"{count} miter edges"); // the top and bottom faces, coplanar across the turn, are one face
+    }
+
+    // Turns from 2e-5 to 1e-3 rad, through where the joins stop counting as continuous, at sections reaching 0.11, 1.1
+    // and 11 from the path: no refusal band (OCCT refused some small sections here), each valid, its volume the
+    // section's area times the path's length, its miter edges honest.
+    [Theory]
+    [InlineData(0.11)]
+    [InlineData(1.1)]
+    [InlineData(11.0)]
+    public void Tiny_turns_through_the_join_tolerance_all_build(double reach)
+    {
+        var bad = new List<string>();
+        double w = reach / Math.Sqrt(1.25), h = w / 2;
+        for (double a = 2e-5; a <= 1e-3 * 1.0001; a *= 1.05)
+        {
+            var path = new Polyline(new Point3D(0, 0, 0), new Point3D(20, 0, 0),
+                new Point3D(20 + 20 * Math.Cos(a), 20 * Math.Sin(a), 0));
+            var made = Sweep(path.PlacementAt(0) * new Rectangle(w, h), path, new ModelSweepOptions { Corners = SweepCorners.Mitered });
+            if (!made.IsSuccess || !made.Value.Shape.IsValid)
+            {
+                bad.Add($"{a:G4}: {made.Error?.Message ?? "invalid"}");
+                continue;
+            }
+            if (Math.Abs(made.Value.Shape.Volume - w * h * 40) > w * h * 40 * 1e-9)
+            {
+                bad.Add($"{a:G4}: volume {made.Value.Shape.Volume:R}");
+            }
+            if (made.Value.Report.Corners.Length > 0)
+            {
+                try { AssertMiterEdgesHonest(made.Value.Shape, a); }
+                catch (Exception e) { bad.Add($"{a:G4}: {e.Message}"); }
+            }
+        }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
     [Theory]
     [InlineData(30.0)]
     [InlineData(90.0)]

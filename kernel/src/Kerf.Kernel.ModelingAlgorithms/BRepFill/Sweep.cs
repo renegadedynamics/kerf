@@ -3412,6 +3412,10 @@ internal sealed class Sweep
                 else
                 {
                     _vEdges.SetValue(ii, index, listmodif.First());
+                    if (theTransition == TransitionStyle.Right && !isTangent)
+                    {
+                        StateMiterOffset(listmodif.First(), p1, (T1 + T2).Normalized());
+                    }
                 }
             }
 
@@ -3561,6 +3565,55 @@ internal sealed class Sweep
         return true;
     }
 
+    /// <summary>
+    /// Kerf (decision 93201, placeholder): a miter edge states at least its distance from the bisecting plane it belongs
+    /// on. The trimming intersects the two legs' faces, which meet at the turn's angle; at a turn of about 1e-4 rad the
+    /// intersection's round-off (some 3e-11) is magnified by 1/angle, leaving the edge up to 2.5e-7 off the plane while
+    /// the intersection states 1.5e-7. Sampled as BRepFill_Sweep's own edge-tolerance update samples (24 points), with a
+    /// margin of a tenth.
+    /// </summary>
+    private static void StateMiterOffset(in Shape miter, Point3D o, Vector3D n)
+    {
+        for (Explorer edges = new(miter, global::Kerf.Topology.ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            StateMiterEdgeOffset(ShapeCasts.Edge(edges.Current()), o, n);
+        }
+    }
+
+    private static void StateMiterEdgeOffset(Edge e, Point3D o, Vector3D n)
+    {
+        if (Tool.Degenerated(e))
+        {
+            return;
+        }
+        Curve3D? curve = Tool.Curve(e, out double fpar, out double lpar);
+        if (curve is null)
+        {
+            return;
+        }
+        const int ncontrol = 23;
+        double off = 0.0;
+        for (int i = 0; i <= ncontrol; i++)
+        {
+            off = Max(off, Math.Abs(new Vector3D(o, curve.Value(fpar + i * (lpar - fpar) / ncontrol)).Dot(n)));
+        }
+        off *= 1.1; // sampled, so a margin
+        if (off <= Tool.Tolerance(e))
+        {
+            return;
+        }
+        BrepBuilder bb = new();
+        bb.UpdateEdge(e, off);
+        double vtol = off * 1.01;
+        foreach (Vertex v in new[] { Exploration.FirstVertex(e), Exploration.LastVertex(e) })
+        {
+            if (!v.IsDefault && Tool.Tolerance(v) < vtol)
+            {
+                bb.UpdateVertex(v, vtol);
+            }
+        }
+    }
+
     //=================================================================================================
 
     private double EvalExtrapol(int index, TransitionStyle transition)
@@ -3622,7 +3675,10 @@ internal sealed class Sweep
             //  modified by NIZHNY-MKK  Fri Oct 31 18:57:51 2003
             double coef = 2.0;
             r *= coef;
-            extrap = Max(Math.Abs(zmin), Math.Abs(zmax)) + 100 * _tol3d;
+            // Kerf (decision 93201, placeholder): the margin at the joins' tolerance, not the fit's. A turn just above it is a
+            // corner, and over a margin of 100 times the 1e-5 fit its legs' faces part by only about 1e-7, too little for
+            // the trimming to cut them ("Not connected" where OCCT's 1e-4 mitered it).
+            extrap = Max(Math.Abs(zmin), Math.Abs(zmax)) + 100 * JoinTolerance;
             extrap += r * Math.Tan(alpha / 2);
         }
         return extrap;
