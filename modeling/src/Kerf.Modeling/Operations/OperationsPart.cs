@@ -207,9 +207,30 @@ public static partial class Operations
         // The corners a taper rounds, the vertices named checked against the faces (decision 2923)
         var rounding = SolidExtensions.TaperRounding(options.TaperCorners, options.RoundedCorners.IsDefault ? [] : options.RoundedCorners, faces);
         var newSolids = new List<Shape>();
+        // One face extruded both ways by an amount, untapered and cleaned, is one prism over twice the amount from the face
+        // moved back by it, where build123d fuses two prisms and cleans (decision 92205): the same solid, its faces and edges
+        // in another order. Only where the prism needs no clean (lines and circles along the normal, none in line with the
+        // next): a profile the clean would merge (a circle in two arcs) came out of the fuse's clean less merged, so it, and
+        // an unclean extrusion, are built as before, two prisms fused
+        bool onePrism = both && amount is not null && taper == 0 && faces.Count == 1 && clean
+                        && TopoUtil.NothingToCleanAfterExtruding(faces[0], normals[0]);
         for (int i = 0; i < faces.Count; i++)
         {
             var (face, normal) = (faces[i], normals[i]);
+            if (onePrism)
+            {
+                var a = amount!.Value;
+                newSolids.Add(Failures.Doing(() => "extrude", () =>
+                {
+                    var back = (Shape)face;
+                    var start = back.Moved(Placement.Translation(normal * -a));
+                    // The far cap and the moved profile's edges are new, as the fused halves' were: the profile, inside the
+                    // solid, went (said as generated from it, not modified into it)
+                    start = start.MadeBy(ModelHistory.FromRelocation(back, start).GeneratingInsteadOfModifying(ModelHistory.TrackedSubshapes([back])));
+                    return (Solid)TopoUtil.Extrude(start, normal * (2 * a));
+                }));
+                continue;
+            }
             foreach (var sign in both ? new[] { 1, -1 } : [1])
             {
                 if (amount is { } a)
@@ -237,7 +258,7 @@ public static partial class Operations
         if (clean)
         {
             // Plain prisms line up with their profiles, and one with nothing to merge needs no clean: its record is the prism's
-            bool prisms = amount is not null && taper == 0 && !both;
+            bool prisms = amount is not null && taper == 0 && (!both || onePrism);
             newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s : s.Clean())];
         }
 
