@@ -32,7 +32,7 @@ public class SectionCurvesTests
     {
         Surface a = first.TryGetSurface(out Surface? s1) ? s1! : throw new InvalidOperationException();
         Surface b = second.TryGetSurface(out Surface? s2) ? s2! : throw new InvalidOperationException();
-        foreach (SectionCurve curve in found.Curves)
+        foreach (SectionPiece curve in found.Curves)
         {
             const int n = 2000;
             double tolerance = Math.Max(Tight, curve.Tolerance);
@@ -57,7 +57,7 @@ public class SectionCurvesTests
     }
 
     // The distance from a point to a curve: the nearest of 2000 samples, refined by ternary search between its neighbours
-    private static double Nearest(SectionCurve curve, Point3D q)
+    private static double Nearest(SectionPiece curve, Point3D q)
     {
         const int n = 2000;
         double step = curve.Range.Length / n;
@@ -87,7 +87,7 @@ public class SectionCurvesTests
         return Math.Min(bestDistance, curve.Curve.Evaluate(0.5 * (lo + hi)).DistanceTo(q));
     }
 
-    private static Curve3D Basis(SectionCurve curve) => curve.Curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve.Curve;
+    private static Curve3D Basis(SectionPiece curve) => curve.Curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve.Curve;
 
     private static SectionCurves Direct(Face first, Face second)
     {
@@ -249,7 +249,7 @@ public class SectionCurvesTests
 
         AssertSection(found, plane, sphere, [p => p.Z, p => p.DistanceTo(center) - 1],
             Enumerable.Range(0, 16).Select(k => 2 * Math.PI * k / 16).Select(t => new Point3D(rho * Math.Cos(t), rho * Math.Sin(t), 0)));
-        SectionCurve loop = Assert.Single(found.Curves);
+        SectionPiece loop = Assert.Single(found.Curves);
         Assert.True(loop.Curve.Evaluate(loop.Range.Minimum).DistanceTo(loop.Curve.Evaluate(loop.Range.Maximum)) < 1e-3 * rho, "the loop is closed");
     }
 

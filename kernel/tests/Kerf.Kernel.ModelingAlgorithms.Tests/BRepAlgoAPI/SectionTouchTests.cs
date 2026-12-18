@@ -171,7 +171,7 @@ public class SectionTouchTests
         {
             Assert.True(made.IsSuccess, $"{route}: {made.Error?.Message}");
             Assert.Equal(truth, made.Value.Curves.Sum(Length), 1e-6 * truth);
-            foreach (SectionCurve c in made.Value.Curves)
+            foreach (SectionPiece c in made.Value.Curves)
             {
                 Assert.True(c.Tolerance <= most, $"{route}: tolerance {c.Tolerance}");
                 for (int k = 0; k <= 500; k++)
@@ -283,7 +283,7 @@ public class SectionTouchTests
         return sum;
     }
 
-    private static double Length(SectionCurve c)
+    private static double Length(SectionPiece c)
     {
         double l = 0;
         Point3D previous = c.Curve.Evaluate(c.Range.Minimum);

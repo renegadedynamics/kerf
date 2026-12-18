@@ -1019,9 +1019,47 @@ public static class ModelingDiagnostics
     /// <summary>
     /// <see cref="ReferencePoints.Intersection(Edge, Face)"/> found other than one crossing or touch and no stretch:
     /// <c>modeling.intersection-count</c>, with the values <c>crossings</c>, <c>touches</c> and <c>stretches</c> (decision
-    /// 3229). <see cref="ReferencePoints.Intersections"/> gives them all.
+    /// 3229). <see cref="ReferencePoints.Intersections"/> gives them all. Also a <see cref="ProjectedCurve"/> or
+    /// <see cref="SectionCurve"/> with no curve or several and no <c>Near</c> point to choose one, or two equally near it:
+    /// the value <c>branches</c>, each branch among its shapes, after the inputs (decision 94702).
     /// </summary>
     public static DiagnosticCode IntersectionCount { get; } = new("modeling.intersection-count");
+
+    /// <summary>
+    /// A warning: a <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> isn't the true curve but a fit to it, measured
+    /// within its tolerance: <c>modeling.curve-approximate</c>, with the values <c>deviation</c> (the largest distance
+    /// measured from the true projection or section, in mm) and <c>tolerance</c> (decision 94703).
+    /// </summary>
+    public static DiagnosticCode CurveApproximate { get; } = new("modeling.curve-approximate");
+
+    /// <summary>
+    /// A <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> couldn't be made within its tolerance: the fit, at its
+    /// most points, or the section the kernel found, is measured further than the tolerance from the true curve:
+    /// <c>modeling.curve-inexact</c>, with the values <c>deviation</c>, <c>tolerance</c>, <c>x</c>, <c>y</c>, <c>z</c>
+    /// (where it is furthest) (decision 94703).
+    /// </summary>
+    public static DiagnosticCode CurveInexact { get; } = new("modeling.curve-inexact");
+
+    /// <summary>
+    /// A <see cref="ProjectedCurve"/> (or the two-view <see cref="SectionCurve.FromViews"/>) whose curve, projected, meets
+    /// none of the faces anywhere along it, or only at points: <c>modeling.projection-misses</c>, with the value
+    /// <c>touches</c>, the number of single points where it meets them (decision 94702).
+    /// </summary>
+    public static DiagnosticCode ProjectionMisses { get; } = new("modeling.projection-misses");
+
+    /// <summary>
+    /// A <see cref="SectionCurve"/> of two faces that only touch: at points, with no curve through them (the values
+    /// <c>touches</c>, <c>x</c>, <c>y</c>, <c>z</c>, the first point), or along a curve where they are tangent, which the
+    /// kernel's section doesn't give in closed form (the values <c>angle</c>, the largest angle between the faces along it,
+    /// radians, and <c>x</c>, <c>y</c>, <c>z</c>): <c>modeling.intersection-tangent</c> (decision 94704).
+    /// </summary>
+    public static DiagnosticCode IntersectionTangent { get; } = new("modeling.intersection-tangent");
+
+    /// <summary>
+    /// A <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> took longer than its options' <c>Timeout</c>:
+    /// <c>modeling.curve-timed-out</c>, with the value <c>limit</c> (s) (decision 94705).
+    /// </summary>
+    public static DiagnosticCode CurveTimedOut { get; } = new("modeling.curve-timed-out");
 
     /// <summary>
     /// Two points of a spline in a row (or the last and first of a periodic one) are closer than

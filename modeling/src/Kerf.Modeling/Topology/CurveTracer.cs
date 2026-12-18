@@ -1,0 +1,1014 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Measurement;
+
+namespace Kerf.Modeling;
+
+/// <summary>
+/// The work of <see cref="ProjectedCurve"/> and <see cref="SectionCurve"/> (decisions 94701 to 94705): a curve's points
+/// projected one by one and the projection traced along it into branches, one chosen, fitted piece by piece and measured
+/// against the true projection found afresh; and two faces' section from the kernel, its pieces joined into branches, one
+/// chosen and measured against both surfaces.
+/// </summary>
+internal static class CurveTracer
+{
+    // Samples along each edge of the given curve to start with
+    private const int StartSamples = 32;
+    // A stretch of the curve is split no finer than this share of one edge's parameter
+    private const double FinestShare = 1e-11;
+    // The most points projected while tracing, and the most a branch's fit may pass through
+    private const int MostSamples = 40_000, MostFitPoints = 8_000;
+    // A link between two neighboring projected points moving this many times further than the curve's points is looked at
+    // more closely (a jump, or a projection at a grazing angle)
+    private const double Steep = 16;
+    // Two branches whose nearest points to the Near point are within this share of the size of each other are a tie
+    private const double TieShare = 1e-9;
+    // A curve within this share of its size (or of 1 mm) of the true one is exact: rounding
+    private const double RoundingShare = 1e-10;
+    // Faces whose normals are within this sine of each other at every point of a curve where they meet are tangent there;
+    // the kernel's answer is taken only where they are within the closed-form one
+    private const double TangentSine = 1e-3, ClosedFormSine = 1e-9;
+    // Each stretch between two of a fit's points is measured at this many steps, and the largest few found refined
+    private const int MeasureSteps = 8, RefinedPeaks = 4;
+    // Points measured along each piece of a section
+    private const int SectionChecks = 64;
+    // A projection line's point within this of a face's boundary is on it: finer than the kernel's 1e-7, since a point taken
+    // on a face's surface extended past its edge by that much is off the true projection by as much times the slope
+    private const double OnFace = 1e-9;
+    // The longest time limit a CancellationTokenSource takes, about 49.7 days
+    private static readonly TimeSpan LongestTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
+
+    /// <summary>A projection asked for, checked as a caller could check it.</summary>
+    internal sealed record ProjectionRequest(Edge[] Curve, Face[] Onto, Vector3D? Direction, Point3D? Near, double? Tolerance,
+                                             TimeSpan Timeout, ProjectionOptions Options, Shape[] Given);
+
+    /// <summary>A section asked for: two faces, or two views (<see cref="Views"/> set).</summary>
+    internal sealed record SectionRequest(Face A, Face B, ProjectionRequest? Views, SectionCurveOptions Options);
+
+    // ---- Requests ----
+
+    internal static ProjectionRequest Projection(IShape curve, IEnumerable<Face> onto, ProjectionOptions options)
+    {
+        LayerArgumentNullException.ThrowIfNull(options);
+        var edges = CurveEdges(curve, nameof(curve));
+        LayerArgumentNullException.ThrowIfNull(onto);
+        var faces = new List<Face>();
+        foreach (var face in onto)
+        {
+            if (face.IsDefault || face.IsEmpty)
+                throw new LayerArgumentException($"Face {faces.Count + 1} to project onto is empty.", nameof(onto));
+            faces.Add(face);
+        }
+        if (faces.Count == 0)
+            throw new LayerArgumentException("No face was given to project onto.", nameof(onto));
+        if (options.Direction is { } d && (!double.IsFinite(d.X) || !double.IsFinite(d.Y) || !double.IsFinite(d.Z) || !(d.Magnitude > 0)))
+            throw new LayerArgumentException("The direction to project along must be finite and have a length.", nameof(options));
+        CheckCommon(options.Near, options.Tolerance, options.Timeout, nameof(options));
+        return new ProjectionRequest(edges, [.. faces], options.Direction, options.Near, options.Tolerance, options.Timeout, options,
+                                     [curve.AsShape(), .. faces.Select(f => (Shape)f)]);
+    }
+
+    internal static SectionRequest Section(Face a, Face b, SectionCurveOptions options)
+    {
+        LayerArgumentNullException.ThrowIfNull(options);
+        if (a.IsDefault || a.IsEmpty)
+            throw new LayerArgumentException("The first face is empty.", nameof(a));
+        if (b.IsDefault || b.IsEmpty)
+            throw new LayerArgumentException("The second face is empty.", nameof(b));
+        CheckCommon(options.Near, options.Tolerance, options.Timeout, nameof(options));
+        return new SectionRequest(a, b, null, options);
+    }
+
+    internal static SectionRequest Views(IShape curveA, Vector3D directionA, IShape curveB, Vector3D directionB, SectionCurveOptions options)
+    {
+        LayerArgumentNullException.ThrowIfNull(options);
+        var a = CurveEdges(curveA, nameof(curveA));
+        var b = CurveEdges(curveB, nameof(curveB));
+        var da = Unit(directionA, nameof(directionA));
+        var db = Unit(directionB, nameof(directionB));
+        if (!(da.Cross(db).Magnitude > 1e-9))
+            throw new LayerArgumentException("The two views' directions lie along each other, so the curves seen along them don't fix a curve between them.", nameof(directionB));
+        CheckCommon(options.Near, options.Tolerance, options.Timeout, nameof(options));
+        // The second curve swept both ways along its direction, far enough to take in both curves seen from any side
+        var points = a.Concat(b).SelectMany(e => Samples(e, 8)).ToList();
+        double reach = 2 * Diagonal(points) + 1;
+        var faces = new Face[b.Length];
+        for (int i = 0; i < b.Length; i++)
+        {
+            var c = b[i].AsCurve();
+            var swept = new ExtrusionSurface(Trimmed(b[i]), new Direction3D(db.X, db.Y, db.Z));
+            faces[i] = Failures.Get(Face.FromSurface(swept, (c.Range, new Interval(-reach, reach))), () => "the second view's curve swept along its direction");
+        }
+        var projection = new ProjectionRequest(a, faces, da, options.Near, options.Tolerance, options.Timeout, ProjectionOptions.Default,
+                                               [curveA.AsShape(), curveB.AsShape()]);
+        return new SectionRequest(default, default, projection, options);
+    }
+
+    private static Curve3D Trimmed(Edge edge)
+    {
+        if (!edge.TryGetCurve(out var curve, out var range) || curve is null)
+            throw new LayerArgumentException("An edge of the second view's curve has no 3D curve.", "curveB");
+        return new TrimmedCurve3D(curve, range.Minimum, range.Maximum);
+    }
+
+    private static Vector3D Unit(Vector3D d, string name)
+    {
+        if (!double.IsFinite(d.X) || !double.IsFinite(d.Y) || !double.IsFinite(d.Z) || !(d.Magnitude > 0))
+            throw new LayerArgumentException("A view's direction must be finite and have a length.", name);
+        return d * (1 / d.Magnitude);
+    }
+
+    private static void CheckCommon(Point3D? near, double? tolerance, TimeSpan timeout, string name)
+    {
+        if (near is { } p && (!double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)))
+            throw new LayerArgumentException("The near point must be finite.", name);
+        if (tolerance is { } t && (!(t > 0) || !double.IsFinite(t)))
+            throw new LayerArgumentException(string.Create(CultureInfo.InvariantCulture, $"The tolerance must be positive and finite, not {t}."), name);
+        if (timeout != Timeout.InfiniteTimeSpan && (timeout <= TimeSpan.Zero || timeout > LongestTimeout))
+            throw new LayerArgumentOutOfRangeException(name, timeout, string.Create(CultureInfo.InvariantCulture,
+                $"The time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {timeout}."));
+    }
+
+    // A curve given: its edges in order, each as it runs along the curve
+    private static Edge[] CurveEdges(IShape curve, string name)
+    {
+        LayerArgumentNullException.ThrowIfNull(curve, name);
+        var shape = curve.AsShape();
+        if (shape.IsDefault || shape.IsEmpty)
+            throw new LayerArgumentException("The curve is empty.", name);
+        if (shape.Type == ShapeKind.Compound)
+        {
+            var wires = shape.SubShapes<Wire>().ToList();
+            var edges = shape.SubShapes<Edge>().ToList();
+            if (shape.SubShapes<Face>().Any() || !(edges.Count == 1 || wires.Count == 1 && wires[0].SubShapes<Edge>().Count() == edges.Count))
+                throw new LayerArgumentException($"The curve must be one edge or one wire, not a compound of {edges.Count} edges.", name);
+            shape = edges.Count == 1 ? edges[0] : wires[0];
+        }
+        if (shape.Type == ShapeKind.Edge)
+        {
+            var edge = (Edge)shape;
+            if (edge.IsDegenerate)
+                throw new LayerArgumentException("The curve is a degenerate edge, with no length.", name);
+            return [edge];
+        }
+        if (shape.Type != ShapeKind.Wire)
+            throw new LayerArgumentException($"The curve must be an edge, a wire or a curve object, not a {TopoUtil.KindName(shape)}.", name);
+        var wire = (Wire)shape;
+        var all = wire.SubShapes<Edge>().Where(e => !e.IsDegenerate).Count();
+        var ordered = Failures.Get(wire.OrderedEdges(), () => "the curve's edges in order").Where(e => !e.IsDegenerate).ToArray();
+        if (ordered.Length == 0 || ordered.Length != all)
+            throw new LayerArgumentException("The curve's wire branches: its edges don't run one after another.", name);
+        return ordered;
+    }
+
+    private static IEnumerable<Point3D> Samples(Edge edge, int n)
+    {
+        var c = edge.AsCurve();
+        for (int i = 0; i <= n; i++)
+            yield return c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * i / n);
+    }
+
+    private static double Diagonal(IEnumerable<Point3D> points)
+    {
+        var box = BoundingBox.Empty;
+        foreach (var p in points)
+            box = box.Including(p);
+        return box.IsEmpty ? 0 : box.Size.Magnitude;
+    }
+
+    private static double Applied(double? asked, double size) => asked ?? Math.Min(ProjectionOptions.DefaultTolerance, 1e-5 * size);
+
+    // ---- Time limits ----
+
+    private static T Limited<T>(TimeSpan timeout, Shape[] shapes, Func<T> work)
+    {
+        if (timeout == Timeout.InfiniteTimeSpan)
+            return work();
+        var outer = Cancellation.Current;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        limit.CancelAfter(timeout);
+        try
+        {
+            using (Cancellation.Use(limit.Token))
+                return work();
+        }
+        catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.IsCancellationRequested)
+        {
+            throw Refusal(ModelingDiagnostics.CurveTimedOut, string.Create(CultureInfo.InvariantCulture,
+                $"The curve couldn't be made within its time limit of {timeout.TotalSeconds:G3} s (the options' Timeout; Timeout.InfiniteTimeSpan for none)."),
+                [("limit", timeout.TotalSeconds)], shapes);
+        }
+    }
+
+    private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)
+    {
+        var error = Diagnostic.Error(code, message);
+        foreach (var (name, value) in values)
+            if (double.IsFinite(value))
+                error = error.WithValue(name, value);
+        if (!shapes.IsEmpty)
+            error = error.WithShapes(shapes);
+        return Failures.Failed([error]);
+    }
+
+    private static (string, double)[] At(Point3D p, params (string, double)[] values) => [.. values, ("x", p.X), ("y", p.Y), ("z", p.Z)];
+
+    // ---- The given curve ----
+
+    /// <summary>The given curve as one parameter t from 0 to the number of edges, each edge's own parameter scaled to one
+    /// unit and turned the way the curve runs.</summary>
+    private sealed class Source
+    {
+        private readonly EdgeCurve[] _curves;
+        private readonly bool[] _forward;
+        private readonly double[] _lengths;
+
+        public Source(Edge[] edges)
+        {
+            _curves = [.. edges.Select(e => e.AsCurve())];
+            _forward = [.. edges.Select(e => e.Orientation != Orientation.Reversed)];
+            _lengths = [.. _curves.Select(c => c.Length)];
+            Count = edges.Length;
+            Length = _lengths.Sum();
+            Closed = (At(0) - At(Count)).Magnitude <= Constants.Tolerance;
+        }
+
+        public int Count { get; }
+        public double Length { get; }
+        public bool Closed { get; }
+
+        private (int Edge, double Param) Locate(double t)
+        {
+            // A closed curve's branch through its start runs on past its end (Wrapped)
+            if (Closed && t > Count)
+                t -= Count;
+            int k = Math.Clamp((int)Math.Floor(t), 0, Count - 1);
+            double f = Math.Clamp(t - k, 0, 1);
+            var r = _curves[k].Range;
+            return (k, _forward[k] ? r.Minimum + f * (r.Maximum - r.Minimum) : r.Maximum - f * (r.Maximum - r.Minimum));
+        }
+
+        public Point3D At(double t)
+        {
+            var (k, p) = Locate(t);
+            return _curves[k].Evaluate(p);
+        }
+
+        // The length from the curve's start to t, as a fraction of the whole
+        public double Fraction(double t)
+        {
+            if (Closed && t > Count)
+                t -= Count;
+            var (k, p) = Locate(t);
+            var r = _curves[k].Range;
+            double along = _forward[k] ? _curves[k].LengthBetween(r.Minimum, p) : _curves[k].LengthBetween(p, r.Maximum);
+            double before = 0;
+            for (int i = 0; i < k; i++)
+                before += _lengths[i];
+            return Length > 0 ? Math.Clamp((before + along) / Length, 0, 1) : 0;
+        }
+    }
+
+    // ---- Projection ----
+
+    /// <summary>A projected point: where, on which face (its index among those given).</summary>
+    private readonly record struct Hit(Point3D Point, int Face);
+
+    /// <summary>A point of the given curve and its projections.</summary>
+    private sealed class Sample(double t, Point3D source, Hit[] hits)
+    {
+        public double T { get; } = t;
+        public Point3D Source { get; } = source;
+        public Hit[] Hits { get; } = hits;
+        // The link from the sample before couldn't be settled finer: branches end or jump there
+        public bool Break { get; set; }
+    }
+
+    private sealed class Projector
+    {
+        private readonly Source _source;
+        private readonly Face[] _faces;
+        private readonly Surface[] _surfaces;
+        private readonly FaceParameterClassifier[] _classifiers;
+        private readonly (double U0, double U1, double V0, double V1)[] _ranges;
+        private readonly Direction3D? _direction;
+        private readonly double _merge;
+        public int Evaluations;
+
+        public Projector(Source source, Face[] faces, Vector3D? direction, double merge)
+        {
+            _source = source;
+            _faces = faces;
+            _surfaces = [.. faces.Select(f => f.AsSurface())];
+            _classifiers = [.. faces.Select(f => f.ParameterClassifier(Tolerances.Linear))];
+            _ranges = [.. faces.Select(f => f.ParameterRange())];
+            _direction = direction is { } d ? new Direction3D(d.X, d.Y, d.Z) : null;
+            _merge = merge;
+        }
+
+        public Sample At(double t)
+        {
+            Cancellation.Current.ThrowIfCancellationRequested();
+            if (++Evaluations > MostSamples)
+                throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"The projection couldn't be traced within {MostSamples} points: it changes too often along the curve (faces crossed at grazing angles, or many gaps)."),
+                    [], [.. _faces.Select(f => (Shape)f)]);
+            var p = _source.At(t);
+            return new Sample(t, p, _direction is { } d ? Along(p, d) : Square(p));
+        }
+
+        private Hit[] Along(Point3D p, Direction3D d)
+        {
+            var line = new Line3D(p, d);
+            var hits = new List<Hit>();
+            var onEdge = new List<bool>();
+            for (int i = 0; i < _faces.Length; i++)
+            {
+                var found = Failures.Get(MeasureOperations.Intersect(_faces[i], in line, OnFace), () => "where the projection line meets a face");
+                foreach (var h in found)
+                {
+                    if (h.Containment is not (Containment.In or Containment.On))
+                        continue;
+                    // One point on two faces' common edge is one hit, the face it is inside rather than on kept
+                    bool on = h.Containment == Containment.On;
+                    int same = hits.FindIndex(x => (x.Point - h.Point).Magnitude <= _merge);
+                    if (same < 0)
+                    {
+                        hits.Add(new Hit(h.Point, i));
+                        onEdge.Add(on);
+                    }
+                    else if (onEdge[same] && !on)
+                    {
+                        (hits[same], onEdge[same]) = (new Hit(h.Point, i), false);
+                    }
+                }
+            }
+            return [.. hits];
+        }
+
+        // The nearest point of the faces' surfaces that is inside its face
+        private Hit[] Square(Point3D p)
+        {
+            Hit? best = null;
+            double nearest = double.PositiveInfinity;
+            for (int i = 0; i < _faces.Length; i++)
+            {
+                var (uv, gap) = _faces[i].ParametersOf(p, Tolerances.Linear);
+                double u = Into(uv.X, _ranges[i].U0, _ranges[i].U1, _surfaces[i].IsUPeriodic ? _surfaces[i].UPeriod : 0);
+                double v = Into(uv.Y, _ranges[i].V0, _ranges[i].V1, _surfaces[i].IsVPeriodic ? _surfaces[i].VPeriod : 0);
+                var state = Failures.Get(_classifiers[i].Classify(new Point2D(u, v)), () => "whether the projected point is inside its face");
+                if (state is Containment.In or Containment.On && gap < nearest)
+                    (best, nearest) = (new Hit(_surfaces[i].Evaluate(u, v), i), gap);
+            }
+            return best is { } b ? [b] : [];
+        }
+
+        private static double Into(double x, double lo, double hi, double period)
+        {
+            if (period <= 0)
+                return x;
+            const double slack = 1e-9;
+            while (x < lo - slack * period)
+                x += period;
+            while (x > hi + slack * period)
+                x -= period;
+            return x;
+        }
+    }
+
+    /// <summary>Matches two samples' hits one to one, each to its nearest, where that is clear.</summary>
+    /// <returns>False where the counts differ, or a match isn't mutual or is nearly as near another.</returns>
+    private static bool Match(Sample a, Sample b, out (int A, int B, double D)[] pairs)
+    {
+        pairs = [];
+        if (a.Hits.Length != b.Hits.Length)
+            return false;
+        var found = new (int, int, double)[a.Hits.Length];
+        for (int i = 0; i < a.Hits.Length; i++)
+        {
+            var (j, d1, d2) = Nearest(a.Hits[i].Point, b.Hits);
+            var (back, _, _) = Nearest(b.Hits[j].Point, a.Hits);
+            if (back != i || d1 > 0.25 * d2)
+                return false;
+            found[i] = (i, j, d1);
+        }
+        pairs = found;
+        return true;
+    }
+
+    private static (int Index, double Nearest, double Second) Nearest(Point3D p, Hit[] hits)
+    {
+        int best = -1;
+        double d1 = double.PositiveInfinity, d2 = double.PositiveInfinity;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            double d = (hits[i].Point - p).Magnitude;
+            if (d < d1)
+                (d2, d1, best) = (d1, d, i);
+            else if (d < d2)
+                d2 = d;
+        }
+        return (best, d1, d2);
+    }
+
+    private static bool IsSteep(Sample a, Sample b, (int A, int B, double D)[] pairs, double tolerance)
+    {
+        double step = (a.Source - b.Source).Magnitude;
+        return pairs.Any(p => p.D > Steep * step + 10 * tolerance);
+    }
+
+    /// <summary>The samples along [t0, t1], refined until each link is clear: the same number of hits each side matched one
+    /// to one, moving smoothly; or until the stretch is too short to split, where the link is a break.</summary>
+    private static void Walk(Projector projector, Sample a, Sample b, double finest, double tolerance, List<Sample> into)
+    {
+        if (Match(a, b, out var pairs) && (pairs.Length == 0 || !IsSteep(a, b, pairs, tolerance)))
+        {
+            into.Add(b);
+            return;
+        }
+        if (b.T - a.T <= finest)
+        {
+            b.Break = true;
+            into.Add(b);
+            return;
+        }
+        var m = projector.At(0.5 * (a.T + b.T));
+        if (pairs.Length > 0 && Match(a, m, out var left) && Match(m, b, out var right)
+            && pairs.All(p => Halfway(a.Hits[p.A].Point, m, b.Hits[p.B].Point, p.D, tolerance)))
+        {
+            // Steep but smooth: a projection at a grazing angle, not a jump
+            into.Add(m);
+            into.Add(b);
+            return;
+        }
+        Walk(projector, a, m, finest, tolerance, into);
+        Walk(projector, m, b, finest, tolerance, into);
+    }
+
+    // Whether the midpoint's hit nearest the two ends lies about halfway between them, as on a smooth curve
+    private static bool Halfway(Point3D a, Sample m, Point3D b, double d, double tolerance)
+    {
+        var (i, _, _) = Nearest(a, m.Hits);
+        if (i < 0)
+            return false;
+        var q = m.Hits[i].Point;
+        return (q - a).Magnitude <= 0.75 * d + tolerance && (q - b).Magnitude <= 0.75 * d + tolerance;
+    }
+
+    /// <summary>The branches: chains of hits linked from sample to sample.</summary>
+    private static List<List<(Sample S, Hit H)>> Branches(List<Sample> samples, double tolerance)
+    {
+        var done = new List<List<(Sample, Hit)>>();
+        var open = new List<(Sample, Hit)>?[0];
+        for (int s = 0; s < samples.Count; s++)
+        {
+            var b = samples[s];
+            var next = new List<(Sample, Hit)>?[b.Hits.Length];
+            if (s > 0)
+            {
+                var a = samples[s - 1];
+                if (Match(a, b, out var pairs) && (!b.Break || !IsSteep(a, b, pairs, tolerance)))
+                {
+                    foreach (var p in pairs)
+                        next[p.B] = open[p.A];
+                }
+                else if (b.Break)
+                {
+                    // Count changes or jumps: carry on only the links that are clear and smooth one by one
+                    double step = (a.Source - b.Source).Magnitude;
+                    for (int i = 0; i < a.Hits.Length; i++)
+                    {
+                        var (j, d1, d2) = Nearest(a.Hits[i].Point, b.Hits);
+                        if (j < 0 || next[j] is not null)
+                            continue;
+                        var (back, _, _) = Nearest(b.Hits[j].Point, a.Hits);
+                        if (back == i && d1 <= 0.25 * d2 && d1 <= Steep * step + 10 * tolerance)
+                            next[j] = open[i];
+                    }
+                }
+                foreach (var chain in open)
+                    if (chain is not null && !next.Contains(chain))
+                        done.Add(chain);
+            }
+            for (int j = 0; j < b.Hits.Length; j++)
+            {
+                next[j] ??= [];
+                next[j]!.Add((b, b.Hits[j]));
+            }
+            open = next;
+        }
+        foreach (var chain in open)
+            if (chain is not null)
+                done.Add(chain);
+        return done;
+    }
+
+    internal static (Edge, ProjectionReport) Project(ProjectionRequest request) =>
+        Limited(request.Timeout, request.Given, () => Projected(request));
+
+    private static (Edge, ProjectionReport) Projected(ProjectionRequest request)
+    {
+        var source = new Source(request.Curve);
+        var token = Cancellation.Current;
+        var start = Enumerable.Range(0, request.Curve.Length * StartSamples + 1).Select(i => (double)i / StartSamples).ToList();
+        var boxes = request.Onto.Select(f => Failures.Get(f.Bounds(), () => "the bounds of a face to project onto"));
+        var size = Diagonal(start.Select(source.At).Concat(boxes.SelectMany(b => new[] { b.Minimum, b.Maximum })));
+        double tolerance = Applied(request.Tolerance, size);
+        double merge = Math.Max(10 * Tolerances.Linear, 1e-3 * tolerance);
+        var projector = new Projector(source, request.Onto, request.Direction, merge);
+
+        // Traced: every link between neighboring samples settled
+        var samples = new List<Sample> { projector.At(0) };
+        for (int i = 1; i < start.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var b = projector.At(start[i]);
+            Walk(projector, samples[^1], b, FinestShare, tolerance, samples);
+        }
+        var branches = Branches(samples, tolerance);
+        // A closed curve's branch running through its start is one branch, from before the start to after it
+        if (source.Closed && branches.Count > 1)
+            branches = Wrapped(branches, samples, source.Count, tolerance);
+        int touches = branches.Count(c => Span(c) <= tolerance);
+        branches = [.. branches.Where(c => Span(c) > tolerance)];
+        if (branches.Count == 0)
+            throw Refusal(ModelingDiagnostics.ProjectionMisses, touches == 0
+                    ? "The curve, projected, meets none of the faces anywhere along it."
+                    : string.Create(CultureInfo.InvariantCulture, $"The curve, projected, meets the faces only at {touches} point{(touches == 1 ? "" : "s")}, with no stretch of curve on them."),
+                [("touches", touches)], request.Given);
+        var branch = Chosen(branches.Select(c => c.Select(x => x.H.Point).ToList()).ToList(), request.Near, size, request.Given,
+                            "The curve, projected, falls into");
+        var chosen = branches[branch];
+
+        var (curve, deviation, worst, pieces) = Fitted(chosen, projector, source, tolerance, size);
+        if (deviation > tolerance)
+            throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"The projected curve couldn't be fitted within its tolerance of {tolerance:G3}: it is {deviation:G3} from the true projection at {worst.Describe()}."),
+                At(worst, ("deviation", deviation), ("tolerance", tolerance)), request.Given);
+        bool exact = deviation <= RoundingShare * Math.Max(1, size);
+        if (!exact)
+            Approximate(deviation, tolerance);
+        double from = source.Fraction(chosen[0].S.T), to = source.Fraction(chosen[^1].S.T);
+        if (source.Closed && chosen[^1].S.T > source.Count)
+            to = source.Fraction(chosen[^1].S.T - source.Count);
+        if (to <= from && chosen[^1].S.T >= source.Count - 1e-12)
+            to = 1;
+        return (EdgeExtensions.FromCurve(curve), new ProjectionReport(deviation, tolerance, exact, branches.Count, pieces, from, to));
+    }
+
+    private static void Approximate(double deviation, double tolerance) =>
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.CurveApproximate, string.Create(CultureInfo.InvariantCulture,
+                $"The curve is a fit to the true one, measured within {deviation:G3} of it (tolerance {tolerance:G3})."))
+            .WithValue("deviation", deviation).WithValue("tolerance", tolerance));
+
+    private static double Span(List<(Sample S, Hit H)> chain)
+    {
+        double most = 0;
+        foreach (var (_, h) in chain)
+            most = Math.Max(most, (h.Point - chain[0].H.Point).Magnitude);
+        return most;
+    }
+
+    // A closed curve's last branch, ending at its end, and first, starting at its start, joined where they meet there
+    private static List<List<(Sample S, Hit H)>> Wrapped(List<List<(Sample S, Hit H)>> branches, List<Sample> samples, int count, double tolerance)
+    {
+        var first = branches.FirstOrDefault(c => c[0].S == samples[0]);
+        var last = branches.FirstOrDefault(c => c[^1].S == samples[^1]);
+        if (first is null || last is null || ReferenceEquals(first, last) || (first[0].H.Point - last[^1].H.Point).Magnitude > 10 * tolerance)
+            return branches;
+        var joined = new List<(Sample S, Hit H)>(last);
+        foreach (var (s, h) in first.Skip(1))
+            joined.Add((new Sample(s.T + count, s.Source, s.Hits) { Break = s.Break }, h));
+        return [.. branches.Where(c => c != first && c != last), joined];
+    }
+
+    /// <summary>The branch to take: the only one, or the one nearest the near point; refused otherwise.</summary>
+    private static int Chosen(List<List<Point3D>> branches, Point3D? near, double size, Shape[] given, string what)
+    {
+        if (branches.Count == 1)
+            return 0;
+        if (near is { } p)
+        {
+            var distances = branches.Select(b => Distance(p, b)).ToArray();
+            var order = Enumerable.Range(0, distances.Length).OrderBy(i => distances[i]).ToArray();
+            if (distances[order[1]] - distances[order[0]] > TieShare * Math.Max(1, size))
+                return order[0];
+            throw Refusal(ModelingDiagnostics.IntersectionCount, string.Create(CultureInfo.InvariantCulture,
+                    $"{what} {branches.Count} separate curves, and two are equally near the near point {p.Describe()} ({distances[order[0]]:G6} from it), so neither is chosen."),
+                [("branches", branches.Count)], [.. given, .. branches.Select(Polyline)]);
+        }
+        throw Refusal(ModelingDiagnostics.IntersectionCount, string.Create(CultureInfo.InvariantCulture,
+                $"{what} {branches.Count} separate curves; give a near point (the options' Near) to choose one. Each is among this error's shapes, after the inputs."),
+            [("branches", branches.Count)], [.. given, .. branches.Select(Polyline)]);
+    }
+
+    private static double Distance(Point3D p, List<Point3D> polyline)
+    {
+        double best = (polyline[0] - p).Magnitude;
+        for (int i = 1; i < polyline.Count; i++)
+        {
+            var a = polyline[i - 1];
+            var ab = polyline[i] - a;
+            double l2 = ab.Dot(ab);
+            double f = l2 > 0 ? Math.Clamp((p - a).Dot(ab) / l2, 0, 1) : 0;
+            best = Math.Min(best, (a + ab * f - p).Magnitude);
+        }
+        return best;
+    }
+
+    // A branch shown as a wire of straight pieces through at most 65 of its points
+    private static Shape Polyline(List<Point3D> points)
+    {
+        int stride = Math.Max(1, (points.Count - 1) / 64);
+        var kept = new List<Point3D>();
+        for (int i = 0; i < points.Count; i += stride)
+            if (kept.Count == 0 || (points[i] - kept[^1]).Magnitude > Constants.Tolerance)
+                kept.Add(points[i]);
+        if ((points[^1] - kept[^1]).Magnitude > Constants.Tolerance)
+            kept.Add(points[^1]);
+        if (kept.Count < 2)
+            return ShapeFactory.VertexAt(points[0]);
+        return Failures.Get(ShapeFactory.Polygon([.. kept]), () => "a branch shown as a wire");
+    }
+
+    /// <summary>
+    /// The branch fitted: cut where it moves to another face or the given curve to another edge, each piece a cubic
+    /// interpolated through its points at the given curve's parameters, refined where the true projection between two
+    /// points is further than half the tolerance from it, then measured at a quarter, half and three quarters between every
+    /// two points; the pieces joined end to end.
+    /// </summary>
+    private static (Curve3D Curve, double Deviation, Point3D Worst, int Pieces) Fitted(List<(Sample S, Hit H)> branch, Projector projector,
+                                                                                    Source source, double tolerance, double size)
+    {
+        var pieces = new List<List<(double T, Point3D P, int Face)>>();
+        var current = new List<(double T, Point3D P, int Face)> { (branch[0].S.T, branch[0].H.Point, branch[0].H.Face) };
+        for (int i = 1; i < branch.Count; i++)
+        {
+            var (s, h) = branch[i];
+            var last = current[^1];
+            if (h.Face != last.Face)
+            {
+                // Find where it crosses to the other face, finely: the piece before ends there, the next starts there
+                var (before, after) = Crossing(projector, (last.T, last.P, last.Face), (s.T, h.Point, h.Face));
+                if (before.T > last.T)
+                    current.Add(before);
+                pieces.Add(current);
+                current = [after];
+                if (after.T < s.T)
+                    current.Add((s.T, h.Point, h.Face));
+                continue;
+            }
+            current.Add((s.T, h.Point, h.Face));
+            if (IsJoint(s.T) && i < branch.Count - 1)
+            {
+                pieces.Add(current);
+                current = [(s.T, h.Point, h.Face)];
+            }
+        }
+        pieces.Add(current);
+        pieces = [.. pieces.Where(p => p.Count > 1 && Extent(p) > Math.Max(Constants.Tolerance, 1e-9 * size))];
+        if (pieces.Count == 0)
+            throw Refusal(ModelingDiagnostics.ProjectionMisses, "The curve, projected, meets the faces only at a point.", [("touches", 1)]);
+
+        var curves = new List<BoundedCurve3D>();
+        double deviation = 0;
+        var worst = pieces[0][0].P;
+        foreach (var piece in pieces)
+        {
+            var (fit, d, at) = Piece(piece, projector, tolerance, size);
+            curves.Add(fit);
+            if (d > deviation)
+                (deviation, worst) = (d, at);
+        }
+        if (curves.Count == 1)
+            return (curves[0], deviation, worst, 1);
+        double gap = 0;
+        for (int i = 1; i < curves.Count; i++)
+            gap = Math.Max(gap, (curves[i].StartPoint - curves[i - 1].EndPoint).Magnitude);
+        var joined = Failures.Get(GeometryOperations.Join(curves, Math.Max(Tolerances.Linear, 2 * gap)), () => "the projected curve's pieces joined");
+        return (joined, deviation + gap, worst, curves.Count);
+    }
+
+    private static bool IsJoint(double t) => Math.Abs(t - Math.Round(t)) <= 1e-12 * Math.Max(1, Math.Abs(t));
+
+    private static double Extent(List<(double T, Point3D P, int Face)> piece)
+    {
+        double most = 0;
+        foreach (var x in piece)
+            most = Math.Max(most, (x.P - piece[0].P).Magnitude);
+        return most;
+    }
+
+    // The last point on the first face and the first on the second, closer than the finest split
+    private static ((double T, Point3D P, int Face) Before, (double T, Point3D P, int Face) After) Crossing(
+        Projector projector, (double T, Point3D P, int Face) a, (double T, Point3D P, int Face) b)
+    {
+        double width = Math.Max(1, Math.Abs(a.T)) * FinestShare;
+        for (int k = 0; k < 60 && b.T - a.T > width; k++)
+        {
+            var m = projector.At(0.5 * (a.T + b.T));
+            var mid = a.P + (b.P - a.P) * 0.5;
+            var (i, _, _) = Nearest(mid, m.Hits);
+            if (i < 0)
+                break;
+            var h = m.Hits[i];
+            if (h.Face == a.Face)
+                a = (m.T, h.Point, h.Face);
+            else
+                b = (m.T, h.Point, h.Face);
+        }
+        return (a, b);
+    }
+
+    private static (BoundedCurve3D Curve, double Deviation, Point3D Worst) Piece(List<(double T, Point3D P, int Face)> given, Projector projector,
+                                                                                double tolerance, double size)
+    {
+        var token = Cancellation.Current;
+        // Points too close to tell apart are one (the interpolation refuses them)
+        double apart = Math.Max(10 * Tolerances.Linear, 1e-9 * size);
+        var nodes = new List<(double T, Point3D P)>();
+        foreach (var (t, p, _) in given)
+            if (nodes.Count == 0 || (p - nodes[^1].P).Magnitude > apart)
+                nodes.Add((t, p));
+        if ((given[^1].P - nodes[^1].P).Magnitude > 0)
+            nodes[^1] = (given[^1].T, given[^1].P);
+        if (nodes.Count < 2)
+            nodes = [(given[0].T, given[0].P), (given[^1].T, given[^1].P)];
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var curve = Interpolated(nodes);
+            var add = new List<(int After, double T, Point3D P)>();
+            for (int i = 1; i < nodes.Count; i++)
+            {
+                double tm = 0.5 * (nodes[i - 1].T + nodes[i].T);
+                var truth = Truth(projector, tm, nodes[i - 1].P, nodes[i].P);
+                if (truth is not { } q)
+                    continue;
+                double err = (curve.Evaluate(tm) - q).Magnitude;
+                if (err > 0.5 * tolerance && (q - nodes[i - 1].P).Magnitude > apart && (q - nodes[i].P).Magnitude > apart)
+                    add.Add((i, tm, q));
+            }
+            if (add.Count == 0 || nodes.Count + add.Count > MostFitPoints)
+            {
+                // Measured afresh at eighths between every two points, then the largest few found refined to their peak
+                double deviation = 0;
+                var worst = nodes[0].P;
+                var peaks = new List<(double Err, double T, int I)>();
+                for (int i = 1; i < nodes.Count; i++)
+                {
+                    var (a, b) = (nodes[i - 1], nodes[i]);
+                    double Err(double t) => Truth(projector, t, a.P, b.P) is { } q ? (curve.Evaluate(t) - q).Magnitude : 0;
+                    var (most, at) = (0.0, a.T);
+                    for (int k = 1; k < MeasureSteps; k++)
+                    {
+                        double t = a.T + (b.T - a.T) * k / MeasureSteps, e = Err(t);
+                        if (e > most)
+                            (most, at) = (e, t);
+                    }
+                    peaks.Add((most, at, i));
+                }
+                foreach (var (sampled, t0, i) in peaks.OrderByDescending(x => x.Err).Take(RefinedPeaks))
+                {
+                    if (sampled > deviation && Truth(projector, t0, nodes[i - 1].P, nodes[i].P) is { } there)
+                        (deviation, worst) = (sampled, there);
+                    var (a, b) = (nodes[i - 1], nodes[i]);
+                    double step = (b.T - a.T) / MeasureSteps;
+                    var (e, t) = Peak(t => Truth(projector, t, a.P, b.P) is { } q ? (curve.Evaluate(t) - q).Magnitude : 0,
+                                      Math.Max(a.T, t0 - step), Math.Min(b.T, t0 + step));
+                    if (e > deviation && Truth(projector, t, a.P, b.P) is { } at)
+                        (deviation, worst) = (e, at);
+                }
+                return (curve, deviation, worst);
+            }
+            for (int k = add.Count - 1; k >= 0; k--)
+                nodes.Insert(add[k].After, (add[k].T, add[k].P));
+        }
+    }
+
+    /// <summary>The largest value of <paramref name="f"/> over [a, b] by golden section, taken as one peak there.</summary>
+    private static (double Value, double At) Peak(Func<double, double> f, double a, double b)
+    {
+        const double g = 0.6180339887498949;
+        double x1 = b - g * (b - a), x2 = a + g * (b - a), f1 = f(x1), f2 = f(x2);
+        for (int k = 0; k < 40 && b - a > 1e-14 * Math.Max(1, Math.Abs(a)); k++)
+        {
+            if (f1 >= f2)
+            {
+                (b, x2, f2) = (x2, x1, f1);
+                x1 = b - g * (b - a);
+                f1 = f(x1);
+            }
+            else
+            {
+                (a, x1, f1) = (x1, x2, f2);
+                x2 = a + g * (b - a);
+                f2 = f(x2);
+            }
+        }
+        return f1 >= f2 ? (f1, x1) : (f2, x2);
+    }
+
+    // The true projection at t: the hit nearest the straight line's midpoint between its neighbors' points
+    private static Point3D? Truth(Projector projector, double t, Point3D a, Point3D b)
+    {
+        var m = projector.At(t);
+        var (i, _, _) = Nearest(a + (b - a) * 0.5, m.Hits);
+        return i < 0 ? null : m.Hits[i].Point;
+    }
+
+    private static BoundedCurve3D Interpolated(List<(double T, Point3D P)> nodes)
+    {
+        if (nodes.Count == 2)
+            return new BSplineCurve3D([nodes[0].P, nodes[1].P], [nodes[0].T, nodes[1].T], [2, 2], 1);
+        var points = nodes.Select(n => n.P).ToArray();
+        var options = InterpolationOptions.Default with { Parameters = [.. nodes.Select(n => n.T)], Tolerance = Math.Min(Tolerances.Linear, 1e-12) };
+        return Failures.Get(GeometryOperations.Interpolate(points, options), () => "a piece of the projected curve fitted through its points");
+    }
+
+    // ---- Section ----
+
+    internal static (Edge, SectionCurveReport) Section(SectionRequest request)
+    {
+        if (request.Views is { } views)
+        {
+            return Limited(request.Options.Timeout, views.Given, () =>
+            {
+                var (edge, report) = Projected(views);
+                return (edge, new SectionCurveReport(report.Deviation, report.AppliedTolerance, report.Exact, report.Branches, report.Pieces));
+            });
+        }
+        Shape[] given = [request.A, request.B];
+        return Limited(request.Options.Timeout, given, () => Sectioned(request, given));
+    }
+
+    private static (Edge, SectionCurveReport) Sectioned(SectionRequest request, Shape[] given)
+    {
+        Face a = request.A, b = request.B;
+        var found = Failures.Get(BooleanOperations.SectionCurves(a, b, null, Cancellation.Current), () => "the section of the two faces");
+        var boxA = Failures.Get(a.Bounds(), () => "the first face's bounds");
+        var boxB = Failures.Get(b.Bounds(), () => "the second face's bounds");
+        double size = boxA.Union(boxB).Size.Magnitude;
+        double tolerance = Applied(request.Options.Tolerance, size);
+        var pieces = found.Curves;
+        if (pieces.Length == 0)
+        {
+            if (found.Touches.Length > 0)
+            {
+                var p = found.Touches[0].Point;
+                throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
+                        $"The faces only touch, at {found.Touches.Length} point{(found.Touches.Length == 1 ? "" : "s")} ({p.Describe()} first), with no curve where they meet."),
+                    At(p, ("touches", found.Touches.Length)), given);
+            }
+            throw Refusal(ModelingDiagnostics.IntersectionCount, "The faces don't meet: there is no curve where they do.", [("branches", 0)], given);
+        }
+
+        // The pieces that meet end to end are branches
+        double join = Math.Max(10 * pieces.Max(c => c.Tolerance), 10 * Tolerances.Linear);
+        var chains = Chains(pieces, join);
+        var branch = Chosen([.. chains.Select(c => c.SelectMany(x => Points(x.Piece, x.Reversed, 16)).ToList())], request.Options.Near, size,
+                            given, "The faces meet in");
+        var chain = chains[branch];
+
+        var bounded = chain.Select(x => Bounded(x.Piece, x.Reversed)).ToList();
+        Curve3D curve = bounded.Count == 1 ? bounded[0] : Failures.Get(GeometryOperations.Join(bounded, join), () => "the section's pieces joined");
+        var edge = EdgeExtensions.FromCurve(curve);
+
+        // Measured against both surfaces, and their angle along it
+        Surface sa = a.AsSurface(), sb = b.AsSurface();
+        double deviation = 0, sine = 0;
+        var worst = curve.Evaluate(curve.FirstParameter);
+        var widest = worst;
+        int checks = SectionChecks * chain.Count;
+        var measured = new List<(double D, double T)>();
+        for (int i = 0; i <= checks; i++)
+        {
+            Cancellation.Current.ThrowIfCancellationRequested();
+            double t = curve.FirstParameter + (curve.LastParameter - curve.FirstParameter) * i / checks;
+            var q = curve.Evaluate(t);
+            if (!sa.TryProjectNearest(q, out var na) || !sb.TryProjectNearest(q, out var nb))
+                throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
+                        $"The section's point {q.Describe()} couldn't be measured against the faces' surfaces."), At(q), given);
+            double d = Math.Max(na.Distance, nb.Distance);
+            measured.Add((d, t));
+            if (d > deviation)
+                (deviation, worst) = (d, q);
+            double s = Sine(sa, na, sb, nb);
+            if (s > sine)
+                (sine, widest) = (s, q);
+        }
+        // The largest few refined to their peak
+        double Off(double t)
+        {
+            var q = curve.Evaluate(t);
+            return sa.TryProjectNearest(q, out var na) && sb.TryProjectNearest(q, out var nb) ? Math.Max(na.Distance, nb.Distance) : 0;
+        }
+        double width = (curve.LastParameter - curve.FirstParameter) / checks;
+        foreach (var (_, t0) in measured.OrderByDescending(x => x.D).Take(RefinedPeaks))
+        {
+            var (d, t) = Peak(Off, Math.Max(curve.FirstParameter, t0 - width), Math.Min(curve.LastParameter, t0 + width));
+            if (d > deviation)
+                (deviation, worst) = (d, curve.Evaluate(t));
+        }
+        if (sine < TangentSine && !(sine <= ClosedFormSine && deviation <= RoundingShare * Math.Max(1, size)))
+            throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
+                    $"The faces are tangent all along the curve where they meet (within {Math.Asin(Math.Min(1, sine)):G3} rad), where its place across them can't be told from their distance; the kernel's section there isn't the closed form, so it isn't taken."),
+                At(widest, ("angle", Math.Asin(Math.Min(1, sine)))), given);
+        if (deviation > tolerance)
+            throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"The section is {deviation:G3} from the faces at {worst.Describe()}, more than its tolerance of {tolerance:G3}."),
+                At(worst, ("deviation", deviation), ("tolerance", tolerance)), given);
+        bool exact = deviation <= RoundingShare * Math.Max(1, size);
+        if (!exact)
+            Approximate(deviation, tolerance);
+        return (edge, new SectionCurveReport(deviation, tolerance, exact, chains.Count, chain.Count));
+    }
+
+    // The sine of the angle between the two surfaces' normals at their nearest points (0 where parallel either way)
+    private static double Sine(Surface a, SurfacePoint pa, Surface b, SurfacePoint pb)
+    {
+        var da = a.Derivatives(pa.U, pa.V, 1);
+        var db = b.Derivatives(pb.U, pb.V, 1);
+        var na = da.DerivativeU.Cross(da.DerivativeV);
+        var nb = db.DerivativeU.Cross(db.DerivativeV);
+        double la = na.Magnitude, lb = nb.Magnitude;
+        return la > 0 && lb > 0 ? na.Cross(nb).Magnitude / (la * lb) : 1;
+    }
+
+    private static BoundedCurve3D Bounded(SectionPiece piece, bool reversed)
+    {
+        var trimmed = new TrimmedCurve3D(piece.Curve, piece.Range.Minimum, piece.Range.Maximum);
+        return reversed ? (BoundedCurve3D)trimmed.Reversed() : trimmed;
+    }
+
+    private static IEnumerable<Point3D> Points(SectionPiece piece, bool reversed, int n)
+    {
+        for (int i = 0; i <= n; i++)
+        {
+            double f = reversed ? 1 - (double)i / n : (double)i / n;
+            yield return piece.Curve.Evaluate(piece.Range.Minimum + f * (piece.Range.Maximum - piece.Range.Minimum));
+        }
+    }
+
+    /// <summary>The pieces joined into chains end to end: through each point where exactly two pieces meet; where one ends
+    /// alone, or three or more meet (branches crossing), a chain ends.</summary>
+    private static List<List<(SectionPiece Piece, bool Reversed)>> Chains(ImmutableArray<SectionPiece> pieces, double join)
+    {
+        var ends = new List<Point3D>();
+        int Node(Point3D p)
+        {
+            for (int i = 0; i < ends.Count; i++)
+                if ((ends[i] - p).Magnitude <= join)
+                    return i;
+            ends.Add(p);
+            return ends.Count - 1;
+        }
+        var nodes = pieces.Select(c => (Start: Node(c.Curve.Evaluate(c.Range.Minimum)), End: Node(c.Curve.Evaluate(c.Range.Maximum)))).ToArray();
+        var degree = new int[ends.Count];
+        foreach (var (s, e) in nodes)
+        {
+            degree[s]++;
+            degree[e]++;
+        }
+        var used = new bool[pieces.Length];
+        var chains = new List<List<(SectionPiece, bool)>>();
+        // Open chains first, from a node that isn't a pass-through; then closed loops
+        foreach (bool loops in (ReadOnlySpan<bool>)[false, true])
+        {
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                if (used[i])
+                    continue;
+                bool fromStart = degree[nodes[i].Start] != 2, fromEnd = degree[nodes[i].End] != 2;
+                if (!loops && !fromStart && !fromEnd)
+                    continue;
+                var chain = new List<(SectionPiece, bool)>();
+                bool reversed = !fromStart && fromEnd;
+                int at = i;
+                while (true)
+                {
+                    used[at] = true;
+                    chain.Add((pieces[at], reversed));
+                    int tail = reversed ? nodes[at].Start : nodes[at].End;
+                    if (degree[tail] != 2)
+                        break;
+                    int next = -1;
+                    for (int k = 0; k < pieces.Length; k++)
+                        if (!used[k] && (nodes[k].Start == tail || nodes[k].End == tail))
+                        {
+                            next = k;
+                            break;
+                        }
+                    if (next < 0)
+                        break;
+                    reversed = nodes[next].End == tail && nodes[next].Start != tail;
+                    at = next;
+                }
+                chains.Add(chain);
+            }
+        }
+        return chains;
+    }
+}

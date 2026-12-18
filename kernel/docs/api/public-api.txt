@@ -1761,15 +1761,15 @@ public enum Kerf.Booleans.CoincidentFaces
   None = 0
   Partial = 1
   Full = 2
-public sealed record Kerf.Booleans.SectionCurve : IEquatable<SectionCurve>
-  public SectionCurve(Curve3D Curve, Interval Range, Curve2D OnFirst, Curve2D OnSecond, double Tolerance)
+public sealed record Kerf.Booleans.SectionPiece : IEquatable<SectionPiece>
+  public SectionPiece(Curve3D Curve, Interval Range, Curve2D OnFirst, Curve2D OnSecond, double Tolerance)
   public Curve2D OnFirst { get; init; }
   public Curve2D OnSecond { get; init; }
   public Curve3D Curve { get; init; }
   public Interval Range { get; init; }
   public double Tolerance { get; init; }
 public sealed class Kerf.Booleans.SectionCurves
-  public ImmutableArray<SectionCurve> Curves { get; }
+  public ImmutableArray<SectionPiece> Curves { get; }
   public ImmutableArray<SectionTouch> Touches { get; }
 public readonly record struct Kerf.Booleans.SectionTouch : IEquatable<SectionTouch>
   public SectionTouch(Point3D Point, Point2D OnFirst, Point2D OnSecond)
