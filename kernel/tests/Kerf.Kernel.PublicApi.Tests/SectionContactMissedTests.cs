@@ -403,9 +403,10 @@ public partial class SectionContactMissedTests
     // turned 1e-5 rad about an axis through its box's middle. Where the axis pierces the fillet, the two coincide and the
     // copy crosses through it along a curve the section lacks (the nearest of its edges is 1.17e3 away). The faces part
     // only well beyond the reach, and cross the other way, at the contact itself: still refused (a first rule, clearing
-    // the section by the whole radius walked, silenced it)
-    [Fact]
-    public void A_filleted_box_against_a_copy_turned_a_little_is_refused_where_the_axis_pierces_the_fillet()
+    // the section by the whole radius walked, silenced it). That is with the fillet fitted to OCCT's 1e-4 and stating that
+    // fit's error alone (it is now refused for the piece missing, below); fitted to
+    // Kerf's 1e-5 (decision 93201, placeholder) the section finds that curve, and the section is made (below)
+    private static (Shape Part, Shape Turned, Point3D Middle) FilletedAndTurned(double approximation)
     {
         Shape box = Solid.Box(10, 10, 10).Value.Shape;
         Edge top = box.AllEdges().First(e =>
@@ -414,17 +415,53 @@ public partial class SectionContactMissedTests
             Point3D m = curve!.Evaluate(0.5 * (range.Minimum + range.Maximum));
             return Math.Abs(m.Y - 10) < 1e-9 && Math.Abs(m.Z - 10) < 1e-9;
         });
-        Shape part = box.Fillet([new EdgeFillet(top, 1, 2)]).Value.Shape
+        var options = new FilletOptions { Tolerances = new FilletTolerances { Approximation3D = approximation } };
+        Shape part = box.Fillet([new EdgeFillet(top, 1, 2)], options).Value.Shape
                         .Transformed(new Transform3D().WithScaleFactor(1e3), copyGeometry: true).Value.Shape;
         var bounds = part.Bounds().Value;
         var middle = new Point3D(0.5 * (bounds.Minimum.X + bounds.Maximum.X), 0.5 * (bounds.Minimum.Y + bounds.Maximum.Y),
                                  0.5 * (bounds.Minimum.Z + bounds.Maximum.Z));
         Shape turned = part.Moved(new Transform3D().WithRotation(new Axis3D(middle, new Direction3D(0.3, 0.5, 0.8)), Angle.FromRadians(1e-5)));
+        return (part, turned, middle);
+    }
+
+    [Fact]
+    public void A_filleted_box_against_a_copy_turned_a_little_is_refused_where_the_axis_pierces_the_fillet()
+    {
+        (Shape part, Shape turned, _) = FilletedAndTurned(1e-4);
 
         Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([part], [turned]);
 
+        // Refused: its fillet stating its fit's error plus the 1e-4 its sections were solved to (decision 93202, placeholder),
+        // the section's ends inside the faces are found first, before the missed contact was
         Assert.False(made.IsSuccess);
-        Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+        Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
+        Assert.Contains("a piece of it is missing", made.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fitted_closely_the_section_has_the_curves_where_the_axis_pierces_the_box()
+    {
+        // The two copies coincide along the axis, so the section must pass near where it leaves the box, at the bottom
+        // (3125, 1875, 0) and the top (6875, 8125, 10000): fitted to 1e-4 the top's curve was missing, fitted to 1e-5 it is
+        // there, 19 from the axis (the copies there 2e-4 apart)
+        (Shape part, Shape turned, Point3D middle) = FilletedAndTurned(1e-5);
+
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([part], [turned]);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+        var axis = new Vector3D(0.3, 0.5, 0.8).Normalized();
+        double Nearest(Point3D pierce) => made.Value.Shape.AllEdges().Min(e =>
+        {
+            e.TryGetCurve(out Curve3D? curve, out Interval range);
+            return Enumerable.Range(0, 201).Select(i => curve!.Evaluate(range.Minimum + (range.Maximum - range.Minimum) * i / 200))
+                .Where(p => p.DistanceTo(pierce) < 500)
+                .Select(p => { Vector3D v = p - middle; return (v - axis * v.Dot(axis)).Magnitude; })
+                .DefaultIfEmpty(double.MaxValue).Min();
+        });
+        Assert.True(Nearest(new Point3D(3125, 1875, 0)) < 50);
+        Assert.True(Nearest(new Point3D(6875, 8125, 10000)) < 50);
     }
 
     // Review 3, B1: a wavy cubic B-spline of 150 x 150 knot spans (22 500 Bezier patches) sectioned with itself. The cones'
