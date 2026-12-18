@@ -100,8 +100,54 @@ public sealed record ModelSweepOptions
     /// <summary>What to do at a corner of the path: <see cref="SweepCorners.Refuse"/> by default.</summary>
     public SweepCorners Corners { get; init; } = SweepCorners.Refuse;
 
+    /// <summary>
+    /// The largest distance, in mm, the swept surfaces' fit may be from the true sweep (the approximation tolerance), as
+    /// given, for every size of section; null (the default) for 1e-5 of the sections' reach from the path up to a reach
+    /// of 1 and 1e-5 beyond, never below 1e-6 (decision 93201, placeholder). Surfaces a sweep makes exactly (planes,
+    /// cylinders, cones and tori, from lines and arcs along lines and arcs) aren't fitted. Each swept face's tolerance is
+    /// at least the error its fit reached, which may be more than this, saying so with a warning. Tighter costs little:
+    /// a tube along a helix is 2.2e-5 from the true surface at 1e-4, 1.1e-6 at 1e-5 and 3e-9 at 1e-8, in about the same time.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a value that isn't finite and more than zero.</exception>
+    public double? Tolerance
+    {
+        get;
+        init => field = value is not { } t || (double.IsFinite(t) && t > 0)
+            ? value
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A sweep's tolerance must be finite and more than zero.");
+    }
+
     /// <summary>Remove extraneous internal structure.</summary>
     public bool Clean { get; init; } = true;
+}
+
+/// <summary>How <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double, ModelFilletOptions?)"/> rounds edges.</summary>
+public sealed record ModelFilletOptions
+{
+    /// <summary>The defaults: the kernel's fit tolerance.</summary>
+    public static ModelFilletOptions Default { get; } = new();
+
+    /// <summary>
+    /// The largest distance, in mm, a round's fit may be from the rolling ball's true surface (the approximation
+    /// tolerance, the kernel's <c>FilletTolerances.Approximation3D</c>), as given; null (the default) for the kernel's 1e-5
+    /// (decision 93201, placeholder). Rounds that are planes, cylinders, cones, spheres or tori are exact and aren't fitted.
+    /// Each round's face tolerance is at least the error its fit reached. Tighter costs little down to about 1e-6, below which
+    /// a round between curved faces may stop improving and then fail to build (a cylinder-to-cylinder tee's round of 2:
+    /// 1.0e-5 from the true surface at 1e-4, 1.5e-6 at 1e-5, 1.1e-6 at 1e-6, and at 1e-7 it fails with
+    /// <see cref="ModelingDiagnostics.FilletFailed"/>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a value that isn't finite and more than zero.</exception>
+    public double? Tolerance
+    {
+        get;
+        init => field = value is not { } t || (double.IsFinite(t) && t > 0)
+            ? value
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A fillet's tolerance must be finite and more than zero.");
+    }
+
+    // The kernel's options for these
+    internal Kerf.Fillets.FilletOptions? Kernel =>
+        Tolerance is { } t ? new Kerf.Fillets.FilletOptions { Tolerances = new Kerf.Fillets.FilletTolerances { Approximation3D = t } } : null;
 }
 
 /// <summary>How <see cref="Operations.Revolve(IShape, Axis3D, Angle?, ModelRevolveOptions?)"/> revolves.</summary>

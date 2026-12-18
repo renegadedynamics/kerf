@@ -1125,6 +1125,32 @@ internal sealed class Sweep
     // Fonction : KeepEdge
     // Objet : Find edges of the face supported by the same Curve.
     //=======================================================================
+    /// <summary>
+    /// Kerf (decision 93202, placeholder): a swept face holds, as its tolerance, at least the error its surface's fit
+    /// reached against the sweep's law (<c>GeomFill_Sweep::ErrorOnSurface</c>), and its edges and their vertices at least
+    /// that too, so that no face claims to be closer to the true sweep than it is. OCCT gives the face
+    /// <c>Precision::Confusion</c> and only the vertices the error, so a helix tube fitted to 1e-4 stated 1e-7 on a face
+    /// 2.2e-5 off. A face made a plane (the swept surface was found planar within the edges' tolerance) is exact.
+    /// </summary>
+    private static void StateFitError(in Face face, double error)
+    {
+        if (!(error > Tool.Tolerance(face)) || Tool.Surface(face) is PlaneSurface)
+        {
+            return;
+        }
+
+        var bb = new BrepBuilder();
+        bb.UpdateFace(face, error);
+        for (Explorer edges = new(face, global::Kerf.Topology.ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            bb.UpdateEdge(ShapeCasts.Edge(edges.Current()), error);
+        }
+        for (Explorer vertices = new(face, global::Kerf.Topology.ShapeKind.Vertex); vertices.More(); vertices.Next())
+        {
+            bb.UpdateVertex(ShapeCasts.Vertex(vertices.Current()), error);
+        }
+    }
+
     private static void KeepEdge(in Shape face, in Shape edge, NCollection_List<Shape> list)
     {
         list.Clear();
@@ -2660,6 +2686,8 @@ internal sealed class Sweep
                               exchUV[isec, ipath],
                               uReverse[isec, ipath],
                               ref face);
+                    // Kerf (decision 93202, placeholder): the face states the error its fit reached
+                    StateFitError(face, tabErr[isec, ipath]);
                     _faces.SetValue(isec, iPath, face);
                 }
             }

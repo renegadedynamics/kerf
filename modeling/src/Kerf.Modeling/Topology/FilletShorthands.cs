@@ -5,7 +5,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// The fillet and chamfer shorthands, on Kerf.Modeling's objects only (decision 3105): <c>part.Fillet(edges, r)</c>,
 /// <c>part.Chamfer(edges, d)</c>, <c>sketch.Fillet2D(vertices, r)</c> and the like. Their arguments are in the kernel's
-/// order: the selection, then the sizes, then the options. Each gives what <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/>
+/// order: the selection, then the sizes, then the options. Each gives what <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double, ModelFilletOptions?)"/>
 /// or <see cref="Operations.Chamfer(IShape, IEnumerable{Edge}, double, Kerf.Fillets.ChamferOptions?)"/> gives, the same shape
 /// with its history and warnings, and throws its failure as a <see cref="ModelingException"/>.
 /// </summary>
@@ -21,15 +21,16 @@ public static class FilletShorthands
 {
     extension<T>(T part) where T : ModelShape
     {
-        /// <summary>This 3D object with the edges filleted to <paramref name="radius"/>.</summary>
+        /// <summary>This 3D object with the edges filleted to <paramref name="radius"/>, the rounds fitted to
+        /// <paramref name="options"/>' tolerance (<see cref="ModelFilletOptions.Tolerance"/>).</summary>
         /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">No edges are given, or <paramref name="radius"/> isn't finite and more
         /// than zero.</exception>
         /// <exception cref="ArgumentException">The object isn't 3D.</exception>
         /// <exception cref="ModelingException">The fillet can't be built (<see cref="ModelingDiagnostics.FilletFailed"/>), or an
         /// edge isn't this object's own (<see cref="ModelingDiagnostics.ForeignSelection"/>).</exception>
-        public Part Fillet(IEnumerable<Edge> edges, double radius) =>
-            Shorthand(() => Operations.EdgeFilletOrThrow(part, edges, radius));
+        public Part Fillet(IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = null) =>
+            Shorthand(() => Operations.EdgeFilletOrThrow(part, edges, radius, options));
 
         /// <summary>This 3D object with the edges chamfered by <paramref name="distance"/> on both faces.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>

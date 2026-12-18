@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 /// (<c>boolean.self-interfering-shape</c>, <c>fillet.walking-failed</c>), with the operation said in the message.
 /// </summary>
 /// <remarks>
-/// A failed operation (<see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/>, <see cref="Part.Subtract"/>,
+/// A failed operation (<see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double, ModelFilletOptions?)"/>, <see cref="Part.Subtract"/>,
 /// <see cref="Importers.ImportStep(Stream, ImportOptions?, CancellationToken)"/>…) returns a failed
 /// <see cref="Result{T}"/> carrying these diagnostics; a shorthand that can't return a result (an operator, a constructor, a
 /// property) throws them as a <see cref="ModelingException"/>. Misuse (a null argument, an index out of range)
