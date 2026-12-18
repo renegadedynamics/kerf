@@ -41,7 +41,8 @@ public static partial class Surfaces
     /// </remarks>
     /// <param name="face">The face.</param>
     /// <param name="cancellationToken">Stops the proof, which is then not proved.</param>
-    /// <returns>The outcome (never a failure: an engine failure, or a face with no surface, is not proved).</returns>
+    /// <returns>The outcome (never a failure: an engine failure, a face with no surface, or one whose parameter box couldn't
+    /// be read, is not proved); a fit kept past its tolerance in reading the box is its warning.</returns>
     /// <exception cref="ArgumentException">The face is empty.</exception>
     public static Result<SurfaceFoldProof> Folds(Face face, CancellationToken cancellationToken = default)
     {
@@ -49,12 +50,27 @@ public static partial class Surfaces
         {
             throw new KernelArgumentException("The face to prove free of folds is empty.", nameof(face));
         }
+        // Inside a scope of fits (decision 2797): reading the face's parameter box projects its edges' curves where they have
+        // no curve on the surface, a fit that can miss its tolerance; watched, that is the result's warning, never thrown
+        return InexactFits.Watched(() => FaceFolds(face, cancellationToken));
+    }
+
+    private static Result<SurfaceFoldProof> FaceFolds(Face face, CancellationToken cancellationToken)
+    {
         Surface? surface = Tool.Surface(face, out Placement placement);
         if (surface is null)
         {
             return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, "the face has no surface");
         }
-        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        double u0, u1, v0, v1;
+        try
+        {
+            BrepTools.UVBounds(face, out u0, out u1, out v0, out v1);
+        }
+        catch (Exception caught) when (caught is not OutOfMemoryException and not OperationCanceledException && !ExpectedFailures.Is(caught))
+        {
+            return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, "the face's parameter box couldn't be read: " + caught.Message);
+        }
         SurfaceFoldProof proof = Proved(surface, u0, u1, v0, v1, cancellationToken);
         return placement.IsIdentity || proof.At is not { } at ? proof : proof with { At = at.Transformed(placement.Transform) };
     }
@@ -80,7 +96,7 @@ public static partial class Surfaces
         {
             surface.ParameterBounds(out u0, out u1, out v0, out v1);
         }
-        return Proved(surface, u0, u1, v0, v1, cancellationToken);
+        return InexactFits.Watched<SurfaceFoldProof>(() => Proved(surface, u0, u1, v0, v1, cancellationToken));
     }
 
     private static SurfaceFoldProof Proved(Surface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation)
