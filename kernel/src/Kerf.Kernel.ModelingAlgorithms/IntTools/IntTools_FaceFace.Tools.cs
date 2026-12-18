@@ -430,6 +430,10 @@ internal partial class FaceFace
         return least;
     }
 
+    // Whether the line passes within PoleReach of the sphere's radius of its polar axis (decision 93302: sphere/cone and
+    // sphere/torus, which OCCT approximates with p-curves wherever they pass)
+    private static bool NearPole(WLine wl, in Sphere3D sph) => LeastDistanceFromPolarAxis(wl, sph) < PoleReach * sph.Radius;
+
     private static bool ApproxWithPCurves(in Cylinder3D cyl, in Sphere3D sph, WLine wl)
     {
         bool bRes = true;

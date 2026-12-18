@@ -544,11 +544,18 @@ internal partial class FaceFace
                     {
                         withPC = ApproxWithPCurves(_hs2.Cylinder(), _hs1.Sphere(), wl);
                     }
+                    else if ((typs1 == SurfaceKind.Sphere && typs2 is SurfaceKind.Cone or SurfaceKind.Torus)
+                             || (typs2 == SurfaceKind.Sphere && typs1 is SurfaceKind.Cone or SurfaceKind.Torus))
+                    {
+                        // Kerf (decision 93302): a cone's or torus's curve near the sphere's pole, as a cylinder's
+                        withPC = !NearPole(wl, typs1 == SurfaceKind.Sphere ? _hs1.Sphere() : _hs2.Sphere());
+                    }
                     //
                     if (!withPC)
                     {
                         // OCCT overwrites the member; Kerf restores it after each line (FaceFace.Perform, decision 93302)
                         _tolApprox = tolApproxImp; // 1.e-5;
+                        _raisedForPole = true;
                         approx1 = false;
                         approx2 = false;
                         //
@@ -986,7 +993,7 @@ internal partial class FaceFace
                                     } // if(myApprox2) {
                                     if (!bIsValid1 || !bIsValid2)
                                     {
-                                        // OCCT overwrites the member (Kerf restores it after the line), and restarts the whole line
+                                        // OCCT overwrites the member (it stays 1e-5), and restarts the whole line
                                         // although its earlier parts are already appended (they are appended again)
                                         _tolApprox = tolApproxImp; // 1.e-5;
                                         tol2d = _tolApprox;

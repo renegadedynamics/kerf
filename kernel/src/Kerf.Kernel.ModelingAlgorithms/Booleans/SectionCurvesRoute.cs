@@ -23,7 +23,7 @@ namespace Kerf.Booleans;
 /// (IntTools_FaceFace), with the section's checks, or by the section where the direct way can't stand behind its answer
 /// (decision 92501).
 /// </summary>
-internal static class SectionCurvesRoute
+internal static partial class SectionCurvesRoute
 {
     // The sine of the angle below which an edge meets a face tangentially: there it touches, and the point is the
     // section's, with no curve through it (the section's own measure, SectionEdgesLost's)
@@ -87,7 +87,13 @@ internal static class SectionCurvesRoute
                 // As the section warns of its empty result
                 warnings = [.. warnings, Diagnostic.Warning(BooleanDiagnostics.EmptyResult, "The result is empty.")];
             }
-            return Result<SectionCurves>.Success(new SectionCurves([.. direct.Curves], [.. direct.Touches]), warnings);
+            var made = new SectionCurves([.. direct.Curves], [.. direct.Touches]);
+            // Decision 93303: checked against the surfaces' own equations
+            if (CheckElementary(first, second, direct.Curves, direct.Touches, closedForm: true) is { } wrong)
+            {
+                return Result<SectionCurves>.Invalid(made, wrong, warnings);
+            }
+            return Result<SectionCurves>.Success(made, warnings);
         }
         return ViaSection(first, second, options, cancellationToken);
     }
@@ -119,6 +125,11 @@ internal static class SectionCurvesRoute
         if (!read.TryGetValue(out SectionCurves? curves))
         {
             return Result<SectionCurves>.Failure([.. section.Diagnostics, .. read.Diagnostics]);
+        }
+        // Decision 93303: a pair of elementary faces checked against the surfaces' own equations
+        if (!invalid && CheckElementary(first, second, curves.Curves, curves.Touches) is { } wrong)
+        {
+            return Result<SectionCurves>.Invalid(curves, wrong, section.Diagnostics);
         }
         return invalid
             ? Result<SectionCurves>.Invalid(curves, section.Diagnostics)
