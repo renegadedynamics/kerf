@@ -395,6 +395,9 @@ internal partial class FaceFace
         return true;
     }
 
+    // How near a sphere's pole, in its radii, the cylinder's curve takes the 3D-only approximation (decision 93302)
+    private const double PoleReach = 0.03;
+
     private static bool ApproxWithPCurves(in Cylinder3D cyl, in Sphere3D sph)
     {
         bool bRes = true;
@@ -416,14 +419,20 @@ internal partial class FaceFace
             //
             apexSph = apexSph.WithXYZ(locSph.XYZ() + r2 * dirSph.XYZ());
             d2 = linCyl.DistanceSquaredTo(apexSph);
-            if (Math.Abs(d2 - rc2) < eps)
+            // Kerf (decision 93302): OCCT asks d2 within 1e-7 of rc2, a curve through the pole itself. A curve that passes
+            // near a pole turns the sphere's u by about pi over a 3D length of its distance from the pole, which the
+            // approximation with p-curves doesn't follow: 1e-4 to 5e-4 off it, sphere r 1 and cylinder r 0.5, every curve
+            // was lost (its tolerance grown to 19, its pieces inside its vertices), and 2e-4 to 3e-3 off it the
+            // curves came out up to 2% long. Within PoleReach of the radius of the sphere the curve is approximated
+            // in 3D only, as through the pole, and its p-curves made by projection.
+            if (Math.Abs(d2 - rc2) < eps || Math.Abs(Math.Sqrt(d2) - r1) < PoleReach * r2)
             {
                 return !bRes;
             }
             //
             apexSph = apexSph.WithXYZ(locSph.XYZ() - r2 * dirSph.XYZ());
             d2 = linCyl.DistanceSquaredTo(apexSph);
-            if (Math.Abs(d2 - rc2) < eps)
+            if (Math.Abs(d2 - rc2) < eps || Math.Abs(Math.Sqrt(d2) - r1) < PoleReach * r2)
             {
                 return !bRes;
             }

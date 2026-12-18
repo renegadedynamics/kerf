@@ -233,18 +233,72 @@ public class SectionCurvesFaceBoundsTests
         Assert.Equal(Math.Sqrt(1.1 * 1.1) - 1.5, SectionCurvesRoute.Gap(torus, new Point3D(0.1, 0, 0)), 12);
     }
 
-    // PRE-EXISTING on both routes (the intersector), for the tangent-tracing lane: a sphere r = 1 and a cylinder r = 0.5
-    // whose axis is 0.4999 off the sphere's (nearly Viviani) meet in two closed loops about 1.89 long each; both routes
-    // return success with no curves and four points
-    [Fact(Skip = "Pre-existing on both routes, the intersector's: nearly Viviani loops lost; for the tangent-tracing lane's follow-up")]
-    public void A_nearly_viviani_sphere_and_cylinder_meet_in_two_loops()
+    // A sphere r = 1 and a cylinder r = 0.5 whose axis is d off the sphere's: near Viviani (d = 0.5) the curves pass a
+    // hair from the sphere's poles. Before decision 93302, 0.4999, 0.49999, 0.50001, 0.5001 and 0.5005 came back as a
+    // success with no curves, only their vertices as points, and 0.497 to 0.4995 and 0.501 up to 2% long; now each is
+    // the closed form's length on both routes. 0.49999 (1e-5 off the pole; its piece there lies within the 3D
+    // approximation's 1e-5 of the sphere's seam) is refused, loud: it must never be a success that's short
+    [Theory]
+    [InlineData(0.49)]
+    [InlineData(0.497)]
+    [InlineData(0.499)]
+    [InlineData(0.4995)]
+    [InlineData(0.4999)]
+    [InlineData(0.49999)]
+    [InlineData(0.5)]
+    [InlineData(0.50001)]
+    [InlineData(0.5001)]
+    [InlineData(0.5005)]
+    [InlineData(0.501)]
+    [InlineData(0.51)]
+    public void A_nearly_viviani_sphere_and_cylinder_meet_in_curves_of_the_closed_forms_length(double d)
     {
         Face sphere = Patch(new SphericalSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)), 1), 0, 2 * Math.PI, -Math.PI / 2, Math.PI / 2);
-        Face cylinder = Patch(new CylindricalSurface(Frame(new Point3D(0.4999, 0, 0), new Vector3D(0, 0, 1), new Vector3D(-1, 0, 0)), 0.5), 0, 2 * Math.PI, -2, 2);
+        Face cylinder = Patch(new CylindricalSurface(Frame(new Point3D(d, 0, 0), new Vector3D(0, 0, 1), new Vector3D(-1, 0, 0)), 0.5), 0, 2 * Math.PI, -2, 2);
+        double truth = VivianiLength(d);
 
-        Result<SectionCurves> made = BooleanOperations.SectionCurves(sphere, cylinder);
+        foreach (Result<SectionCurves> made in new[] { BooleanOperations.SectionCurves(sphere, cylinder),
+                                                       SectionCurvesRoute.ViaSection(sphere, cylinder, BooleanOptions.Default, default) })
+        {
+            if (d == 0.49999)
+            {
+                Assert.False(made.IsSuccess && Math.Abs(made.Value.Curves.Sum(Length) - truth) > 1e-3 * truth, "a short success");
+                continue;
+            }
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Empty(made.Value.Touches);
+            Assert.Equal(truth, made.Value.Curves.Sum(Length), 3e-4 * truth);
+        }
+    }
 
-        Assert.False(made.IsSuccess && made.Value.Curves.IsEmpty, "two loops of about 1.89 each came back as points only, with no diagnostic");
+    // The length where sphere r = 1 and cylinder r = 0.5 (axis d off) meet: z^2 = 0.75 - d^2 + d cos t on the cylinder's
+    // (d - 0.5 cos t, -0.5 sin t); both signs of z, over the t where it's real, sampled densely toward the ends
+    private static double VivianiLength(double d)
+    {
+        double t1 = 0, t2 = 2 * Math.PI;
+        if (0.75 - d * d - d < 0)
+        {
+            double t0 = Math.Acos((d * d - 0.75) / d);
+            t1 = -t0;
+            t2 = t0;
+        }
+        const int n = 200000;
+        double l = 0;
+        for (int sign = -1; sign <= 1; sign += 2)
+        {
+            Point3D? previous = null;
+            for (int i = 0; i <= n; i++)
+            {
+                double t = t1 + (t2 - t1) * (1 - Math.Cos(Math.PI * i / n)) / 2;
+                var p = new Point3D(d - 0.5 * Math.Cos(t), -0.5 * Math.Sin(t), sign * Math.Sqrt(Math.Max(0, 0.75 - d * d + d * Math.Cos(t))));
+                if (previous is Point3D q)
+                {
+                    l += p.DistanceTo(q);
+                }
+                previous = p;
+            }
+        }
+        return l;
     }
 
     // Faces apart: no curves, no points, and the section's warning that the result is empty

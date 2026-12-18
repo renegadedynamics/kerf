@@ -28,7 +28,7 @@ internal class IntQuadQuad
     protected readonly int[] _nextcurve = new int[12];
     protected int _nbCurves;
     protected int _nbpoints;
-    protected readonly Point3D[] _thepoints = [new Point3D(), new Point3D()];
+    protected Point3D[] _thepoints = [new Point3D(), new Point3D()];
     protected int _nbMaxCurves;
     protected double _epsilon;
     protected double _epsilonCoeffPolyNull;
@@ -659,7 +659,146 @@ internal class IntQuadQuad
                     } // else { // #3
                 } // else { //#2
             } // else { //#1
+            AddCylinderTouchPoints(cyl, qxx, qyy, qzz, qxy, qxz, qyz, qx, qy, qz, q1, tol);
         } // else { //#0
+    }
+
+    // Kerf (decision 93301): the points where the cylinder only touches the quadric. A touch is a local maximum of the
+    // discriminant DIS(theta) that is a double root, the surfaces on one side of each other around it. OCCT finds it as
+    // a root of DIS and drops it ("We simply have a tangent point", its point commented out); and the roots of a double
+    // root are found as none, one or two by rounding, so a sphere resting on a cylinder gave nothing. DIS is a
+    // trigonometric polynomial of degree 2, with at most two local maxima: 64 samples find each, refined by golden
+    // section. A maximum is a touch if the cylinder's point there, at the z where the two roots in z meet, is within the
+    // tolerance (Precision.Confusion at least) of the quadric, measured as |F| / |grad F| (F the quadric's value), and
+    // no curve made above passes there (a curve through a tangency already holds it: Viviani's double point), but for
+    // curves within the tolerance of the point all along, which it replaces (TakeTinyCurves).
+    private void AddCylinderTouchPoints(in Cylinder3D cyl, double qxx, double qyy, double qzz, double qxy, double qxz,
+                                        double qyz, double qx, double qy, double qz, double q1, double tol)
+    {
+        double r = cyl.Radius;
+        double r2 = r * r;
+        double c1 = qz * qz - qzz * q1;
+        double css = r2 * (qyz * qyz - qyy * qzz);
+        double ccc = r2 * (qxz * qxz - qxx * qzz);
+        double cs = r * (qyz * qz - qy * qzz);
+        double cc = r * (qxz * qz - qx * qzz);
+        double csc = r2 * (qxz * qyz - qxy * qzz);
+        double Dis(double t)
+        {
+            double co = Math.Cos(t), si = Math.Sin(t);
+            return c1 + css * si * si + ccc * co * co + 2.0 * csc * si * co + 2.0 * cs * si + 2.0 * cc * co;
+        }
+        double gapTol = Math.Max(tol, global::Kerf.Engine.Foundation.Precision.Confusion());
+        const int samples = 64;
+        double step = (M_PI + M_PI) / samples;
+        Span<double> values = stackalloc double[samples];
+        for (int k = 0; k < samples; k++)
+        {
+            values[k] = Dis(k * step);
+        }
+        for (int k = 0; k < samples; k++)
+        {
+            double prev = values[(k + samples - 1) % samples], next = values[(k + 1) % samples];
+            if (!(values[k] >= prev && values[k] > next))
+            {
+                continue;
+            }
+            // golden section for the maximum on [t - step, t + step]
+            double a = (k - 1) * step, b = (k + 1) * step;
+            const double g = 0.6180339887498949;
+            double x1 = b - g * (b - a), x2 = a + g * (b - a), f1 = Dis(x1), f2 = Dis(x2);
+            for (int it = 0; it < 80 && b - a > 1e-15; it++)
+            {
+                if (f1 < f2)
+                {
+                    a = x1; x1 = x2; f1 = f2; x2 = a + g * (b - a); f2 = Dis(x2);
+                }
+                else
+                {
+                    b = x2; x2 = x1; f2 = f1; x1 = b - g * (b - a); f1 = Dis(x1);
+                }
+            }
+            double theta = 0.5 * (a + b);
+            theta -= (M_PI + M_PI) * Math.Floor(theta / (M_PI + M_PI));
+            double co = Math.Cos(theta), si = Math.Sin(theta);
+            double x = r * co, y = r * si;
+            double z = -(qz + r * (qxz * co + qyz * si)) / qzz;
+            double f = qxx * x * x + qyy * y * y + qzz * z * z + 2.0 * (qxy * x * y + qxz * x * z + qyz * y * z)
+                       + 2.0 * (qx * x + qy * y + qz * z) + q1;
+            double gx = qxx * x + qxy * y + qxz * z + qx, gy = qxy * x + qyy * y + qyz * z + qy,
+                   gz = qxz * x + qyz * y + qzz * z + qz;
+            double grad = 2.0 * Math.Sqrt(gx * gx + gy * gy + gz * gz);
+            if (!(grad > 0.0) || !(Math.Abs(f) <= gapTol * grad))
+            {
+                continue;
+            }
+            Point3D p = global::Kerf.Engine.Geometry.ElSLib.CylinderValue(theta, z, cyl.CoordinateSystem, r);
+            if (!TakeTinyCurves(theta, p, gapTol))
+            {
+                continue;
+            }
+            if (_nbpoints == _thepoints.Length)
+            {
+                Array.Resize(ref _thepoints, 2 * _thepoints.Length);
+            }
+            _thepoints[_nbpoints++] = p;
+        }
+    }
+
+    // Whether the touch at theta (point p) stands: no curve made passes there, or those that do are within the
+    // tolerance of p all along (a double root's rounding made a loop a tolerance wide, which the section then drops),
+    // and are taken out for the point
+    private bool TakeTinyCurves(double theta, in Point3D p, double tolerance)
+    {
+        Span<bool> tiny = stackalloc bool[_nbCurves];
+        bool any = false;
+        for (int i = 0; i < _nbCurves; i++)
+        {
+            _theCurve[i].Domain(out double first, out double last);
+            double t = theta;
+            while (t < first - 1e-9)
+            {
+                t += M_PI + M_PI;
+            }
+            while (t - (M_PI + M_PI) >= first - 1e-9)
+            {
+                t -= M_PI + M_PI;
+            }
+            if (t > last + 1e-9)
+            {
+                continue;
+            }
+            for (int k = 0; k <= 8; k++)
+            {
+                Point3D q;
+                try
+                {
+                    q = _theCurve[i].Value(first + (last - first) * k / 8);
+                }
+                catch (DomainErrorException)
+                {
+                    return false; // a curve that can't be read there isn't shown to be tiny: it stays, the point doesn't
+                }
+                if (!(q.DistanceTo(p) <= tolerance))
+                {
+                    return false;
+                }
+            }
+            tiny[i] = any = true;
+        }
+        if (any)
+        {
+            int kept = 0;
+            for (int i = 0; i < _nbCurves; i++)
+            {
+                if (!tiny[i])
+                {
+                    _theCurve[kept++] = _theCurve[i];
+                }
+            }
+            _nbCurves = kept;
+        }
+        return true;
     }
 
     /// <summary>The intersection between a cone and a quadric. Tol is not used.</summary>
