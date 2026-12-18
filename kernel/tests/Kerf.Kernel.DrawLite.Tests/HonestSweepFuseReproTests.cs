@@ -10,8 +10,8 @@ namespace Kerf.Kernel.DrawLite.Tests;
 
 /// <summary>
 /// OCCT's bug25983_1: a knurl swept along a B-spline, fused with its mirror (lanes ACT and EFU of 0.13.0, decisions 94001 to
-/// 94003). Each knurl is 27.6693. The union, measured independently along lines through both (decision 94003), is 54.042
-/// within 0.004 (their common 1.297); native's own script expects 54.0383 under an OCCT TODO.
+/// 94003). Each knurl is 27.6693. The union, measured independently along lines through both (decision 94003), is 54.039
+/// within 0.003 (their common 1.297 to 1.302, along x and along z); native's own script expects 54.0383 under an OCCT TODO.
 /// <list type="bullet">
 /// <item>With the sweep stating its fit's error (decision 93202) the engine's fuse built no solid and said nothing: it now
 /// fails, <c>BOPAlgo_AlertSolidBuilderFailed</c> (decision 94001).</item>
@@ -24,8 +24,9 @@ namespace Kerf.Kernel.DrawLite.Tests;
 /// </summary>
 public class HonestSweepFuseReproTests(ITestOutputHelper output)
 {
-    // The union, from the knurl's own volume and the common measured along lines (decision 94003): 2 × 27.6693 − 1.297 ± 0.004
-    private const double Union = 54.042;
+    // The union, from the knurl's own volume and the common measured along lines (decision 94003), along x and along z: 54.039 ± 0.003; the window holds every estimate
+    // and native's 54.0383, and none of the wrong results (54.0294, 54.0208, 32.84, 0)
+    private const double Union = 54.039;
     private const double UnionWithin = 0.006;
 
     // Draw-lite runs the engine as native does, unchecked: OCCT's tolerances gave native's own wrong 32.8359 (a whole knurl
