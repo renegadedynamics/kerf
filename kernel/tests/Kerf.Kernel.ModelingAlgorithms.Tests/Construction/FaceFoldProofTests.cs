@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using Kerf.Construction;
 using Kerf.Engine;
+using Kerf.Engine.Geometry.Conversion;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Xunit.Abstractions;
@@ -393,5 +394,89 @@ public class FaceFoldProofTests(ITestOutputHelper output)
         var stopped = Surfaces.Folds(RuledSpirals(0.05), null, cancelled.Token).Value;
         Assert.Equal(SurfaceFoldOutcome.NotProved, stopped.Outcome);
         Assert.Contains("cancelled", stopped.Reason);
+    }
+
+    // ---- Review 1's repros ----
+
+    // A B-spline surface from flat poles (row by row along u) and weights, knots and multiplicities each way
+    private static BSplineSurface Make(Point3D[,] poles, double[,]? weights, double[] uk, int[] um, int p, double[] vk, int[] vm, int q)
+    {
+        var (nu, nv) = (poles.GetLength(0), poles.GetLength(1));
+        var flat = new Point3D[nu * nv];
+        var w = new double[nu * nv];
+        for (int i = 0; i < nu; i++)
+            for (int j = 0; j < nv; j++)
+                (flat[i * nv + j], w[i * nv + j]) = (poles[i, j], weights?[i, j] ?? 1);
+        return new BSplineSurface(new Grid<Point3D>(flat, nu, nv), uk, vk, um, vm, p, q,
+                                  weights: weights is null ? default : new Grid<double>(w, nu, nv));
+    }
+
+    // A profile (r, z) revolved about z: u the exact rational circle of 9 poles (degree 2), v the profile
+    private static BSplineSurface Revolved((double R, double Z)[] profile, double[] vk, int[] vm, int q, bool swap = false)
+    {
+        var (poles, weights) = (new Point3D[9, profile.Length], new double[9, profile.Length]);
+        for (int i = 0; i < 9; i++)
+            for (int j = 0; j < profile.Length; j++)
+            {
+                var a = Math.PI / 4 * i;
+                var corner = i % 2 == 1;
+                var r = profile[j].R * (corner ? Math.Sqrt(2) : 1);
+                (poles[i, j], weights[i, j]) = (P(r * Math.Cos(a), r * Math.Sin(a), profile[j].Z), corner ? Math.Sqrt(2) / 2 : 1);
+            }
+        double[] uk = [0, 0.25, 0.5, 0.75, 1];
+        int[] um = [3, 2, 2, 2, 3];
+        if (!swap)
+            return Make(poles, weights, uk, um, 2, vk, vm, q);
+        var (sp, sw) = (new Point3D[profile.Length, 9], new double[profile.Length, 9]);
+        for (int i = 0; i < 9; i++)
+            for (int j = 0; j < profile.Length; j++)
+                (sp[j, i], sw[j, i]) = (poles[i, j], weights[i, j]);
+        return Make(sp, sw, vk, vm, q, uk, um, 2);
+    }
+
+    // A plane curve (x, y) along u, extruded 10 along z (degree 1 along v)
+    private static BSplineSurface Extruded((double X, double Y)[] curve, double[]? weights, double[] uk, int[] um, int p)
+    {
+        var (poles, w) = (new Point3D[curve.Length, 2], new double[curve.Length, 2]);
+        for (int i = 0; i < curve.Length; i++)
+            for (int j = 0; j < 2; j++)
+                (poles[i, j], w[i, j]) = (P(curve[i].X, curve[i].Y, 10 * j), weights?[i] ?? 1);
+        return Make(poles, weights is null ? null : w, uk, um, p, [0, 1], [2, 2], 1);
+    }
+
+    // A regular octagon of radius r, its 9th pole the first moved out by the gap (closed where the gap is 0); its knots
+    private static (double X, double Y)[] Octagon(double r, double gap = 0) =>
+        [.. Enumerable.Range(0, 9).Select(i => i == 8 ? (r + gap, 0.0) : (r * Math.Cos(Math.PI / 4 * i), r * Math.Sin(Math.PI / 4 * i)))];
+
+    private static readonly double[] OctagonKnots = [.. Enumerable.Range(0, 9).Select(i => i / 8.0)];
+    private static readonly int[] OctagonMults = [2, 1, 1, 1, 1, 1, 1, 1, 2];
+
+    [Fact]
+    public void Bounds_wider_than_a_period_or_outside_the_surface_are_not_proved()
+    {
+        // Review 1: a trimmed surface folds 3π back to [0, π], and a periodic spline's span was cut to a period
+        var cylinder = new CylindricalSurface(new CoordinateSystem(), 5);
+        foreach (var span in (double[])[3 * Math.PI, 2 * Math.PI + 0.5, 4 * Math.PI])
+        {
+            var found = Prove(cylinder, (new Interval(0, span), new Interval(0, 10)));
+            Assert.Equal(SurfaceFoldOutcome.NotProved, found.Outcome);
+            Assert.Contains("wider than a period", found.Reason);
+        }
+        var spline = new BSplineSurface(GeomConvert.SurfaceToBSplineSurface(new TrimmedSurface(cylinder, 0, 2 * Math.PI, 0, 10)));
+        // One period, before and after it is made periodic, is proved
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(spline).Outcome);
+        spline.SetUPeriodic();
+        spline.ParameterBounds(out var a, out var b, out _, out _);
+        Assert.Equal(SurfaceFoldOutcome.Proved, Prove(spline, (new Interval(a + 0.3, b + 0.3), new Interval(0, 10))).Outcome);
+        var wide = Prove(spline, (new Interval(a, a + 1.5 * (b - a)), new Interval(0, 10)));
+        Assert.Equal(SurfaceFoldOutcome.NotProved, wide.Outcome);
+        Assert.Contains("wider than a period", wide.Reason);
+        // A range outside a surface that isn't periodic is refused, not cut back to the surface
+        var outside = Prove(BowTie(), (new Interval(0, 1), new Interval(-0.5, 0.4)));
+        Assert.Equal(SurfaceFoldOutcome.NotProved, outside.Outcome);
+        Assert.Contains("runs outside", outside.Reason);
+        // A sphere's v past its poles likewise
+        var sphere = new SphericalSurface(new CoordinateSystem(), 5);
+        Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(sphere, (new Interval(0, Math.PI), new Interval(-2, 1))).Outcome);
     }
 }

@@ -83,10 +83,15 @@ public static partial class Surfaces
     {
         try
         {
+            // Checked against the surface as given, before anything is made of it: a span wider than a period would be
+            // folded back into one by a trimmed surface, and a range outside the surface quietly cut to it
+            if (FaceFoldProof.Fit(surface, ref u0, ref u1, ref v0, ref v1) is { } refused)
+            {
+                return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, refused);
+            }
             if (surface is TrimmedSurface trimmed)
             {
-                trimmed.ParameterBounds(out double tu0, out double tu1, out double tv0, out double tv1);
-                (u0, u1, v0, v1) = (Math.Max(u0, tu0), Math.Min(u1, tu1), Math.Max(v0, tv0), Math.Min(v1, tv1));
+                // Within the trimmed bounds now, which lie within the basis's (or a period of it)
                 surface = trimmed.BasisSurface;
             }
             BSplineSurface? spline = null;
@@ -102,11 +107,8 @@ public static partial class Surfaces
                     spline = GeomConvert.SurfaceToBSplineSurface(surface);
                     break;
                 case CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface:
-                    // Exactly, over the box: the converted surface's own parameters then cover just the box
-                    if (!(u1 > u0) || !(v1 > v0) || !double.IsFinite(u1 - u0) || !double.IsFinite(v1 - v0))
-                    {
-                        return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, "the parameter box is empty or unbounded");
-                    }
+                    // Exactly, over the box (at most a period each way, checked above): the converted surface's own
+                    // parameters then cover just the box
                     spline = GeomConvert.SurfaceToBSplineSurface(new TrimmedSurface(surface, u0, u1, v0, v1));
                     spline.ParameterBounds(out u0, out u1, out v0, out v1);
                     break;

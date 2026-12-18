@@ -125,22 +125,13 @@ internal sealed partial class FaceFoldProof
 
     private static Finding Run(BSplineSurface given, double u0, double u1, double v0, double v1, CancellationToken cancellation)
     {
-        if (!(u1 > u0) || !(v1 > v0) || !double.IsFinite(u1 - u0) || !double.IsFinite(v1 - v0))
-            return new Finding(Outcome.NotProved, null, "the parameter rectangle is empty or unbounded");
-        // The Bézier patches over the rectangle: a copy made non-periodic, cut to it, every inner knot raised to the degree
-        var s = new BSplineSurface(given);
-        given.ParameterBounds(out var su0, out var su1, out var sv0, out var sv1);
-        if (!given.IsUPeriodic)
-            (u0, u1) = (Math.Max(u0, su0), Math.Min(u1, su1));
-        if (!given.IsVPeriodic)
-            (v0, v1) = (Math.Max(v0, sv0), Math.Min(v1, sv1));
-        if (given.IsUPeriodic && u1 - u0 > su1 - su0)
-            u1 = u0 + (su1 - su0);
-        if (given.IsVPeriodic && v1 - v0 > sv1 - sv0)
-            v1 = v0 + (sv1 - sv0);
-        if (!(u1 > u0) || !(v1 > v0))
-            return new Finding(Outcome.NotProved, null, "the parameter rectangle is outside the surface");
+        // A span wider than a period, or a range outside the surface, is refused, not cut back (the rectangle asked about
+        // is not the one proved)
+        if (Fit(given, ref u0, ref u1, ref v0, ref v1) is { } refused)
+            return new Finding(Outcome.NotProved, null, refused);
+        // The Bézier patches over the rectangle: a copy made non-periodic, cut to it, every inner knot raised to the degree.
         // Segment makes a periodic direction non-periodic, a range across its seam included
+        var s = new BSplineSurface(given);
         s.Segment(u0, u1, v0, v1);
         if (s.IsUPeriodic || s.IsVPeriodic)
             return new Finding(Outcome.NotProved, null, "the surface couldn't be cut into its Bézier patches");
@@ -228,6 +219,42 @@ internal sealed partial class FaceFoldProof
         for (int k = 0; k < nu && closedV; k++)
             grid[k, nv - 1] = grid[k, 0];
         return new FaceFoldProof(grid, p, q, ku, kv, closedU, closedV, vLow, vHigh, vLowAt, vHighAt, size, cancellation).Prove();
+    }
+
+    /// <summary>
+    /// The rectangle to prove, checked against the surface's own (decision 93001): null where it fits, else why not. A span
+    /// wider than a period covers the surface more than once, and a range outside a non-periodic surface isn't of it, so
+    /// both are refused rather than quietly cut back to what could be proved. Only a face's parameter box's rounding (a
+    /// billionth of the period or range) is let through, and brought back to the period or the surface.
+    /// </summary>
+    internal static string? Fit(Surface surface, ref double u0, ref double u1, ref double v0, ref double v1)
+    {
+        surface.ParameterBounds(out var su0, out var su1, out var sv0, out var sv1);
+        return Side(surface.IsUPeriodic, surface.IsUPeriodic ? surface.UPeriod : 0, su0, su1, ref u0, ref u1, "u")
+               ?? Side(surface.IsVPeriodic, surface.IsVPeriodic ? surface.VPeriod : 0, sv0, sv1, ref v0, ref v1, "v");
+
+        static string? Side(bool periodic, double period, double s0, double s1, ref double a, ref double b, string name)
+        {
+            if (!(b > a) || !double.IsFinite(b - a))
+                return "the parameter rectangle is empty or unbounded";
+            if (periodic)
+            {
+                if (!(period > 0) || !double.IsFinite(period))
+                    return $"the surface's period in {name} isn't usable";
+                if (b - a > period * (1 + 1e-9))
+                    return string.Create(CultureInfo.InvariantCulture,
+                        $"its span in {name}, {b - a:G6}, is wider than a period ({period:G6}): it would cover the surface more than once");
+                if (b - a > period)
+                    b = a + period;
+                return null;
+            }
+            var slack = 1e-9 * Math.Max(1, double.IsFinite(s1 - s0) ? s1 - s0 : b - a);
+            if (a < s0 - slack || b > s1 + slack)
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"its range in {name}, [{a:G6}, {b:G6}], runs outside the surface's, [{s0:G6}, {s1:G6}]");
+            (a, b) = (Math.Max(a, s0), Math.Min(b, s1));
+            return b > a ? null : "the parameter rectangle is empty";
+        }
     }
 
     private static Point3D At(V v) => new(v.X, v.Y, v.Z);
