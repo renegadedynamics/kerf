@@ -453,6 +453,14 @@ public sealed class DrawCorpus(string theTestsDirectory)
             ["bugs/modalg_7/bug31361"] = ("GeomFill_Pipe between two sections builds (decision 1436)",
                                           theLog => theLog.Contains("Accuracy of approximation = ", StringComparison.Ordinal)
                                                     && !theLog.Contains("Tcl Exception", StringComparison.Ordinal)),
+            // Decision 94001 (lane EFU, the owner's ruling: wrong must be loud before parity with a wrong native answer)
+
+            // OCCT's script expects its own wrong fuse under its TODO: a knurl and a piece of its mirror, 32.84 of the union's
+            // 54.04 (measured apart from any Boolean), its solid builder having dropped a piece's faces; the port's engine
+            // now refuses it, so the result is never made
+            ["bugs/modalg_7/bug25983_1"] = ("the fuse refuses where OCCT's (its TODO OCC25983) lost a piece: its solid builder dropped faces outside the solids it built",
+                                            theLog => theLog.Contains("bfuse result Knurling Clone", StringComparison.Ordinal)
+                                                      && theLog.Contains("Error: Building Fused solid has failed", StringComparison.Ordinal)),
             // OCCT's script expects tan1_2, a second copy of the one solution (20, 0) radius 10: GccAna_Circ2d3Tan now
             // drops duplicate solutions (occt-issues.md, unit 5K1's GccAna_Circ2d3Tan rows; Kerf decision 1551)
             ["geometry/circ2d3Tan/CircleCirclePoint_13"] = ("GccAna_Circ2d3Tan gives each solution once (decision 1551)",

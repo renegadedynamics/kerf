@@ -169,8 +169,8 @@ one, else the code's words. An alert that holds a shape names it in `Shapes`.
 | `boolean.self-interfering-shape` | `BOPAlgo_AlertSelfInterferingShape` | Some of the arguments are self-interfering shapes |
 | `boolean.shape-is-not-periodic` | `BOPAlgo_AlertShapeIsNotPeriodic` | The shape is not periodic |
 | `boolean.shell-splitter-failed` | `BOPAlgo_AlertShellSplitterFailed` | Unable to build loops from the given faces |
-| `boolean.solid-builder-failed` | `BOPAlgo_AlertSolidBuilderFailed` | Building Fused solid has failed |
-| `boolean.solid-builder-unused-faces` | `BOPAlgo_AlertSolidBuilderUnusedFaces` | Some of the faces passed to the Solid Builder algorithm have not been classified and not used for solids creation |
+| `boolean.solid-builder-failed` | `BOPAlgo_AlertSolidBuilderFailed` | Building Fused solid has failed. Kerf also gives it where a face that bounds the Boolean's result is in none of the solids built and lies outside them all, or a fuse of solids builds no solid, which OCCT returns as a result (decision 94001); `BooleanOperations` then makes the Boolean again the ways it makes one proved wrong, and fails with it if none is right |
+| `boolean.solid-builder-unused-faces` | `BOPAlgo_AlertSolidBuilderUnusedFaces` | Some of the faces passed to the Solid Builder algorithm have not been classified and not used for solids creation. Kerf also gives it, carrying the face, where a Boolean made with a fuzzy value dropped a face that bounds its result outside every solid built; made exactly, that fails with `boolean.solid-builder-failed` (decision 94001) |
 | `boolean.too-few-arguments` | `BOPAlgo_AlertTooFewArguments` | There are no enough arguments to perform the operation |
 | `boolean.too-small-edge` | `BOPAlgo_AlertTooSmallEdge` | Some edges are too small and have no valid range |
 | `boolean.unable-to-glue` | `BOPAlgo_AlertUnableToGlue` | Unable to glue the shapes |

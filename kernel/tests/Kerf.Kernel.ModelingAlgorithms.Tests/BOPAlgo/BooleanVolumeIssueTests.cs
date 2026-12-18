@@ -219,22 +219,16 @@ public class BooleanVolumeIssueTests
     }
 
     [Fact]
-    public void Issue_25983_a_fuse_a_third_short_is_made_again_with_a_fuzzy_value()
+    public void Issue_25983_a_fuse_a_third_short_fails_loudly()
     {
-        // The exact fuse is 32.84 where OCCT's script has 54.04, valid and inside every rule of volume (no smaller than either
-        // input, no larger than both), and a success; points of the inputs' faces prove it wrong (unit 15AM). The common and the
-        // cut, empty and removing nothing, already failed. Made again with a fuzzy value it's within 2e-4 of OCCT's figure
+        // The exact fuse was 32.84 for a union of 54.042 (measured along lines, decision 94003; OCCT's script has 54.0383),
+        // valid, inside every rule of volume, and a success: its solid builder dropped the faces of a piece whose shell didn't
+        // close, and the engine now says so (decision 94001). Made again with a fuzzy value of 6.9e-4 it was kept as 54.0294,
+        // 0.0126 short, a face of 2 dropped outside it (the engine's warning now), and the common made the same way, which
+        // would vouch for it, loses 12 section edges (decision 94002): so it fails, where it passed wrong
         (Shape a, Shape b) = Issue25983();
-        Shape exact = a.Fuse(b, Unchecked).Value.Shape;
-        Assert.True(exact.Validate().IsValid);
-        Assert.Equal(32.836, exact.IntegrateVolume().Value, 0.001);
-        Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Fuse, [a], [b], exact);
-        Assert.NotNull(wrong);
-        Assert.Contains("The fuse's result is wrong", wrong.Message, StringComparison.Ordinal);
-
-        Result<ShapeWithHistory<Shape>> fused = a.Fuse(b);
-        Assert.Contains(fused.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
-        Assert.Equal(1, fused.Value.Shape.IntegrateVolume().Value / 54.0383, 2e-4);
+        Assert.Equal(new DiagnosticCode("boolean.solid-builder-failed"), a.Fuse(b, Unchecked).Error?.Code);
+        Assert.False(a.Fuse(b).IsSuccess);
     }
 
     [Fact]
@@ -244,13 +238,14 @@ public class BooleanVolumeIssueTests
         // several threads, then judges them in order; what it says, and the point it names, must be what it says serially
         (Shape a, Shape b) = Issue344();
         (Shape c, Shape d) = Issue25983();
+        // #25983's fuse as made now fails in the engine, its solid builder having lost faces (decision 94001): nothing to judge
+        Assert.Equal(new DiagnosticCode("boolean.solid-builder-failed"), c.Fuse(d, Unchecked).Error?.Code);
         var cases = new (BooleanKind Rule, Shape Argument, Shape Tool, Shape Result)[]
         {
             (BooleanKind.Fuse, a, b, AsMade(a.Fuse(b, Unchecked))),
             (BooleanKind.Fuse, b, a, AsMade(b.Fuse(a, Unchecked))),
             (BooleanKind.Intersect, a, b, AsMade(a.Intersect(b, Unchecked))),
             (BooleanKind.Cut, a, b, AsMade(a.Cut(b, Unchecked))),
-            (BooleanKind.Fuse, c, d, AsMade(c.Fuse(d, Unchecked))),
         };
         int inParallel = 0;
         foreach ((BooleanKind rule, Shape argument, Shape tool, Shape result) in cases)
