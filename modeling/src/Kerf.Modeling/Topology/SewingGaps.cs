@@ -99,6 +99,10 @@ internal static class SewingGaps
         edge.GeometryKind == GeometryKind.Line ? ToSegment(edge.StartPoint(), edge.EndPoint(), p)
         : MeasureOperations.Distance(edge, ShapeFactory.VertexAt(p)).TryGetValue(out var d) ? d.Value : double.PositiveInfinity;
 
+    /// <summary>The kernel's measured distance from a point to a face (a pair of points it found); infinite where it found none.</summary>
+    internal static double DistanceTo(Face face, Point3D p) =>
+        MeasureOperations.Distance(face, ShapeFactory.VertexAt(p)).TryGetValue(out var d) ? d.Value : double.PositiveInfinity;
+
     internal static double ToSegment(Point3D a, Point3D b, Point3D p)
     {
         var ab = b - a;

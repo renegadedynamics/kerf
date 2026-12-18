@@ -1127,6 +1127,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PointOutsideFace { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode SelectorNotApplicable { get; }
+  public static DiagnosticCode SewInconsistent { get; }
   public static DiagnosticCode SewToleranceRaised { get; }
   public static DiagnosticCode SheetFailed { get; }
   public static DiagnosticCode SplineFailed { get; }

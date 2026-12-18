@@ -4226,7 +4226,6 @@ Kerf.Modeling.ModelingDiagnostics.EncloseNotManifold			diagnostic	code modeling.
 Kerf.Modeling.ModelingDiagnostics.EncloseOpen			diagnostic	code modeling.enclose-open; to fill
 Kerf.Modeling.ModelingDiagnostics.EncloseOpening			diagnostic	code modeling.enclose-opening; new in 0.13.0 (decision 94503)
 Kerf.Modeling.ModelingDiagnostics.EncloseSelfIntersects			diagnostic	code modeling.enclose-self-intersects; to fill
-Kerf.Modeling.ModelingDiagnostics.SewToleranceRaised			diagnostic	code modeling.sew-tolerance-raised; new in 0.13.0 (decision 94502)
 Kerf.Modeling.ModelingDiagnostics.ExtentNotReached		limit_not_reached	diagnostic	code modeling.extent-not-reached; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LimitNotReached
 Kerf.Modeling.ModelingDiagnostics.ExtrudeFailed		extrude_failed	diagnostic	code modeling.extrude-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.FaceFailed		face_failed	diagnostic	code modeling.face-failed; b123d derived (verify)
@@ -4334,6 +4333,8 @@ Kerf.Modeling.ModelingDiagnostics.PointNotOnFace			diagnostic	code modeling.poin
 Kerf.Modeling.ModelingDiagnostics.PointOutsideFace			diagnostic	code modeling.point-outside-face; new in 0.12.0 (decision 3411)
 Kerf.Modeling.ModelingDiagnostics.RegionsNotPlanar		regions_not_planar	diagnostic	code modeling.regions-not-planar; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable		selector_not_applicable	diagnostic	code modeling.selector-not-applicable; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.SewInconsistent			diagnostic	code modeling.sew-inconsistent; to fill
+Kerf.Modeling.ModelingDiagnostics.SewToleranceRaised			diagnostic	code modeling.sew-tolerance-raised; new in 0.13.0 (decision 94502)
 Kerf.Modeling.ModelingDiagnostics.SheetFailed			diagnostic	code modeling.sheet-failed; decision 3045 (Operations.Sew, was Shell.MakeSheet's ArgumentException)
 Kerf.Modeling.ModelingDiagnostics.SplineFailed		spline_failed	diagnostic	code modeling.spline-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SplinePointsCoincident			diagnostic	code modeling.spline-points-coincident; new in 0.12.0 (decision 3413)

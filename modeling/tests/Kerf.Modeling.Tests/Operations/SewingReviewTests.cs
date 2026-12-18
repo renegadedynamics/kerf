@@ -143,9 +143,21 @@ public class SewingReviewTests(ITestOutputHelper output)
         var raised = made.Diagnostics.SingleOrDefault(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.NotNull(raised);
         Assert.True(V(raised!, "gap") >= truth * 0.999, $"warned {V(raised!, "gap")} below the true {truth}");
-        // The sewn edge carries 0.00352 there, less than the gap: said, not claimed covered
-        Assert.Equal(0, V(raised!, "covered"));
-        Assert.Contains("don't all cover it", raised!.Message);
+        // Decision 94509, case (a): the sewn edge carries 0.00352, less than the gap, but the result is consistent (the kept
+        // straight edge lies on both planes; the wall lost its bump): the gap is how far the solid departs from the faces
+        // given, within the tolerance asked, and the warning says so. Checked here: every edge of the solid lies within
+        // its own tolerance of each face it bounds, at 201 points
+        Assert.True(made.IsSuccess);
+        Assert.True(made.Value.IsValid);
+        Assert.Contains("departs from the faces given", raised!.Message);
+        Assert.False(raised.TryGetValue("covered", out _));
+        foreach (var face in made.Value.Faces())
+            foreach (var edge in face.Edges().Where(e => !e.IsDegenerate))
+                foreach (var p in Kerf.Modeling.Sewing.Samples(edge, 201))
+                {
+                    double d = Kerf.Measurement.MeasureOperations.Distance(face, ShapeFactory.VertexAt(p)).Value.Value;
+                    Assert.True(d <= edge.Tolerance, FormattableString.Invariant($"{d} from its face, tolerance {edge.Tolerance}"));
+                }
     }
 
     // F8: cost of the openings on a quilt of many separate squares

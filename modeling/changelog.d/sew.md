@@ -12,8 +12,9 @@
 - **`EncloseOptions.Tolerance`** (decision 94501): `Enclose(surfaces, options)` sews within the gap you give (1e-6 mm
   by default, as before).
 - **`modeling.sew-tolerance-raised`** (decisions 94502, 94507): `Enclose`, `Sew`, `Openings` and the sheet operations warn, with the gap and where,
-  when the sewing closed a gap past the edges' own tolerances. OCCT's sewing grows tolerances without a word; Kerf now
-  says so.
+  when the sewing closed a gap past the edges' own tolerances: how far the result departs from the faces given. OCCT's
+  sewing grows tolerances without a word; Kerf now says so. A sewn edge left further from its own faces than the
+  tolerance it states is refused, `modeling.sew-inconsistent` (decision 94509).
 - **`modeling.enclose-open` gives each opening** (decision 94503): its message lists them, with each one's largest gap
   and the tolerance that would close the smallest (ten named, the rest counted); an info `modeling.enclose-opening` follows
   for each, carrying its loop, `edges`, `gap` and the point.

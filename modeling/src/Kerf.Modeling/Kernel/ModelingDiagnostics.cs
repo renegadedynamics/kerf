@@ -1010,10 +1010,19 @@ public static class ModelingDiagnostics
     /// <see cref="Operations.Openings"/>, or a sheet's 2D fillet, chamfer or <c>CutSheet</c> closed a gap between edges further apart than their own tolerances allow (the sum
     /// of the two largest), within the sewing tolerance (decision 94502). The sewn edges carry tolerances that cover it.
     /// Values <c>gap</c> (mm, the largest), <c>tolerance</c> (what the edges there allow), <c>count</c> (edges) and
-    /// <c>x</c>, <c>y</c>, <c>z</c> (where), <c>covered</c> (1 where every sewn edge's tolerance is at least its gap, else 0);
-    /// the sewn edges are its shapes: <c>modeling.sew-tolerance-raised</c> (decision 94507 measures it).
+    /// <c>x</c>, <c>y</c>, <c>z</c> (where); the sewn edges are its shapes: <c>modeling.sew-tolerance-raised</c> (decision 94507 measures it).
     /// </summary>
     public static DiagnosticCode SewToleranceRaised { get; } = new("modeling.sew-tolerance-raised");
+
+    /// <summary>
+    /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/>,
+    /// <see cref="Operations.Openings"/> or a sheet's 2D fillet, chamfer or <c>CutSheet</c> made an edge further from its
+    /// own faces than the tolerance it states, closing a gap past that tolerance: the result would understate its
+    /// tolerance, so it is refused (decision 94509). Values <c>distance</c> (the edge from its faces), <c>tolerance</c>
+    /// (what it states), <c>gap</c> (what it closed), <c>x</c>, <c>y</c>, <c>z</c>; the edge and its faces are its shapes:
+    /// <c>modeling.sew-inconsistent</c>.
+    /// </summary>
+    public static DiagnosticCode SewInconsistent { get; } = new("modeling.sew-inconsistent");
 
     // ---- Wireframe: reference points, splines through points, joined curves (decisions 3411 to 3416) ----
 

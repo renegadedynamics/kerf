@@ -103,7 +103,7 @@ internal static class Sewing
             }
         var over = new List<Shape>();
         var gaps = new Dictionary<Shape, double>(ShapeComparer.Same);
-        double largest = 0, allowedThere = 0, carried = 0;
+        double largest = 0, allowedThere = 0;
         Point3D at = default;
         foreach (var (image, list) in sources)
         {
@@ -118,19 +118,28 @@ internal static class Sewing
             over.Add(image);
             gaps[image] = gap;
             if (gap > largest)
-                (largest, at, allowedThere, carried) = (gap, where, allowed, sewnEdge.Tolerance);
+                (largest, at, allowedThere) = (gap, where, allowed);
         }
         if (over.Count == 0)
             return null;
-        // The sewn edges' tolerances cover a gap only where they are at least it: said as it is
-        double least = over.Min(e => ((Edge)e).Tolerance);
-        bool covered = over.All(e => ((Edge)e).Tolerance >= gaps[e]);
-        string carry = covered
-            ? "The sewn edges carry tolerances that cover it, and so does everything made from them."
-            : string.Create(CultureInfo.InvariantCulture, $"The sewn edges' tolerances don't all cover it (the one there carries {carried:G3}, the least {least:G3}): the solid's edges are further from its faces than their tolerances say.");
+        // Where a sewn edge's tolerance is less than the gap it closed, the result itself is checked (decision 94509): its
+        // edge against its own faces. Within its tolerance, the solid is consistent and the gap is how far the sewing
+        // moved the shape from the faces given, within the tolerance asked; past it, the result would state an understated
+        // tolerance, and is refused
+        foreach (var e in over.Where(e => ((Edge)e).Tolerance < gaps[e]))
+        {
+            var edge = (Edge)e;
+            var own = sewn.FacesOf[e];
+            var (off, where) = SewingGaps.Largest(edge, p => own.Max(f => SewingGaps.DistanceTo(f, p)));
+            if (off > edge.Tolerance)
+                throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SewInconsistent, string.Create(CultureInfo.InvariantCulture,
+                        $"The sewing made an edge {off:G3} mm from its own faces (at {Formatting.Point(where)}), past the {edge.Tolerance:G3} it states: the result would understate its tolerance, so it isn't returned. It closed a gap of {gaps[e]:G3} there; give a smaller sewing tolerance than {tolerance:G3} to leave it open, or make the faces meet."))
+                    .WithValue("distance", off).WithValue("tolerance", edge.Tolerance).WithValue("gap", gaps[e])
+                    .WithValue("x", where.X).WithValue("y", where.Y).WithValue("z", where.Z).WithShapes([e, .. own.Select(f => (Shape)f)])]);
+        }
         return Diagnostic.Warning(ModelingDiagnostics.SewToleranceRaised, string.Create(CultureInfo.InvariantCulture,
-                $"The sewing closed gaps past the faces' own tolerances: {over.Count} edge{(over.Count == 1 ? " was" : "s were")} sewn across a gap of up to {largest:G3} mm (at {Formatting.Point(at)}), where the edges' own tolerances allow {allowedThere:G3}. {carry} Within the sewing tolerance of {tolerance:G3} mm; give a smaller one to leave such gaps open."))
-            .WithValue("gap", largest).WithValue("tolerance", allowedThere).WithValue("count", over.Count).WithValue("covered", covered ? 1 : 0)
+                $"The sewing closed gaps past the faces' own tolerances: {over.Count} edge{(over.Count == 1 ? " was" : "s were")} sewn across a gap of up to {largest:G3} mm (at {Formatting.Point(at)}), where the edges' own tolerances allow {allowedThere:G3}, so the result departs from the faces given by up to that, within the sewing tolerance of {tolerance:G3} mm asked. Each sewn edge lies within its own tolerance of its faces (checked). Give a smaller sewing tolerance to leave such gaps open."))
+            .WithValue("gap", largest).WithValue("tolerance", allowedThere).WithValue("count", over.Count)
             .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z).WithShapes(over);
     }
 
