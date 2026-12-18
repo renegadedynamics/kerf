@@ -427,33 +427,103 @@ public class FilletThroughRound2Tests
     }
 
     // Review 3's S1: a blind hole r 3 about (-3, 0) from the bottom of the cube, breaking out through x = -5, h deep. Shallower than
-    // the corner's region, the part under the notch within the corner's depth stops the cut, and ChFi3d's patch on the notch's rim
-    // isn't the round (+0.1868 at 2.5, silent): it fails off-round (decision 3193)
+    // the corner's region, the part under the notch lies within the corner's depth, and ChFi3d's patch on the notch's rim isn't the
+    // round (+0.1868 at 2.5, silent, in round 3; then off-round, decision 3197). The round is the plain cube's less the notch: nothing
+    // stands proud of the faces, so the cut is that (decision 93505, placeholder), exact and without a warning, as a hole's
+
+    // The section's depth of the round (or the chamfer) at u from the front face, along the bottom
+    private static double CornerDepth(double u, double r, bool chamfer) =>
+        u >= r ? 0 : chamfer ? r - u : r - Math.Sqrt(Math.Max(0, r * r - (r - u) * (r - u)));
+
+    // The hole's chord along x at y (its disc about (-3, 0), r 3, the cube's x from -5)
+    private static double HoleChord(double y)
+    {
+        double s = Math.Sqrt(Math.Max(0, 9 - y * y));
+        return Math.Max(0, -3 + s - Math.Max(-5, -3 - s));
+    }
+
+    // The hole's area within the cube: the disc less its segment past x = -5 (2 from its centre)
+    private static readonly double HoleArea = 9 * Math.PI - (9 * Math.Acos(2.0 / 3) - 2 * Math.Sqrt(5));
+
+    // What of the hole's prism over heights lo to hi above the bottom lies in the corner: its chord times the corner's depth held to
+    // that band, along u from 2 (y -3, where the disc starts) to r. The depth's kinks split the sum
+    private static double HoleInCorner(double r, bool chamfer, double lo, double hi)
+    {
+        double In(double u) => HoleChord(u - 5) * Math.Clamp(CornerDepth(u, r, chamfer) - lo, 0, hi - lo);
+        var cuts = new List<double> { 2, r };
+        foreach (double level in new[] { lo, hi })
+        {
+            double at = chamfer ? r - level : r - Math.Sqrt(Math.Max(0, r * r - (r - level) * (r - level)));
+            if (at > 2 && at < r)
+            {
+                cuts.Add(at);
+            }
+        }
+        cuts.Sort();
+        double sum = 0;
+        for (int k = 0; k + 1 < cuts.Count; k++)
+        {
+            sum += Sum(In, cuts[k], cuts[k + 1]);
+        }
+        return sum;
+    }
+
+    private static double RoundedCube(double r, bool chamfer) => 1000 - 10 * (chamfer ? r * r / 2 : r * r * (1 - Math.PI / 4));
+
     [Theory]
     [InlineData(1.0, 2.1)]
     [InlineData(1.0, 2.5)]
     [InlineData(2.0, 2.1)]
     [InlineData(2.0, 2.5)]
     [InlineData(2.45, 2.5)]
-    public void A_shallow_notch_under_the_contact_fails_off_round(double h, double r)
+    public void A_shallow_notch_under_the_contact_is_the_round_less_the_notch(double h, double r)
     {
         Shape cube = Cut(Box(-5, -5, -5, 10, 10, 10), CylinderZ(-3, 0, -6, 3, 1 + h));
         var made = cube.Fillet(AlongX(cube, -5, -5), r);
-        Assert.False(made.IsSuccess);
-        Assert.Equal(FilletDiagnostics.OffRound, made.Error!.Code);
+        double want = RoundedCube(r, false) - (HoleArea * h - HoleInCorner(r, false, 0, h));
+        Assert.Equal(want, Built(made), 1e-6);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Severity == Severity.Warning);
     }
 
-    [Fact]
-    public void A_notch_with_a_shelf_in_it_under_the_contact_fails_off_round()
+    // The through notch with a shelf 0.1 thick left in it 0.4 to 0.5 up, within the corner's depth (+0.1868 at 2.5, silent, in round 3)
+    private static Shape Shelved(out Shape plain)
     {
-        // The through notch with a shelf 0.1 thick left in it 0.4 to 0.5 up, within the corner's depth (+0.1868 at 2.5, silent)
-        Shape plain = Box(-5, -5, -5, 10, 10, 10);
+        plain = Box(-5, -5, -5, 10, 10, 10);
         Shape hole = CylinderZ(-3, 0, -6, 3, 12);
         Shape shelf = Box(-5, -3, -5 + 0.4, 5, 6, 0.1).Intersect(plain.Intersect(hole).Value.Shape).Value.Shape;
-        Shape cube = Fuse(Cut(plain, hole), shelf);
+        return Fuse(Cut(plain, hole), shelf);
+    }
+
+    [Theory]
+    [InlineData(2.5, false)]
+    [InlineData(2.1, false)]
+    [InlineData(2.5, true)]
+    public void A_notch_with_a_shelf_in_it_under_the_contact_is_the_round_less_the_notch(double r, bool chamfer)
+    {
+        // The notch takes the hole's prism, 10 high, less the shelf, each less what of it lies in the corner
+        Shape cube = Shelved(out _);
+        Edge[] edge = AlongX(cube, -5, -5);
+        var made = chamfer ? cube.Chamfer(edge, r) : cube.Fillet(edge, r);
+        double notch = HoleArea * 10 - HoleInCorner(r, chamfer, 0, 10);
+        double shelf = HoleArea * 0.1 - HoleInCorner(r, chamfer, 0.4, 0.5);
+        Assert.Equal(RoundedCube(r, chamfer) - notch + shelf, Built(made), 1e-6);
+        // No past-face-end: nothing's past a face's end. The chamfer's cut goes through the shelf, 0.1 thick, and 3185's test reads
+        // that as a wall broken through (fillet.through-wall); the fillet's cut doesn't say so. Both exact
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(chamfer || !made.Diagnostics.Any(d => d.Severity == Severity.Warning));
+    }
+
+    // Adversarial (decision 93505): material standing proud of a face beside the edge, over the corner, leaves no round of the plain
+    // wedge to stand on. A boss under the bottom, in the corner's reach, beside the shelved notch or under it: never built silently,
+    // and not ChFi3d's patch (3186's way, where there's no shelf)
+    [Theory]
+    [InlineData(2.0)]
+    [InlineData(-3.0)]
+    public void A_shelved_notch_with_material_proud_of_a_face_isnt_built(double x)
+    {
+        Shape cube = Fuse(Shelved(out _), Box(x, -4.8, -5.5, 1, 1, 0.6));
         var made = cube.Fillet(AlongX(cube, -5, -5), 2.5);
-        Assert.False(made.IsSuccess);
-        Assert.Equal(FilletDiagnostics.OffRound, made.Error!.Code);
+        Assert.False(made.IsSuccess && !made.Diagnostics.Any(d => d.Severity == Severity.Warning));
     }
 
     [Theory]

@@ -11,3 +11,19 @@
   round as chords, a different solid without a word: on a wall 4 thick whose far top edge is rounded 3, a ball of 1.5
   gave 1476.7835 for SolidCore's 1454.709780, which it now builds. A ball no smaller than the round, contacts past both
   faces onto rounds, or a foot past the round's end fail `fillet.too-large`, saying why.
+- **Results change: were refused. A fillet or chamfer past both faces' ends beside a straight edge between planes is
+  built, warned `fillet.past-face-end` saying it runs past BOTH** (decision 93504, the owner's ruling). Past both is now
+  where the two faces are past their ends at the same place along the edge, not each somewhere: a block whose top is
+  past its end over a back notch and whose front is past its end over a slot elsewhere, rounded or chamfered 2, is the
+  round as if each face went on there, exact, with the past-face-end warning (it was refused "too large … 1.5"). Where
+  both are past at one place, the result is the round as if both went on, cut where the part is (FF review 4's double
+  taper R2.5 and C2.5); it's refused where that can't be proved, and before the algorithm where both faces are past
+  along the whole edge, as before.
+- **Results change: were refused. A fillet or chamfer whose contact crosses a notch with a shelf or a floor under it,
+  within the corner's depth, is the round of the plain faces less the notch** (decision 93505, the owner's ruling: no
+  warning, as a hole's). It failed `fillet.off-round`. Where material stands proud of a face beside the edge there, it
+  still fails `fillet.off-round`.
+- **Rolling-ball chamfer refusals: no `DiagnosticValue.Limit` where it isn't proved; concave edges keep the plain
+  refusal** (decision 93503, the review of 93501 and 93502). A ball that folds, or one past both flats, gave a limit
+  below balls that build; it now gives none. On a concave edge the ball isn't rolled onto a round and a distance and
+  angle onto one keeps 3200's `fillet.too-large`.

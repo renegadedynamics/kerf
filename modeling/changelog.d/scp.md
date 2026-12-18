@@ -7,3 +7,7 @@
   tangent to it rolls on** (Kerf decision 93502): on a wall 4 thick rounded 3 on its far top edge, a ball of 1.5 builds
   SolidCore's 1454.709780, where it built 1476.7835. Where the ball can't roll on (no smaller than the round, both
   sides past their flats) it fails, saying why.
+- **Results change: were refused. `Fillet` and `Chamfer` past both faces' ends beside a straight edge between planes
+  are built with the `fillet.past-face-end` warning saying it runs past both; a notch with a shelf under the contact is
+  the round less the notch, no warning** (Kerf decisions 93504 and 93505). Past both is where both faces are past their
+  ends at the same place along the edge; elsewhere it's past one at each place, as before.

@@ -458,8 +458,14 @@ public static class FilletOperations
                     // decision 3189). A lookup a face where nothing was deleted
                     if (options.CheckResult && FilletLimits.LostBeside(solid, specs, options, f => fillet.IsDeleted(f), outcome.Shape(), out bool filletPastBoth))
                     {
+                        // Past both faces' ends at the same place: ChFi3d's own result, where it's proved the round as if both faces
+                        // went on, with the warning; else refused (decision 93504, placeholder; the owner's ruling)
                         if (filletPastBoth)
                         {
+                            if (FilletLimits.PastBothAccepted(solid, specs, options, outcome, FilletFaces(fillet)) is { } accepted)
+                            {
+                                return accepted;
+                            }
                             Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
                             return new EngineOutcome(false, static () => default, Failure: both);
                         }
@@ -977,8 +983,13 @@ public static class FilletOperations
                 // reaches: the cut in its place, or a failure saying so, as a fillet's (review 1's S1; decision 3189)
                 if (outcome.IsDone && options.CheckResult && FilletLimits.LostBeside(solid, specs, faces, options, f => chamfer.IsDeleted(f), outcome.Shape(), out bool chamferPastBoth))
                 {
+                    // As a fillet's (decision 93504, placeholder)
                     if (chamferPastBoth)
                     {
+                        if (FilletLimits.PastBothAccepted(solid, specs, faces, options, outcome, specs.SelectMany(s => chamfer.Generated(s.Edge))) is { } accepted)
+                        {
+                            return accepted;
+                        }
                         Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length");
                         return new EngineOutcome(false, static () => default, Failure: both);
                     }

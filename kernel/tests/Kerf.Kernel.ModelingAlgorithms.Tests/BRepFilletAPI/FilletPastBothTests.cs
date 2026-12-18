@@ -1,0 +1,206 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Healing.Checks;
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
+
+/// <summary>
+/// A round or chamfer past the ends of both faces beside its edge (lane SCP; decision 93504, placeholder). Past both is decided where
+/// the two sides' stretches past their faces' ends overlap along the edge, not "both somewhere" (FF round 12's N3). Where they do, the
+/// algorithm's own result is returned with <c>fillet.past-face-end</c> only where it's proved the round as if both faces went on, cut
+/// where the part is; else it's refused, as before. Every expected volume is worked here from the section, not read from the code.
+/// </summary>
+public class FilletPastBothTests
+{
+    private static Shape Box(double x, double y, double z, double l, double w, double h) =>
+        Solid.Box(new Point3D(x, y, z), new Point3D(x + l, y + w, z + h)).Value.Shape;
+
+    private static Shape Cut(Shape a, Shape b) => a.Cut(b).Value.Shape;
+
+    private static Edge[] AlongX(Shape s, double y, double z) =>
+        [.. s.AllEdges().Where(e => e.AllVertices() is { Length: 2 } v && v.All(p => Math.Abs(p.Point.Y - y) < 1e-9 && Math.Abs(p.Point.Z - z) < 1e-9))];
+
+    private static double Built(Result<ShapeWithHistory<Shape>> made)
+    {
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        Assert.True(new Analyzer(made.Value.Shape).IsValid());
+        return made.Value.Shape.IntegrateVolume().Value;
+    }
+
+    // ∫ √(r² − t²) dt
+    private static double F(double t, double r) => (t * Math.Sqrt(Math.Max(0, r * r - t * t)) + r * r * Math.Asin(Math.Clamp(t / r, -1, 1))) / 2;
+
+    // The round's depth below the top at y from the edge (y 0, z 10), in its section: r − √(r² − (r − y)²) within r, else nothing
+    private static double Depth(double y, double r) => y >= r ? 0 : r - Math.Sqrt(Math.Max(0, r * r - (r - y) * (r - y)));
+
+    // ∫ Depth from a to b (both within r): r(b − a) − ∫ √(r² − (r − y)²) dy, the latter F(r − a) − F(r − b)
+    private static double DepthIntegral(double a, double b, double r) => r * (b - a) - (F(r - a, r) - F(r - b, r));
+
+    // What the round takes from a square section w × w at the corner (the fin below, whose top is w wide and front w high): where
+    // w ≥ r the whole corner, r²(1 − π/4); else the square less the disc about (r, r), its depth held to w: w up to y*, where the
+    // depth falls to w, then the depth
+    private static double SquareRemoved(double w, double r)
+    {
+        if (w >= r)
+        {
+            return r * r * (1 - Math.PI / 4);
+        }
+        double star = r - Math.Sqrt(r * r - (r - w) * (r - w));
+        return star * w + DepthIntegral(star, w, r);
+    }
+
+    // Simpson's rule, n even
+    private static double Simpson(Func<double, double> f, double a, double b, int n = 2000)
+    {
+        double h = (b - a) / n, s = f(a) + f(b);
+        for (int i = 1; i < n; i++)
+        {
+            s += f(a + i * h) * (i % 2 == 1 ? 4 : 2);
+        }
+        return s * h / 3;
+    }
+
+    private static Shape Prism(double z0, double height, params (double X, double Y)[] corners)
+    {
+        Point3D[] points = [.. corners.Select(c => new Point3D(c.X, c.Y, z0))];
+        return Face.FromWire(Wire.Polygon(points, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, height)).Value.Shape;
+    }
+
+    // FF review 4's double taper: its top 3 − x/20 wide (in plan 3 to 1) and its front 3 − x/20 high (its bottom rising 7 to 9) over x
+    // 0 to 40, the edge (y 0, z 10) between them. A round of 2.5 runs past both faces' ends for x > 10
+    private static Shape DoubleTaper()
+    {
+        Shape plan = Prism(0, 10, (0, 0), (40, 0), (40, 1), (0, 3));
+        Point3D[] side = [new(0, -1, 7), new(40, -1, 9), new(40, -1, 10), new(0, -1, 10)];
+        Shape elevation = Face.FromWire(Wire.Polygon(side, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 5, 0)).Value.Shape;
+        return plan.Intersect(elevation).Value.Shape;
+    }
+
+    [Fact]
+    public void A_round_past_both_faces_of_the_double_taper_is_its_round_with_the_warning()
+    {
+        // The section at x is the square of side w = 3 − x/20; along x, dx = −20 dw over w from 3 to 1. Its volume 20 ∫ w² dw, 520/3
+        const double r = 2.5;
+        Shape fin = DoubleTaper();
+        Assert.Equal(520.0 / 3, fin.IntegrateVolume().Value, 1e-9);
+        double removed = 20 * (Simpson(w => SquareRemoved(w, r), 1, r) + (3 - r) * SquareRemoved(3, r));
+        double want = 520.0 / 3 - removed;
+        Assert.Equal(123.1931, want, 1e-4); // FF round 9's table, ChFi3d's own build
+
+        var made = fin.Fillet(AlongX(fin, 0, 10), r);
+        Assert.Equal(want, Built(made), 1e-6);
+        Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.Equal(Severity.Warning, warned.Severity);
+        Assert.Contains("BOTH faces", warned.Message);
+        // The faces' far edges aren't along the edge, so the least width found is said, not given as what fits (3197, round 8)
+        Assert.False(warned.TryGetValue(DiagnosticValue.Limit, out _));
+    }
+
+    [Theory]
+    [InlineData(0.9)]
+    [InlineData(1.5)]
+    public void Smaller_rounds_on_the_double_taper_are_unchanged(double r)
+    {
+        // At 0.9 it's on both faces everywhere. At 1.5 it's past both for x > 30, but ChFi3d deletes no face of the part there, so
+        // nothing asks whether a contact left its face: built right, without the warning, as before (3193, round 7's "not reached")
+        Shape fin = DoubleTaper();
+        double removed = 20 * (Simpson(w => SquareRemoved(w, r), 1, Math.Max(1, r)) + (3 - Math.Max(1, r)) * SquareRemoved(3, r));
+        var made = fin.Fillet(AlongX(fin, 0, 10), r);
+        Assert.Equal(520.0 / 3 - removed, Built(made), 1e-6);
+    }
+
+    // What the chamfer of d takes from the square w × w: below the line from (0, d) to (d, 0); the whole square where 2w ≤ d
+    private static double SquareChamfered(double w, double d) =>
+        w >= d ? d * d / 2 : 2 * w <= d ? w * w : w * w - (2 * w - d) * (2 * w - d) / 2;
+
+    [Fact]
+    public void A_chamfer_past_both_faces_of_the_double_taper_is_its_chamfer_with_the_warning()
+    {
+        // ChFi3d makes something invalid there (kerf.invalid-result, on base); the cut, past both, with the warning
+        const double d = 2.5;
+        Shape fin = DoubleTaper();
+        double removed = 20 * (Simpson(w => SquareChamfered(w, d), 1, 1.25) + Simpson(w => SquareChamfered(w, d), 1.25, d) + (3 - d) * d * d / 2);
+        var made = fin.Chamfer(AlongX(fin, 0, 10), d);
+        Assert.Equal(520.0 / 3 - removed, Built(made), 1e-6);
+        Assert.Contains("BOTH faces", Assert.Single(made.Diagnostics, x => x.Code == FilletDiagnostics.PastFaceEnd).Message);
+    }
+
+    // FF review 8's N3: a block 40 × 4 × 10, its near top edge (y 0, z 10). A notch through it from the back (y from 1.5) over x a to
+    // a + 2 leaves the top 1.5 wide there; a slot through it from below (z up to 8.5) over x b to b + 2 leaves the front 1.5 high there.
+    // A round or chamfer of 2 runs past the top's end over the notch and past the front's over the slot
+    private static Shape Notched(double a, double b) => Cut(Cut(Box(0, 0, 0, 40, 4, 10), Box(a, 1.5, -1, 2, 3, 12)), Box(b, -1, -1, 2, 6, 9.5));
+
+    // The round of r on the plain block, less the notch and the slot, worked in the section: the block less the corner,
+    // 40 (40 − r²(1 − π/4)); the notch takes 2 × 2.5 × 10 less the corner's part of it, y 1.5 to 2; the slot 2 × 4 × 8.5 less the
+    // corner's part of it, where the round's depth passes 1.5: (depth − 1.5) for y up to where it's 1.5
+    private static double NotchedRound(double r)
+    {
+        double block = 40 * (40 - r * r * (1 - Math.PI / 4));
+        double notch = 2 * (2.5 * 10 - DepthIntegral(1.5, r, r));
+        double y0 = r - Math.Sqrt(r * r - (r - 1.5) * (r - 1.5));
+        double slot = 2 * (4 * 8.5 - (DepthIntegral(0, y0, r) - 1.5 * y0));
+        return block - notch - slot;
+    }
+
+    // And the chamfer of d: its depth d − y; into the notch over y 1.5 to d, into the slot where it passes 1.5, y up to d − 1.5
+    private static double NotchedChamfer(double d)
+    {
+        double block = 40 * (40 - d * d / 2);
+        double notch = 2 * (2.5 * 10 - (d - 1.5) * (d - 1.5) / 2);
+        double slot = 2 * (4 * 8.5 - (d - 1.5) * (d - 1.5) / 2);
+        return block - notch - slot;
+    }
+
+    [Theory]
+    [InlineData(2.0, 32.0)]
+    [InlineData(10.0, 12.0)] // touching at x 12, past both nowhere over a length
+    [InlineData(32.0, 2.0)]
+    public void Past_each_face_on_its_own_stretch_is_built_with_the_warning(double notch, double slot)
+    {
+        Shape part = Notched(notch, slot);
+        var round = part.Fillet(AlongX(part, 0, 10), 2);
+        Assert.Equal(NotchedRound(2), Built(round), 1e-6);
+        Diagnostic warned = Assert.Single(round.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.DoesNotContain("BOTH", warned.Message);
+        Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(1.5, limit, 1e-9);
+
+        var chamfer = part.Chamfer(AlongX(part, 0, 10), 2);
+        Assert.Equal(NotchedChamfer(2), Built(chamfer), 1e-6);
+        Assert.Single(chamfer.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+    }
+
+    [Theory]
+    [InlineData(2.0, 2.0)]   // the same place
+    [InlineData(2.0, 3.9)]   // overlapping by 0.1
+    [InlineData(10.0, 11.95)] // overlapping by 0.05
+    public void Past_both_faces_at_one_place_before_the_algorithm_stays_refused(double notch, double slot)
+    {
+        // Refused before ChFi3d is asked (both faces' widths known there, Judge's): past both at one place, loud, as before
+        Shape part = Notched(notch, slot);
+        var round = part.Fillet(AlongX(part, 0, 10), 2);
+        Assert.False(round.IsSuccess);
+        Assert.Equal(FilletDiagnostics.TooLarge, round.Error!.Code);
+        var chamfer = part.Chamfer(AlongX(part, 0, 10), 2);
+        Assert.False(chamfer.IsSuccess);
+    }
+
+    [Fact]
+    public void Within_both_faces_the_notched_block_is_unchanged()
+    {
+        // 1.4 fits the top's 1.5 and the front's 1.5 everywhere: no warning
+        Shape part = Notched(2, 32);
+        var round = part.Fillet(AlongX(part, 0, 10), 1.4);
+        Assert.Equal(NotchedRoundWithin(1.4), Built(round), 1e-6);
+        Assert.DoesNotContain(round.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+    }
+
+    // Within 1.5 the round's corner misses the notch (y ≥ 1.5 > r) and the slot (depth ≤ r < 1.5)
+    private static double NotchedRoundWithin(double r) => 40 * (40 - r * r * (1 - Math.PI / 4)) - 2 * 2.5 * 10 - 2 * 4 * 8.5;
+}
