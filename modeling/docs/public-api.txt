@@ -1598,10 +1598,12 @@ public sealed record Kerf.Modeling.SectionCurveOptions : IEquatable<SectionCurve
   public double? Tolerance { get; init; }
   public static SectionCurveOptions Default { get; }
 public sealed record Kerf.Modeling.SectionCurveReport : IEquatable<SectionCurveReport>
-  public SectionCurveReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces)
+  public SectionCurveReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double? Start, double? End)
   public bool Exact { get; init; }
   public double AppliedTolerance { get; init; }
   public double Deviation { get; init; }
+  public double? End { get; init; }
+  public double? Start { get; init; }
   public int Branches { get; init; }
   public int Pieces { get; init; }
 public abstract record Kerf.Modeling.SectionPoint : IEquatable<SectionPoint>

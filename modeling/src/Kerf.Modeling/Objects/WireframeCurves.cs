@@ -160,9 +160,11 @@ public sealed record SectionCurveOptions
 }
 
 /// <summary>What a <see cref="SectionCurve"/> is, measured after it was made.</summary>
-/// <param name="Deviation">The largest distance found from the curve to the true curve, in mm: from two faces, the larger of
-/// its distances to the two faces' surfaces at dense points along it, each found by projecting the point onto the surface
-/// (Newton's method); from two views, as <see cref="ProjectionReport.Deviation"/>.</param>
+/// <param name="Deviation">The largest distance found from the curve to the true curve, in mm: from two faces, at 128 points
+/// a piece (the largest eight refined to their peak), the distance from each to a point of the true section that Newton's
+/// method finds on both surfaces at once from it, so at each point measured an upper bound of its distance to the true
+/// curve (not just to each surface, which understates it where the faces cross at a shallow angle); between those points
+/// it is sampled, not proved. From two views, as <see cref="ProjectionReport.Deviation"/>.</param>
 /// <param name="AppliedTolerance">The tolerance it was held to, in mm.</param>
 /// <param name="Exact">Whether it is the true curve to rounding (two planes' line, a plane's circle on a sphere); otherwise
 /// <see cref="ModelingDiagnostics.CurveApproximate"/> warns with the deviation.</param>
@@ -170,7 +172,12 @@ public sealed record SectionCurveOptions
 /// <see cref="SectionCurveOptions.Near"/> where there were more).</param>
 /// <param name="Pieces">How many pieces the curve was joined from: the kernel's pieces of the section, cut where they leave
 /// a face, or, from two views, the fit's pieces.</param>
-public sealed record SectionCurveReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces);
+/// <param name="Start">From two views, where along the first view's curve the two-view curve starts, as a fraction of its
+/// length (as <see cref="ProjectionReport.Start"/>): more than 0 where the views overlap over only part of it. Null from two
+/// faces, whose curve is all of where they meet.</param>
+/// <param name="End">From two views, where along the first view's curve it ends (less than 1 where the views overlap over
+/// only part of it); null from two faces.</param>
+public sealed record SectionCurveReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double? Start, double? End);
 
 /// <summary>
 /// The curve where two faces meet, as one edge (decisions 94701 to 94705), or the two-view curve of two curves each seen
@@ -215,12 +222,12 @@ public sealed class SectionCurve : BaseEdgeObject
     /// <see cref="ModelingDiagnostics.CurveTimedOut"/>.</returns>
     /// <exception cref="ArgumentNullException">A curve is null.</exception>
     /// <exception cref="ArgumentException">A curve isn't an edge, a wire or a curve object holding one; a direction has no
-    /// length or isn't finite, or the two lie along each other (within 1e-9 rad); or an option is out of its range.</exception>
+    /// length or isn't finite, or the two lie along each other (within 1e-9 rad); an edge of the second curve is seen end on
+    /// (a line along <paramref name="directionB"/>); or an option is out of its range.</exception>
     public static Result<SectionCurve> FromViews(IShape curveA, Vector3D directionA, IShape curveB, Vector3D directionB,
                                                  SectionCurveOptions? options = null)
     {
-        var request = CurveTracer.Views(curveA, directionA, curveB, directionB, options ?? SectionCurveOptions.Default);
-        return Failures.Try(() => new SectionCurve(request, new Holder()));
+        return Failures.Try(() => new SectionCurve(CurveTracer.Views(curveA, directionA, curveB, directionB, options ?? SectionCurveOptions.Default), new Holder()));
     }
 
     /// <summary>The curve where <paramref name="a"/> and <paramref name="b"/> meet.</summary>

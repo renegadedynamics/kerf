@@ -4672,10 +4672,12 @@ Kerf.Modeling.SectionCurveReport.AppliedTolerance			member	new in 0.13.0 (decisi
 Kerf.Modeling.SectionCurveReport.Branches			member	new in 0.13.0 (decision 94703)
 Kerf.Modeling.SectionCurveReport.Deconstruct			member	record member; new in 0.13.0 (decision 94703)
 Kerf.Modeling.SectionCurveReport.Deviation			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.End			member	new in 0.13.0 (decision 94706): from two views, where along the first curve it runs; null from two faces
 Kerf.Modeling.SectionCurveReport.Equals			member	record member; new in 0.13.0 (decision 94703)
 Kerf.Modeling.SectionCurveReport.Exact			member	new in 0.13.0 (decision 94703)
 Kerf.Modeling.SectionCurveReport.GetHashCode			member	record member; new in 0.13.0 (decision 94703)
 Kerf.Modeling.SectionCurveReport.Pieces			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.Start			member	new in 0.13.0 (decision 94706): from two views, where along the first curve it runs; null from two faces
 Kerf.Modeling.SectionCurveReport.ToString			member	record member; new in 0.13.0 (decision 94703)
 Kerf.Modeling.SectionPoint			type	
 Kerf.Modeling.SectionPoint.Equals			member	to fill

@@ -34,8 +34,8 @@ internal static class CurveTracer
     private const double TangentSine = 1e-3, ClosedFormSine = 1e-9;
     // Each stretch between two of a fit's points is measured at this many steps, and the largest few found refined
     private const int MeasureSteps = 8, RefinedPeaks = 4;
-    // Points measured along each piece of a section
-    private const int SectionChecks = 64;
+    // Points measured along each piece of a section, and the largest of them refined to their peak
+    private const int SectionChecks = 128, SectionPeaks = 8;
     // A projection line's point within this of a face's boundary is on it: finer than the kernel's 1e-7, since a point taken
     // on a face's surface extended past its edge by that much is off the true projection by as much times the slope
     private const double OnFace = 1e-9;
@@ -96,6 +96,14 @@ internal static class CurveTracer
         // The second curve swept both ways along its direction, far enough to take in both curves seen from any side
         var points = a.Concat(b).SelectMany(e => Samples(e, 8)).ToList();
         double reach = 2 * Diagonal(points) + 1;
+        // An edge of the second curve seen end on (a line along its view's direction) sweeps no surface
+        for (int i = 0; i < b.Length; i++)
+        {
+            var seen = Samples(b[i], 16).Select(p => p - db * (p - Point3D.Origin).Dot(db)).ToList();
+            if (seen.Max(p => (p - seen[0]).Magnitude) <= 1e-9 * Math.Max(1, reach))
+                throw new LayerArgumentException(string.Create(CultureInfo.InvariantCulture,
+                    $"The second curve is seen end on: its edge {i + 1} runs along the second view's direction, so it shows as a point in that view and sweeps no surface."), nameof(curveB));
+        }
         var faces = new Face[b.Length];
         for (int i = 0; i < b.Length; i++)
         {
@@ -321,6 +329,8 @@ internal static class CurveTracer
             _direction = direction is { } d ? new Direction3D(d.X, d.Y, d.Z) : null;
             _merge = merge;
         }
+
+        public Face FaceAt(int index) => _faces[index];
 
         public Sample At(double t)
         {
@@ -559,14 +569,24 @@ internal static class CurveTracer
             var chosen = branches[branch];
 
             var fitted = Fitted(chosen, projector, source, tolerance, size);
-            if (fitted.Jump is { } jump && round < MostJumps)
+            if (fitted.Jump is null && fitted.Lost is null)
+                return Finished(fitted, chosen, branches.Count, source, tolerance, size, request.Given);
+            if (round >= MostJumps)
+                throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
+                        $"The projection couldn't be traced: after {MostJumps} rounds the fit still finds it leaving the faces or jumping between points the tracing linked, near {fitted.Worst.Describe()}."),
+                    At(fitted.Worst), request.Given);
+            if (fitted.Jump is { } jump)
             {
                 // The fit found the projection jumping where the tracing saw it move smoothly (a jump small beside the
                 // samples' spacing): the samples are split there and the branches found again
                 Split(samples, projector, jump, source.Count);
-                continue;
             }
-            return Finished(fitted, chosen, branches.Count, source, tolerance, size, request.Given);
+            else
+            {
+                // The fit found a point where the projection isn't on the branch's face (a hole, a gap, another face
+                // rising between samples): it is traced afresh either side of that point and the branches found again
+                Reveal(samples, projector, fitted.Lost!.Value, source.Count, tolerance);
+            }
         }
     }
 
@@ -586,6 +606,26 @@ internal static class CurveTracer
             else
                 samples.Insert(i, sample);
         }
+    }
+
+    // A point where the fit found the projection off its branch's face: the tracing redone either side of it, so the
+    // place where the projection leaves the face (or changes) is found to the finest split
+    private static void Reveal(List<Sample> samples, Projector projector, double t, int count, double tolerance)
+    {
+        double at = t > count ? t - count : t;
+        int hi = samples.FindIndex(x => x.T > at);
+        if (hi <= 0)
+            return;
+        var lo = samples[hi - 1];
+        if (lo.T == at)
+            return;
+        var upper = samples[hi];
+        var m = projector.At(at);
+        var walked = new List<Sample>();
+        Walk(projector, lo, m, FinestShare, tolerance, walked);
+        Walk(projector, m, upper, FinestShare, tolerance, walked);
+        samples.RemoveAt(hi);
+        samples.InsertRange(hi, walked);
     }
 
     private static (Edge, ProjectionReport) Finished(Fit fitted, List<(Sample S, Hit H)> chosen, int branches, Source source, double tolerance,
@@ -693,7 +733,7 @@ internal static class CurveTracer
     /// </summary>
     /// <summary>A branch fitted: its curve, measured; or, where the fit found the projection jumping between two of its
     /// points, those points' parameters and no curve.</summary>
-    private sealed record Fit(Curve3D? Curve, double Deviation, Point3D Worst, int Pieces, (double A, double B)? Jump);
+    private sealed record Fit(Curve3D? Curve, double Deviation, Point3D Worst, int Pieces, (double A, double B)? Jump, double? Lost = null);
 
     private static Fit Fitted(List<(Sample S, Hit H)> branch, Projector projector, Source source, double tolerance, double size)
     {
@@ -735,9 +775,13 @@ internal static class CurveTracer
         var worst = pieces[0][0].P;
         foreach (var piece in pieces)
         {
-            var (fit, d, at, jump) = Piece(piece, projector, tolerance, size);
-            if (jump is not null)
-                return new Fit(null, 0, at, 0, jump);
+            var (fit, d, at, jump, lost) = Piece(piece, projector, tolerance, size);
+            if (jump is not null || lost is not null)
+                return new Fit(null, 0, at, 0, jump, lost);
+            // Certified: the piece is on its face all along (the kernel's edge × face meetings, which leave out no place
+            // within the tolerance); where it isn't, the projection left the face between the points measured
+            if (Uncovered(fit!, projector.FaceAt(piece[0].Face), tolerance) is { } off)
+                return new Fit(null, 0, fit!.Evaluate(off), 0, null, off);
             curves.Add(fit!);
             if (d > deviation)
                 (deviation, worst) = (d, at);
@@ -782,9 +826,28 @@ internal static class CurveTracer
         return (a, b);
     }
 
-    private static (BoundedCurve3D? Curve, double Deviation, Point3D Worst, (double, double)? Jump) Piece(List<(double T, Point3D P, int Face)> given,
+    // The middle of the first stretch of the piece that isn't on its face, by the kernel's certified meetings of the edge
+    // with the face within the tolerance: a stretch over a hole or a gap longer than about twice the tolerance
+    private static double? Uncovered(BoundedCurve3D curve, Face face, double tolerance)
+    {
+        var edge = EdgeExtensions.FromCurve(curve);
+        var meetings = Failures.Get(edge.FindMeetings(face, new MeetingOptions { Tolerance = tolerance, StretchLength = 4 * tolerance }), () => "whether the projected curve is on its face");
+        double t0 = curve.FirstParameter, t1 = curve.LastParameter, slack = 1e-9 * (t1 - t0);
+        double reached = t0;
+        foreach (var m in meetings.OrderBy(m => Math.Min(m.Start.Parameter, m.End.Parameter)))
+        {
+            double a = Math.Min(m.Start.Parameter, m.End.Parameter), b = Math.Max(m.Start.Parameter, m.End.Parameter);
+            if (a > reached + slack)
+                return 0.5 * (reached + a);
+            reached = Math.Max(reached, b);
+        }
+        return reached < t1 - slack ? 0.5 * (reached + t1) : null;
+    }
+
+    private static (BoundedCurve3D? Curve, double Deviation, Point3D Worst, (double, double)? Jump, double? Lost) Piece(List<(double T, Point3D P, int Face)> given,
                                                                                 Projector projector, double tolerance, double size)
     {
+        int face = given[0].Face;
         var token = Cancellation.Current;
         // Points too close to tell apart are one (the interpolation refuses them)
         double apart = Math.Max(10 * Tolerances.Linear, 1e-9 * size);
@@ -804,16 +867,16 @@ internal static class CurveTracer
             for (int i = 1; i < nodes.Count; i++)
             {
                 double tm = 0.5 * (nodes[i - 1].T + nodes[i].T);
-                var truth = Truth(projector, tm, nodes[i - 1].P, nodes[i].P);
+                var truth = Truth(projector, tm, nodes[i - 1].P, nodes[i].P, face);
                 if (truth is not { } q)
-                    continue;
+                    return (null, 0, nodes[i - 1].P, null, tm);
                 double err = (curve.Evaluate(tm) - q).Magnitude;
                 if (!(err > 0.5 * tolerance))
                     continue;
                 // Off by more than the fit may be, between two points too close to split, or with the true point at one of
                 // them: the projection jumps there
                 if (nodes[i].T - nodes[i - 1].T <= FinestShare * Math.Max(1, Math.Abs(tm)) || (q - nodes[i - 1].P).Magnitude <= apart || (q - nodes[i].P).Magnitude <= apart)
-                    return (null, err, q, (nodes[i - 1].T, nodes[i].T));
+                    return (null, err, q, (nodes[i - 1].T, nodes[i].T), null);
                 add.Add((i, tm, q));
             }
             if (add.Count == 0 || nodes.Count + add.Count > MostFitPoints)
@@ -825,11 +888,14 @@ internal static class CurveTracer
                 for (int i = 1; i < nodes.Count; i++)
                 {
                     var (a, b) = (nodes[i - 1], nodes[i]);
-                    double Err(double t) => Truth(projector, t, a.P, b.P) is { } q ? (curve.Evaluate(t) - q).Magnitude : 0;
                     var (most, at) = (0.0, a.T);
                     for (int k = 1; k < MeasureSteps; k++)
                     {
-                        double t = a.T + (b.T - a.T) * k / MeasureSteps, e = Err(t);
+                        double t = a.T + (b.T - a.T) * k / MeasureSteps;
+                        // A point measured where the projection isn't on the face is never an error of 0: it is lost
+                        if (Truth(projector, t, a.P, b.P, face) is not { } q)
+                            return (null, 0, a.P, null, t);
+                        double e = (curve.Evaluate(t) - q).Magnitude;
                         if (e > most)
                             (most, at) = (e, t);
                     }
@@ -837,16 +903,19 @@ internal static class CurveTracer
                 }
                 foreach (var (sampled, t0, i) in peaks.OrderByDescending(x => x.Err).Take(RefinedPeaks))
                 {
-                    if (sampled > deviation && Truth(projector, t0, nodes[i - 1].P, nodes[i].P) is { } there)
+                    if (sampled > deviation && Truth(projector, t0, nodes[i - 1].P, nodes[i].P, face) is { } there)
                         (deviation, worst) = (sampled, there);
                     var (a, b) = (nodes[i - 1], nodes[i]);
                     double step = (b.T - a.T) / MeasureSteps;
-                    var (e, t) = Peak(t => Truth(projector, t, a.P, b.P) is { } q ? (curve.Evaluate(t) - q).Magnitude : 0,
+                    double? lost = null;
+                    var (e, t) = Peak(t => Truth(projector, t, a.P, b.P, face) is { } q ? (curve.Evaluate(t) - q).Magnitude : (lost ??= t) * 0,
                                       Math.Max(a.T, t0 - step), Math.Min(b.T, t0 + step));
-                    if (e > deviation && Truth(projector, t, a.P, b.P) is { } at)
+                    if (lost is { } gone)
+                        return (null, 0, a.P, null, gone);
+                    if (e > deviation && Truth(projector, t, a.P, b.P, face) is { } at)
                         (deviation, worst) = (e, at);
                 }
-                return (curve, deviation, worst, null);
+                return (curve, deviation, worst, null, null);
             }
             for (int k = add.Count - 1; k >= 0; k--)
                 nodes.Insert(add[k].After, (add[k].T, add[k].P));
@@ -876,12 +945,13 @@ internal static class CurveTracer
         return f1 >= f2 ? (f1, x1) : (f2, x2);
     }
 
-    // The true projection at t: the hit nearest the straight line's midpoint between its neighbors' points
-    private static Point3D? Truth(Projector projector, double t, Point3D a, Point3D b)
+    // The true projection at t: the hit nearest the straight line's midpoint between its neighbors' points, if it is on
+    // the piece's face; null where there is none there (the projection left the face, or another face rises between)
+    private static Point3D? Truth(Projector projector, double t, Point3D a, Point3D b, int face)
     {
         var m = projector.At(t);
         var (i, _, _) = Nearest(a + (b - a) * 0.5, m.Hits);
-        return i < 0 ? null : m.Hits[i].Point;
+        return i < 0 || m.Hits[i].Face != face ? null : m.Hits[i].Point;
     }
 
     private static BoundedCurve3D Interpolated(List<(double T, Point3D P)> nodes)
@@ -902,7 +972,7 @@ internal static class CurveTracer
             return Limited(request.Options.Timeout, views.Given, () =>
             {
                 var (edge, report) = Projected(views);
-                return (edge, new SectionCurveReport(report.Deviation, report.AppliedTolerance, report.Exact, report.Branches, report.Pieces));
+                return (edge, new SectionCurveReport(report.Deviation, report.AppliedTolerance, report.Exact, report.Branches, report.Pieces, report.Start, report.End));
             });
         }
         Shape[] given = [request.A, request.B];
@@ -924,7 +994,7 @@ internal static class CurveTracer
             {
                 var p = found.Touches[0].Point;
                 throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
-                        $"The faces only touch, at {found.Touches.Length} point{(found.Touches.Length == 1 ? "" : "s")} ({p.Describe()} first), with no curve where they meet."),
+                        $"The section found no curve, only {found.Touches.Length} point{(found.Touches.Length == 1 ? "" : "s")} where the faces touch ({p.Describe()} first). They touch there, or cross at so shallow an angle that their curves lie too close together to trace: either way no curve is given."),
                     At(p, ("touches", found.Touches.Length)), given);
             }
             if ((Overlap(a, b, tolerance) ?? Overlap(b, a, tolerance)) is { } shared)
@@ -945,47 +1015,54 @@ internal static class CurveTracer
         Curve3D curve = bounded.Count == 1 ? bounded[0] : Failures.Get(GeometryOperations.Join(bounded, join), () => "the section's pieces joined");
         var edge = EdgeExtensions.FromCurve(curve);
 
-        // Measured against both surfaces, and their angle along it
+        // Measured against the true section: from each point checked, Newton's method onto both surfaces at once finds a
+        // point of the true curve, and its distance is the deviation there (the distance to each surface alone understates
+        // it by up to one over the sine of their angle)
         Surface sa = a.AsSurface(), sb = b.AsSurface();
+        double settled = 1e-12 * Math.Max(1, size);
         double deviation = 0, sine = 0;
         var worst = curve.Evaluate(curve.FirstParameter);
         var widest = worst;
-        int checks = SectionChecks * chain.Count;
+        var parameters = Checked(curve, SectionChecks * chain.Count);
         var measured = new List<(double D, double T)>();
-        for (int i = 0; i <= checks; i++)
+        var along = new List<Point3D>();
+        (double D, double Sine) Off(double t)
+        {
+            var q = curve.Evaluate(t);
+            if (Joint(sa, sb, q, settled, tolerance) is not { } found)
+                throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
+                        $"The faces meet at so shallow an angle near {q.Describe()} that where their curve lies can't be measured (the two surfaces' normals are parallel there to rounding, and the point isn't on both). Faces touching or crossing that nearly tangent are refused."),
+                    At(q), given);
+            return found;
+        }
+        foreach (double t in parameters)
         {
             Cancellation.Current.ThrowIfCancellationRequested();
-            double t = curve.FirstParameter + (curve.LastParameter - curve.FirstParameter) * i / checks;
+            var (d, s) = Off(t);
             var q = curve.Evaluate(t);
-            if (!sa.TryProjectNearest(q, out var na) || !sb.TryProjectNearest(q, out var nb))
-                throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
-                        $"The section's point {q.Describe()} couldn't be measured against the faces' surfaces."), At(q), given);
-            double d = Math.Max(na.Distance, nb.Distance);
+            along.Add(q);
             measured.Add((d, t));
             if (d > deviation)
                 (deviation, worst) = (d, q);
-            double s = Sine(sa, na, sb, nb);
             if (s > sine)
                 (sine, widest) = (s, q);
         }
         // The largest few refined to their peak
-        double Off(double t)
+        foreach (int k in Enumerable.Range(0, measured.Count).OrderByDescending(k => measured[k].D).Take(SectionPeaks))
         {
-            var q = curve.Evaluate(t);
-            return sa.TryProjectNearest(q, out var na) && sb.TryProjectNearest(q, out var nb) ? Math.Max(na.Distance, nb.Distance) : 0;
-        }
-        double width = (curve.LastParameter - curve.FirstParameter) / checks;
-        foreach (var (_, t0) in measured.OrderByDescending(x => x.D).Take(RefinedPeaks))
-        {
-            var (d, t) = Peak(Off, Math.Max(curve.FirstParameter, t0 - width), Math.Min(curve.LastParameter, t0 + width));
+            double lo = measured[Math.Max(0, k - 1)].T, hi = measured[Math.Min(measured.Count - 1, k + 1)].T;
+            var (d, t) = Peak(t => Off(t).D, lo, hi);
             if (d > deviation)
                 (deviation, worst) = (d, curve.Evaluate(t));
         }
         // Tangent all along: faces lying on each other over an area meet in a region, whatever curves (their boundaries) the
-        // section gives
-        if (sine < TangentSine && (Overlap(a, b, tolerance) ?? Overlap(b, a, tolerance)) is { } overlap)
+        // section gives: an area found on a grid, or the curve itself along a boundary of either face
+        var common = sine < TangentSine
+            ? Overlap(a, b, tolerance) ?? Overlap(b, a, tolerance) ?? OnBoundary([a, b], along, tolerance)
+            : null;
+        if (common is { } overlap)
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
-                    $"The faces lie on each other over an area (at {overlap.Describe()} among others): they meet in a region, not a curve."),
+                    $"The faces lie on each other over an area (at {overlap.Describe()} among others): they meet in a region, not a curve, and the curve the section gives is that region's boundary."),
                 At(overlap, ("overlap", 1)), given);
         if (sine < TangentSine && !(sine <= ClosedFormSine && deviation <= RoundingShare * Math.Max(1, size)))
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
@@ -993,12 +1070,82 @@ internal static class CurveTracer
                 At(widest, ("angle", Math.Asin(Math.Min(1, sine)))), given);
         if (deviation > tolerance)
             throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
-                    $"The section is {deviation:G3} from the faces at {worst.Describe()}, more than its tolerance of {tolerance:G3}."),
+                    $"The section is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}, more than its tolerance of {tolerance:G3}."),
                 At(worst, ("deviation", deviation), ("tolerance", tolerance)), given);
         bool exact = deviation <= RoundingShare * Math.Max(1, size);
         if (!exact)
             Approximate(deviation, tolerance);
-        return (edge, new SectionCurveReport(deviation, tolerance, exact, chains.Count, chain.Count));
+        return (edge, new SectionCurveReport(deviation, tolerance, exact, chains.Count, chain.Count, null, null));
+    }
+
+    // Where a section is measured: evenly, and at eighths of every span of its B-spline (the kernel's approximation, whose
+    // error peaks once or twice a span), at most 40,000 points
+    private static List<double> Checked(Curve3D curve, int even)
+    {
+        double t0 = curve.FirstParameter, t1 = curve.LastParameter;
+        var at = new SortedSet<double>();
+        for (int i = 0; i <= even; i++)
+            at.Add(t0 + (t1 - t0) * i / even);
+        var basis = curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve;
+        if (basis is BSplineCurve3D spline)
+        {
+            var knots = spline.Knots.Where(k => k > t0 && k < t1).Prepend(t0).Append(t1).ToList();
+            for (int i = 1; i < knots.Count && at.Count < 40_000; i++)
+                for (int j = 1; j < 8; j++)
+                    at.Add(knots[i - 1] + (knots[i] - knots[i - 1]) * j / 8);
+        }
+        return [.. at];
+    }
+
+    /// <summary>
+    /// The point of both surfaces that Newton's method reaches from <paramref name="q"/>, stepping each time the least
+    /// distance that puts it on both tangent planes: its distance from q (plus what is left of its distance to either
+    /// surface), and the sine of the surfaces' angle there; null where the normals are parallel to rounding before the
+    /// point is on both (the faces nearly tangent: no step settles it).
+    /// </summary>
+    private static (double D, double Sine)? Joint(Surface sa, Surface sb, Point3D q, double settled, double tolerance)
+    {
+        var x = q;
+        for (int k = 0; k < 40; k++)
+        {
+            if (!sa.TryProjectNearest(x, out var pa) || !sb.TryProjectNearest(x, out var pb))
+                return null;
+            var na = Normal(sa, pa);
+            var nb = Normal(sb, pb);
+            if (na is not { } ua || nb is not { } ub)
+                return null;
+            double fa = (x - pa.Point).Dot(ua), fb = (x - pb.Point).Dot(ub);
+            double c = ua.Dot(ub), sine = ua.Cross(ub).Magnitude;
+            if (Math.Abs(fa) <= settled && Math.Abs(fb) <= settled)
+                return ((x - q).Magnitude + Math.Max(Math.Abs(fa), Math.Abs(fb)), sine);
+            double det = 1 - c * c;
+            if (!(det > 1e-24))
+                return null;
+            double alpha = (-fa + c * fb) / det, beta = (-fb + c * fa) / det;
+            x += ua * alpha + ub * beta;
+            if (k == 39 && Math.Max(Math.Abs(fa), Math.Abs(fb)) <= 1e-3 * tolerance)
+                return ((x - q).Magnitude + Math.Max(Math.Abs(fa), Math.Abs(fb)), sine);
+        }
+        return null;
+    }
+
+    private static Vector3D? Normal(Surface s, SurfacePoint p)
+    {
+        var d = s.Derivatives(p.U, p.V, 1);
+        var n = d.DerivativeU.Cross(d.DerivativeV);
+        double l = n.Magnitude;
+        return l > 0 ? n * (1 / l) : null;
+    }
+
+    // A point of the curve's, all of whose points lie within the tolerance of the faces' boundaries: the curve runs along
+    // them (where two faces lie on each other, the section is their overlap's outline, of pieces of either's boundary)
+    private static Point3D? OnBoundary(Face[] faces, List<Point3D> points, double tolerance)
+    {
+        var edges = faces.SelectMany(f => f.Edges()).ToList();
+        foreach (var p in points)
+            if (!edges.Any(e => e.DistanceTo(p) <= tolerance))
+                return null;
+        return points[points.Count / 2];
     }
 
     // A point of the first face, on a 7 x 7 grid of its parameter box, that lies on the second within the tolerance, with
@@ -1023,17 +1170,6 @@ internal static class CurveTracer
                     return p;
             }
         return null;
-    }
-
-    // The sine of the angle between the two surfaces' normals at their nearest points (0 where parallel either way)
-    private static double Sine(Surface a, SurfacePoint pa, Surface b, SurfacePoint pb)
-    {
-        var da = a.Derivatives(pa.U, pa.V, 1);
-        var db = b.Derivatives(pb.U, pb.V, 1);
-        var na = da.DerivativeU.Cross(da.DerivativeV);
-        var nb = db.DerivativeU.Cross(db.DerivativeV);
-        double la = na.Magnitude, lb = nb.Magnitude;
-        return la > 0 && lb > 0 ? na.Cross(nb).Magnitude / (la * lb) : 1;
     }
 
     private static BoundedCurve3D Bounded(SectionPiece piece, bool reversed)
