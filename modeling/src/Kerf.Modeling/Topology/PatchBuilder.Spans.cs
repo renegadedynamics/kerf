@@ -58,8 +58,12 @@ internal static partial class PatchBuilder
                 return;
             Take(spans.Each);
             var sites = Sites();
+            var cancel = Cancellation.Current;
             var uv = sites.Select(path).ToArray();
             for (int k = 0; k + 1 < sites.Length; k++)
+            {
+                if ((k & 63) == 63)
+                    cancel.ThrowIfCancellationRequested();
                 for (int axis = 0; axis < 2; axis++)
                 {
                     double x0 = axis == 0 ? uv[k].X : uv[k].Y, x1 = axis == 0 ? uv[k + 1].X : uv[k + 1].Y;
@@ -78,6 +82,7 @@ internal static partial class PatchBuilder
                         Add(0.5 * (a + b));
                     }
                 }
+            }
         }
     }
 
@@ -146,7 +151,140 @@ internal static partial class PatchBuilder
     private static (double[] Knots, int Each) Stretches(Curve3D curve, Interval range)
     {
         var (knots, each) = NetworkBuilder.Stretches(curve, range);
+        var warps = Warps(curve, range);
+        if (warps.Count > 0)
+            knots = [.. knots.Concat(warps).Where(x => x > range.Minimum && x < range.Maximum).Distinct().Order()];
         return (knots, each + 1);
+    }
+
+    // How finely a rational span is parted: its control polygon into eight lengths at most
+    private const int WarpParts = 8;
+
+    /// <summary>
+    /// Breaks inside a rational B-spline's spans (PTB review 2): weights can crowd a span's parameter (a Möbius warp), so a
+    /// span's shape lies in a sliver of its parameter that points even in it step over. Each span, as its rational Bézier
+    /// form (decomposed by knot insertion on the homogeneous poles), is halved in its parameter (de Casteljau) until each
+    /// piece's control polygon is at most an eighth of the span's: by the convex hull property (positive weights) a
+    /// piece's curve is no longer than its polygon, so every piece of the curve is short in space whatever its parameter.
+    /// The pieces' ends are the breaks. A trimmed or offset curve's are its basis's. Halved 40 times at most (a piece then
+    /// a trillionth of its span's parameter). None for a polynomial curve, whose parameter can't crowd that way.
+    /// </summary>
+    private static List<double> Warps(Curve3D curve, Interval range)
+    {
+        var breaks = new List<double>();
+        var basis = curve;
+        while (true)
+        {
+            if (basis is TrimmedCurve3D t)
+                basis = t.BasisCurve;
+            else if (basis is OffsetCurve3D o)
+                basis = o.BasisCurve;
+            else
+                break;
+        }
+        if (basis is not BSplineCurve3D b || !b.IsRational)
+            return breaks;
+        if (b.IsPeriodic)
+            b = b.WithNonPeriodic();
+        int p = b.Degree;
+        var poles = b.ControlPoints;
+        var weights = b.Weights;
+        var u = b.KnotSequence;
+        int n = poles.Count - 1, m = n + p + 1;
+        var pw = new (double X, double Y, double Z, double W)[n + 1];
+        for (int i = 0; i <= n; i++)
+            pw[i] = (weights[i] * poles[i].X, weights[i] * poles[i].Y, weights[i] * poles[i].Z, weights[i]);
+        var cancel = Cancellation.Current;
+        // The NURBS Book's decomposition (A5.6), each span's Bézier poles in turn
+        var q = new (double X, double Y, double Z, double W)[p + 1];
+        var next = new (double X, double Y, double Z, double W)[p + 1];
+        var alphas = new double[p + 1];
+        for (int i = 0; i <= p; i++)
+            q[i] = pw[i];
+        int a = p, bb = p + 1, spans = 0;
+        while (bb < m)
+        {
+            if ((++spans & 63) == 0)
+                cancel.ThrowIfCancellationRequested();
+            int i0 = bb;
+            while (bb < m && u[bb + 1] == u[bb])
+                bb++;
+            int mult = bb - i0 + 1;
+            if (mult < p)
+            {
+                double numer = u[bb] - u[a];
+                for (int j = p; j > mult; j--)
+                    alphas[j - mult - 1] = numer / (u[a + j] - u[a]);
+                int r = p - mult;
+                for (int j = 1; j <= r; j++)
+                {
+                    int save = r - j, s0 = mult + j;
+                    for (int k = p; k >= s0; k--)
+                    {
+                        double al = alphas[k - s0];
+                        q[k] = (al * q[k].X + (1 - al) * q[k - 1].X, al * q[k].Y + (1 - al) * q[k - 1].Y, al * q[k].Z + (1 - al) * q[k - 1].Z, al * q[k].W + (1 - al) * q[k - 1].W);
+                    }
+                    if (bb < m)
+                        next[save] = q[p];
+                }
+            }
+            Halve(q, u[a], u[bb], range, breaks);
+            if (bb < m)
+            {
+                for (int i = p - mult; i <= p; i++)
+                    next[i] = pw[bb - p + i];
+                (q, next) = (next, q);
+                a = bb;
+                bb++;
+            }
+        }
+        return breaks;
+
+        static double Polygon((double X, double Y, double Z, double W)[] h)
+        {
+            double length = 0;
+            for (int i = 0; i + 1 < h.Length; i++)
+            {
+                double dx = h[i + 1].X / h[i + 1].W - h[i].X / h[i].W, dy = h[i + 1].Y / h[i + 1].W - h[i].Y / h[i].W, dz = h[i + 1].Z / h[i + 1].W - h[i].Z / h[i].W;
+                length += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            }
+            return length;
+        }
+
+        static void Halve((double X, double Y, double Z, double W)[] span, double from, double to, Interval range, List<double> into)
+        {
+            if (!(to > range.Minimum) || !(from < range.Maximum) || !(to > from))
+                return;
+            double target = Polygon(span) / WarpParts;
+            if (!(target > 0) || span.Any(h => !(h.W > 0)))
+                return;
+            var stack = new Stack<((double X, double Y, double Z, double W)[] H, double From, double To, int Depth)>();
+            stack.Push((span, from, to, 0));
+            while (stack.Count > 0)
+            {
+                var (h, t0, t1, depth) = stack.Pop();
+                if (depth >= 40 || Polygon(h) <= target)
+                    continue;
+                // de Casteljau at the middle: the left piece's poles down the first column, the right's up the last
+                int d = h.Length - 1;
+                var work = ((double X, double Y, double Z, double W)[])h.Clone();
+                var left = new (double X, double Y, double Z, double W)[d + 1];
+                var right = new (double X, double Y, double Z, double W)[d + 1];
+                left[0] = work[0];
+                right[d] = work[d];
+                for (int level = 1; level <= d; level++)
+                {
+                    for (int i = 0; i + level <= d; i++)
+                        work[i] = (0.5 * (work[i].X + work[i + 1].X), 0.5 * (work[i].Y + work[i + 1].Y), 0.5 * (work[i].Z + work[i + 1].Z), 0.5 * (work[i].W + work[i + 1].W));
+                    left[level] = work[0];
+                    right[d - level] = work[d - level];
+                }
+                double middle = 0.5 * (t0 + t1);
+                into.Add(middle);
+                stack.Push((left, t0, middle, depth + 1));
+                stack.Push((right, middle, t1, depth + 1));
+            }
+        }
     }
 
     /// <summary>A curve on a surface's breaks inside its range, as <see cref="Stretches(Curve3D, Interval)"/>.</summary>
@@ -210,12 +348,17 @@ internal static partial class PatchBuilder
         foreach (double t in onKnots)
             breaks.Add(Fraction(onRange, t));
         var onEdge = new Near(curve, range, accept);
+        var cancel = Cancellation.Current;
         foreach (var run in along)
         {
             var (runKnots, runEach) = Stretches(run.Curve, run.Range);
             breaks.Take(runEach);
-            foreach (double t in runKnots)
-                breaks.Add(Fraction(range, onEdge.Parameter(run.Curve.Evaluate(t))));
+            for (int k = 0; k < runKnots.Length; k++)
+            {
+                if ((k & 63) == 63)
+                    cancel.ThrowIfCancellationRequested();
+                breaks.Add(Fraction(range, onEdge.Parameter(run.Curve.Evaluate(runKnots[k]))));
+            }
         }
         breaks.Crossings(s => onFace.Evaluate(onRange.Minimum + (onRange.Maximum - onRange.Minimum) * s), spans);
         var points = breaks.Inner().Select(s => curve.Evaluate(range.Minimum + (range.Maximum - range.Minimum) * s)).ToList();
@@ -235,8 +378,12 @@ internal static partial class PatchBuilder
             double f = Fraction(run.Range, t);
             breaks.Add(run.Forward ? f : 1 - f);
         }
+        var cancel = Cancellation.Current;
+        int count = 0;
         foreach (var p in points)
         {
+            if ((++count & 63) == 0)
+                cancel.ThrowIfCancellationRequested();
             double f = Fraction(run.Range, onRun.Parameter(p));
             breaks.Add(run.Forward ? f : 1 - f);
         }

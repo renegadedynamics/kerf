@@ -135,10 +135,10 @@ public class PatchMeasureTests(ITestOutputHelper output)
         {
             output.WriteLine("refused: " + string.Join("; ", made.Diagnostics));
             var error = made.Diagnostics.First(d => d.IsError);
-            // Loud, past the tolerance: the first error may be the plate's, tried after the fill, which bends some way
-            // toward the tooth (its own figure, measured as the fill's is)
+            // Loud, with about the tooth's height (two thirds of the lift): the tip, not the flank the surface's points
+            // nearest the edge see (review 2)
             Assert.Equal(ModelingDiagnostics.PatchInexact, error.Code);
-            Assert.True(error.TryGetValue("deviation", out var deviation) && error.TryGetValue("tolerance", out var tolerance) && deviation > tolerance, $"{deviation}");
+            Assert.True(error.TryGetValue("deviation", out var deviation) && deviation >= 0.25 * h, $"{deviation}");
             Assert.True(h > 2.6e-5, "a tooth within the tolerance is refused");
             return;
         }
@@ -197,5 +197,137 @@ public class PatchMeasureTests(ITestOutputHelper output)
         var face = made.Value.Faces().Single();
         double here = Enumerable.Range(0, 40001).Max(k => face.ParametersOf(curve!.Evaluate(0.52 + 0.03 * k / 40000)).Gap);
         Assert.True(here <= made.Value.Report.Edges[0].Deviation * (1 + 1e-6) + 1e-12, $"{here} against {made.Value.Report.Edges[0].Deviation}");
+    }
+
+    // ---- Review 2: a tolerance the tooth's flank passes, and a rational span whose weights crowd its parameter ----
+
+    // Refused past the tolerance with the error's own figure no less than `least`; or built, the figure stated no less than
+    // the curve's largest gap from the face's untrimmed surface, measured here at the parameters given
+    private void StatedOrRefused(Result<Patch> made, BSplineCurve3D curve, IEnumerable<double> at, double least, string name)
+    {
+        if (!made.IsSuccess)
+        {
+            var error = made.Diagnostics.First(d => d.IsError);
+            output.WriteLine(FormattableString.Invariant($"{name}: refused, {error.Code} {(error.TryGetValue("deviation", out var v) ? v : double.NaN):G4}"));
+            // Loud either way; refused as inexact, with the figure. (Weights up to 1e9 the fill can't build at all,
+            // patch-failed; the polynomial tooth's C0 corners the loop check takes for a crossing, patch-loop-crosses)
+            if (error.Code != ModelingDiagnostics.PatchInexact)
+                return;
+            Assert.True(error.TryGetValue("deviation", out var deviation) && error.TryGetValue("tolerance", out var tolerance) && deviation > tolerance && deviation >= least,
+                        $"{deviation} against {least}");
+            return;
+        }
+        var face = made.Value.Faces().Single();
+        double here = at.Max(s => face.ParametersOf(curve.Evaluate(s)).Gap);
+        double stated = made.Value.Report.Edges[0].Deviation;
+        output.WriteLine(FormattableString.Invariant($"{name}: {made.Value.Report.Construction}, stated {stated:G4} (T {made.Value.Report.AppliedTolerance:G3}), here {here:G4}"));
+        Assert.True(here <= stated * (1 + 1e-6) + 1e-12, $"{here} against the stated {stated}");
+    }
+
+    [Theory]
+    [InlineData(1e-3, 0.002)]
+    [InlineData(1e-3, 0.0012)]
+    [InlineData(1e-3, 0.0005)]
+    [InlineData(1e-6, 0.002)]
+    [InlineData(1e-6, 2e-7)]
+    public void A_tooth_is_stated_by_its_tip_at_any_tolerance(double tolerance, double h)
+    {
+        // Review 2's first: at 1e-3 the fill passed within the tolerance of the tooth's flanks, and the surface's points
+        // measured to the edge's nearest points stated 4.9e-4 where the tooth's tip is 1.33e-3 off
+        const double e = 1e-4, s0 = 68.5 / 128;
+        BSplineCurve3D? curve = null;
+        var loop = Pentagon((p, q) => ShapeFactory.FromCurve(curve = ToothedLine(p, q, s0, e, new Vector3D(0, 0, h))).Value);
+        var made = Patch.Make(Shapes(loop), new PatchOptions { Tolerance = tolerance });
+        StatedOrRefused(made, curve!, Dense(curve!, s0, e), Math.Min(0.25 * h, tolerance), FormattableString.Invariant($"T {tolerance}, h {h}"));
+    }
+
+    // A straight side with one cubic span as a tooth of width w along it, centered at the side's middle, its poles' heights
+    // (0, H/3, -H, 0), joined C0 to straight pieces either side; the tooth's weights 1e3 rho^i (a Möbius warp: the same
+    // shape, its parameter crowded toward the span's start, the deep hump in the last thousandth of it at rho 1e-2)
+    internal static BSplineCurve3D Warped(Point3D a, Point3D b, double w, double h, double rho)
+    {
+        var d = b - a;
+        double length = d.Magnitude;
+        var dir = d * (1 / length);
+        var up = new Vector3D(0, 0, 1);
+        var t0 = a + dir * (0.5 * length - 0.5 * w);
+        var t1 = t0 + dir * w;
+        double[] z = [0, h / 3, -h, 0];
+        var poles = new List<Point3D>();
+        for (int i = 0; i < 4; i++)
+            poles.Add(a + (t0 - a) * (i / 3.0));
+        for (int i = 1; i < 4; i++)
+            poles.Add(t0 + dir * (w * i / 3) + up * z[i]);
+        for (int i = 1; i < 4; i++)
+            poles.Add(t1 + (b - t1) * (i / 3.0));
+        double w0 = 1e3, r3 = rho * rho * rho;
+        double[] weights = [w0, w0, w0, w0, w0 * rho, w0 * rho * rho, w0 * r3, w0 * r3, w0 * r3, w0 * r3];
+        return new BSplineCurve3D([.. poles], [0, 0.45, 0.55, 1], [4, 3, 3, 4], 3, weights: rho == 1 ? [] : weights);
+    }
+
+    [Theory]
+    [InlineData(4e-5, 2e-4, 1e-2)]
+    [InlineData(4e-4, 2e-4, 1e-2)]
+    [InlineData(4e-5, 2e-4, 1e-1)]
+    [InlineData(4e-5, 2e-4, 1e-3)]
+    [InlineData(4e-5, 2e-4, 1e2)]
+    [InlineData(4e-5, 2e-4, 1)]
+    [InlineData(4e-5, 5e-6, 1e-2)]
+    public void A_rational_span_crowding_its_parameter_is_measured_through(double w, double h, double rho)
+    {
+        // Review 2's second: even points in the tooth's span's parameter all fell before its deep hump (7.6e-5 off), and
+        // the plate was built stating 1.2e-5. Measured here at 200,001 points of the span (the hump in its last thousandth
+        // takes some 200), and on a span's every 1/1,000,000 near its ends too
+        BSplineCurve3D? curve = null;
+        var loop = Pentagon((p, q) => ShapeFactory.FromCurve(curve = Warped(p, q, w, h, rho)).Value);
+        var made = Patch.Make(Shapes(loop));
+        IEnumerable<double> At()
+        {
+            for (int k = 0; k <= 200000; k++)
+                yield return 0.45 + 0.1 * k / 200000;
+            for (int k = 0; k <= 2000; k++)
+            {
+                yield return 0.45 + 1e-4 * k / 2000;
+                yield return 0.55 - 1e-4 * k / 2000;
+            }
+        }
+        // The hump's height: the deep one, 0.38 H or so (refused figures no less than a quarter of it)
+        StatedOrRefused(made, curve!, At(), h > 1e-4 ? 0.05 * h : 0, FormattableString.Invariant($"w {w}, H {h}, rho {rho}"));
+    }
+
+    [Fact]
+    public void A_measure_of_many_spans_honors_cancellation()
+    {
+        // Review 2: a wavy side of 2,000 spans the patch can't follow (each pole 1e-3 up or down), cancelled after 2 s:
+        // every loop over its spans checks the caller's cancellation, so it stops soon after
+        var loop = Pentagon((p, q) =>
+        {
+            const int spans = 2000;
+            double[] knots = [.. Enumerable.Range(0, spans + 1).Select(k => (double)k / spans)];
+            double[] full = [0, 0, 0, .. knots, 1, 1, 1];
+            var poles = Enumerable.Range(0, spans + 3).Select(i =>
+            {
+                double g = (full[i + 1] + full[i + 2] + full[i + 3]) / 3;
+                return P(p.X + g * (q.X - p.X), p.Y + g * (q.Y - p.Y), i == 0 || i == spans + 2 ? 0 : (i % 2 == 0 ? 1e-3 : -1e-3));
+            }).ToArray();
+            int[] multiplicities = [.. knots.Select((_, k) => k == 0 || k == spans ? 4 : 1)];
+            return ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, 3)).Value;
+        });
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Exception? thrown = null;
+        try
+        {
+            using (Cancellation.Use(cancel.Token))
+                Patch.Make(Shapes(loop));
+        }
+        catch (OperationCanceledException x)
+        {
+            thrown = x;
+        }
+        watch.Stop();
+        output.WriteLine(FormattableString.Invariant($"cancelled after {watch.Elapsed.TotalSeconds:F1} s"));
+        Assert.NotNull(thrown);
+        Assert.True(watch.Elapsed.TotalSeconds < 12, $"{watch.Elapsed.TotalSeconds}");
     }
 }

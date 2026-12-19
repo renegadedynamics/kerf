@@ -1741,16 +1741,27 @@ internal static partial class PatchBuilder
         for (int k = 0; k < patchEdges.Count; k++)
         {
             var along = runsOf[k].Select(i => runs[i]).ToList();
-            var (_, _, _, onFace, onRange) = patchEdges[k];
+            var (_, edgeCurve, edgeRange, onFace, onRange) = patchEdges[k];
             var (breaks, breakPoints) = EdgeBreaks(patchEdges[k], along, spans, accept);
             var nears = along.Select(r => new Near(r.Curve, r.Range, accept)).ToList();
             edgePoints[k] = breakPoints;
+            var sites = breaks.Sites();
             faceSide[k] = Largest(s =>
             {
                 var uv = onFace.Evaluate(onRange.Minimum + (onRange.Maximum - onRange.Minimum) * s);
                 var p = surface.Evaluate(uv.X, uv.Y);
                 return nears.Min(r => r.Distance(p));
-            }, breaks.Sites());
+            }, sites);
+            // And the patch edge's own points from the surface (PTB review 2): the surface's points measured to the nearest
+            // point of the loop's edge find only a narrow tooth's flank, never its tip, where the patch edge is the given
+            // curve itself. Each point's foot on the surface by Newton's steps from its curve on the face, a point of the
+            // surface, so never nearer than the surface truly is
+            faceSide[k] = Math.Max(faceSide[k], Largest(s =>
+            {
+                var uv = onFace.Evaluate(onRange.Minimum + (onRange.Maximum - onRange.Minimum) * s);
+                var p = edgeCurve.Evaluate(edgeRange.Minimum + (edgeRange.Maximum - edgeRange.Minimum) * s);
+                return NearestOn(surface, p, uv.X, uv.Y).DistanceTo(p);
+            }, sites));
         }
         var reports = new PatchEdgeReport[runs.Count];
         double? largestAngle = null;
