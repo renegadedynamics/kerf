@@ -209,12 +209,25 @@ LoftReport report = duct.Value.Report;   // seams, connectors (chosen or given),
 var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
 ```
 
-The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
-edge along the loft, and the faces share their edges as built. No face wraps round onto itself: a closed loop joined at
-its seam alone (circles, ellipses) is cut in two, so a loft of circles has two side faces where OCCT's ThruSections has
-one with a seam edge (`LoftReport.LateralFaceCount` gives the count). Before it returns, the loft proves from its surfaces'
-poles that it doesn't fold or pinch and that its parts that don't meet lie apart (a Straight loft's faces either side of
-a section meeting only along it); one that does fails with
+The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every corner, smooth join and
+connector is an edge along the loft, and the faces share their edges as built. A loop of circles on one axis whose bands
+run straight between them (two circles, or a Straight loft of circles) is one side face round, with a seam line where
+its first face starts, as in OCCT's ThruSections and other CAD systems: the exact cylinder or cone
+(`LoftReport.LateralFaces` is `LoftLateralFaces.Revolved`), each section's edge its circle. Other loops without corners
+(ellipses, offset circles, splines, a smooth loft of circles) keep a face between each two joined points in 0.13.0
+(`LoftLateralFaces.Split`): joining them exactly is built, but held back until the kernel's shell opens every such face
+and a Boolean on a surface of revolution costs no more. `LoftReport.LateralFaceCount` gives the count, and each hole's
+`HoleChain` its own.
+
+```csharp
+var tube = Loft([Frame3D.XY * new Circle(10), Frame3D.XY.Offset(20) * new Circle(6)]).Value;
+// tube.Report.LateralFaces == LoftLateralFaces.Revolved: one conical side face, two circular edges and a seam line
+var funnel = Loft([Frame3D.XY * new Ellipse(12, 4), Frame3D.XY.Offset(20) * new Circle(8)]).Value;
+// funnel.Report.LateralFaces == LoftLateralFaces.Split: two B-spline side faces, as in 0.12.0
+```
+
+Before it returns, the loft proves from its surfaces' poles that it doesn't fold or pinch and that its parts that don't
+meet lie apart (a Straight loft's faces either side of a section meeting only along it); one that does fails with
 `construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. The proof's work grows with the number
@@ -225,9 +238,9 @@ exact curve pairs more than a thousandth of a face away from equal arc length, t
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
 reparametrized (fitted within 1e-8 mm of the same curves run evenly, at the face's own degree where that serves), at
 roughly 7 to 25 times the poles and 1 to 6 times the time of the loft by arc length, and longer for later Booleans on
-it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
-vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
-`modeling.loft-ring-twisted`.
+it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail
+with `modeling.loft-connectors-cross`, a vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose
+connectors don't come round with `modeling.loft-ring-twisted`.
 
 Sections may be faces with holes: each hole is carried through every section as a hole through the solid, lofted by
 the outer's rule, spacing and end conditions, and the caps are faces with the holes (a ring's holes run right round

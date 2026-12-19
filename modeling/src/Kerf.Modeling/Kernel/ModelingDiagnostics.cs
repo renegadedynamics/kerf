@@ -219,7 +219,9 @@ public static class ModelingDiagnostics
     /// A warning: within a loft's face, two consecutive sections' exact curves don't run evenly together, so the
     /// pairing strays from equal arc length (or parameter) by more than a thousandth of the face's width (by
     /// <see cref="LoftPairing.ArcLengthThroughout"/>, more than 1e-5, where the curves couldn't be reparametrized):
-    /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
+    /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> (the part of
+    /// the side between two neighboring joined points, from the seam: a face of its own where the loop is split, a part
+    /// of its one face round where it is joined, decision 94601) and
     /// <c>section</c> (the pair's first, from 0), and by arc length throughout <c>fell-back</c>, 1 where the loft with its
     /// curves made to run evenly was refused and the loft as made built in its place. The joined points (vertices,
     /// connectors, seams) are exact. Also, with <c>fell-back</c> 1 alone, where <see cref="CornerPairing.Matched"/> joined
@@ -227,6 +229,15 @@ public static class ModelingDiagnostics
     /// so its sections are paired by arc length from their seams instead (decision 3376).
     /// </summary>
     public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
+
+    /// <summary>
+    /// An info: a loft's loop without corners, smooth joins or connectors (one that would be one face round, decision
+    /// 94601) is left a face between each two joined points, and why: its faces would meet at a slight angle between
+    /// sections, they are rational of several spans, or joined they would stray or not make a valid result (decision
+    /// 94603). <c>modeling.loft-faces-split</c>, its values <c>loop</c> (0 the outer, a hole's place after it, -1 every
+    /// loop where the joined result failed) and <c>faces</c> (the faces it is left in). The shape is the same either way.
+    /// </summary>
+    public static DiagnosticCode LoftFacesSplit { get; } = new("modeling.loft-faces-split");
 
     /// <summary>
     /// A loft whose surfaces couldn't be shown free of folds or crossings near a point, though none was found
