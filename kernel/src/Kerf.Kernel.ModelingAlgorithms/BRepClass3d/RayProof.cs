@@ -104,43 +104,47 @@ internal sealed class SplinePatches
 
         try
         {
-            // Kerf (decision 97701, review 2): the whole surface is cut into its Bézier patches at its own knots, and each
-            // patch the face's box meets is cut down to it by de Casteljau (bounded as every cut is). Cut by the converter
-            // at the box's bounds, a bound within PConfusion / 2 of a knot was moved onto the knot, inward, leaving a strip
-            // of the face with no patch (a crossing there was missed, proved), and Segment ran its de Boor steps at a bound
-            // within its own eps of a knot while recording the knot (patches 1e-8 off the surface, against a bound of
-            // 1e-10)
-            List<Patch>? surfacePatches = null;
-            if (basis is BSplineSurface full)
-            {
-                var converter = new BSplineSurfaceToBezierSurface(full);
-                var uKnots = new NCollection_Array1<double>(1, converter.UPatchCount + 1);
-                var vKnots = new NCollection_Array1<double>(1, converter.VPatchCount + 1);
-                converter.UKnots(uKnots);
-                converter.VKnots(vKnots);
-                surfacePatches = [];
-                for (int i = 1; i <= converter.UPatchCount; i++)
-                {
-                    for (int j = 1; j <= converter.VPatchCount; j++)
-                    {
-                        surfacePatches.Add(Homogeneous(converter.Patch(i, j), trsf, uKnots[i], uKnots[i + 1], vKnots[j], vKnots[j + 1], conversion, localScale));
-                    }
-                }
-            }
-
             foreach ((double a, double b, double uShift, double uBefore, double uAfter) in uTurns)
             {
                 foreach ((double c, double d, double vShift, double vBefore, double vAfter) in vTurns)
                 {
                     int first = patches.Count;
-                    if (surfacePatches is not null)
+                    if (basis is BSplineSurface bspline)
                     {
-                        foreach (Patch patch in surfacePatches)
+                        // Kerf (decision 97701, reviews 2 and 3): the surface is cut into its Bézier patches over the knots
+                        // that hold the face's box (the knots' own values, so the converter has no bound to move onto a
+                        // knot and Segment none to step at short of one), and each patch the box meets is cut down to it
+                        // by de Casteljau (bounded as every cut is). Cut by the converter at the box's bounds, a bound
+                        // within PConfusion / 2 of a knot was moved onto it, inward, leaving a strip with no patch (a
+                        // crossing there was missed, proved), and Segment's steps ran at a bound while recording the knot
+                        // (patches 1e-8 off the surface against a bound of 1e-10). Only the spans the box reaches: the
+                        // whole surface, for each face, cost 60 to 100 times as much on faces of one span of a large one
+                        (double ka, double kb) = KnotsAround(bspline.InternalUKnots(), a, b);
+                        (double kc, double kd) = KnotsAround(bspline.InternalVKnots(), c, d);
+                        var converter = new BSplineSurfaceToBezierSurface(bspline, ka, kb, kc, kd, global::Kerf.Engine.Foundation.Precision.PConfusion());
+                        var uKnots = new NCollection_Array1<double>(1, converter.UPatchCount + 1);
+                        var vKnots = new NCollection_Array1<double>(1, converter.VPatchCount + 1);
+                        converter.UKnots(uKnots);
+                        converter.VKnots(vKnots);
+                        if (uKnots[1] > a || uKnots[converter.UPatchCount + 1] < b || vKnots[1] > c || vKnots[converter.VPatchCount + 1] < d)
                         {
-                            if (patch.U1 > a && patch.U0 < b && patch.V1 > c && patch.V0 < d)
+                            return null;
+                        }
+
+                        for (int i = 1; i <= converter.UPatchCount; i++)
+                        {
+                            for (int j = 1; j <= converter.VPatchCount; j++)
                             {
-                                Patch cut = Restricted(patch, a, b, c, d);
-                                patches.Add(cut with { U0 = cut.U0 + uShift, U1 = cut.U1 + uShift, V0 = cut.V0 + vShift, V1 = cut.V1 + vShift });
+                                if (uKnots[i + 1] > a && uKnots[i] < b && vKnots[j + 1] > c && vKnots[j] < d)
+                                {
+                                    Patch patch = Homogeneous(converter.Patch(i, j), trsf, uKnots[i], uKnots[i + 1], vKnots[j], vKnots[j + 1], conversion, localScale);
+                                    if (Restricted(patch, a, b, c, d) is not { } cut)
+                                    {
+                                        return null;
+                                    }
+
+                                    patches.Add(cut with { U0 = cut.U0 + uShift, U1 = cut.U1 + uShift, V0 = cut.V0 + vShift, V1 = cut.V1 + vShift });
+                                }
                             }
                         }
                     }
@@ -148,7 +152,12 @@ internal sealed class SplinePatches
                     {
                         // A Bézier surface is one patch on [0, 1] x [0, 1], cut down to the face's box (never periodic)
                         Patch whole = Homogeneous((BezierSurface)basis, trsf, 0, 1, 0, 1, 0, localScale);
-                        patches.Add(Restricted(whole, a, b, c, d));
+                        if (Restricted(whole, a, b, c, d) is not { } cut)
+                        {
+                            return null;
+                        }
+
+                        patches.Add(cut);
                     }
 
                     if (uBefore > 0 || uAfter > 0 || vBefore > 0 || vAfter > 0)
@@ -451,41 +460,91 @@ internal sealed class SplinePatches
 
     // The part of a patch over [a, b] x [c, d], inside its own range. Kerf (decision 97701, review 2): each cut's t is
     // stepped outward until the cut, as Split computes it, is at or past the bound, so the part holds the whole box
-    private static Patch Restricted(Patch patch, double a, double b, double c, double d)
+    // (review 3: null where a cut can't be brought to its bound, rather than a part short of it)
+    private static Patch? Restricted(Patch patch, double a, double b, double c, double d)
     {
+        double t;
         if (a > patch.U0)
         {
-            patch = RayProof.Split(patch, true, Outward(patch.U0, patch.U1, a, false)).High;
+            if (!(Outward(patch.U0, patch.U1, a, false) is var ta && ta >= 0))
+            {
+                return null;
+            }
+
+            patch = RayProof.Split(patch, true, ta).High;
         }
 
         if (b < patch.U1)
         {
-            patch = RayProof.Split(patch, true, Outward(patch.U0, patch.U1, b, true)).Low;
+            if (!((t = Outward(patch.U0, patch.U1, b, true)) >= 0))
+            {
+                return null;
+            }
+
+            patch = RayProof.Split(patch, true, t).Low;
         }
 
         if (c > patch.V0)
         {
-            patch = RayProof.Split(patch, false, Outward(patch.V0, patch.V1, c, false)).High;
+            if (!((t = Outward(patch.V0, patch.V1, c, false)) >= 0))
+            {
+                return null;
+            }
+
+            patch = RayProof.Split(patch, false, t).High;
         }
 
         if (d < patch.V1)
         {
-            patch = RayProof.Split(patch, false, Outward(patch.V0, patch.V1, d, true)).Low;
+            if (!((t = Outward(patch.V0, patch.V1, d, true)) >= 0))
+            {
+                return null;
+            }
+
+            patch = RayProof.Split(patch, false, t).Low;
         }
 
         return patch;
     }
 
-    // The t at which Split cuts [lo, hi] at or below `at` (or, `above`, at or above it)
+    // The t in [0, 1] at which Split cuts [lo, hi] at or below `at` (or, `above`, at or above it); NaN where 64 ulps of t
+    // don't bring it there
     private static double Outward(double lo, double hi, double at, bool above)
     {
-        double t = (at - lo) / (hi - lo);
-        for (int k = 0; k < 64 && (above ? lo + (t * (hi - lo)) < at : lo + (t * (hi - lo)) > at); k++)
+        double t = Math.Clamp((at - lo) / (hi - lo), 0, 1);
+        for (int k = 0; k < 64; k++)
         {
-            t = above ? Math.BitIncrement(t) : Math.BitDecrement(t);
+            double cut = lo + (t * (hi - lo));
+            if (above ? cut >= at : cut <= at)
+            {
+                return t;
+            }
+
+            t = above ? Math.Min(1, Math.BitIncrement(t)) : Math.Max(0, Math.BitDecrement(t));
         }
 
-        return Math.Clamp(t, 0, 1);
+        return double.NaN;
+    }
+
+    // The knots at or outside [a, b]: the greatest at or below a and the least at or above b (the ends where none)
+    private static (double Low, double High) KnotsAround(NCollection_Array1<double> knots, double a, double b)
+    {
+        double low = knots[knots.Lower()], high = knots[knots.Upper()];
+        for (int k = knots.Lower(); k <= knots.Upper(); k++)
+        {
+            if (knots[k] <= a)
+            {
+                low = knots[k];
+            }
+
+            if (knots[k] >= b)
+            {
+                high = knots[k];
+                break;
+            }
+        }
+
+        return (low, high);
     }
 }
 
@@ -845,12 +904,8 @@ internal static class RayProof
         {
             if (Newton(surface, patch, frame, size, out Crossing crossing))
             {
-                if (crossing.W >= frame.From && crossing.W <= frame.To)
-                {
-                    Add(found, firstFound, crossing);
-                }
-
-                return true;
+                // A crossing that can't be told from another going the other way leaves the range unproved (review 3)
+                return !(crossing.W >= frame.From && crossing.W <= frame.To) || Add(found, firstFound, crossing);
             }
         }
 
@@ -868,18 +923,23 @@ internal static class RayProof
 
     // A crossing found twice (on two patches' common side) is added once. Kerf (decision 97701, review 2): only where each
     // lies in the box the other's patch accepted it in, so on their common side: by W alone (within 1e-9 of 1 + |W|), two
-    // crossings of a V-shaped face 5e-7 apart, 1000 along the line, were one, and the point read the wrong side
-    private static void Add(List<Crossing> found, int first, in Crossing crossing)
+    // crossings of a V-shaped face 5e-7 apart, 1000 along the line, were one, and the point read the wrong side. Review 3:
+    // the boxes reach a hair (1e-9 of the patch) past the side, so two crossings either side of a crease within it still
+    // met; where the two would be merged but one enters and the other leaves, they can't be one crossing found twice, and
+    // the search is unproved (false), never decided from the farther one. Two of one way merged wrongly would leave the
+    // nearest crossing and its way unchanged, which is what the classifier reads (a parity count could be off by one)
+    private static bool Add(List<Crossing> found, int first, in Crossing crossing)
     {
         for (int i = first; i < found.Count; i++)
         {
             if (Math.Abs(found[i].W - crossing.W) <= 1e-9 * (1 + Math.Abs(crossing.W)) && found[i].In(crossing) && crossing.In(found[i]))
             {
-                return;
+                return found[i].Leaving == crossing.Leaving;
             }
         }
 
         found.Add(crossing);
+        return true;
     }
 
     // The largest distance between neighbouring poles along U (or V)

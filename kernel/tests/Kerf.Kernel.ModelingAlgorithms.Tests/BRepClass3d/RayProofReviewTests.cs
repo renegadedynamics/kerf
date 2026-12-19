@@ -147,4 +147,55 @@ public class RayProofReviewTests(Xunit.Abstractions.ITestOutputHelper output)
         _output.WriteLine($"exact surface's farthest point from the patches: {worst:G3}; the patches' stated bound {bound:G3}");
         Assert.True(worst <= bound, $"{worst:G3} > {bound:G3}");
     }
+
+    // Review 3: the V's two crossings within the hair of the crease (u = 1) the leaves share: both counted, or unproved
+    [Theory]
+    [InlineData(2.5e-7, 1000)]
+    [InlineData(5e-9, 1000)]
+    [InlineData(1e-9, 1000)]
+    [InlineData(5e-10, 1)]
+    public void Two_crossings_either_side_of_a_crease_are_both_counted_or_unproved(double x0, double far)
+    {
+        var poles = new NCollection_Array2<Point3D>(1, 3, 1, 2);
+        for (int j = 1; j <= 2; j++)
+        {
+            double y = (j - 1) * 10.0;
+            poles[1, j] = new Point3D(10, y, 10);
+            poles[2, j] = new Point3D(0, y, 0);
+            poles[3, j] = new Point3D(10, y, -10);
+        }
+        var surface = new BSplineSurface(poles, A(0, 1, 2), A(0, 1), M(2, 1, 2), M(2, 2), 1, 1);
+        Face face = ShapeFactory.FromSurface(surface, boundary: null).Value;
+        var (outcome, found) = Cross(face, new Point3D(x0, 5, -far), new Direction3D(0, 0, 1), 2 * far);
+        Assert.True(outcome != RayProof.Outcome.Proved || found.Count == 2, $"proved with {found.Count} crossings");
+    }
+
+    // Review 3: one face per 4th span of a 40 x 40-span bicubic surface, each trimmed to half a span: their patches are
+    // made from the spans each reaches, not the whole surface (which took 60 to 100 times as long). Generous bound: 1 s for
+    // the 100 faces (about 10 ms measured before review 2)
+    [Fact]
+    public void Patches_of_one_span_faces_of_a_many_span_surface_cost_their_spans_only()
+    {
+        int n = 40, deg = 3, np = n + deg;
+        var poles = new NCollection_Array2<Point3D>(1, np, 1, np);
+        var random = new Random(3);
+        for (int i = 1; i <= np; i++) { for (int j = 1; j <= np; j++) { poles[i, j] = new Point3D(i, j, random.NextDouble()); } }
+        var knots = new double[n + 1];
+        var mults = new int[n + 1];
+        for (int k = 0; k <= n; k++) { knots[k] = k; mults[k] = k == 0 || k == n ? deg + 1 : 1; }
+        var surface = new BSplineSurface(poles, A(knots), A(knots), M(mults), M(mults), deg, deg);
+        var faces = new List<Face>();
+        for (int i = 0; i < n; i += 4) { for (int j = 0; j < n; j += 4) { faces.Add(ShapeFactory.FromSurface(new TrimmedSurface(surface, i + 0.25, i + 0.75, j + 0.25, j + 0.75), boundary: null).Value); } }
+        double best = double.MaxValue;
+        for (int round = 0; round < 3; round++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int count = 0;
+            foreach (Face f in faces) { count += SplinePatches.Of(f)!.Patches.Length; }
+            best = Math.Min(best, watch.Elapsed.TotalMilliseconds);
+            Assert.Equal(faces.Count, count);
+        }
+        _output.WriteLine($"{faces.Count} one-span faces: {best:F1} ms");
+        Assert.True(best < 1000, $"{best:F0} ms");
+    }
 }
