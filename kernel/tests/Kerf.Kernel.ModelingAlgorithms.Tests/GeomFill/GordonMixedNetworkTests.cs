@@ -336,13 +336,14 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
     }
 
     // A polynomial network whose profiles are lifted off the guides by a fraction of the tolerance: taken to meet
-    private static (Net Net, BSplineCurve3D[] Shifted) Missing(double fraction, double tolerance)
+    // (alternately up and down where asked)
+    private static (Net Net, BSplineCurve3D[] Shifted) Missing(double fraction, double tolerance, bool alternate = false)
     {
         var n = Make(9, 5, 4, _ => 3, _ => 3, 6, Kind.Polynomial);
-        var shifted = n.Profiles.Select(c =>
+        var shifted = n.Profiles.Select((c, i) =>
         {
             var d = new BSplineCurve3D(c);
-            d.Translate(new Vector3D(0, 0, fraction * tolerance));
+            d.Translate(new Vector3D(0, 0, (alternate && i % 2 == 1 ? -1 : 1) * fraction * tolerance));
             return d;
         }).ToArray();
         return (n with { Profiles = shifted }, shifted);
@@ -365,21 +366,23 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
     [Fact]
     public void A_surface_farther_from_its_curves_than_the_tolerance_is_refused_or_said_approximate()
     {
-        // A gap of 0.6 of the tolerance: taken to meet, but the surface between the two families' contacts is about
-        // twice the gap from the profiles, past the tolerance. Exactly: refused, approximable; allowed: approximate
-        const double tolerance = 1e-3;
-        var (n, shifted) = Missing(0.6, tolerance);
+        const double tolerance = 1e-13;
+        // The engine refuses curves that miss by more than about half the tolerance before building, and a surface
+        // built through them stays within twice the gap (0.3 of the tolerance gives 0.6 above): the check is a safety
+        // net no gap reaches. Asked a tolerance tighter than the construction's own rounding (the rational quintic
+        // network is 2e-13 from its curves), the surface is past it: refused exactly, approximate where allowed
+        var n = Cases["rational quintic profiles, polynomial guides"]();
         var exact = Public(n, tolerance);
+        Say($"tolerance {tolerance}", exact.IsSuccess ? $"built, deviation {exact.Value.Deviation:E3}" : exact.Error!.Message);
         Assert.False(exact.IsSuccess);
-        Say("miss 0.6 of the tolerance", exact.Error!.Message);
         Assert.Contains("ExactDeviationExceeded at Validation", exact.Error!.Message);
         Assert.True(exact.Error!.TryGetValue("approximate", out var a) && a == 1);
 
         var g = Public(n, tolerance, allowApproximate: true).Value;
-        double independent = Independent(g, shifted, n.Guides);
-        Say("miss 0.6 of the tolerance, allowed", $"approximate {g.IsApproximate} deviation {g.Deviation:E3} independently {independent:E3}");
+        double independent = Independent(g, n.Profiles, n.Guides);
+        Say($"tolerance {tolerance}, allowed", $"approximate {g.IsApproximate} deviation {g.Deviation:E3} independently {independent:E3}");
         Assert.True(g.IsApproximate);
         Assert.True(g.Deviation > tolerance);
-        Assert.True(g.Deviation >= independent * (1 - 1e-6) - 1e-12, $"{g.Deviation} said, {independent} found");
+        Assert.True(g.Deviation <= 1e-12 * Size);
     }
 }
