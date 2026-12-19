@@ -817,8 +817,8 @@ internal static partial class ControlledLoft
     /// exception of a bug's kind (as the kernel's <c>Refusal.IsBugKind</c>: a null reference, a bad cast, an index out of range, a division
     /// by zero), but .NET's own ArgumentOutOfRangeException, which the layer throws as misuse itself (IsFault). Not caught: the layer's own
     /// argument exceptions (a section of no kind a loft takes, a point not near its section; the caller's broken
-    /// precondition, decision 3034), the loft's own failures (ModelingExceptions, its time limit's among them: the net
-    /// changes nothing about how long a loft may run), cancellation, and anything else.
+    /// precondition, decision 3034), the loft's own failures (ModelingExceptions, its work budget's among them: the net
+    /// changes nothing about how much work a loft may do), cancellation, and anything else.
     /// </summary>
     internal static T Netted<T>(Func<T> build)
     {
@@ -858,7 +858,7 @@ internal static partial class ControlledLoft
         return new LoftedSurface((Sketch)made, report);
     }
 
-    private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofClock? clock = null)
+    private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofBudget? budget = null)
     {
         // Where a pair was matched by its smooth joins (decision 3376) and the loft so built is refused as folding or
         // unproved, it is built again with the pairs paired as before 0.12 (by arc length from the seams the shapes
@@ -866,10 +866,10 @@ internal static partial class ControlledLoft
         // drawn cut 0.05 from a corner made bands too thin for the crossing proof to tell apart). The fall back is warned
         // (review 5 of SW1, S9; as decision 3051's): the loft is not the one Matched defines for these sections, but one
         // paired by arc length from the seams, and why
-        // (only the loft asked for, not its weight hint's trials, which pass their clock and whose refusals are their answer)
-        if (clock is not null || SmoothJoinsOff.Value)
-            return RunPaired(given, options, surface, objects, clock ?? new ProofClock(options.TimeLimit));
-        clock = new ProofClock(options.TimeLimit);
+        // (only the loft asked for, not its weight hint's trials, which pass their budget and whose refusals are their answer)
+        if (budget is not null || SmoothJoinsOff.Value)
+            return RunPaired(given, options, surface, objects, budget ?? new ProofBudget(options.WorkLimitScale));
+        budget = new ProofBudget(options.WorkLimitScale);
         var matched = SmoothJoinsMatched.Value;
         SmoothJoinsMatched.Value = false;
         try
@@ -877,7 +877,7 @@ internal static partial class ControlledLoft
             using var trial = WarningLog.Trying();
             try
             {
-                var built = RunPaired(given, options, surface, objects, clock);
+                var built = RunPaired(given, options, surface, objects, budget);
                 trial.Stands();
                 return built;
             }
@@ -896,7 +896,7 @@ internal static partial class ControlledLoft
             SmoothJoinsOff.Value = true;
             try
             {
-                var built = RunPaired(given, options, surface, objects, clock);
+                var built = RunPaired(given, options, surface, objects, budget);
                 WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
                     $"The loft with its sections' smooth joins joined feature to feature was refused ({e.Error.Code}: {e.Error.Message}), so its sections are paired by arc length from their seams instead, not joined feature to feature. Connectors place points exactly where they matter."))
                     .WithValue("fell-back", 1));
@@ -915,29 +915,29 @@ internal static partial class ControlledLoft
 
     // Whether a refusal of the loft is built again paired as before: a pair was matched by its smooth joins, and the loft
     // was refused as folding or unproved (decision 3376)
-    // (never one for the loft's time limit, decision 95602: the clock is spent, and the refusal says so as it is)
+    // (never one for the loft's work budget, decision 97503: it is spent, and the refusal says so as it is)
     private static bool FallsBack(Exception e) =>
-        e is ModelingException m && SmoothJoinsMatched.Value && !OutOfTime(e)
+        e is ModelingException m && SmoothJoinsMatched.Value && !BudgetSpent(e)
         && (m.Error.Code == ModelingDiagnostics.LoftNotProved || m.Error.Code == ConstructionDiagnostics.LoftFolds);
 
-    // A refusal for the loft's time limit, its proofs' clock spent (decisions 3217 and 95602)
-    private static bool OutOfTime(Exception e) =>
-        e is ModelingException m && m.Error.Code == ModelingDiagnostics.LoftNotProved && m.Error.TryGetValue("time-limit", out _);
+    // A refusal for the loft's work budget, its proofs' budget spent (decision 97503)
+    private static bool BudgetSpent(Exception e) =>
+        e is ModelingException m && m.Error.Code == ModelingDiagnostics.LoftNotProved && m.Error.TryGetValue("work-limit", out _);
 
     // Whether pairs are matched by their smooth joins in this build (off for the build again after a refusal), and whether
     // any was (decision 3376)
     internal static readonly AsyncLocal<bool> SmoothJoinsOff = new();
     private static readonly AsyncLocal<bool> SmoothJoinsMatched = new();
 
-    private static (ModelShape Made, LoftReport Report) RunPaired(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofClock clock)
+    private static (ModelShape Made, LoftReport Report) RunPaired(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofBudget budget)
     {
         Conflicts(options);
         CenterlineConflicts(options);
         var evened = false;
-        // One clock for every proof the loft's builds run, its weight hint's trials' too (decision 3217)
+        // One budget for every proof the loft's builds run, its weight hint's trials' too (decision 97503)
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
-            return Build(given, options, surface, false, ref evened, objects, clock);
+            return Build(given, options, surface, false, ref evened, objects, budget);
         // By arc length throughout, paired evenly where the sections' curves don't run evenly together (decision 3075).
         // Where that loft is refused for any reason, most often that it can't be shown free of folds and crossings (a
         // reparametrized section's weights, against its neighbors', can bend the surface between them more sharply), the
@@ -950,10 +950,10 @@ internal static partial class ControlledLoft
         {
             try
             {
-                built = Build(given, options, surface, true, ref evened, objects, clock);
+                built = Build(given, options, surface, true, ref evened, objects, budget);
                 first.Stands();
             }
-            catch (ModelingException e) when (evened && !OutOfTime(e))
+            catch (ModelingException e) when (evened && !BudgetSpent(e))
             {
                 refused = e;
             }
@@ -961,7 +961,7 @@ internal static partial class ControlledLoft
         if (built is { } kept)
             return kept;
         var unused = false;
-        return Build(given, options, surface, false, ref unused, objects, clock, refused!.Error.Code);
+        return Build(given, options, surface, false, ref unused, objects, budget, refused!.Error.Code);
     }
 
     /// <summary>
@@ -969,7 +969,7 @@ internal static partial class ControlledLoft
     /// finer field would settle: their places refined, at most <see cref="MostProofRetries"/> times, the last refusing
     /// with loft-not-proved (decision 3211). A try built again drops its warnings; the try kept, or refused, keeps its own.
     /// </summary>
-    private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, ProofClock clock, DiagnosticCode? fellBack = null)
+    private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, ProofBudget budget, DiagnosticCode? fellBack = null)
     {
         ProofRefinement? refine = null;
         Shortened? shortened = null;
@@ -979,7 +979,7 @@ internal static partial class ControlledLoft
             using var trial = WarningLog.Trying();
             try
             {
-                var built = BuildOnce(given, options, surface, even, ref evened, objects, fellBack, ProofRefinement.Of(refine, last, clock));
+                var built = BuildOnce(given, options, surface, even, ref evened, objects, fellBack, ProofRefinement.Of(refine, last, budget));
                 trial.Stands();
                 return built;
             }
@@ -1564,7 +1564,7 @@ internal static partial class ControlledLoft
                 }
             if (searching)
                 searchWork += patches.Sum(p => (long)p.Poles.Length);
-            return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open, refine.Clock);
+            return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open, refine.Budget);
         }
         if (Built(1, 1) is { } finding)
         {
@@ -1667,7 +1667,7 @@ internal static partial class ControlledLoft
         {
             overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
             // A curvature end whose default length carries the loft far past its sections is shortened (decision 3206)
-            Shorten(overshoot, stations.Count, given, options, surface, objects, refine.Clock, sections);
+            Shorten(overshoot, stations.Count, given, options, surface, objects, refine.Budget, sections);
             // The weights a curvature end's warning offers (decision 3267): the loft built again with its curvature ends'
             // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint): whether the
             // pole proof holds, and how far it strays (null where it isn't built). Any failure of a trial only leaves the
@@ -1680,7 +1680,7 @@ internal static partial class ControlledLoft
                     try
                     {
                         Hinting.Value = true;
-                        var trial = Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects, refine.Clock).Report.Overshoot;
+                        var trial = Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects, refine.Budget).Report.Overshoot;
                         return (trial.Proved, trial.Largest);
                     }
                     catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
@@ -3276,8 +3276,8 @@ internal static partial class ControlledLoft
         /// <summary>The search stopped at its work limit, so no weights are known.</summary>
         public bool Spent { get; init; }
 
-        /// <summary>The search stopped at the loft's time limit (decision 95602), so no weights are known.</summary>
-        public bool OutOfTime { get; init; }
+        /// <summary>The search stopped as the loft's work budget was spent (decision 97503), so no weights are known.</summary>
+        public bool BudgetSpent { get; init; }
     }
 
     private static WeightLimits? Limits(ModelLoftOptions options, Func<double, double, FoldFinding?> build, Func<bool> spent)
@@ -3294,11 +3294,11 @@ internal static partial class ControlledLoft
         {
             return new WeightLimits(null, null, false) { Spent = true };
         }
-        // Out of the loft's time in a trial build (decision 95602): the search stops, and the loft is refused for what
-        // was found before it, its place and kind kept, rather than for the time
-        catch (ModelingException e) when (OutOfTime(e))
+        // Out of the loft's work budget in a trial build (decision 97503): the search stops, and the loft is refused for
+        // what was found before it, its place and kind kept, rather than for the budget
+        catch (ModelingException e) when (BudgetSpent(e))
         {
-            return new WeightLimits(null, null, false) { OutOfTime = true };
+            return new WeightLimits(null, null, false) { BudgetSpent = true };
         }
         WeightLimits? Searched()
         {
@@ -3322,8 +3322,8 @@ internal static partial class ControlledLoft
             : $"folds back on itself or pinches near {where}";
         var values = new List<(string, double)> { ("x", finding.At.X), ("y", finding.At.Y), ("z", finding.At.Z) };
         string advice;
-        if (limits is { OutOfTime: true })
-            advice = " The search for end weights that build reached the loft's time limit, so none are offered: raise ModelLoftOptions.TimeLimit (Timeout.InfiniteTimeSpan for none) to let it finish.";
+        if (limits is { BudgetSpent: true })
+            advice = " The search for end weights that build used the rest of the loft's work budget, so none are offered: raise ModelLoftOptions.WorkLimitScale to let it finish.";
         else if (limits is { Spent: true })
             advice = " Building it again to find end weights that build would take more work than that search is allowed, so none are offered. Its sections may be turned too far from one another, or its rails cross the sections too unevenly.";
         else if (limits is not null)

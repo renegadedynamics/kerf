@@ -631,6 +631,8 @@ public class LoftCenterlineTests
         var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i / spans).ToArray();
         var multiplicities = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? Degree + 1 : 1).ToArray();
         IShape1D path = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, Degree)).Value]);
+        // The fit's work limit is counted (deterministic); its cost is guarded in time, stretched by the load now (LoadFactor)
+        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(30));
         var watch = Stopwatch.StartNew();
         var made = Loft(path, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(1))));
         Console.WriteLine($"400 poles of degree 25: {watch.Elapsed.TotalSeconds:F2} s, {made.Error?.Message}");
@@ -640,7 +642,7 @@ public class LoftCenterlineTests
         Assert.Contains("more work than the fit is allowed", error.Message);
         Assert.True(error.TryGetValue("largest", out var largest) && error.TryGetValue("tolerance", out var tolerance) && largest > tolerance, error.Message);
         Assert.True(largest < 1e-4, $"bound {largest} mm");
-        Assert.True(watch.Elapsed.TotalSeconds < 30, $"{watch.Elapsed.TotalSeconds} s");
+        Assert.True(watch.Elapsed < bound, $"{watch.Elapsed.TotalSeconds} s against {bound.TotalSeconds:F1} s");
     }
 
     // High-degree derivatives lane, round 3 (decision 3164): review 3's degree-25 Bézier quarter arc with a bump, which
@@ -662,6 +664,8 @@ public class LoftCenterlineTests
             poles[i] = P(r * Math.Cos(a), r * Math.Sin(a));
         }
         var path = new Curve([ShapeFactory.FromCurve(new BezierCurve3D(poles)).Value]);
+        // The fit's work limit is counted (deterministic); its cost is guarded in time, stretched by the load now (LoadFactor)
+        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(30));
         var watch = Stopwatch.StartNew();
         var made = Loft(path, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(1))));
         Console.WriteLine($"degree-25 Bézier: {watch.Elapsed.TotalSeconds:F2} s");

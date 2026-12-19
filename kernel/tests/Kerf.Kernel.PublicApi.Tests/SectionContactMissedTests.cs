@@ -16,6 +16,8 @@ using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
 
+using Kerf.Tests.Shared;
+
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
@@ -487,10 +489,12 @@ public partial class SectionContactMissedTests
         var surface = new BSplineSurface(new Grid<Point3D>(poles, n, n), knots, knots, multiplicities, multiplicities, 3, 3, false, false, default);
         Shape face = Face.FromSurface(surface, null).Value.AsShape();
 
+        // A cost guard, its bound stretched by the machine's load now (LoadFactor), so the suites side by side don't fail it
+        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(5));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([face], [face]);
 
-        Assert.True(clock.Elapsed.TotalSeconds < 5, $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < bound, $"{clock.Elapsed.TotalSeconds:F1} s against {bound.TotalSeconds:F1} s");
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
     }
 
@@ -518,15 +522,17 @@ public partial class SectionContactMissedTests
         Shape patch = Face.FromSurface(surface, null).Value.AsShape();
         Piece plane = Plane(new Point3D(0, 0, 0.1), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), (-9, 9), (-9, 9));
 
+        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(8));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([patch], [Face.FromSurface(plane.Surface, plane.Bounds).Value.AsShape()]);
 
         // What this guards: the cones' cost and the splitting coming back, which took 22 s. The call takes about 1 s in
         // Release and 4 s in Debug alone, and a full run's load took it to 5.5 to 6 s, past the old bound of 5 (a loaded
-        // machine also starves the call's parallel loops, so the slowdown can be several times). The bound of 12 s leaves
-        // that room in either configuration and the regression's 22 s still fails it. One run, not the best of several:
-        // it guards against a jump, and repeating the call would cost more than it buys
-        Assert.True(clock.Elapsed.TotalSeconds < 12, $"{clock.Elapsed.TotalSeconds:F1} s");
+        // machine also starves the call's parallel loops, so the slowdown can be several times). The bound, 8 s on a quiet
+        // machine, is stretched by the load now (LoadFactor; lane TIM): room in either configuration, and the regression's
+        // 22 s still fails it on a quiet machine. One run, not the best of several: it guards against a jump, and repeating
+        // the call would cost more than it buys
+        Assert.True(clock.Elapsed < bound, $"{clock.Elapsed.TotalSeconds:F1} s against {bound.TotalSeconds:F1} s");
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
     }
 

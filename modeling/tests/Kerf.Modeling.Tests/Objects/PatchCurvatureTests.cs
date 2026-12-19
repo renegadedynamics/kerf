@@ -484,60 +484,38 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_four_sided_tangent_hole_whose_fill_runs_out_of_time_is_the_plate()
+    public void A_four_sided_tangent_hole_is_filled_to_the_end_whatever_the_clock()
     {
-        // Decision 93105: the fill stopped by its share of the time limit falls to the plate with what is left. The share is
-        // made tiny by the test hook, so the fill runs out at once whatever the machine's speed; the limit is generous
+        // Decision 97505 (the owner, in place of 93105's time split): the fill runs to the end of its own bounds and the
+        // plate is tried only where it refuses, never chosen by the clock. The same patch with no limit and inside a
+        // generous Cancellation.Within, to the bit
         var (faces, hole) = Holed(4, 0.05, 0.02);
-        var (made, ms) = Timed(hole, new PatchOptions { TangentTo = [.. faces], Timeout = TimeSpan.FromSeconds(60), FillTimeShare = 1e-9 });
-        Assert.True(made.IsSuccess);
-        Say("fill out of time, then", made.Value, ms);
-        Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
-        double angle = AngleToQuadratic(made.Value.Faces().Single(), hole, 0.05, 0.02);
-        output.WriteLine(FormattableString.Invariant($"measured here: {angle:G3}°"));
-        Assert.True(angle <= 0.011, $"{angle}°");
+        var options = new PatchOptions { TangentTo = [.. faces] };
+        var (made, ms) = Timed(hole, options);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Say("filled", made.Value, ms);
+        Result<Patch> within;
+        using (Kerf.Cancellation.Within(TimeSpan.FromMinutes(10)))
+            within = Patch.Make(hole.Select(e => (IShape)e), options);
+        Assert.True(within.IsSuccess, within.Error?.Message);
+        Assert.Equal(made.Value.Report.Construction, within.Value.Report.Construction);
+        Assert.Equal(made.Value.Report.Deviation, within.Value.Report.Deviation);
+        Assert.True(AngleToQuadratic(made.Value.Faces().Single(), hole, 0.05, 0.02) <= 0.011);
     }
 
     [Fact]
-    public void A_four_sided_tangent_hole_under_a_time_limit_the_plate_met()
+    public void A_patch_stopped_by_a_time_limit_throws_it_and_never_falls_to_the_plate()
     {
-        // Review 1's repro, made robust to the machine's load: the limit is measured, eight times what the plate alone takes,
-        // so the plate has four times its own time after the fill's half. Whichever builds, a limit the plate met is met
+        // A time limit reached is a cancellation, loud and its own (decision 97501): never a refusal a host would keep, and
+        // never the plate in the fill's place, tangent or curvature. A limit of a tick has passed before the patch starts
         var (faces, hole) = Holed(4, 0.05, 0.02);
-        var (alone, plateMs) = Timed(hole, new PatchOptions { TangentTo = [.. faces], VariationalFirst = false });
-        Assert.True(alone.IsSuccess);
-        var limit = TimeSpan.FromMilliseconds(Math.Max(8 * plateMs, 40));
-        var plate = Patch.Make(hole.Select(e => (IShape)e), new PatchOptions { TangentTo = [.. faces], VariationalFirst = false, Timeout = limit });
-        var (fill, fillMs) = Timed(hole, new PatchOptions { TangentTo = [.. faces], Timeout = limit });
-        output.WriteLine(FormattableString.Invariant($"plate alone {plateMs} ms; limit {limit.TotalMilliseconds} ms; plate {(plate.IsSuccess ? "made" : "refused")}; default {(fill.IsSuccess ? fill.Value.Report.Construction.ToString() : "refused")} in {fillMs} ms"));
-        Assert.True(!plate.IsSuccess || fill.IsSuccess);
-        if (fill.IsSuccess)
-            Assert.True(AngleToQuadratic(fill.Value.Faces().Single(), hole, 0.05, 0.02) <= 0.011);
-    }
-
-    [Fact]
-    public void A_four_sided_tangent_fill_given_all_the_time_and_running_out_names_both()
-    {
-        // The fill given the whole limit (the hook) runs out of it: no time is left for the plate, said so, loudly
-        var (faces, hole) = Holed(4, 0.05, 0.02);
-        var (made, ms) = Timed(hole, new PatchOptions { TangentTo = [.. faces], Timeout = TimeSpan.FromMilliseconds(250), FillTimeShare = 1 });
-        Assert.False(made.IsSuccess);
-        var error = made.Diagnostics.First(d => d.IsError);
-        output.WriteLine($"{ms} ms: {error}");
-        Assert.Equal(ModelingDiagnostics.PatchTimedOut, error.Code);
-        Assert.Contains("variational fill", error.Message);
-        Assert.Contains("plate", error.Message);
-    }
-
-    [Fact]
-    public void A_curvature_hole_under_a_tight_limit_times_out_and_never_falls_to_the_plate()
-    {
-        // Curvature is never left to the plate (decision 93102), under a time limit too: the fill runs out, refused loudly
-        var (faces, hole) = Holed(4, 0.05, 0.02);
-        var (made, ms) = Timed(hole, new PatchOptions { CurvatureTo = [.. faces], Timeout = TimeSpan.FromMilliseconds(150) });
-        Assert.False(made.IsSuccess);
-        output.WriteLine($"{ms} ms");
-        Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Diagnostics.First(d => d.IsError).Code);
-        Assert.DoesNotContain("plate", made.Diagnostics.First(d => d.IsError).Message);
+        foreach (var options in new[] { new PatchOptions { TangentTo = [.. faces] }, new PatchOptions { CurvatureTo = [.. faces] } })
+        {
+            using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
+            {
+                var stopped = Assert.Throws<TimeLimitExceededException>(() => Patch.Make(hole.Select(e => (IShape)e), options));
+                Assert.Equal(TimeSpan.FromTicks(1), stopped.Limit);
+            }
+        }
     }
 }

@@ -456,7 +456,7 @@ public sealed class ExportDxf : Export2D
         async Task<Result> WriteBytes()
         {
             var token = AsyncIo.Effective(cancellationToken);
-            token.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(token);
             byte[] bytes = DxfWriter.Encode(WriteToString(cancellationToken), Version);
             try
             {

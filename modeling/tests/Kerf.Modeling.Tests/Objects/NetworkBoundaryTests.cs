@@ -345,13 +345,12 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_time_limit_passed_in_the_fill_is_refused_as_timed_out()
+    public void A_time_limit_passed_in_the_fill_throws_it()
     {
+        // A limit reached is a cancellation of its own (decision 97501), never a refusal: a tick has passed before it starts
         var (faces, _, sections, rails) = Network(3, 0.05, 0.02);
-        var (made, ms) = Timed(sections, rails, new NetworkSurfaceOptions { CurvatureTo = [.. faces], Timeout = TimeSpan.FromMilliseconds(100) });
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.NetworkTimedOut, made.Diagnostics.First(d => d.IsError).Code);
-        Assert.True(ms < 5000, $"{ms} ms");
+        using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
+            Assert.Throws<TimeLimitExceededException>(() => Timed(sections, rails, new NetworkSurfaceOptions { CurvatureTo = [.. faces] }));
     }
 
     [Fact]
@@ -410,37 +409,46 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     {
         // The lower bound before building (at degree 3, under twice the limit) doesn't catch it, so it is refused by the
         // count after building (NBT review: the old estimate's tripled degree refused buildable networks of curves sharing
-        // their knots). The call carries a 3 s time limit, which the kernel's Gordon build hears inside its longest stage
-        // (decision 93404): it is refused either way, as too complex where the build finishes inside the limit or as timed
-        // out where it doesn't, never made, and it returns well within 20 s. Through 29 points each (the test before kernel
+        // their knots). With no time limit (decision 97502) it is refused as too complex, never made, and it returns well
+        // within 20 s. Through 29 points each (the test before kernel
         // decision 95901) the network is no longer too large: see the test after the next
         var (sections, rails) = IndependentSplines();
         var watch = Stopwatch.StartNew();
-        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromSeconds(3) });
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions());
         watch.Stop();
         output.WriteLine($"{watch.ElapsedMilliseconds} ms: {string.Join("; ", made.Diagnostics)}");
         Assert.False(made.IsSuccess);
         var error = made.Diagnostics.First(d => d.IsError);
-        Assert.Contains(error.Code, new[] { ModelingDiagnostics.NetworkTooComplex, ModelingDiagnostics.NetworkTimedOut });
-        if (error.Code == ModelingDiagnostics.NetworkTooComplex)
-            Assert.True(V(error, "poles") > 250_000);
+        Assert.Equal(ModelingDiagnostics.NetworkTooComplex, error.Code);
+        Assert.True(V(error, "poles") > 250_000);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed.TotalSeconds:F1} s");
     }
 
     [Fact]
     public void A_short_time_limit_on_a_network_too_large_to_build_returns_soon_after_it()
     {
-        // The same network with a tenth of a second: the limit passes inside the kernel's build (decision 93404 made it hear
-        // the limit inside its longest stage), so the call comes back as timed out within a few seconds of the limit instead
-        // of after the whole build. At degree 3 (kernel decision 95901) the whole build takes about 0.45 s, so half a second,
-        // the limit before, now lets it finish and be refused as too complex
+        // The same network under Cancellation.Within a tenth of a second (decision 97501): the limit passes inside the
+        // kernel's build (decision 93404 made it hear a cancel inside its longest stage), so the call throws the limit
+        // reached within a few seconds of it instead of after the whole build (about 0.45 s at degree 3, kernel decision
+        // 95901). A machine fast enough to finish first refuses it as too complex, as without a limit
         var (sections, rails) = IndependentSplines();
         var watch = Stopwatch.StartNew();
-        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromMilliseconds(100) });
+        Result<NetworkSurface>? made = null;
+        using (Kerf.Cancellation.Within(TimeSpan.FromMilliseconds(100)))
+        {
+            try
+            {
+                made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions());
+            }
+            catch (TimeLimitExceededException stopped)
+            {
+                Assert.Equal(TimeSpan.FromMilliseconds(100), stopped.Limit);
+            }
+        }
         watch.Stop();
-        output.WriteLine($"{watch.ElapsedMilliseconds} ms: {string.Join("; ", made.Diagnostics)}");
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.NetworkTimedOut, made.Diagnostics.First(d => d.IsError).Code);
+        output.WriteLine($"{watch.ElapsedMilliseconds} ms: {(made is { } m ? string.Join("; ", m.Diagnostics) : "stopped")}");
+        if (made is { } finished)
+            Assert.Equal(ModelingDiagnostics.NetworkTooComplex, finished.Diagnostics.First(d => d.IsError).Code);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed.TotalSeconds:F1} s");
     }
 

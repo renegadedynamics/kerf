@@ -466,11 +466,10 @@ public class WireframeCurveTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_section_with_a_time_limit_too_short_ends_with_its_own_failure()
+    public void A_section_under_a_time_limit_too_short_throws_it()
     {
-        var made = SectionCurve.Make(Plane(P(0, 0, 0.5), Z, X, -5, 5, -5, 5), Sphere(P(0, 0, 0), 1), new SectionCurveOptions { Timeout = TimeSpan.FromTicks(1) });
-        Assert.True(made.IsFailure);
-        Assert.Equal(ModelingDiagnostics.CurveTimedOut, Assert.Single(made.Diagnostics, d => d.IsError).Code);
+        using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
+            Assert.Throws<TimeLimitExceededException>(() => SectionCurve.Make(Plane(P(0, 0, 0.5), Z, X, -5, 5, -5, 5), Sphere(P(0, 0, 0), 1), new SectionCurveOptions()));
     }
 
     [Fact]
@@ -497,18 +496,16 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.ThrowsAny<ArgumentException>(() => ProjectedCurve.Make(line, []));
         Assert.ThrowsAny<ArgumentException>(() => ProjectedCurve.Make(line, [face], new ProjectionOptions { Direction = V(0, 0, 0) }));
         Assert.ThrowsAny<ArgumentException>(() => ProjectedCurve.Make(line, [face], new ProjectionOptions { Tolerance = 0 }));
-        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => ProjectedCurve.Make(line, [face], new ProjectionOptions { Timeout = TimeSpan.Zero }));
         Assert.ThrowsAny<ArgumentException>(() => SectionCurve.Make(default, face));
     }
 
     [Fact]
-    public void A_time_limit_too_short_ends_the_work_with_its_own_failure()
+    public void A_time_limit_too_short_ends_the_work_throwing_it()
     {
         var watch = Stopwatch.StartNew();
-        var made = ProjectedCurve.Make(Circle(P(0, 10, 0), Y, 1), [Cylinder(P(0, 0, -5), Z, X, 3, 0, 10)],
-                                       new ProjectionOptions { Direction = V(0, -1, 0), Near = P(0, 10, 0), Timeout = TimeSpan.FromTicks(1) });
+        using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
+            Assert.Throws<TimeLimitExceededException>(() => ProjectedCurve.Make(Circle(P(0, 10, 0), Y, 1), [Cylinder(P(0, 0, -5), Z, X, 3, 0, 10)],
+                                                                                 new ProjectionOptions { Direction = V(0, -1, 0), Near = P(0, 10, 0) }));
         output.WriteLine($"{watch.ElapsedMilliseconds} ms");
-        Assert.True(made.IsFailure);
-        Assert.Equal(ModelingDiagnostics.CurveTimedOut, Assert.Single(made.Diagnostics, d => d.IsError).Code);
     }
 }

@@ -145,7 +145,7 @@ public static class TextShapes
         Diagnostic? invalid = null;
         foreach (TextLayout.Placed p in placed)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             int glyph = font.GlyphIndex(p.CodePoint);
             Result<Shape> shape = glyphs.Of(glyph);
             if (!shape.IsSuccess)

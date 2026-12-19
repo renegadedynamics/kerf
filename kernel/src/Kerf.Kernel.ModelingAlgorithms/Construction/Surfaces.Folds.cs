@@ -40,7 +40,7 @@ public static partial class Surfaces
     /// its box keeps it from being proved.</para>
     /// </remarks>
     /// <param name="face">The face.</param>
-    /// <param name="cancellationToken">Stops the proof, which is then not proved.</param>
+    /// <param name="cancellationToken">Stops the proof: it throws <see cref="OperationCanceledException"/>, never a result (decision 97501).</param>
     /// <returns>The outcome (never a failure: an engine failure, a face with no surface, or one whose parameter box couldn't
     /// be read, is not proved); a fit kept past its tolerance in reading the box is its warning.</returns>
     /// <exception cref="ArgumentException">The face is empty.</exception>
@@ -81,7 +81,7 @@ public static partial class Surfaces
     /// </summary>
     /// <param name="surface">The surface.</param>
     /// <param name="bounds">The rectangle of its parameters to prove; its own bounds where null.</param>
-    /// <param name="cancellationToken">Stops the proof, which is then not proved.</param>
+    /// <param name="cancellationToken">Stops the proof: it throws <see cref="OperationCanceledException"/>, never a result (decision 97501).</param>
     /// <returns>The outcome.</returns>
     /// <exception cref="ArgumentNullException">The surface is null.</exception>
     public static Result<SurfaceFoldProof> Folds(Surface surface, (Interval U, Interval V)? bounds = null, CancellationToken cancellationToken = default)
@@ -147,7 +147,7 @@ public static partial class Surfaces
             };
             return new SurfaceFoldProof(outcome, found.At, found.Reason);
         }
-        catch (Exception caught) when (caught is not OutOfMemoryException)
+        catch (Exception caught) when (caught is not OutOfMemoryException and not OperationCanceledException)
         {
             return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, "the proof couldn't be carried out: " + caught.Message);
         }

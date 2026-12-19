@@ -118,6 +118,5 @@
   <ItemGroup>
     <Compile Include="..\Shared\BooleanIssueShapes.cs" Link="Shared\BooleanIssueShapes.cs" />
     <!-- The time limit's tests say when it passes (ChamferMeetTests) -->
-    <Compile Include="..\Shared\LimitClock.cs" Link="Shared\LimitClock.cs" />
   </ItemGroup>
 </Project>

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Kerf.Modeling;
 
 internal static partial class ControlledLoft
@@ -349,41 +351,48 @@ internal static partial class ControlledLoft
     /// tries to part, the crease proof's too; a budget of the pieces the joined proof cuts, the halvings' ceiling whatever
     /// the loft's size (decision 3422: each
     /// of its tries cuts every patch between the two, so a face of many spans that turns back on itself, a hairpin, would
-    /// otherwise spend minutes there); and, every 1024 of either, a check of the cancellation in force and of the loft's
-    /// time limit (decision 95602), the proof's time from when this was made counted against the loft's clock.
+    /// otherwise spend minutes there); each times <see cref="ModelLoftOptions.WorkLimitScale"/> (decision 97503); and, every
+    /// 1024 of either, a check of the cancellation in force and a charge of the work to the loft's budget for all its
+    /// proofs (<see cref="ProofBudget"/>, decision 97503), which refuses the loft once spent.
     /// </summary>
-    private sealed class Halvings(int patches, ProofClock? clock = null)
+    private sealed class Halvings(int patches, ProofBudget? budget = null)
     {
         private readonly long _since = System.Diagnostics.Stopwatch.GetTimestamp();
-        private readonly int _most = (int)Math.Min(MostPartsEver, Math.Max(MostParts, (long)PartsEach * patches));
+        private readonly int _most = ProofBudget.Scaled((int)Math.Min(MostPartsEver, Math.Max(MostParts, (long)PartsEach * patches)), budget?.Scale ?? 1);
+        private readonly int _mostPieces = ProofBudget.Scaled(MostPartsEver, budget?.Scale ?? 1);
         private int _pieces;
+        private long _charged;
 
         public int Spent { get; private set; }
+
+        /// <summary>The patches the normal proof may try: <see cref="MostPatches"/>, or more for a loft of many, times the scale.</summary>
+        public long MostTried => ProofBudget.Scaled(Math.Max(MostPatches, (long)PatchTriesEach * patches), budget?.Scale ?? 1);
 
         /// <summary>One more piece cut by the joined proof; false once its budget is spent (the proof then fails, proving nothing).</summary>
         public bool Piece()
         {
             if ((++_pieces & 1023) == 0)
-                Check();
-            return _pieces <= MostPartsEver;
+                Check(1024 * HalvingWork);
+            return _pieces <= _mostPieces;
         }
 
         /// <summary>
-        /// Throws where the cancellation in force is cancelled, or where the loft's proofs, this one's time with them, are
-        /// past its time limit (decision 95602): the loft is then refused as not proved in that time, as a Curvature end's
-        /// proof is (decision 3217).
+        /// Throws where the cancellation in force is cancelled; charges <paramref name="units"/> of work to the loft's
+        /// budget, and refuses the loft as not proved where it is then spent (decision 97503), as a Curvature end's proof is.
         /// </summary>
-        public void Check()
+        public void Check(long units = 0)
         {
-            Kerf.Cancellation.Current.ThrowIfCancellationRequested();
-            if (clock is not null && clock.Over(_since))
-                throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"The loft couldn't be shown free of folds and crossings: its proofs reached the loft's time limit of {clock.Limit.TotalSeconds:0.###} s before they finished, so it is refused. Raise ModelLoftOptions.TimeLimit (Timeout.InfiniteTimeSpan for none) to let them finish."),
-                    [("time-limit", clock.Limit.TotalSeconds)]);
+            Kerf.Cancellation.ThrowIfRequested();
+            _charged += units;
+            if (budget is not null && budget.Charge(units))
+                throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
+                    $"The loft couldn't be shown free of folds and crossings: {budget.Said()}, so it is refused. Raise ModelLoftOptions.WorkLimitScale to let them finish."),
+                    [("work", budget.Spent), ("work-limit", budget.Limit)]);
         }
 
-        /// <summary>This proof's time added to the loft's clock.</summary>
-        public void Stop() => clock?.Add(_since);
+        /// <summary>The proof's end, for the trace of what it spent.</summary>
+        public void Stop() => s_proofTrace?.Invoke(string.Create(CultureInfo.InvariantCulture,
+            $"folds patches {patches} halvings {Spent} pieces {_pieces} units {_charged} ms {System.Diagnostics.Stopwatch.GetElapsedTime(_since).TotalMilliseconds:F1} spent {budget?.Spent ?? 0}"));
 
         /// <summary>Whether the budget is spent.</summary>
         public bool Over => Spent > _most;
@@ -392,7 +401,7 @@ internal static partial class ControlledLoft
         public bool Take()
         {
             if ((++Spent & 1023) == 0)
-                Check();
+                Check(1024 * HalvingWork);
             return Spent <= _most;
         }
     }
@@ -405,11 +414,10 @@ internal static partial class ControlledLoft
     /// creases), the faces either side are proved to meet only along it (<see cref="Creases"/>).
     /// </summary>
     private static FoldFinding? Folds(List<Patch> patches, bool[][] sliver, bool ring, IReadOnlyList<Cap> caps, double size,
-                                     IReadOnlyList<(double V, Vector3D Normal)> creases, bool open = false, ProofClock? clock = null)
+                                     IReadOnlyList<(double V, Vector3D Normal)> creases, bool open = false, ProofBudget? budget = null)
     {
-        // The loft's one clock (decision 95602): checked before the proof starts, every 1024 steps of it, and charged
-        // with its time however it ends
-        var parted = new Halvings(patches.Count, clock);
+        // The loft's one budget (decision 97503): checked before the proof starts, and charged every 1024 steps of it
+        var parted = new Halvings(patches.Count, budget);
         try
         {
             parted.Check();
@@ -427,12 +435,12 @@ internal static partial class ControlledLoft
         var leaves = new List<(Patch Patch, Point3D Min, Point3D Max)>();
         var stack = new Stack<Patch>(patches);
         int tried = 0;
-        var mostTried = Math.Max(MostPatches, (long)PatchTriesEach * patches.Count);
+        var mostTried = parted.MostTried;
         while (stack.Count > 0)
         {
             var patch = stack.Pop();
             if ((++tried & 1023) == 0)
-                parted.Check();
+                parted.Check(1024 * HalvingWork);
             if (tried > mostTried)
                 return new FoldFinding(patch.Derivatives(0.5, 0.5).S, false, true);
             if (patch.Proved())
@@ -487,7 +495,7 @@ internal static partial class ControlledLoft
             {
                 // The sweep's pairs, each boxed and filtered, are checked as the halvings are (decision 95602)
                 if ((++swept & 4095) == 0)
-                    parted.Check();
+                    parted.Check(4096 * HalvingWork / 8);
                 if (leaves[b].Min.X > leaves[a].Max.X + margin)
                     break;
                 if (!Overlap(leaves[a].Min, leaves[a].Max, leaves[b].Min, leaves[b].Max, margin)
@@ -519,9 +527,9 @@ internal static partial class ControlledLoft
             var outline = new Lazy<CapOutline>(() => CapOutline.Of(patches, cap, size));
             foreach (var (patch, pmin, pmax) in leaves)
             {
-                // The caps' proof too is checked for cancellation and the loft's time limit (decision 95602)
+                // The caps' proof too is checked for cancellation and charged to the loft's budget (decisions 95602, 97503)
                 if ((++swept & 63) == 0)
-                    parted.Check();
+                    parted.Check(64 * 2 * HalvingWork);
                 if ((cap.V == 0 && patch.V0 <= 1e-12) || (cap.V == 1 && patch.V1 >= 1 - 1e-12))
                 {
                     if (LeavesCap(patch, cap, outline, margin) is { } left)
@@ -1330,8 +1338,8 @@ internal static partial class ControlledLoft
     internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip) =>
         FoldsOf(grid, u, v, endTip, null);
 
-    /// <summary>For tests: <see cref="FoldsOf(H4[,], LoftBasis, LoftBasis, Point3D?)"/> under a loft's time limit (decision 95602).</summary>
-    internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip, TimeSpan? limit)
+    /// <summary>For tests: <see cref="FoldsOf(H4[,], LoftBasis, LoftBasis, Point3D?)"/> under a loft's work budget at <paramref name="scale"/> (decision 97503).</summary>
+    internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip, double? scale)
     {
         var patches = BezierPatches(grid, u, v, 0, 0, null, endTip).ToList();
         var (min, max) = (new Point3D(double.MaxValue, double.MaxValue, double.MaxValue), new Point3D(double.MinValue, double.MinValue, double.MinValue));
@@ -1341,7 +1349,7 @@ internal static partial class ControlledLoft
             (min, max) = (new Point3D(Math.Min(min.X, p0.X), Math.Min(min.Y, p0.Y), Math.Min(min.Z, p0.Z)),
                           new Point3D(Math.Max(max.X, p1.X), Math.Max(max.Y, p1.Y), Math.Max(max.Z, p1.Z)));
         }
-        return Folds(patches, [[false]], false, [], min.DistanceTo(max), [], false, limit is { } l ? new ProofClock(l) : null) is { } found
+        return Folds(patches, [[false]], false, [], min.DistanceTo(max), [], false, scale is { } k ? new ProofBudget(k) : null) is { } found
             ? (found.At, found.Crossing, found.Unproved) : null;
     }
 

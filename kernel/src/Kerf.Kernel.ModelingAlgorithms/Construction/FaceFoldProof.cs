@@ -106,7 +106,8 @@ internal sealed partial class FaceFoldProof
 
     /// <summary>
     /// Proves <paramref name="surface"/> over [u0, u1] × [v0, v1] free of folds and self-crossings, or says where it
-    /// couldn't. Never throws: an engine failure is not proved.
+    /// couldn't. An engine failure is not proved; a cancellation is thrown, never read as not proved (decision 97501), so a
+    /// host never keeps a proof a cancel or a time limit cut short.
     /// </summary>
     public static Finding Prove(BSplineSurface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation = default)
     {
@@ -114,9 +115,10 @@ internal sealed partial class FaceFoldProof
         {
             return Run(surface, u0, u1, v0, v1, cancellation);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException canceled)
         {
-            return new Finding(Outcome.NotProved, null, "the proof was cancelled");
+            Cancellation.Rethrow(canceled);
+            throw;
         }
         catch (Exception caught) when (caught is not OutOfMemoryException)
         {
@@ -139,17 +141,17 @@ internal sealed partial class FaceFoldProof
         var (p, q) = (s.UDegree, s.VDegree);
         // Each insertion copies every pole, so a surface of many knots takes seconds here: the caller's cancellation is
         // heard at each (decision 95902)
-        cancellation.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellation);
         for (int i = 1; i + 1 < s.UKnots.Count; i++)
             if (s.UMultiplicities[i] < p)
             {
-                cancellation.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellation);
                 s.InsertUKnot(s.UKnots[i], p, 0, false);
             }
         for (int j = 1; j + 1 < s.VKnots.Count; j++)
             if (s.VMultiplicities[j] < q)
             {
-                cancellation.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellation);
                 s.InsertVKnot(s.VKnots[j], q, 0, false);
             }
         var (ku, kv) = (s.UKnots.ToArray(), s.VKnots.ToArray());
@@ -289,7 +291,7 @@ internal sealed partial class FaceFoldProof
 
     private Finding Prove()
     {
-        _cancellation.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(_cancellation);
         // Leaves: each patch halved until proved (no fold, and one-to-one), or until a pinch is seen, or too deep
         var leaves = new List<Piece>();
         var stack = new Stack<Piece>(_roots);
@@ -298,7 +300,7 @@ internal sealed partial class FaceFoldProof
         {
             var piece = stack.Pop();
             if (++work % 256 == 0)
-                _cancellation.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(_cancellation);
             if (work > MostLeafWork)
                 return new Finding(Outcome.NotProved, Middle(piece), "the work limit was reached proving the normal never vanishes");
             if (piece.Proved())
@@ -481,7 +483,7 @@ internal sealed partial class FaceFoldProof
         {
             var (x, y, depth) = pairs.Pop();
             if (++_pairWork % 256 == 0)
-                _cancellation.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(_cancellation);
             if (_pairWork > _pairBudget)
             {
                 NotProved(Middle(x), "the work limit was reached keeping its parts apart");
@@ -541,7 +543,7 @@ internal sealed partial class FaceFoldProof
         {
             var (x, y, depth) = pairs.Pop();
             if (++_pairWork % 256 == 0)
-                _cancellation.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(_cancellation);
             if (_pairWork > _pairBudget)
             {
                 NotProved(Middle(x), "the work limit was reached keeping its parts apart");

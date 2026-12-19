@@ -81,7 +81,9 @@ Kerf.Cancellation			type
 Kerf.Cancellation.Current			member	
 Kerf.Cancellation.Scope			type	
 Kerf.Cancellation.Scope.Dispose			member	
+Kerf.Cancellation.ThrowIfRequested			member	new in 0.13.0 (decision 97501): throws where the token is cancelled, TimeLimitExceededException where a Within limit was reached
 Kerf.Cancellation.Use			member	
+Kerf.Cancellation.Within			member	new in 0.13.0 (decision 97501): a scope that cancels after a time, loud as TimeLimitExceededException
 Kerf.Color			type	
 Kerf.Color.A			member	
 Kerf.Color.B			member	
@@ -924,8 +926,8 @@ Kerf.Fillets.ChamferOptions.Equals			member	to fill
 Kerf.Fillets.ChamferOptions.GetHashCode			member	to fill
 Kerf.Fillets.ChamferOptions.Mode			member	
 Kerf.Fillets.ChamferOptions.TightCorners		tight_corners	member	b123d derived (verify); was Kerf.Modeling.Operations.ChamferOptions.TightCorners
-Kerf.Fillets.ChamferOptions.Timeout			member	was Kerf.Fillets.ChamferOptions.TimeLimit; OPS-B: no limit by default (decision 3116)
 Kerf.Fillets.ChamferOptions.ToString			member	to fill
+Kerf.Fillets.ChamferOptions.WorkLimitScale			member	new in 0.13.0 (decision 97504); replaces ChamferOptions.Timeout (decision 97502)
 Kerf.Fillets.EdgeChamfer			type	was Kerf.Fillets.ChamferSpec (rename spec)
 Kerf.Fillets.EdgeChamfer.Angle			member	was Kerf.Fillets.ChamferSpec.Angle
 Kerf.Fillets.EdgeChamfer.Distance			member	was Kerf.Fillets.ChamferSpec.Distance
@@ -964,12 +966,12 @@ Kerf.Fillets.FilletDiagnostics.SizeNotComputed			diagnostic	code fillet.size-not
 Kerf.Fillets.FilletDiagnostics.TangencyError	ChFi2d_TangencyError		diagnostic	code fillet.tangency-error; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.TangentEnd			diagnostic	code fillet.tangent-end; was Kerf.Fillets.FilletOperations.TangentEnd
 Kerf.Fillets.FilletDiagnostics.ThroughWall			diagnostic	code fillet.through-wall; new in 0.12.0 (lane FF, decision 3180)
-Kerf.Fillets.FilletDiagnostics.TimedOut			diagnostic	code fillet.timed-out; was Kerf.Fillets.FilletOperations.TimeLimit
 Kerf.Fillets.FilletDiagnostics.TooLarge			diagnostic	code fillet.too-large; was Kerf.Fillets.FilletOperations.TooLarge
 Kerf.Fillets.FilletDiagnostics.TooSmall			diagnostic	code fillet.too-small; was Kerf.Fillets.FilletOperations.TooSmall
 Kerf.Fillets.FilletDiagnostics.TwistedSurface			diagnostic	R1: new property for the inline code fillet.twisted-surface
 Kerf.Fillets.FilletDiagnostics.UnsupportedEdge	ChFi2d_NotAuthorized		diagnostic	code fillet.unsupported-edge; R1: new property for the 2D status's code, fillet.not-authorized built from its name before
 Kerf.Fillets.FilletDiagnostics.WalkingFailed			diagnostic	R1: new property for the inline code fillet.walking-failed
+Kerf.Fillets.FilletDiagnostics.WorkLimitReached			diagnostic	code fillet.work-limit-reached; new in 0.13.0 (decision 97504), replaces fillet.timed-out
 Kerf.Fillets.FilletOperations			type	
 Kerf.Fillets.FilletOperations.Chamfer			member	
 Kerf.Fillets.FilletOperations.Chamfer2D			member	
@@ -4095,8 +4097,8 @@ Kerf.Modeling.ModelLoftOptions.RailsByHeight			member	to fill
 Kerf.Modeling.ModelLoftOptions.Seams		seams	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Seams
 Kerf.Modeling.ModelLoftOptions.Start		start	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Start
 Kerf.Modeling.ModelLoftOptions.Tags			member	to fill
-Kerf.Modeling.ModelLoftOptions.TimeLimit			member	new in 0.12.0 (decision 3217)
 Kerf.Modeling.ModelLoftOptions.ToString			member	to fill
+Kerf.Modeling.ModelLoftOptions.WorkLimitScale			member	new in 0.13.0 (decision 97503); replaces ModelLoftOptions.TimeLimit (decision 97502)
 Kerf.Modeling.ModelOffsetOptions			type	was Kerf.Modeling.Operations.OffsetOptions (rename spec)
 Kerf.Modeling.ModelOffsetOptions.Closed		closed	member	b123d derived (verify); was Kerf.Modeling.Operations.OffsetOptions.Closed
 Kerf.Modeling.ModelOffsetOptions.Default		default	member	b123d derived (verify); was Kerf.Modeling.Operations.OffsetOptions.Default
@@ -4223,7 +4225,6 @@ Kerf.Modeling.ModelingDiagnostics.ChamferFailed		chamfer_failed	diagnostic	code 
 Kerf.Modeling.ModelingDiagnostics.ConstructionFailed		object_failed	diagnostic	code modeling.construction-failed; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.ObjectFailed
 Kerf.Modeling.ModelingDiagnostics.CurveApproximate			diagnostic	code modeling.curve-approximate; new in 0.13.0 (decision 94703)
 Kerf.Modeling.ModelingDiagnostics.CurveInexact			diagnostic	code modeling.curve-inexact; new in 0.13.0 (decision 94703)
-Kerf.Modeling.ModelingDiagnostics.CurveTimedOut			diagnostic	code modeling.curve-timed-out; new in 0.13.0 (decision 94705)
 Kerf.Modeling.ModelingDiagnostics.CurvesEncloseNothing		curves_enclose_nothing	diagnostic	code modeling.curves-enclose-nothing; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.CurvesLeftOut		curves_left_out	diagnostic	code modeling.curves-left-out; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.DerivationAmbiguous		derivation_ambiguous	diagnostic	code modeling.derivation-ambiguous; b123d derived (verify)
@@ -4309,7 +4310,6 @@ Kerf.Modeling.ModelingDiagnostics.NetworkNotGrid			diagnostic	code modeling.netw
 Kerf.Modeling.ModelingDiagnostics.NetworkNotProved			diagnostic	code modeling.network-not-proved; new in 0.13.0 (decision 92911)
 Kerf.Modeling.ModelingDiagnostics.NetworkRipples			diagnostic	code modeling.network-ripples; new in 0.13.0 (decision 92902)
 Kerf.Modeling.ModelingDiagnostics.NetworkSeamsMisaligned			diagnostic	code modeling.network-seams-misaligned; new in 0.13.0 (decision 93402)
-Kerf.Modeling.ModelingDiagnostics.NetworkTimedOut			diagnostic	code modeling.network-timed-out; new in 0.13.0 (decision 92902)
 Kerf.Modeling.ModelingDiagnostics.NetworkTooComplex			diagnostic	code modeling.network-too-complex; new in 0.13.0 (decision 92902)
 Kerf.Modeling.ModelingDiagnostics.NoFaces		no_faces	diagnostic	code modeling.no-faces; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.NoHistory		no_history	diagnostic	code modeling.no-history; b123d derived (verify)
@@ -4337,7 +4337,6 @@ Kerf.Modeling.ModelingDiagnostics.PatchNotTangent			diagnostic	code modeling.pat
 Kerf.Modeling.ModelingDiagnostics.PatchPointOutside			diagnostic	code modeling.patch-point-outside; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchRegionAmbiguous			diagnostic	code modeling.patch-region-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchTangentFace			diagnostic	code modeling.patch-tangent-face; to fill
-Kerf.Modeling.ModelingDiagnostics.PatchTimedOut			diagnostic	code modeling.patch-timed-out; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchToleranceRaised			diagnostic	code modeling.patch-tolerance-raised; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchUnsettled			diagnostic	code modeling.patch-unsettled; to fill
 Kerf.Modeling.ModelingDiagnostics.PathNotJoined		path_not_joined	diagnostic	code modeling.path-not-joined; b123d derived (verify)
@@ -4403,7 +4402,6 @@ Kerf.Modeling.NetworkSurfaceOptions.Equals			member	new in 0.13.0 (decision 9290
 Kerf.Modeling.NetworkSurfaceOptions.Fit			member	new in 0.13.0 (decision 95402)
 Kerf.Modeling.NetworkSurfaceOptions.GetHashCode			member	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NetworkSurfaceOptions.TangentTo			member	new in 0.13.0 (decision 93401)
-Kerf.Modeling.NetworkSurfaceOptions.Timeout			member	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NetworkSurfaceOptions.ToString			member	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NetworkSurfaceOptions.Tolerance			member	new in 0.13.0 (decision 92902)
 Kerf.Modeling.NetworkSurfaceReport			type	new in 0.13.0 (decision 92902)
@@ -4522,7 +4520,6 @@ Kerf.Modeling.PatchOptions.MaxDegree			member	to fill
 Kerf.Modeling.PatchOptions.MaxSegments			member	to fill
 Kerf.Modeling.PatchOptions.Points			member	to fill
 Kerf.Modeling.PatchOptions.TangentTo			member	to fill
-Kerf.Modeling.PatchOptions.Timeout			member	to fill
 Kerf.Modeling.PatchOptions.ToString			member	to fill
 Kerf.Modeling.PatchOptions.Tolerance			member	to fill
 Kerf.Modeling.PatchReport			type	to fill
@@ -4601,7 +4598,6 @@ Kerf.Modeling.ProjectionOptions.Direction			member	new in 0.13.0 (decision 94701
 Kerf.Modeling.ProjectionOptions.Equals			member	record member; new in 0.13.0 (decision 94701)
 Kerf.Modeling.ProjectionOptions.GetHashCode			member	record member; new in 0.13.0 (decision 94701)
 Kerf.Modeling.ProjectionOptions.Near			member	new in 0.13.0 (decision 94701)
-Kerf.Modeling.ProjectionOptions.Timeout			member	new in 0.13.0 (decision 94701)
 Kerf.Modeling.ProjectionOptions.ToString			member	record member; new in 0.13.0 (decision 94701)
 Kerf.Modeling.ProjectionOptions.Tolerance			member	new in 0.13.0 (decision 94701)
 Kerf.Modeling.ProjectionReport			type	new in 0.13.0 (decision 94703)
@@ -4698,7 +4694,6 @@ Kerf.Modeling.SectionCurveOptions.Default			member	new in 0.13.0 (decision 94701
 Kerf.Modeling.SectionCurveOptions.Equals			member	record member; new in 0.13.0 (decision 94701)
 Kerf.Modeling.SectionCurveOptions.GetHashCode			member	record member; new in 0.13.0 (decision 94701)
 Kerf.Modeling.SectionCurveOptions.Near			member	new in 0.13.0 (decision 94701)
-Kerf.Modeling.SectionCurveOptions.Timeout			member	new in 0.13.0 (decision 94701)
 Kerf.Modeling.SectionCurveOptions.ToString			member	record member; new in 0.13.0 (decision 94701)
 Kerf.Modeling.SectionCurveOptions.Tolerance			member	new in 0.13.0 (decision 94701)
 Kerf.Modeling.SectionCurveReport			type	new in 0.13.0 (decision 94703)
@@ -5668,6 +5663,9 @@ Kerf.Sketching.SketchingDiagnostics.SideChosen			diagnostic	code sketching.side-
 Kerf.Sketching.SketchingDiagnostics.SuspectedConflict			diagnostic	code sketching.suspected-conflict; was Kerf.Sketching.SketchCodes.SuspectedConflict
 Kerf.Sketching.SketchingDiagnostics.TagNotOnCurve			diagnostic	code sketching.tag-not-on-curve; new in 0.12.0 (decision 3405)
 Kerf.Sketching.SketchingDiagnostics.Unsatisfied			diagnostic	code sketching.unsatisfied; was Kerf.Sketching.SketchCodes.Unsatisfied
+Kerf.TimeLimitExceededException			type	new in 0.13.0 (decision 97501): a limit set with Cancellation.Within reached; an OperationCanceledException
+Kerf.TimeLimitExceededException.Limit			member	new in 0.13.0 (decision 97501)
+Kerf.TimeLimitExceededException.TimeLimitExceededException			member	new in 0.13.0 (decision 97501)
 Kerf.Topology.CompositeSolid	TopoDS_CompSolid		type	was Kerf.Topology.CompSolid (rename spec)
 Kerf.Topology.CompositeSolid.AsShape			member	was Kerf.Topology.CompSolid.AsShape
 Kerf.Topology.CompositeSolid.ChildCount	TopoDS_CompSolid::NbChildren		member	was Kerf.Topology.CompSolid.ChildCount

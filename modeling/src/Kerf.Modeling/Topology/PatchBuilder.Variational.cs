@@ -330,7 +330,7 @@ internal static partial class PatchBuilder
             ladder.Add(cells);
         foreach (int cells in ladder)
         {
-            cancel.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancel);
             settle = double.NaN;
             lastCells = cells;
             if (Solved(domain, cells, tangent, loop.Runs.Count + (loop.Through?.Curves.Count ?? 0), loop.Diagonal, previous, cancel) is not { } grid)
@@ -631,7 +631,7 @@ internal static partial class PatchBuilder
                     var (p, d) = at(from + (to - from) * s);
                     return (p, d * ((to - from) * ds));
                 }
-                cancel.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancel);
                 var (onDomain, off) = Hermite(Along, run.Range.Minimum, run.Range.Maximum, FillCurveTolerance);
                 // Short of 1e-9 at 4096 steps (a run whose speed jumps: C0 in its parameter, G1 in space): harmless within
                 // FillCurveLoose, as the points held and the face's trim are both on this curve, Patch measures the face
@@ -999,7 +999,7 @@ internal static partial class PatchBuilder
         {
             bool columnClipped = false;
             if ((ci & 7) == 0)
-                cancel.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancel);
             for (int cj = 0; cj < kv; cj++)
             {
                 bool isCut = cut[ci, cj];
@@ -1269,7 +1269,7 @@ internal static partial class PatchBuilder
                     roundsUnsettled = change / Math.Max(largest, 1e-300);
                     break;
                 }
-                cancel.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancel);
             }
             for (int a = 0; a < poles; a++)
                 result[a] = domain.Center + new Vector3D(x[3 * a], x[3 * a + 1], x[3 * a + 2]);

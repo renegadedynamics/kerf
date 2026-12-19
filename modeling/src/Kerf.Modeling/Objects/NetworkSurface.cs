@@ -54,7 +54,7 @@ public sealed class NetworkSurface : BaseSketchObject
     /// <exception cref="ArgumentNullException">A list, or a shape in one, is null.</exception>
     /// <exception cref="ArgumentException">
     /// Fewer than two sections or rails, a shape that isn't one edge (join a chain of edges into one curve first), or an
-    /// option out of its range (a tolerance given that isn't positive and finite, a time limit not positive or over 4294967294 ms).
+    /// option out of its range (a tolerance given that isn't positive and finite).
     /// </exception>
     public NetworkSurface(IEnumerable<IShape> sections, IEnumerable<IShape> rails, NetworkSurfaceOptions? options = null)
         : this(NetworkBuilder.Given(sections, rails, options ?? NetworkSurfaceOptions.Default), new Holder())
@@ -116,14 +116,6 @@ public sealed record NetworkSurfaceOptions
     /// (<see cref="ModelingDiagnostics.NetworkInexact"/>).
     /// </summary>
     public NetworkFit Fit { get; init; } = NetworkFit.Exact;
-
-    /// <summary>
-    /// How long the surface may take: no limit by default, as <see cref="PatchOptions.Timeout"/>; any positive time up to
-    /// 4294967294 ms to set one. Past it the surface fails with <see cref="ModelingDiagnostics.NetworkTimedOut"/>. It is
-    /// observed between steps (the kernel's Gordon observes it between its stages), so it may run over by the longest step,
-    /// a few hundred ms on a large surface; the face's validity check at the end doesn't observe it.
-    /// </summary>
-    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 
     /// <summary>
     /// Faces the surface is to be tangent to (G1), each along the network's boundary curves that lie on it: the face's own

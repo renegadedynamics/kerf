@@ -46,53 +46,48 @@ public class ReliabilityTests
     // corners on Windows, where the side faces turn tangent, and Kerf's own construction built it (740.8526; kernel decision
     // 2179); a 2D intersection there lost its crossings after one failed solve (upstream 3270746444), most likely a solve
     // that failed on Windows' arithmetic alone. Since kernel decision 2964 ChFi3d builds it itself on all three, valid, its contacts at the length:
-    // 740.85236, the figure Linux and macOS gave. The limit is raised as the construction may still run on a loaded machine
-    // (kernel decision 2185). That figure was the faces' alone: ChFi3d's edges at the top corners grew to 3.9e-4 (40 of 57
+    // 740.85236, the figure Linux and macOS gave. (Its limit was raised once as the construction might run on a loaded
+    // machine, kernel decision 2185; there is no time limit now, decision 97502.) That figure was the faces' alone: ChFi3d's edges at the top corners grew to 3.9e-4 (40 of 57
     // past 1e-7), and the faces' figure moved by 7.3e-4 with the point it was taken about. Closed on the edges' curves
     // (kernel decision 3407) it is 740.85258 about every point, as Kerf's own construction made it (740.8526)
     [Fact]
     public void A_lofts_chamfer_is_built_by_ChFi3d_on_every_platform()
     {
         Kerf.Topology.Shape shape = Loft();
-        var made = Ops.Chamfer(shape, shape.Edges(), 0.05, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromMinutes(10) });
+        var made = Ops.Chamfer(shape, shape.Edges(), 0.05);
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Kerf.Topology.Shape chamfered = (Kerf.Topology.Shape)made.Value!;
         Assert.True(Kerf.Healing.HealingOperations.Validate(chamfered).IsValid);
         Assert.Equal(740.85258, chamfered.Volume, 5);
     }
 
-    // The loft's chamfer at 0.0105, with a limit of a second: the layer's failure names the limit and how to change it, and
-    // carries the kernel's fillet.timed-out. The limit is read on a clock that says it has passed at the construction's first
-    // look, and whose timers never fire, so the test is the same on any machine (on the real clock a busy runner's thread
-    // pool once let the construction run on past the limit, and the chamfer was built). At 0.05, the test's length until
-    // then, ChFi3d builds the chamfer itself on macOS and Linux, where no construction runs and no limit applies; at 0.0105
-    // it fails, and the construction runs, on all three
+    // The loft's chamfer at 0.0105, where ChFi3d fails on all three platforms and Kerf's own construction runs, with a
+    // millionth of its work budget (two steps; decision 97504): the layer's failure names the budget and how to raise it,
+    // and carries the kernel's fillet.work-limit-reached with its values. Counted, not timed, so the same on any machine
+    // (on the real clock a busy runner's thread pool once let the construction run on past a time limit, and the chamfer
+    // was built)
     [Fact]
-    public void A_lofts_chamfer_past_its_time_limit_fails_saying_so()
+    public void A_lofts_chamfer_past_its_work_budget_fails_naming_it()
     {
         Kerf.Topology.Shape shape = Loft();
-        var clock = LimitClock.PastAtFirstLook();
-        Result<Part> made;
-        using (Kerf.Fillets.ChamferMeet.ClockScope(clock))
-        {
-            made = Ops.Chamfer(shape, shape.Edges(), 0.0105, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(1) });
-        }
-        Assert.Equal(2, clock.Readings); // as the construction started, and at its first look, where it stopped
+        var made = Ops.Chamfer(shape, shape.Edges(), 0.0105, options: new Kerf.Fillets.ChamferOptions { WorkLimitScale = 1e-6 });
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
-        Assert.Contains("time limit of 1 s; try another length, or a longer limit (ChamferOptions.Timeout", made.Error.Message, StringComparison.Ordinal);
-        Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.TimedOut && d.Message.Contains("limit of 1 s", StringComparison.Ordinal));
+        Assert.Contains("couldn't be built within its work budget of 2 steps; try another length, or raise ChamferOptions.WorkLimitScale", made.Error.Message, StringComparison.Ordinal);
+        var spent = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.WorkLimitReached);
+        Assert.Contains("2 steps (2,000,000 times ChamferOptions.WorkLimitScale, 1E-06)", spent.Message, StringComparison.Ordinal);
+        Assert.Equal(2, spent.Values.Single(v => v.Name == "work-limit").Value);
+        Assert.True(spent.Values.Single(v => v.Name == "steps").Value > 2);
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    [InlineData(50 * 24 * 3600)]
-    public void A_chamfer_time_limit_that_isnt_positive_or_off_is_refused(int seconds)
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void A_chamfer_work_limit_scale_that_isnt_positive_and_finite_is_refused(double scale)
     {
-        Part box = new Box(10, 10, 10);
-        Kerf.Topology.Shape shape = box;
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Ops.Chamfer(shape, shape.Edges(), 1, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Kerf.Fillets.ChamferOptions { WorkLimitScale = scale });
     }
 
     private static Kerf.Topology.Shape Loft() =>

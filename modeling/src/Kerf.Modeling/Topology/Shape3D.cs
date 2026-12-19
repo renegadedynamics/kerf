@@ -35,8 +35,7 @@ public static partial class Shape3DExtensions
         /// say. The body of <c>Operations.Chamfer</c> and the objects' shorthand (internal since OPS-A, decision 3105: the
         /// public forms are on objects).
         /// </summary>
-        /// <exception cref="ArgumentException">An edge isn't on the face, or the options' time limit isn't positive (other than
-        /// <see cref="Timeout.InfiniteTimeSpan"/>) or is over 49 days.</exception>
+        /// <exception cref="ArgumentException">An edge isn't on the face.</exception>
         /// <exception cref="ModelingException">
         /// The chamfer can't be made, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>, or
         /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
@@ -45,9 +44,6 @@ public static partial class Shape3DExtensions
             Failures.Uncarried(() =>
             {
                 var edgeItems = edges.ToList();
-                if (options?.Timeout is { } timeLimit && timeLimit != Timeout.InfiniteTimeSpan
-                    && (timeLimit <= TimeSpan.Zero || timeLimit > TimeSpan.FromMilliseconds(uint.MaxValue - 1.0)))
-                    throw new LayerArgumentOutOfRangeException(nameof(options), timeLimit, "A chamfer's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
                 // Edges or a face from another copy of the shape have no faces in this one, and the kernel would refuse them anyway
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreignEdges)
                     throw foreignEdges;
@@ -131,8 +127,8 @@ public static partial class Shape3DExtensions
                                             ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message
                                             // A feature beside it removed, and the chamfer couldn't be cut in its place (lane FF round 2)
                                             ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffRound)?.Message
-                                            ?? (chamfered.Diagnostics.Any(d => d.Code == FilletDiagnostics.TimedOut)
-                                                ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Kerf.Fillets.ChamferOptions.Default).Timeout.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none)."
+                                            ?? (chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.WorkLimitReached) is { } spent
+                                                ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its work budget of {Formatting.Number(spent.Values.Single(v => v.Name == "work-limit").Value)} steps; try another length, or raise ChamferOptions.WorkLimitScale."
                                                 : chamfered.TryGetInvalid(out _) ? ""
                                                 // At an angle on a face that isn't a plane, a smaller length isn't known to help: OCCT's AddDA
                                                 // builds some lengths and not smaller ones (OPS-A review, B1)

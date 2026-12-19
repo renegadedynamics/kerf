@@ -82,11 +82,13 @@ public static class FilletDiagnostics
     public static DiagnosticCode TangentEnd { get; } = new("fillet.tangent-end");
 
     /// <summary>
-    /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet,
-    /// didn't finish within its limit, <see cref="ChamferOptions.Timeout"/> (none by default, decision 3116; the owner,
-    /// decisions 2179 and 2185): <c>fillet.timed-out</c>. The message names the limit. ChFi3d's own failure follows it among the diagnostics.
+    /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet
+    /// (or builds a rolling-ball chamfer from its fillet), spent its work budget before it finished (decision 97504):
+    /// <c>fillet.work-limit-reached</c>, its values <c>steps</c> (taken) and <c>work-limit</c> (the budget, in steps). The
+    /// message names the budget and <see cref="ChamferOptions.WorkLimitScale"/>, which raises it. ChFi3d's own failure follows
+    /// it among the diagnostics. It replaces <c>fillet.timed-out</c>: there is no time limit (decision 97502).
     /// </summary>
-    public static DiagnosticCode TimedOut { get; } = new("fillet.timed-out");
+    public static DiagnosticCode WorkLimitReached { get; } = new("fillet.work-limit-reached");
 
     /// <summary>
     /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case

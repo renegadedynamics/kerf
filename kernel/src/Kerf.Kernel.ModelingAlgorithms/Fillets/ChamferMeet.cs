@@ -216,37 +216,36 @@ internal static partial class ChamferMeet
 
     /// <summary>
     /// The chamfer built with its faces carried on until they meet, where ChFi3d's <paramref name="chamfer"/> has computed its
-    /// stripes and failed at a corner, and proved; null where this doesn't apply, what it builds isn't proved, or it took longer
-    /// than the options' <see cref="ChamferOptions.Timeout"/> (<paramref name="late"/>; the owner, decisions 2179 and 2185).
+    /// stripes and failed at a corner, and proved; null where this doesn't apply, what it builds isn't proved, or it spent its
+    /// work budget (<paramref name="spent"/>: <see cref="MostSteps"/> steps times the options'
+    /// <see cref="ChamferOptions.WorkLimitScale"/>, decision 97504) before it finished.
     /// A solid is proved by its volume too (unit 15V); where nothing was built and a solid was refused because its volume
     /// would prove too little, <paramref name="unproved"/> says by how much (unit 15AP): more than <paramref name="share"/> (a
     /// twentieth; another only in tests) of what its chamfers take off.
     /// </summary>
     /// <exception cref="OperationCanceledException">The caller's own token, or the one in force, was cancelled.</exception>
     public static EngineOutcome? Build(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options,
-                                       out bool late, out Unproved? unproved, double share = ProvedShare)
+                                       out Budget? spent, out Unproved? unproved, double share = ProvedShare)
     {
-        late = false;
+        spent = null;
         unproved = null;
         if (options.Mode != ChamferMode.ByDistances || shape.AllSolids().Length > 1 || shape.AllFaces().Length == 0)
         {
             return null;
         }
 
-        // The limit is a deadline joined to the token in force, so a caller's own cancellation still stops it, and as itself
+        // The budget is a cancellation joined to the token in force, so that the engine's checks deep inside a step stop
+        // there once it is spent, and a caller's own cancellation still stops it, as itself
         CancellationToken caller = Cancellation.Current;
-        using var deadline = new Deadline(options.Timeout, ClockInForce.Value ?? TimeProvider.System);
-        using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, deadline.Token);
-        Deadline? outer = DeadlineInForce.Value;
-        DeadlineInForce.Value = deadline;
+        using var budget = new Budget(Limit(options));
+        using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, budget.Token);
+        Budget? outer = BudgetInForce.Value;
+        BudgetInForce.Value = budget;
         try
         {
             using (Cancellation.Use(joined.Token))
             {
                 EngineOutcome? built = Attempts(shape, chamfer, specs, referenceFaces, share, ref unproved);
-
-                // Finished past the limit with no look since it passed: late all the same, as the limit says
-                Look();
                 if (built is not null)
                 {
                     unproved = null;
@@ -254,111 +253,117 @@ internal static partial class ChamferMeet
                 return built;
             }
         }
-        catch (OperationCanceledException) when (!caller.IsCancellationRequested)
+        catch (OperationCanceledException) when (budget.Spent && !caller.IsCancellationRequested)
         {
-            late = true;
+            spent = budget;
             return null;
         }
         finally
         {
-            DeadlineInForce.Value = outer;
+            BudgetInForce.Value = outer;
+            s_budgetTrace?.Invoke(budget);
         }
     }
 
-    // The limit of the construction running on this flow, which its looks read (Look), and the clock it's read on, which
-    // only tests change (ClockScope)
-    private static readonly AsyncLocal<Deadline?> DeadlineInForce = new();
+    /// <summary>
+    /// How many steps Kerf's own constructions of a chamfer may take (decision 97504): each look between their steps (a
+    /// stripe, a corner, a face of the fuse, a line of the volume's integral) and each of the fuse's progress reports is
+    /// one. Counted, not timed, so a chamfer builds or is refused alike on every machine, however busy. Set from the
+    /// suites' chamfers (the most any built took is in decision 97504) with room to spare; the ×1e3 tube that ran 280 s
+    /// before it was refused spends it within seconds.
+    /// </summary>
+    internal const long MostSteps = 2_000_000;
 
-    private static readonly AsyncLocal<TimeProvider?> ClockInForce = new();
+    // The steps a construction under these options may take: the budget times the options' scale
+    internal static long Limit(ChamferOptions options) => (long)Math.Min(long.MaxValue / 2.0, Math.Ceiling(MostSteps * options.WorkLimitScale));
+
+    // The budget of the construction running on this flow, which its looks count (Look)
+    private static readonly AsyncLocal<Budget?> BudgetInForce = new();
+
+    /// <summary>For tests: called with each construction's budget as it ends, to measure the steps the suites' chamfers take.</summary>
+    internal static Action<Budget>? s_budgetTrace;
 
     /// <summary>
-    /// For tests: while set, the time limits of constructions started from this execution flow are read on
-    /// <paramref name="clock"/>, not the system's, so a test says when a limit has passed rather than waiting for it. It
-    /// flows as <see cref="Cancellation"/> does. Dispose the returned scope to restore the previous clock.
+    /// Runs another of Kerf's own constructions (the rolling-ball chamfer's, decision 90703) under the options' budget as
+    /// <see cref="Build"/> runs its own: a budget joined to the token in force, counted at each of its looks
+    /// (<see cref="LookAtLimit"/>). <paramref name="spent"/> where the budget stopped it, the result then default; the
+    /// caller's own cancellation still throws.
     /// </summary>
-    internal static IDisposable ClockScope(TimeProvider clock)
+    internal static T WithinBudget<T>(ChamferOptions options, CancellationToken caller, Func<CancellationToken, T> run, out Budget? spent)
     {
-        TimeProvider? previous = ClockInForce.Value;
-        ClockInForce.Value = clock;
-        return new ClockRestorer(previous);
-    }
-
-    private sealed class ClockRestorer(TimeProvider? previous) : IDisposable
-    {
-        public void Dispose() => ClockInForce.Value = previous;
-    }
-
-    /// <summary>
-    /// Runs another of Kerf's own constructions (the rolling-ball chamfer's, decision 90703) under <paramref name="limit"/> as
-    /// <see cref="Build"/> runs its own: a deadline joined to the token in force, read on the clock in force at each of its looks
-    /// (<see cref="LookAtLimit"/>). <paramref name="late"/> where the limit stopped it, the result then default; the caller's own
-    /// cancellation still throws.
-    /// </summary>
-    internal static T WithinLimit<T>(TimeSpan limit, CancellationToken caller, Func<CancellationToken, T> run, out bool late)
-    {
-        late = false;
-        using var deadline = new Deadline(limit, ClockInForce.Value ?? TimeProvider.System);
-        using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, Cancellation.Current, deadline.Token);
-        Deadline? outer = DeadlineInForce.Value;
-        DeadlineInForce.Value = deadline;
+        spent = null;
+        CancellationToken ambient = Cancellation.Current;
+        using var budget = new Budget(Limit(options));
+        using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, ambient, budget.Token);
+        Budget? outer = BudgetInForce.Value;
+        BudgetInForce.Value = budget;
         try
         {
             using (Cancellation.Use(joined.Token))
             {
-                T made = run(joined.Token);
-                Look();
-                return made;
+                return run(joined.Token);
             }
         }
-        catch (OperationCanceledException) when (deadline.Token.IsCancellationRequested && !caller.IsCancellationRequested)
+        catch (OperationCanceledException) when (budget.Spent && !caller.IsCancellationRequested && !ambient.IsCancellationRequested)
         {
-            late = true;
+            spent = budget;
             return default!;
         }
         finally
         {
-            DeadlineInForce.Value = outer;
+            BudgetInForce.Value = outer;
+            s_budgetTrace?.Invoke(budget);
         }
     }
 
-    /// <summary>A look at the limit in force (<see cref="WithinLimit"/>) and the token in force, between a construction's steps.</summary>
+    /// <summary>A step counted against the budget in force (<see cref="WithinBudget"/>), and a look at the token in force, between a construction's steps.</summary>
     internal static void LookAtLimit() => Look();
 
-    // A look at the limit and at the token in force, between the construction's steps: throws OperationCanceledException if
-    // either says stop
+    // A step counted against the construction's budget, and a look at the token in force: throws OperationCanceledException
+    // if the budget is spent or the token says stop
     private static void Look()
     {
-        DeadlineInForce.Value?.Check();
+        if (BudgetInForce.Value is { } budget)
+        {
+            budget.Step();
+            LookForTests.Value?.Invoke(budget);
+        }
         Cancellation.ThrowIfRequested();
     }
 
-    /// <summary>
-    /// The construction's time limit. Its timer cancels the token that the engine's checks deep inside a step read; but a
-    /// timer's callback runs on a thread-pool thread, and with every one busy (the suites side by side, or a host's own
-    /// parallel work) it came seconds late, or after the construction had finished and been returned. So each look of the
-    /// construction also reads the clock, and cancels the token itself once the limit has passed.
-    /// </summary>
-    private sealed class Deadline : IDisposable
-    {
-        private readonly TimeSpan _limit;
-        private readonly TimeProvider _clock;
-        private readonly long _start;
-        private readonly CancellationTokenSource _source;
+    /// <summary>For tests: called at each look of a construction started from this flow, with its budget, so a test can act at
+    /// a given step (cancel as the construction first looks, say) on any machine. Flows as <see cref="Cancellation"/> does.</summary>
+    internal static readonly AsyncLocal<Action<Budget>?> LookForTests = new();
 
-        public Deadline(TimeSpan limit, TimeProvider clock)
-        {
-            _limit = limit;
-            _clock = clock;
-            _start = clock.GetTimestamp();
-            _source = limit == Timeout.InfiniteTimeSpan ? new CancellationTokenSource() : new CancellationTokenSource(limit, clock);
-        }
+    /// <summary>
+    /// A construction's work budget (decision 97504): the steps it has taken, against its limit. Past the limit it cancels
+    /// its token, which the construction's looks and the engine's checks deep inside a step read, so it stops there.
+    /// The fuse's steps are on the caller's thread, one at a time, so the count is the same on every run.
+    /// </summary>
+    internal sealed class Budget(long limit) : IDisposable
+    {
+        private readonly CancellationTokenSource _source = new();
+        private readonly long _started = System.Diagnostics.Stopwatch.GetTimestamp();
+        private long _steps;
+
+        /// <summary>The steps it may take.</summary>
+        public long Limit => limit;
+
+        /// <summary>The steps taken.</summary>
+        public long Steps => Interlocked.Read(ref _steps);
+
+        /// <summary>For the trace: how long since it was made.</summary>
+        public TimeSpan Elapsed => System.Diagnostics.Stopwatch.GetElapsedTime(_started);
 
         public CancellationToken Token => _source.Token;
 
-        // Cancels the token once the limit has passed by the clock, whether or not the timer has fired
-        public void Check()
+        /// <summary>Whether it was spent: more steps taken than its limit.</summary>
+        public bool Spent => _source.IsCancellationRequested;
+
+        /// <summary>One more step; past the limit, the token is cancelled.</summary>
+        public void Step()
         {
-            if (_limit != Timeout.InfiniteTimeSpan && !_source.IsCancellationRequested && _clock.GetElapsedTime(_start) >= _limit)
+            if (Interlocked.Increment(ref _steps) > limit && !_source.IsCancellationRequested)
             {
                 _source.Cancel();
             }
@@ -367,13 +372,13 @@ internal static partial class ChamferMeet
         public void Dispose() => _source.Dispose();
     }
 
-    // The progress given to a step that reports as it goes (the fuse): each report is a look at the limit, so the step's own
-    // checks of its range see it
+    // The progress given to a step that reports as it goes (the fuse): each report is a step of the budget, so the step's
+    // own checks of its range see it spent
     private sealed class LimitProgress : IProgress<double>
     {
         public static LimitProgress Instance { get; } = new();
 
-        public void Report(double value) => DeadlineInForce.Value?.Check();
+        public void Report(double value) => BudgetInForce.Value?.Step();
     }
 
     // Kerf's own bands for ChFi3d's stripes that are off the chamfer's distance first, and if that isn't built, ChFi3d's (unless

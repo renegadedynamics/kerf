@@ -486,11 +486,11 @@ public class NetworkFitTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_time_limit_passed_is_refused_as_timed_out_and_a_fit_unknown_is_an_argument_error()
+    public void A_time_limit_passed_throws_it_and_a_fit_unknown_is_an_argument_error()
     {
         var (sections, rails) = Hull();
-        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), Within with { Timeout = TimeSpan.FromTicks(1) });
-        Refused(made, ModelingDiagnostics.NetworkTimedOut);
+        using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
+            Assert.Throws<TimeLimitExceededException>(() => NetworkSurface.Make(Shapes(sections), Shapes(rails), Within));
         Assert.ThrowsAny<ArgumentException>(() => NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Fit = (NetworkFit)7 }));
     }
 }
