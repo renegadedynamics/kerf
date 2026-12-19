@@ -258,9 +258,6 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
         // 40009724e2ec0000,4000000000000000 40009724e2ec0000,4008000000000000 40009724e2ec0000,4010000000000000 ER
         // 0000000000000000 0000000000000000
         ["944E7C2B92512805"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 8:",
-        // pipe-guide 8: the guide's contact with the revolved section is the nearest pair now (LocationGuide reads the least
-        // distance among the curve/surface extrema; lane GCS's nearer pairs)
-        ["90E2732C6E52591B"] = "lane GCS's nearer pairs (fix/extcs-far-feet): pipe-guide 8:",
     };
 
     public static IEnumerable<object[]> KindNames() => SweepRecordingCases.Kinds.Select(k => new object[] { k.Name });

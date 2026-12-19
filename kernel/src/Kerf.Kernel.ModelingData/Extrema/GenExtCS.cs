@@ -798,7 +798,7 @@ internal class GenExtCS
     // surface, where the gradient need not be zero) it can climb to a saddle or another critical point, or stop at a bound
     // short of the minimum; Extrema_FuncExtCS::GetStateNumber records wherever it ended, and that is the only extremum (or
     // with a closed curve, the nearer of two). A caller taking the nearest extremum as the least distance then has a
-    // distance too great: on random cubic Bézier curves against bicubic patches, 15 of 150 by more than 1e-6, up to 2.17.
+    // distance too great: on random cubic Bézier curves against bicubic patches, 21 of 150 by more than 1e-6, up to 2.37.
     // As decision 94801 does for the point/surface extrema: a descent that never climbs from the nearest extremum (and off
     // it where it is a saddle), and from the swarm's minimum where that is nearer; the result, polished by OCCT's own root
     // search where that ends nearer still, is added as one more extremum where it is nearer than every extremum by more
@@ -830,11 +830,26 @@ internal class GenExtCS
             (t, u, v) = Descended(c, _s!, off.T, off.U, off.V, box);
         }
         double reached = SquareDistanceAt(c, _s!, t, u, v);
+        // Where a start's descent ends: one that ends where another did (within the tolerances) isn't tried off a saddle
+        // again
+        List<(double T, double U, double V)> ends = new(starts.Count + 1) { (t, u, v) };
         foreach ((double T, double U, double V) start in starts)
         {
+            Cancellation.ThrowIfRequested();
             double st = Math.Clamp(start.T, box.TMin, box.TMax), su = Math.Clamp(start.U, box.UMin, box.UMax),
                 sv = Math.Clamp(start.V, box.VMin, box.VMax);
             (st, su, sv) = Descended(c, _s!, st, su, sv, box);
+            bool seen = false;
+            foreach ((double T, double U, double V) end in ends)
+            {
+                seen |= Math.Abs(end.T - st) <= 10 * box.TolT && Math.Abs(end.U - su) <= 10 * box.TolUV
+                        && Math.Abs(end.V - sv) <= 10 * box.TolUV;
+            }
+            if (seen)
+            {
+                continue;
+            }
+            ends.Add((st, su, sv));
             if (OffSaddle(c, _s!, st, su, sv, box) is { } offStart)
             {
                 (st, su, sv) = Descended(c, _s!, offStart.T, offStart.U, offStart.V, box);
@@ -885,6 +900,7 @@ internal class GenExtCS
     [ThreadStatic]
     internal static bool t_asOcct;
 
+
     /// <summary>The extrema the last Perform added after OCCT's, last in the list (decision 96201).</summary>
     internal int AddedCount { get; private set; }
 
@@ -902,11 +918,12 @@ internal class GenExtCS
     private static double SquareDistanceAt(CurveAdaptorBase c, SurfaceAdaptorBase s, double t, double u, double v) =>
         c.Value(t).DistanceSquaredTo(s.Value(u, v));
 
-    // Kerf (decision 96201): a local minimum of |C(t) - S(u, v)|^2 over the box, from (t, u, v), by projected Gauss-Newton
-    // steps: a parameter at a bound that the gradient pushes out of the box is held there, the (slightly damped) normal
-    // equations are solved for the others, and the step is halved until it lowers the distance. Each step lowers it, so it
-    // can't end further than it starts; it stops when a step is within the tolerances or none lowers it (at most 100 steps
-    // of at most 30 halvings)
+    // Kerf (decision 96201): a local minimum of |C(t) - S(u, v)|^2 over the box, from (t, u, v), by projected Newton
+    // steps: a parameter at a bound that the gradient pushes out of the box is held there, and the step is solved for the
+    // others with the distance's Hessian where that is positive definite on them (closing on a minimum quadratically), else
+    // with the (slightly damped) Gauss-Newton normal equations; the step is halved until it lowers the distance. Each step
+    // lowers it, so it can't end further than it starts; it stops when a step is within the tolerances or none lowers it
+    // (at most 100 steps of at most 30 halvings)
     private static (double T, double U, double V) Descended(CurveAdaptorBase c, SurfaceAdaptorBase s, double t, double u,
         double v, in Box3 box)
     {
@@ -914,13 +931,13 @@ internal class GenExtCS
         ReadOnlySpan<double> lo = [box.TMin, box.UMin, box.VMin], hi = [box.TMax, box.UMax, box.VMax];
         ReadOnlySpan<double> tolerance = [box.TolT, box.TolUV, box.TolUV];
         Span<double> g = stackalloc double[3], step = stackalloc double[3], trial = stackalloc double[3];
-        Span<double> m = stackalloc double[9];
+        Span<double> m = stackalloc double[9], h = stackalloc double[9];
         Span<bool> free = stackalloc bool[3];
-        c.D1(x[0], out Point3D pc, out Vector3D ct);
-        s.D1(x[1], x[2], out Point3D ps, out Vector3D su, out Vector3D sv);
-        double d2 = pc.DistanceSquaredTo(ps);
+        double d2 = SquareDistanceAt(c, s, x[0], x[1], x[2]);
         for (int iteration = 0; iteration < 100 && d2 > 0; iteration++)
         {
+            c.D2(x[0], out Point3D pc, out Vector3D ct, out Vector3D ctt);
+            s.D2(x[1], x[2], out Point3D ps, out Vector3D su, out Vector3D sv, out Vector3D suu, out Vector3D svv, out Vector3D suv);
             // r = C - S; its derivatives along t, u, v are C', -Su, -Sv
             Vector3D r = new(ps, pc);
             Span<Vector3D> j = [ct, -su, -sv];
@@ -933,7 +950,17 @@ internal class GenExtCS
                     m[3 * a + b] = j[a].Dot(j[b]);
                 }
             }
-            SolvedStep(m, g, free, step);
+            // the Hessian of |r|^2 / 2: J^T J and r against the second derivatives (C'' along t; -Suu, -Suv, -Svv)
+            m.CopyTo(h);
+            h[0] += r.Dot(ctt);
+            h[4] -= r.Dot(suu);
+            h[8] -= r.Dot(svv);
+            h[5] -= r.Dot(suv);
+            h[7] -= r.Dot(suv);
+            if (!NewtonStep(h, g, free, step))
+            {
+                SolvedStep(m, g, free, step);
+            }
 
             bool withinTolerance = true;
             for (int a = 0; a < 3; a++)
@@ -947,11 +974,11 @@ internal class GenExtCS
 
             bool lowered = false;
             double nd2 = d2;
-            for (double h = 1; h > 1e-9; h *= 0.5)
+            for (double k = 1; k > 1e-9; k *= 0.5)
             {
                 for (int a = 0; a < 3; a++)
                 {
-                    trial[a] = Math.Clamp(x[a] + h * step[a], lo[a], hi[a]);
+                    trial[a] = Math.Clamp(x[a] + k * step[a], lo[a], hi[a]);
                 }
                 nd2 = SquareDistanceAt(c, s, trial[0], trial[1], trial[2]);
                 if (nd2 < d2)
@@ -976,10 +1003,85 @@ internal class GenExtCS
             {
                 break;
             }
-            c.D1(x[0], out pc, out ct);
-            s.D1(x[1], x[2], out ps, out su, out sv);
         }
         return (x[0], x[1], x[2]);
+    }
+
+    // The Newton step on the free parameters where the Hessian's free block is positive definite (its Cholesky pivots all
+    // above 1e-12 of its largest diagonal term); false, and no step, where it isn't
+    private static bool NewtonStep(ReadOnlySpan<double> h, ReadOnlySpan<double> g, ReadOnlySpan<bool> free, Span<double> step)
+    {
+        Span<int> index = stackalloc int[3];
+        int n = 0;
+        for (int a = 0; a < 3; a++)
+        {
+            step[a] = 0;
+            if (free[a])
+            {
+                index[n++] = a;
+            }
+        }
+        if (n == 0)
+        {
+            return true;
+        }
+        double largest = 0;
+        for (int a = 0; a < n; a++)
+        {
+            largest = Math.Max(largest, Math.Abs(h[4 * index[a]]));
+        }
+        Span<double> l = stackalloc double[9];
+        for (int a = 0; a < n; a++)
+        {
+            for (int b = 0; b <= a; b++)
+            {
+                double sum = h[3 * index[a] + index[b]];
+                for (int k = 0; k < b; k++)
+                {
+                    sum -= l[3 * a + k] * l[3 * b + k];
+                }
+                if (a == b)
+                {
+                    if (!(sum > 1e-12 * largest))
+                    {
+                        return false;
+                    }
+                    l[3 * a + a] = Math.Sqrt(sum);
+                }
+                else
+                {
+                    l[3 * a + b] = sum / l[3 * b + b];
+                }
+            }
+        }
+        Span<double> y = stackalloc double[3];
+        for (int a = 0; a < n; a++)
+        {
+            double sum = -g[index[a]];
+            for (int k = 0; k < a; k++)
+            {
+                sum -= l[3 * a + k] * y[k];
+            }
+            y[a] = sum / l[3 * a + a];
+        }
+        for (int a = n - 1; a >= 0; a--)
+        {
+            double sum = y[a];
+            for (int k = a + 1; k < n; k++)
+            {
+                sum -= l[3 * k + a] * y[k];
+            }
+            y[a] = sum / l[3 * a + a];
+        }
+        for (int a = 0; a < n; a++)
+        {
+            if (!double.IsFinite(y[a]))
+            {
+                return false;
+            }
+            step[index[a]] = y[a];
+        }
+        return true;
     }
 
     // The Gauss-Newton step on the free parameters (the others held): m's free block, damped by 1e-9 of its largest

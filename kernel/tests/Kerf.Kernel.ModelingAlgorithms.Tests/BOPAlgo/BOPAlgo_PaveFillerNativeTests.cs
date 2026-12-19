@@ -85,6 +85,10 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
         ["FDE1E7B662F35533"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 454 occ/Pump_Nut.brep-turn mode 0 line 1800:",
         // case 454 occ/Pump_Nut.brep-turn mode 1 line 1752: the same as mode 0's
         ["23BC1B3D8FF83975"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 454 occ/Pump_Nut.brep-turn mode 1 line 1752:",
+        // case 451 occ/Ball.brep-turn mode 0 line 271:: the curve/surface extrema's nearer pair (lane GCS)
+        ["C371FE417E4D6440"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 451 occ/Ball.brep-turn mode 0 line 271:",
+        // case 451 occ/Ball.brep-turn mode 1 line 271:: the curve/surface extrema's nearer pair (lane GCS)
+        ["6E41E9E59904B9A1"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 451 occ/Ball.brep-turn mode 1 line 271:",
     };
 
     internal sealed record Case(int Id, string Name, string ShapesText, double Fuzzy, string[] Native);

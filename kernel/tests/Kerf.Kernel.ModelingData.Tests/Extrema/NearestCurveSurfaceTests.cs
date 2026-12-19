@@ -395,6 +395,235 @@ public class NearestCurveSurfaceTests(ITestOutputHelper output)
         output.WriteLine($"{family}: {count} pairs, OCCT {occt[3]:F1} ms, now {now[3]:F1} ms, ratio {now[3] / occt[3]:F2}");
     }
 
+    // The review's inputs (lane GCS round 2), each family's pairs as the review drew them
+    private static List<(CurveAdaptorBase C, SurfaceAdaptorBase S)> ReviewPairs(string family)
+    {
+        var pairs = new List<(CurveAdaptorBase, SurfaceAdaptorBase)>();
+        switch (family)
+        {
+            case "seam":
+            case "seam-trimmed":
+            {
+                var r = new Random(3);
+                for (int i = 0; i < 30; i++)
+                {
+                    BSplineSurface surf = ReviewSurface(r, 3, 6, false, uPeriodic: true);
+                    double a = (r.NextDouble() - 0.5) * 0.6;
+                    var poles = new Point3D[4];
+                    for (int k = 0; k < 4; k++)
+                    {
+                        double ang = a + (k - 1.5) * 0.3, rad = 12 + 3 * r.NextDouble();
+                        poles[k] = new Point3D(rad * Math.Cos(ang), rad * Math.Sin(ang), 30 * r.NextDouble());
+                    }
+                    var c = new CurveAdaptor(new BezierCurve3D(poles));
+                    pairs.Add((c, family == "seam" ? new SurfaceAdaptor(surf) : new SurfaceAdaptor(surf, 0.5, 4.5, 0.5, 5.5)));
+                }
+                break;
+            }
+            case "pole-offset":
+            {
+                var r = new Random(4);
+                for (int i = 0; i < 20; i++)
+                {
+                    var poles = new Point3D[16];
+                    for (int a = 0; a < 4; a++)
+                    {
+                        for (int b = 0; b < 4; b++)
+                        {
+                            poles[4 * a + b] = a == 0 ? new Point3D(0, 15, 0) : new Point3D(10 * a, 10 * b, 8 * (r.NextDouble() - 0.5));
+                        }
+                    }
+                    var bez = new BezierSurface(new Grid<Point3D>(poles, 4, 4));
+                    var c = new CurveAdaptor(ReviewCurve(r, 3, 1, false, p => new Point3D(p.X - 10, p.Y, p.Z)));
+                    pairs.Add((c, new SurfaceAdaptor(new OffsetSurface(bez, 1.0, true))));
+                    _ = ReviewCurve(r, 3, 1, false);
+                }
+                break;
+            }
+            case "scale1e-6":
+            {
+                var r = new Random(7);
+                Func<Point3D, Point3D> map = p => new Point3D(1e-6 * p.X, 1e-6 * p.Y, 1e-6 * p.Z);
+                for (int i = 0; i < 25; i++)
+                {
+                    var poles = new Point3D[16];
+                    for (int a = 0; a < 4; a++)
+                    {
+                        for (int b = 0; b < 4; b++)
+                        {
+                            poles[4 * a + b] = map(new Point3D(10 * a, 10 * b, 16 * (r.NextDouble() - 0.5)));
+                        }
+                    }
+                    pairs.Add((new CurveAdaptor(ReviewCurve(r, 3, 1, false, map)), new SurfaceAdaptor(new BezierSurface(new Grid<Point3D>(poles, 4, 4)))));
+                }
+                break;
+            }
+            case "rational":
+            {
+                var r = new Random(1);
+                for (int i = 0; i < 40; i++)
+                {
+                    var s = new SurfaceAdaptor(ReviewSurface(r, 3, 2, true));
+                    pairs.Add((new CurveAdaptor(ReviewCurve(r, 3, 2, true)), s));
+                }
+                break;
+            }
+            default:
+            {
+                // "c25x1-s25x1", "c9x60-s9x30", "c3x400-s3x100"
+                int[] n = [.. family.Split('-').SelectMany(x => x[1..].Split('x')).Select(int.Parse)];
+                var r = new Random(6);
+                for (int i = 0; i < 3; i++)
+                {
+                    var s = new SurfaceAdaptor(ReviewSurface(r, n[2], n[3], false));
+                    pairs.Add((new CurveAdaptor(ReviewCurve(r, n[0], n[1], i == 2)), s));
+                }
+                break;
+            }
+        }
+        return pairs;
+    }
+
+    private static BSplineSurface ReviewSurface(Random r, int deg, int spans, bool rational, double wlo = 1e-3, double whi = 1e3,
+        bool uPeriodic = false)
+    {
+        int nu = uPeriodic ? spans : spans + deg, nv = spans + deg;
+        var poles = new Point3D[nu * nv];
+        var w = new double[nu * nv];
+        for (int i = 0; i < nu; i++)
+        {
+            for (int j = 0; j < nv; j++)
+            {
+                if (uPeriodic)
+                {
+                    double a = 2 * Math.PI * i / nu;
+                    poles[i * nv + j] = new Point3D(10 * Math.Cos(a) + r.NextDouble(), 10 * Math.Sin(a) + r.NextDouble(), 30.0 * j / (nv - 1));
+                }
+                else
+                {
+                    poles[i * nv + j] = new Point3D(30.0 * i / (nu - 1), 30.0 * j / (nv - 1), 16 * (r.NextDouble() - 0.5));
+                }
+                w[i * nv + j] = Math.Exp(Math.Log(wlo) + (Math.Log(whi) - Math.Log(wlo)) * r.NextDouble());
+            }
+        }
+        double[] uk = [.. Enumerable.Range(0, spans + 1).Select(k => (double)k)];
+        int[] um = uPeriodic ? [.. Enumerable.Repeat(1, spans + 1)] : ReviewMults(spans, deg);
+        return new BSplineSurface(new Grid<Point3D>(poles, nu, nv), uk, uk, um, ReviewMults(spans, deg), deg, deg, uPeriodic, false,
+            rational ? new Grid<double>(w, nu, nv) : default);
+    }
+
+    private static int[] ReviewMults(int spans, int deg)
+    {
+        int[] m = [.. Enumerable.Repeat(1, spans + 1)];
+        m[0] = m[^1] = deg + 1;
+        return m;
+    }
+
+    private static BSplineCurve3D ReviewCurve(Random r, int deg, int spans, bool rational, Func<Point3D, Point3D>? map = null)
+    {
+        map ??= p => p;
+        int n = spans + deg;
+        var poles = new Point3D[n];
+        var w = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            poles[i] = map(new Point3D(40 * r.NextDouble() - 5, 40 * r.NextDouble() - 5, 30 * (r.NextDouble() - 0.5)));
+            w[i] = Math.Exp(Math.Log(1e-3) + Math.Log(1e6) * r.NextDouble());
+        }
+        double[] k = [.. Enumerable.Range(0, spans + 1).Select(x => (double)x)];
+        return rational ? new BSplineCurve3D(poles, k, ReviewMults(spans, deg), deg, false, w) : new BSplineCurve3D(poles, k, ReviewMults(spans, deg), deg);
+    }
+
+    // The cost on the review's inputs (KERF_GCS_PROBE=1): total over each family's pairs, OCCT's extrema alone and now,
+    // interleaved, median of 5 rounds, and the slowest single call now; and the least distances found, to compare
+    // versions (a sum over the pairs)
+    [Theory]
+    [InlineData("seam")]
+    [InlineData("seam-trimmed")]
+    [InlineData("pole-offset")]
+    [InlineData("scale1e-6")]
+    [InlineData("rational")]
+    [InlineData("c25x1-s25x1")]
+    [InlineData("c9x60-s9x30")]
+    [InlineData("c3x400-s3x100")]
+    public void Probe_review_cost(string family)
+    {
+        if (Environment.GetEnvironmentVariable("KERF_GCS_PROBE") != "1")
+        {
+            return;
+        }
+        var pairs = ReviewPairs(family);
+        double tol = family == "scale1e-6" ? 1e-15 : 1e-9;
+        var occt = new List<double>();
+        var now = new List<double>();
+        double slowest = 0, sumOcct = 0, sumNow = 0;
+        for (int round = 0; round < 6; round++)
+        {
+            foreach (bool asOcct in (bool[])[true, false])
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                double sum = 0;
+                GenExtCS.t_asOcct = asOcct;
+                try
+                {
+                    foreach ((CurveAdaptorBase c, SurfaceAdaptorBase s) in pairs)
+                    {
+                        long t0 = watch.ElapsedTicks;
+                        var ext = new ExtCS(c, s, tol, tol);
+                        if (!asOcct && round > 0)
+                        {
+                            slowest = Math.Max(slowest, (watch.ElapsedTicks - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+                        }
+                        sum += ext.IsDone && !ext.IsParallel && ext.ExtCount > 0 ? Least(ext) : 0;
+                    }
+                }
+                finally
+                {
+                    GenExtCS.t_asOcct = false;
+                }
+                if (round > 0)
+                {
+                    (asOcct ? occt : now).Add(watch.Elapsed.TotalMilliseconds);
+                }
+                (sumOcct, sumNow) = asOcct ? (sum, sumNow) : (sumOcct, sum);
+            }
+        }
+        // too far against the search, where the search applies (not the many-span families: it samples 201 points)
+        int farOcct = 0, farNow = 0;
+        double worstNow = 0;
+        if (!family.StartsWith('c'))
+        {
+            double size = family == "scale1e-6" ? 1e-6 : 1;
+            foreach ((CurveAdaptorBase c, SurfaceAdaptorBase s) in pairs)
+            {
+                double searched = Searched(c, s);
+                GenExtCS.t_asOcct = true;
+                ExtCS o;
+                try
+                {
+                    o = new ExtCS(c, s, tol, tol);
+                }
+                finally
+                {
+                    GenExtCS.t_asOcct = false;
+                }
+                var n = new ExtCS(c, s, tol, tol);
+                double far = Math.Max(1e-6 * size, 2e-7);
+                farOcct += o.IsDone && o.ExtCount > 0 && Least(o) - searched > far ? 1 : 0;
+                if (n.IsDone && n.ExtCount > 0 && Least(n) - searched > far)
+                {
+                    farNow++;
+                    worstNow = Math.Max(worstNow, Least(n) - searched);
+                }
+            }
+        }
+        occt.Sort();
+        now.Sort();
+        output.WriteLine($"{family}: too far OCCT {farOcct}, now {farNow} (worst {worstNow:G4})");
+        output.WriteLine($"{family}: {pairs.Count} pairs, OCCT {occt[2]:F1} ms, now {now[2]:F1} ms, ratio {now[2] / occt[2]:F2}, " +
+            $"slowest call now {slowest:F1} ms; least distances summed OCCT {sumOcct:R} now {sumNow:R}");
+    }
+
     // The measurement behind decision 96201 (KERF_GCS_PROBE=1 to run): random curve/surface pairs of each family, ExtCS's
     // least distance with OCCT's extrema alone and now, against Searched
     [Theory]

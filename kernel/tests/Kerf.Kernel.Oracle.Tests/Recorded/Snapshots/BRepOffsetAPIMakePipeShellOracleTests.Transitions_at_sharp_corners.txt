@@ -18,7 +18,7 @@ item	corners item 7
 	corner case 23 2 segments periodic bspline RoundCorner status: port PipeDone/True/True
 	corner case 23 2 segments periodic bspline RoundCorner ErrorOnSurface: port 0
 	corner case 23 2 segments periodic bspline RoundCorner MakeSolid: port False
-	corner case 23 2 segments periodic bspline RoundCorner result: port 336 lines, SHA-256 50142EE281893DF3; native 336 lines, SHA-256 FD91DF895F5A0640
+	corner case 23 2 segments periodic bspline RoundCorner result: port 336 lines, SHA-256 8E0B758EC22B0254; native 336 lines, SHA-256 FD91DF895F5A0640
 	corner case 23 2 segments periodic bspline RoundCorner FirstShape: port 39 lines, SHA-256 53D3863D07D58D5C
 	corner case 23 2 segments periodic bspline RoundCorner LastShape: port 39 lines, SHA-256 DFBCD24A42299313
 	corner case 23 2 segments periodic bspline RoundCorner Generated: port 0.1: 0.2:2 0.3:7 0.4:0,30,34 0.5:16 0.6:25 2.1: 2.2:26,30,34,2,16 2.3:4,18
