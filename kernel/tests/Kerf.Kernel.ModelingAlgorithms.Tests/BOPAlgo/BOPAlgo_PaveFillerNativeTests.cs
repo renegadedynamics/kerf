@@ -80,6 +80,11 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
         // b 40ba85166b950943 40ba8c4c5ba9a023 405c2f085fa6086c 400c52306e0ea000 c05bee41c99cfe5a 405c2f085fa6086c
         // c00d5d5036a86000 c05bee41c99cfe5a pbs [-1 433 382 40ba871db648334b 383 40ba8a2f22eefe79]
         ["79BAD940C9BD039B"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): case 441 occ/CrankArm.brep-box mode 1 line 568:",
+        // case 454 occ/Pump_Nut.brep-turn mode 0 line 1800: pave block 149's end vertex 483 becomes 484 at 4.27 for 4.44: an
+        // edge/face touch native's curve/surface extrema missed (lane GCS's nearer pairs) splits the edge there
+        ["FDE1E7B662F35533"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 454 occ/Pump_Nut.brep-turn mode 0 line 1800:",
+        // case 454 occ/Pump_Nut.brep-turn mode 1 line 1752: the same as mode 0's
+        ["23BC1B3D8FF83975"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 454 occ/Pump_Nut.brep-turn mode 1 line 1752:",
     };
 
     internal sealed record Case(int Id, string Name, string ShapesText, double Fuzzy, string[] Native);

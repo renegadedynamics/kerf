@@ -33,3 +33,12 @@ added. This is a known difference from OCCT. In the oracle, `DistShapeShape_on_t
 228 and 275 as nearer than native, and pairs 290 and 344 (decision 2719's) nearer again, each witnessed apart from native
 by the port's own points (on their supports, inside their faces, the nearest as far apart as the value); known item pair
 332 is nearer again (39.903 for 39.966; native 40.345).
+
+Its other effects on native's recordings, each the port nearer or a contact native missed: the Booleans' edge/face
+intersector reports a nearer minimal distance on 647 recorded edge/face runs and finds vertex contacts within tolerance
+(2.3e-7 to 3.0e-7) where native found none or one fewer (`IntTools_EdgeIntersectorNativeTests`, listed by hash); one
+Pump_Nut pave block gains a vertex where such a touch splits its edge (`BOPAlgo_PaveFillerNativeTests`); a guided sweep
+takes the nearer guide contact (`GeomFill_SweepNativeTests` pipe-guide 8); and a pipe's round corner (the oracle's corner
+case 23) moves one vertex 1.3e-5 with its area and counts unchanged. No caller reads these extrema only to aim a search,
+so none is kept on OCCT's alone. The cost: `ExtCS` on sampled pairs 1.2 to 1.3 times OCCT's (the descents from each
+curve sample's local minimum), no measurable change on the Boolean and distance suites.
