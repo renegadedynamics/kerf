@@ -731,13 +731,18 @@ public static class MeasureOperations
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, the point has a NaN or infinite coordinate (or one past 2e100), or the tolerance is
         /// NaN (decision 92102; before 0.13 a NaN tolerance threw only where the shape had a face no shell holds).</exception>
+        /// <exception cref="OperationCanceledException">The token in force (<see cref="Cancellation.Use"/>) was cancelled.</exception>
         /// <remarks>
         /// A frozen shape's classifier is kept for the next point asked of it (unit 15C). The classifier reads the nearest
         /// crossing of a line from the point with the shape's faces; where a face is a B-spline or Bézier surface, the
         /// crossings nearer than the one that decided are proved from its poles (decision 2941), so a line grazing a thin
         /// face (a thread's flank) can't miss one. Where no line it tries can be proved, or the proof's work for the point runs
         /// out, the answer is <see cref="Containment.Unknown"/>, not a guess: the point may be too near a curved surface, or the
-        /// shape invalid (decision 2942).
+        /// shape invalid (decision 2942). Where one face leaves every line from the point unproved (a face whose pcurves run
+        /// far past its surface's range, as a file can hold), the answer is <see cref="Containment.Unknown"/> after the first
+        /// line, not after every line (decision 97201). The token in force (<see cref="Cancellation.Use"/>) stops the
+        /// classification between lines, faces and the proof's patches: a caller that mustn't wait, such as a viewer's pick,
+        /// bounds its time by a token cancelled after it, and gets <see cref="OperationCanceledException"/>.
         /// </remarks>
         /// <returns>Where the point is, or a failure where the shape holds a mesh that bounds no solid: a mesh is classified
         /// as its solid (decision 2809), and the failure is the mesh's (<c>mesh.open</c>, …). An approximation kept past its
