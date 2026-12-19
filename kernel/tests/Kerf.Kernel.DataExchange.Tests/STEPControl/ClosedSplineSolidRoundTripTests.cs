@@ -298,6 +298,25 @@ public class ClosedSplineSolidRoundTripTests(ITestOutputHelper output)
         Assert.Equal(SphereVolume, Volume(shape), 1e-9 * SphereVolume);
     }
 
+    [Theory]
+    [InlineData(3.0, 5.0, 0.0)]
+    [InlineData(0.7, 1e-3, 0.0)]
+    [InlineData(1.15, 1e4, 0.0)]
+    [InlineData(0.7, 5.0, 1e5)]
+    [InlineData(1.15, 1e-2, 1e3)]
+    public void A_sphere_reads_back_as_the_solid_at_other_scales_and_far_out(double c, double radius, double offset)
+    {
+        // end weights up to 3^8 = 6561 apart; tiny and huge spheres; far from the origin (the bound's radius is about the
+        // centre of the poles' box, so an offset costs it nothing)
+        var surface = (BSplineSurface)Sphere(c, radius, radius, c).Translated(new Vector3D(offset, -offset, offset));
+        Shape sphere = SolidOn(surface, "poles");
+        double volume = 4.0 / 3 * Math.PI * radius * radius * radius;
+        (Result<ModelNode> read, Shape shape) = ThroughStep(sphere);
+        Assert.DoesNotContain(read.Diagnostics, d => d.Code == ExchangeDiagnostics.SolidNotClosed);
+        Assert.Single(shape.AllSolids());
+        Assert.Equal(volume, Volume(shape), 1e-8 * volume);
+    }
+
     // ---- the bound on how far apart a surface's end isolines lie (EndIsolinesApart)
 
     // The largest distance between the isolines at the two ends, sampled on every knot span (several points each, and
