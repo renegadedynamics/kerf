@@ -349,7 +349,7 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
     // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
-        // Decision 96101 (placeholder): Gordon networks of rational profiles and polynomial guides are built exactly through
+        // Decision 96101: Gordon networks of rational profiles and polynomial guides are built exactly through
         // both families, with a family's weights lifted to agree; decision 96102: the Gordon's measure is dense.
         // rational-0-2x3: Gordon profiles r, guides p; port st:1 fs:0 ap:0, native st:1 fs:0 ap:0; 71 tokens, native 71; differing g gd nu nv p pd ph ud uk vd vk w
         ["32B027E74F8BD647"] = "mixed network built exactly; native's exact surface missed its guides by 0.111 (its own measure) and said exact: rational-0-2x3",

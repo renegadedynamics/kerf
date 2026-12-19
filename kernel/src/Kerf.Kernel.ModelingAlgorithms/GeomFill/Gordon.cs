@@ -562,7 +562,7 @@ internal class Gordon
         // Kerf: an exact construction measured farther from its curves than the tolerance isn't exact: refused, or
         // where an approximation is allowed, kept and said to be approximate (decision 96102). The curves it was built
         // through are the prepared ones; where one was rebuilt to take the shared parameters, its own distance from
-        // the curve given adds (the two figures' sum bounds the distance to the curve given at each parameter)
+        // the curve given adds (the two figures' sum estimates the distance to the curve given at each parameter)
         double measuredDeviation = Max(_report.MaxProfileDeviation, _report.MaxGuideDeviation)
                                    + _report.MaxReparametrizationDeviation;
         if (!hasApproximateReparametrization && !(measuredDeviation <= _tolerance))
