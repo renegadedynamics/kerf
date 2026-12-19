@@ -160,7 +160,7 @@ internal static partial class NetworkBuilder
     /// their parameter with (an offset's spans each in three, since it bends more sharply than its basis); a Bézier curve,
     /// a line and a conic are one stretch. A curve of any other kind (there is none today) is parted evenly into 64.
     /// </summary>
-    private static (double[] Knots, int Each) Stretches(Curve3D curve, Interval range)
+    internal static (double[] Knots, int Each) Stretches(Curve3D curve, Interval range)
     {
         double[] Inside(IEnumerable<double> at) => [.. at.Where(x => x > range.Minimum && x < range.Maximum).Distinct().Order()];
         // A periodic basis repeats its knots every period: those of every turn the range reaches
