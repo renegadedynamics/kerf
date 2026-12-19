@@ -47,6 +47,9 @@ internal sealed class SectionPieces
 
     // Kerf (decision 97701): Error bounds every coordinate of Points' distance from the exact hull's points (a patch's poles'
     // rounding, ProofRounding), 0 for a box's corners
+    // √3, rounded up
+    private const double Root3 = 1.7320508075688774;
+
     internal readonly record struct Piece(double U0, double U1, double V0, double V1, Point3D[] Points, Box Box, Vector3D Axis, double Angle,
                                           double Error = 0)
     {
@@ -232,11 +235,9 @@ internal sealed class SectionPieces
         }
         // Kerf (decision 96302): a carried-on patch's poles are good to the guard's 1e-12 of their size times their growth;
         // Kerf (decision 97701): and the box holds the exact poles, widened by their rigorous bound
+        // (review 2: the box's own enlarging rounds to nearest, so by a few ulps of its size more, outward)
         double widen = Math.Max(patch.Growth > 1 ? 1e-12 * (1 + pointSize) * patch.Growth : 0, pointError);
-        if (widen > 0)
-        {
-            box.Enlarge(widen);
-        }
+        box.Enlarge(ProofRounding.AddUp(widen, ProofRounding.MulUp(8 * ProofRounding.U, pointSize)));
         if (!positive)
         {
             return new Piece(patch.U0, patch.U1, patch.V0, patch.V1, points, box, default, Math.PI, pointError);
@@ -274,7 +275,14 @@ internal sealed class SectionPieces
         {
             return new Piece(patch.U0, patch.U1, patch.V0, patch.V1, points, box, default, Math.PI, pointError);
         }
-        double angle = ProofRounding.AddUp(ProofRounding.AddUp(Math.Asin(rHigh / sLow), 1e-15), ProofRounding.TurnBound(productError, s));
+        // (review 2) asin at an argument rounded upward, its own result widened by 8 ulps (the platform's asin is taken
+        // within that; measured within 1.3 on Windows' runtime), below 1 only
+        double ratio = ProofRounding.DivUp(rHigh, sLow);
+        if (!(ratio < 1))
+        {
+            return new Piece(patch.U0, patch.U1, patch.V0, patch.V1, points, box, default, Math.PI, pointError);
+        }
+        double angle = ProofRounding.AddUp(ProofRounding.Up(Math.Asin(ratio) * (1 + (8 * ProofRounding.U))), ProofRounding.TurnBound(productError, s));
         return new Piece(patch.U0, patch.U1, patch.V0, patch.V1, points, box, axb / s, angle, pointError);
     }
 
@@ -404,8 +412,9 @@ internal sealed class SectionPieces
         foreach (Vector3D v in vectors)
         {
             double m = v.Magnitude;
-            // Below rounding of the poles' differences: no direction can be read from it, so it can't be set aside
-            if (m <= 1e-14 * largest || m <= 2 * rounding)
+            // Below rounding of the poles' differences: no direction can be read from it, so it can't be set aside. Kerf
+            // (decision 97701, review 2): rounding bounds each coordinate, so the vector moves by √3 times it
+            if (m <= 1e-14 * largest || m <= 2 * Root3 * rounding)
             {
                 if (m > 0)
                 {
@@ -433,7 +442,7 @@ internal sealed class SectionPieces
                 double error = ProofRounding.ProductError(axisLength, m), cross = axis.Cross(v).Magnitude, dot = axis.Dot(v);
                 double steep = dot - error > 0 ? (cross + error) / (dot - error) : double.PositiveInfinity;
                 steepest = Math.Max(steepest, steep);
-                off = Math.Max(off, rounding / m);
+                off = Math.Max(off, Root3 * rounding / m);
             }
         }
         if (!(steepest < double.PositiveInfinity))
@@ -463,7 +472,8 @@ internal sealed class SectionPieces
         {
             return true;
         }
-        if (p.Box.IsOut(q.Box.Enlarged(touching)))
+        // (review 2) the enlarging rounds to nearest: a few ulps of the boxes' size more, outward
+        if (p.Box.IsOut(q.Box.Enlarged(touching + (8 * ProofRounding.U * (Size(p.Box) + Size(q.Box))))))
         {
             return false;
         }
@@ -488,6 +498,12 @@ internal sealed class SectionPieces
             return false;
         }
         return true;
+    }
+
+    private static double Size(Box box)
+    {
+        box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        return Math.Max(Math.Max(Math.Max(Math.Abs(x0), Math.Abs(x1)), Math.Max(Math.Abs(y0), Math.Abs(y1))), Math.Max(Math.Abs(z0), Math.Abs(z1)));
     }
 
     // Whether the points' extents along a direction are more than the touching distance apart (rounding of the extents

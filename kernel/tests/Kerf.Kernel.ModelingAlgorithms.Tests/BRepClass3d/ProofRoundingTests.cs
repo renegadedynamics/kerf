@@ -66,7 +66,18 @@ public class ProofRoundingTests(Xunit.Abstractions.ITestOutputHelper output)
         // |this − x| as a double (to a relative 1e-12 or so: far under the margins compared)
         public double Distance(double x) => Math.Abs((this - Of(x)).ToDouble());
 
-        public double ToDouble() => N.IsZero ? 0 : Math.Sign((int)N.Sign) * Math.Exp(BigInteger.Log(BigInteger.Abs(N)) - BigInteger.Log(D));
+        // To within an ulp: the quotient scaled to about 80 bits, divided exactly, then scaled back
+        public double ToDouble()
+        {
+            if (N.IsZero)
+            {
+                return 0;
+            }
+
+            long shift = 80 - ((long)BigInteger.Abs(N).GetBitLength() - (long)D.GetBitLength());
+            BigInteger q = shift >= 0 ? (N << (int)shift) / D : N / (D << (int)-shift);
+            return (double)q * Math.Pow(2, -shift);
+        }
     }
 
     // A patch of the given degrees, its poles (x·w, y·w, z·w, w) of points near `at` of size `spread`, weights 10^[-3, 3]
@@ -309,13 +320,22 @@ public class ProofRoundingTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData(1e-9)]
     [InlineData(3e-8)]
     [InlineData(1e-4)]
-    [InlineData(1.2)]
+    [InlineData(0.3)]
     public void The_angle_bounds_bracket_the_exact_angle_where_acos_loses_it(double angle)
     {
         var a = new Vector3D(1, 0, 0);
         var v = new Vector3D(Math.Cos(angle), Math.Sin(angle), 0);
-        // The exact angle between the two double vectors: atan of their exact components' ratio, to a relative 1e-15
-        double exact = Math.Atan2(v.Y, v.X);
+        // The exact angle between the two double vectors (review 2: not the platform's atan2, whose accuracy is what is
+        // assumed): atan of their components' exact ratio by its series in rationals, to far under an ulp (t ≤ 0.31)
+        Q t = Q.Of(v.Y) / Q.Of(v.X), sum = t, power = t, t2 = t * t;
+        for (int k = 1; k < 40; k++)
+        {
+            power = power * t2;
+            Q term = power / Q.Of(2 * k + 1);
+            sum = k % 2 == 1 ? sum - term : sum + term;
+        }
+
+        double exact = sum.ToDouble();
         double error = ProofRounding.ProductError(a.Magnitude, v.Magnitude);
         double above = ProofRounding.AngleAbove(a.Cross(v).Magnitude, a.Dot(v), error);
         double below = ProofRounding.AngleBelow(a.Cross(v).Magnitude, a.Dot(v), error);

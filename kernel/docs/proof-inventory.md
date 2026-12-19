@@ -19,17 +19,21 @@ by adversarial inputs (extreme weights, near knots, far from the origin, deep su
 
 | Proof | Claim | Where rounding enters | Treatment | Rigorous | Decisions |
 |---|---|---|---|---|---|
-| Classifier ray proof (`RayProof`, `SplinePatches`) | Every crossing of the ray with a B-spline or Bézier face over [from, to] is found (none missed), each patch shown clear or holding at most one | OCCT's Bézier conversion (de Boor steps, homogeneous), the placement, de Casteljau cuts (halvings, restriction, carrying on past the range), the poles' points (x·w / w), the projection onto the line's frame (E1, E2, D not exactly orthonormal), the Jacobian interval | Each patch carries a relative bound ρ and scale S (`Patch.Error`, `Patch.Scale`): conversion (ProofRounding.ConversionRelative, counting the weights' spread and, periodic, the knots' shift), placement (γ_6), cuts (γ_3 a level, positive combinations; past [0, 1] the absolute combination's ratio). The clear test widens by the points' bound, the projection's γ_4 and the frame's tilt κ (coordinates taken along D exactly, so the line is (0, 0) and one-to-one means one crossing at most); the Jacobian test uses `Enclosure` with each control point widened by its derived bound. The old allowances are kept as floors | **yes** for "none missed"; see limits | 2941, 96301, 96302, 96303, 97701 |
+| Ray proof, per face (`RayProof`, `SplinePatches`) | For one B-spline or Bézier face's surface over the face's parameter box: no crossing of the line over [from, to] is missed, and each patch holds at most one. **Not** the point's classification (see below) | OCCT's Bézier conversion (de Boor steps, homogeneous; the whole surface at its own knots since review 2, as the converter cut at the box's bounds snapped a bound within 5e-10 of a knot inward and Segment ran its steps at a bound while recording the knot), the placement, de Casteljau cuts (halvings, restriction, carrying on past the range), the poles' points (x·w / w), the projection onto the line's frame (E1, E2, D not exactly orthonormal), the Jacobian interval | Each patch carries a relative bound ρ and scale S (`Patch.Error`, `Patch.Scale`): conversion (ProofRounding.ConversionRelative, counting the weights' spread and, periodic, the knots' shift), placement (γ_6), cuts (γ_3 a level, positive combinations; past [0, 1] the absolute combination's ratio). The clear test widens by the points' bound, the projection's γ_4 and the frame's tilt κ (coordinates taken along D exactly, so the line is (0, 0) and one-to-one means one crossing at most); the Jacobian test uses `Enclosure` with each control point widened by its derived bound. The old allowances are kept as floors | **yes** for this per-face claim (review 2: crossings merged by W alone dropped one of two 5e-7 apart; now merged only on two patches' common side); see limits | 2941, 96301, 96302, 96303, 97701 |
 | Classifier: carried-on patches' growth (1 + 2r)^n (CLS) | A patch carried past the surface's range has poles whose rounding grew at most (1 + 2r)^n | de Casteljau at t outside [0, 1] | Replaced as the bound by the absolute-combination ratio of the weights (`RayProof.CutBound`), which also covers the points leaving the hull; the (1 + 2r)^n cap (MostGrowth) is kept as a refusal threshold | **yes** | 96302, 97701 |
 | `RayProof.MayCross` (face and patches) | A face whose poles' box keeps clear of the ray holds no crossing | the placement of the stored poles, the projection | Placement γ_6 and the frame's bound (`Frame.Reach`) | **yes** | 2702, 96302, 97701 |
 | Booleans' section cones (`SectionPieces`, spline faces) | Two pieces whose boxes, extents or normal cones are apart can't hold a tangential contact | the patches' poles (as above), the hodograph and the rational derivative numerator's sums, the cones' angles (acos lost 3e-8 rad near 0), a × b and its length, the extents' dot products | Boxes widened by the points' bound; control vectors' error derived (`ControlError`: products, binomial factors' γ_5, sums' γ_n); angles bounded above/below by atan2 with their rounding (`AngleAbove`, `AngleBelow`); r and |a × b| bounded outward; extents by γ_4 and the points' bound | **yes** for spline patches; elementary pieces: see limits | 3359, 96302, 97701 |
 
 ### Limits of the rigorous rows (stated, not hidden)
 
-- **Crossing existence.** RayProof proves no crossing is missed and that each patch holds at most one; a crossing it
-  counts is where Newton's method came within 1e-13 of the size of the line. A line passing within that of a surface
-  without meeting it inside the patch could be counted as crossing it (an existence proof, Krawczyk or a quantitative
-  inverse function bound on the patch, is not done). The classification therefore is `Proved` up to that grazing case.
+- **The point's classification stays `Measured`** (review 2). Besides the per-face claim it rests on:
+  - crossing existence: a crossing counted is where Newton's method came within 1e-13 of the size (no Krawczyk or
+    quantitative inverse-function test), so a line passing that near a surface may count a crossing that isn't there;
+  - the crossing's (u, v) classified in its face by the 2D classifier, with its tolerance;
+  - faces that aren't B-spline or Bézier, crossed by OCCT's intersectors, with no proof;
+  - the face's parameter box: its reach from the pcurves (`ReachedUVBounds`), `Turns` dropping slivers of up to 1e-9 of
+    the range at a seam, `ReachesPast`'s 1e-9 slack, and `Extended`'s cuts at rounded t (`Restricted`'s cuts are stepped
+    outward since review 2).
 - **The converter's structure is an audited assumption.** The conversion bound rests on reading OCCT's
   `BSplineSurfaceToBezierSurface` (`Segment`, `IncreaseUMultiplicity`, `BSplCLib.InsertKnots` / `BoorScheme` on
   homogeneous poles): each pole is reached by at most degree × (knots + 2·degree + 4) steps per direction, each a
@@ -37,7 +41,8 @@ by adversarial inputs (extreme weights, near knots, far from the origin, deep su
 - **Elementary pieces of the section cones** (plane, cylinder, cone, sphere, torus): their points are the face's box
   corners (`Bounds.Add`, an enclosure only as far as OCCT's box is) and their axes evaluated normals (error about 1e-15
   rad, under the 1e-9 slack of `MayTouch`). Rigorous given the box; the box itself is not audited here.
-- **Classification of a crossing's (u, v) in its face** uses the face's 2D classifier and tolerance, outside the proof.
+- **The platform's elementary functions.** The angle bounds take Math.Atan, Atan2 and Asin within 8 ulps of the exact
+  (measured within 1.23 ulps on .NET 10's Windows runtime by the review); a platform outside that voids them.
 
 ## Not rigorous: figures stay `Measured` (with why, and what it would take)
 
@@ -64,6 +69,9 @@ by adversarial inputs (extreme weights, near knots, far from the origin, deep su
 | Box refinement where proved (`ProvedBoxes`, `PoleBounds`) | A refined box holds the face | Pole hulls with ulp slacks in places (`Bounds.cs`) | no | Pole hulls of converted patches need the conversion bound (as RayProof's) | 2826 |
 | Curve length (turn by turn, ulp-wide spans) | Length to within its stated figure | Reasoned | no | Audit | 92101, 92103 |
 | G2 checks | Curvature continuity to `CurvatureTolerance` | Measured | no | Sampling: `Measured` | 93101, 93401 |
+| Boolean check volume rules (`BooleanVolumes.ProvedToOverlap`, `ProvedByInputFaces`, `ProvedInsideTools`, `ProvedOffBoundary`) | A result is wrong where volumes or points proved so contradict it | Volumes by integration estimates; points by proved distances and the classifier | no (not audited) | Refutations on measured volumes and Measured classification | 1866, 2944, 3030 |
+| 2D offset's `ProvedApart` (`OffsetWire`) | Offset pieces are apart | Not audited by this lane | no | Audit | — |
+| Classifier's distance floor (`DistanceShapeShape.ProvedFloor`, used by `SClassifier`) | A point is at least this far from the boundary | Proved distances (above) | no | As proved distances | 2727, 3030 |
 | STEP end isoline bound | The face's end isoline within its bound | Reasoned (not audited by this lane) | no | Audit | 96801 (STP) |
 
 ## Measurements (decision 97701)

@@ -93,7 +93,9 @@ internal static class ProofRounding
     /// within 8·u·K / s absolutely more where knots were shifted by a period (K the largest knot's size, s the least span);
     /// 1 − x is computed from x, so near x = 1 it is relatively far less accurate: a step errs by at most
     /// (12·u + 8·u·K / s)·S·(W_p + W_q), which against the result's weight is at most twice the weights' spread
-    /// <paramref name="spread"/> (largest over least) times that. Earlier errors pass on, grown by at most 1 + 8·u.
+    /// <paramref name="spread"/> (largest over least) times that. Earlier errors pass on through the computed coefficients
+    /// x̃ and ỹ = fl(1 − x̃), which weigh the inputs' weights by at most W_out + (2γ_3 + u)·max(W_p, W_q), so grown by at most
+    /// 1 + 8·u·spread a step (review 2: not 1 + 8·u).
     /// </summary>
     public static double ConversionRelative(int levels, double spread, double largestKnot, double leastSpan)
     {
@@ -103,7 +105,7 @@ internal static class ProofRounding
         }
 
         double perStep = MulUp(MulUp(2, spread), AddUp(12 * U, MulUp(8 * U, DivUp(largestKnot, Down(leastSpan)))));
-        double growth = PowUp(Up(1 + (8 * U)), levels);
+        double growth = PowUp(AddUp(1, MulUp(8 * U, spread)), levels);
         return MulUp(MulUp(growth, levels), perStep);
     }
 
