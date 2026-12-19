@@ -219,7 +219,9 @@ public static class ModelingDiagnostics
     /// A warning: within a loft's face, two consecutive sections' exact curves don't run evenly together, so the
     /// pairing strays from equal arc length (or parameter) by more than a thousandth of the face's width (by
     /// <see cref="LoftPairing.ArcLengthThroughout"/>, more than 1e-5, where the curves couldn't be reparametrized):
-    /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
+    /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> (the part of
+    /// the side between two neighboring joined points, from the seam: a face of its own where the loop is split, a part
+    /// of its one face round where it is joined, decision 94601) and
     /// <c>section</c> (the pair's first, from 0), and by arc length throughout <c>fell-back</c>, 1 where the loft with its
     /// curves made to run evenly was refused and the loft as made built in its place. The joined points (vertices,
     /// connectors, seams) are exact. Also, with <c>fell-back</c> 1 alone, where <see cref="CornerPairing.Matched"/> joined
@@ -227,6 +229,15 @@ public static class ModelingDiagnostics
     /// so its sections are paired by arc length from their seams instead (decision 3376).
     /// </summary>
     public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
+
+    /// <summary>
+    /// An info: a loft's loop without corners, smooth joins or connectors (one that would be one face round, decision
+    /// 94601) is left a face between each two joined points, and why: its faces would meet at a slight angle between
+    /// sections, they are rational of several spans, or joined they would stray or not make a valid result (decision
+    /// 94603). <c>modeling.loft-faces-split</c>, its values <c>loop</c> (0 the outer, a hole's place after it, -1 every
+    /// loop where the joined result failed) and <c>faces</c> (the faces it is left in). The shape is the same either way.
+    /// </summary>
+    public static DiagnosticCode LoftFacesSplit { get; } = new("modeling.loft-faces-split");
 
     /// <summary>
     /// A loft whose surfaces couldn't be shown free of folds or crossings near a point, though none was found
@@ -1011,15 +1022,21 @@ public static class ModelingDiagnostics
     /// of the two largest), within the sewing tolerance (decision 94502). The sewn edges carry tolerances that cover it.
     /// Values <c>gap</c> (mm, the largest), <c>tolerance</c> (what the edges there allow), <c>count</c> (edges) and
     /// <c>x</c>, <c>y</c>, <c>z</c> (where); the sewn edges are its shapes: <c>modeling.sew-tolerance-raised</c> (decision 94507 measures it).
+    /// A sewn edge lying further from its own faces than the tolerance the sewing gave it (its same-parameter deviation) has
+    /// its tolerance raised to 1.1 times that, said even where no gap passed the edges' tolerances (<c>count</c> 0;
+    /// decision 96002): values <c>raised</c> (how many), <c>distance</c> (the largest deviation) and
+    /// <c>raised-tolerance</c> (the largest raised to). A raised tolerance widens the fuzz of later Booleans near the edge:
+    /// features smaller than about ten times it there may be lost.
     /// </summary>
     public static DiagnosticCode SewToleranceRaised { get; } = new("modeling.sew-tolerance-raised");
 
     /// <summary>
     /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/>,
     /// <see cref="Operations.Openings"/> or a sheet's 2D fillet, chamfer or <c>CutSheet</c> made an edge further from its
-    /// own faces than the tolerance it states, closing a gap past that tolerance: the result would understate its
-    /// tolerance, so it is refused (decision 94509). Values <c>distance</c> (the edge from its faces), <c>tolerance</c>
-    /// (what it states), <c>gap</c> (what it closed), <c>x</c>, <c>y</c>, <c>z</c>; the edge and its faces are its shapes:
+    /// own faces than the tolerance it states, 1.1 times that deviation past the sewing tolerance asked (or too long to measure in full,
+    /// <c>capped</c> 1), so no tolerance within what was asked states it, and the result is refused (decisions 94509,
+    /// 96002); or the sewn shape, its tolerances raised, isn't valid. Values <c>distance</c> (the edge from its faces),
+    /// <c>tolerance</c> (what it states), <c>gap</c> (what it closed), <c>x</c>, <c>y</c>, <c>z</c>; the edge and its faces are its shapes:
     /// <c>modeling.sew-inconsistent</c>.
     /// </summary>
     public static DiagnosticCode SewInconsistent { get; } = new("modeling.sew-inconsistent");

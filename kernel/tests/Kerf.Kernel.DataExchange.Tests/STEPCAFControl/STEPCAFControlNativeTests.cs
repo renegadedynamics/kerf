@@ -317,5 +317,11 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         "step_testdata_step_trj6_pm4-ec-203.stp AP214IS",
         // decision 3135, as the reads
         "step_testdata_step_bug33665.step AP214IS", "step_testdata_step_bug32314_corrupted.stp AP214IS",
+        // the point/surface extrema's nearer feet (lane EXT, fix/extps-far-feet): the read's healing projects onto a nearer
+        // point, so the same 11,501 entities carry other pcurves (2 characters fewer); read, it is valid, its edge
+        // tolerances' sum 0.12543 against 0.12555, its area within 3e-9 of the read without them
+        "step_testdata_step_bug27693_cornetta-step.stp AP214IS",
+        // the same, as the reads (STEPControlNativeTests)
+        "step_testdata_step_trj6_b1-ec-214.stp AP214IS", "step_testdata_step_trj8_b1-ec-214.stp AP214IS",
     };
 }

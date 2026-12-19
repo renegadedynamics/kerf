@@ -390,16 +390,17 @@ public class LoftCenterlineTests
         var centerline = path.AsShape();
         var offRadius = 0.0;
         var checkedFaces = 0;
+        // Its side: a B-spline face, or along a straight centerline a cylinder (decision 94602), over its face's bounds
         foreach (var face in part.Faces())
-            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
+            if (face.TryGetSurface(out var surface) && surface is not PlaneSurface)
             {
                 checkedFaces++;
-                var (u0, u1, v0, v1) = (b.UKnotSequence[0], b.UKnotSequence[^1], b.VKnotSequence[0], b.VKnotSequence[^1]);
+                var (u, v) = face.UVBounds().Value;
                 for (int j = 0; j <= 8; j++)
                     for (int i = 0; i <= 8; i++)
-                        offRadius = Math.Max(offRadius, Math.Abs(centerline.DistanceTo(b.Evaluate(u0 + (u1 - u0) * i / 8, v0 + (v1 - v0) * j / 8)) - 1));
+                        offRadius = Math.Max(offRadius, Math.Abs(centerline.DistanceTo(surface.Evaluate(u.Minimum + u.Length * i / 8, v.Minimum + v.Length * j / 8)) - 1));
             }
-        Assert.True(checkedFaces > 0, $"{count} poles of degree {degree}: no B-spline face to check");
+        Assert.True(checkedFaces > 0, $"{count} poles of degree {degree}: no side face to check");
         Assert.True(offRadius <= 1e-6, $"{count} poles of degree {degree}: a point of its side {offRadius} mm off its radius");
     }
 

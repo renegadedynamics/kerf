@@ -155,8 +155,8 @@ public sealed record NetworkSurfaceOptions
 public enum NetworkFit
 {
     /// <summary>Exactly through the curves given: the kernel's Gordon surface. It keeps every curve's knots, so curves
-    /// whose knots don't line up make a large surface (six 11-point splines each way: 270 x 270 poles of degree 9, about
-    /// a second).</summary>
+    /// whose knots don't line up make a larger surface (six 11-point splines each way: 48 x 48 poles of degree 3, about
+    /// 0.15 s; rational curves, as arcs, three times their degree).</summary>
     Exact,
 
     /// <summary>

@@ -373,7 +373,7 @@ public class Kerf.Modeling.EllipticalStartArc : BaseEdgeObject, IEquatable<Model
   public static Result<EllipticalStartArc> Make(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle, Angle? startAngle = default, Vector3D? majorAxisDirection = default)
 public sealed record Kerf.Modeling.EncloseOptions : IEquatable<EncloseOptions>
   public EncloseOptions()
-  public double Tolerance { get; init; }
+  public double? Tolerance { get; init; }
   public static EncloseOptions Default { get; }
 public abstract class Kerf.Modeling.Export2D
   public const ColorIndex DefaultColorIndex = ColorIndex.Black
@@ -668,6 +668,10 @@ public enum Kerf.Modeling.LoftInterpolation
   Smooth = 0
   Straight = 1
   NoOvershoot = 2
+public enum Kerf.Modeling.LoftLateralFaces
+  Split = 0
+  Joined = 1
+  Revolved = 2
 public enum Kerf.Modeling.LoftPairing
   ArcLength = 0
   Parameter = 1
@@ -681,6 +685,7 @@ public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public (int U, int V) LargestDegree { get; init; }
   public ImmutableArray<LoftReport.HoleChain> Holes { get; init; }
   public ImmutableArray<LoftReport.RailReport> Rails { get; init; }
+  public LoftLateralFaces LateralFaces { get; init; }
   public LoftReport.CenterlineReport? Centerline { get; init; }
   public int PoleCount { get; init; }
   public required ImmutableArray<Angle> Twists { get; init; }
@@ -742,6 +747,7 @@ public sealed record Kerf.Modeling.LoftReport.HoleChain : IEquatable<LoftReport.
   public ImmutableArray<LoftReport.Connector> Connectors { get; init; }
   public ImmutableArray<Point3D> Seams { get; init; }
   public ImmutableArray<int> InnerWires { get; init; }
+  public LoftLateralFaces LateralFaces { get; init; }
   public int LateralFaceCount { get; init; }
 public sealed record Kerf.Modeling.LoftReport.OvershootReport : IEquatable<LoftReport.OvershootReport>
   public OvershootReport()
@@ -1049,6 +1055,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftFaceUnderLoft { get; }
   public static DiagnosticCode LoftFacesCurvatureDiffer { get; }
   public static DiagnosticCode LoftFacesDisagree { get; }
+  public static DiagnosticCode LoftFacesSplit { get; }
   public static DiagnosticCode LoftFailed { get; }
   public static DiagnosticCode LoftHolesAmbiguous { get; }
   public static DiagnosticCode LoftInexact { get; }
@@ -1964,7 +1971,7 @@ public sealed class Kerf.Modeling.ShapeTrace
 public sealed record Kerf.Modeling.SheetOptions : IEquatable<SheetOptions>
   public SheetOptions()
   public bool MergeCoplanar { get; init; }
-  public double Tolerance { get; init; }
+  public double? Tolerance { get; init; }
   public static SheetOptions Default { get; }
 public enum Kerf.Modeling.SheetSurface
   Inside = 0

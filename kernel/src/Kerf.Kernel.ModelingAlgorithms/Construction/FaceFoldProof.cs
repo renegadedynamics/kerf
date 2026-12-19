@@ -137,12 +137,21 @@ internal sealed partial class FaceFoldProof
         if (s.IsUPeriodic || s.IsVPeriodic)
             return new Finding(Outcome.NotProved, null, "the surface couldn't be cut into its Bézier patches");
         var (p, q) = (s.UDegree, s.VDegree);
+        // Each insertion copies every pole, so a surface of many knots takes seconds here: the caller's cancellation is
+        // heard at each (decision 95902)
+        cancellation.ThrowIfCancellationRequested();
         for (int i = 1; i + 1 < s.UKnots.Count; i++)
             if (s.UMultiplicities[i] < p)
+            {
+                cancellation.ThrowIfCancellationRequested();
                 s.InsertUKnot(s.UKnots[i], p, 0, false);
+            }
         for (int j = 1; j + 1 < s.VKnots.Count; j++)
             if (s.VMultiplicities[j] < q)
+            {
+                cancellation.ThrowIfCancellationRequested();
                 s.InsertVKnot(s.VKnots[j], q, 0, false);
+            }
         var (ku, kv) = (s.UKnots.ToArray(), s.VKnots.ToArray());
         if (s.UMultiplicities[0] != p + 1 || s.UMultiplicities[^1] != p + 1 || s.VMultiplicities[0] != q + 1 || s.VMultiplicities[^1] != q + 1)
             return new Finding(Outcome.NotProved, null, "the surface couldn't be cut into its Bézier patches");

@@ -130,12 +130,12 @@ public class SewingReviewTests(ITestOutputHelper output)
         Assert.True(stated >= truth * 0.999, $"stated {stated} below the true {truth}");
         Assert.True(stated <= truth * 1.001, $"stated {stated} past the true {truth}");
         // Sewn at twice the gap stated, the sewing keeps the bumped edge, which lies the bump off the top's plane, past its
-        // tolerance: refused (decision 94509, case b; review 2 found the face distance it used read 0 on the face's own
-        // edge), the true gap and distance stated
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.SewInconsistent, made.Error!.Code);
-        Assert.True(V(made.Error, "gap") >= truth * 0.999, $"stated {V(made.Error, "gap")}");
-        Assert.True(V(made.Error, "distance") >= truth * 0.999 && V(made.Error, "distance") > V(made.Error, "tolerance"));
+        // tolerance (decision 94509, case b; review 2 found the face distance it used read 0 on the face's own edge). Refused
+        // until lane TRA; now its tolerance is raised to state it (decision 96002), the true gap and distance stated
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
+        Assert.True(V(said, "gap") >= truth * 0.999, $"stated {V(said, "gap")}");
+        Assert.True(V(said, "distance") >= truth * 0.999 && V(said, "raised") == 1);
     }
 
     // F3: a long curved seam whose gap waves between 17 samples
@@ -160,11 +160,12 @@ public class SewingReviewTests(ITestOutputHelper output)
         // Decision 94509, case (b): the sewing keeps the bumped spline as the top's edge; it lies the bump off the top's plane,
         // past the tolerance it states (0.00352). Review 1's run called this case (a), consistent: its check, and this
         // test's, used the kernel's distance to the face, which counts the face's own edge and so read 0 (review 2). Measured
-        // against the plane, it is refused, the true gap and distance stated
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.SewInconsistent, made.Error!.Code);
-        Assert.True(V(made.Error, "gap") >= truth * 0.999, $"stated {V(made.Error, "gap")} below the true {truth}");
-        Assert.True(V(made.Error, "distance") >= truth * 0.999 && V(made.Error, "distance") > V(made.Error, "tolerance"));
+        // against the plane, it was refused; since lane TRA its tolerance is raised to state it (decision 96002), the true gap
+        // and distance stated
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
+        Assert.True(V(said, "gap") >= truth * 0.999, $"stated {V(said, "gap")} below the true {truth}");
+        Assert.True(V(said, "distance") >= truth * 0.999 && V(said, "raised-tolerance") >= V(said, "distance"));
     }
 
     [Theory]

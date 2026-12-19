@@ -450,7 +450,8 @@ internal static partial class NetworkBuilder
         if (outcome.Fit is not { } fit)
             return null;
         CheckPoles(fit.Surface, shapes);
-        var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU]);
+        // Its figure (Deviation) is the measure below, set once measured
+        var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU], double.NaN);
         var measured = Measure(fit.Surface, sections, rails, gordon, tolerance, token);
         // Each curve's figure: the larger of the surface measured against it and its fitted curve against it
         var curves = new Dictionary<Strand, NetworkCurveReport>();
@@ -463,6 +464,7 @@ internal static partial class NetworkBuilder
             largest = Math.Max(largest, fitted);
         }
         measured = measured with { Deviation = largest, Curves = curves };
+        gordon = gordon with { Deviation = largest };
         if (measured.Deviation <= tolerance)
             return (gordon, measured);
         if (!refuse)
@@ -529,9 +531,9 @@ internal static partial class NetworkBuilder
     /// A lower bound on the poles the kernel's Gordon surface would take, across and along, from the merged knot vectors
     /// (decision 93403), and the degree assumed. Gordon puts each family's curves on one knot vector: every curve's interior
     /// knots, as fractions of its range (curves made alike share theirs, merged within 1e-9; independent ones stay apart),
-    /// and the other family's crossings at the degree. The degree is the curves' own: the kernel sometimes raises it (to
-    /// three times, for independent cubic splines) and sometimes keeps it (cubics sharing their knots), which can't be told
-    /// before building, so it is not assumed raised; the count after building catches what this misses (NBT review).
+    /// and the other family's crossings at the degree. The degree is the curves' own: the kernel keeps it for polynomial
+    /// curves (kernel decision 95901) and raises it to three times for a network with a rational curve, which this doesn't
+    /// assume; the count after building catches what this misses (NBT review).
     /// </summary>
     private static (long Across, long Along, int Degree) Estimate(List<Strand> sections, List<Strand> rails)
     {

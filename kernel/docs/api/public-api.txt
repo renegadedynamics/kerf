@@ -1858,12 +1858,13 @@ public sealed record Kerf.Construction.FillOptions : IEquatable<FillOptions>
   public int SamplesPerCurve { get; init; }
   public static FillOptions Default { get; }
 public sealed record Kerf.Construction.GordonSurface : IEquatable<GordonSurface>
-  public GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap, ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters)
+  public GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap, ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters, double Deviation)
   public BSplineSurface Surface { get; init; }
   public ImmutableArray<double> GuideParameters { get; init; }
   public ImmutableArray<double> ProfileParameters { get; init; }
   public bool IsApproximate { get; init; }
   public double ContactGap { get; init; }
+  public double Deviation { get; init; }
 public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public HelixOptions()
   public Continuity Continuity { get; init; }
@@ -2683,6 +2684,7 @@ public static class Kerf.Healing.HealingOperations
   public static Result<ShapeWithHistory<Shape>> FixFace(this Face face, bool checkResult = true)
   public static Result<ShapeWithHistory<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance, WireframeFixOptions? options) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> RaiseTolerances<TShape>(this TShape shape, IEnumerable<(Shape Part, double Tolerance)> raises) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shape>> Simplify<TShape>(this TShape shape, SimplifyOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Solid>> MakeSolid(this Shell shell)

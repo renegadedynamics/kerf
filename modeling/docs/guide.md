@@ -209,12 +209,25 @@ LoftReport report = duct.Value.Report;   // seams, connectors (chosen or given),
 var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
 ```
 
-The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
-edge along the loft, and the faces share their edges as built. No face wraps round onto itself: a closed loop joined at
-its seam alone (circles, ellipses) is cut in two, so a loft of circles has two side faces where OCCT's ThruSections has
-one with a seam edge (`LoftReport.LateralFaceCount` gives the count). Before it returns, the loft proves from its surfaces'
-poles that it doesn't fold or pinch and that its parts that don't meet lie apart (a Straight loft's faces either side of
-a section meeting only along it); one that does fails with
+The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every corner, smooth join and
+connector is an edge along the loft, and the faces share their edges as built. A loop of circles on one axis whose bands
+run straight between them (two circles, or a Straight loft of circles) is one side face round, with a seam line where
+its first face starts, as in OCCT's ThruSections and other CAD systems: the exact cylinder or cone
+(`LoftReport.LateralFaces` is `LoftLateralFaces.Revolved`), each section's edge its circle. Other loops without corners
+(ellipses, offset circles, splines, a smooth loft of circles) keep a face between each two joined points in 0.13.0
+(`LoftLateralFaces.Split`): joining them exactly is built, but held back until the kernel's shell opens every such face
+and a Boolean on a surface of revolution costs no more. `LoftReport.LateralFaceCount` gives the count, and each hole's
+`HoleChain` its own.
+
+```csharp
+var tube = Loft([Frame3D.XY * new Circle(10), Frame3D.XY.Offset(20) * new Circle(6)]).Value;
+// tube.Report.LateralFaces == LoftLateralFaces.Revolved: one conical side face, two circular edges and a seam line
+var funnel = Loft([Frame3D.XY * new Ellipse(12, 4), Frame3D.XY.Offset(20) * new Circle(8)]).Value;
+// funnel.Report.LateralFaces == LoftLateralFaces.Split: two B-spline side faces, as in 0.12.0
+```
+
+Before it returns, the loft proves from its surfaces' poles that it doesn't fold or pinch and that its parts that don't
+meet lie apart (a Straight loft's faces either side of a section meeting only along it); one that does fails with
 `construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. The proof's work grows with the number
@@ -225,9 +238,9 @@ exact curve pairs more than a thousandth of a face away from equal arc length, t
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
 reparametrized (fitted within 1e-8 mm of the same curves run evenly, at the face's own degree where that serves), at
 roughly 7 to 25 times the poles and 1 to 6 times the time of the loft by arc length, and longer for later Booleans on
-it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
-vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
-`modeling.loft-ring-twisted`.
+it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail
+with `modeling.loft-connectors-cross`, a vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose
+connectors don't come round with `modeling.loft-ring-twisted`.
 
 Sections may be faces with holes: each hole is carried through every section as a hole through the solid, lofted by
 the outer's rule, spacing and end conditions, and the caps are faces with the holes (a ring's holes run right round
@@ -810,7 +823,7 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   measures off the loop) leaves the loop to the Coons patch or the plate.
 - **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
   `modeling.patch-timed-out`, with the limit.
-- **`Enclose`** sews faces of any surface within 1e-6 mm (or `EncloseOptions.Tolerance`) into one solid, turned outward,
+- **`Enclose`** sews faces of any surface within its default tolerance (or `EncloseOptions.Tolerance`) into one solid, turned outward,
   and checks what it made. Faces that leave edges free fail `modeling.enclose-open`, the free edges its shapes, each
   opening listed (see *Sewing* below); an edge shared by more than two faces, `modeling.enclose-not-manifold`; faces that
   cross one another, `modeling.enclose-self-intersects`, the two faces its shapes; a solid with no volume,
@@ -820,9 +833,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 ### Sewing: openings, gaps and quilts
 
 `Enclose` makes a solid of faces that close; `Sew` makes one sheet of faces that needn't (an open quilt of patches,
-network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, 1e-6 mm by
-default, and never grows a tolerance silently: a gap it closed past the edges' own tolerances is the warning
-`modeling.sew-tolerance-raised`, with the gap and where.
+network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, by default
+the larger of 1e-6 mm and 1e-11 of the diagonal of the faces' box (so 1e-6 mm for anything up to 100 m across, and
+1e-11 of a larger model's size); a tolerance you give is used as given. None grows a tolerance silently: a gap closed past the edges'
+own tolerances is the warning `modeling.sew-tolerance-raised`, with the gap and where.
 
 ```csharp
 Part box = new Box(20, 20, 10);
@@ -859,6 +873,22 @@ Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == Ge
 - **Gaps closed.** Two edges each within its own tolerance of a curve may be the sum of their tolerances apart; a sewn
   edge made of edges further apart than that is said, `modeling.sew-tolerance-raised` (`gap`, `tolerance`, `count`,
   `x`, `y`, `z`, the sewn edges its shapes). The result carries it, and so does every part made from it.
+- **Raised tolerances.** The sewing may keep an edge that lies off one of its faces by more than the tolerance it gave it
+  (a wall's top with a bump, sewn to a flat top: the bump stays in the edge). Every edge sewn from two or more edges is
+  measured against its own faces, as the kernel reads a tolerance (its curve against the face's surface through its
+  curve on the face), and one lying further off has its tolerance raised to state it: 1.1 times its largest deviation,
+  its vertices with it. The warning says how many were raised and to what (`raised`, `distance`, `raised-tolerance`).
+  The faces you gave are not changed. Where 1.1 times the deviation is past the tolerance you gave, the result is
+  refused, `modeling.sew-inconsistent`. **A raised tolerance is a wider fuzz:** later Booleans and checks treat
+  anything within it of that edge as touching it, and **features smaller than about ten times the raised tolerance near
+  that edge may be lost by later Booleans** (a notch of 0.04 cut at an edge raised to 0.0656 vanishes; the Boolean
+  warns `boolean.loose-input`). Sew with the smallest tolerance that closes your gaps.
+
+  ```csharp
+  // A wall whose top has a bump of 0.05, sewn at 0.1 to a flat top: the edge keeps the bump, 0.05 off the top's plane
+  Result<Part> bumped = Enclose([.. faces], new EncloseOptions { Tolerance = 0.1 });
+  // warning sew-tolerance-raised: raised 1, distance 0.0597 (the spline through the bump overshoots it), raised-tolerance 0.0656
+  ```
 - **`Sew`** takes faces of any surface (and shapes holding them) and makes one sheet, a `Sketch` of one shell, checked
   valid with no edge on more than two faces, or fails `modeling.sheet-failed`. `SheetOptions.MergeCoplanar` merges the
   faces in one plane that touch first.
@@ -1082,11 +1112,23 @@ What you get, and what is refused:
 - A section and a rail that meet twice or more are refused (`modeling.network-not-grid`); ones that miss each other
   by more than a tenth of the tolerance are refused (`modeling.network-curves-miss`), every such pair at once, each with
   the two indexes (from 0), the gap and a point. Smaller gaps are closed; `Report.CornerGap` says the largest.
-- Rational curves of mixed weights (circular arcs of different spans: great circles on a sphere) can't be held together
-  by the exact construction, which then misses one family; Kerf measures that and refuses it (`modeling.network-inexact`),
-  saying how far off the approximation would be. With `Fit = NetworkFit.ExactElseApproximate` the rational curves are fitted by
-  polynomial ones within a twentieth of the tolerance and the surface built through those, measured against the curves
-  given, and warned of (`modeling.network-approximate`); `Report.Exact` is false.
+- Curves of mixed weights (polynomial sections with rational rails, or circular arcs of different spans: great circles
+  on a sphere) are built exactly through both families: the kernel lifts one family to weights that agree with the
+  other's (kernel decision 96101), so the surface is of higher degree than an all-polynomial network's. Where that
+  can't be done (it would pass the highest degree), or the surface is still off its curves past the tolerance, it is
+  refused (`modeling.network-inexact`), saying how far off an approximation would be. With `Fit = NetworkFit.ExactElseApproximate`
+  the rational curves are then fitted by polynomial ones within a twentieth of the tolerance and the surface built
+  through those, measured against the curves given, and warned of (`modeling.network-approximate`); `Report.Exact` is
+  false.
+
+  ```csharp
+  // A quarter cylinder: arcs (rational) across, lines (polynomial) up its side
+  var arcs = new[] { 0.0, 5, 10 }.Select(z => (IShape)new ThreePointArc(new Point3D(5, 0, z),
+      new Point3D(5 * Math.Sqrt(0.5), 5 * Math.Sqrt(0.5), z), new Point3D(0, 5, z)));
+  var lines = new[] { 0.0, 45, 90 }.Select(a => a * Math.PI / 180).Select(a => (IShape)new Line(
+      new Point3D(5 * Math.Cos(a), 5 * Math.Sin(a), 0), new Point3D(5 * Math.Cos(a), 5 * Math.Sin(a), 10)));
+  var cylinder = NetworkSurface.Make(arcs, lines).Value;   // cylinder.Report.Exact: true, to rounding
+  ```
 - Two sections, or two rails, that meet anywhere but at their ends are refused before anything is built
   (`modeling.network-folds`, with both indexes and the point): the surface between them would pinch and fold over. A
   surface that folds (its normal turning over, or vanishing inside it) or passes through itself between its curves is
@@ -1143,7 +1185,7 @@ if (made.TryGetValue(out var network))
 
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
   surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
-  about 50 ms, against 270 x 270 of degree 9 in about a second).
+  about 50 ms, against 48 x 48 of degree 3 in about 0.15 s built exactly).
 - It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is how far it is,
   `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
 - Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
@@ -1160,10 +1202,20 @@ if (made.TryGetValue(out var network))
   `Tolerance`, trim the curves to the outermost crossings, or build exactly.
 - With `TangentTo` or `CurvatureTo`, the fitted surface places the curves for the fill in place of the exact one.
 
-Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
-(six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the
-fold proof); curves sharing their knots
-stay small.
+Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
+degree; splines each with knots of their own make a larger one (six 11-point splines each way: 48 x 48 poles of degree
+3, about 0.15 s with its checks, 0.04 s of it the fold proof), and curves sharing their knots stay small. A rational
+curve (an arc, a circle) makes the surface rational at three times the curves' degree, with about nine times the poles.
+
+```csharp
+// Six splines each way over a gently curved hull: 2,304 poles of degree 3, exact through every curve
+static Point3D H(double x, double y) => new(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
+double[] at = [0, 2, 4, 6, 8, 10];
+var sections = at.Select(y => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]).Edges()[0]).ToList();
+var rails = at.Select(x => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(x, k))]).Edges()[0]).ToList();
+var hull = NetworkSurface.Make(sections, rails).Value;
+Console.WriteLine($"{hull.Report.PoleCount} poles, {hull.Report.Deviation:G3} mm from its curves");
+```
 
 ## 4. Selecting faces and edges
 
@@ -1698,6 +1750,17 @@ and material kept further than the distance outside an offset outwards can still
 rounded box's edges do or a fin thinner than twice the distance, passes. Where nothing at all could be tried (a distance
 no more than about 120 times the faces' tolerance) the operation succeeds with the warning `offset.unverified`, raised
 in the warnings scope, rather than as if it had been checked.
+
+A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
+of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
+however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces
+none of whose points could be tried for being within reach of an opening, flat or not, are named in `offset.unverified`.
+And with round joins, a wall or what an offset adds or takes away must hold at least the distance times the area of its
+flat faces that distance from what they offset (each sweeps a prism of that volume back to it), less 2%: a wall half as
+thick as asked fails with `kerf.invalid-result` ("… it holds 78.9012, less than its distance, 1, times the area of its
+planar faces that distance from its input, 140, holds …"). A wall's face counts only where its prism stays behind every
+opening's plane (a side meeting the opening at an acute angle runs past it). That bound is of the whole, not of each
+face, and isn't tried with mitred joins, an opening that isn't flat, or no such flat face (kernel decision 96401).
 
 **Chamfers past tight corners** (a Kerf addition: build123d and OCCT have nothing like it). A chamfer longer than the
 radius of a convex arc on its face can't step that arc in, and is refused. With

@@ -622,7 +622,11 @@ internal class SolidExplorer
                     //
                     iNear = 1;
                     dist2Min = ext.SquareDistance(1);
-                    iEnd = ext.ExtCount;
+                    // Kerf (decision 94804): OCCT's extrema alone, without the nearer foot the sampled search adds after them
+                    // (decision 94801). The foot only aims the ray, which any point of the face would do; aimed at the added
+                    // foot, a point 1.87 inside the jacket of BooleanVolumeTests' cut, cleaned, read OUT (its ray's crossings
+                    // with the cleaned trimmed B-spline faces miscounted: an open item), so the ray is OCCT's, as before
+                    iEnd = ext.ExtCount - ext.AddedCount;
                     for (i = 2; i <= iEnd; i++)
                     {
                         px = ext.Point(i);

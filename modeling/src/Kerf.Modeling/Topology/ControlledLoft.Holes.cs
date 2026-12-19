@@ -185,7 +185,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>The holes' chains as the report gives them.</summary>
-    private static ImmutableArray<LoftReport.HoleChain> HoleReport(List<Loop> loops, LoftPairing pairing) =>
-        [.. loops.Skip(1).Select(loop => new LoftReport.HoleChain([.. loop.Sections.Select(x => x.Hole)],
-            [.. loop.Sections.Select(x => x.AtFraction(0, pairing))], [.. loop.C.Connectors], loop.Columns.Length))];
+    private static ImmutableArray<LoftReport.HoleChain> HoleReport(List<Loop> loops, LoftPairing pairing, LoftLateralFaces[] sides) =>
+        [.. loops.Skip(1).Select((loop, h) => new LoftReport.HoleChain([.. loop.Sections.Select(x => x.Hole)],
+            [.. loop.Sections.Select(x => x.AtFraction(0, pairing))], [.. loop.C.Connectors], sides[h + 1] == LoftLateralFaces.Split ? loop.Columns.Length : 1) { LateralFaces = sides[h + 1] })];
 }

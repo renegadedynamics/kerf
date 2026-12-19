@@ -24,6 +24,9 @@
   <ItemGroup>
     <!-- BREP files with one number damaged, whose mesh took all the memory there was (decision 1942) -->
     <EmbeddedResource Include="DamagedFiles\*.brep" LogicalName="DamagedFiles.%(Filename)%(Extension)" />
+    <!-- Lofts joined into one closed rational B-spline face and the same lofts split (lane THK), whose STEP read made
+         the joined edge periodic and another solid (lane STX) -->
+    <EmbeddedResource Include="STEPControl\Issues\*.brep" LogicalName="STEPControl.Issues.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
