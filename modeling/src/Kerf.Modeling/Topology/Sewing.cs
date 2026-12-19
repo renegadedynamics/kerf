@@ -1,6 +1,7 @@
 using System.Globalization;
 using Kerf.Construction;
 using Kerf.Healing;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -64,6 +65,25 @@ internal static class Sewing
                 list.Add(face);
             }
         return new Sewn(sewn, history, facesOf, [.. order.Where(e => facesOf[e].Count == 1)]);
+    }
+
+    /// <summary>
+    /// The default sewing tolerance (decision 96003): the larger of 1e-6 mm and 1e-8 times the diagonal of the faces' box.
+    /// A fixed absolute default refused right results at large sizes (a torus patch at 10 000 times, whose sewn rim
+    /// deviates 1.3e-9 of the size); relative to the size, the sewing's raise (decision 96002) keeps the tolerance stated
+    /// honest. Faces under 100 m across keep 1e-6 mm.
+    /// </summary>
+    internal static double DefaultTolerance(List<Face> faces)
+    {
+        double x0 = double.PositiveInfinity, y0 = x0, z0 = x0, x1 = double.NegativeInfinity, y1 = x1, z1 = x1;
+        foreach (var face in faces)
+            if (face.Bounds().TryGetValue(out var b))
+            {
+                (x0, y0, z0) = (Math.Min(x0, b.Minimum.X), Math.Min(y0, b.Minimum.Y), Math.Min(z0, b.Minimum.Z));
+                (x1, y1, z1) = (Math.Max(x1, b.Maximum.X), Math.Max(y1, b.Maximum.Y), Math.Max(z1, b.Maximum.Z));
+            }
+        double diagonal = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
+        return double.IsFinite(diagonal) ? Math.Max(1e-6, 1e-8 * diagonal) : 1e-6;
     }
 
     /// <summary>

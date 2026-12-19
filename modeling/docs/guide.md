@@ -807,7 +807,7 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   measures off the loop) leaves the loop to the Coons patch or the plate.
 - **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
   `modeling.patch-timed-out`, with the limit.
-- **`Enclose`** sews faces of any surface within 1e-6 mm (or `EncloseOptions.Tolerance`) into one solid, turned outward,
+- **`Enclose`** sews faces of any surface within its default tolerance (or `EncloseOptions.Tolerance`) into one solid, turned outward,
   and checks what it made. Faces that leave edges free fail `modeling.enclose-open`, the free edges its shapes, each
   opening listed (see *Sewing* below); an edge shared by more than two faces, `modeling.enclose-not-manifold`; faces that
   cross one another, `modeling.enclose-self-intersects`, the two faces its shapes; a solid with no volume,
@@ -817,9 +817,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 ### Sewing: openings, gaps and quilts
 
 `Enclose` makes a solid of faces that close; `Sew` makes one sheet of faces that needn't (an open quilt of patches,
-network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, 1e-6 mm by
-default, and never grows a tolerance silently: a gap it closed past the edges' own tolerances is the warning
-`modeling.sew-tolerance-raised`, with the gap and where.
+network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, by default
+the larger of 1e-6 mm and 1e-8 of the diagonal of the faces' box (so 1e-6 mm for anything under 100 m across, and the
+same fraction of a larger model's size); a tolerance you give is used as given. None grows a tolerance silently: a gap closed past the edges'
+own tolerances is the warning `modeling.sew-tolerance-raised`, with the gap and where.
 
 ```csharp
 Part box = new Box(20, 20, 10);

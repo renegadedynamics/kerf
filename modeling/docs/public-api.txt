@@ -373,7 +373,7 @@ public class Kerf.Modeling.EllipticalStartArc : BaseEdgeObject, IEquatable<Model
   public static Result<EllipticalStartArc> Make(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle, Angle? startAngle = default, Vector3D? majorAxisDirection = default)
 public sealed record Kerf.Modeling.EncloseOptions : IEquatable<EncloseOptions>
   public EncloseOptions()
-  public double Tolerance { get; init; }
+  public double? Tolerance { get; init; }
   public static EncloseOptions Default { get; }
 public abstract class Kerf.Modeling.Export2D
   public const ColorIndex DefaultColorIndex = ColorIndex.Black
@@ -1960,7 +1960,7 @@ public sealed class Kerf.Modeling.ShapeTrace
 public sealed record Kerf.Modeling.SheetOptions : IEquatable<SheetOptions>
   public SheetOptions()
   public bool MergeCoplanar { get; init; }
-  public double Tolerance { get; init; }
+  public double? Tolerance { get; init; }
   public static SheetOptions Default { get; }
 public enum Kerf.Modeling.SheetSurface
   Inside = 0

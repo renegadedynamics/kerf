@@ -118,7 +118,7 @@ public static partial class ShellExtensions
     /// planar and cylindrical faces; <see cref="Operations.Sew"/>'s, <paramref name="anySurface"/>, any (decision 94504). A
     /// gap closed past the edges' own tolerances is a warning (<see cref="Sewing.Sew"/>).
     /// </summary>
-    internal static Shell SewnSheet(List<Face> faces, List<ModelHistory> records, double tolerance = 1e-6, bool anySurface = false)
+    internal static Shell SewnSheet(List<Face> faces, List<ModelHistory> records, double? tolerance = null, bool anySurface = false)
     {
         if (faces.Count == 0)
             return default(Shell);
@@ -131,7 +131,7 @@ public static partial class ShellExtensions
         }
         // BRepBuilderAPI_Sewing's defaults but the tolerance; its history records the faces it rebuilt, the edges and vertices
         // it merged, and the faces it dropped
-        var sewing = Sewing.Sew(faces, tolerance, checkResult: false, "sew");
+        var sewing = Sewing.Sew(faces, tolerance ?? Sewing.DefaultTolerance(faces), checkResult: false, "sew");
         var sewn = TopoUtil.Downcast(sewing.Shape);
         var shell = sewn.IsFace() ? ShellExtensions.MakeFromFaces([(Face)sewn], Constants.Tolerance)   // one face is a sheet of one face
             : sewn.IsShell() ? (Shell)sewn
