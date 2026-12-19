@@ -340,8 +340,15 @@ public class PatchMeasureTests(ITestOutputHelper output)
         // The full run's crash: a network tube's opening, a periodic rational B-spline, made non-periodic for its spans is
         // not clamped, which the decomposition then needed. A circle of radius 5 as a rational B-spline, periodic or not,
         // its seam turned: patched, a disk within the tolerance
-        var circle = ShapeFactory.Circle(new Circle3D(Frame3D.At(P(1, 2, 3), new Vector3D(Math.Cos(turn), Math.Sin(turn), 0), new Vector3D(0, 0, 1)), 5)).Value;
-        Assert.True(circle.ToCurve().TryGetBSpline(out var b) && b is not null && b.IsRational);
+        // The nine-pole quadratic circle (weights 1 and √2/2 at the square's corners), about (1, 2, 3), its seam turned
+        double r = 5, h = Math.Sqrt(0.5);
+        var poles = Enumerable.Range(0, 9).Select(k =>
+        {
+            double angle = turn + k * Math.PI / 4, reach = k % 2 == 0 ? r : r / h;
+            return P(1 + reach * Math.Cos(angle), 2 + reach * Math.Sin(angle), 3);
+        }).ToArray();
+        double[] weights = [.. Enumerable.Range(0, 9).Select(k => k % 2 == 0 ? 1 : h)];
+        var b = new BSplineCurve3D(poles, [0, 0.25, 0.5, 0.75, 1], [3, 2, 2, 2, 3], 2, weights: weights);
         var spline = periodic ? b.WithPeriodic() : b;
         var made = Patch.Make([ShapeFactory.FromCurve(spline).Value]);
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
