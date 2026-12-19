@@ -96,7 +96,8 @@ internal partial class UnifySameDomain
     // the last bit of a cosine (Swarf's request 77: macOS arm64 refused to clean what Windows x64 cleaned). The chain's curves
     // on the faces joined are as good as the chain's; they are kept only where, made to run with the glued curve, each is
     // within the chain's tolerance of it, so a join that comes out worse is the face fix's as before.
-    private Edge WithChainsCurvesOnFaces(NCollection_Sequence<Shape> chain, Edge glued, in Vertex first, in Vertex last)
+    private Edge WithChainsCurvesOnFaces(NCollection_Sequence<Shape> chain, Edge glued, in Vertex first, in Vertex last,
+                                         double firstTolerance, double lastTolerance)
     {
         double within = Tool.Tolerance(glued);
         for (int i = 1; i <= chain.Length(); i++)
@@ -124,7 +125,7 @@ internal partial class UnifySameDomain
             if (!global::Kerf.Engine.Booleans.Tools.AlgoTools.ComputeTolerance(face, edge, out double off, out _) || off > within
                 || Tool.Tolerance(edge) > within)
             {
-                return GlueExactly(chain, first, last, within) ?? GlueEdgesWith3DCurves(chain, first, last);
+                return GlueExactly(chain, first, last, within, firstTolerance, lastTolerance) ?? GlueEdgesWith3DCurves(chain, first, last);
             }
             reach = Max(reach, off);
         }
@@ -141,8 +142,9 @@ internal partial class UnifySameDomain
     // the ratio of the speeds at its joint, and where a piece isn't parametrically C1 at its own knots (a rational circle
     // whose weights are scaled by c^i, G1 at its quarters with speeds c^2 apart) it is cut there and each part scaled
     // again. The curve in space stays exact, but its parameter is then piecewise linear in the faces' with kinks, and the
-    // curves on the faces, joined as lines and run with it by SameParameter (a cubic through 22 samples, checked at 44),
-    // were up to 0.0917 out of step with it between the samples on a reparametrised tube's cap; decision 2654 raised the
+    // curves on the faces, joined as lines and run with it by SameParameter (samples at 22 even points and the joined line's
+    // C1 breaks, of which it has none, a fit accepted when 45 even points are within 250 times the tolerance asked), were
+    // up to 0.0917 out of step with it between the samples on a reparametrised tube's cap; decision 2654 raised the
     // edge's tolerance to cover that. Where the chain's own curves on the faces don't come within its tolerance so, the
     // chain is glued exactly instead: each piece's curve in space and on each face (not a plane's, computed from the
     // curve in space) shifted in parameter by the same amount, its weights scaled to meet the last piece's, joined C0 with
@@ -150,7 +152,8 @@ internal partial class UnifySameDomain
     // and the face fix) where a piece isn't SameParameter, a curve can't be converted keeping its parameter, a face is
     // closed along the chain (a seam), or the glued edge isn't within the chain's tolerance of a face as the exact check
     // measures it.
-    private Edge? GlueExactly(NCollection_Sequence<Shape> chain, in Vertex firstVertex, in Vertex lastVertex, double within)
+    private Edge? GlueExactly(NCollection_Sequence<Shape> chain, in Vertex firstVertex, in Vertex lastVertex, double within,
+                              double firstTolerance, double lastTolerance)
     {
         var faces = new List<Face>();
         for (var reps = new NCollection_List<Shape>.Iterator(_eFmap.GetValue(ShapeCasts.Edge(chain.Value(1)))); reps.More(); reps.Next())
@@ -201,7 +204,7 @@ internal partial class UnifySameDomain
                 {
                     return null;
                 }
-                BSplineCurve2D? piece2d = KeepingParameter(pc, first, last);
+                BSplineCurve2D? piece2d = KeepingParameter(pc, pf, pl);
                 if (piece2d is null || !onFaces[j].Add(piece2d, toReverse))
                 {
                     return null;
@@ -239,19 +242,53 @@ internal partial class UnifySameDomain
         {
             builder.UpdateEdge(result, reach * 1.00001);
         }
+        // Kerf (decision 96705): OCCT's glue and SameParameter, run before, raised the chain's end vertices to cover their
+        // own edge (Q1's to 2.1e-3 for an edge of 5e-4); the exact edge ends where the chain did, so each vertex goes back
+        // to its tolerance before them, or to its distance from the edge's ends in space and on its faces if that's more
+        RestoreTolerance(firstVertex, firstTolerance, result, faces, joined.FirstParameter);
+        RestoreTolerance(lastVertex, lastTolerance, result, faces, joined.LastParameter);
         return result;
+    }
+
+    private static void RestoreTolerance(in Vertex vertex, double before, in Edge edge, List<Face> faces, double at)
+    {
+        Point3D p = Tool.Pnt(vertex);
+        Curve3D c3d = Tool.Curve(edge, out _, out _)!;
+        double needed = p.DistanceTo(c3d.Value(at));
+        foreach (Face face in faces)
+        {
+            Curve2D? pc = Tool.CurveOnSurface(edge, face, out _, out _);
+            if (pc is not null)
+            {
+                Point2D uv = pc.Value(at);
+                needed = Max(needed, p.DistanceTo(Tool.Surface(face)!.Value(uv.X, uv.Y)));
+            }
+        }
+        double tolerance = Max(before, needed * 1.00001);
+        if (tolerance < Tool.Tolerance(vertex))
+        {
+            ((BrepTVertex)vertex.TShape()!).Tolerance(tolerance);
+        }
     }
 
     // The curve between first and last as a non-periodic B-spline with the same parameter, or null where converting it
     // would change the parameter (a conic, an offset curve)
-    private static BSplineCurve3D? KeepingParameter(Curve3D curve, double first, double last)
+    internal static BSplineCurve3D? KeepingParameter(Curve3D curve, double first, double last)
     {
         Curve3D basis = curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve;
         if (basis is not (BSplineCurve3D or BezierCurve3D))
         {
             return null;
         }
-        BSplineCurve3D piece = Owned(global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(basis, first, last)));
+        BSplineCurve3D piece;
+        try
+        {
+            piece = Owned(global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(basis, first, last)));
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return null;
+        }
         if (piece.IsPeriodic)
         {
             piece.SetNotPeriodic();
@@ -265,14 +302,22 @@ internal partial class UnifySameDomain
                && Math.Abs(piece.LastParameter - last) <= 1e-12 * Max(span, Math.Abs(last)) ? piece : null;
     }
 
-    private static BSplineCurve2D? KeepingParameter(Curve2D curve, double first, double last)
+    internal static BSplineCurve2D? KeepingParameter(Curve2D curve, double first, double last)
     {
         Curve2D basis = curve is TrimmedCurve2D trimmed ? trimmed.BasisCurve : curve;
         if (basis is not (BSplineCurve2D or BezierCurve2D or LineCurve2D))
         {
             return null;
         }
-        BSplineCurve2D piece = Owned(Geom2dConvert2D.CurveToBSplineCurve(new TrimmedCurve2D(basis, first, last)));
+        BSplineCurve2D piece;
+        try
+        {
+            piece = Owned(Geom2dConvert2D.CurveToBSplineCurve(new TrimmedCurve2D(basis, first, last)));
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return null;
+        }
         if (piece.IsPeriodic)
         {
             piece.SetNotPeriodic();
@@ -1440,11 +1485,14 @@ internal partial class UnifySameDomain
             }
             if (needUnion)
             {
+                // Kerf (decision 96705): the chain's end vertices' tolerances before OCCT's glue and SameParameter raise
+                // them, given back if the chain is glued exactly
+                double vfTolerance = Tool.Tolerance(vf), vlTolerance = Tool.Tolerance(vl);
                 outEdge = GlueEdgesWith3DCurves(chain, vf, vl);
                 // Kerf (decision 3364): the glued edge takes its curves on its faces from its chain's, joined as a chain of
                 // lines or arcs is (UnionPCurves) and made to run with its new curve in space (SameParameter), where they come
                 // within the chain's tolerance of it; else it is left to the face fix as OCCT leaves it
-                outEdge = WithChainsCurvesOnFaces(chain, outEdge, vf, vl);
+                outEdge = WithChainsCurvesOnFaces(chain, outEdge, vf, vl, vfTolerance, vlTolerance);
                 _gluedEdges.Add(outEdge);
                 return true;
             }

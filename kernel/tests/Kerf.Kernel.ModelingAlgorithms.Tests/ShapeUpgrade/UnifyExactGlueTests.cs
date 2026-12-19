@@ -230,6 +230,11 @@ public class UnifyExactGlueTests
                 double z = curve.Value(first).Z;
                 Curve3D exact = unscaled.VIsoCurve(z < 5 ? 0 : 1);
                 Assert.True(Tool.Tolerance(loop) <= Tol, $"c {c}: tolerance {Tool.Tolerance(loop)}");
+                // its vertex as the input's, not raised by the glue tried first (decision 96705)
+                foreach (Shape vertex in All(loop, ShapeKind.Vertex))
+                {
+                    Assert.True(Tool.Tolerance(ShapeCasts.Vertex(vertex)) <= Tol * (1 + 1e-12), $"c {c}: vertex tolerance {Tool.Tolerance(ShapeCasts.Vertex(vertex))}");
+                }
                 double off = Peak(t => FromCurve(curve.Value(t), exact), Breaks(curve, first, last));
                 Assert.True(off < 1e-12, $"c {c}: the glued curve {off} from the ellipse");
                 foreach (Face face in faces.Where(f => Edges(f).Any(e => e.IsSame(loop))))
@@ -286,6 +291,9 @@ public class UnifyExactGlueTests
         Assert.True(new Analyzer(clean).IsValid());
         double after = Edges(clean).Max(e => Tool.Tolerance(e));
         Assert.True(after <= before, $"the clean's largest edge tolerance {after}, the cut's {before}");
+        double verticesBefore = All(cut, ShapeKind.Vertex).Max(v => Tool.Tolerance(ShapeCasts.Vertex(v)));
+        double verticesAfter = All(clean, ShapeKind.Vertex).Max(v => Tool.Tolerance(ShapeCasts.Vertex(v)));
+        Assert.True(verticesAfter <= verticesBefore, $"the clean's largest vertex tolerance {verticesAfter}, the cut's {verticesBefore}");
         // the clean changes no area: the cut's, unsimplified, and the clean's agree
         double Area(Shape s)
         {
@@ -294,5 +302,19 @@ public class UnifyExactGlueTests
             return props.Mass();
         }
         Assert.True(Math.Abs(Area(clean) - Area(cut)) <= 1e-7 * area, $"area {Area(clean)} cleaned, {Area(cut)} cut; the corpus's {area}");
+    }
+
+    // A piece's curve on a face whose range is its edge's within 1e-9 but not within PConfusion of it: converted on its own
+    // range, and a range outside it declined, never thrown out of the clean (decision 96705)
+    [Fact]
+    public void A_curve_on_a_face_is_converted_on_its_own_range_and_a_range_outside_it_declined()
+    {
+        double first = 10 + 5e-9, last = 12;
+        var line = new BSplineCurve2D(Array(new Point2D(first, 0), new Point2D(last, 0)), Array(first, last), Array(2, 2), 1);
+        BSplineCurve2D? piece = Kerf.Engine.Healing.Upgrade.UnifySameDomain.KeepingParameter(line, first, last);
+        Assert.NotNull(piece);
+        Assert.Equal(first, piece!.FirstParameter);
+        Assert.Equal(last, piece.LastParameter);
+        Assert.Null(Kerf.Engine.Healing.Upgrade.UnifySameDomain.KeepingParameter(line, 10.0, last));
     }
 }
