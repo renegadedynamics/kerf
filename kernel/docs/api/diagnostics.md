@@ -352,6 +352,15 @@ tolerance; it carries `count`, the edges and vertices past the limit, `largest`,
 millimeters. One pass over each shape's edges and vertices, each once, reading only their tolerances. Property of `Step`:
 `ExchangeDiagnostics.ToleranceGrown`.
 
+`exchange.solid-not-closed` is a warning on a STEP read that succeeded (decision 96802): a solid of the data (a
+manifold_solid_brep, a brep_with_voids) read back with a shell that isn't closed, an edge of it bounding one face only.
+The healing leaves such a solid as its open shell, or, for an open void, the solid without it and the void's shell
+loose beside it; with `StepReadOptions.Heal` off it stays a solid whose shell is open. Each has no volume, or a wrong
+one (the box with its void gone), and the read said nothing before (a sphere on a closed B-spline whose end weights differ
+read back as a shell, volume 0, until decision 96801). Its message gives how many solids and the STEP identifiers of
+the entities they were read from, the first eight; it carries `count`. One pass over each solid's edges. Property of
+`Step`: `ExchangeDiagnostics.SolidNotClosed`.
+
 `exchange.not-finite` is the failure of an STL read (`ExchangeDiagnostics.NotFinite`, decision 2708): a triangle's corner holds a
 number that isn't finite (NaN, an infinity, or text past a double such as `1e999`).
 

@@ -752,6 +752,13 @@ internal static class RayProof
             return false;
         }
 
+        // Kerf (decision 97201): a point's search may look at up to 200,000 patches; the caller's cancellation is honoured
+        // every 256 of them
+        if ((visited & 255) == 0)
+        {
+            Cancellation.ThrowIfRequested();
+        }
+
         int nu = patch.UDegree + 1, nv = patch.VDegree + 1, n = nu * nv;
         double[] h = patch.Poles;
         // Each pole across the line (a, b) and along it (c)
