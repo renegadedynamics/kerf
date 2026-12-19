@@ -13,7 +13,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// Native OCCT's GeomFill_Gordon and GeomFill_NetworkSurface on reproducible random networks, recorded by
 /// tools/gordonrec (unit 5L3): the port rebuilds each case's curves from the recorded B-spline data, runs the same
-/// algorithm and writes its results in the recorder's format, every double as its bits; the tokens must be equal.
+/// algorithm and writes its results in the recorder's format, every double as its bits; the tokens must be equal, but for
+/// the intended differences of <see cref="IsPolynomialFamilyKeptPolynomial"/>.
 /// </summary>
 public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
 {
@@ -129,9 +130,21 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Replays one recorded line; returns the port's tokens and the recorded ones.</summary>
-    internal static (List<string> Port, string[] Native) Replay(string theLine)
+    /// <summary>The kind of network a recorded case is, for its intended differences.</summary>
+    internal enum NetworkKind
     {
+        /// <summary>No curve rational and, for a NetworkSurface case, every contact weight exactly 1.</summary>
+        Polynomial,
+        /// <summary>One family's curves all polynomial, the other's not (or a contact weight other than 1).</summary>
+        Mixed,
+        /// <summary>A rational curve in each family.</summary>
+        Rational
+    }
+
+    /// <summary>Replays one recorded line; returns the port's tokens, the recorded ones, and the kind of network.</summary>
+    internal static (List<string> Port, string[] Native, NetworkKind Kind) Replay(string theLine)
+    {
+        bool isProfilesPolynomial = true, isGuidesPolynomial = true, isUnitWeights = true;
         string[] aHalves = theLine.Split(" ; ");
         Reader aIn = new(aHalves[0].Split(' '));
         string[] aNative = aHalves[1].Split(' ');
@@ -148,14 +161,18 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
             NCollection_Array1<Curve3D> aProfiles = new(1, n);
             for (int i = 1; i <= n; ++i)
             {
-                aProfiles[i] = aIn.Curve();
+                BSplineCurve3D aCurve = aIn.Curve();
+                isProfilesPolynomial &= !aCurve.IsRational;
+                aProfiles[i] = aCurve;
             }
             aIn.Expect("Q");
             int m = aIn.Int();
             NCollection_Array1<Curve3D> aGuides = new(1, m);
             for (int j = 1; j <= m; ++j)
             {
-                aGuides[j] = aIn.Curve();
+                BSplineCurve3D aCurve = aIn.Curve();
+                isGuidesPolynomial &= !aCurve.IsRational;
+                aGuides[j] = aCurve;
             }
             try
             {
@@ -197,6 +214,7 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
             for (int i = 1; i <= n; ++i)
             {
                 aProfiles[i] = aIn.Curve();
+                isProfilesPolynomial &= !aProfiles[i]!.IsRational;
             }
             aIn.Expect("Q");
             int m = aIn.Int();
@@ -204,6 +222,7 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
             for (int j = 1; j <= m; ++j)
             {
                 aGuides[j] = aIn.Curve();
+                isGuidesPolynomial &= !aGuides[j]!.IsRational;
             }
             aIn.Expect("V");
             NCollection_Array1<double> aV = new(1, aIn.Int());
@@ -233,6 +252,7 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
                 for (int i = 1; i <= n; ++i)
                 {
                     aWeights[j, i] = aIn.Real();
+                    isUnitWeights &= aWeights[j, i] == 1.0;
                 }
             }
             try
@@ -251,20 +271,124 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
                 anOut.Add("exc");
             }
         }
-        return (anOut, aNative);
+        NetworkKind aNetworkKind = isProfilesPolynomial && isGuidesPolynomial && isUnitWeights ? NetworkKind.Polynomial
+                            : isProfilesPolynomial || isGuidesPolynomial ? NetworkKind.Mixed
+                                                                         : NetworkKind.Rational;
+        return (anOut, aNative, aNetworkKind);
+    }
+
+    private static double Bits(string theHex) =>
+        BitConverter.Int64BitsToDouble(long.Parse(theHex, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+
+    private static string Value(IReadOnlyList<string> theTokens, string theKey) =>
+        theTokens.FirstOrDefault(t => t.StartsWith(theKey + ":", StringComparison.Ordinal))?[(theKey.Length + 1)..] ?? "";
+
+    /// <summary>
+    /// Kerf's intended difference from native (the NDG lane's decision, decisions.d/ndg.md): a family of polynomial curves
+    /// is skinned without weights, and a network of polynomial curves with unit contact weights has a polynomial reference
+    /// surface, where native interpolated the unit weights and got 1 within rounding. So a polynomial network native built
+    /// rational at three times its degree is polynomial at its curves' degree (<paramref name="theIsDegreeKept"/>), and the
+    /// others with a polynomial family differ from native by rounding only, of the same form. Either passes only where every
+    /// token but the surface's own is equal (status, stage, approximation flag, contact gap, the reparametrization and
+    /// approximation deviations, periodicity), the profile and guide deviations measured on the surface are no larger than
+    /// native's (to 1e-12), and the port's surface is within 1e-10 of the network's size of native's at the 25 recorded
+    /// grid points: the same exact surface. A rational network must match bit for bit.
+    /// </summary>
+    internal static bool IsPolynomialFamilyKeptPolynomial(NetworkKind theKind, IReadOnlyList<string> thePort,
+                                                          IReadOnlyList<string> theNative, out bool theIsDegreeKept,
+                                                          out string theWhy)
+    {
+        theWhy = "";
+        theIsDegreeKept = false;
+        if (theKind == NetworkKind.Rational)
+        {
+            theWhy = "a rational network";
+            return false;
+        }
+        bool isNativeRational = Value(theNative, "ur") + Value(theNative, "vr") != "00";
+        bool isPortRational = Value(thePort, "ur") + Value(thePort, "vr") != "00";
+        if (theKind == NetworkKind.Polynomial && isNativeRational && !isPortRational)
+        {
+            if (int.Parse(Value(thePort, "ud"), CultureInfo.InvariantCulture) > int.Parse(Value(theNative, "ud"), CultureInfo.InvariantCulture)
+                || int.Parse(Value(thePort, "vd"), CultureInfo.InvariantCulture) > int.Parse(Value(theNative, "vd"), CultureInfo.InvariantCulture))
+            {
+                theWhy = "degree raised";
+                return false;
+            }
+            theIsDegreeKept = true;
+        }
+        else
+        {
+            // the same form: degrees, rationality, pole counts and knots as native's
+            foreach (string aKey in new[] { "ud", "vd", "ur", "vr", "nu", "nv" })
+            {
+                if (Value(thePort, aKey) != Value(theNative, aKey))
+                {
+                    theWhy = aKey + " differs";
+                    return false;
+                }
+            }
+            if (!thePort.Where(t => t.StartsWith("uk:", StringComparison.Ordinal) || t.StartsWith("vk:", StringComparison.Ordinal))
+                    .SequenceEqual(theNative.Where(t => t.StartsWith("uk:", StringComparison.Ordinal) || t.StartsWith("vk:", StringComparison.Ordinal))))
+            {
+                theWhy = "knots differ";
+                return false;
+            }
+        }
+        foreach (string aKey in new[] { "st", "fs", "ap", "gap", "rep", "ad", "up", "vp" })
+        {
+            if (Value(thePort, aKey) != Value(theNative, aKey))
+            {
+                theWhy = aKey + " differs";
+                return false;
+            }
+        }
+        foreach (string aKey in new[] { "pd", "gd" })
+        {
+            string aNativeValue = Value(theNative, aKey);
+            if (aNativeValue.Length > 0 && Bits(Value(thePort, aKey)) > Bits(aNativeValue) + 1e-12)
+            {
+                theWhy = aKey + " larger";
+                return false;
+            }
+        }
+        string[] aNativeGrid = [.. theNative.Where(t => t.StartsWith("g:", StringComparison.Ordinal))];
+        string[] aPortGrid = [.. thePort.Where(t => t.StartsWith("g:", StringComparison.Ordinal))];
+        if (aNativeGrid.Length != 25 || aPortGrid.Length != 25)
+        {
+            theWhy = "grid missing";
+            return false;
+        }
+        double[][] aN = [.. aNativeGrid.Select(t => t[2..].Split(',').Select(Bits).ToArray())];
+        double[][] aP = [.. aPortGrid.Select(t => t[2..].Split(',').Select(Bits).ToArray())];
+        double aSize = 1.0;
+        foreach (double[] aPoint in aN)
+        {
+            aSize = Math.Max(aSize, aPoint.Max(Math.Abs));
+        }
+        for (int k = 0; k < 25; ++k)
+        {
+            double aApart = Math.Sqrt(Enumerable.Range(0, 3).Sum(c => (aN[k][c] - aP[k][c]) * (aN[k][c] - aP[k][c])));
+            if (aApart > 1e-10 * aSize)
+            {
+                theWhy = FormattableString.Invariant($"grid point {k} {aApart:G3} apart");
+                return false;
+            }
+        }
+        return true;
     }
 
     [Fact]
     public void Gordon_and_NetworkSurface_reproduce_native_bit_for_bit()
     {
         string[] aLines = Lines.Value;
-        int aCases = 0, anIdentical = 0, aTokens = 0, aDone = 0;
+        int aCases = 0, anIdentical = 0, aTokens = 0, aDone = 0, aDegreeKept = 0, aRounding = 0;
         Dictionary<string, int> aDiffByKey = [];
         List<string> aFailures = [];
         foreach (string aLine in aLines)
         {
             ++aCases;
-            (List<string> aPort, string[] aNative) = Replay(aLine);
+            (List<string> aPort, string[] aNative, NetworkKind aKind) = Replay(aLine);
             aTokens += aNative.Length;
             if (aNative[0] == "st:1")
             {
@@ -284,13 +408,27 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
             {
                 ++anIdentical;
             }
+            else if (IsPolynomialFamilyKeptPolynomial(aKind, aPort, aNative, out bool isDegreeKept, out string aWhy))
+            {
+                if (!isDegreeKept)
+                {
+                    ++aRounding;
+                    continue;
+                }
+                ++aDegreeKept;
+                output.WriteLine($"  intended {aLine[0]} {aLine.Split(' ')[1]}: native {Value(aNative, "ud")}x{Value(aNative, "vd")} "
+                                 + $"{Value(aNative, "nu")}x{Value(aNative, "nv")} poles, port {Value(aPort, "ud")}x{Value(aPort, "vd")} "
+                                 + $"{Value(aPort, "nu")}x{Value(aPort, "nv")}");
+            }
             else
             {
                 string aName = aLine.Split(' ')[1];
-                aFailures.Add($"{aName}: port {aPort.Count} tokens, native {aNative.Length}; first port {string.Join(' ', aPort.Take(3))}, native {string.Join(' ', aNative.Take(3))}");
+                aFailures.Add($"{aName} ({aWhy}): port {aPort.Count} tokens, native {aNative.Length}; first port {string.Join(' ', aPort.Take(3))}, native {string.Join(' ', aNative.Take(3))}");
             }
         }
-        output.WriteLine($"{aCases} cases ({aDone} done natively), {aTokens} tokens; {anIdentical} identical");
+        output.WriteLine($"{aCases} cases ({aDone} done natively), {aTokens} tokens; {anIdentical} identical; intended "
+                         + $"differences: {aDegreeKept} polynomial networks kept at their degree, {aRounding} of the same form "
+                         + "differing by rounding");
         foreach (KeyValuePair<string, int> aDiff in aDiffByKey.OrderBy(d => d.Key, StringComparer.Ordinal))
         {
             output.WriteLine($"  differing {aDiff.Key}: {aDiff.Value}");
@@ -301,6 +439,9 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
         }
         Assert.True(aCases >= 380);
         Assert.Empty(aFailures);
+        // The intended differences counted (NDG lane's decision), so a change in what they cover shows
+        Assert.Equal(212, aDegreeKept);
+        Assert.Equal(29, aRounding);
     }
 
     [Fact]
@@ -313,8 +454,8 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
         {
             string[] aTok = aLine.Split(' ');
             aTok[2] = aTok[2] == "1" ? "0" : "1";
-            (List<string> aFlipped, _) = Replay(string.Join(' ', aTok));
-            (List<string> aPort, _) = Replay(aLine);
+            (List<string> aFlipped, _, _) = Replay(string.Join(' ', aTok));
+            (List<string> aPort, _, _) = Replay(aLine);
             Assert.Equal(aPort, aFlipped);
             ++aChecked;
         }
