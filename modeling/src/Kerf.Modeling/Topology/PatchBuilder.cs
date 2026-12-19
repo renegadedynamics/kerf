@@ -713,7 +713,7 @@ internal static partial class PatchBuilder
     }
 
     // The face's normal where its edge passes nearest to p (through the edge's curve on the face)
-    private static Vector3D? NormalNear(Face face, Edge edge, Point3D p)
+    private static Vector3D? NormalNear(Face face, Edge edge, Point3D p, Near? near = null)
     {
         if (!edge.TryGetCurve(out var curve, out var range) || curve is null)
             return null;
@@ -721,7 +721,7 @@ internal static partial class PatchBuilder
             return null;
         if (!face.ToSurface().TryGetValue(out var surface))
             return null;
-        var t = ParameterNear(curve, range, p);
+        var t = near?.Parameter(p) ?? ParameterNear(curve, range, p);
         var t2 = pcurve.Range.Minimum + (t - range.Minimum) / (range.Maximum - range.Minimum) * (pcurve.Range.Maximum - pcurve.Range.Minimum);
         var uv = pcurve.Curve.Evaluate(t2);
         var d = surface.Derivatives(uv.X, uv.Y, 1);
@@ -1588,10 +1588,11 @@ internal static partial class PatchBuilder
         public double Off => double.IsNaN(Approximation) ? double.PositiveInfinity : Math.Max(Report.Deviation, Approximation);
     }
 
-    // The largest value of f over [0, 1]: sampled at `samples` intervals, each local largest then refined by Brent's method
-    // between its neighbors (decision 3318). Infinite if f is NaN anywhere it is taken (Max skips NaN, which would hide a
-    // point that can't be measured), so the measure refuses it
-    internal static double Largest(Func<double, double> given, int samples)
+    // The largest value of f over [0, 1]: sampled at the sites given (every span of what it runs along, decision 96601;
+    // 0 and 1 among them, in order), each local largest then refined by Brent's method between its neighbors (decision
+    // 3318). Infinite if f is NaN anywhere it is taken (Max skips NaN, which would hide a point that can't be measured), so
+    // the measure refuses it. The largest found, not a bound
+    private static double Largest(Func<double, double> given, double[] sites)
     {
         bool unmeasured = false;
         double F(double s)
@@ -1600,18 +1601,25 @@ internal static partial class PatchBuilder
             unmeasured |= double.IsNaN(value);
             return value;
         }
-        var values = new double[samples + 1];
-        for (int k = 0; k <= samples; k++)
-            values[k] = F((double)k / samples);
+        // A measure of many spans takes long: the caller's cancellation and the patch's time limit are honored between points
+        var cancel = Cancellation.Current;
+        int n = sites.Length - 1;
+        var values = new double[n + 1];
+        for (int k = 0; k <= n; k++)
+        {
+            if ((k & 63) == 63)
+                cancel.ThrowIfCancellationRequested();
+            values[k] = F(sites[k]);
+        }
         if (unmeasured)
             return double.PositiveInfinity;
         double best = values.Max();
-        for (int k = 0; k <= samples; k++)
+        for (int k = 0; k <= n; k++)
         {
-            double left = k > 0 ? values[k - 1] : double.NegativeInfinity, right = k < samples ? values[k + 1] : double.NegativeInfinity;
+            double left = k > 0 ? values[k - 1] : double.NegativeInfinity, right = k < n ? values[k + 1] : double.NegativeInfinity;
             if (values[k] < left || values[k] < right || (values[k] == left && values[k] == right))
                 continue;
-            best = Math.Max(best, BrentLargest(F, Math.Max(0, (k - 1.0) / samples), Math.Min(1, (k + 1.0) / samples), (double)k / samples, values[k]));
+            best = Math.Max(best, BrentLargest(F, sites[Math.Max(0, k - 1)], sites[Math.Min(n, k + 1)], sites[k], values[k]));
         }
         return unmeasured ? double.PositiveInfinity : best;
     }
@@ -1723,17 +1731,37 @@ internal static partial class PatchBuilder
             }
         }
         // The surface's points along each patch edge, to the nearest of the runs it runs along
+        // Each on every span of its curves, the face's surface's and the runs' (decision 96601), its breaks' points kept for
+        // the runs' measures
+        var spans = SurfaceSpans.Of(face);
+        // A foot found from the last within half the tolerance is kept (Near): a figure may overstate by that, never understate
+        double accept = 0.5 * loop.Tolerance;
         var faceSide = new double[patchEdges.Count];
+        var edgePoints = new List<Point3D>[patchEdges.Count];
         for (int k = 0; k < patchEdges.Count; k++)
         {
             var along = runsOf[k].Select(i => runs[i]).ToList();
-            var (_, _, _, onFace, onRange) = patchEdges[k];
+            var (_, edgeCurve, edgeRange, onFace, onRange) = patchEdges[k];
+            var (breaks, breakPoints) = EdgeBreaks(patchEdges[k], along, spans, accept);
+            var nears = along.Select(r => new Near(r.Curve, r.Range, accept)).ToList();
+            edgePoints[k] = breakPoints;
+            var sites = breaks.Sites();
             faceSide[k] = Largest(s =>
             {
                 var uv = onFace.Evaluate(onRange.Minimum + (onRange.Maximum - onRange.Minimum) * s);
                 var p = surface.Evaluate(uv.X, uv.Y);
-                return along.Min(r => Distance(r.Curve, r.Range, p));
-            }, MeasureSamples);
+                return nears.Min(r => r.Distance(p));
+            }, sites);
+            // And the patch edge's own points from the surface (PTB review 2): the surface's points measured to the nearest
+            // point of the loop's edge find only a narrow tooth's flank, never its tip, where the patch edge is the given
+            // curve itself. Each point's foot on the surface by Newton's steps from its curve on the face, a point of the
+            // surface, so never nearer than the surface truly is
+            faceSide[k] = Math.Max(faceSide[k], Largest(s =>
+            {
+                var uv = onFace.Evaluate(onRange.Minimum + (onRange.Maximum - onRange.Minimum) * s);
+                var p = edgeCurve.Evaluate(edgeRange.Minimum + (edgeRange.Maximum - edgeRange.Minimum) * s);
+                return NearestOn(surface, p, uv.X, uv.Y).DistanceTo(p);
+            }, sites));
         }
         var reports = new PatchEdgeReport[runs.Count];
         double? largestAngle = null;
@@ -1743,11 +1771,16 @@ internal static partial class PatchBuilder
             var run = runs[i];
             var mine = edgesOf[i].Select(k => patchEdges[k]).ToList();
             double deviation = Math.Max(run.Moved, edgesOf[i].Max(k => faceSide[k]));
-            deviation = Math.Max(deviation, Largest(s => { var p = run.At(s); return mine.Min(e => Distance(e.Curve, e.Range, p)); }, MeasureSamples));
+            // Parted where its own curve's knots are and where its patch edges' measures part; where asked tangent, where its
+            // face's edge's do too
+            var ownPoints = edgesOf[i].SelectMany(k => edgePoints[k]).ToList();
+            var mineNear = mine.Select(e => new Near(e.Curve, e.Range, accept)).ToList();
+            deviation = Math.Max(deviation, Largest(s => { var p = run.At(s); return mineNear.Min(e => e.Distance(p)); }, RunBreaks(run, ownPoints, accept).Sites()));
             Angle? angle = null;
+            double[]? supportSites = run.Support is { } face0 ? RunBreaks(run, ownPoints.Concat(SupportPoints(face0, run.SupportEdge)), accept).Sites() : null;
             if (run.Support is { } support)
             {
-                var worst = TangentAngle(run, support, face, surface, mine, loop.Diagonal);
+                var worst = TangentAngle(run, support, face, surface, mine, loop.Diagonal, supportSites!, accept);
                 angle = Angle.FromDegrees(worst);
                 largestAngle = Math.Max(largestAngle ?? 0, worst);
             }
@@ -1755,7 +1788,7 @@ internal static partial class PatchBuilder
             Point3D? bentAt = null;
             if (run.Curved && run.Support is { } curvedTo)
             {
-                var (error, at, kp, kf) = CurvatureError(run, curvedTo, surface, mine, loop.Diagonal);
+                var (error, at, kp, kf) = CurvatureError(run, curvedTo, surface, mine, loop.Diagonal, supportSites!, accept);
                 (bent, bentAt) = (error, at);
                 curvatures.Add((run.Index, error, at, kp, kf));
             }
@@ -1792,12 +1825,15 @@ internal static partial class PatchBuilder
     // way away from the edge across its surface and the face's continued across the edge (decision 3318). A patch folded
     // back onto the face reads 180°. Where the side either face lies on can't be told, the angle between the normals as
     // lines, 0 to 90°. The patch's normal at a point of the run is taken on the nearest of its edges along the run
-    private static double TangentAngle(Run run, Face support, Face face, FaceSurface surface, List<PatchEdge> along, double size)
+    private static double TangentAngle(Run run, Face support, Face face, FaceSurface surface, List<PatchEdge> along, double size, double[] sites, double accept)
     {
+        var nears = along.Select(e => new Near(e.Curve, e.Range, accept)).ToList();
+        var supportNear = SupportNear(run.SupportEdge, accept);
         Vector3D? PatchNormal(Point3D p)
         {
-            var (_, curve, range, onFace, onRange) = along.Count == 1 ? along[0] : along.MinBy(e => Distance(e.Curve, e.Range, p));
-            var t = ParameterNear(curve, range, p);
+            int nearest = along.Count == 1 ? 0 : Enumerable.Range(0, along.Count).MinBy(k => nears[k].Distance(p));
+            var (_, curve, range, onFace, onRange) = along[nearest];
+            var t = nears[nearest].Parameter(p);
             var uv = onFace.Evaluate(onRange.Minimum + (t - range.Minimum) / (range.Maximum - range.Minimum) * (onRange.Maximum - onRange.Minimum));
             var d = surface.Derivatives(uv.X, uv.Y, 1);
             var normal = d.DerivativeU.Cross(d.DerivativeV);
@@ -1811,7 +1847,7 @@ internal static partial class PatchBuilder
         return Largest(s =>
         {
             var p = run.At(s);
-            if (PatchNormal(p) is not { } n1 || NormalNear(support, run.SupportEdge, p) is not { } n2)
+            if (PatchNormal(p) is not { } n1 || NormalNear(support, run.SupportEdge, p, supportNear) is not { } n2)
                 return 0;
             if (patchSide is not { } sp || faceSide is not { } sf)
                 return LineAngle(n1, n2);
@@ -1819,7 +1855,7 @@ internal static partial class PatchBuilder
             var away = n1.Cross(t) * sp;                    // into the patch
             var onward = (n2.Cross(t) * sf).Reversed();     // the face continued across the edge
             return away.Magnitude <= 1e-12 || onward.Magnitude <= 1e-12 ? LineAngle(n1, n2) : away.AngleTo(onward).Degrees;
-        }, MeasureSamples);
+        }, sites);
     }
 
     private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)

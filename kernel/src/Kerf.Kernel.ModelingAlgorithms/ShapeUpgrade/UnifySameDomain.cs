@@ -415,6 +415,10 @@ internal partial class UnifySameDomain : Transient
 
             double uperiod = (baseSurface.IsUPeriodic) ? baseSurface.UPeriod : 0.0;
             double vperiod = (baseSurface.IsVPeriodic) ? baseSurface.VPeriod : 0.0;
+            // Kerf (decision 96501): the directions in which an edge of the faces closes the reference surface (an edge with
+            // two curves on it, a period or the surface's range apart)
+            bool uClosedByEdge = false, vClosedByEdge = false;
+            double closingTolerance = 0.0;
 
             // Get shells connected to the face (in normal cases should not be more than 2)
             HashSet<Shape>? pFShells1 =
@@ -746,6 +750,7 @@ internal partial class UnifySameDomain : Transient
                     }
                 }
                 seamFound = useamFound || vseamFound;
+                ClosedDirections(faces, F_RefFace, ref uClosedByEdge, ref vClosedByEdge, ref closingTolerance);
 
                 // Kerf (decision 2262): the edge has two curves on its own face's surface, which is the reference surface placed
                 // differently. If that surface's seam was turned off the reference surface's, the edge has one curve there, and
@@ -836,7 +841,17 @@ internal partial class UnifySameDomain : Transient
                         }
                         if (!isApproximation && !bSplineSurface.AgreesWith(trial, Math.Max(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(edgeWith2pcurves))))
                         {
+                            // Kerf (decision 96501): the faces are merged on the surface as it is, closed and not
+                            // periodic, and the wire takes the seam edge back in on both sides (ReconstructMissedSeam,
+                            // as for any closed surface below, the direction being closed by this edge): the face is
+                            // the faces' union, its seam where the surface's ends meet. The surface isn't copied or
+                            // replaced.
                             toMakeUPeriodic = toMakeVPeriodic = false;
+                            if (isPeriodicCopy)
+                            {
+                                bSplineSurface = (BSplineSurface)baseSurface;
+                                isPeriodicCopy = false;
+                            }
                         }
 
                         if (toMakeUPeriodic)
@@ -1047,11 +1062,15 @@ internal partial class UnifySameDomain : Transient
                         surf = rts.BasisSurface;
                     }
                     surf.ParameterBounds(out double ufirst, out double ulast, out double vfirst, out double vlast);
-                    if (uperiod == 0 && surf.IsUClosed)
+                    // Kerf (decision 96501): or closed by an edge of the faces. IsUClosed asks the end rows' weights to agree to
+                    // the last place, so a rational surface closed with its end weights in another ratio (a loft joined round
+                    // its loop), or closed only to its edges' tolerance, wasn't closed here: the wire couldn't go round
+                    // and the merged face was invalid
+                    if (uperiod == 0 && (uClosedByEdge || surf.IsUClosed))
                     {
                         uperiod = ulast - ufirst;
                     }
-                    if (vperiod == 0 && surf.IsVClosed)
+                    if (vperiod == 0 && (vClosedByEdge || surf.IsVClosed))
                     {
                         vperiod = vlast - vfirst;
                     }
@@ -1496,7 +1515,17 @@ internal partial class UnifySameDomain : Transient
                     {
                         // Every edge went: a surface closed both ways, as a closed pipe of a circle's. OCCT leaves a face
                         // with no wires, which passes the check and which the mesher can't mesh (#1310; decision 1837).
-                        result = new global::Kerf.Engine.Construction.Api.MakeFace(surf!, global::Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
+                        // Kerf (decision 96501): with its seams where an edge of the faces closed the surface though
+                        // IsUClosed / IsVClosed say no (end rows' weights in another ratio): else a boundary edge each
+                        // side, the face not closed
+                        if ((uClosedByEdge && !surf!.IsUClosed) || (vClosedByEdge && !surf!.IsVClosed))
+                        {
+                            result = new LibraryMakeFace(surf!, global::Kerf.Engine.Foundation.Precision.Confusion(), uClosedByEdge, vClosedByEdge, closingTolerance).InternalFace();
+                        }
+                        else
+                        {
+                            result = new global::Kerf.Engine.Construction.Api.MakeFace(surf!, global::Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
+                        }
                         result.Move(loc);
                     }
                     else

@@ -72,7 +72,7 @@ internal static partial class PatchBuilder
 
     // The face's unit normal and bending where its edge passes nearest to p (through the edge's curve on the face), the
     // normal as NormalNear gives it
-    private static (Vector3D Normal, Bend Bend)? BendNear(Face face, Edge edge, Point3D p)
+    private static (Vector3D Normal, Bend Bend)? BendNear(Face face, Edge edge, Point3D p, Near? near = null)
     {
         if (!edge.TryGetCurve(out var curve, out var range) || curve is null)
             return null;
@@ -80,7 +80,7 @@ internal static partial class PatchBuilder
             return null;
         if (!face.ToSurface().TryGetValue(out var surface))
             return null;
-        var t = ParameterNear(curve, range, p);
+        var t = near?.Parameter(p) ?? ParameterNear(curve, range, p);
         var t2 = pcurve.Range.Minimum + (t - range.Minimum) / (range.Maximum - range.Minimum) * (pcurve.Range.Maximum - pcurve.Range.Minimum);
         var uv = pcurve.Curve.Evaluate(t2);
         var d = surface.Derivatives(uv.X, uv.Y, 2);
@@ -173,19 +173,22 @@ internal static partial class PatchBuilder
     // sampled densely and refined about each local largest (decision 3318's measure), with the worst point and the two
     // surfaces' normal curvatures across the run there. The patch's bending at a point of the run is taken on the nearest
     // of its edges along the run, its normal turned to the face's
-    private static (double Error, Point3D At, double Patch, double Face) CurvatureError(Run run, Face support, FaceSurface surface, List<PatchEdge> along, double size)
+    private static (double Error, Point3D At, double Patch, double Face) CurvatureError(Run run, Face support, FaceSurface surface, List<PatchEdge> along, double size, double[] sites, double accept)
     {
+        var nears = along.Select(e => new Near(e.Curve, e.Range, accept)).ToList();
+        var supportNear = SupportNear(run.SupportEdge, accept);
         (double Error, double S) worst = (0, 0.5);
         (double Error, double Patch, double Face) At(double s)
         {
             var p = run.At(s);
-            var (_, curve, range, onFace, onRange) = along.Count == 1 ? along[0] : along.MinBy(e => Distance(e.Curve, e.Range, p));
-            var t = ParameterNear(curve, range, p);
+            int nearest = along.Count == 1 ? 0 : Enumerable.Range(0, along.Count).MinBy(k => nears[k].Distance(p));
+            var (_, curve, range, onFace, onRange) = along[nearest];
+            var t = nears[nearest].Parameter(p);
             var uv = onFace.Evaluate(onRange.Minimum + (t - range.Minimum) / (range.Maximum - range.Minimum) * (onRange.Maximum - onRange.Minimum));
             var d = surface.Derivatives(uv.X, uv.Y, 2);
             var np = d.DerivativeU.Cross(d.DerivativeV);
             if (!(np.Magnitude > 1e-14 * Math.Max(1, d.DerivativeU.Magnitude * d.DerivativeV.Magnitude))
-                || Bend.Of(d, np.Normalized()) is not { } patch || BendNear(support, run.SupportEdge, p) is not var (nf, face))
+                || Bend.Of(d, np.Normalized()) is not { } patch || BendNear(support, run.SupportEdge, p, supportNear) is not var (nf, face))
                 return (double.PositiveInfinity, double.NaN, double.NaN);
             if (np.Dot(nf) < 0)
                 patch = patch.Negated();
@@ -199,7 +202,7 @@ internal static partial class PatchBuilder
             if (!(e <= worst.Error))
                 worst = (e, s);
             return e;
-        }, MeasureSamples);
+        }, sites);
         var (_, kp, kf) = At(worst.S);
         return (largest, run.At(worst.S), kp, kf);
     }

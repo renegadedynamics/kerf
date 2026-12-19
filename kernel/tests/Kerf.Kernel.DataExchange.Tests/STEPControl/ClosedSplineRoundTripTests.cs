@@ -82,12 +82,12 @@ public class ClosedSplineRoundTripTests
     [Theory]
     [InlineData("loft-ellipse-square-ends")]
     [InlineData("loft-seven-ellipses")]
-    public void A_joined_loft_cut_in_two_and_fused_again_is_never_another_solid(string name)
+    public void A_joined_loft_cut_in_two_and_fused_again_is_the_loft(string name)
     {
         // the fuse unifies the two halves of the side face, on one surface, across the seam; making that surface
         // periodic dropped its last row of poles, weighted 3.06 where the first is 1, and the fuse was another valid
-        // solid (6583.89 for 6470.58). The surface is no longer made periodic; the face unified without it isn't
-        // valid, so the simplified fuse is refused, loud (a known limit), and the fuse unsimplified is the loft.
+        // solid (6583.89 for 6470.58). The surface is no longer made periodic (decision 95702) and the face unified
+        // keeps its seam (decision 96501): the simplified fuse is the loft, as the fuse unsimplified is.
         Shape loft = Fixture(name + "-joined");
         double volume = Volume(loft);
         Shape box = Solid.Box(100, 100, 100, new Frame3D(new Point3D(-100, -50, -10), Direction3D.D.Z)).Value.Shape;
@@ -95,15 +95,9 @@ public class ClosedSplineRoundTripTests
         Shape a = BooleanOperations.Cut([loft], [box], apart).Value.Shape;
         Shape b = BooleanOperations.Intersect([loft], [box], apart).Value.Shape;
         Result<ShapeWithHistory<Shape>> fused = BooleanOperations.Fuse([a], [b]);
-        if (fused.IsSuccess)
-        {
-            Assert.True(new Analyzer(fused.Value.Shape).IsValid());
-            Assert.Equal(volume, Volume(fused.Value.Shape), 1e-7 * volume);
-        }
-        else
-        {
-            Assert.Contains("isn't valid", fused.Error!.Message);
-        }
+        Assert.True(fused.IsSuccess, fused.Error?.Message);
+        Assert.True(new Analyzer(fused.Value.Shape).IsValid());
+        Assert.Equal(volume, Volume(fused.Value.Shape), 1e-7 * volume);
 
         Result<ShapeWithHistory<Shape>> unsimplified = BooleanOperations.Fuse([a], [b], apart);
         Assert.True(unsimplified.IsSuccess, unsimplified.Error?.Message);

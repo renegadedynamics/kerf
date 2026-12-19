@@ -730,7 +730,8 @@ public class PatchTests(ITestOutputHelper output)
             // Lane TRA (decisions 96002, 96003): at 10000 times the size the sewn rim lies 1.28e-4 mm off the torus at the
             // same parameter (1.3e-9 of its size) while the sewing states 2.47e-5, returned silently until every sewn edge was
             // measured. The default tolerance, 1e-11 of the faces' box diagonal (3.7e5 mm), is 3.7e-6 mm, and 1.1 times the
-            // deviation is past it: refused, the figures said. A tolerance to the model's size, 1e-6 of it (0.01 mm), sews it,
+            // deviation is past it: refused, the figures said. Not a deviation along the rim only (decision 97101): its face's
+            // boundary runs up to 4.4e-5 mm sideways off the rim's 3D curve, past the tolerance. A tolerance to the model's size, 1e-6 of it (0.01 mm), sews it,
             // the rim raised to state its deviation
             Assert.Equal(ModelingDiagnostics.SewInconsistent, closed.Error!.Code);
             Assert.True(closed.Error.TryGetValue("distance", out var off) && closed.Error.TryGetValue("tolerance", out var stated) && off > stated);

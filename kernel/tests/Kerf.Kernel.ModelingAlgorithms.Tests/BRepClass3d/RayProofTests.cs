@@ -259,6 +259,47 @@ public class RayProofTests
         Assert.Equal(0, inside.Value, 9);
     }
 
+    // Decision 96301: a face across a periodic B-spline surface's seam, its parameters from 1.5π to 2.5π of the period 2π (as
+    // the clean leaves a loft's merged faces, on trimmed surfaces): its patches are cut at the turns and placed back, so a
+    // line's crossings are found, at the face's own parameters. Before, the face had no patches and its crossings no proof
+    private static Face AcrossTheSeam()
+    {
+        var cylinder = new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 2);
+        BSplineSurface periodic = GeomConvert.SurfaceToBSplineSurface(new TrimmedSurface(cylinder, 0, 2 * Math.PI, 0, 4)).WithUPeriodic();
+        var trimmed = new TrimmedSurface(periodic, 1.5 * Math.PI, 2.5 * Math.PI, 0, 4);
+        return ShapeFactory.FromSurface(trimmed, boundary: null).Value;
+    }
+
+    [Fact]
+    public void A_face_across_a_periodic_surfaces_seam_is_proved_at_its_own_parameters()
+    {
+        Face face = AcrossTheSeam();
+        Assert.NotNull(SplinePatches.Of(face));
+
+        // x = 1 crosses at -60° and +60°, u = 2π - π/3 (the first turn) and 2π + π/3 (the second)
+        var (outcome, found) = Cross(face, new Point3D(1, -5, 1), new Direction3D(0, 1, 0), 10);
+        Assert.Equal(RayProof.Outcome.Proved, outcome);
+        var sorted = found.OrderBy(c => c.W).ToList();
+        Assert.Equal(2, sorted.Count);
+        Assert.Equal(5 - Math.Sqrt(3), sorted[0].W, 10);
+        Assert.Equal(5 + Math.Sqrt(3), sorted[1].W, 10);
+        Assert.Equal((2 * Math.PI) - (Math.PI / 3), sorted[0].U, 9);
+        Assert.Equal((2 * Math.PI) + (Math.PI / 3), sorted[1].U, 9);
+
+        // Through the seam itself (u = 2π, where the turns meet): found once, at the seam; the crossing at π is on the
+        // surface outside the face's box, and isn't found
+        var (atSeam, seam) = Cross(face, new Point3D(-5, 0, 1), new Direction3D(1, 0, 0), 10);
+        Assert.Equal(RayProof.Outcome.Proved, atSeam);
+        RayProof.Crossing only = Assert.Single(seam);
+        Assert.Equal(7, only.W, 10);
+        Assert.Equal(2 * Math.PI, only.U, 9);
+
+        // x = -1 crosses the surface at 120° and 240°, both outside the face's box: none
+        var (outside, none) = Cross(face, new Point3D(-1, -5, 1), new Direction3D(0, 1, 0), 10);
+        Assert.Equal(RayProof.Outcome.Proved, outside);
+        Assert.Empty(none);
+    }
+
     // A slanted line through the B-spline cylinder 1e5 out crosses it twice, proved
     [Fact]
     public void A_slanted_line_through_a_cylinder_far_from_the_origin_is_proved()
