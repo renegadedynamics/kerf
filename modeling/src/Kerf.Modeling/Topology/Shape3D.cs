@@ -131,6 +131,8 @@ public static partial class Shape3DExtensions
                                             ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message
                                             // A feature beside it removed, and the chamfer couldn't be cut in its place (lane FF round 2)
                                             ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffRound)?.Message
+                                            // Its faces off the lengths asked, built along its edges or not (lane CHP's review)
+                                            ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffDistance)?.Message
                                             ?? (chamfered.Diagnostics.Any(d => d.Code == FilletDiagnostics.TimedOut)
                                                 ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Kerf.Fillets.ChamferOptions.Default).Timeout.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none)."
                                                 : chamfered.TryGetInvalid(out _) ? ""
