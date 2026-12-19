@@ -75,7 +75,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     // (s = k / m, the first and last its edges 3 and 1); the inner curves lie on the quadratic raised by h 16 s (1 - s) t (1 - t)
     // over X(s, t), which is of degree two along each, so each is still exactly a Bézier curve of degree 2 (its middle raised
     // by 4 h t (1 - t) for a section at t)
-    private static (List<Face> Faces, List<Edge> Hole, List<Edge> Sections, List<Edge> Rails) Network(int m, double a, double b, double h = 0)
+    internal static (List<Face> Faces, List<Edge> Hole, List<Edge> Sections, List<Edge> Rails) Network(int m, double a, double b, double h = 0)
     {
         var (faces, hole) = Holed(4, a, b);
         var sections = new List<Edge> { hole[0] };
