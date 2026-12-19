@@ -73,6 +73,18 @@ internal class SClassifier
     [ThreadStatic]
     internal static List<string>? s_route;
 
+    /// <summary>
+    /// Kerf (decision 96301): for the tests that measure how often one line decides wrongly, where set on this thread, the
+    /// classification walks this line alone (to the parameter given, as a line from the explorer goes), proof and all, and
+    /// where it is faulty or unproved ends at once, UNKNOWN, with <see cref="s_testLineFaulty"/> set.
+    /// </summary>
+    [ThreadStatic]
+    internal static (Line3D Line, double Par)? s_testLine;
+
+    /// <summary>Set where the line of <see cref="s_testLine"/> was faulty or unproved.</summary>
+    [ThreadStatic]
+    internal static bool s_testLineFaulty;
+
     /// <summary>An empty classifier.</summary>
     public SClassifier()
     {
@@ -331,7 +343,19 @@ internal class SClassifier
         while (isFaultyLine)
         {
             Cancellation.ThrowIfRequested();
-            if (indFace == 0)
+            if (s_testLine is { } testLine)
+            {
+                if (indFace > 0)
+                {
+                    s_testLineFaulty = true;
+                    _state = 5;
+                    return;
+                }
+
+                (l, par, iFlag) = (testLine.Line, testLine.Par, 0);
+                indFace = 1;
+            }
+            else if (indFace == 0)
             {
                 iFlag = solidExplorer.Segment(p, ref l, ref par);
             }
@@ -340,7 +364,7 @@ internal class SClassifier
                 iFlag = solidExplorer.OtherSegment(p, ref l, ref par);
             }
 
-            int curInd = solidExplorer.GetFaceSegmentIndex();
+            int curInd = s_testLine is null ? solidExplorer.GetFaceSegmentIndex() : 2;
             s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"line face {curInd} flag {iFlag} at {l.Origin.X:R} {l.Origin.Y:R} {l.Origin.Z:R} along {l.Direction.X:R} {l.Direction.Y:R} {l.Direction.Z:R} to {par:R}"));
 
@@ -719,9 +743,23 @@ internal class SClassifier
     private RayProof.Outcome ProveFace(SolidExplorer solidExplorer, in Face f, in Line3D l, double from, double reach, double nearer, double tol,
                                        ref List<RayProof.Crossing>? found, ref RayProof.Crossing? nearest, ref Face nearestFace)
     {
-        if (!RayProof.MayCross(f, l, from, reach) || solidExplorer.Patches(f) is not { } patches)
+        // Kerf (decision 96302): a face whose box passes its surface's range reaches outside its surface's poles' hull, so
+        // there the patches' poles, carried on, are asked; where it has none, only a line that may reach the face's box is
+        // unproved below
+        if (!RayProof.MayCross(f, l, from, reach)
+            && (!solidExplorer.ReachesPast(f)
+                || (solidExplorer.Patches(f) is { } carried ? !RayProof.MayCross(carried, l, from, reach) : !solidExplorer.MayReach(f, l))))
         {
             return RayProof.Outcome.Proved;
+        }
+
+        // Kerf (decision 96301): a B-spline or Bézier face the line may cross whose surface couldn't be cut into patches (a
+        // weight of 0, an edge with no pcurve, a box carried past a surface that isn't periodic further than its rounding allows) leaves the line unproved, as a
+        // tangent line does, where it was taken as proved: its intersector's crossings could miss one, unsaid
+        if (solidExplorer.Patches(f) is not { } patches)
+        {
+            RayProof.s_unproved++;
+            return RayProof.Outcome.Unproved;
         }
 
         found ??= [];
@@ -1297,7 +1335,15 @@ internal class SClassifier
                 return double.NaN;
             }
             // Kerf (decision 2949): less what the face's own boundary may be nearer than its edges' curves
-            least = Math.Min(least, Math.Min(distance.Value(), Math.Min(distance.ProvedFloor, distance.UnprovenBelow)) - distance.BoundaryGap);
+            double found = distance.Value() - distance.BoundaryGap, bound = Math.Min(distance.ProvedFloor, distance.UnprovenBelow) - distance.BoundaryGap;
+            // Kerf (decision 96303): a bound of 0 or less where the point found is further says the face's search didn't
+            // settle, not that the point touches it: unproved, not ON (the jacket's point 1.87 inside read ON)
+            if (found > 0 && !(bound > 0))
+            {
+                return double.NaN;
+            }
+
+            least = Math.Min(least, Math.Min(found, bound));
         }
         return least;
     }

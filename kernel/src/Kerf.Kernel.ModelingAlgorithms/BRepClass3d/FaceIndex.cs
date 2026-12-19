@@ -79,7 +79,8 @@ internal sealed class FaceIndex
     public Face Face(int k) => _faces[k];
 
     /// <summary>
-    /// The numbers of the B-spline and Bézier faces, in order: the only ones <see cref="RayProof.MayCross"/> can let a
+    /// The numbers of the B-spline and Bézier faces, in order: the only ones
+    /// <see cref="RayProof.MayCross(in Face, in Line3D, double, double)"/> can let a
     /// line's proof look at (<see cref="RayProof.IsSpline"/>).
     /// </summary>
     public ReadOnlySpan<int> Splines => _splines;
