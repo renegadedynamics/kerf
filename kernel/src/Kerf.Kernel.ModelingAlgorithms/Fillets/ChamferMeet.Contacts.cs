@@ -22,16 +22,27 @@ internal static partial class ChamferMeet
     // Steps that refine each local peak of a contact's error (parabolic, so a smooth peak takes four or five)
     private const int ContactPeakSteps = 24;
 
+    // A contact may be off its distance by this share of the distance (and the edge's tolerance): the contacts' own error is
+    // then within 0.2% of the chamfer's length, so what it takes off is right to about 0.4% of itself, whatever the part's size.
+    // Relative, as the chamfer's size is: an absolute allowance (OCCT's fit, 1e-4) refused right chamfers on a part 100 times
+    // the size, its contacts 0.012 off a chamfer of 40, and passed a tube a hundredth the size whose contacts were 3% off its
+    // chamfer of 0.003 (lane CHP's review; decision 96902, placeholder)
+    internal const double ContactAllowance = 2e-3;
+
     /// <summary>
-    /// How far ChFi3d's contacts lie from the distance asked, the most on any stripe, where a stripe's cut is known on that side
-    /// (both sides of one length or two, the reference side of a distance and an angle): each contact, its curve on the stripe's
-    /// surface, is looked at on every knot span of it (and wherever it crosses a knot line of the surface) with eight points, and at the point of it whose foot is each knot of its edges' curves, and each local
-    /// peak of the error is refined (successive parabolas), against the nearest point of the stripe's own edges with its foot inside an edge (a closed
-    /// edge's whole curve); points past the edges' ends (the stripe runs on to a corner: an end of an edge nearer than any foot)
-    /// aren't looked at, nor a contact on a face that isn't one of the edges' own (carried on onto a tangent face). ChFi3d keeps the
-    /// distance from its guide, not the edge (<c>BlendFunc_Corde</c>), so a guide off its edge moves the contact by as much
-    /// (lane CHP, decision 96902, placeholder). Returns the error less what's allowed (twice the approximation's tolerance and
-    /// the edge's), so positive where off, and null where nothing could be looked at.
+    /// How far ChFi3d's contacts lie from the distance asked, past what's allowed, the most on any stripe. Each stripe is held
+    /// to the spec ChFi3d built it from, the first given of its edges' (a tangent chain is one contour, built from that one),
+    /// its reference side the side of the stripe that spec's reference face is on: both sides of one length or two, the
+    /// reference side of a distance and an angle. Each contact, its curve on the stripe's surface, is looked at on every knot
+    /// span of it (and wherever it crosses a knot line of the surface) with eight points, and at the point of it whose foot is
+    /// each knot of its edges' curves; each local peak of the error past a quarter of the allowance is refined (successive
+    /// parabolas). Distances are to the nearest point of the stripe's own edges with its foot inside an edge (a closed edge's
+    /// whole curve); points past the edges' ends (an end nearer than any foot), within twice the chamfer of an open spine's
+    /// ends (ChFi3d sets its end sections from the corner's faces) and contacts on a face that isn't one of the edges' own
+    /// (carried on onto a tangent face) aren't looked at. ChFi3d keeps the distance from its guide, not the edge
+    /// (<c>BlendFunc_Corde</c>), so a guide off its edge moves the contact by as much (lane CHP, decision 96902, placeholder).
+    /// Returns the error less what's allowed (<see cref="ContactAllowance"/> of the distance and the edge's tolerance), so
+    /// positive where off, and null where nothing could be looked at.
     /// </summary>
     internal static double? ContactsOff(MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, out double worst)
     {
@@ -47,42 +58,58 @@ internal static partial class ChamferMeet
                 continue;
             }
             Edge[] own = [.. Enumerable.Range(1, spine.EdgeCount).Select(spine.Edges)];
-            if (CutOf(specs, referenceFaces, own) is not { } asked)
+            int first = Array.FindIndex(specs, s => own.Any(e => e.IsSame(s.Edge)));
+            if (first < 0)
+            {
+                continue;
+            }
+            EdgeChamfer spec = specs[first];
+            double? second = spec.Angle?.Radians is null && spec.SecondDistance is { } d2 && d2 != spec.Distance ? d2 : null;
+            bool equal = second is null && spec.Angle?.Radians is null;
+            Face reference = referenceFaces[first];
+
+            // The reference side: S1 or S2 of the stripe, where the spec's reference face is
+            int side = 0;
+            for (int k = 1; !equal && side == 0 && k <= set.Length(); k++)
+            {
+                SurfData data = set.Value(k);
+                side = reference.IsDefault ? 0
+                    : builder._ds.Shape(data.IndexOfS1()) is { IsDefault: false } s1 && s1.IsSame(reference) ? 1
+                    : builder._ds.Shape(data.IndexOfS2()) is { IsDefault: false } s2 && s2.IsSame(reference) ? 2 : 0;
+            }
+            if (!equal && side == 0)
             {
                 continue;
             }
             EdgeCurve[] edges = [.. own.Select(EdgeCurve.Of).OfType<EdgeCurve>()];
-
-            // ChFi3d ends a stripe on the corner's faces, its last sections set by them, not by the distance: within twice the
-            // chamfer's width of an end of an open spine a contact isn't judged (unit 15U4 left out the first and last of seven
-            // sections; the guide's displacement this looks for lies along the whole edge)
-            double width = 2 * Math.Max(asked.Cut.Distance, asked.Cut.Second ?? asked.Cut.Distance);
-            Point3D[] ends = spine.FirstVertex().IsSame(spine.LastVertex()) ? [] : [Tool.Pnt(spine.FirstVertex()), Tool.Pnt(spine.LastVertex())];
             if (edges.Length == 0)
             {
                 continue;
             }
+            double width = 2 * Math.Max(spec.Distance, second ?? spec.Distance);
+            Point3D[] ends = spine.FirstVertex().IsSame(spine.LastVertex()) ? [] : [Tool.Pnt(spine.FirstVertex()), Tool.Pnt(spine.LastVertex())];
             for (int k = 1; k <= set.Length(); k++)
             {
                 SurfData data = set.Value(k);
-                foreach ((FaceInterference on, int index) in new[] { (data.InterferenceOnS1(), data.IndexOfS1()), (data.InterferenceOnS2(), data.IndexOfS2()) })
+                foreach ((FaceInterference on, int index, int thisSide) in new[] { (data.InterferenceOnS1(), data.IndexOfS1(), 1), (data.InterferenceOnS2(), data.IndexOfS2(), 2) })
                 {
+                    bool isReference = equal || thisSide == side;
                     if (builder._ds.Shape(index) is not { IsDefault: false, Type: ShapeKind.Face } shape
                         || !own.Any(e => OnFace(e, shape))
-                        || IsReference(asked.Cut, asked.References, ShapeCasts.Face(shape)) is not { } isReference
-                        || (!isReference && asked.Cut.Angle is not null)
+                        || (!isReference && spec.Angle?.Radians is not null)
                         || Contact(builder, data, on) is not { } contact)
                     {
                         continue;
                     }
-                    double distance = isReference ? asked.Cut.Distance : asked.Cut.Second ?? asked.Cut.Distance;
+                    double distance = isReference ? spec.Distance : second ?? spec.Distance;
+                    double allowed = ContactAllowance * distance;
                     double a = Math.Min(on.FirstParameter(), on.LastParameter()), b = Math.Max(on.FirstParameter(), on.LastParameter());
-                    if (!(b > a) || ContactError(contact.At, contact.Knots, a, b, edges, distance, builder._tolapp3d, ends, width) is not { } error)
+                    if (!(b > a) || ContactError(contact.At, contact.Knots, a, b, edges, distance, allowed, ends, width) is not { } error)
                     {
                         continue;
                     }
                     worst = Math.Max(worst, error.Off);
-                    double over = error.Off - ((2 * builder._tolapp3d) + error.EdgeTolerance);
+                    double over = error.Off - (allowed + error.EdgeTolerance);
                     excess = excess is { } e ? Math.Max(e, over) : over;
                 }
             }
@@ -353,11 +380,13 @@ internal static partial class ChamferMeet
             return null;
         }
 
-        // Each local peak refined between its neighbours: successive parabolas through the best three, a bisection of the
+        // Each local peak past a quarter of the allowance refined between its neighbours (a peak sampled below that is round-off
+        // and the fit's ripple on a tangent chain; refining each cost 14 times the build there, lane CHP's review): successive parabolas through the best three, a bisection of the
         // wider side where a parabola's vertex falls outside them, until a step is a billionth of the bracket
         for (int i = 1; i + 1 < ts.Length; i++)
         {
-            if (errors[i] is not { } e || errors[i - 1] is not { } before || errors[i + 1] is not { } after || e < before || e < after)
+            if (errors[i] is not { } e || errors[i - 1] is not { } before || errors[i + 1] is not { } after || e < before || e < after
+                || e < near / 4)
             {
                 continue;
             }

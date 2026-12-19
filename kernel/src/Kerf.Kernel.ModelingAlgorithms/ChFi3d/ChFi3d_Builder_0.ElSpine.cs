@@ -60,9 +60,16 @@ internal static partial class Builder_0
         // every edge that isn't C2 is approximated, smooth or not, and the deformations below that make the guide C2 or C3 move
         // it no further than that (lane CHP, decision 96901, placeholder). OCCT's own guides are as they were
         bool onEdge = guideTolerance < GuideTolerance;
-        double Deform(double tolerance) => onEdge ? Math.Min(tolerance, guideTolerance) : tolerance;
         wf = es.FirstParameter();
         wl = es.LastParameter();
+        // Kept to its edges, a guide is held to the tolerance asked per unit of the spine's length past a length of 1: a fit through
+        // 101 points can't keep a spine 20,000 long to 1e-7, and a guide 2e-3 off it moves a chamfer of 300 by 7e-6 of itself, well
+        // inside what the contacts are held to (decision 96902)
+        if (onEdge)
+        {
+            guideTolerance *= Math.Max(1, Math.Abs(wl - wf));
+        }
+        double Deform(double tolerance) => onEdge ? Math.Min(tolerance, guideTolerance) : tolerance;
         wrefdeb = wf;
         wreffin = wl;
         nwf = wf;
@@ -633,7 +640,7 @@ internal static partial class Builder_0
 
     // Parameters of n points evenly along a curve's length between first and last, by a polyline of it: every segment whose
     // chord is over a 400th of the polyline's length is halved, pass by pass, at most 12 passes and 8,192 segments, so it ends
-    // whatever the parametrisation (GCPnts_UniformAbscissa doesn't, on a rational circle whose weights run from 1 to 1e-24).
+    // whatever the parametrization (GCPnts_UniformAbscissa doesn't, on a rational circle whose weights run from 1 to 1e-24).
     // A fit through them is measured after, so how evenly they lie is only how good the guide is, never what's stated
     private static double[] EvenlyAlong(Curve3D c, double first, double last, int n)
     {

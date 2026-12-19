@@ -247,7 +247,7 @@ public static class FilletOperations
 
     // A chamfer whose faces are off the distance asked, along guides smoothed off their edges and along the edges too
     private static Diagnostic OffDistance(EdgeChamfer[] specs) =>
-        Diagnostic.Error(FilletDiagnostics.Failed, "The chamfer couldn't be built at the distance asked: its faces come out off the distance from their edges by more than "
+        Diagnostic.Error(FilletDiagnostics.OffDistance, "The chamfer couldn't be built at the distance asked: its faces come out off the distance from their edges by more than "
                                  + "the tolerance. Try another distance, or an edge whose curve is smoother.")
                   .WithShapes(specs.Select(static s => (Shape)s.Edge));
 
@@ -957,7 +957,7 @@ public static class FilletOperations
                 if (!outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances)
                 {
                     MakeChamfer kept = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces);
-                    if (kept.IsDone && !ChamferMeet.OffItsEdges(solid, kept, specs, faces))
+                    if (kept.IsDone && !ChamferMeet.OffItsEdges(solid, kept, specs, faces) && new global::Kerf.Engine.Healing.Checks.Analyzer(kept.Shape()).IsValid())
                     {
                         EngineOutcome again = MakerOutcome.Done(kept, [solid],
                                                                 () => (width is { } fit ? FilletLimits.TooLarge(fit, specs) : FilletLimits.TooLarge(solid, specs, faces, options))
@@ -976,7 +976,12 @@ public static class FilletOperations
                 if (outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances && ChamferMeet.OffItsEdges(solid, chamfer, specs, faces))
                 {
                     MakeChamfer nearer = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces);
-                    if (ChamferMeet.OffItsEdges(solid, nearer, specs, faces))
+
+                    // Found off, and not built along its edges either (failed, off, or invalid): refused at once, not carried on to
+                    // Kerf's own construction or the checks after, which on a large part ran a minute and more, and seven, before
+                    // failing (lane CHP's review; decision 96905, placeholder)
+                    if (!nearer.IsDone || ChamferMeet.OffItsEdges(solid, nearer, specs, faces)
+                        || !new global::Kerf.Engine.Healing.Checks.Analyzer(nearer.Shape()).IsValid())
                     {
                         Diagnostic off = OffDistance(specs);
                         return new EngineOutcome(false, static () => default, Failure: off, MoreFailures: [off]);

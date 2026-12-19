@@ -18,9 +18,9 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
 /// A chamfer's contacts are kept at their distance from ChFi3d's guide (<c>BlendFunc_Corde</c>), and ChFi3d makes a guide C2 by
-/// moving it off its edge as far as a tenth of the edge's length; how far depends on how the edge's curve is parametrised (lane
+/// moving it off its edge as far as a tenth of the edge's length; how far depends on how the edge's curve is parametrized (lane
 /// CHP, decisions 96901-96904, placeholders). The shapes: an elliptic tube built on rational circles whose weights are scaled by
-/// c^i (each quarter reparametrised, the tube the same whatever c, as lane USD's), its cap edges chamfered. The volume a chamfer
+/// c^i (each quarter reparametrized, the tube the same whatever c, as lane USD's), its cap edges chamfered. The volume a chamfer
 /// of 0.3 takes off a cap is worked out apart from Kerf, in the planes normal to the cap's ellipse: each section's triangle with
 /// its side on the tube a polygon of 1,600 points, integrated round the ellipse by the periodic trapezoidal rule on 400 and 200
 /// points, which agree to 6e-16 (1,600 against 400 points on the side: 1.7e-8), so 0.9074534851 each.
@@ -142,7 +142,7 @@ public class ChamferGuideTests
 
     [Theory]
     [MemberData(nameof(Scales))]
-    public void A_chamfer_of_a_rational_circle_edge_is_the_same_however_the_circle_is_parametrised(double c)
+    public void A_chamfer_of_a_rational_circle_edge_is_the_same_however_the_circle_is_parametrized(double c)
     {
         // Before: 479.04384 at c = 1, 479.07310 at 1.15 (its contacts up to 0.0596 off 0.3), refused "Unorientable" at 0.7;
         // now each within 1.1e-5 of the figure worked out apart, 479.0582085
@@ -157,7 +157,7 @@ public class ChamferGuideTests
 
     [Theory]
     [MemberData(nameof(Scales))]
-    public void A_chamfer_round_a_boss_across_a_rational_seam_is_the_same_however_the_tube_is_parametrised(double c)
+    public void A_chamfer_round_a_boss_across_a_rational_seam_is_the_same_however_the_tube_is_parametrized(double c)
     {
         // Lane USD's review: 512.5604 at c = 1, 512.5897 at 1.15, refused "Unorientable shape" at 0.7. Now all four within
         // 8.9e-6 of each other; the cap edges' part of it is the figure worked out apart, and the boss's edges, whose curves
@@ -233,14 +233,60 @@ public class ChamferGuideTests
     }
 
     [Fact]
-    public void A_chamfer_off_its_distance_along_both_guides_is_refused_and_says_so()
+    public void A_chamfer_off_its_distance_and_not_built_along_its_edges_is_refused_at_once_and_says_so()
     {
         // The tube a thousand times the size: OCCT's guide is 9.4 off the cap edge and its chamfer of 300 came back valid with
-        // its contacts 9.4 off (a silent wrong); kept to 1e-7, ChFi3d can't build it (the chamfer's tolerances are lengths,
-        // 1e-4, whatever the size). Refused, saying the faces come out off the distance
+        // its contacts 9.4 off (a silent wrong). Kept to its edge, ChFi3d's contacts are 1.5e-3 off (5e-6 of the length) but
+        // the solid isn't closed; the checks after it ran seven minutes before saying so. Refused at once, saying why
         Shape tube = CappedTube(1, 1000);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         Result<ShapeWithHistory<Shape>> chamfered = tube.Chamfer(TubeEdges(tube), 300);
         Assert.False(chamfered.IsSuccess);
-        Assert.Contains("off the distance", chamfered.Error!.Message);
+        Assert.Equal(FilletDiagnostics.OffDistance, chamfered.Error!.Code);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"{watch.Elapsed}");
+    }
+    // Two cylinders crossing, radius 3 along z and 2 along x, fused: their four intersection edges, chamfered by 0.4 at the
+    // part's size (lane CHP's review). The base built them right at every size; the first branch held the contacts to OCCT's
+    // fit tolerance as a length, rebuilt them at 100 times the size (contacts 0.012 off a chamfer of 40, 3e-4 of it), failed
+    // along kept guides held to 1e-7 and refused after 72 s, and timed out at 1,000 times. Held now to a share of the length
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(100.0)]
+    [InlineData(1000.0)]
+    public void Crossing_cylinders_are_chamfered_the_same_at_any_size(double k)
+    {
+        Shape part = BooleanOperations.Fuse([Solid.Cylinder(3, 20, new Frame3D(new Point3D(0, 0, -10), Direction3D.D.Z)).Value.Shape],
+                                            [Solid.Cylinder(2, 20, new Frame3D(new Point3D(-10, 0, 0), Direction3D.D.X)).Value.Shape]).Value.Shape;
+        if (k != 1)
+        {
+            part = part.Scaled(k, new Point3D(0, 0, 0)).Value.Shape;
+        }
+        Face[] cylinders = [.. part.AllFaces().Where(f => Tool.Surface(f) is CylindricalSurface)];
+        Edge[] edges = [.. part.AllEdges().Where(e => cylinders.Count(f => f.AllEdges().Any(x => x.IsSame(e))) == 2)];
+        Assert.Equal(4, edges.Length);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Result<ShapeWithHistory<Shape>> chamfered = part.Chamfer(edges, 0.4 * k);
+        Assert.True(chamfered.IsSuccess, chamfered.Error?.Message);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"{watch.Elapsed}");
+        double removed = (Volume(part) - Volume(chamfered.Value.Shape)) / (k * k * k);
+        Assert.Equal(-1.9474208, removed, 2e-6 * 1.95);
+    }
+
+    [Fact]
+    public void A_small_tube_s_chamfer_off_its_length_is_built_again_or_refused()
+    {
+        // A hundredth the size, a chamfer of 0.003: OCCT's contacts 9.5e-5 off it (3%), its volume 0.8% wrong, and passed under
+        // an allowance of OCCT's 1e-4 as a length. Now held to 0.2% of the length: built along kept guides, or refused
+        Shape tube = CappedTube(1.15, 0.01);
+        Result<ShapeWithHistory<Shape>> chamfered = tube.Chamfer(TubeEdges(tube), 0.003);
+        if (chamfered.IsSuccess)
+        {
+            double removed = Volume(tube) - Volume(chamfered.Value.Shape), expected = 2 * CapChamfer * 1e-6;
+            Assert.Equal(expected, removed, 2e-3 * expected);
+        }
+        else
+        {
+            Assert.Equal(FilletDiagnostics.OffDistance, chamfered.Error!.Code);
+        }
     }
 }

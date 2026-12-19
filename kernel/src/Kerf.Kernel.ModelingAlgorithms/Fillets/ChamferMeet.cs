@@ -469,8 +469,9 @@ internal static partial class ChamferMeet
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
+            // Not measured is not on: built again along its edges, or refused (lane CHP's review)
+            return true;
         }
-        return false;
     }
 
     private static EngineOutcome? Built(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, bool ownWhereOff, ref bool anyOff,
