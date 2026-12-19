@@ -219,7 +219,7 @@ a section meeting only along it); one that does fails with
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. The proof's work grows with the number
 of the surfaces' Bézier patches (sections of many points, many sections), and its budget with it, to a ceiling of a few
-seconds (decision 95601); it stops when the cancellation in force is cancelled. Where an ellipse's or a B-spline's
+seconds (decision 95601); it stops when the cancellation in force is cancelled, and at the loft's `TimeLimit`. Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
@@ -333,8 +333,9 @@ pieces, against the face its run of the section carries on (and, within the hold
 and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 3207, 3208 and 3210). Planes, spheres,
 cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
 reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
-`modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proof runs past
-`ModelLoftOptions.TimeLimit` (20 s by default; decision 3217). A section lying off a B-spline or Bézier face it carries
+`modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proofs run past
+`ModelLoftOptions.TimeLimit` (20 s by default; decision 3217): one clock for all the loft's proofs, its Curvature ends
+and its folds and crossings, every build and weight trial they run (decision 95602), the `time-limit` value the limit. A section lying off a B-spline or Bézier face it carries
 on, within the hold distance (1e-6 · max(1, the section's size)) but further than a ten-thousandth of it, is brought onto
 the face before the loft is built (decision 3221): moved within its plane where it is planar (so a solid's cap stays
 flat), else to its nearest points on the face, at its own parameters, never further than the hold distance, and refitted

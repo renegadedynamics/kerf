@@ -26,9 +26,10 @@ internal static partial class ControlledLoft
     /// larger piece's cone holds the smaller's). Each control vector's direction is widened by the angle its rounding can
     /// turn it through (a bound a thousand times the rounding of the poles, their differences and products), and one too
     /// short to point anywhere for sure fails the proof. A failed proof proves nothing either way: the pair stays not proved.
+    /// Each piece is charged to <paramref name="budget"/>, and the proof fails once it is spent (decision 95601).
     /// </para>
     /// </summary>
-    private static bool Joined(Patch a, Patch b, PatchColumn column)
+    private static bool Joined(Patch a, Patch b, PatchColumn column, Halvings budget)
     {
         var (u0, u1) = (Math.Min(a.U0, b.U0), Math.Max(a.U1, b.U1));
         var (v0, v1) = (Math.Min(a.V0, b.V0), Math.Max(a.V1, b.V1));
@@ -37,8 +38,12 @@ internal static partial class ControlledLoft
         {
             var (cu0, cu1) = (Math.Max(u0, patch.U0), Math.Min(u1, patch.U1));
             var (cv0, cv1) = (Math.Max(v0, patch.V0), Math.Min(v1, patch.V1));
-            if (cu1 > cu0 && cv1 > cv0)
-                pieces.Add(patch.Cut(cu0, cu1, cv0, cv1));
+            if (!(cu1 > cu0 && cv1 > cv0))
+                continue;
+            // Each piece cut is charged to the joined proof's budget (decision 95601): past it, the proof fails
+            if (!budget.Piece())
+                return false;
+            pieces.Add(patch.Cut(cu0, cu1, cv0, cv1));
         }
         // S_u's cone first, and S_v's only where it holds (decision 95603, from the review of decision 3422: a face that
         // turns back along u, a hairpin, fails there): the proof fails where either fails, so the order changes nothing

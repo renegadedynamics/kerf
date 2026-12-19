@@ -1555,7 +1555,7 @@ internal static partial class ControlledLoft
                 }
             if (searching)
                 searchWork += patches.Sum(p => (long)p.Poles.Length);
-            return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open);
+            return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open, refine.Clock);
         }
         if (Built(1, 1) is { } finding)
         {

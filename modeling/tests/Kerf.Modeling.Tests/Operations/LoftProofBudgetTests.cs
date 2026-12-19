@@ -2,6 +2,7 @@
 // when the cancellation in force is cancelled. The road loft of many spans that the budget refused is in LoftSliverSpanTests.
 namespace Kerf.Modeling.Tests;
 
+using System.Diagnostics;
 using Kerf.Modeling;
 
 public class LoftProofBudgetTests
@@ -47,5 +48,92 @@ public class LoftProofBudgetTests
         source.Cancel();
         using (Cancellation.Use(source.Token))
             Assert.Throws<OperationCanceledException>(() => ControlledLoft.FoldsOf(grid, u, v, null));
+    }
+
+    // The review's hairpin (decision 95601): legs of `legPoles` poles 5 mm apart, the way back `gap` above, ruled along y
+    // in `vSpans` spans. Two legs 0.002 mm apart can't be parted by the boxes, and every pair the search halves 8 times
+    // tries the joined proof over the whole rectangle between them, which fails (S_u turns back) after cutting every patch
+    // there
+    private static (H4[,] Grid, LoftBasis U, LoftBasis V) Hairpin(int legPoles, double gap, int vSpans)
+    {
+        var poles = new List<Point3D>();
+        static double Wave(double x) => Math.Sin(x / 7) / 2;
+        for (int i = 0; i < legPoles; i++)
+            poles.Add(new Point3D(5.0 * i, 0, Wave(5.0 * i)));
+        var end = 5.0 * (legPoles - 1);
+        poles.Add(new Point3D(end + 2, 0, Wave(end) + gap / 2));
+        for (int i = legPoles - 1; i >= 0; i--)
+            poles.Add(new Point3D(5.0 * i, 0, Wave(5.0 * i) + gap));
+        var grid = new H4[poles.Count, vSpans + 1];
+        for (int i = 0; i < poles.Count; i++)
+            for (int j = 0; j <= vSpans; j++)
+                grid[i, j] = H4.Of(new Point3D(poles[i].X, 10.0 * j / vSpans, poles[i].Z), 1);
+        var spans = poles.Count - 3;
+        double[] knots = [0, 0, 0, .. Enumerable.Range(0, spans + 1).Select(k => (double)k / spans), 1, 1, 1];
+        double[] across = [0, .. Enumerable.Range(0, vSpans + 1).Select(k => (double)k / vSpans), 1];
+        return (grid, new LoftBasis(3, knots), new LoftBasis(1, across));
+    }
+
+    [Fact]
+    public void A_hairpin_of_many_spans_too_close_to_part_is_refused_within_seconds()
+    {
+        // 7,980 patches: budgets of 255,360 halvings and as many pieces cut. Before the joined proof's pieces were charged,
+        // the larger budget let it run 12,349 times over 10,002,294 pieces: 13 s in Release (0.05 s at the old budget)
+        var (grid, u, v) = Hairpin(400, 0.002, 10);
+        var clock = Stopwatch.StartNew();
+        var found = ControlledLoft.FoldsOf(grid, u, v, null);
+        clock.Stop();
+        Assert.NotNull(found);
+        Assert.True(found.Value.Unproved);
+        // Release takes about 1 s, Debug 14 s on a busy machine: a bound loose for that, and under what it took with the
+        // joined proof's pieces uncharged (13 s Release, several times that in Debug)
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(45), $"{clock.Elapsed.TotalSeconds:F1} s");
+    }
+
+    [Fact]
+    public void The_crossing_search_stops_at_the_lofts_time_limit()
+    {
+        // The review's hairpin of 31,240 patches, refused as not proved at the budget's ceiling in 2.8 s (Release): under a
+        // time limit of 0.3 s, refused for the time instead, soon after it
+        var (grid, u, v) = Hairpin(1563, 0.002, 10);
+        var clock = Stopwatch.StartNew();
+        var refused = Assert.Throws<ModelingException>(() => ControlledLoft.FoldsOf(grid, u, v, null, TimeSpan.FromSeconds(0.3)));
+        clock.Stop();
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, refused.Error.Code);
+        Assert.Equal(0.3, refused.Error.Values.Single(x => x.Name == "time-limit").Value);
+        // The patches are made before the proof's clock starts (well under a second); a busy machine can stretch either
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2.5), $"{clock.Elapsed.TotalSeconds:F2} s");
+    }
+
+    // A section like a slot drawn as one spline: out along x on a wave, round a turn and back `gap` above, `n` points each way
+    private static Sketch Slot(double y, int n, double gap, double phase)
+    {
+        double Z(double x) => 0.5 * Math.Sin(x / 7 + phase);
+        var points = new List<Point3D>();
+        for (int i = 0; i <= n; i++)
+            points.Add(new Point3D(-50 + 100.0 * i / n, y, Z(-50 + 100.0 * i / n)));
+        points.Add(new Point3D(50.3, y, Z(50) + gap / 2));
+        for (int i = n; i >= 0; i--)
+        {
+            var x = -50 + 100.0 * i / n - (i > 0 && i < n ? 0.37 * 100.0 / n : 0);
+            points.Add(new Point3D(x, y, Z(x) + gap));
+        }
+        Point3D[] top = [.. points];
+        return Kerf.Modeling.Operations.FillOutline([new Spline(top), new Polyline([top[^1], top[0]])]).Value!;
+    }
+
+    [Fact]
+    public void A_loft_past_its_time_limit_in_the_fold_proof_is_refused_for_the_time()
+    {
+        // Every proof of the loft runs on its one clock (decision 95602). The slot's loft builds with no limit; with a limit
+        // of a millisecond its fold proof stops at it, and the loft is refused saying so, as a Result
+        Sketch[] sections = [.. Enumerable.Range(0, 3).Select(k => Slot(10.0 * k, 60, 0.15, 0.2 * k))];
+        var built = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth, TimeLimit = Timeout.InfiniteTimeSpan });
+        Assert.True(built.IsSuccess, built.Error?.ToString());
+        var late = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth, TimeLimit = TimeSpan.FromMilliseconds(1) });
+        Assert.True(late.IsFailure);
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, late.Error!.Code);
+        Assert.Equal(0.001, late.Error.Values.Single(x => x.Name == "time-limit").Value);
+        Assert.Contains("time limit", late.Error.Message);
     }
 }
