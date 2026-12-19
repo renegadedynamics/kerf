@@ -557,17 +557,17 @@ public class ChamferMeetTests
 
     // A chamfer whose construction spends its work budget stops there: the operation fails with fillet.work-limit-reached,
     // whose message names the budget and how to raise it, its values the steps taken and the budget, and ChFi3d's own
-    // failure after it (decision 97504, in place of the time limit of decisions 2180, 2185 and 3116). A millionth of the
+    // failure after it (decision 97504, in place of the time limit of decisions 2180, 2185 and 3116). 2e-5 of the
     // budget is two steps: counted, not timed, so it stops at the same step on any machine, however busy
     [Fact]
     public void A_chamfer_past_its_work_budget_stops_there_and_says_so()
     {
         Shape loft = Loft();
-        Result<ShapeWithHistory<Shape>> Spent() => loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { WorkLimitScale = 1e-6 });
+        Result<ShapeWithHistory<Shape>> Spent() => loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { WorkLimitScale = 2e-5 });
         Result<ShapeWithHistory<Shape>> chamfered = Spent();
         Assert.False(chamfered.IsSuccess);
         Assert.Equal(FilletDiagnostics.WorkLimitReached, chamfered.Error!.Code);
-        Assert.Contains("its work budget, 2 steps (2,000,000 times ChamferOptions.WorkLimitScale, 1E-06)", chamfered.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("its work budget, 2 steps (100,000 times ChamferOptions.WorkLimitScale, 2E-05)", chamfered.Error.Message, StringComparison.Ordinal);
         Assert.Contains("Raise WorkLimitScale", chamfered.Error.Message, StringComparison.Ordinal);
         Assert.Equal(2, chamfered.Error.Values.Single(v => v.Name == "work-limit").Value);
         double steps = chamfered.Error.Values.Single(v => v.Name == "steps").Value;
@@ -597,13 +597,13 @@ public class ChamferMeetTests
         Assert.True(loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { WorkLimitScale = scale }).IsSuccess);
     }
 
-    // There is no time limit (decision 97502); the budget is 2,000,000 steps by default, scaled by WorkLimitScale
+    // There is no time limit (decision 97502); the budget is 100,000 steps by default, scaled by WorkLimitScale
     [Fact]
     public void There_is_no_time_limit_and_the_budget_scales()
     {
         Assert.Equal(1.0, ChamferOptions.Default.WorkLimitScale);
-        Assert.Equal(2_000_000, ChamferMeet.Limit(ChamferOptions.Default));
-        Assert.Equal(8_000_000, ChamferMeet.Limit(new ChamferOptions { WorkLimitScale = 4 }));
+        Assert.Equal(100_000, ChamferMeet.Limit(ChamferOptions.Default));
+        Assert.Equal(400_000, ChamferMeet.Limit(new ChamferOptions { WorkLimitScale = 4 }));
         Assert.Equal(1, ChamferMeet.Limit(new ChamferOptions { WorkLimitScale = 1e-12 }));
     }
 

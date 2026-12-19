@@ -268,11 +268,11 @@ internal static partial class ChamferMeet
     /// <summary>
     /// How many steps Kerf's own constructions of a chamfer may take (decision 97504): each look between their steps (a
     /// stripe, a corner, a face of the fuse, a line of the volume's integral) and each of the fuse's progress reports is
-    /// one. Counted, not timed, so a chamfer builds or is refused alike on every machine, however busy. Set from the
-    /// suites' chamfers (the most any built took is in decision 97504) with room to spare; the ×1e3 tube that ran 280 s
-    /// before it was refused spends it within seconds.
+    /// one. Counted, not timed, so a chamfer builds or is refused alike on every machine, however busy. The suites' 120
+    /// constructions take at most 6,027 (about 10 s), so this is some sixteen times that. It bounds the construction's own
+    /// loops; one engine call inside a step (a fuse, ChFi3d's stripes) isn't divided by it, and only a cancellation stops it.
     /// </summary>
-    internal const long MostSteps = 2_000_000;
+    internal const long MostSteps = 100_000;
 
     // The steps a construction under these options may take: the budget times the options' scale
     internal static long Limit(ChamferOptions options) => (long)Math.Min(long.MaxValue / 2.0, Math.Ceiling(MostSteps * options.WorkLimitScale));

@@ -228,7 +228,7 @@ public class ChamferRollingBallTests(ITestOutputHelper output)
     }
 
     // Its construction from the fillet is Kerf's own, so the chamfer's work budget bounds it (review 1, S2; decision 97504):
-    // under a millionth of it (two steps) it stops at the third look with the budget's code, alike on every machine; under
+    // under 2e-5 of it (two steps) it stops at the third look with the budget's code, alike on every machine; under
     // the default it's built
     [Fact]
     public void From_the_fillet_it_stops_at_its_work_budget_and_says_so()
@@ -236,7 +236,7 @@ public class ChamferRollingBallTests(ITestOutputHelper output)
         Shape slanted = Slanted();
         Edge ellipse = slanted.AllEdges().Single(e => new EdgeCurveAdaptor(e).GetType() is not (CurveKind.Line or CurveKind.Circle)
                                                       && e.AllVertices().All(v => v.Point.Z > 5));
-        Result<ShapeWithHistory<Shape>> spent = slanted.Chamfer([ellipse], 2, Ball with { WorkLimitScale = 1e-6 });
+        Result<ShapeWithHistory<Shape>> spent = slanted.Chamfer([ellipse], 2, Ball with { WorkLimitScale = 2e-5 });
         Assert.False(spent.IsSuccess);
         Assert.Equal(FilletDiagnostics.WorkLimitReached, spent.Error!.Code);
         Assert.Contains("the rolling-ball chamfer with a radius of 2, built from the fillet of that radius, spent the whole of its work budget, 2 steps", spent.Error.Message, StringComparison.Ordinal);

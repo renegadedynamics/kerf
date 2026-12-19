@@ -62,7 +62,7 @@ public class ReliabilityTests
     }
 
     // The loft's chamfer at 0.0105, where ChFi3d fails on all three platforms and Kerf's own construction runs, with a
-    // millionth of its work budget (two steps; decision 97504): the layer's failure names the budget and how to raise it,
+    // 2e-5 of its work budget (two steps; decision 97504): the layer's failure names the budget and how to raise it,
     // and carries the kernel's fillet.work-limit-reached with its values. Counted, not timed, so the same on any machine
     // (on the real clock a busy runner's thread pool once let the construction run on past a time limit, and the chamfer
     // was built)
@@ -70,12 +70,12 @@ public class ReliabilityTests
     public void A_lofts_chamfer_past_its_work_budget_fails_naming_it()
     {
         Kerf.Topology.Shape shape = Loft();
-        var made = Ops.Chamfer(shape, shape.Edges(), 0.0105, options: new Kerf.Fillets.ChamferOptions { WorkLimitScale = 1e-6 });
+        var made = Ops.Chamfer(shape, shape.Edges(), 0.0105, options: new Kerf.Fillets.ChamferOptions { WorkLimitScale = 2e-5 });
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
         Assert.Contains("couldn't be built within its work budget of 2 steps; try another length, or raise ChamferOptions.WorkLimitScale", made.Error.Message, StringComparison.Ordinal);
         var spent = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.WorkLimitReached);
-        Assert.Contains("2 steps (2,000,000 times ChamferOptions.WorkLimitScale, 1E-06)", spent.Message, StringComparison.Ordinal);
+        Assert.Contains("2 steps (100,000 times ChamferOptions.WorkLimitScale, 2E-05)", spent.Message, StringComparison.Ordinal);
         Assert.Equal(2, spent.Values.Single(v => v.Name == "work-limit").Value);
         Assert.True(spent.Values.Single(v => v.Name == "steps").Value > 2);
     }

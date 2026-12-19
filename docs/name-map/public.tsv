@@ -5665,7 +5665,6 @@ Kerf.Sketching.SketchingDiagnostics.TagNotOnCurve			diagnostic	code sketching.ta
 Kerf.Sketching.SketchingDiagnostics.Unsatisfied			diagnostic	code sketching.unsatisfied; was Kerf.Sketching.SketchCodes.Unsatisfied
 Kerf.TimeLimitExceededException			type	new in 0.13.0 (decision 97501): a limit set with Cancellation.Within reached; an OperationCanceledException
 Kerf.TimeLimitExceededException.Limit			member	new in 0.13.0 (decision 97501)
-Kerf.TimeLimitExceededException.TimeLimitExceededException			member	new in 0.13.0 (decision 97501)
 Kerf.Topology.CompositeSolid	TopoDS_CompSolid		type	was Kerf.Topology.CompSolid (rename spec)
 Kerf.Topology.CompositeSolid.AsShape			member	was Kerf.Topology.CompSolid.AsShape
 Kerf.Topology.CompositeSolid.ChildCount	TopoDS_CompSolid::NbChildren		member	was Kerf.Topology.CompSolid.ChildCount

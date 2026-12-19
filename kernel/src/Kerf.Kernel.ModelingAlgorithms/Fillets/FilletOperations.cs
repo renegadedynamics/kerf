@@ -211,7 +211,7 @@ public sealed record ChamferOptions
     /// How much more work than its budget Kerf's own construction may do, where ChFi3d fails or makes something invalid and
     /// the chamfer's faces are carried on until they meet instead (decisions 2179, 2185), or where a
     /// <see cref="ChamferMode.RollingBall"/> chamfer is built from the fillet of its radius (decision 90703): 1 by default,
-    /// the budget as it is (2,000,000 steps, decision 97504); 4 lets it take four times as many. Counted, not timed, so a
+    /// the budget as it is (100,000 steps, decision 97504); 4 lets it take four times as many. Counted, not timed, so a
     /// chamfer builds or is refused alike on every machine; past it the chamfer fails with <c>fillet.work-limit-reached</c>,
     /// naming the budget. There is no time limit: a caller bounds the time with its token, or with
     /// <see cref="Cancellation.Within"/>. Positive and finite; a scale under 1 is for tests.
@@ -333,7 +333,7 @@ public static class FilletOperations
     // Kerf's own construction spent its work budget (decision 97504): which budget, how much it was, and how to raise it
     internal static Diagnostic SpentFailure(ChamferMeet.Budget budget, ChamferOptions options, string what) =>
         Diagnostic.Error(FilletDiagnostics.WorkLimitReached, string.Create(CultureInfo.InvariantCulture,
-                $"The chamfer couldn't be built: {what} spent the whole of its work budget, {budget.Limit} steps (2,000,000 times ChamferOptions.WorkLimitScale, {options.WorkLimitScale:G6}), before it finished. Raise WorkLimitScale to let it go on, or try another length."))
+                $"The chamfer couldn't be built: {what} spent the whole of its work budget, {budget.Limit} steps ({ChamferMeet.MostSteps:N0} times ChamferOptions.WorkLimitScale, {options.WorkLimitScale:G6}), before it finished. Raise WorkLimitScale to let it go on, or try another length."))
             .WithValue("steps", budget.Steps).WithValue("work-limit", budget.Limit);
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
