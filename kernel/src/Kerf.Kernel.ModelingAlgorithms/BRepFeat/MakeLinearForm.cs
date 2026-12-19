@@ -246,14 +246,12 @@ internal sealed class MakeLinearForm : RibSlot
             Point3D p1 = new(_firstPnt.X + _dir.X, _firstPnt.Y + _dir.Y, _firstPnt.Z + _dir.Z);
             LibraryMakeEdge ee1 = new(_firstPnt, p1);
             ExtCF ext1 = new(ee1.InternalEdge(), firstFace);
-            if (ext1.ExtCount == 1
-                && ext1.SquareDistance(1) <= Tool.Tolerance(firstFace) * Tool.Tolerance(firstFace))
+            if (TouchesWithin(ext1, Tool.Tolerance(firstFace)))
             {
                 Point3D p2 = new(_lastPnt.X + _dir.X, _lastPnt.Y + _dir.Y, _lastPnt.Z + _dir.Z);
                 LibraryMakeEdge ee2 = new(_lastPnt, p2);
                 ExtCF ext2 = new(ee2.InternalEdge(), lastFace); // ExtCF : curves and surfaces
-                sliding = ext2.ExtCount == 1
-                          && ext2.SquareDistance(1) <= Tool.Tolerance(lastFace) * Tool.Tolerance(lastFace);
+                sliding = TouchesWithin(ext2, Tool.Tolerance(lastFace));
             }
             else
             {
@@ -268,14 +266,12 @@ internal sealed class MakeLinearForm : RibSlot
                 Point3D p1 = new(_firstPnt.X + _dir1.X, _firstPnt.Y + _dir1.Y, _firstPnt.Z + _dir1.Z);
                 LibraryMakeEdge ee1 = new(_firstPnt, p1);
                 ExtCF ext1 = new(ee1.InternalEdge(), firstFace);
-                if (ext1.ExtCount == 1
-                    && ext1.SquareDistance(1) <= Tool.Tolerance(firstFace) * Tool.Tolerance(firstFace))
+                if (TouchesWithin(ext1, Tool.Tolerance(firstFace)))
                 {
                     Point3D p2 = new(_lastPnt.X + _dir1.X, _lastPnt.Y + _dir1.Y, _lastPnt.Z + _dir1.Z);
                     LibraryMakeEdge ee2 = new(_lastPnt, p2);
                     ExtCF ext2 = new(ee2.InternalEdge(), lastFace);
-                    sliding = ext2.ExtCount == 1
-                              && ext2.SquareDistance(1) <= Tool.Tolerance(lastFace) * Tool.Tolerance(lastFace);
+                    sliding = TouchesWithin(ext2, Tool.Tolerance(lastFace));
                 }
                 else
                 {
@@ -1171,5 +1167,18 @@ internal sealed class MakeLinearForm : RibSlot
                 }
             }
         }
+    }
+
+    // Kerf (decision 96201): whether the edge comes within the tolerance of the face. OCCT asks for exactly one extremum and
+    // reads the first; the curve/surface extrema now add a nearer pair after OCCT's where OCCT's search ended further, which
+    // would make two, so the least of any number is read (the intent: the sliding edge touches the face)
+    private static bool TouchesWithin(ExtCF ext, double tolerance)
+    {
+        double least = double.PositiveInfinity;
+        for (int i = 1; i <= ext.ExtCount; i++)
+        {
+            least = Math.Min(least, ext.SquareDistance(i));
+        }
+        return least <= tolerance * tolerance;
     }
 }

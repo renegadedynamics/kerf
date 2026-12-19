@@ -1024,7 +1024,9 @@ public static class ModelingDiagnostics
     /// <c>x</c>, <c>y</c>, <c>z</c> (where); the sewn edges are its shapes: <c>modeling.sew-tolerance-raised</c> (decision 94507 measures it).
     /// A sewn edge lying further from its own faces than the tolerance the sewing gave it (its same-parameter deviation) has
     /// its tolerance raised to 1.1 times that, said even where no gap passed the edges' tolerances (<c>count</c> 0;
-    /// decision 96002): values <c>raised</c> (how many), <c>distance</c> (the largest deviation) and
+    /// decision 96002): values <c>raised</c> (how many), <c>along</c> (how many of those lie along their 3D curves within the
+    /// sewing tolerance asked, their curves on a face tracing the same curves at another pace, raised past it rather than
+    /// refused: decision 97101), <c>past-asked</c> (the largest raised tolerance over the one asked), <c>distance</c> (the largest deviation) and
     /// <c>raised-tolerance</c> (the largest raised to). A raised tolerance widens the fuzz of later Booleans near the edge:
     /// features smaller than about ten times it there may be lost.
     /// </summary>

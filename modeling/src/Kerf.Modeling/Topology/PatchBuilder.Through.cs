@@ -129,10 +129,10 @@ internal static partial class PatchBuilder
 
     /// <summary>
     /// Each curve the fill passes through against the face's surface, both ways, densely (as the loop's edges are measured,
-    /// 128 samples and Brent about each largest): the surface along the curve's path on the domain from the curve, and the
+    /// on every span of the curve and of the surface along its path, and Brent about each largest): the surface along the curve's path on the domain from the curve, and the
     /// curve's points from the surface. Its largest distance and where; +∞ where the face has no surface.
     /// </summary>
-    private static (double[] Deviation, Point3D[] At) ThroughMeasured(Face face, FillThrough through, List<Point2D[]> paths)
+    private static (double[] Deviation, Point3D[] At) ThroughMeasured(Face face, FillThrough through, List<Point2D[]> paths, double tolerance)
     {
         int count = through.Curves.Count;
         var deviation = new double[count];
@@ -142,6 +142,7 @@ internal static partial class PatchBuilder
             Array.Fill(deviation, double.PositiveInfinity);
             return (deviation, at);
         }
+        var spans = SurfaceSpans.Of(face);
         for (int c = 0; c < count; c++)
         {
             var curve = through.Curves[c];
@@ -158,6 +159,22 @@ internal static partial class PatchBuilder
                 var (k, f) = Piece(s);
                 return new Point2D(path[k].X + f * (path[k + 1].X - path[k].X), path[k].Y + f * (path[k + 1].Y - path[k].Y));
             }
+            // Parted at the curve's knots (its parameter T piecewise linear in s) and where the path crosses the face's
+            // surface's knot lines (decision 96601)
+            var breaks = new Breaks();
+            var (knots, each) = Stretches(curve.Curve, curve.Range);
+            breaks.Take(each);
+            foreach (double t in knots)
+            {
+                int k = Array.BinarySearch(curve.T, t);
+                k = k >= 0 ? Math.Min(k, n - 1) : Math.Clamp(~k - 1, 0, n - 1);
+                double width = curve.T[k + 1] - curve.T[k];
+                breaks.Add((k + (width > 0 ? Math.Clamp((t - curve.T[k]) / width, 0, 1) : 0)) / n);
+            }
+            breaks.Crossings(Uv, spans);
+            var sites = breaks.Sites();
+            // Feet found in order (Near): kept within half the tolerance, so the figure may overstate by that, never understate
+            var near = new Near(curve.Curve, curve.Range, 0.5 * tolerance);
             double worst = 0;
             Point3D worstAt = curve.Curve.Evaluate(curve.T[0]);
             // The surface along the path, from the curve
@@ -165,11 +182,11 @@ internal static partial class PatchBuilder
             {
                 var uv = Uv(s);
                 var q = surface.Evaluate(uv.X, uv.Y);
-                double d = Distance(curve.Curve, curve.Range, q);
+                double d = near.Distance(q);
                 if (d > worst)
                     (worst, worstAt) = (d, q);
                 return d;
-            }, MeasureSamples);
+            }, sites);
             // The curve's points, from the surface
             double onto = Largest(s =>
             {
@@ -180,7 +197,7 @@ internal static partial class PatchBuilder
                 if (d > worst)
                     (worst, worstAt) = (d, p);
                 return d;
-            }, MeasureSamples);
+            }, sites);
             deviation[c] = Math.Max(away, onto);
             at[c] = worstAt;
         }
