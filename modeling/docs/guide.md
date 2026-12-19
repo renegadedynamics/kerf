@@ -1129,10 +1129,20 @@ if (made.TryGetValue(out var surface))
   holes or inner curves rising well off the faces' surface (the fill needs its finer grids); inner curves leaving the
   boundary too steeply for the fill are refused, never built off. Give it a `Timeout` to bound it.
 
-Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
-(six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the
-fold proof); curves sharing their knots
-stay small.
+Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
+degree; splines each with knots of their own make a larger one (six 11-point splines each way: 48 x 48 poles of degree
+3, about 0.15 s with its checks, 0.04 s of it the fold proof), and curves sharing their knots stay small. A rational
+curve (an arc, a circle) makes the surface rational at three times the curves' degree, with about nine times the poles.
+
+```csharp
+// Six splines each way over a gently curved hull: 2,304 poles of degree 3, exact through every curve
+static Point3D H(double x, double y) => new(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
+double[] at = [0, 2, 4, 6, 8, 10];
+var sections = at.Select(y => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]).Edges()[0]).ToList();
+var rails = at.Select(x => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(x, k))]).Edges()[0]).ToList();
+var hull = NetworkSurface.Make(sections, rails).Value;
+Console.WriteLine($"{hull.Report.PoleCount} poles, {hull.Report.Deviation:G3} mm from its curves");
+```
 
 ## 4. Selecting faces and edges
 

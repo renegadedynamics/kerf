@@ -366,13 +366,15 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
 
     // ---- The pole estimate (decision 93403) ----
 
-    // 8 x 8 splines through 29 points each, the points wobbling differently on each curve so no two share their knots:
-    // about 1.6 million poles of degree 9
-    private static (List<Edge> Sections, List<Edge> Rails) IndependentSplines()
+    // 8 x 8 splines through so many points each, the points wobbling differently on each curve so no two share their
+    // knots. Through 29 points they took about 2.5 million poles of degree 9 until the kernel kept polynomial networks at
+    // their degree (kernel decision 95901): 242 x 238 of degree 3 now, buildable. Through 80 points, about 646 x 646 of
+    // degree 3, some 417,000 poles: past the limit, and the bound before building (about the same) doesn't catch it
+    private static (List<Edge> Sections, List<Edge> Rails) IndependentSplines(int points = 80)
     {
-        Edge Wobbly(Func<double, Point3D> at, int seed) => new Spline([.. Enumerable.Range(0, 29).Select(k =>
+        Edge Wobbly(Func<double, Point3D> at, int seed) => new Spline([.. Enumerable.Range(0, points).Select(k =>
         {
-            double t = (k + 0.3 * Math.Sin(seed * 1.7 + k * 0.9) * (k > 0 && k < 28 ? 1 : 0)) / 28.0;
+            double t = (k + 0.3 * Math.Sin(seed * 1.7 + k * 0.9) * (k > 0 && k < points - 1 ? 1 : 0)) / (points - 1.0);
             return at(t);
         })]).Edges()[0];
         var sections = Enumerable.Range(0, 8).Select(i => Wobbly(t => P(10 * t, 10 * i / 7.0, Math.Sin(t * 3) + i * 0.1), i)).ToList();
@@ -383,12 +385,12 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     [Fact]
     public void A_network_of_independent_splines_too_large_to_build_is_refused()
     {
-        // The lower bound before building (at degree 3, about 49,000) doesn't catch it, so it is refused by the count
-        // after building (NBT review: the old estimate's tripled degree refused buildable networks of curves sharing their
-        // knots). Building takes about 7 s on an idle machine and has taken 90 s on a loaded one, so the call carries a
-        // 3 s time limit, which the kernel's Gordon build now hears inside its longest stage (decision 93404): it is
-        // refused either way, as too complex where the build finishes inside the limit or as timed out where it doesn't,
-        // never made, and it returns well within 20 s
+        // The lower bound before building (at degree 3, under twice the limit) doesn't catch it, so it is refused by the
+        // count after building (NBT review: the old estimate's tripled degree refused buildable networks of curves sharing
+        // their knots). The call carries a 3 s time limit, which the kernel's Gordon build hears inside its longest stage
+        // (decision 93404): it is refused either way, as too complex where the build finishes inside the limit or as timed
+        // out where it doesn't, never made, and it returns well within 20 s. Through 29 points each (the test before kernel
+        // decision 95901) the network is no longer too large: see the test after the next
         var (sections, rails) = IndependentSplines();
         var watch = Stopwatch.StartNew();
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromSeconds(3) });
@@ -405,9 +407,9 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     [Fact]
     public void A_short_time_limit_on_a_network_too_large_to_build_returns_soon_after_it()
     {
-        // The same network with half a second: the limit passes inside the kernel's product of the three skins (millions
-        // of surface evaluations, one stage until decision 93404), which now hears it per row, so the call comes back as
-        // timed out within a few seconds of the limit instead of after the whole build
+        // The same network with half a second: the limit passes inside the kernel's build (decision 93404 made it hear the
+        // limit inside its longest stage), so the call comes back as timed out within a few seconds of the limit instead of
+        // after the whole build
         var (sections, rails) = IndependentSplines();
         var watch = Stopwatch.StartNew();
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromMilliseconds(500) });
@@ -416,6 +418,50 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.NetworkTimedOut, made.Diagnostics.First(d => d.IsError).Code);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed.TotalSeconds:F1} s");
+    }
+
+    [Fact]
+    public void A_network_of_independent_splines_is_built_at_their_degree_and_its_proof_hears_a_time_limit()
+    {
+        // Kernel decision 95901: 8 x 8 cubic splines through 29 points each, no two sharing their knots, went rational of
+        // degree 9 (1604 x 1576 poles, about 2.5 million, refused; the kernel took 9.9 s to build it); the kernel's Gordon
+        // surface is now polynomial of degree 3, 242 x 238 poles, in about 0.6 s. The proof that it neither folds nor crosses itself is the long part (its
+        // work limit is reached, about 3 s): its cut into Bezier patches, one knot at a time, took over 2 s without hearing
+        // a cancellation, so a time limit passed there was overrun by seconds (decision 95902); it now stops within a knot
+        var (sections, rails) = IndependentSplines(29);
+        static Curve3D Trimmed(Edge e) => e.TryGetCurve(out var c, out var r) ? new TrimmedCurve3D(c!, r.Minimum, r.Maximum) : throw new InvalidOperationException();
+        var watch = Stopwatch.StartNew();
+        var gordon = Surfaces.Gordon([.. sections.Select(Trimmed)], [.. rails.Select(Trimmed)], 1e-5);
+        output.WriteLine($"kernel Gordon: {watch.ElapsedMilliseconds} ms");
+        Assert.True(gordon.IsSuccess, string.Join("; ", gordon.Diagnostics));
+        var surface = gordon.Value.Surface;
+        output.WriteLine($"{surface.ControlPoints.RowCount} x {surface.ControlPoints.ColumnCount} poles of degree {surface.UDegree} x {surface.VDegree}, rational {surface.IsURational || surface.IsVRational}");
+        Assert.False(surface.IsURational || surface.IsVRational);
+        Assert.Equal((3, 3), (surface.UDegree, surface.VDegree));
+        Assert.Equal((242, 238), (surface.ControlPoints.RowCount, surface.ControlPoints.ColumnCount));
+        // As near its curves as they let it be: the splines cross each other only within 5.9e-7 (the contact gap), and a
+        // section and a rail, measured here at 6 points each, are as near as that (5.6e-7, the same as at degree 9 before;
+        // projecting onto the old surface took a hundred times as long)
+        var face = ShapeFactory.FromSurface(surface, checkResult: false).Value;
+        Assert.True(gordon.Value.ContactGap < 1e-6, $"{gordon.Value.ContactGap}");
+        foreach (var edge in new[] { sections[2], rails[5] })
+        {
+            var curve = edge.ToCurve();
+            double off = 0;
+            for (int k = 0; k <= 5; k++)
+                off = Math.Max(off, face.DistanceTo(curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * k / 5)));
+            output.WriteLine($"a curve from the surface: {off:G3}");
+            Assert.True(off <= gordon.Value.ContactGap + 1e-12, $"{off}");
+        }
+        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        watch.Restart();
+        var proof = Surfaces.Folds(surface, surface.Bounds, limit.Token);
+        watch.Stop();
+        output.WriteLine($"proof cancelled at 50 ms: back after {watch.ElapsedMilliseconds} ms, {proof.Value.Outcome}: {proof.Value.Reason}");
+        Assert.Equal(SurfaceFoldOutcome.NotProved, proof.Value.Outcome);
+        Assert.Contains("cancelled", proof.Value.Reason);
+        // Before, 2.2 to 2.8 s idle (the cut, unheard); now about 60 ms
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed.TotalSeconds:F2} s");
     }
 
     // A clamped cubic with uniform interior knots, its poles at the Greville abscissae of a function linear along the curve

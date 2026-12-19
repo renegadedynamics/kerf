@@ -88,6 +88,9 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Assert.Equal(n, network.Report.Sections.Length);
         Assert.Equal(m, network.Report.Rails.Length);
         Assert.False(network.Report.SectionsClosed);
+        // One pole a crossing: polynomial at the interpolation's degree (kernel decision 95901). Before, the 6 x 6 grid was
+        // rational of degree 9 (576 poles), 4 x 3 70 and 2 x 5 68, its unit weights interpolated to 1 within rounding
+        Assert.Equal(n * m, network.Report.PoleCount);
     }
 
     [Fact]
@@ -599,8 +602,8 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     [Fact]
     public void A_time_limit_passed_is_refused_as_timed_out()
     {
-        // The exact 6 x 6 spline network takes most of a second; a limit of 1 ms runs out inside it, and the kernel's
-        // Gordon or the checks after it see the cancellation
+        // The exact 6 x 6 spline network takes about 0.15 s; a limit of 1 ms runs out inside it, and the kernel's Gordon or
+        // the checks after it see the cancellation
         static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
         double[] at = [0, 2, 4, 6, 8, 10];
         var sections = at.Select(y => Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))])).ToList();
@@ -625,7 +628,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
 
 
     [Fact]
-    public void A_six_by_six_network_of_splines_built_exactly_takes_under_a_second()
+    public void A_six_by_six_network_of_splines_built_exactly_takes_well_under_a_second()
     {
         // A hull-like 6 x 6 network: splines through points of z = sin(x/3) cos(y/4) * 2
         static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
@@ -649,11 +652,14 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing proof: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
         foreach (var p in Grid(first))
             Assert.True(Math.Abs(p.Z - 2 * Math.Sin(p.X / 3) * Math.Cos(p.Y / 4)) < 0.05, $"{p}");
-        // What this guards: the order of magnitude of the exact build, about 0.9 s a network unloaded in Release and 8 s in
-        // Debug, whose unoptimized kernel is some nine times slower (the old bound of 3 s failed every Debug run). The time
-        // is the least of three builds, the one a busy machine slowed least; the bound is 3 s in Release and 18 s in Debug,
-        // so a build ten times slower fails in either
-        Assert.True(ms < 3000 * DebugFactor, $"{ms} ms at best");
+        // Polynomial at the splines' degree (kernel decision 95901): 48 x 48 poles of degree 3. Before, rational of degree 9,
+        // 270 x 270 (72,900), 1.12 to 1.29 s a network and 0.32 s of it the fold proof, against 0.14 to 0.16 s and 0.03 to
+        // 0.045 s now (Release, least of three, measured one after the other on the same machine)
+        Assert.Equal(2304, first.Report.PoleCount);
+        // What this guards: the order of magnitude of the exact build, about 0.15 s a network unloaded in Release and some
+        // nine times that in Debug (its unoptimized kernel). The time is the least of three builds, the one a busy machine
+        // slowed least; the bound is 1.5 s in Release and 9 s in Debug, so a build ten times slower fails in either
+        Assert.True(ms < 1500 * DebugFactor, $"{ms} ms at best");
     }
 
 #if DEBUG
