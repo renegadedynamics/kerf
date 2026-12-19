@@ -407,12 +407,13 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     [Fact]
     public void A_short_time_limit_on_a_network_too_large_to_build_returns_soon_after_it()
     {
-        // The same network with half a second: the limit passes inside the kernel's build (decision 93404 made it hear the
-        // limit inside its longest stage), so the call comes back as timed out within a few seconds of the limit instead of
-        // after the whole build
+        // The same network with a tenth of a second: the limit passes inside the kernel's build (decision 93404 made it hear
+        // the limit inside its longest stage), so the call comes back as timed out within a few seconds of the limit instead
+        // of after the whole build. At degree 3 (kernel decision 95901) the whole build takes about 0.45 s, so half a second,
+        // the limit before, now lets it finish and be refused as too complex
         var (sections, rails) = IndependentSplines();
         var watch = Stopwatch.StartNew();
-        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromMilliseconds(500) });
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromMilliseconds(100) });
         watch.Stop();
         output.WriteLine($"{watch.ElapsedMilliseconds} ms: {string.Join("; ", made.Diagnostics)}");
         Assert.False(made.IsSuccess);
