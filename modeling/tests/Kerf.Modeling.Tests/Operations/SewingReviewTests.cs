@@ -131,11 +131,14 @@ public class SewingReviewTests(ITestOutputHelper output)
         Assert.True(stated <= truth * 1.001, $"stated {stated} past the true {truth}");
         // Sewn at twice the gap stated, the sewing keeps the bumped edge, which lies the bump off the top's plane, past its
         // tolerance (decision 94509, case b; review 2 found the face distance it used read 0 on the face's own edge). Refused
-        // until lane TRA; now its tolerance is raised to state it (decision 96002), the true gap and distance stated
+        // until lane TRA; now its tolerance is raised to state it (decision 96002), the true gap and distance stated. Since
+        // kernel decision 97003 every sewn edge lying past the tolerances of the edges sewn into it (2e-7 here) counts as
+        // raised, not only those past what the kernel's sewing stated: the 4 edges sewn across gaps past those tolerances
         Assert.True(made.IsSuccess, made.Error?.Message);
         var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.True(V(said, "gap") >= truth * 0.999, $"stated {V(said, "gap")}");
-        Assert.True(V(said, "distance") >= truth * 0.999 && V(said, "raised") == 1);
+        Assert.True(V(said, "distance") >= truth * 0.999, $"distance {V(said, "distance")}");
+        Assert.Equal(V(said, "count"), V(said, "raised"));
     }
 
     // F3: a long curved seam whose gap waves between 17 samples
