@@ -4,6 +4,7 @@ using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 using Xunit.Abstractions;
+using Kerf.Engine.Extrema;
 using static Kerf.Kernel.ModelingAlgorithms.Tests.EdgeIntersectorRecordings;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -192,11 +193,21 @@ public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
         Assert.Equal("1 0 3e78c36c00000000 0", aRun.Native);
         Assert.Equal("1 0 0000000000000000 0", RunEF(Edge(aCase, aCase.EA, aRun.I), Face(aCase, aRun.J), new IntersectionContext()));
         int aNbOff = 0;
-        foreach (EFRun anOther in aCase.EF.Where(r => r != aRun))
+        // the other runs with OCCT's curve/surface extrema alone: lane GCS's nearer pairs move ten of them (listed in
+        // EdgeFace_GivesNativeCommonParts_WithFreshAndReusedContexts), which is not this rule's doing
+        GenExtCS.t_asOcct = true;
+        try
         {
-            string aPort = RunEF(Edge(aCase, aCase.EA, anOther.I), Face(aCase, anOther.J), new IntersectionContext());
-            Assert.True(Agrees(anOther.Native, aPort, IsCircle(Edge(aCase, aCase.EA, anOther.I)), ref aNbOff),
-                        $"EF {anOther.I} {anOther.J} moves too: {aPort}");
+            foreach (EFRun anOther in aCase.EF.Where(r => r != aRun))
+            {
+                string aPort = RunEF(Edge(aCase, aCase.EA, anOther.I), Face(aCase, anOther.J), new IntersectionContext());
+                Assert.True(Agrees(anOther.Native, aPort, IsCircle(Edge(aCase, aCase.EA, anOther.I)), ref aNbOff),
+                            $"EF {anOther.I} {anOther.J} moves too: {aPort}");
+            }
+        }
+        finally
+        {
+            GenExtCS.t_asOcct = false;
         }
     }
 

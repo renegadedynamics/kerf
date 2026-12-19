@@ -37,6 +37,10 @@ internal static class KnownCauses
     public const string NearerFoot =
         "lane EXT's nearer feet (fix/extps-far-feet): the point/surface extrema add the surface's nearest point where native's search ends further, so the port's distances that feed native's arguments changed";
 
+    /// <summary>Lane GCS's nearer pairs (branch fix/extcs-far-feet): the curve/surface extrema add the nearest pair where native's search ends further.</summary>
+    public const string NearerPair =
+        "lane GCS's nearer pairs (fix/extcs-far-feet): the curve/surface extrema add the nearest pair of the curve and the surface where native's search ends further";
+
     /// <summary>Cause I: decision 2719.</summary>
     public const string DistancePairs =
         "decision 2719's distance pairs (d3cd51256): an edge's or face's nearest points searched by branch and bound, which finds a nearer pair or one where native's search failed";

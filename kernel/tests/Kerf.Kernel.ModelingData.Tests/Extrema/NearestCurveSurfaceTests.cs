@@ -16,27 +16,29 @@ namespace Kerf.Kernel.ModelingData.Tests;
 public class NearestCurveSurfaceTests(ITestOutputHelper output)
 {
     // A bicubic Bézier patch over about 30 x 30, its poles' heights from the seed
-    private static BezierSurface Patch(Random random)
+    private static BezierSurface Patch(Random random, Func<Point3D, Point3D>? map = null)
     {
+        map ??= p => p;
         var poles = new Point3D[16];
         for (int i = 0; i < 4; i++)
         {
             for (int j = 0; j < 4; j++)
             {
-                poles[4 * i + j] = new Point3D(10 * i + 4 * (random.NextDouble() - 0.5), 10 * j + 4 * (random.NextDouble() - 0.5),
-                    16 * (random.NextDouble() - 0.5));
+                poles[4 * i + j] = map(new Point3D(10 * i + 4 * (random.NextDouble() - 0.5),
+                    10 * j + 4 * (random.NextDouble() - 0.5), 16 * (random.NextDouble() - 0.5)));
             }
         }
         return new BezierSurface(new Grid<Point3D>(poles, 4, 4));
     }
 
     // A cubic Bézier curve with its poles in a box around the patch
-    private static BezierCurve3D Arc(Random random)
+    private static BezierCurve3D Arc(Random random, Func<Point3D, Point3D>? map = null)
     {
+        map ??= p => p;
         var poles = new Point3D[4];
         for (int i = 0; i < 4; i++)
         {
-            poles[i] = new Point3D(40 * random.NextDouble() - 5, 40 * random.NextDouble() - 5, 30 * (random.NextDouble() - 0.5));
+            poles[i] = map(new Point3D(40 * random.NextDouble() - 5, 40 * random.NextDouble() - 5, 30 * (random.NextDouble() - 0.5)));
         }
         return new BezierCurve3D(poles);
     }
@@ -47,15 +49,17 @@ public class NearestCurveSurfaceTests(ITestOutputHelper output)
     private static double Projected(SurfaceAdaptorBase s, Point3D p)
     {
         const int N = 40;
+        double u0 = s.FirstUParameter(), u1 = s.LastUParameter(), v0 = s.FirstVParameter(), v1 = s.LastVParameter();
         double best = double.PositiveInfinity, bu = 0, bv = 0;
         for (int i = 0; i <= N; i++)
         {
             for (int j = 0; j <= N; j++)
             {
-                double d = p.DistanceSquaredTo(s.Value((double)i / N, (double)j / N));
+                double u = u0 + (u1 - u0) * i / N, v = v0 + (v1 - v0) * j / N;
+                double d = p.DistanceSquaredTo(s.Value(u, v));
                 if (d < best)
                 {
-                    (best, bu, bv) = (d, (double)i / N, (double)j / N);
+                    (best, bu, bv) = (d, u, v);
                 }
             }
         }
@@ -64,20 +68,20 @@ public class NearestCurveSurfaceTests(ITestOutputHelper output)
         if (local.IsDone)
         {
             local.Point().Parameter(out double u, out double v);
-            if (u is >= 0 and <= 1 && v is >= 0 and <= 1)
+            if (u >= u0 && u <= u1 && v >= v0 && v <= v1)
             {
                 best = Math.Min(best, p.DistanceSquaredTo(s.Value(u, v)));
             }
         }
-        // Each side: golden section on the side's iso from around its nearest node
+        // Each side: golden section along the side from around each of its nodes nearer than its neighbours
         for (int side = 0; side < 4; side++)
         {
             Func<double, Point3D> at = side switch
             {
-                0 => w => s.Value(w, 0),
-                1 => w => s.Value(w, 1),
-                2 => w => s.Value(0, w),
-                _ => w => s.Value(1, w),
+                0 => w => s.Value(u0 + (u1 - u0) * w, v0),
+                1 => w => s.Value(u0 + (u1 - u0) * w, v1),
+                2 => w => s.Value(u0, v0 + (v1 - v0) * w),
+                _ => w => s.Value(u1, v0 + (v1 - v0) * w),
             };
             best = Math.Min(best, GoldenMin(w => p.DistanceSquaredTo(at(w)), 0, 1, 4 * N));
         }
@@ -139,38 +143,296 @@ public class NearestCurveSurfaceTests(ITestOutputHelper output)
         return Math.Sqrt(least);
     }
 
-    // The measurement behind decision 96201 (KERF_GCS_PROBE=1 to run): 150 random curve/patch pairs, ExtCS's least distance
-    // with OCCT's extrema alone and now, against Searched
+    // The n-th pair (from 0) of the probe's Bézier family, seed 9620
+    private static (CurveAdaptorBase C, SurfaceAdaptorBase S) BezierPair(int n)
+    {
+        var random = new Random(9620);
+        (CurveAdaptorBase C, SurfaceAdaptorBase S, double) pair = Pair("bezier", random);
+        for (int i = 1; i <= n; i++)
+        {
+            pair = Pair("bezier", random);
+        }
+        return (pair.C, pair.S);
+    }
+
+    // ExtCS with OCCT's extrema alone (decision 96201 switched off on this thread)
+    private static ExtCS AsOcct(CurveAdaptorBase c, SurfaceAdaptorBase s, double tol = 1e-9)
+    {
+        GenExtCS.t_asOcct = true;
+        try
+        {
+            return new ExtCS(c, s, tol, tol);
+        }
+        finally
+        {
+            GenExtCS.t_asOcct = false;
+        }
+    }
+
+    // OCCT's extrema come first, bit for bit, and in their order; any added one after them is a pair of the curve and
+    // the surface at its parameters, inside the ranges, nearer than OCCT's nearest by more than Confusion
+    private static void AssertOcctKept(ExtCS occt, ExtCS now, CurveAdaptorBase c, SurfaceAdaptorBase s)
+    {
+        Assert.True(now.ExtCount >= occt.ExtCount);
+        for (int i = 1; i <= occt.ExtCount; i++)
+        {
+            Assert.Equal(occt.SquareDistance(i), now.SquareDistance(i));
+            occt.Points(i, out POnCurv oc, out POnSurf os);
+            now.Points(i, out POnCurv nc, out POnSurf ns);
+            Assert.Equal(oc.Parameter(), nc.Parameter());
+            os.Parameter(out double ou, out double ov);
+            ns.Parameter(out double nu, out double nv);
+            Assert.Equal((ou, ov), (nu, nv));
+        }
+        for (int i = occt.ExtCount + 1; i <= now.ExtCount; i++)
+        {
+            now.Points(i, out POnCurv pc, out POnSurf ps);
+            ps.Parameter(out double u, out double v);
+            Assert.InRange(pc.Parameter(), c.FirstParameter(), c.LastParameter());
+            Assert.InRange(u, s.FirstUParameter(), s.LastUParameter());
+            Assert.InRange(v, s.FirstVParameter(), s.LastVParameter());
+            Assert.True(c.Value(pc.Parameter()).DistanceTo(pc.Value()) < 1e-12);
+            Assert.True(s.Value(u, v).DistanceTo(ps.Value()) < 1e-12);
+            Assert.Equal(pc.Value().DistanceSquaredTo(ps.Value()), now.SquareDistance(i));
+            Assert.True(Math.Sqrt(now.SquareDistance(i)) + 1e-7 < Least(occt));
+        }
+    }
+
+    // Pair 54: OCCT's root search ends 12.10 apart, the curve passes within 9.73 of the patch
     [Fact]
-    public void Probe_random_pairs()
+    public void A_far_pair_gets_the_nearest_added()
+    {
+        (CurveAdaptorBase c, SurfaceAdaptorBase s) = BezierPair(54);
+        ExtCS occt = AsOcct(c, s), now = new(c, s, 1e-9, 1e-9);
+        double searched = Searched(c, s);
+        Assert.True(Least(occt) > searched + 2, $"OCCT {Least(occt)} searched {searched}");
+        Assert.Equal(occt.ExtCount + 1, now.ExtCount);
+        AssertOcctKept(occt, now, c, s);
+        Assert.Equal(searched, Least(now), 1e-9);
+    }
+
+    // Pairs 22 and 97: the curve crosses the patch, and OCCT's least distance is 0.39 and 0.16
+    [Theory]
+    [InlineData(22)]
+    [InlineData(97)]
+    public void A_crossing_the_swarm_left_is_found(int n)
+    {
+        (CurveAdaptorBase c, SurfaceAdaptorBase s) = BezierPair(n);
+        ExtCS occt = AsOcct(c, s), now = new(c, s, 1e-9, 1e-9);
+        Assert.True(Searched(c, s) < 1e-12);
+        Assert.True(Least(occt) > 0.1);
+        AssertOcctKept(occt, now, c, s);
+        Assert.True(Least(now) < 1e-12, $"{Least(now)}");
+    }
+
+    // Where OCCT's nearest extremum is the least distance, nothing is added: the first 150 pairs less the 21 it got wrong
+    [Fact]
+    public void Where_OCCT_was_right_its_extrema_are_unchanged()
+    {
+        int[] wrong = [16, 22, 26, 32, 34, 50, 52, 54, 63, 65, 79, 94, 97, 98, 105, 107, 108, 109, 123, 138, 144];
+        var random = new Random(9620);
+        int same = 0;
+        for (int n = 0; n < 150; n++)
+        {
+            (CurveAdaptorBase c, SurfaceAdaptorBase s, _) = Pair("bezier", random);
+            ExtCS occt = AsOcct(c, s), now = new(c, s, 1e-9, 1e-9);
+            AssertOcctKept(occt, now, c, s);
+            if (!wrong.Contains(n))
+            {
+                Assert.Equal(occt.ExtCount, now.ExtCount);
+                same++;
+            }
+            else
+            {
+                Assert.Equal(occt.ExtCount + 1, now.ExtCount);
+            }
+        }
+        Assert.Equal(129, same);
+    }
+
+    // A curve that touches the patch tangentially at an inner point, and one whose nearest point to it is its end above
+    // the patch's middle: OCCT is right on both (no refusal, nothing added), and the contact is at distance 0 and 1
+    [Fact]
+    public void A_tangent_touch_and_a_clamped_end_are_left_alone()
+    {
+        var flat = new SurfaceAdaptor(FlatPatch());
+        // a parabola-like arc touching z = 0 at (15, 15, 0)
+        var touching = new CurveAdaptor(new BezierCurve3D([new(5, 5, 4), new(15, 15, -4), new(25, 25, 4)]));
+        ExtCS occt = AsOcct(touching, flat), now = new(touching, flat, 1e-9, 1e-9);
+        AssertOcctKept(occt, now, touching, flat);
+        Assert.True(Least(now) < 1e-7, $"{Least(now)}");
+        // a line rising from 1 above the middle: its nearest point is its first end
+        var rising = new CurveAdaptor(new BezierCurve3D([new(15, 15, 1), new(17, 15, 3), new(19, 15, 5)]));
+        occt = AsOcct(rising, flat);
+        now = new ExtCS(rising, flat, 1e-9, 1e-9);
+        AssertOcctKept(occt, now, rising, flat);
+        Assert.Equal(1.0, Least(now), 1e-9);
+    }
+
+    // Two near-equal minima (a W over a flat patch, its two dips' heights 1e-9 apart at most): the least distance is the
+    // search's
+    [Fact]
+    public void Two_nearly_equal_minima_give_the_lower()
+    {
+        var flat = new SurfaceAdaptor(FlatPatch());
+        // a symmetric W over the patch, tilted by 1e-9 at its far end
+        var poles = new Point3D[5];
+        double[] z = [9, -7, 15, -7, 9];
+        for (int i = 0; i < 5; i++)
+        {
+            poles[i] = new Point3D(3 + 6 * i, 15, z[i] + 1e-9 * i / 4.0);
+        }
+        var w = new CurveAdaptor(new BezierCurve3D(poles));
+        ExtCS now = new(w, flat, 1e-9, 1e-9);
+        AssertOcctKept(AsOcct(w, flat), now, w, flat);
+        Assert.Equal(Searched(w, flat), Least(now), 1e-9);
+    }
+
+    // A flat bicubic patch over [0, 30] x [0, 30] at z = 0
+    private static BezierSurface FlatPatch() =>
+        new(new Grid<Point3D>(Enumerable.Range(0, 16).Select(k => new Point3D(10 * (k / 4), 10 * (k % 4), 0)).ToArray(), 4, 4));
+
+    // The lowest eigenpair of a symmetric 3 x 3 matrix (the saddle step's)
+    [Fact]
+    public void The_lowest_eigenpair_is_found()
+    {
+        double[] m = [2, -1, 0, -1, 2, -1, 0, -1, 2]; // eigenvalues 2 - sqrt 2, 2, 2 + sqrt 2
+        Span<double> e = stackalloc double[3];
+        double lowest = GenExtCS.LowestEigen(m, e);
+        Assert.Equal(2 - Math.Sqrt(2), lowest, 1e-12);
+        for (int i = 0; i < 3; i++)
+        {
+            double me = m[3 * i] * e[0] + m[3 * i + 1] * e[1] + m[3 * i + 2] * e[2];
+            Assert.Equal(lowest * e[i], me, 1e-12);
+        }
+        Assert.Equal(1.0, Math.Sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), 1e-12);
+        double[] saddle = [1, 0, 0, 0, -3, 0, 0, 0, 2];
+        Assert.Equal(-3.0, GenExtCS.LowestEigen(saddle, e), 1e-12);
+        Assert.Equal(1.0, Math.Abs(e[1]), 1e-12);
+    }
+
+    // The pairs of each family the probe measures: (curve, surface, the size of the scene)
+    private static (CurveAdaptorBase C, SurfaceAdaptorBase S, double Size) Pair(string family, Random random)
+    {
+        switch (family)
+        {
+            case "bezier":
+            {
+                // the patch drawn first, then the curve
+                var patch = new SurfaceAdaptor(Patch(random));
+                return (new CurveAdaptor(Arc(random)), patch, 1);
+            }
+            case "tiny":
+            case "huge":
+            case "far":
+            {
+                double k = family == "tiny" ? 1e-3 : family == "huge" ? 1e3 : 1;
+                Vector3D shift = family == "far" ? new Vector3D(1e5, -1e5, 1e5) : new Vector3D(0, 0, 0);
+                Func<Point3D, Point3D> map = p => new Point3D(k * p.X + shift.X, k * p.Y + shift.Y, k * p.Z + shift.Z);
+                var surface = new SurfaceAdaptor(Patch(random, map));
+                return (new CurveAdaptor(Arc(random, map)), surface, k);
+            }
+            case "torus":
+            {
+                // A Bézier curve against a torus (OCCT's quadric path: the swarm over the curve alone)
+                var torus = new SurfaceAdaptor(new ToroidalSurface(new CoordinateSystem(), 10, 3));
+                Func<Point3D, Point3D> map = p => new Point3D(p.X - 15, p.Y - 15, p.Z);
+                return (new CurveAdaptor(Arc(random, map)), torus, 1);
+            }
+            default:
+            {
+                // A circle against a patch (OCCT's conic path: the swarm over the surface alone)
+                var centre = new Point3D(30 * random.NextDouble(), 30 * random.NextDouble(), 20 * (random.NextDouble() - 0.5));
+                var normal = new Direction3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5);
+                var circle = new CircleCurve3D(new Frame3D(centre, normal, normal.IsParallel(new Direction3D(1, 0, 0), 0.1)
+                    ? new Direction3D(0, 1, 0).Cross(normal) : new Direction3D(1, 0, 0).Cross(normal)), 2 + 6 * random.NextDouble());
+                return (new CurveAdaptor(circle), new SurfaceAdaptor(Patch(random)), 1);
+            }
+        }
+    }
+
+    // The cost of decision 96201 (KERF_GCS_PROBE=1 to run): ExtCS on each family's pairs, OCCT's extrema alone and now,
+    // interleaved, median of 7 rounds
+    [Theory]
+    [InlineData("bezier", 150)]
+    [InlineData("torus", 60)]
+    [InlineData("circle", 60)]
+    public void Probe_cost(string family, int count)
     {
         if (Environment.GetEnvironmentVariable("KERF_GCS_PROBE") != "1")
         {
             return;
         }
-        var random = new Random(9620);
+        var random = new Random(family == "bezier" ? 9620 : 9620 + family.Length * 31 + family[0]);
+        var pairs = Enumerable.Range(0, count).Select(_ => Pair(family, random)).ToList();
+        var occt = new List<double>();
+        var now = new List<double>();
+        for (int round = 0; round < 8; round++)
+        {
+            foreach (bool asOcct in (bool[])[true, false])
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                GenExtCS.t_asOcct = asOcct;
+                try
+                {
+                    foreach ((CurveAdaptorBase c, SurfaceAdaptorBase s, double size) in pairs)
+                    {
+                        _ = new ExtCS(c, s, 1e-9 * size, 1e-9 * size);
+                    }
+                }
+                finally
+                {
+                    GenExtCS.t_asOcct = false;
+                }
+                if (round > 0)
+                {
+                    (asOcct ? occt : now).Add(watch.Elapsed.TotalMilliseconds);
+                }
+            }
+        }
+        occt.Sort();
+        now.Sort();
+        output.WriteLine($"{family}: {count} pairs, OCCT {occt[3]:F1} ms, now {now[3]:F1} ms, ratio {now[3] / occt[3]:F2}");
+    }
+
+    // The measurement behind decision 96201 (KERF_GCS_PROBE=1 to run): random curve/surface pairs of each family, ExtCS's
+    // least distance with OCCT's extrema alone and now, against Searched
+    [Theory]
+    [InlineData("bezier", 150)]
+    [InlineData("tiny", 60)]
+    [InlineData("huge", 60)]
+    [InlineData("far", 60)]
+    [InlineData("torus", 60)]
+    [InlineData("circle", 60)]
+    public void Probe_random_pairs(string family, int count)
+    {
+        if (Environment.GetEnvironmentVariable("KERF_GCS_PROBE") != "1")
+        {
+            return;
+        }
+        var random = new Random(family == "bezier" ? 9620 : 9620 + family.Length * 31 + family[0]);
         int farBefore = 0, farAfter = 0, none = 0, added = 0;
         double worstBefore = 0, worstAfter = 0, nearerThanSearch = 0;
-        for (int n = 0; n < 150; n++)
+        for (int n = 0; n < count; n++)
         {
-            var s = new SurfaceAdaptor(Patch(random));
-            var c = new CurveAdaptor(Arc(random));
+            (CurveAdaptorBase c, SurfaceAdaptorBase s, double size) = Pair(family, random);
+            double far = Math.Max(1e-6 * size, 2e-7);
             GenExtCS.t_asOcct = true;
             ExtCS before;
             try
             {
-                before = new ExtCS(c, s, 1e-9, 1e-9);
+                before = new ExtCS(c, s, 1e-9 * size, 1e-9 * size);
             }
             finally
             {
                 GenExtCS.t_asOcct = false;
             }
-            var after = new ExtCS(c, s, 1e-9, 1e-9);
+            var after = new ExtCS(c, s, 1e-9 * size, 1e-9 * size);
             double searched = Searched(c, s);
-            if (before.ExtCount == 0)
+            if (before.ExtCount == 0 || after.ExtCount == 0)
             {
                 none++;
-                output.WriteLine($"{n}: no extremum (searched {searched:R})");
+                output.WriteLine($"{n}: no extremum ({before.ExtCount} -> {after.ExtCount}, searched {searched:R})");
                 continue;
             }
             double b = Least(before), a = Least(after);
@@ -178,23 +440,23 @@ public class NearestCurveSurfaceTests(ITestOutputHelper output)
             {
                 added++;
             }
-            if (b - searched > 1e-6)
+            if (b - searched > far)
             {
                 farBefore++;
                 worstBefore = Math.Max(worstBefore, b - searched);
             }
-            if (a - searched > 1e-6)
+            if (a - searched > far)
             {
                 farAfter++;
                 worstAfter = Math.Max(worstAfter, a - searched);
             }
             nearerThanSearch = Math.Max(nearerThanSearch, searched - a);
-            if (b - searched > 1e-6 || a - searched > 1e-6 || a < b)
+            if (b - searched > far || a - searched > far || a < b)
             {
                 output.WriteLine($"{n}: OCCT {b:R} now {a:R} searched {searched:R} ({before.ExtCount} -> {after.ExtCount})");
             }
         }
-        output.WriteLine($"far before {farBefore} (worst {worstBefore:R}), far after {farAfter} (worst {worstAfter:R}), " +
+        output.WriteLine($"{family}: far before {farBefore} (worst {worstBefore:R}), far after {farAfter} (worst {worstAfter:R}), " +
             $"added {added}, none {none}, now nearer than the search by up to {nearerThanSearch:R}");
     }
 }
