@@ -783,6 +783,7 @@ internal partial class UnifySameDomain : Transient
                     {
                         var  bSplineSurface = baseSurface as BSplineSurface;
                         bool isPeriodicCopy  = false;
+                        bool isApproximation = bSplineSurface is null;
                         if (bSplineSurface is null)
                         {
                             double        tol   = 1.0e-4;
@@ -813,6 +814,29 @@ internal partial class UnifySameDomain : Transient
                             // (its copy of the input, see Build), which is what OCCT's edit does to that shape.
                             bSplineSurface = (BSplineSurface)bSplineSurface.Copy();
                             isPeriodicCopy  = true;
+                        }
+
+                        // Kerf (decision 95702): made periodic only where the periodic surface is this one. SetUPeriodic
+                        // drops the last row of poles and lets the first stand in for it, so a surface whose end rows'
+                        // weights are in another ratio (a loft joined round its loop, cut in two and fused again) became
+                        // another surface and the fused solid another solid (6583.89 for 6470.58), valid and unsaid.
+                        // Left as it is, the merged face isn't valid and the operation says so. The periodic form may lie
+                        // as far off as the seam's own tolerance: a surface closed only to its edges' tolerance is snapped
+                        // shut within it, as before. An approximation of a surface that isn't a B-spline is made periodic
+                        // as before: it isn't the surface already, its ends meet only to its fit, and its deviation is
+                        // measured and reported (decision 2797).
+                        BSplineSurface trial = (BSplineSurface)bSplineSurface.Copy();
+                        if (toMakeUPeriodic)
+                        {
+                            trial.SetUPeriodic();
+                        }
+                        if (toMakeVPeriodic)
+                        {
+                            trial.SetVPeriodic();
+                        }
+                        if (!isApproximation && !bSplineSurface.AgreesWith(trial, Math.Max(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(edgeWith2pcurves))))
+                        {
+                            toMakeUPeriodic = toMakeVPeriodic = false;
                         }
 
                         if (toMakeUPeriodic)

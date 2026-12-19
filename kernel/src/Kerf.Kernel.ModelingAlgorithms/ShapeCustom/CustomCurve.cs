@@ -58,6 +58,9 @@ internal sealed class CustomCurve
         }
 
         bool converted = false; //: p6
+        // Kerf (decision 95701): made periodic only where the periodic curve is this one (SetPeriodic drops the last
+        // pole and weight: a clamped closed rational curve whose end weights differ became another curve)
+        BSplineCurve3D original = bSpl;
 
         if (closed && !bSpl.IsPeriodic && bSpl.ControlPointCount > 3)
         {
@@ -103,12 +106,11 @@ internal sealed class CustomCurve
             {
                 // Kerf: OCCT makes the caller's curve periodic in place; a frozen curve is copied first
                 // (decision 974)
-                if (bSpl.IsFrozen)
-                {
-                    bSpl = (BSplineCurve3D)bSpl.Copy();
-                }
+                // and the caller's curve itself is copied too, so that a periodic form that isn't the same curve can be
+                // dropped (decision 95701)
+                bSpl = (BSplineCurve3D)bSpl.Copy();
                 bSpl.SetPeriodic(); // make periodic
-                converted = true;
+                converted = original.AgreesWith(bSpl, preci < 0 ? global::Kerf.Engine.Foundation.Precision.Confusion() : preci);
             }
         }
         if (!converted)
