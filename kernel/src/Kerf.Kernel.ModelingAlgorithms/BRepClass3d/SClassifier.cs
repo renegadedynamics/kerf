@@ -281,8 +281,18 @@ internal class SClassifier
         }
     }
 
+    // For the tests (decision 97403): while set on this thread, classifying a point throws, as a fault inside the
+    // classifier would
+    [ThreadStatic]
+    internal static bool t_failForTest;
+
     private void PerformByRay(SolidExplorer solidExplorer, in Point3D p, double tol)
     {
+        if (t_failForTest)
+        {
+            throw new InvalidOperationException("Forced by the test switch SClassifier.t_failForTest.");
+        }
+
         // Kerf (unit 15C2): what the last point left in the explorer, its choice of face, where on an edge to aim, the faces'
         // intersectors it made unrestricted, set back to a new explorer's (each intersector's flag of a line found parallel is
         // its last call's alone, decision 2701), so every point is classified as by a new classifier. OCCT carries them over, and a stale flag can call a point ON

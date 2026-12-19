@@ -440,4 +440,33 @@ public class OneWayToFailTests
             Assert.Equal(global::Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown, e.Error.Code);
         }
     }
+
+    // Kernel decision 97403: a fault inside the kernel's classifier is IsInside's documented failure, ClassificationUnknown,
+    // carrying the kernel's warning that names the fault; cancellation still throws
+    [Fact]
+    public void A_fault_inside_the_classifier_is_IsInsides_documented_failure_naming_it()
+    {
+        var box = new Box(10, 10, 10);
+        global::Kerf.Engine.Classification.SClassifier.t_failForTest = true;
+        ModelingException e;
+        try
+        {
+            e = Assert.Throws<ModelingException>(() => box.IsInside(new Point3D(5, 5, 5)));
+        }
+        finally
+        {
+            global::Kerf.Engine.Classification.SClassifier.t_failForTest = false;
+        }
+        Assert.Equal(global::Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown, e.Error.Code);
+        Assert.Contains("failed", e.Error.Message, StringComparison.Ordinal);
+        Assert.Contains(e.Diagnostics, d => d.Code == global::Kerf.Measurement.MeasurementDiagnostics.ClassificationFailed
+                                            && d.Message.Contains("InvalidOperationException", StringComparison.Ordinal));
+        Assert.True(box.IsInside(new Point3D(5, 5, 5)));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using (global::Kerf.Cancellation.Use(cancelled.Token))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => new Box(10, 10, 10).IsInside(new Point3D(4, 3, 2)));
+        }
+    }
 }

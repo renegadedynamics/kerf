@@ -206,10 +206,19 @@ internal static class Failures
     /// </summary>
     internal static Containment Classified(in Shape shape, Point3D point, double tolerance)
     {
-        Containment state = shape.ClassifyPoint(point, tolerance).ValueOrFailure();
-        return state != Containment.Unknown ? state
-            : throw Expected(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the solid couldn't be decided: no line the classifier tried from it could be proved to cross the solid's curved faces where it does. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close)."));
+        Result<Containment> classified = shape.ClassifyPoint(point, tolerance);
+        // Where the kernel's classifier failed (kernel decision 97403), its warning naming the fault isn't raised alone (a
+        // member whose value can't carry a warning would throw it as its own error): it follows this error, which says so
+        bool failed = classified.Diagnostics.Any(d => d.Code == MeasurementDiagnostics.ClassificationFailed);
+        Containment state = failed ? Containment.Unknown
+            : classified.ValueOrFailure();
+        if (state != Containment.Unknown)
+            return state;
+        throw Expected(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the solid couldn't be decided: ")
+            + (failed ? "the kernel's classifier failed (the next diagnostic says how): a fault of the kernel, or a shape damaged past what it can read."
+                      : "no line the classifier tried from it could be proved to cross the solid's curved faces where it does. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close)."),
+            kernel: classified.Diagnostics.Where(d => d.Code == MeasurementDiagnostics.ClassificationFailed).ToImmutableArray());
     }
 
     /// <summary>

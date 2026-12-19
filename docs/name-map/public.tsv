@@ -3175,6 +3175,7 @@ Kerf.Measurement.MeasurementDiagnostics.BoxFallback			diagnostic	code measuremen
 Kerf.Measurement.MeasurementDiagnostics.BoxMeasured			diagnostic	code measurement.box-measured; was Kerf.Measurement.MeasureOperations.BoxMeasured
 Kerf.Measurement.MeasurementDiagnostics.BoxUnknown			diagnostic	code measurement.box-unknown; was Kerf.Measurement.MeasureOperations.BoxUnknown
 Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown		classification_unknown	diagnostic	code measurement.classification-unknown; was Kerf.Measurement.MeasureOperations.ClassificationUnknown; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.ClassificationUnknown
+Kerf.Measurement.MeasurementDiagnostics.ClassificationFailed			diagnostic	code measurement.classification-failed; Kerf's own
 Kerf.Measurement.MeasurementDiagnostics.DistanceFailed			diagnostic	code measurement.distance-failed; was Kerf.Measurement.MeasureOperations.DistanceFailed
 Kerf.Measurement.MeasurementDiagnostics.DistanceUnproven			diagnostic	code measurement.distance-unproven; was Kerf.Measurement.MeasureOperations.DistanceUnproven
 Kerf.Measurement.MeasurementDiagnostics.IntersectionMayBeTwo			diagnostic	code measurement.intersection-may-be-two; new in 0.12.0 (decision 3223): where an edge meets a face

@@ -11,3 +11,6 @@
   by an index none could set where every extremum was infinitely far, and threw `OutOfRangeException`
   ("NCollection_Sequence::Value") out of `ExtPS` (so `Surface.Project` answered no point). It now adds nothing there, and
   the extrema are OCCT's.
+- **A point's classification never lets an unexpected exception out** (decision 97403): `ClassifyPoint` and `Classify`
+  answer `Containment.Unknown` with the warning `measurement.classification-failed`, which names the exception's type,
+  message and where it was thrown. Cancellation and the caller's misuse (a point past 2e100, a NaN tolerance) still throw.
