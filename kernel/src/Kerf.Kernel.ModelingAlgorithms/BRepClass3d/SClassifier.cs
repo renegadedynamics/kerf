@@ -317,6 +317,17 @@ internal class SClassifier
             return;
         }
 
+        // Kerf (decision 97402): a solid whose box reaches past the kernel's infinity, 2e100, though no direction of it is
+        // open (a face damaged out of proportion, a pole at 1e300): a line's crossings with that face square its
+        // coordinates past a double's range, and its intersector threw a zero-norm direction from inside the classifier.
+        // No line through the point can be followed across it, so undecided
+        if (solidExplorer.BoxPastInfinity())
+        {
+            _why = "the solid's box reaches past the kernel's infinity, 2e100, though no direction of it is open (a face damaged out of proportion), so no line from it can be followed across the solid";
+            _state = 5;
+            return;
+        }
+
         // Kerf: kept by the explorer for a frozen shape (unit 12Y)
         IndexedMap<Shape, NCollection_List<Shape>> mapEF = solidExplorer.GetMapEF();
 

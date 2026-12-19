@@ -16,14 +16,17 @@ public class NearestFootTests
 {
     // A bicubic Bézier patch about 30 x 30, and a point 8 above its corner region where OCCT's nearest extremum is 8.454
     // away and the surface passes within 7.953
-    private static BezierSurface Patch()
+    private static BezierSurface Patch() => Scaled(1);
+
+    // The patch with its poles times a scale
+    private static BezierSurface Scaled(double scale)
     {
         double[] c = [2, -1, -7, 4, 7, -4, 2, 20, -6, -4, 32, -9, 6, 0, -2, 8, 12, -5, 12, 17, -8, 9, 29, 5,
                       23, 3, 3, 23, 7, 4, 23, 24, -8, 16, 29, 7, 31, 2, 4, 27, 6, -5, 28, 20, 9, 30, 26, 0];
         var poles = new Point3D[16];
         for (int i = 0; i < 16; i++)
         {
-            poles[i] = new Point3D(c[3 * i], c[3 * i + 1], c[3 * i + 2]);
+            poles[i] = new Point3D(c[3 * i] * scale, c[3 * i + 1] * scale, c[3 * i + 2] * scale);
         }
         return new BezierSurface(new Grid<Point3D>(poles, 4, 4));
     }
@@ -137,5 +140,48 @@ public class NearestFootTests
         }
         Assert.True(ext.SquareDistance(1) > ext.SquareDistance(nearest));
         Assert.Equal(0, new ExtPS().NearestIndex());
+    }
+
+    // Decision 97401: a surface damaged out of doubles (poles near 1e201, as a file damaged to 1e300 has) puts every
+    // extremum OCCT finds at an infinite square distance. The recovery read the nearest extremum's index, which no
+    // extremum could set, and threw NCollection_Sequence::Value (classifying a point of DamagedFiles/1822-loft.brep);
+    // now it adds nothing, and the extrema are OCCT's
+    [Fact]
+    public void Extrema_whose_distances_are_all_infinite_get_no_recovered_point_and_dont_throw()
+    {
+        var adaptor = new SurfaceAdaptor(Scaled(1e200));
+        var p = new Point3D(35, 20, -2);
+        var ext = new ExtPS(p, adaptor, 1e-9, 1e-9, ExtFlag.ExtFlag_MIN);
+        Assert.True(ext.IsDone);
+        // The failing configuration: extrema found, none at a finite distance
+        Assert.True(ext.ExtCount > 0);
+        for (int i = 1; i <= ext.ExtCount; i++)
+        {
+            Assert.True(double.IsPositiveInfinity(ext.SquareDistance(i)), $"{i}: {ext.SquareDistance(i):R}");
+        }
+        GenExtPS.t_asOcct = true;
+        try
+        {
+            Assert.Equal(ext.ExtCount, new ExtPS(p, adaptor, 1e-9, 1e-9, ExtFlag.ExtFlag_MIN).ExtCount);
+        }
+        finally
+        {
+            GenExtPS.t_asOcct = false;
+        }
+    }
+
+    // The near miss: scaled to 1e150, every square distance is finite (about 1e302), and the recovery still adds the
+    // nearest point where OCCT's extrema end further, as at scale 1
+    [Fact]
+    public void Extrema_at_a_huge_but_finite_scale_still_get_the_recovered_point()
+    {
+        const double Scale = 1e150;
+        BezierSurface s = Scaled(Scale);
+        var p = new Point3D(35 * Scale, 20 * Scale, -2 * Scale);
+        SurfacePoint[] occt = AsOcct(s, p);
+        var now = s.Project(p);
+        Assert.All(now, e => Assert.True(double.IsFinite(e.Distance)));
+        Assert.Equal(occt.Length + 1, now.Length);
+        Assert.InRange(now[0].Distance / Scale, Searched(Patch(), new Point3D(35, 20, -2)) - 1e-6, Searched(Patch(), new Point3D(35, 20, -2)) + 1e-6);
     }
 }

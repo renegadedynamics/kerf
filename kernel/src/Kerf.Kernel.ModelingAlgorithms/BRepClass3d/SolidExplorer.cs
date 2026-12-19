@@ -1401,20 +1401,44 @@ internal class SolidExplorer
     /// <summary>Kerf (decision 2796): the diagonal of the shape's box, or 0 for a shape without one.</summary>
     internal double BoxDiagonal()
     {
+        Box bounds = EnsureBounds();
+        if (bounds.IsVoid || bounds.IsWhole)
+        {
+            return 0;
+        }
+
+        bounds.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
+        return Math.Sqrt((xmax - xmin) * (xmax - xmin) + (ymax - ymin) * (ymax - ymin) + (zmax - zmin) * (zmax - zmin));
+    }
+
+    private Box EnsureBounds()
+    {
         if (_bounds is null)
         {
             Box box = new();
             Bounds.Add(_shape, ref box, false);
             _bounds = box;
         }
+        return _bounds.Value;
+    }
 
-        if (_bounds.Value.IsVoid || _bounds.Value.IsWhole)
+    /// <summary>
+    /// Kerf (decision 97402): true where the shape's box, open in no direction, reaches past the kernel's infinity
+    /// (<see cref="global::Kerf.Engine.Foundation.Precision.Infinite"/>, 2e100) on some side: a face damaged out of
+    /// proportion. An open box (an infinite face's) gives 1e100 on its open sides and is never past it.
+    /// </summary>
+    internal bool BoxPastInfinity()
+    {
+        Box box = EnsureBounds();
+        if (box.IsVoid || box.IsOpen)
         {
-            return 0;
+            return false;
         }
 
-        _bounds.Value.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
-        return Math.Sqrt((xmax - xmin) * (xmax - xmin) + (ymax - ymin) * (ymax - ymin) + (zmax - zmin) * (zmax - zmin));
+        box.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
+        double at = global::Kerf.Engine.Foundation.Precision.Infinite();
+        return !(Math.Abs(xmin) < at && Math.Abs(ymin) < at && Math.Abs(zmin) < at
+                 && Math.Abs(xmax) < at && Math.Abs(ymax) < at && Math.Abs(zmax) < at);
     }
 
     /// <summary>

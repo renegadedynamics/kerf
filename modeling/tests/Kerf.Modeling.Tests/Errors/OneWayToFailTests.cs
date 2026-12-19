@@ -425,4 +425,19 @@ public class OneWayToFailTests
         var stray = Hollow(TwoBoxes, -2, new ModelOffsetOptions { Openings = [global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value] });
         Assert.Equal(ModelingDiagnostics.ForeignSelection, stray.Error!.Code);
     }
+
+    // Kernel decisions 97401 and 97402: IsInside on a loft damaged to 1e300 (a kernel fixture) let an
+    // OutOfRangeException ("NCollection_Sequence::Value") out of the kernel's classifier; now the point is undecided, and
+    // IsInside throws its documented failure
+    [Fact]
+    public void IsInside_on_a_loft_damaged_to_1e300_throws_its_documented_failure()
+    {
+        string path = Path.Combine(ApiSurface.RepositoryRoot(), "kernel", "tests", "Kerf.Kernel.DataExchange.Tests", "DamagedFiles", "1822-loft.brep");
+        var solid = Assert.Single(Importers.ImportBrep(path).Value.Solids());
+        foreach (Point3D point in (Point3D[])[new(5, 5, 6), new(9.65239603987541, 4.212016120651744, 10.780306018320985)])
+        {
+            var e = Assert.Throws<ModelingException>(() => solid.IsInside(point));
+            Assert.Equal(global::Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown, e.Error.Code);
+        }
+    }
 }
