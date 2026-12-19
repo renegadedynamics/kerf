@@ -62,11 +62,29 @@ internal static class SewingGaps
     /// and every other within half the largest, up to <see cref="MostRefined"/>).
     /// </summary>
     internal static (double Value, Point3D At, bool Capped) Largest(Edge edge, Func<Point3D, double> distance)
+        => Largest(edge, (_, p) => distance(p), null);
+
+    /// <summary>
+    /// As <see cref="Largest(Edge, Func{Point3D, double})"/>, of a function of the edge's parameter and its point there,
+    /// sampled at <paramref name="extra"/> parameters too (another curve's knots, as a pcurve's, decision 96002).
+    /// </summary>
+    internal static (double Value, Point3D At, bool Capped) Largest(Edge edge, Func<double, Point3D, double> deviation, IReadOnlyCollection<double>? extra)
     {
         var ts = Parameters(edge, out var curve, out bool capped);
         if (curve is null || ts.Count == 0)
             return (0, default, false);
-        var values = ts.Select(t => distance(curve.Evaluate(t))).ToArray();
+        if (extra is { Count: > 0 })
+        {
+            double a = ts[0], b = ts[^1];
+            var set = new SortedSet<double>(ts);
+            foreach (var t in extra)
+                if (t > a && t < b)
+                    set.Add(t);
+            ts = [.. set];
+        }
+        var values = new double[ts.Count];
+        for (int i = 0; i < ts.Count; i++)
+            values[i] = deviation(ts[i], curve.Evaluate(ts[i]));
         int best = 0;
         for (int i = 1; i < values.Length; i++)
             if (values[i] > values[best])
@@ -85,7 +103,7 @@ internal static class SewingGaps
             double lo = ts[Math.Max(0, i - 1)], hi = ts[Math.Min(ts.Count - 1, i + 1)];
             const double g = 0.6180339887498949;
             double x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo);
-            double f1 = distance(curve.Evaluate(x1)), f2 = distance(curve.Evaluate(x2));
+            double f1 = deviation(x1, curve.Evaluate(x1)), f2 = deviation(x2, curve.Evaluate(x2));
             for (int s = 0; s < Steps && hi - lo > 1e-15 * Math.Max(1, Math.Abs(hi)); s++)
             {
                 if (f1 >= f2)
@@ -93,14 +111,14 @@ internal static class SewingGaps
                     hi = x2;
                     (x2, f2) = (x1, f1);
                     x1 = hi - g * (hi - lo);
-                    f1 = distance(curve.Evaluate(x1));
+                    f1 = deviation(x1, curve.Evaluate(x1));
                 }
                 else
                 {
                     lo = x1;
                     (x1, f1) = (x2, f2);
                     x2 = lo + g * (hi - lo);
-                    f2 = distance(curve.Evaluate(x2));
+                    f2 = deviation(x2, curve.Evaluate(x2));
                 }
             }
             foreach (var (x, f) in new[] { (x1, f1), (x2, f2) })

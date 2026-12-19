@@ -823,7 +823,7 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   measures off the loop) leaves the loop to the Coons patch or the plate.
 - **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
   `modeling.patch-timed-out`, with the limit.
-- **`Enclose`** sews faces of any surface within 1e-6 mm (or `EncloseOptions.Tolerance`) into one solid, turned outward,
+- **`Enclose`** sews faces of any surface within its default tolerance (or `EncloseOptions.Tolerance`) into one solid, turned outward,
   and checks what it made. Faces that leave edges free fail `modeling.enclose-open`, the free edges its shapes, each
   opening listed (see *Sewing* below); an edge shared by more than two faces, `modeling.enclose-not-manifold`; faces that
   cross one another, `modeling.enclose-self-intersects`, the two faces its shapes; a solid with no volume,
@@ -833,9 +833,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 ### Sewing: openings, gaps and quilts
 
 `Enclose` makes a solid of faces that close; `Sew` makes one sheet of faces that needn't (an open quilt of patches,
-network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, 1e-6 mm by
-default, and never grows a tolerance silently: a gap it closed past the edges' own tolerances is the warning
-`modeling.sew-tolerance-raised`, with the gap and where.
+network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, by default
+the larger of 1e-6 mm and 1e-11 of the diagonal of the faces' box (so 1e-6 mm for anything up to 100 m across, and
+1e-11 of a larger model's size); a tolerance you give is used as given. None grows a tolerance silently: a gap closed past the edges'
+own tolerances is the warning `modeling.sew-tolerance-raised`, with the gap and where.
 
 ```csharp
 Part box = new Box(20, 20, 10);
@@ -872,6 +873,22 @@ Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == Ge
 - **Gaps closed.** Two edges each within its own tolerance of a curve may be the sum of their tolerances apart; a sewn
   edge made of edges further apart than that is said, `modeling.sew-tolerance-raised` (`gap`, `tolerance`, `count`,
   `x`, `y`, `z`, the sewn edges its shapes). The result carries it, and so does every part made from it.
+- **Raised tolerances.** The sewing may keep an edge that lies off one of its faces by more than the tolerance it gave it
+  (a wall's top with a bump, sewn to a flat top: the bump stays in the edge). Every edge sewn from two or more edges is
+  measured against its own faces, as the kernel reads a tolerance (its curve against the face's surface through its
+  curve on the face), and one lying further off has its tolerance raised to state it: 1.1 times its largest deviation,
+  its vertices with it. The warning says how many were raised and to what (`raised`, `distance`, `raised-tolerance`).
+  The faces you gave are not changed. Where 1.1 times the deviation is past the tolerance you gave, the result is
+  refused, `modeling.sew-inconsistent`. **A raised tolerance is a wider fuzz:** later Booleans and checks treat
+  anything within it of that edge as touching it, and **features smaller than about ten times the raised tolerance near
+  that edge may be lost by later Booleans** (a notch of 0.04 cut at an edge raised to 0.0656 vanishes; the Boolean
+  warns `boolean.loose-input`). Sew with the smallest tolerance that closes your gaps.
+
+  ```csharp
+  // A wall whose top has a bump of 0.05, sewn at 0.1 to a flat top: the edge keeps the bump, 0.05 off the top's plane
+  Result<Part> bumped = Enclose([.. faces], new EncloseOptions { Tolerance = 0.1 });
+  // warning sew-tolerance-raised: raised 1, distance 0.0597 (the spline through the bump overshoots it), raised-tolerance 0.0656
+  ```
 - **`Sew`** takes faces of any surface (and shapes holding them) and makes one sheet, a `Sketch` of one shell, checked
   valid with no edge on more than two faces, or fails `modeling.sheet-failed`. `SheetOptions.MergeCoplanar` merges the
   faces in one plane that touch first.

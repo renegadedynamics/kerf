@@ -1022,15 +1022,21 @@ public static class ModelingDiagnostics
     /// of the two largest), within the sewing tolerance (decision 94502). The sewn edges carry tolerances that cover it.
     /// Values <c>gap</c> (mm, the largest), <c>tolerance</c> (what the edges there allow), <c>count</c> (edges) and
     /// <c>x</c>, <c>y</c>, <c>z</c> (where); the sewn edges are its shapes: <c>modeling.sew-tolerance-raised</c> (decision 94507 measures it).
+    /// A sewn edge lying further from its own faces than the tolerance the sewing gave it (its same-parameter deviation) has
+    /// its tolerance raised to 1.1 times that, said even where no gap passed the edges' tolerances (<c>count</c> 0;
+    /// decision 96002): values <c>raised</c> (how many), <c>distance</c> (the largest deviation) and
+    /// <c>raised-tolerance</c> (the largest raised to). A raised tolerance widens the fuzz of later Booleans near the edge:
+    /// features smaller than about ten times it there may be lost.
     /// </summary>
     public static DiagnosticCode SewToleranceRaised { get; } = new("modeling.sew-tolerance-raised");
 
     /// <summary>
     /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/>,
     /// <see cref="Operations.Openings"/> or a sheet's 2D fillet, chamfer or <c>CutSheet</c> made an edge further from its
-    /// own faces than the tolerance it states, closing a gap past that tolerance: the result would understate its
-    /// tolerance, so it is refused (decision 94509). Values <c>distance</c> (the edge from its faces), <c>tolerance</c>
-    /// (what it states), <c>gap</c> (what it closed), <c>x</c>, <c>y</c>, <c>z</c>; the edge and its faces are its shapes:
+    /// own faces than the tolerance it states, 1.1 times that deviation past the sewing tolerance asked (or too long to measure in full,
+    /// <c>capped</c> 1), so no tolerance within what was asked states it, and the result is refused (decisions 94509,
+    /// 96002); or the sewn shape, its tolerances raised, isn't valid. Values <c>distance</c> (the edge from its faces),
+    /// <c>tolerance</c> (what it states), <c>gap</c> (what it closed), <c>x</c>, <c>y</c>, <c>z</c>; the edge and its faces are its shapes:
     /// <c>modeling.sew-inconsistent</c>.
     /// </summary>
     public static DiagnosticCode SewInconsistent { get; } = new("modeling.sew-inconsistent");

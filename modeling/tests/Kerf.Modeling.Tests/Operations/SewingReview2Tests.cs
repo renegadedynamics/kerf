@@ -74,14 +74,11 @@ public class SewingReview2Tests(ITestOutputHelper output)
         Assert.NotNull(said);
         Assert.True(V(said!, "gap") >= truth * 0.999, $"stated {V(said!, "gap")} below the true {truth}");
         Assert.True(V(said!, "gap") <= truth * 1.001, $"stated {V(said!, "gap")} past the true {truth}");
-        if (said.Code == ModelingDiagnostics.SewInconsistent)
-        {
-            Assert.False(made.IsSuccess);
-            Assert.True(V(said, "distance") > V(said, "tolerance"));
-            Assert.True(V(said, "distance") >= truth * 0.999);
-        }
-        else
-            Assert.Equal(0, V(said, "capped"));
+        // Since lane TRA the kept spline's tolerance is raised to state how far it lies (decision 96002), not refused
+        Assert.Equal(ModelingDiagnostics.SewToleranceRaised, said!.Code);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(0, V(said, "capped"));
+        Assert.True(V(said, "raised") == 0 || V(said, "distance") >= truth * 0.999);
         // Never hang Swarf: an edge of 800 spans was 8 s (Release) for this Enclose; a loose bound for Debug and a loaded machine
         Assert.True(sw.ElapsedMilliseconds < 20_000, $"{sw.ElapsedMilliseconds} ms");
     }
