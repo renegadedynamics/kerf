@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Classification;
+using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Exchange.Brep.Binary;
 using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Topology;
@@ -208,6 +209,99 @@ public class ClassifierSeamTests
         }
 
         Assert.Equal(past, count);
+    }
+
+    // A face on the surface whose pcurves are the rectangle [u0, u1] x [v0, v1] (lines), whatever the surface's range (the
+    // review of the first round's helper)
+    private static Face Rect(Surface s, double u0, double u1, double v0, double v1)
+    {
+        var w = new MakeWire();
+        (Point2D a, Point2D b)[] sides = [(new(u0, v0), new(u1, v0)), (new(u1, v0), new(u1, v1)), (new(u1, v1), new(u0, v1)), (new(u0, v1), new(u0, v0))];
+        foreach (var (a, b) in sides)
+        {
+            var d = new Vector2D(a, b);
+            w.Add(new MakeEdge(new LineCurve2D(a, new Direction2D(d.X, d.Y)), s, 0.0, d.Magnitude).InternalEdge());
+        }
+
+        Face f = new MakeFace(s, w.InternalWire()).InternalFace();
+        Kerf.Engine.Construction.Library.BrepLibrary.BuildCurves3d(f);
+        return f;
+    }
+
+    // Review of the first round, 1: a cubic sheet on [0, 1]^2, x = 10u, y = 10v, z a bump, its face reaching u = -0.1 (x = -1).
+    // Lines down through x = -0.5 and -0.05 cross the carried-on strip, outside the hull of the surface's own poles, which
+    // MayCross reads: the patches' poles are asked there, and the crossing is found
+    [Fact]
+    public void A_line_through_the_carried_on_strip_is_searched()
+    {
+        var poles = new Point3D[16];
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                poles[(i * 4) + j] = new Point3D(10.0 * i / 3, 10.0 * j / 3, (i is 1 or 2 && j is 1 or 2) ? 1 : 0);
+            }
+        }
+
+        var sheet = new BSplineSurface(new Grid<Point3D>(poles, 4, 4), [0, 1], [0, 1], [4, 4], [4, 4], 3, 3);
+        Face face = Rect(sheet, -0.1, 1, 0, 1);
+        Assert.True(SplinePatches.ReachesPast(face));
+        SplinePatches patches = Assert.IsType<SplinePatches>(SplinePatches.Of(face));
+        Assert.True(patches.CarriedOn);
+        foreach (double x in new[] { -0.5, -0.05 })
+        {
+            var line = new Line3D(new Point3D(x, 5, 5), new Direction3D(0, 0, -1));
+            Assert.False(RayProof.MayCross(face, line, 0, 10));
+            Assert.True(RayProof.MayCross(patches, line, 0, 10));
+            var found = new List<RayProof.Crossing>();
+            Assert.Equal(RayProof.Outcome.Proved, RayProof.Crossings(patches, line, 0, 10, found));
+            RayProof.Crossing only = Assert.Single(found);
+            Assert.Equal(x / 10, only.U, 9);
+        }
+
+        // Beyond the strip, clear of both
+        var clear = new Line3D(new Point3D(-1.5, 5, 5), new Direction3D(0, 0, -1));
+        Assert.False(RayProof.MayCross(patches, clear, 0, 10));
+    }
+
+    // Review of the first round, 2: a patch carried on r widths by de Casteljau has its poles' rounding grown by up to
+    // (1 + 2r)^degree, which the proof's guards are widened by; past 2^16 the face has no patches. Degree 25 carried 0.3 of
+    // its span (1.6^25 = 1.3e5) is refused; degree 3 carried a whole span (27) and a cubic whose last span is 1e-6 wide
+    // carried 1e-5 past it (21^3 = 9261) are accepted, the carried-on patch the surface's own polynomial
+    [Theory]
+    [InlineData(25, 1.0, 0.3, false)]
+    [InlineData(3, 1.0, 1.0, true)]
+    [InlineData(3, 1e-6, 10.0, true)]
+    public void A_patch_is_carried_on_only_as_far_as_its_rounding_allows(int degree, double lastSpan, double spans, bool accepted)
+    {
+        var rng = new Random(7 + degree);
+        double[] uKnots = lastSpan < 1 ? [0, 0.5, 1 - lastSpan, 1] : [0, 1];
+        int[] uMults = lastSpan < 1 ? [degree + 1, 1, 1, degree + 1] : [degree + 1, degree + 1];
+        int nu = uMults.Sum() - degree - 1, nv = 4;
+        var poles = new Point3D[nu * nv];
+        for (int k = 0; k < poles.Length; k++)
+        {
+            poles[k] = new Point3D(1000 + (100 * rng.NextDouble()), 100 * rng.NextDouble(), 100 * rng.NextDouble());
+        }
+
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, nu, nv), uKnots, [0, 1], uMults, [4, 4], degree, 3);
+        double past = spans * lastSpan;
+        Face face = Rect(surface, 0, 1 + past, 0, 1);
+        SplinePatches? patches = SplinePatches.Of(face);
+        Assert.Equal(accepted, patches is not null);
+        if (patches is null)
+        {
+            return;
+        }
+
+        SplinePatches.Patch end = patches.Patches.MaxBy(p => p.U1);
+        Assert.True(end.U1 >= 1 + past - 1e-12 && end.Growth > 1);
+        for (int a = 0; a <= 4; a++)
+        {
+            double u = end.U0 + ((end.U1 - end.U0) * a / 4);
+            Point3D actual = Evaluate(end, a / 4.0, 0.5), expected = surface.Value(u, 0.5);
+            Assert.True(new Vector3D(expected, actual).Magnitude < 1e-12 * 1200 * end.Growth, $"{u}: {new Vector3D(expected, actual).Magnitude}");
+        }
     }
 
     // A patch's point at (s, t) of its own [0, 1] x [0, 1], by de Casteljau in homogeneous form

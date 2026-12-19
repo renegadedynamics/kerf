@@ -19,11 +19,16 @@ namespace Kerf.Engine.Classification;
 /// </remarks>
 internal sealed class SplinePatches
 {
-    /// <summary>A patch: its poles (x·w, y·w, z·w, w for each, the U index running slowest), its degrees and its range on the surface.</summary>
-    internal readonly record struct Patch(double[] Poles, int UDegree, int VDegree, double U0, double U1, double V0, double V1);
+    /// <summary>
+    /// A patch: its poles (x·w, y·w, z·w, w for each, the U index running slowest), its degrees and its range on the surface;
+    /// and how many times its poles' rounding may have grown past a patch cut from the surface's own range (decision 96302:
+    /// a patch carried on past it), by which every rounding guard that reads its poles is widened. 1 for any other patch.
+    /// </summary>
+    internal readonly record struct Patch(double[] Poles, int UDegree, int VDegree, double U0, double U1, double V0, double V1, double Growth = 1);
 
-    private SplinePatches(Surface surface, Transform3D placement, bool reversed, Patch[] patches)
+    private SplinePatches(Surface surface, Transform3D placement, bool reversed, Patch[] patches, bool carriedOn)
     {
+        CarriedOn = carriedOn;
         Surface = surface;
         Placement = placement;
         Reversed = reversed;
@@ -41,6 +46,13 @@ internal sealed class SplinePatches
 
     /// <summary>The patches.</summary>
     public Patch[] Patches { get; }
+
+    /// <summary>
+    /// Kerf (decision 96302): true where some patch was carried on past the surface's range: those lie outside the hull of
+    /// the surface's own poles, which <see cref="RayProof.MayCross(in Face, in Line3D, double, double)"/> reads, so a line's
+    /// reach must be asked of the patches' (<see cref="RayProof.MayCross(SplinePatches, in Line3D, double, double)"/>).
+    /// </summary>
+    public bool CarriedOn { get; }
 
     /// <summary>
     /// The face's surface as patches over its parameter box, or null where it isn't a B-spline or Bézier surface, an edge has
@@ -125,7 +137,28 @@ internal sealed class SplinePatches
             return null;
         }
 
-        return new SplinePatches(basis, trsf, face.Orientation == Orientation.Reversed, [.. patches]);
+        bool carriedOn = uTurns.Any(t => t.Before > 0 || t.After > 0) || vTurns.Any(t => t.Before > 0 || t.After > 0);
+        return new SplinePatches(basis, trsf, face.Orientation == Orientation.Reversed, [.. patches], carriedOn);
+    }
+
+    /// <summary>
+    /// Kerf (decision 96302): true where the face is a B-spline or Bézier face whose box passes its surface's range past the
+    /// rounding slack along a parameter that isn't periodic: its patches would be carried on there. Read from the pcurves'
+    /// reach, without cutting the surface into patches.
+    /// </summary>
+    public static bool ReachesPast(in Face face)
+    {
+        Surface? surface = Tool.Surface(face, out _);
+        Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+        if (basis is not (BSplineSurface or BezierSurface))
+        {
+            return false;
+        }
+
+        BrepTools.ReachedUVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        basis.ParameterBounds(out double su0, out double su1, out double sv0, out double sv1);
+        double slackU = 1e-9 * (Math.Abs(su0) + Math.Abs(su1) + 1), slackV = 1e-9 * (Math.Abs(sv0) + Math.Abs(sv1) + 1);
+        return (!basis.IsUPeriodic && (u0 < su0 - slackU || u1 > su1 + slackU)) || (!basis.IsVPeriodic && (v0 < sv0 - slackV || v1 > sv1 + slackV));
     }
 
     // Most turns of a periodic surface a face's box is cut into; a box wider is no face's, and has no proof
@@ -151,7 +184,8 @@ internal sealed class SplinePatches
 
         // Kerf (decision 96302): past a surface that isn't periodic, the face's box reaches where the surface is evaluated
         // by its end spans' polynomials carried on (as its intersector and the classifier's 2D tests evaluate it there);
-        // the end patches are carried on as far, by the caller, so the proof covers that too. Within the face's range only
+        // the end patches are carried on as far, by the caller (Extended), and the proof asks their poles' reach where the
+        // face reaches past (MayCross of the patches). Within the face's range only
         if (!periodic)
         {
             double a = Math.Max(lo, s0), b = Math.Min(hi, s1);
@@ -177,9 +211,14 @@ internal sealed class SplinePatches
         return pieces.Count is > 0 and <= MaxTurns + 1 ? pieces : null;
     }
 
+    // The most a carried-on patch's rounding may grow: de Casteljau's split at t outside [0, 1] weighs each step by |1 - t| +
+    // |t| = 1 + 2r (r how far past, in widths of the patch), so after n steps the poles' rounding is at most (1 + 2r)^n
+    // times theirs; past 2^16 (about 1e-11 of the poles' size) no patches
+    private const double MostGrowth = 65536;
+
     // Kerf (decision 96302): a patch at an end of [a, b] x [c, d] carried on past it, by its own polynomial (de Casteljau's
-    // split outside [0, 1]), as far as the face's box reaches; null where that is more than the patch's own width (a face
-    // reaching so far past its surface is no face the proof can stand for) or a weight comes to 0 or less
+    // split outside [0, 1]), as far as the face's box reaches, its Growth the bound (1 + 2r)^degree on how much its poles'
+    // rounding grew, each way it was carried; null where that passes MostGrowth, or a weight comes to 0 or less
     private static Patch? Extended(Patch patch, double a, double b, double c, double d, double uBefore, double uAfter, double vBefore, double vAfter)
     {
         // A patch is at an end where its side is the piece's, to the rounding of the knots the converter cut it at
@@ -187,7 +226,17 @@ internal sealed class SplinePatches
         double eu = 1e-12 * (Math.Abs(a) + Math.Abs(b) + 1), ev = 1e-12 * (Math.Abs(c) + Math.Abs(d) + 1);
         bool low = uBefore > 0 && patch.U0 <= a + eu, high = uAfter > 0 && patch.U1 >= b - eu;
         bool below = vBefore > 0 && patch.V0 <= c + ev, above = vAfter > 0 && patch.V1 >= d - ev;
-        if ((low && uBefore > du) || (high && uAfter > du) || (below && vBefore > dv) || (above && vAfter > dv))
+        double growth = 1;
+        foreach ((bool carried, double past, double width, int degree) in new[]
+                 { (low, uBefore, du, patch.UDegree), (high, uAfter, du, patch.UDegree), (below, vBefore, dv, patch.VDegree), (above, vAfter, dv, patch.VDegree) })
+        {
+            if (carried)
+            {
+                growth *= Math.Pow(1 + (2 * past / width), degree);
+            }
+        }
+
+        if (!(growth <= MostGrowth))
         {
             return null;
         }
@@ -222,7 +271,7 @@ internal sealed class SplinePatches
             }
         }
 
-        return patch;
+        return patch with { Growth = patch.Growth * growth };
     }
 
     private static Patch Homogeneous(BezierSurface bezier, in Transform3D trsf, double u0, double u1, double v0, double v1)
@@ -340,7 +389,7 @@ internal static class RayProof
 
     /// <summary>
     /// Kerf (decision 2702): true if the face's surface is a B-spline or Bézier surface (trimmed or not), the only faces
-    /// <see cref="MayCross"/> can be true for: the face index lists them for the classifier's proof.
+    /// <see cref="MayCross(in Face, in Line3D, double, double)"/> can be true for: the face index lists them for the classifier's proof.
     /// </summary>
     public static bool IsSpline(in Face face) => SplineSurface(face, out _) is BSplineSurface or BezierSurface;
 
@@ -403,6 +452,40 @@ internal static class RayProof
 
         // The rounding of the coordinates, absolute, as the patches' boxes are widened
         double reach = 1e-12 * (1 + size);
+        return !(aMin > reach || aMax < -reach || bMin > reach || bMax < -reach || cMin > to + reach || cMax < from - reach);
+    }
+
+    /// <summary>
+    /// Kerf (decision 96302): false if the box of all the patches' poles, seen along the line, keeps clear of it over
+    /// [<paramref name="from"/>, <paramref name="to"/>]: for a face whose patches were carried on past its surface's range,
+    /// which lie outside the hull of the surface's own poles.
+    /// </summary>
+    public static bool MayCross(SplinePatches patches, in Line3D line, double from, double to)
+    {
+        var frame = new Frame(line, from, to);
+        double aMin = double.MaxValue, aMax = double.MinValue, bMin = double.MaxValue, bMax = double.MinValue;
+        double cMin = double.MaxValue, cMax = double.MinValue, growth = 1;
+        double size = Math.Max(Math.Abs(frame.O.X), Math.Max(Math.Abs(frame.O.Y), Math.Abs(frame.O.Z)));
+        foreach (SplinePatches.Patch patch in patches.Patches)
+        {
+            growth = Math.Max(growth, patch.Growth);
+            double[] h = patch.Poles;
+            for (int k = 0; k < h.Length; k += 4)
+            {
+                double w = h[k + 3];
+                if (!(w > 0))
+                {
+                    return true;
+                }
+
+                var p = new Vector3D((h[k] / w) - frame.O.X, (h[k + 1] / w) - frame.O.Y, (h[k + 2] / w) - frame.O.Z);
+                double a = p.Dot(frame.E1), b = p.Dot(frame.E2), c = p.Dot(frame.D);
+                (aMin, aMax, bMin, bMax, cMin, cMax) = (Math.Min(aMin, a), Math.Max(aMax, a), Math.Min(bMin, b), Math.Max(bMax, b), Math.Min(cMin, c), Math.Max(cMax, c));
+                size = Math.Max(size, Math.Max(Math.Abs(h[k] / w), Math.Max(Math.Abs(h[k + 1] / w), Math.Abs(h[k + 2] / w))));
+            }
+        }
+
+        double reach = 1e-12 * (1 + size) * growth;
         return !(aMin > reach || aMax < -reach || bMin > reach || bMax < -reach || cMin > to + reach || cMax < from - reach);
     }
 
@@ -513,14 +596,14 @@ internal static class RayProof
         }
 
         // The rounding of the poles' sums over the halvings, and of their coordinates seen along the line, absolute: the box
-        // is widened by it
-        double reach = 1e-12 * (1 + size);
+        // is widened by it, and by its growth where the patch was carried on (decision 96302)
+        double reach = 1e-12 * (1 + size) * patch.Growth;
         if (aMin > reach || aMax < -reach || bMin > reach || bMax < -reach || cMin > frame.To + reach || cMax < frame.From - reach)
         {
             return true;
         }
 
-        if (OneToOne(h, a, b, nu, nv, rational, size, weight))
+        if (OneToOne(h, a, b, nu, nv, rational, size, weight, patch.Growth))
         {
             if (Newton(surface, patch, frame, size, out Crossing crossing))
             {
@@ -589,7 +672,7 @@ internal static class RayProof
     // and W² > 0 scales a row without changing whether the matrix is singular. Each derivative's control points are the
     // differences of neighbouring poles (times the degree, which scales both terms of the determinant alike, so is left out)
     private static bool OneToOne(double[] h, ReadOnlySpan<double> a, ReadOnlySpan<double> b, int nu, int nv, bool rational, double size,
-                                 double weight)
+                                 double weight, double growth)
     {
         if (nu < 2 || nv < 2)
         {
@@ -609,7 +692,7 @@ internal static class RayProof
 
         // Each coefficient's rounding, absolute: of a coordinate held in numbers of `size`, times its weight, over the halvings;
         // a weight's own over the halvings. Each interval is widened by it, and each product and difference by its own rounding
-        double slack = 64 * Eps * (1 + size) * weight, slackW = 64 * Eps * weight;
+        double slack = 64 * Eps * (1 + size) * weight * growth, slackW = 64 * Eps * weight * growth;
         Interval au = Differences(ah, nu, nv, true).Widened(2 * slack), av = Differences(ah, nu, nv, false).Widened(2 * slack);
         Interval bu = Differences(bh, nu, nv, true).Widened(2 * slack), bv = Differences(bh, nu, nv, false).Widened(2 * slack);
         Interval det;

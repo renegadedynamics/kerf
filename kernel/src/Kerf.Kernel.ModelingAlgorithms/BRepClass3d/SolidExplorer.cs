@@ -57,6 +57,8 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
+    private Dictionary<Shape, bool>? _reachesPast;
+    private Dictionary<Shape, Box>? _faceBoxes;
 
     /// <summary>For tests (decision 96301): on this thread no face has patches, as where none could be cut.</summary>
     [ThreadStatic]
@@ -1200,6 +1202,36 @@ internal class SolidExplorer
     /// <see cref="RayProof"/>; null for any other face, or one whose surface can't be cut into patches. Made when first
     /// asked, and kept: a function of the face alone, so a kept classifier gives each point what a new one would.
     /// </summary>
+    /// <summary>Kerf (decision 96302): whether the face's patches are carried on past its surface's range, kept per face.</summary>
+    internal bool ReachesPast(in Face f)
+    {
+        _reachesPast ??= new Dictionary<Shape, bool>(ShapeHasher.Instance);
+        if (!_reachesPast.TryGetValue(f, out bool past))
+        {
+            past = SplinePatches.ReachesPast(f);
+            _reachesPast[f] = past;
+        }
+
+        return past;
+    }
+
+    /// <summary>
+    /// Kerf (decision 96302): false where the line keeps clear of the face's box (its surface over the face's parameters, kept
+    /// per face): for a face past its surface's range that has no patches, where only a line that may reach it is unproved.
+    /// </summary>
+    internal bool MayReach(in Face f, in Line3D l)
+    {
+        _faceBoxes ??= new Dictionary<Shape, Box>(ShapeHasher.Instance);
+        if (!_faceBoxes.TryGetValue(f, out Box box))
+        {
+            box = new Box();
+            Bounds.Add(f, ref box, false);
+            _faceBoxes[f] = box;
+        }
+
+        return box.IsVoid || !box.IsOut(l);
+    }
+
     internal SplinePatches? Patches(in Face f)
     {
         if (s_noPatches)

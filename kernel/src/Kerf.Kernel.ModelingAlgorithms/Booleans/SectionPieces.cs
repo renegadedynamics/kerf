@@ -218,6 +218,16 @@ internal sealed class SectionPieces
         }
         splitAlongU = nu >= nv;
         Box box = BoxOf(points);
+        if (patch.Growth > 1)
+        {
+            // Kerf (decision 96302): a carried-on patch's poles are good to the guard's 1e-12 of their size times their growth
+            double size = 0;
+            foreach (Point3D q in points)
+            {
+                size = Math.Max(size, Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z))));
+            }
+            box.Enlarge(1e-12 * (1 + size) * patch.Growth);
+        }
         if (!positive)
         {
             return new Piece(patch.U0, patch.U1, patch.V0, patch.V1, points, box, default, Math.PI);
@@ -231,7 +241,8 @@ internal sealed class SectionPieces
             largest = Math.Max(largest, Math.Max(Math.Abs(h[4 * k]), Math.Max(Math.Abs(h[(4 * k) + 1]), Math.Abs(h[(4 * k) + 2]))));
             heaviest = Math.Max(heaviest, h[(4 * k) + 3]);
         }
-        double rounding = rational ? 1e-14 * heaviest * largest : 1e-15 * largest / heaviest;
+        // Kerf (decision 96302): times how much a carried-on patch's poles' rounding may have grown
+        double rounding = (rational ? 1e-14 * heaviest * largest : 1e-15 * largest / heaviest) * patch.Growth;
         List<Vector3D> alongU = rational ? Derivative(h, nu, nv, true) : Differences(points, nu, nv, true);
         List<Vector3D> alongV = rational ? Derivative(h, nu, nv, false) : Differences(points, nu, nv, false);
         bool hasU = ConeOf(alongU, rounding, out Vector3D a, out double alpha);

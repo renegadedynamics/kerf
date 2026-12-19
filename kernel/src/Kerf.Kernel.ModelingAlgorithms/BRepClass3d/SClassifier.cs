@@ -743,13 +743,18 @@ internal class SClassifier
     private RayProof.Outcome ProveFace(SolidExplorer solidExplorer, in Face f, in Line3D l, double from, double reach, double nearer, double tol,
                                        ref List<RayProof.Crossing>? found, ref RayProof.Crossing? nearest, ref Face nearestFace)
     {
-        if (!RayProof.MayCross(f, l, from, reach))
+        // Kerf (decision 96302): a face whose box passes its surface's range reaches outside its surface's poles' hull, so
+        // there the patches' poles, carried on, are asked; where it has none, only a line that may reach the face's box is
+        // unproved below
+        if (!RayProof.MayCross(f, l, from, reach)
+            && (!solidExplorer.ReachesPast(f)
+                || (solidExplorer.Patches(f) is { } carried ? !RayProof.MayCross(carried, l, from, reach) : !solidExplorer.MayReach(f, l))))
         {
             return RayProof.Outcome.Proved;
         }
 
         // Kerf (decision 96301): a B-spline or Bézier face the line may cross whose surface couldn't be cut into patches (a
-        // weight of 0, an edge with no pcurve, a box far past a surface that isn't periodic) leaves the line unproved, as a
+        // weight of 0, an edge with no pcurve, a box carried past a surface that isn't periodic further than its rounding allows) leaves the line unproved, as a
         // tangent line does, where it was taken as proved: its intersector's crossings could miss one, unsaid
         if (solidExplorer.Patches(f) is not { } patches)
         {
