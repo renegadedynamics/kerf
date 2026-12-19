@@ -14,7 +14,8 @@ internal static partial class NetworkBuilder
     private const int ThroughPoints = 512;
 
     private static (Face Face, NetworkSurfaceReport Report) Continuous(Request request, List<Strand> sections, List<Strand> rails, double tolerance,
-                                                                       double cornerGap, Shape[] shapes, CancellationToken token)
+                                                                       double cornerGap, Shape[] shapes, CancellationToken token,
+                                                                       (GordonSurface Surface, Measured Measure)? compact = null)
     {
         var options = request.Options;
         var all = sections.Concat(rails).ToList();
@@ -32,15 +33,18 @@ internal static partial class NetworkBuilder
             if (family.All(c => c.ClosedWithin(tolerance)))
                 throw Refused($"The network surface can't be made tangent or curvature continuous at its boundary: its {family[0].Name}s are closed, so it is a tube with no four-sided boundary, which the variational fill needs. Leave TangentTo and CurvatureTo empty, or split the closed curves.");
 
-        // The reference: the exact Gordon surface, or the fitted one (whether AllowApproximate or not: the surface made is
+        // The reference: the exact Gordon surface, or the fitted one (whether NetworkFit.ExactElseApproximate or not: the surface made is
         // approximate either way), which places every curve on the fill's domain
-        GordonSurface? gordon = null;
-        Measured? measure = null;
-        var made = Surfaces.Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], tolerance);
-        if (made.TryGetValue(out var exact))
+        GordonSurface? gordon = compact?.Surface;
+        Measured? measure = compact?.Measure;
+        Result<GordonSurface> made = compact is null ? Surfaces.Gordon([.. sections.Select(c => c.Curve)], [.. rails.Select(c => c.Curve)], tolerance) : compact.Value.Surface;
+        if (compact is not null)
+        {
+        }
+        else if (made.TryGetValue(out var exact))
         {
             CheckPoles(exact.Surface, shapes);
-            var measured = Measure(exact.Surface, sections, rails, exact, token);
+            var measured = Measure(exact.Surface, sections, rails, exact, tolerance, token);
             if (measured.Deviation <= tolerance)
                 (gordon, measure) = (exact, measured);
         }

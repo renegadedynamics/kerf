@@ -414,6 +414,14 @@ public static partial class Surfaces
             KernelArgumentNullException.ThrowIfNull(guides[i], nameof(guides));
             guideArray.ChangeAt(i) = guides[i];
         }
+        // Watched (decision 2797): a curve that isn't a B-spline is converted to one, and a conversion kept past its
+        // tolerance (an offset curve's, say) is the result's warning, not an exception out of a member that returns a result
+        return InexactFits.Watched(() => GordonOf(profileArray, guideArray, tolerance, allowApproximate));
+    }
+
+    private static Result<GordonSurface> GordonOf(Engine.NCollection_Array1<Curve3D> profileArray, Engine.NCollection_Array1<Curve3D> guideArray,
+                                                  double tolerance, bool allowApproximate)
+    {
         try
         {
             var gordon = new Engine.Construction.Surfaces.Gordon();

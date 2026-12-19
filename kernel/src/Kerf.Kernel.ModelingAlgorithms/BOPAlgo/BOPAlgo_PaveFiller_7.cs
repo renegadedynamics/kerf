@@ -93,6 +93,9 @@ internal sealed class SplitEdgeAlgorithm : ParallelAlgo, BooleanParallel.IContex
 /// The solver builds a new p-curve only on a copy of the edge (<c>CopyEdge</c>) or adjusts an existing one; the pave
 /// filler stores the new p-curve afterwards, serially. The vertex tolerances of section edges (<c>myFlag</c>) are
 /// updated in place by <c>UpdateVertices</c>, in parallel, as in OCCT, but each update under a lock (decision 789).
+/// <c>AttachExistingPCurve</c> raises the tolerances of the copy's vertices, which it shares with other solvers' edges,
+/// without that lock, as in OCCT: a raise is an atomic maximum (decision 95201), so every vertex ends with the largest
+/// value written, the serial result in any order.
 /// </remarks>
 internal sealed class MPC : ParallelAlgo, BooleanParallel.IContextSolver<IntersectionContext>
 {
