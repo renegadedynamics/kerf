@@ -382,8 +382,6 @@ public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
         ["5C1194E5B19CFBA6"] = "lane GCS's nearer pairs (fix/extcs-far-feet): pumpnut-shift edge/face runs (fresh context): EF 62 20 L0 Circle Cone",
         // pumpnut-shift edge/face runs (fresh context): EF 66 22 L0 Circle Cone: the curve/surface extrema's nearer pair (lane GCS)
         ["76AF67546D812F6D"] = "lane GCS's nearer pairs (fix/extcs-far-feet): pumpnut-shift edge/face runs (fresh context): EF 66 22 L0 Circle Cone",
-        // shell1-self edge/face runs (fresh context): EF 201 59 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["444519F1DB937D8E"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs (fresh context): EF 201 59 L1 BSplineCurve BSplineSurface",
         // topcover-self edge/face runs (fresh context): EF 1 7 L0 Circle BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
         ["C96DC3C3BCE64BB8"] = "lane GCS's nearer pairs (fix/extcs-far-feet): topcover-self edge/face runs (fresh context): EF 1 7 L0 Circle BSplineSurface",
         // topcover-self edge/face runs (fresh context): EF 15 1 L0 BSplineCurve Sphere: the curve/surface extrema's nearer pair (lane GCS)
@@ -690,8 +688,6 @@ public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
         ["498B5F737841AF8B"] = "lane GCS's nearer pairs (fix/extcs-far-feet): pumpnut-shift edge/face runs with a reused context: EF 62 20 L0 Circle Cone",
         // pumpnut-shift edge/face runs with a reused context: EF 66 22 L0 Circle Cone: as with a fresh context (lane GCS's nearer pairs)
         ["CE1BF22D0913D6E3"] = "lane GCS's nearer pairs (fix/extcs-far-feet): pumpnut-shift edge/face runs with a reused context: EF 66 22 L0 Circle Cone",
-        // shell1-self edge/face runs with a reused context: EF 201 59 L1 BSplineCurve BSplineSurface: as with a fresh context (lane GCS's nearer pairs)
-        ["E3205F55E49951C7"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs with a reused context: EF 201 59 L1 BSplineCurve BSplineSurface",
         // topcover-self edge/face runs with a reused context: EF 1 7 L0 Circle BSplineSurface: as with a fresh context (lane GCS's nearer pairs)
         ["E8AAF2C132F930A1"] = "lane GCS's nearer pairs (fix/extcs-far-feet): topcover-self edge/face runs with a reused context: EF 1 7 L0 Circle BSplineSurface",
         // topcover-self edge/face runs with a reused context: EF 15 1 L0 BSplineCurve Sphere: as with a fresh context (lane GCS's nearer pairs)
@@ -1650,22 +1646,6 @@ public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
         ["0353567F8CB74FB2"] = "lane GCS's nearer pairs (fix/extcs-far-feet): pumpnut-shift edge/face runs (fresh context): EF 65 24 L0 Circle Cone",
         // pumpnut-shift edge/face runs (fresh context): EF 66 24 L0 Circle Cone: the curve/surface extrema's nearer pair (lane GCS)
         ["F81D75BCF651866C"] = "lane GCS's nearer pairs (fix/extcs-far-feet): pumpnut-shift edge/face runs (fresh context): EF 66 24 L0 Circle Cone",
-        // shell1-self edge/face runs (fresh context): EF 106 39 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["0C6839B8E01C6865"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs (fresh context): EF 106 39 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs (fresh context): EF 111 40 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["EDB129A778C45D7A"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 111 40 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs (fresh context): EF 135 55 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["449601A0A4805351"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs (fresh context): EF 135 55 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs (fresh context): EF 208 97 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["1C370468A9048CE3"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 208 97 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs (fresh context): EF 214 95 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["A62ED00E45B79BF5"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs (fresh context): EF 214 95 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs (fresh context): EF 47 21 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["E7036EFB6F781C84"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs (fresh context): EF 47 21 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs (fresh context): EF 65 73 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["6F9A3172C7B40157"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 65 73 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs (fresh context): EF 94 30 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["7C19B46C2169840F"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs (fresh context): EF 94 30 L1 BSplineCurve BSplineSurface",
         // topcover-self edge/face runs (fresh context): EF 12 1 L0 BSplineCurve Sphere: the curve/surface extrema's nearer pair (lane GCS)
         ["11BD73BCB8C9FCB3"] = "lane GCS's nearer pairs (fix/extcs-far-feet): topcover-self edge/face runs (fresh context): EF 12 1 L0 BSplineCurve Sphere",
         // topcover-self edge/face runs (fresh context): EF 12 2 L0 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
@@ -2638,22 +2618,6 @@ public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
         ["36080AB9963E77D1"] = "lane GCS's nearer pairs (fix/extcs-far-feet): pumpnut-shift edge/face runs with a reused context: EF 65 24 L0 Circle Cone",
         // pumpnut-shift edge/face runs with a reused context: EF 66 24 L0 Circle Cone: the curve/surface extrema's nearer pair (lane GCS)
         ["53A99B0B1EAE7832"] = "lane GCS's nearer pairs (fix/extcs-far-feet): pumpnut-shift edge/face runs with a reused context: EF 66 24 L0 Circle Cone",
-        // shell1-self edge/face runs with a reused context: EF 106 39 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["E9AB0C85E62FF74A"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs with a reused context: EF 106 39 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs with a reused context: EF 111 40 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["14621E4D62C4CD58"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 111 40 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs with a reused context: EF 135 55 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["41C1086874BF3948"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs with a reused context: EF 135 55 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs with a reused context: EF 208 97 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["F69BFAA36B3D8E4D"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 208 97 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs with a reused context: EF 214 95 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["0F72D771AFAB76AF"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs with a reused context: EF 214 95 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs with a reused context: EF 47 21 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["FA54B448B06BA416"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs with a reused context: EF 47 21 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs with a reused context: EF 65 73 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["5F6988709E7ED4B8"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 65 73 L1 BSplineCurve BSplineSurface",
-        // shell1-self edge/face runs with a reused context: EF 94 30 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
-        ["D3F6595D8C4528EF"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs with a reused context: EF 94 30 L1 BSplineCurve BSplineSurface",
         // topcover-self edge/face runs with a reused context: EF 12 1 L0 BSplineCurve Sphere: the curve/surface extrema's nearer pair (lane GCS)
         ["445AA87FC6AC0FC1"] = "lane GCS's nearer pairs (fix/extcs-far-feet): topcover-self edge/face runs with a reused context: EF 12 1 L0 BSplineCurve Sphere",
         // topcover-self edge/face runs with a reused context: EF 12 2 L0 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
@@ -2686,6 +2650,22 @@ public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
         ["52BBB542E10E63B4"] = "lane GCS's nearer pairs (fix/extcs-far-feet): wing-shift edge/face runs with a reused context: EF 13 2 L0 BSplineCurve BSplineSurface",
         // wing-shift edge/face runs with a reused context: EF 7 2 L0 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
         ["8DCA6E0F1C252090"] = "lane GCS's nearer pairs (fix/extcs-far-feet): wing-shift edge/face runs with a reused context: EF 7 2 L0 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 111 40 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
+        ["4C95B28E6710C6C8"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 111 40 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 208 97 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
+        ["8D03C24776B9301C"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 208 97 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 214 95 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
+        ["6E8D9D1A699C19CE"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs (fresh context): EF 214 95 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 65 73 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
+        ["836A1294EAAEC753"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 65 73 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 111 40 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
+        ["8F7A8BF4EA87536E"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 111 40 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 208 97 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
+        ["5EBED4DE9894175F"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 208 97 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 214 95 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
+        ["8CCE133CFBF9C254"] = "lane GCS's nearer pairs (fix/extcs-far-feet): shell1-self edge/face runs with a reused context: EF 214 95 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 65 73 L1 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
+        ["5D8F1D7E1C3C4CB4"] = "lane GCS's nearer pairs (fix/extcs-far-feet) on top of lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 65 73 L1 BSplineCurve BSplineSurface",
     };
 
     /// <summary>

@@ -315,14 +315,9 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     // so the two differ wherever the path isn't parametrised by length: decision 2994) the result is compared with its
     // snapshot, and checked against its own inputs too, which native's recording can't do: valid, through each of its
     // sections, and within the sections' reach of the spine. A result that fails that is a difference of its own
-    // Results the checker finds invalid natively too, so in a known item their validity isn't held against the port: corner
-    // case 23's result with OCCT's curve/surface extrema alone is native's to the text, and BRepCheck finds it invalid, as it
-    // does the port's now (both 5 faces, 26 edges, 18 vertices, area 181.02437055397536; lane GCS)
-    private static readonly HashSet<string> s_invalidNatively = ["corner case 23 2 segments periodic bspline RoundCorner"];
-
     private void ThroughItsSections(string theWhat, in Shape theResult, Case theCase)
     {
-        bool isValid = new global::Kerf.Engine.Healing.Checks.Analyzer(theResult).IsValid() || s_invalidNatively.Contains(theWhat);
+        bool isValid = new global::Kerf.Engine.Healing.Checks.Analyzer(theResult).IsValid();
         var aDistances = new List<double>();
         foreach (Section aS in theCase.Sections)
         {
@@ -888,15 +883,8 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     {
         var anOracle = new Oracle(output, 20261101);
         int aCase = 0;
-        // Known item (decision 2994): item 7's third case (corner case 23, a periodic B-spline profile with round corners)
-        // builds its corner's Boolean with an edge/face touch the curve/surface extrema now find (lane GCS): one vertex of
-        // the result 1.3e-5 from native's, the area and the counts of faces, edges and vertices the same as with OCCT's
-        // extrema alone
-        Tape.KnownItem("corners item 7", new Tape.TapePoint(3149, 529507, 2164553996, 1806, 313), KnownCauses.NearerPair);
         foreach (int i in Tape.Budget(40))
         {
-          Tape.Item($"corners item {i}", () =>
-          {
             // two or three segments with corners of 20 to 120 degrees
             int aNb = anOracle.Int(2, 3);
             List<Point3D> aPoints = [new(0, 0, 0)];
@@ -925,7 +913,6 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                     Solid = anOracle.Bool(),
                 });
             }
-          }, anOracle);
         }
         Report("corners");
         Assert.Empty(myDifferences);

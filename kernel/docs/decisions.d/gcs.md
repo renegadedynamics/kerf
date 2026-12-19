@@ -45,9 +45,14 @@ Its other effects on native's recordings, each the port nearer or a contact nati
 intersector reports a nearer minimal distance on 647 recorded edge/face runs and finds vertex contacts within tolerance
 (2.3e-7 to 3.0e-7) where native found none or one fewer (`IntTools_EdgeIntersectorNativeTests`, listed by hash); one
 Pump_Nut pave block gains a vertex where such a touch splits its edge (`BOPAlgo_PaveFillerNativeTests`); a guided sweep
-takes the nearer guide contact (`GeomFill_SweepNativeTests` pipe-guide 8); and a pipe's round corner (the oracle's corner
-case 23) moves one vertex 1.3e-5 with its area and counts unchanged. No caller reads these extrema only to aim a search,
-so none is kept on OCCT's alone; one counted them: `BRepFeat_MakeLinearForm`'s sliding test asked for exactly one extremum
+takes the nearer guide contact (`GeomFill_SweepNativeTests` pipe-guide 8). One caller reads them only to place a point of a contact
+it already has, and keeps OCCT's alone: `IntTools_EdgeFace::CheckTouch` picks the parameter of a touching part's vertex
+(any point of the part would do; `ExtCS.IsAdded` marks the added extrema). Given the nearer pair there, the vertex of the
+edge of OCC30092 (`bugs/modalg_7/bug30092`) that touches the face over a part fell on the vertex already at its crossing
+with the section curve, and the section lost half that edge and the split of the section curve (2 edges and 4 vertices
+for native's 4 and 5, its length 0.4 short), with every check passing: a silent wrong, which reading OCCT's extrema there
+mends (4 edges, 5 vertices, each edge within 7e-6 of both inputs, but the object edge's free half, as native). One caller
+counted them: `BRepFeat_MakeLinearForm`'s sliding test asked for exactly one extremum
 within the face's tolerance, which an added nearer pair makes two, and now reads the least of any number (its intent: the
 sliding edge touches the face). The cost: `ExtCS` on sampled pairs 1.0 to 1.3 times OCCT's
 on every family measured (the worst, a pole patch offset, 1.31; many-span curves and surfaces 1.17), no measurable change
