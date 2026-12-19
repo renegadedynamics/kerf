@@ -253,6 +253,7 @@ internal class ExtPS
     {
         _points.Clear();
         _sqDist.Clear();
+        AddedCount = 0;
 
         switch (_mytype)
         {
@@ -289,9 +290,15 @@ internal class ExtPS
                     _done = _extPExtS.IsDone;
                     if (_done)
                     {
+                        int occt = _extPExtS.NbExt() - _extPExtS.AddedCount;
                         for (int idx = 1; idx <= _extPExtS.NbExt(); ++idx)
                         {
+                            int kept = _points.Length();
                             TreatSolution(_extPExtS.Point(idx), _extPExtS.SquareDistance(idx));
+                            if (idx > occt && _points.Length() > kept)
+                            {
+                                AddedCount++;
+                            }
                         }
                     }
 
@@ -314,9 +321,15 @@ internal class ExtPS
                     _done = _extPRevS.IsDone;
                     if (_done)
                     {
+                        int occt = _extPRevS.ExtCount - _extPRevS.AddedCount;
                         for (int idx = 1; idx <= _extPRevS.ExtCount; ++idx)
                         {
+                            int kept = _points.Length();
                             TreatSolution(_extPRevS.Point(idx), _extPRevS.SquareDistance(idx));
+                            if (idx > occt && _points.Length() > kept)
+                            {
+                                AddedCount++;
+                            }
                         }
                     }
 
@@ -329,9 +342,15 @@ internal class ExtPS
                     _done = _extPS.IsDone;
                     if (_done)
                     {
+                        int occt = _extPS.ExtCount - _extPS.AddedThisPerform;
                         for (int idx = 1; idx <= _extPS.ExtCount; ++idx)
                         {
+                            int kept = _points.Length();
                             TreatSolution(_extPS.Point(idx), _extPS.SquareDistance(idx));
+                            if (idx > occt && _points.Length() > kept)
+                            {
+                                AddedCount++;
+                            }
                         }
                     }
                     return;
@@ -391,6 +410,33 @@ internal class ExtPS
             }
             return _sqDist.Length();
         }
+    }
+
+    /// <summary>
+    /// Kerf (decision 94803): how many of the extrema, last in the list, the sampled search added after OCCT's (decision
+    /// 94801); 0 for the closed forms.
+    /// </summary>
+    internal int AddedCount { get; private set; }
+
+    /// <summary>
+    /// Kerf (decision 94802): the index of the nearest extremum (the first of equally near ones), or 0 where the search
+    /// isn't done or found none.
+    /// </summary>
+    internal int NearestIndex()
+    {
+        if (!IsDone)
+        {
+            return 0;
+        }
+        int nearest = 0;
+        for (int n = 1; n <= _sqDist.Length(); n++)
+        {
+            if (nearest == 0 || _sqDist.Value(n) < _sqDist.Value(nearest))
+            {
+                nearest = n;
+            }
+        }
+        return nearest;
     }
 
     /// <summary>The point of the Nth extremum distance.</summary>

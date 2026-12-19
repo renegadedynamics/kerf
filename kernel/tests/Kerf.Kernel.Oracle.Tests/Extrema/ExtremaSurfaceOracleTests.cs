@@ -92,7 +92,7 @@ public class ExtremaSurfaceOracleTests(ITestOutputHelper output)
     public void ExtPS_through_GeomAPI_ProjectPointOnSurf()
     {
         var anOracle = new Oracle(output, 20261101);
-        int aCases = 0, anExtrema = 0;
+        int aCases = 0, anExtrema = 0, aNearer = 0;
         int[] aByKind = new int[AdaptorOracleInputs.SurfaceKinds.Length];
         for (int c = 0; c < 1100; c++)
         {
@@ -183,7 +183,13 @@ public class ExtremaSurfaceOracleTests(ITestOutputHelper output)
                     aCases++;
                     anOracle.Same(aN.IsDone(), aPort.IsDone, $"{aWP} IsDone");
                     int aNb = aN.NbPoints();
-                    anOracle.Same(aNb, aPort.NbPoints(), $"{aWP} NbPoints");
+                    // where the port adds a nearer foot after native's extrema, it is checked apart (NearerFoot)
+                    bool isAdded = NearerFoot.Added(aNb, aPort);
+                    if (!isAdded)
+                    {
+                        anOracle.Same(aNb, aPort.NbPoints(), $"{aWP} NbPoints");
+                    }
+                    double aNLower = double.PositiveInfinity;
                     for (int i = 1; i <= aNb; i++)
                     {
                         double aNU = 0.0, aNV = 0.0;
@@ -193,14 +199,24 @@ public class ExtremaSurfaceOracleTests(ITestOutputHelper output)
                         anOracle.Same(aNV, aV, $"{aWP} extremum {i} V");
                         using N.gp_Pnt aNPi = aN.Point(i);
                         anOracle.Same(aNPi, aPort.Point(i), $"{aWP} extremum {i} point");
-                        anOracle.Same(aN.Distance(i), aPort.Distance(i), $"{aWP} extremum {i} distance");
+                        double aNDi = aN.Distance(i);
+                        anOracle.Same(aNDi, aPort.Distance(i), $"{aWP} extremum {i} distance");
+                        aNLower = Math.Min(aNLower, aNDi);
                         anExtrema++;
                         aByKind[aKind]++;
+                    }
+                    if (isAdded)
+                    {
+                        NearerFoot.Check(aPort, aPS, aP, aNLower, aWhole ? aU1 : aWU1, aWhole ? aU2 : aWU2, aWhole ? aV1 : aWV1,
+                                         aWhole ? aV2 : aWV2, aWP);
+                        aNearer++;
                     }
                 }
             }
         }
-        output.WriteLine($"{aCases} projections, {anExtrema} extrema compared");
+        output.WriteLine($"{aCases} projections, {anExtrema} extrema compared, {aNearer} nearer feet added");
+        // The projections where native's nearest extremum was further than a point of the surface (NearerFoot), pinned
+        Assert.Equal(229, aNearer);
         for (int k = 0; k < aByKind.Length; k++)
         {
             output.WriteLine($"  {AdaptorOracleInputs.SurfaceKinds[k]}: {aByKind[k]} extrema");

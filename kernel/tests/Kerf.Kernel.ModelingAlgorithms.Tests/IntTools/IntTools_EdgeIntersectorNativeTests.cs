@@ -23,6 +23,86 @@ public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
     // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
+        // shell1-self edge/face runs with a reused context: EF 23 20 L1 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["82DA663FF0C2E0B2"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 23 20 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 43 9 L1 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["F80DAD7123E40C4F"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 43 9 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 51 22 L1 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["058B30C3FC833545"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 51 22 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 56 68 L1 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["82D1C3B459D03900"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 56 68 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 63 24 L1 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["39B86C88EBBF77E6"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 63 24 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 65 73 L1 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["5D8F1D7E1C3C4CB4"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 65 73 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 111 40 L1 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["8F7A8BF4EA87536E"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 111 40 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 163 86 L1 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["B310721A4601A189"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 163 86 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs with a reused context: EF 208 97 L1 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["5EBED4DE9894175F"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs with a reused context: EF 208 97 L1 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs with a reused context: EF 2 2 L0 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["A901283125969F43"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs with a reused context: EF 2 2 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs with a reused context: EF 6 1 L0 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["3F9E25103A4BF5A1"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs with a reused context: EF 6 1 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs with a reused context: EF 8 3 L0 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["2AEEB2833556C489"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs with a reused context: EF 8 3 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs with a reused context: EF 11 2 L0 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["6A8A1AF83F952A3A"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs with a reused context: EF 11 2 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs with a reused context: EF 13 2 L0 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["243730434C84AEC1"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs with a reused context: EF 13 2 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs with a reused context: EF 14 3 L0 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["F944CFA10C23987F"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs with a reused context: EF 14 3 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs with a reused context: EF 16 3 L0 BSplineCurve BSplineSurface: as with a fresh context (lane EXT's nearer feet)
+        ["7BA0B9DB19296F16"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs with a reused context: EF 16 3 L0 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 23 20 L1 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["74080A3AB69826BC"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 23 20 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 43 9 L1 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["439BC03C4582A051"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 43 9 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 51 22 L1 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["994C6B19095E2557"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 51 22 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 56 68 L1 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["8903ECD83A17F87A"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 56 68 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 63 24 L1 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["1C07D0A2F3167D13"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 63 24 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 65 73 L1 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["836A1294EAAEC753"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 65 73 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 111 40 L1 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["4C95B28E6710C6C8"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 111 40 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 163 86 L1 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["2CFEDDFBB2A2B797"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 163 86 L1 BSplineCurve BSplineSurface",
+        // shell1-self edge/face runs (fresh context): EF 208 97 L1 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["8D03C24776B9301C"] = "lane EXT's nearer feet (fix/extps-far-feet): shell1-self edge/face runs (fresh context): EF 208 97 L1 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs (fresh context): EF 2 2 L0 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["DE3EF5D1AFF1AA7F"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs (fresh context): EF 2 2 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs (fresh context): EF 6 1 L0 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["A657F7EDEAF80FBD"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs (fresh context): EF 6 1 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs (fresh context): EF 8 3 L0 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["CB82588872816265"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs (fresh context): EF 8 3 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs (fresh context): EF 11 2 L0 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["0B037373ECF5A785"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs (fresh context): EF 11 2 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs (fresh context): EF 13 2 L0 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["66BEA74687F53846"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs (fresh context): EF 13 2 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs (fresh context): EF 14 3 L0 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["F3BD0552DF6E6D87"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs (fresh context): EF 14 3 L0 BSplineCurve BSplineSurface",
+        // wing-self edge/face runs (fresh context): EF 16 3 L0 BSplineCurve BSplineSurface: an edge end that touches the face (or a part that now reaches the edge's end), seen with the point/surface
+        // extrema's nearest foot where native's ended further
+        ["E4C4C1849924E51B"] = "lane EXT's nearer feet (fix/extps-far-feet): wing-self edge/face runs (fresh context): EF 16 3 L0 BSplineCurve BSplineSurface",
         // ball-shift edge/face runs with a reused context: EF 36 17 L0 BSplineCurve Sphere native 1 0 4001d435abf52581 0 port
         // 1 0 4001d435abf52584 0
         ["3D5D7F1BF9E3F38A"] = "decision 2686, boxes past a B-spline's knots (21f26b033): ball-shift edge/face runs with a reused context: EF 36 17 L0 BSplineCurve Sphere",

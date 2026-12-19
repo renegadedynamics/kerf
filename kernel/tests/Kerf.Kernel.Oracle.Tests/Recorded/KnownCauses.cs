@@ -33,6 +33,10 @@ internal static class KnownCauses
     public const string SearchCredit =
         "decision 2852's search credit (e188a8175): every distance search credited with the bound it proves, so the port settles a distance where native's search found none";
 
+    /// <summary>Lane EXT's nearer feet (branch fix/extps-far-feet): the point/surface extrema add the nearest point where native's end further.</summary>
+    public const string NearerFoot =
+        "lane EXT's nearer feet (fix/extps-far-feet): the point/surface extrema add the surface's nearest point where native's search ends further, so the port's distances that feed native's arguments changed";
+
     /// <summary>Cause I: decision 2719.</summary>
     public const string DistancePairs =
         "decision 2719's distance pairs (d3cd51256): an edge's or face's nearest points searched by branch and bound, which finds a nearer pair or one where native's search failed";

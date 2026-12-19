@@ -138,7 +138,7 @@ public class GeomAPIOracleTests(ITestOutputHelper output)
     public void ProjectPointOnSurf_InitThenPerform()
     {
         var anOracle = new Oracle(output, 20261202);
-        int anExtrema = 0;
+        int anExtrema = 0, aNearer = 0;
         int[] aByKind = new int[AdaptorOracleInputs.SurfaceKinds.Length];
         for (int c = 0; c < 550; c++)
         {
@@ -205,7 +205,12 @@ public class GeomAPIOracleTests(ITestOutputHelper output)
                     }
                     anOracle.Same(aN.IsDone(), aPort.IsDone, $"{aWP} IsDone");
                     int aNb = aN.NbPoints();
-                    anOracle.Same(aNb, aPort.NbPoints(), $"{aWP} NbPoints");
+                    // where the port adds a nearer foot after native's extrema, it is checked apart (NearerFoot)
+                    bool isAdded = NearerFoot.Added(aNb, aPort);
+                    if (!isAdded)
+                    {
+                        anOracle.Same(aNb, aPort.NbPoints(), $"{aWP} NbPoints");
+                    }
                     for (int i = 1; i <= aNb; i++)
                     {
                         double aNU = 0.0, aNV = 0.0;
@@ -224,16 +229,29 @@ public class GeomAPIOracleTests(ITestOutputHelper output)
                         double aNU = 0.0, aNV = 0.0;
                         aN.LowerDistanceParameters(ref aNU, ref aNV);
                         aPort.LowerDistanceParameters(out double aU, out double aV);
-                        anOracle.Same(aNU, aU, $"{aWP} LowerDistanceParameters U");
-                        anOracle.Same(aNV, aV, $"{aWP} LowerDistanceParameters V");
                         using N.gp_Pnt aNNearest = aN.NearestPoint();
-                        anOracle.Same(aNNearest, (Point3D)aPort, $"{aWP} NearestPoint");
-                        anOracle.Same(aN.LowerDistance(), aPort.LowerDistance(), $"{aWP} LowerDistance");
+                        // native's calls in the order they were recorded: the nearest point's coordinates, then the distance
+                        Point3D aNNearestP = Oracle.FromNative(aNNearest);
+                        double aNLower = aN.LowerDistance();
+                        if (isAdded)
+                        {
+                            NearerFoot.Check(aPort, aPS, aP, aNLower, aWU1, aWU2, aWV1, aWV2, aWP);
+                            aNearer++;
+                        }
+                        else
+                        {
+                            anOracle.Same(aNU, aU, $"{aWP} LowerDistanceParameters U");
+                            anOracle.Same(aNV, aV, $"{aWP} LowerDistanceParameters V");
+                            anOracle.Same(aNNearestP, (Point3D)aPort, $"{aWP} NearestPoint");
+                            anOracle.Same(aNLower, aPort.LowerDistance(), $"{aWP} LowerDistance");
+                        }
                     }
                 }
             }
         }
-        output.WriteLine($"{anExtrema} extrema compared");
+        output.WriteLine($"{anExtrema} extrema compared, {aNearer} nearer feet added");
+        // The projections where native's nearest extremum was further than a point of the surface (NearerFoot), pinned
+        Assert.Equal(201, aNearer);
         for (int k = 0; k < aByKind.Length; k++)
         {
             output.WriteLine($"  {AdaptorOracleInputs.SurfaceKinds[k]}: {aByKind[k]} extrema");
