@@ -149,52 +149,81 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Great_circle_arcs_are_refused_exactly_with_an_honest_figure_and_build_approximately_measured()
+    public void Great_circle_arcs_build_exactly_through_both_families()
     {
+        // Arcs of different spans are rational with weights that disagree where they cross: the kernel's exact
+        // construction missed the sections by 0.0114 and the network was refused (decision 92901). Now the kernel lifts
+        // one family's weights to agree with the other's (kernel decision 96101), and the surface holds both
         const double r = 10;
         var (sections, rails) = GreatCircles(r);
-        // Exactly: arcs of mixed weights can't be held together by an exact construction, and the kernel's surface misses
-        // one family; refused, with the figure. Checked here on the kernel's surface itself: its iso-parametric lines at the
-        // sections, which should lie on the sphere as the sections do, are this far off it
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails));
-        var error = Refused(made, ModelingDiagnostics.NetworkInexact);
-        output.WriteLine(error.Message);
-        // The cause named only because there are rational curves (review 2, finding 4): all ten arcs are
-        Assert.Contains("sections 1, 2, 3, 4 and 5, and rails 1, 2, 3, 4 and 5 are rational", error.Message);
-        Assert.True(error.TryGetValue("deviation", out var deviation));
+        var network = Built(made);
+        Say("sphere 5x5, exact", network);
+        Assert.True(network.Report.Exact);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkApproximate);
+        Assert.True(network.Report.Deviation <= 1e-9 * r, $"{network.Report.Deviation}");
+        double off = Off(network, sections.Concat(rails));
+        output.WriteLine(FormattableString.Invariant($"measured here: {off:G3}"));
+        Assert.True(off <= 1e-9 * r, $"{off}");
+
+        // The kernel's own iso lines at the curves lie on the sphere as the curves do (they were 0.0114 off it)
         Curve3D C(Edge e) { e.TryGetCurve(out var c, out var range); return new TrimmedCurve3D(c!, range.Minimum, range.Maximum); }
         var exact = Surfaces.Gordon(sections.Select(C).ToList(), rails.Select(C).ToList(), 1e-4).Value;
+        Assert.False(exact.IsApproximate);
+        Assert.True(exact.Deviation <= 1e-9 * r, $"{exact.Deviation}");
         var (ub, vb) = exact.Surface.Bounds;
         double offSphere = exact.ProfileParameters.Concat(exact.GuideParameters).Select((_, k) => k).Max(k =>
-            Enumerable.Range(0, 81).Max(i =>
+            Enumerable.Range(0, 401).Max(i =>
             {
-                double w = (double)i / 80;
+                double w = (double)i / 400;
                 var p = k < exact.ProfileParameters.Length ? exact.Surface.Evaluate(ub.Minimum + w * (ub.Maximum - ub.Minimum), exact.ProfileParameters[k])
                                                            : exact.Surface.Evaluate(exact.GuideParameters[k - exact.ProfileParameters.Length], vb.Minimum + w * (vb.Maximum - vb.Minimum));
                 return Math.Abs(p.DistanceTo(Point3D.Origin) - r);
             }));
-        output.WriteLine(FormattableString.Invariant($"refused at {deviation:G4}; the kernel's isos are {offSphere:G4} off the sphere"));
-        // The distance to a curve on the sphere is at least the distance to the sphere, and here it is about it
-        Assert.InRange(deviation, offSphere * (1 - 1e-6), offSphere * 1.5);
-        Assert.True(error.TryGetValue("approximate", out var a) && a == 1);
+        output.WriteLine(FormattableString.Invariant($"the kernel's isos are {offSphere:G4} off the sphere"));
+        Assert.True(offSphere <= 1e-9 * r, $"{offSphere}");
 
-        // Approximately: built, said, and measured; the report's figure is no less than the test's own measure
-        var allowed = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Fit = NetworkFit.ExactElseApproximate });
-        var network = Built(allowed);
-        Say("sphere 5x5, approximate", network);
-        Assert.False(network.Report.Exact);
-        var warning = Assert.Single(allowed.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkApproximate);
-        Assert.True(warning.TryGetValue("deviation", out var said) && said == network.Report.Deviation);
-        Assert.True(error.TryGetValue("fitted", out var fitted) && Math.Abs(fitted - network.Report.Deviation) <= 1e-12 * r);
-        double off = Off(network, sections.Concat(rails));
-        output.WriteLine(FormattableString.Invariant($"measured here: {off:G3}"));
-        Assert.True(network.Report.Deviation <= network.Report.AppliedTolerance);
-        Assert.True(off <= network.Report.Deviation + 1e-9, $"{off} against the report's {network.Report.Deviation}");
         // Between the curves it isn't the sphere (no interpolation of curves could be), but near it: measured, not assumed
         double sphere = Grid(network, 40).Max(p => Math.Abs(p.DistanceTo(Point3D.Origin) - r));
         output.WriteLine(FormattableString.Invariant($"off the sphere: {sphere:G3} ({sphere / r:P3} of the radius)"));
         Assert.True(sphere < 0.01 * r);
         Assert.True(network.Report.Ripple < NetworkBuilder.RippleLimit);
+    }
+
+    [Fact]
+    public void Polynomial_sections_and_rational_rails_build_exactly()
+    {
+        // Lane NDG's review case in modelling terms: straight-ish polynomial sections (splines through points) crossed by
+        // rational rails (arcs of different spans); the kernel missed the sections by about 2% of the size
+        double[] ys = [0, 3, 7, 10];
+        var rails = ys.Select((y, j) => Arc(P(0, y, 0), P(5, y, 1.5 + 0.4 * j), P(10, y, 0))).ToList();
+        var sections = new[] { 0.0, 2.5, 5, 7.5, 10 }.Select(x =>
+        {
+            // each section through its rail crossings (the arcs at that x), and one more point between
+            var pts = ys.Select((y, j) => OnArc(rails[j], x)).ToList();
+            pts.Insert(2, new Point3D(x, 5, 0.5 * (pts[1].Z + pts[2].Z) + 0.3));
+            return Spline([.. pts]);
+        }).ToList();
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails));
+        var network = Built(made);
+        Say("polynomial sections, rational rails", network);
+        Assert.True(network.Report.Exact);
+        Assert.True(network.Report.Deviation <= 1e-9 * 10, $"{network.Report.Deviation}");
+        Assert.True(Off(network, sections.Concat(rails)) <= 1e-9 * 10);
+    }
+
+    // The point of an arc in the plane y = const at x
+    private static Point3D OnArc(Edge arc, double x)
+    {
+        arc.TryGetCurve(out var c, out var range);
+        double lo = range.Minimum, hi = range.Maximum;
+        bool rising = c!.Evaluate(hi).X > c.Evaluate(lo).X;
+        for (int i = 0; i < 200; i++)
+        {
+            double mid = 0.5 * (lo + hi);
+            if ((c.Evaluate(mid).X < x) == rising) lo = mid; else hi = mid;
+        }
+        return c.Evaluate(0.5 * (lo + hi));
     }
 
     [Fact]

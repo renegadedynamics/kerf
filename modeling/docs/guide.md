@@ -1112,11 +1112,23 @@ What you get, and what is refused:
 - A section and a rail that meet twice or more are refused (`modeling.network-not-grid`); ones that miss each other
   by more than a tenth of the tolerance are refused (`modeling.network-curves-miss`), every such pair at once, each with
   the two indexes (from 0), the gap and a point. Smaller gaps are closed; `Report.CornerGap` says the largest.
-- Rational curves of mixed weights (circular arcs of different spans: great circles on a sphere) can't be held together
-  by the exact construction, which then misses one family; Kerf measures that and refuses it (`modeling.network-inexact`),
-  saying how far off the approximation would be. With `Fit = NetworkFit.ExactElseApproximate` the rational curves are fitted by
-  polynomial ones within a twentieth of the tolerance and the surface built through those, measured against the curves
-  given, and warned of (`modeling.network-approximate`); `Report.Exact` is false.
+- Curves of mixed weights (polynomial sections with rational rails, or circular arcs of different spans: great circles
+  on a sphere) are built exactly through both families: the kernel lifts one family to weights that agree with the
+  other's (kernel decision 96101), so the surface is of higher degree than an all-polynomial network's. Where that
+  can't be done (it would pass the highest degree), or the surface is still off its curves past the tolerance, it is
+  refused (`modeling.network-inexact`), saying how far off an approximation would be. With `Fit = NetworkFit.ExactElseApproximate`
+  the rational curves are then fitted by polynomial ones within a twentieth of the tolerance and the surface built
+  through those, measured against the curves given, and warned of (`modeling.network-approximate`); `Report.Exact` is
+  false.
+
+  ```csharp
+  // A quarter cylinder: arcs (rational) across, lines (polynomial) up its side
+  var arcs = new[] { 0.0, 5, 10 }.Select(z => (IShape)new ThreePointArc(new Point3D(5, 0, z),
+      new Point3D(5 * Math.Sqrt(0.5), 5 * Math.Sqrt(0.5), z), new Point3D(0, 5, z)));
+  var lines = new[] { 0.0, 45, 90 }.Select(a => a * Math.PI / 180).Select(a => (IShape)new Line(
+      new Point3D(5 * Math.Cos(a), 5 * Math.Sin(a), 0), new Point3D(5 * Math.Cos(a), 5 * Math.Sin(a), 10)));
+  var cylinder = NetworkSurface.Make(arcs, lines).Value;   // cylinder.Report.Exact: true, to rounding
+  ```
 - Two sections, or two rails, that meet anywhere but at their ends are refused before anything is built
   (`modeling.network-folds`, with both indexes and the point): the surface between them would pinch and fold over. A
   surface that folds (its normal turning over, or vanishing inside it) or passes through itself between its curves is

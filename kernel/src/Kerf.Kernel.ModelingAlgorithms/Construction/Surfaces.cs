@@ -376,10 +376,15 @@ public static partial class Surfaces
     /// <remarks>
     /// Nothing here checks what a caller would want checked (decision 92901): where a profile meets a guide twice the
     /// engine takes one of the two, quietly; curves that miss each other by up to <paramref name="tolerance"/> are taken
-    /// to meet; the surface may ripple or fold between the curves; and where the curves are rational and of mixed weights
-    /// (circular arcs of different spans), the exact construction can miss one family by far more than the tolerance and
-    /// still be done (a 5 x 5 network of great-circle arcs on a sphere of radius 10 misses its sections by 0.0114). Kerf.Modeling's <c>NetworkSurface</c> checks all of
-    /// that and measures the surface against the curves. The surface is frozen.
+    /// to meet; and the surface may ripple or fold between the curves. Kerf.Modeling's <c>NetworkSurface</c> checks all of
+    /// that. What is checked here is the surface against its curves: each curve is measured against the surface's iso
+    /// line where it lies, on every knot span of the curve and of the surface, with every peak refined
+    /// (<see cref="GordonSurface.Deviation"/>, sampled, so the largest found: a narrow feature between samples could
+    /// be missed). An exact surface farther from its curves than <paramref name="tolerance"/> is refused
+    /// (<see cref="ConstructionDiagnostics.GordonFailed"/>, <c>approximate</c> 1), or with
+    /// <paramref name="allowApproximate"/> returned as approximate (decision 96102). Curves of mixed weights (polynomial
+    /// profiles with rational guides, or arcs of different spans) are built exactly: one family is lifted to weights that
+    /// agree with the other's (decision 96101), which raises the surface's degree. The surface is frozen.
     /// </remarks>
     /// <param name="profiles">The profiles, at least two: each lies on the surface along u, at a v of its own.</param>
     /// <param name="guides">The guides, at least two: each lies on the surface along v, at a u of its own.</param>
@@ -436,15 +441,19 @@ public static partial class Surfaces
                     or Engine.Construction.Surfaces.Gordon.ResultStatus.SkinningFailed or Engine.Construction.Surfaces.Gordon.ResultStatus.ReferenceSurfaceFailed
                     or Engine.Construction.Surfaces.Gordon.ResultStatus.KnotAlignmentFailed or Engine.Construction.Surfaces.Gordon.ResultStatus.RationalDegreeOverflow
                     or Engine.Construction.Surfaces.Gordon.ResultStatus.RationalConstructionFailed or Engine.Construction.Surfaces.Gordon.ResultStatus.ConstructionFailed
-                    or Engine.Construction.Surfaces.Gordon.ResultStatus.RationalReparametrizationFailed;
+                    or Engine.Construction.Surfaces.Gordon.ResultStatus.RationalReparametrizationFailed
+                    or Engine.Construction.Surfaces.Gordon.ResultStatus.ExactDeviationExceeded;
                 return Result<GordonSurface>.Failure(Diagnostic.Error(ConstructionDiagnostics.GordonFailed,
                         string.Create(CultureInfo.InvariantCulture, $"The Gordon surface couldn't be built: {report.Status} at {report.FailedStage}."))
                     .WithValue("stage", (int)report.FailedStage).WithValue("status", (int)report.Status)
                     .WithValue("approximate", !allowApproximate && approximable ? 1 : 0));
             }
             BSplineSurface surface = gordon.Surface();
+            // The surface from its prepared curves, plus the prepared curves from those given where they were rebuilt
+            double deviation = Math.Max(Math.Max(report.MaxProfileDeviation, report.MaxGuideDeviation), report.MaxApproximationDeviation)
+                               + report.MaxReparametrizationDeviation;
             return new GordonSurface(surface, report.IsApproximate, report.MaxContactGap,
-                                     [.. gordon.ProfileParameters()], [.. gordon.GuideParameters()]);
+                                     [.. gordon.ProfileParameters()], [.. gordon.GuideParameters()], deviation);
         }
         catch (Exception caught) when (Engine.Foundation.Refusal.IsFailure(caught))
         {
@@ -479,12 +488,18 @@ public static partial class Surfaces
 /// <summary>A Gordon surface (<see cref="Surfaces.Gordon"/>) and where its curves lie on it.</summary>
 /// <param name="Surface">The surface, frozen: profiles along u, guides along v.</param>
 /// <param name="IsApproximate">Whether it was fitted rather than built exactly (the approximate fallback, or an approximate
-/// reparametrization of a rational curve), so it passes through the curves only within the fit.</param>
+/// reparametrization of a rational curve), or built exactly but measured farther from its curves than the tolerance
+/// (decision 96102), so it passes through the curves only within <see cref="Deviation"/>.</param>
 /// <param name="ContactGap">The largest gap at which a profile and a guide were taken to meet.</param>
 /// <param name="ProfileParameters">The v of each profile on the surface, in the network's order (sorted, not the order given).</param>
 /// <param name="GuideParameters">The u of each guide on the surface, in the network's order.</param>
+/// <param name="Deviation">The largest distance found between a curve and the surface's iso line where it lies, at the same
+/// parameter (decision 96102): the curves as the engine prepared them (reparametrized to the shared parameters), each
+/// sampled on every knot span of its own and of the surface's, several points a span, every peak refined. Sampled, so
+/// the largest found, not a proved bound.</param>
 public sealed record GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap,
-                                   ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters);
+                                   ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters,
+                                   double Deviation);
 
 /// <summary>
 /// How far an edge's curve on a face strays from its 3D curve, and the angle between two faces along an edge: the

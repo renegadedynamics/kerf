@@ -450,7 +450,8 @@ internal static partial class NetworkBuilder
         if (outcome.Fit is not { } fit)
             return null;
         CheckPoles(fit.Surface, shapes);
-        var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU]);
+        // Its figure (Deviation) is the measure below, set once measured
+        var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU], double.NaN);
         var measured = Measure(fit.Surface, sections, rails, gordon, tolerance, token);
         // Each curve's figure: the larger of the surface measured against it and its fitted curve against it
         var curves = new Dictionary<Strand, NetworkCurveReport>();
@@ -463,6 +464,7 @@ internal static partial class NetworkBuilder
             largest = Math.Max(largest, fitted);
         }
         measured = measured with { Deviation = largest, Curves = curves };
+        gordon = gordon with { Deviation = largest };
         if (measured.Deviation <= tolerance)
             return (gordon, measured);
         if (!refuse)

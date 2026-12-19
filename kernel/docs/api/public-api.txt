@@ -1858,12 +1858,13 @@ public sealed record Kerf.Construction.FillOptions : IEquatable<FillOptions>
   public int SamplesPerCurve { get; init; }
   public static FillOptions Default { get; }
 public sealed record Kerf.Construction.GordonSurface : IEquatable<GordonSurface>
-  public GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap, ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters)
+  public GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap, ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters, double Deviation)
   public BSplineSurface Surface { get; init; }
   public ImmutableArray<double> GuideParameters { get; init; }
   public ImmutableArray<double> ProfileParameters { get; init; }
   public bool IsApproximate { get; init; }
   public double ContactGap { get; init; }
+  public double Deviation { get; init; }
 public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public HelixOptions()
   public Continuity Continuity { get; init; }
