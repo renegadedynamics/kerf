@@ -1699,12 +1699,13 @@ in the warnings scope, rather than as if it had been checked.
 A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
 of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
 however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces
-none of whose points could be tried for an opening that isn't flat are named in `offset.unverified`. And with round
-joins, a wall or what an offset adds or takes away must hold at least the distance times the area of its flat faces that
-distance from the input (each sweeps a prism of that volume back to it), less 2%: a wall half as thick as asked fails
-with `kerf.invalid-result` ("… it holds 78.9012, less than its distance, 1, times the area of its planar faces that
-distance from its input, 140, holds …"). That bound is of the whole, not of each face, and isn't tried with mitred
-joins, an opening that isn't flat, or no flat face at that distance (kernel decision 96401).
+none of whose points could be tried for being within reach of an opening, flat or not, are named in `offset.unverified`.
+And with round joins, a wall or what an offset adds or takes away must hold at least the distance times the area of its
+flat faces that distance from what they offset (each sweeps a prism of that volume back to it), less 2%: a wall half as
+thick as asked fails with `kerf.invalid-result` ("… it holds 78.9012, less than its distance, 1, times the area of its
+planar faces that distance from its input, 140, holds …"). A wall's face counts only where its prism stays behind every
+opening's plane (a side meeting the opening at an acute angle runs past it). That bound is of the whole, not of each
+face, and isn't tried with mitred joins, an opening that isn't flat, or no such flat face (kernel decision 96401).
 
 **Chamfers past tight corners** (a Kerf addition: build123d and OCCT have nothing like it). A chamfer longer than the
 radius of a convex arc on its face can't step that arc in, and is refused. With

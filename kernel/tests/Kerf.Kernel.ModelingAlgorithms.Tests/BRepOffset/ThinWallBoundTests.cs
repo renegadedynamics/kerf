@@ -56,7 +56,7 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         Assert.NotNull(least);
         Assert.Equal(DiagnosticCode.InvalidResult, least!.Code);
         Assert.Contains("less than its distance, 1, times the area of its planar faces", least.Message);
-        Assert.Equal(140, OffsetVolumes.NewPlanarArea(plate, 1, half), 1e-2);
+        Assert.Equal(140, OffsetVolumes.NewPlanarArea(plate, 1, half, [top]), 1e-2);
         // The right wall passes both, with nothing unsaid: every face is tried now
         Assert.Null(OffsetVolumes.CheckFaces(plate, 1, JoinKind.Arc, right, [top], "The thick solid"));
         Assert.Null(OffsetVolumes.TooLittleForItsFaces(plate, 1, JoinKind.Arc, right, [top], isWall: true, "The thick solid"));
@@ -109,7 +109,7 @@ public class ThinWallBoundTests(ITestOutputHelper output)
     public static TheoryData<string> Shapes => new()
     {
         "plate", "box", "L", "holes", "slot", "fin", "gap", "filleted", "cylinder", "thincyl", "torus", "cone", "sphere", "far", "tiny", "huge",
-        "side-open", "two-open", "step", "step-high", "U",
+        "side-open", "two-open", "step", "step-high", "U", "boss", "dovetail20", "dovetail30", "dovetail45", "dovetail70", "overhang", "wedge",
     };
 
     // The faces left open: the top, but where a case says otherwise
@@ -124,8 +124,32 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         "step-high" => [Top(s)],
         // The lower prong's top, whose plane cuts the higher prong's sides
         "U" => [s.AllFaces().Single(f => f.AllVertices().All(v => Math.Abs(v.Point.Z - 4) < 1e-9))],
+        // The plate's top round the boss, the boss's walls rising from the opening
+        "boss" => [PlanarWhere(s, p => Math.Abs(p.Z - 1) < 1e-9)],
+        // A side of a wedge whose edge is 15 degrees
+        "wedge" => [PlanarWhere(s, p => Math.Abs(p.Y - 10) < 1e-9)],
         _ => [Top(s)],
     };
+
+    private static Face PlanarWhere(Shape s, Func<Point3D, bool> on) =>
+        s.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => on(v.Point)));
+
+    private static Shape Turned(Shape s, Point3D origin, Direction3D axis, double degrees) =>
+        s.Transformed(Transform3D.Rotation(new Axis3D(origin, axis), Angle.FromRadians(degrees * Math.PI / 180))).Value.Shape;
+
+    // A plate 1 thick whose four sides overhang its bottom (10 by 10) at the angle from its top: open at the top, each side's
+    // offset runs past the top's edge, and its prism back to the side crosses the opening's plane (lane THW's review)
+    private static Shape Dovetail(double degrees)
+    {
+        double w = 10 + 2 / Math.Tan(degrees * Math.PI / 180);
+        Shape plate = Box(0, 0, 0, w, w, 1);
+        Shape cutter = Turned(Box(-50, -50, -49, 100, 100, 50), new Point3D(0, 0, 1), Direction3D.UnitY, degrees);
+        for (int i = 0; i < 4; i++)
+        {
+            plate = plate.Cut(Turned(cutter, new Point3D(w / 2, w / 2, 0), Direction3D.UnitZ, 90 * i)).Value.Shape;
+        }
+        return plate.AllSolids()[0];
+    }
 
     private static Shape Make(string name) => name switch
     {
@@ -157,6 +181,14 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         "side-open" or "two-open" => Plate(),
         "step" or "step-high" => Box(0, 0, 0, 10, 10, 2).Fuse(Box(0, 0, 2, 5, 10, 3)).Value.Shape.AllSolids()[0],
         // Two prongs on a base, 3 and 5 high
+        "boss" => Box(0, 0, 0, 10, 10, 1).Fuse(Box(3, 3, 1, 4, 4, 2)).Value.Shape.AllSolids()[0],
+        "dovetail20" => Dovetail(20),
+        "dovetail30" => Dovetail(30),
+        "dovetail45" => Dovetail(45),
+        "dovetail70" => Dovetail(70),
+        // One side overhanging at 30 degrees, the rest upright
+        "overhang" => Box(0, 0, 0, 10, 10, 2).Cut(Turned(Box(-50, -50, -48, 100, 100, 50), new Point3D(0, 0, 2), Direction3D.UnitY, 30)).Value.Shape.AllSolids()[0],
+        "wedge" => Box(0, 0, 0, 10, 10, 10).Cut(Turned(Box(0, -1, 0, 30, 12, 20), Point3D.Origin, Direction3D.UnitY, -15)).Value.Shape.AllSolids()[0],
         "U" => Box(0, 0, 0, 10, 10, 1).Fuse(Box(0, 0, 1, 3, 10, 3)).Value.Shape.Fuse(Box(7, 0, 1, 3, 10, 5)).Value.Shape.AllSolids()[0],
         _ => throw new ArgumentException(name),
     };
@@ -178,7 +210,7 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         double v0 = s.IntegrateVolume().Value, least = double.PositiveInfinity;
         int tried = 0;
         double scale = name switch { "tiny" => 1e-3, "huge" => 1e3, _ => 1 };
-        foreach (double unscaled in new[] { 0.1, 0.3, 0.5, 1, 2, -0.1, -0.29, -0.45, -0.9 })
+        foreach (double unscaled in new[] { 0.1, 0.25, 0.5, 1, 1.5, 2, -0.1, -0.29, -0.45, -0.9 })
         {
             double t = unscaled * scale;
             foreach (bool wall in new[] { false, true })
@@ -197,11 +229,12 @@ public class ThinWallBoundTests(ITestOutputHelper output)
                 Shape r = made.Value.Shape;
                 double v = r.IntegrateVolume().Value;
                 double held = wall ? v : Math.Abs(v - v0);
-                double bound = Math.Abs(t) * OffsetVolumes.NewPlanarArea(s, Math.Abs(t), r);
+                double bound = Math.Abs(t) * OffsetVolumes.NewPlanarArea(s, Math.Abs(t), r, openings);
                 output.WriteLine($"{name} t={t} wall={wall}: holds {held:G6}, bound {bound:G6}, ratio {held / bound:G4} [{string.Join(";", made.Diagnostics.Select(d => d.Code))}]");
                 Assert.True(!(bound > 0) || held >= bound * 0.999, $"{name} {t} {wall}");
                 least = Math.Min(least, bound > 0 ? held / bound : double.PositiveInfinity);
                 Assert.Null(OffsetVolumes.Check(s, t, JoinKind.Arc, r, "It", wall));
+                Assert.Null(OffsetVolumes.Check(s, t, JoinKind.Arc, r, "It", wall, openings));
                 Diagnostic? faces = OffsetVolumes.CheckFaces(s, t, JoinKind.Arc, r, openings, "It");
                 Assert.False(faces is { IsError: true }, faces?.Message);
                 Assert.Null(OffsetVolumes.TooLittleForItsFaces(s, t, JoinKind.Arc, r, openings, wall, "It"));
@@ -233,6 +266,6 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         Assert.True(faces.Shapes.Single().IsSame(side));
         // The kernel's own thick solid carries it
         Assert.Contains(made.Diagnostics, d => d.Code == OffsetDiagnostics.Unverified);
-        Assert.Equal(25 * Math.PI, OffsetVolumes.NewPlanarArea(frustum, 1, made.Value.Shape), 0.1);
+        Assert.Equal(25 * Math.PI, OffsetVolumes.NewPlanarArea(frustum, 1, made.Value.Shape, [top]), 0.1);
     }
 }

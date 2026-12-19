@@ -196,7 +196,8 @@ public static class OffsetVolumes
 
         // Nor less than the distance times the area of its planar faces the distance from the input (decision 96401); a wall's
         // only where its openings are known and all planar
-        if ((!isWall || openings is not null && AllPlanar(openings)) && TooLittle(input, distance, join, result, isWall, before, after, what) is { } tooLittle)
+        if ((!isWall || openings is not null && AllPlanar(openings))
+            && TooLittle(input, distance, join, result, isWall, before, after, what, openings: isWall ? openings : null) is { } tooLittle)
         {
             return tooLittle;
         }
@@ -311,9 +312,9 @@ public static class OffsetVolumes
         {
             return null;
         }
-        return ExpectedFailures.Verdict((input, distance, join, result, what), static a =>
+        return ExpectedFailures.Verdict((input, distance, join, result, what, openings), static a =>
         {
-            double planar = NewPlanarArea(a.input, Math.Abs(a.distance), a.result);
+            double planar = NewPlanarArea(a.input, Math.Abs(a.distance), a.result, a.openings);
             return planar > 0
                 ? TooLittle(a.input, a.distance, a.join, a.result, isWall: true, 0, a.result.IntegrateVolumeOrThrow(VolumeForTheLeast), a.what, planar)
                 : null;
@@ -332,28 +333,34 @@ public static class OffsetVolumes
         return true;
     }
 
-    // The bound of decision 96401. With round joins every face a right offset (or wall) makes, but a wall's rims at its
-    // openings, lies at the distance t from the input: on the level set d = t of the distance d from the input's boundary.
-    // From a point q of such a face the segment back along its normal by t ends at its nearest point of the input, and d
-    // falls along it from t to 0, so it lies in what the offset adds or takes away (for a wall, in the wall: it crosses
-    // no rim, which lies on an opening's plane, as both its ends lie on the wall's side of that plane); and two such segments
-    // from different points never meet but at their ends, as each is the shortest way from its point to the input (were x
-    // on both, the way from one point through x to the other's foot would be as short as the shortest, and so straight).
-    // Where the face is planar the segments are parallel, so they sweep a prism of volume t times its area. So the volume is
-    // at least t times the area of the planar faces at the distance; curved faces only add to it (a convex one's segments
-    // converge, so it is counted as nought, never more). Which faces those are isn't read from their distance (a wrong
-    // result's are elsewhere): a planar face of the result is counted unless it lies on a plane of the input's faces (a face
-    // the wall keeps, or a rim on its opening) or has a vertex on the input (a rim); leaving one out only lowers the bound.
-    // Mitred joins are left out: a mitre's points are further than t, and two mitred faces' prisms overlap at their edge.
+    // The bound of decision 96401. With round joins a right offset is the set within t of the input's boundary (outwards
+    // outside it, inwards inside), and a wall the set within t of the faces it keeps (K), cut off at each opening's
+    // plane; every face either makes, but a wall's rims, lies on the level set d = t of the distance d from the input's
+    // boundary (from K, for a wall: a wall's outer face lies t from the face it offsets, not from the input, a boss on a
+    // plate thinner than t shows). From a point q of such a face the segment back along its normal by t ends at q's nearest
+    // point of the input (of K), and d falls along it from t to 0, so it crosses none of the result's faces at d = 0 or
+    // d = t; two such segments never meet but at their ends, each being the shortest way from its point (were x on both,
+    // the way from one point through x to the other's foot would be as short as the shortest, so straight, so the same).
+    // Where the face is planar the segments are parallel and sweep a prism of volume t times its area. For an offset that
+    // prism is in what was added or taken away. For a wall, it is in the wall where it also crosses no rim: the rims lie
+    // in the openings' planes, so a face is counted only where its prism, which lies in its box and that box moved by t
+    // along the segments, lies on the wall's side of every opening's plane (behind the opening's outward normal); a face
+    // offset from a kept face that meets an opening at an acute angle runs past the plane's trace of the kept face, and
+    // its prism crosses the plane (a dovetail's sides: counted, the bound refused right walls). Curved faces count as
+    // nought (a convex one's segments converge). Which faces count isn't read from their distance (a wrong result's lie
+    // elsewhere): a planar face of the result is left out where it lies on a plane of an input face (a face the wall
+    // keeps, a rim on a planar opening), has a vertex on an input edge (a rim, wherever it lies), or its prism may cross an
+    // opening's plane; leaving one out only lowers the bound. Mitred joins are left out: a mitre's points are further than
+    // t, and two mitred faces' prisms overlap along their edge.
     private static Diagnostic? TooLittle(Shape input, double distance, JoinKind join, Shape result, bool isWall, double before, double after,
-                                         string what, double? planarArea = null)
+                                         string what, double? planarArea = null, IReadOnlyCollection<Face>? openings = null)
     {
         if (join != JoinKind.Arc)
         {
             return null;
         }
         double t = Math.Abs(distance);
-        double planar = planarArea ?? NewPlanarArea(input, t, result);
+        double planar = planarArea ?? NewPlanarArea(input, t, result, openings);
         if (!(planar > 0))
         {
             return null;
@@ -377,10 +384,19 @@ public static class OffsetVolumes
     private const double MarginOfLeast = 2e-2;
 
     // The area of the planar faces of the result that lie on no plane of the input's faces and touch none of its edges
-    internal static double NewPlanarArea(Shape input, double distance, Shape result)
+    internal static double NewPlanarArea(Shape input, double distance, Shape result, IReadOnlyCollection<Face>? openings = null)
     {
         double tolerance = Math.Max(LargestTolerance(input), LargestTolerance(result));
         double near = Math.Min(distance / 4, Math.Max(1e-7, 100 * tolerance));
+        // Each opening's plane and its outward normal: a wall lies behind it
+        var cuts = new List<(Point3D Origin, Vector3D Out)>();
+        foreach (Face opening in openings ?? [])
+        {
+            if (Outward(opening) is { } normal)
+            {
+                cuts.Add((new FaceSurfaceAdaptor(opening).Plane().Axis.Origin, normal));
+            }
+        }
         var planes = new List<Axis3D>();
         foreach (Face face in input.AllFaces())
         {
@@ -413,13 +429,38 @@ public static class OffsetVolumes
                 continue;
             }
             Axis3D plane = surface.Plane().Axis;
-            if (OnAPlane(plane, planes, near) || Touches(face, edges, near))
+            if (OnAPlane(plane, planes, near) || Touches(face, edges, near) || cuts.Count > 0 && MayCross(face, distance, cuts, near))
             {
                 continue;
             }
             area += face.IntegrateAreaOrThrow(AreaForTheBound);
         }
         return area;
+
+        // Whether the face's prism, swept back into the wall by the distance (against its outward normal), may reach past
+        // an opening's plane: tried at the corners of its box and of that box moved, which hold the prism between them
+        static bool MayCross(Face face, double distance, List<(Point3D Origin, Vector3D Out)> cuts, double near)
+        {
+            if (Outward(face) is not { } normal || face.BoundsOrThrow(optimal: false) is not { IsEmpty: false } box)
+            {
+                return true;
+            }
+            Vector3D back = normal * -distance;
+            for (int k = 0; k < 16; k++)
+            {
+                var corner = new Point3D((k & 1) == 0 ? box.Minimum.X : box.Maximum.X, (k & 2) == 0 ? box.Minimum.Y : box.Maximum.Y,
+                                         (k & 4) == 0 ? box.Minimum.Z : box.Maximum.Z);
+                Point3D at = k < 8 ? corner : corner.Translated(back);
+                foreach (var (origin, outward) in cuts)
+                {
+                    if (outward.Dot(new Vector3D(origin, at)) > near)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
 
         static bool OnAPlane(in Axis3D plane, List<Axis3D> planes, double near)
         {
@@ -468,6 +509,26 @@ public static class OffsetVolumes
             }
             return false;
         }
+    }
+
+    // A planar face's unit normal out of its solid (its surface's, turned where the face is reversed), or null
+    private static Vector3D? Outward(Face face)
+    {
+        var surface = new FaceSurfaceAdaptor(face);
+        if (surface.GetType() != SurfaceKind.Plane)
+        {
+            return null;
+        }
+        global::Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        double u = double.IsFinite(u0) && double.IsFinite(u1) ? (u0 + u1) / 2 : 0, v = double.IsFinite(v0) && double.IsFinite(v1) ? (v0 + v1) / 2 : 0;
+        surface.D1(u, v, out _, out Vector3D du, out Vector3D dv);
+        Vector3D n = du.Cross(dv);
+        double length = n.Magnitude;
+        if (!(length > 1e-300))
+        {
+            return null;
+        }
+        return n * ((face.Orientation == Orientation.Reversed ? -1 : 1) / length);
     }
 
     // The largest tolerance of a shape's faces, edges and vertices
