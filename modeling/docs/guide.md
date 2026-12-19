@@ -879,9 +879,9 @@ Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == Ge
   curve on the face), and one lying further off has its tolerance raised to state it: 1.1 times its largest deviation,
   its vertices with it. The warning says how many were raised and to what (`raised`, `distance`, `raised-tolerance`).
   The faces you gave are not changed. Where 1.1 times the deviation is past the tolerance you gave, the result is
-  refused, `modeling.sew-inconsistent`, unless the edge lies on its faces within that tolerance and is off only along
-  itself (its curve on a face running at another pace than its 3D curve, as where a disk is sewn to a rational tube):
-  then it is raised and counted, `along`. **A raised tolerance is a wider fuzz:** later Booleans and checks treat
+  refused, `modeling.sew-inconsistent`, unless the edge lies along its 3D curve within the tolerance asked (its curve on
+  a face traces the same curve at another pace, as where a disk is sewn to a rational tube): then it is raised past
+  the tolerance asked, counted `along`, and the warning says by how much (`past-asked`). **A raised tolerance is a wider fuzz:** later Booleans and checks treat
   anything within it of that edge as touching it, and **features smaller than about ten times the raised tolerance near
   that edge may be lost by later Booleans** (a notch of 0.04 cut at an edge raised to 0.0656 vanishes; the Boolean
   warns `boolean.loose-input`). Sew with the smallest tolerance that closes your gaps.

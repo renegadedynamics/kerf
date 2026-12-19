@@ -176,6 +176,7 @@ internal static class Sewing
         var raises = new List<(Edge Edge, double Tolerance)>();
         double farthest = 0;
         int raisedWithin = 0, alongCount = 0;
+        double alongApart = 0;
         foreach (var e in measured)
         {
             var edge = (Edge)e;
@@ -195,17 +196,27 @@ internal static class Sewing
             // Off its faces past its tolerance: how far it lies anywhere along it, ends included, is what it must state
             var (distance, at2, cut2) = SewingGaps.Largest(edge, Deviation, knots);
             double raise = Margin * distance;
-            // Past the tolerance asked, the deviation may be along the edge, not off its faces: the sewing's curve on a face
-            // can run at another pace than the edge's 3D curve (a circle sewn to a rational network tube: both on the
-            // cylinder to 1e-14, 7.1e-6 apart at the same parameter; decision 97101). That moves nothing from the faces
-            // given, so the edge is raised to state it and not refused; refused where the edge itself lies off its faces'
-            // surfaces past the tolerance asked
+            // Past the tolerance asked, the deviation may be along the edge only: the sewing's curve on a face can trace the
+            // 3D curve at another pace (a circle sewn to a rational network tube: the two 1e-14 apart as curves, 7.1e-6 at
+            // the same parameter; decision 97101). That moves nothing from the faces given, so the edge is raised to state it
+            // and not refused. Refused where the face's boundary and the 3D curve, as sets, are further apart than the
+            // tolerance asked (a boundary off sideways, as on the 10 000-times torus patch)
             bool along = false;
-            if (!cut2 && !(raise <= tolerance))
+            if (!cut2 && !(raise <= tolerance) && deviations.All(d => d.Boundary is not null) && edge.TryGetCurve(out var c3, out var r3) && c3 is not null)
             {
-                var surfaces = own.Select(SurfaceDistance).ToList();
-                var (off, _, cut3) = SewingGaps.Largest(edge, p => surfaces.Max(d => d(p)));
-                along = !cut3 && Margin * off <= tolerance;
+                // The face's boundary and the 3D curve compared as sets, both ways (review of SNT): each point of either
+                // to the nearest point of the other near the same parameter
+                double w = (r3.Maximum - r3.Minimum) / 1000;
+                double Nearest(Func<double, Point3D> curve, double t, Point3D p)
+                {
+                    double lo = Math.Max(r3.Minimum, t - w), hi = Math.Min(r3.Maximum, t + w);
+                    return GoldenMinimum(s => curve(s).DistanceTo(p), lo, hi);
+                }
+                double SetDistance(double t, Point3D p) => deviations.Max(d =>
+                    Math.Max(Nearest(d.Boundary!, t, p), Nearest(c3.Evaluate, t, d.Boundary!(t))));
+                var (apart, _, cut3) = SewingGaps.Largest(edge, SetDistance, knots);
+                along = !cut3 && Margin * apart <= tolerance;
+                alongApart = Math.Max(alongApart, along ? apart : 0);
             }
             if (along)
                 alongCount++;
@@ -226,7 +237,7 @@ internal static class Sewing
         if (over.Count == 0 && raises.Count == 0)
             return (null, raises);
         string raisedText = raises.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
-            $" {raises.Count} sewn edge{(raises.Count == 1 ? "" : "s")} lay further from {(raises.Count == 1 ? "its" : "their")} own faces than the tolerance the sewing gave {(raises.Count == 1 ? "it" : "them")}, up to {farthest:G3} mm{(raisedWithin > 0 ? $" ({raisedWithin} of them sewn within the given edges' own tolerances)" : "")}{(alongCount > 0 ? $" ({alongCount} of them off only along the edge, its curve on a face running at another pace than its 3D curve, while lying on its faces within the tolerance asked)" : "")}: raised to state it ({Margin} times the distance, up to {raises.Max(r => r.Tolerance):G3} mm). A raised tolerance is a wider fuzz: later Booleans and checks treat anything within it of those edges as touching them, and features smaller than about ten times it near those edges may be lost.");
+            $" {raises.Count} sewn edge{(raises.Count == 1 ? "" : "s")} lay further from {(raises.Count == 1 ? "its" : "their")} own faces than the tolerance the sewing gave {(raises.Count == 1 ? "it" : "them")}, up to {farthest:G3} mm{(raisedWithin > 0 ? $" ({raisedWithin} of them sewn within the given edges' own tolerances)" : "")}{(alongCount > 0 ? $" ({alongCount} of them lying along their 3D curves within the tolerance asked, {alongApart:G3} mm at most, their curves on a face tracing the same curves at another pace)" : "")}: raised to state it ({Margin} times the distance, up to {raises.Max(r => r.Tolerance):G3} mm{(raises.Max(r => r.Tolerance) > tolerance ? $", past the {tolerance:G3} mm asked, {raises.Max(r => r.Tolerance) / tolerance:G3} times it" : "")}). A raised tolerance is a wider fuzz: later Booleans and checks treat anything within it of those edges as touching them, and features smaller than about ten times it near those edges may be lost.");
         string closedText = over.Count == 0
             ? "The sewing closed no gap past the faces' own tolerances."
             : string.Create(CultureInfo.InvariantCulture,
@@ -236,14 +247,14 @@ internal static class Sewing
         return (Diagnostic.Warning(ModelingDiagnostics.SewToleranceRaised, string.Create(CultureInfo.InvariantCulture,
                 $"{closedText}{raisedText} {(capped ? "An edge had too many spans to sample each fully, so the figure is a least value, and the sewn edges were measured against their faces only at the points sampled." : "Each sewn edge lies within its own tolerance of its faces (checked).")} Give a smaller sewing tolerance to leave such gaps open."))
             .WithValue("gap", largest).WithValue("tolerance", allowedThere).WithValue("count", over.Count).WithValue("capped", capped ? 1 : 0)
-            .WithValue("raised", raises.Count).WithValue("along", alongCount).WithValue("distance", farthest).WithValue("raised-tolerance", raises.Count == 0 ? 0 : raises.Max(r => r.Tolerance))
+            .WithValue("raised", raises.Count).WithValue("along", alongCount).WithValue("past-asked", raises.Count == 0 ? 0 : raises.Max(r => r.Tolerance) / tolerance).WithValue("distance", farthest).WithValue("raised-tolerance", raises.Count == 0 ? 0 : raises.Max(r => r.Tolerance))
             .WithValue("x", place.X).WithValue("y", place.Y).WithValue("z", place.Z).WithShapes(shown), raises);
     }
 
     // How far an edge lies from a face, as the kernel's tolerance means it: its 3D curve against the face's surface through
     // its curve on the face at the same parameter (mapped linearly where the ranges differ), with that curve's knots as
     // parameters of the edge to sample at (decision 96002). Without a curve on the face, the surface's distance
-    private static (Func<double, Point3D, double> Deviation, List<double> Knots) SameParameter(Edge edge, Face face)
+    private static (Func<double, Point3D, double> Deviation, List<double> Knots, Func<double, Point3D>? Boundary) SameParameter(Edge edge, Face face)
     {
         if (edge.TryGetCurve(out var curve, out var range) && curve is not null && range.Maximum > range.Minimum
             && edge.CurveOnFace(face).TryGetValue(out var onFace) && onFace is { } on && face.ToSurface().TryGetValue(out var surface))
@@ -262,14 +273,42 @@ internal static class Sewing
                     for (int j = 0; j < 5; j++)
                         knots.Add(range.Minimum + (inside[k] + (inside[k + 1] - inside[k]) * j / 5 - r2.Minimum) / scale);
             }
-            return ((t, p) =>
+            Point3D Boundary(double t)
             {
                 var uv = c2.Evaluate(r2.Minimum + (t - range.Minimum) * scale);
-                return p.DistanceTo(surface.Evaluate(uv.X, uv.Y));
-            }, knots);
+                return surface.Evaluate(uv.X, uv.Y);
+            }
+            return ((t, p) => p.DistanceTo(Boundary(t)), knots, Boundary);
         }
         var d = SurfaceDistance(face);
-        return ((_, p) => d(p), []);
+        return ((_, p) => d(p), [], null);
+    }
+
+    // The least of f over [lo, hi] by golden section (a local least where f isn't unimodal there: never less than the
+    // true least, so a distance from it never understates), the ends included
+    private static double GoldenMinimum(Func<double, double> f, double lo, double hi)
+    {
+        const double g = 0.6180339887498949;
+        double best = Math.Min(f(lo), f(hi));
+        double x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = f(x1), f2 = f(x2);
+        for (int i = 0; i < 40 && hi - lo > 1e-15 * Math.Max(1, Math.Abs(hi)); i++)
+        {
+            if (f1 <= f2)
+            {
+                hi = x2;
+                (x2, f2) = (x1, f1);
+                x1 = hi - g * (hi - lo);
+                f1 = f(x1);
+            }
+            else
+            {
+                lo = x1;
+                (x1, f1) = (x2, f2);
+                x2 = lo + g * (hi - lo);
+                f2 = f(x2);
+            }
+        }
+        return Math.Min(best, Math.Min(f1, f2));
     }
 
     // The margin a raised tolerance carries over the distance measured (decision 93202's, ACT's): the measure samples and

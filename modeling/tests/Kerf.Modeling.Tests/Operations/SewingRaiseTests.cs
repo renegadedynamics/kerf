@@ -229,6 +229,8 @@ public class SewingRaiseTests(ITestOutputHelper output)
         if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.SewToleranceRaised) is { } said)
         {
             Assert.Equal(V(said, "raised"), V(said, "along"));
+            Assert.True(V(said, "past-asked") > 1);
+            Assert.Contains("past the 1E-06 mm asked", said.Message);
             // Every edge of the solid within its tolerance of each face at the same parameter, at 20001 points
             foreach (var face in made.Value.Faces())
             {
