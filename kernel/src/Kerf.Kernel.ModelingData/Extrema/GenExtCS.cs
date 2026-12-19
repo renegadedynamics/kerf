@@ -327,6 +327,8 @@ internal class GenExtCS
         }
 
         int anInt;
+        AddedCount = 0;
+        List<(double T, double U, double V)> starts = new(nbIntC);
         double dT = (_mytsup - _mytmin) / nbIntC;
         for (anInt = 1; anInt <= nbIntC; anInt++)
         {
@@ -340,7 +342,7 @@ internal class GenExtCS
             //
             if (nbVar == 3)
             {
-                GlobMinGenCS(c, nbParticles, tuVinf, tuVsup, tuv);
+                GlobMinGenCS(c, nbParticles, tuVinf, tuVsup, tuv, starts);
             }
             else if (nbVar == 2)
             {
@@ -350,6 +352,9 @@ internal class GenExtCS
             {
                 GlobMinCQuadric(c, nbParticles, tuVinf, tuVsup, tuv);
             }
+
+            // Kerf (decision 96201): the swarm's minimum, which the root search below may leave for a further point
+            starts.Add((tuv[1], tuv[2], tuv[3]));
 
             // Find min approximation
             FunctionSetRoot a = new(_f, Tol);
@@ -391,10 +396,11 @@ internal class GenExtCS
             }
         }
         _done = true;
+        RecoverNearest(c, starts);
     }
 
     private void GlobMinGenCS(CurveAdaptorBase c, int nbParticles, math_Vector tuVinf, math_Vector tuVsup,
-        math_Vector tuv)
+        math_Vector tuv, List<(double T, double U, double V)> starts)
     {
         PsoParticlesPool particles = new(nbParticles, 3);
 
@@ -438,6 +444,12 @@ internal class GenExtCS
             curvPnts.SetValue(cui, c.Value(cu1));
         }
 
+        // Kerf (decision 96201): each curve sample's nearest surface sample, for RecoverNearest's starts
+        Span<(double D, double U, double V)> nearestOfSample = newCsample < 256
+            ? stackalloc (double, double, double)[newCsample + 1]
+            : new (double, double, double)[newCsample + 1];
+        nearestOfSample.Fill((double.PositiveInfinity, 0, 0));
+
         Particle particle = particles.GetWorstParticle();
         // Select specified number of particles from pre-computed set of samples
         double su = minTUV[2];
@@ -450,6 +462,10 @@ internal class GenExtCS
                 for (int cui = 0; cui <= newCsample; cui++, cu2 += stepCU)
                 {
                     double sqDist = _surfPnts!.Value(sui, svi).DistanceSquaredTo(curvPnts.Value(cui));
+                    if (sqDist < nearestOfSample[cui].D)
+                    {
+                        nearestOfSample[cui] = (sqDist, su, sv);
+                    }
 
                     if (sqDist < particle.Distance)
                     {
@@ -468,6 +484,18 @@ internal class GenExtCS
                     }
                 }
             }
+        }
+
+        // Kerf (decision 96201): the curve samples nearer the surface's samples than their neighbours along the curve: each
+        // a start of RecoverNearest's descent (the swarm follows one basin; a crossing the swarm leaves is in another)
+        for (int cui = 0; cui <= newCsample; cui++)
+        {
+            double d = nearestOfSample[cui].D;
+            if ((cui > 0 && nearestOfSample[cui - 1].D < d) || (cui < newCsample && nearestOfSample[cui + 1].D < d))
+            {
+                continue;
+            }
+            starts.Add((minTUV[1] + cui * stepCU, nearestOfSample[cui].U, nearestOfSample[cui].V));
         }
 
         math_Vector step = new(1, 3);
@@ -763,6 +791,382 @@ internal class GenExtCS
         tuv[1] = t[1];
         tuv[2] = uv[1];
         tuv[3] = uv[2];
+    }
+
+    // Kerf (decision 96201): OCCT refines the particle swarm's minimum with math_FunctionSetRoot, which looks for a zero of
+    // the distance's gradient. From a start near a minimum on the parameters' boundary (an end of the curve, an edge of the
+    // surface, where the gradient need not be zero) it can climb to a saddle or another critical point, or stop at a bound
+    // short of the minimum; Extrema_FuncExtCS::GetStateNumber records wherever it ended, and that is the only extremum (or
+    // with a closed curve, the nearer of two). A caller taking the nearest extremum as the least distance then has a
+    // distance too great: on random cubic Bézier curves against bicubic patches, 15 of 150 by more than 1e-6, up to 2.17.
+    // As decision 94801 does for the point/surface extrema: a descent that never climbs from the nearest extremum (and off
+    // it where it is a saddle), and from the swarm's minimum where that is nearer; the result, polished by OCCT's own root
+    // search where that ends nearer still, is added as one more extremum where it is nearer than every extremum by more
+    // than Precision.Confusion. OCCT's extrema are kept, in their order; where they were right nothing is added
+    private void RecoverNearest(CurveAdaptorBase c, List<(double T, double U, double V)> starts)
+    {
+        if (!_done || _f.ExtCount == 0 || t_asOcct)
+        {
+            return;
+        }
+
+        double found = double.PositiveInfinity;
+        int best = 0;
+        for (int n = 1; n <= _f.ExtCount; n++)
+        {
+            if (_f.SquareDistance(n) < found)
+            {
+                (found, best) = (_f.SquareDistance(n), n);
+            }
+        }
+
+        Box3 box = new(_mytmin, _mytsup, _myumin, _myusup, _myvmin, _myvsup, _mytol1, _mytol2);
+        double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+        double t = _f.PointOnCurve(best).Parameter();
+        _f.PointOnSurface(best).Parameter(out double u, out double v);
+        (t, u, v) = Descended(c, _s!, t, u, v, box);
+        if (OffSaddle(c, _s!, t, u, v, box) is { } off)
+        {
+            (t, u, v) = Descended(c, _s!, off.T, off.U, off.V, box);
+        }
+        double reached = SquareDistanceAt(c, _s!, t, u, v);
+        foreach ((double T, double U, double V) start in starts)
+        {
+            double st = Math.Clamp(start.T, box.TMin, box.TMax), su = Math.Clamp(start.U, box.UMin, box.UMax),
+                sv = Math.Clamp(start.V, box.VMin, box.VMax);
+            (st, su, sv) = Descended(c, _s!, st, su, sv, box);
+            if (OffSaddle(c, _s!, st, su, sv, box) is { } offStart)
+            {
+                (st, su, sv) = Descended(c, _s!, offStart.T, offStart.U, offStart.V, box);
+            }
+            double fromStart = SquareDistanceAt(c, _s!, st, su, sv);
+            if (fromStart < reached)
+            {
+                (t, u, v, reached) = (st, su, sv, fromStart);
+            }
+        }
+
+        if (!(Math.Sqrt(reached) + confusion < Math.Sqrt(found)))
+        {
+            return;
+        }
+
+        // The descent closes on a minimum only linearly where the curve is far from the surface (Gauss-Newton leaves out
+        // the curvatures): OCCT's own root search, started there, closes on it as OCCT's extrema do; kept where it ends
+        // nearer and inside the range
+        FuncExtCS polish = new(c, _s!);
+        math_Vector start3 = new(1, 3), tol = new(1, 3), lower = new(1, 3), upper = new(1, 3);
+        (start3[1], start3[2], start3[3]) = (t, u, v);
+        (tol[1], tol[2], tol[3]) = (_mytol1, _mytol2, _mytol2);
+        (lower[1], lower[2], lower[3]) = (box.TMin, box.UMin, box.VMin);
+        (upper[1], upper[2], upper[3]) = (box.TMax, box.UMax, box.VMax);
+        new FunctionSetRoot(polish, tol).Perform(polish, start3, lower, upper);
+        for (int n = 1; n <= polish.ExtCount; n++)
+        {
+            double pt = polish.PointOnCurve(n).Parameter();
+            polish.PointOnSurface(n).Parameter(out double pu, out double pv);
+            if (polish.SquareDistance(n) < reached && box.Contains(pt, pu, pv))
+            {
+                (t, u, v, reached) = (pt, pu, pv, polish.SquareDistance(n));
+            }
+        }
+
+        // Appended as it stands: FuncExtCS.GetStateNumber would refuse it where its curve parameter repeats an extremum's
+        // (the same point of the curve, a nearer point of the surface)
+        Point3D onCurve = c.Value(t), onSurface = _s!.Value(u, v);
+        _f.SquareDistances().Append(onCurve.DistanceSquaredTo(onSurface));
+        _f.PointsOnCurve().Append(new POnCurv(t, onCurve));
+        _f.PointsOnSurf().Append(new POnSurf(u, v, onSurface));
+        AddedCount++;
+        RecoveredFeet++;
+    }
+
+    // For the tests: while set on this thread, the extrema are OCCT's alone, as before decision 96201
+    [ThreadStatic]
+    internal static bool t_asOcct;
+
+    /// <summary>The extrema the last Perform added after OCCT's, last in the list (decision 96201).</summary>
+    internal int AddedCount { get; private set; }
+
+    // For the tests: on this algorithm, the extrema added by RecoverNearest over all its Performs (decision 96201)
+    internal int RecoveredFeet { get; private set; }
+
+    // The parameters' box of a recovery, with the tolerances its descent stops within
+    private readonly record struct Box3(double TMin, double TMax, double UMin, double UMax, double VMin, double VMax,
+        double TolT, double TolUV)
+    {
+        public bool Contains(double t, double u, double v) =>
+            t >= TMin && t <= TMax && u >= UMin && u <= UMax && v >= VMin && v <= VMax;
+    }
+
+    private static double SquareDistanceAt(CurveAdaptorBase c, SurfaceAdaptorBase s, double t, double u, double v) =>
+        c.Value(t).DistanceSquaredTo(s.Value(u, v));
+
+    // Kerf (decision 96201): a local minimum of |C(t) - S(u, v)|^2 over the box, from (t, u, v), by projected Gauss-Newton
+    // steps: a parameter at a bound that the gradient pushes out of the box is held there, the (slightly damped) normal
+    // equations are solved for the others, and the step is halved until it lowers the distance. Each step lowers it, so it
+    // can't end further than it starts; it stops when a step is within the tolerances or none lowers it (at most 100 steps
+    // of at most 30 halvings)
+    private static (double T, double U, double V) Descended(CurveAdaptorBase c, SurfaceAdaptorBase s, double t, double u,
+        double v, in Box3 box)
+    {
+        Span<double> x = [Math.Clamp(t, box.TMin, box.TMax), Math.Clamp(u, box.UMin, box.UMax), Math.Clamp(v, box.VMin, box.VMax)];
+        ReadOnlySpan<double> lo = [box.TMin, box.UMin, box.VMin], hi = [box.TMax, box.UMax, box.VMax];
+        ReadOnlySpan<double> tolerance = [box.TolT, box.TolUV, box.TolUV];
+        Span<double> g = stackalloc double[3], step = stackalloc double[3], trial = stackalloc double[3];
+        Span<double> m = stackalloc double[9];
+        Span<bool> free = stackalloc bool[3];
+        c.D1(x[0], out Point3D pc, out Vector3D ct);
+        s.D1(x[1], x[2], out Point3D ps, out Vector3D su, out Vector3D sv);
+        double d2 = pc.DistanceSquaredTo(ps);
+        for (int iteration = 0; iteration < 100 && d2 > 0; iteration++)
+        {
+            // r = C - S; its derivatives along t, u, v are C', -Su, -Sv
+            Vector3D r = new(ps, pc);
+            Span<Vector3D> j = [ct, -su, -sv];
+            for (int a = 0; a < 3; a++)
+            {
+                g[a] = r.Dot(j[a]);
+                free[a] = !((x[a] <= lo[a] && g[a] > 0) || (x[a] >= hi[a] && g[a] < 0));
+                for (int b = 0; b < 3; b++)
+                {
+                    m[3 * a + b] = j[a].Dot(j[b]);
+                }
+            }
+            SolvedStep(m, g, free, step);
+
+            bool withinTolerance = true;
+            for (int a = 0; a < 3; a++)
+            {
+                withinTolerance &= Math.Abs(step[a]) <= tolerance[a];
+            }
+            if (withinTolerance)
+            {
+                break;
+            }
+
+            bool lowered = false;
+            double nd2 = d2;
+            for (double h = 1; h > 1e-9; h *= 0.5)
+            {
+                for (int a = 0; a < 3; a++)
+                {
+                    trial[a] = Math.Clamp(x[a] + h * step[a], lo[a], hi[a]);
+                }
+                nd2 = SquareDistanceAt(c, s, trial[0], trial[1], trial[2]);
+                if (nd2 < d2)
+                {
+                    lowered = true;
+                    break;
+                }
+            }
+            if (!lowered)
+            {
+                break;
+            }
+
+            bool small = true;
+            for (int a = 0; a < 3; a++)
+            {
+                small &= Math.Abs(trial[a] - x[a]) <= tolerance[a];
+                x[a] = trial[a];
+            }
+            d2 = nd2;
+            if (small)
+            {
+                break;
+            }
+            c.D1(x[0], out pc, out ct);
+            s.D1(x[1], x[2], out ps, out su, out sv);
+        }
+        return (x[0], x[1], x[2]);
+    }
+
+    // The Gauss-Newton step on the free parameters (the others held): m's free block, damped by 1e-9 of its largest
+    // diagonal term (singular where the curve's tangent lies in the surface's tangent plane; the gradient lies in its range
+    // there, so the damping only picks the shortest step), solved by Gaussian elimination with partial pivoting
+    private static void SolvedStep(ReadOnlySpan<double> m, ReadOnlySpan<double> g, ReadOnlySpan<bool> free, Span<double> step)
+    {
+        Span<int> index = stackalloc int[3];
+        int n = 0;
+        for (int a = 0; a < 3; a++)
+        {
+            step[a] = 0;
+            if (free[a])
+            {
+                index[n++] = a;
+            }
+        }
+        if (n == 0)
+        {
+            return;
+        }
+        double largest = 0;
+        for (int a = 0; a < n; a++)
+        {
+            largest = Math.Max(largest, m[4 * index[a]]);
+        }
+        if (!(largest > 0))
+        {
+            return;
+        }
+        Span<double> k = stackalloc double[12];
+        for (int a = 0; a < n; a++)
+        {
+            for (int b = 0; b < n; b++)
+            {
+                k[4 * a + b] = m[3 * index[a] + index[b]] + (a == b ? 1e-9 * largest : 0);
+            }
+            k[4 * a + 3] = -g[index[a]];
+        }
+        for (int col = 0; col < n; col++)
+        {
+            int pivot = col;
+            for (int row = col + 1; row < n; row++)
+            {
+                if (Math.Abs(k[4 * row + col]) > Math.Abs(k[4 * pivot + col]))
+                {
+                    pivot = row;
+                }
+            }
+            if (!(Math.Abs(k[4 * pivot + col]) > 0))
+            {
+                return;
+            }
+            if (pivot != col)
+            {
+                for (int b = 0; b < 4; b++)
+                {
+                    (k[4 * col + b], k[4 * pivot + b]) = (k[4 * pivot + b], k[4 * col + b]);
+                }
+            }
+            for (int row = col + 1; row < n; row++)
+            {
+                double f = k[4 * row + col] / k[4 * col + col];
+                for (int b = col; b < 4; b++)
+                {
+                    k[4 * row + b] -= f * k[4 * col + b];
+                }
+            }
+        }
+        Span<double> y = stackalloc double[3];
+        for (int a = n - 1; a >= 0; a--)
+        {
+            double sum = k[4 * a + 3];
+            for (int b = a + 1; b < n; b++)
+            {
+                sum -= k[4 * a + b] * y[b];
+            }
+            y[a] = sum / k[4 * a + a];
+        }
+        for (int a = 0; a < n; a++)
+        {
+            step[index[a]] = double.IsFinite(y[a]) ? y[a] : 0;
+        }
+    }
+
+    // Kerf (decision 96201): where the Hessian of |C(t) - S(u, v)|^2 / 2 at (t, u, v) has a negative eigenvalue (a saddle,
+    // where a descent can't start as the gradient is zero), a point along its eigenvector, either way, within the box,
+    // where the distance is lower; null where the Hessian has none or no such point is found (the step halved from a tenth
+    // of the box's largest side, at most 60 times)
+    private static (double T, double U, double V)? OffSaddle(CurveAdaptorBase c, SurfaceAdaptorBase s, double t, double u,
+        double v, in Box3 box)
+    {
+        c.D2(t, out Point3D pc, out Vector3D ct, out Vector3D ctt);
+        s.D2(u, v, out Point3D ps, out Vector3D su, out Vector3D sv, out Vector3D suu, out Vector3D svv, out Vector3D suv);
+        Vector3D r = new(ps, pc);
+        Span<double> h =
+        [
+            ct.Dot(ct) + r.Dot(ctt), -ct.Dot(su), -ct.Dot(sv),
+            -ct.Dot(su), su.Dot(su) - r.Dot(suu), su.Dot(sv) - r.Dot(suv),
+            -ct.Dot(sv), su.Dot(sv) - r.Dot(suv), sv.Dot(sv) - r.Dot(svv),
+        ];
+        double scale = Math.Abs(h[0]) + Math.Abs(h[4]) + Math.Abs(h[8]);
+        Span<double> e = stackalloc double[3];
+        double lowest = LowestEigen(h, e);
+        if (!(lowest < -1e-9 * Math.Max(1.0, scale)))
+        {
+            return null;
+        }
+        double d2 = pc.DistanceSquaredTo(ps);
+        double side = Math.Max(box.TMax - box.TMin, Math.Max(box.UMax - box.UMin, box.VMax - box.VMin));
+        double step = 0.1 * side;
+        for (int halving = 0; halving < 60; halving++, step *= 0.5)
+        {
+            foreach (double sign in (ReadOnlySpan<double>)[1.0, -1.0])
+            {
+                double nt = Math.Clamp(t + sign * step * e[0], box.TMin, box.TMax);
+                double nu = Math.Clamp(u + sign * step * e[1], box.UMin, box.UMax);
+                double nv = Math.Clamp(v + sign * step * e[2], box.VMin, box.VMax);
+                if (SquareDistanceAt(c, s, nt, nu, nv) < d2)
+                {
+                    return (nt, nu, nv);
+                }
+            }
+        }
+        return null;
+    }
+
+    // The lowest eigenvalue of a symmetric 3 x 3 matrix and its unit eigenvector, by cyclic Jacobi rotations (at most 50
+    // sweeps; each converges quadratically)
+    internal static double LowestEigen(ReadOnlySpan<double> matrix, Span<double> vector)
+    {
+        Span<double> a = stackalloc double[9];
+        Span<double> w = stackalloc double[9];
+        matrix.CopyTo(a);
+        w.Clear();
+        w[0] = w[4] = w[8] = 1;
+        for (int sweep = 0; sweep < 50; sweep++)
+        {
+            double off = a[1] * a[1] + a[2] * a[2] + a[5] * a[5];
+            double diag = a[0] * a[0] + a[4] * a[4] + a[8] * a[8];
+            if (!(off > 1e-30 * diag))
+            {
+                break;
+            }
+            foreach ((int p, int q) in (ReadOnlySpan<(int, int)>)[(0, 1), (0, 2), (1, 2)])
+            {
+                double apq = a[3 * p + q];
+                if (apq == 0)
+                {
+                    continue;
+                }
+                double theta = (a[3 * q + q] - a[3 * p + p]) / (2 * apq);
+                double tn = Math.Sign(theta == 0 ? 1 : theta) / (Math.Abs(theta) + Math.Sqrt(theta * theta + 1));
+                double cs = 1 / Math.Sqrt(tn * tn + 1), sn = tn * cs;
+                for (int k = 0; k < 3; k++)
+                {
+                    double akp = a[3 * k + p], akq = a[3 * k + q];
+                    a[3 * k + p] = cs * akp - sn * akq;
+                    a[3 * k + q] = sn * akp + cs * akq;
+                }
+                for (int k = 0; k < 3; k++)
+                {
+                    double apk = a[3 * p + k], aqk = a[3 * q + k];
+                    a[3 * p + k] = cs * apk - sn * aqk;
+                    a[3 * q + k] = sn * apk + cs * aqk;
+                }
+                for (int k = 0; k < 3; k++)
+                {
+                    double wkp = w[3 * k + p], wkq = w[3 * k + q];
+                    w[3 * k + p] = cs * wkp - sn * wkq;
+                    w[3 * k + q] = sn * wkp + cs * wkq;
+                }
+            }
+        }
+        int lowest = 0;
+        for (int k = 1; k < 3; k++)
+        {
+            if (a[4 * k] < a[4 * lowest])
+            {
+                lowest = k;
+            }
+        }
+        for (int k = 0; k < 3; k++)
+        {
+            vector[k] = w[3 * k + lowest];
+        }
+        return a[4 * lowest];
     }
 
     /// <summary>True if the distances are found.</summary>
