@@ -380,7 +380,7 @@ public static partial class OffsetOperations
             notChecked = null;
             Shape shape = result.Shape.AsShape();
             Shape outward = reversed ? shape.Reversed() : shape;
-            if ((OffsetVolumes.Check(input, distance, join, outward, what, isWall)
+            if ((OffsetVolumes.Check(input, distance, join, outward, what, isWall, openings)
                  ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what)) is { } wrongBefore)
             {
                 return wrongBefore;
@@ -517,6 +517,11 @@ public static partial class OffsetOperations
             return OffsetLimits.ApexPassed(s, built.Shape, reach) is { } apex
                 ? ConeApexFailure(built, apex.Face, apex.Point, thickness, made.Diagnostics)
                 : Result<ShapeWithHistory<Solid>>.Invalid(built, tooFar, made.Diagnostics);
+        }
+        // Nor hold more than the thickness times its faces' area (decision 95801)
+        if (OffsetVolumes.ThickeningHolds(s, thickness, built.Shape, what) is { } tooMuch)
+        {
+            return Result<ShapeWithHistory<Solid>>.Invalid(built, tooMuch, made.Diagnostics);
         }
         Diagnostic? reachCheck = OffsetReach.Check(s, thickness, options.Join, built.Shape, [], OffsetReach.Kind.Thickening, what, cancellationToken);
         if (reachCheck is { IsError: true })

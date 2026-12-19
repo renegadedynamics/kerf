@@ -172,20 +172,21 @@ public class PublicRoutesTests
         Assert.Equal(3, sewn.Faces().Count);
         Assert.Equal(300, sewn.Faces().Sum(f => f.Area), 9);
 
-        var merged = Kerf.Modeling.Operations.Sew([a, b, c], mergeCoplanar: true).Value;
+        var merged = Kerf.Modeling.Operations.Sew([a, b, c], new SheetOptions { MergeCoplanar = true }).Value;
         Assert.Single(merged.Shells());
         Assert.Equal(2, merged.Faces().Count);
         Assert.Equal(300, merged.Faces().Sum(f => f.Area), 9);
 
         KerfAssert.Throws<ArgumentNullException>(() => Kerf.Modeling.Operations.Sew(null!));
 
-        // Refused as failures, never thrown (review 1): faces that don't meet, and a face neither planar nor cylindrical
+        // Refused as a failure, never thrown (review 1): faces that don't meet. A face neither planar nor cylindrical is
+        // taken since 0.13.0 (decision 94504)
         var far = ShapeFactory.FromWire(ShapeFactory.Polygon([P(50, 0), P(60, 0), P(60, 10), P(50, 10)], closed: true).Value, planarOnly: true).Value;
         var apart = Kerf.Modeling.Operations.Sew([a, far]);
         Assert.Equal(ModelingDiagnostics.SheetFailed, apart.Error!.Code);
         Assert.Equal(2, apart.Error.Shapes.Length);
         var curved = Kerf.Modeling.Operations.Sew([Primitives.Sphere(1).Value.Shape.Faces()[0]]);
-        Assert.Equal(ModelingDiagnostics.SheetFailed, curved.Error!.Code);
+        Assert.True(curved.IsSuccess);
     }
 
     [Fact]

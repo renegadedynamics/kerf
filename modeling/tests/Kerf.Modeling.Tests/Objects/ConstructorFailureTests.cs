@@ -1,4 +1,6 @@
 using System.Reflection;
+using Kerf.Construction;
+using Kerf.Geometry;
 
 namespace Kerf.Modeling.Tests.Objects;
 
@@ -16,6 +18,13 @@ public class ConstructorFailureTests
     private static readonly object D = Type.Missing;   // the parameter's default
 
     private static Edge LineEdge(double x0, double y0, double x1, double y1) => global::Kerf.Construction.ShapeFactory.Line(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0)).Value;
+
+    // The square -1 to 1 in x and y at height z, and the square -1 to 1 in x and z standing on the x axis
+    private static Face Square(double z) =>
+        Face.FromSurface(new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))), (new Interval(-1, 1), new Interval(-1, 1))).Value;
+
+    private static Face Upright() =>
+        Face.FromSurface(new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 1, 0), new Direction3D(1, 0, 0))), (new Interval(-1, 1), new Interval(-1, 1))).Value;
 
     private static readonly Point3D O = new(0, 0, 0);
     private static readonly Point3D X1 = new(1, 0, 0);
@@ -85,6 +94,9 @@ public class ConstructorFailureTests
         C<Bezier>(Any, null, [new Point3D[] { O, XY1, X2 }]),
         C<BridgeCurve>("modeling.point-not-on-curve", [new BridgeEnd(LineEdge(0, 0, 1, 0), new Point3D(1 + 2e-6, 0, 0)), new BridgeEnd(LineEdge(2, 1, 3, 1), 0.0)],
                                   [new BridgeEnd(LineEdge(0, 0, 1, 0), 1.0), new BridgeEnd(LineEdge(2, 1, 3, 1), 0.0)]),
+        C<ProjectedCurve>("modeling.projection-misses", [LineEdge(5, 5, 6, 5), new[] { Square(0) }, new ProjectionOptions { Direction = new Vector3D(0, 0, -1) }],
+                                     [LineEdge(0, 0, 0.5, 0), new[] { Square(-1) }, new ProjectionOptions { Direction = new Vector3D(0, 0, -1) }]),
+        C<SectionCurve>("modeling.intersection-count", [Square(0), Square(1), D], [Square(0), Upright(), D]),
         C<BSpline>(Any, [new Point3D[] { O, XY1, X2 }, new double[] { 0, 0, 0, 1, 1 }, 2, D, D], [new Point3D[] { O, XY1, X2 }, new double[] { 0, 0, 0, 1, 1, 1 }, 2, D, D]),
         C<CenterArc>(Any, [O, -1.0, A(0), A(90)], [O, 1.0, A(0), A(90)]),
         C<CenterArc>(NotReached, [O, 1.0, A(0), (CurveExtent)new Point3D(5, 5, 0)], [O, 1.0, A(0), (CurveExtent)Axis3D.YAxis]),
@@ -213,12 +225,12 @@ public class ConstructorFailureTests
         var covered = Cases.Select(ConstructorOf).ToHashSet();
         var missing = objects.SelectMany(t => t.GetConstructors()).Where(k => !covered.Contains(k)).Select(k => $"{k.DeclaringType!.Name}{k}").ToList();
         Assert.True(missing.Count == 0, "No case for: " + string.Join("; ", missing));
-        Assert.Equal(70, covered.Count);
+        Assert.Equal(72, covered.Count);
 
-        // Every Make an object declares is one of these constructors' twins, and there are 70 of them
+        // Every Make an object declares is one of these constructors' twins, and there are 72 of them
         var makes = objects.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)).Where(m => m.Name == "Make").ToHashSet();
         Assert.Equal(makes.OrderBy(m => m.DeclaringType!.Name + m), covered.Select(MakeOf).OrderBy(m => m.DeclaringType!.Name + m));
-        Assert.Equal(70, makes.Count);
+        Assert.Equal(72, makes.Count);
     }
 
     [Fact]

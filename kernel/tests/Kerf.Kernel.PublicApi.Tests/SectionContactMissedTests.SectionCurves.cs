@@ -63,7 +63,7 @@ public partial class SectionContactMissedTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Case c = Cases[id];
         double off = 1e-4 + 1.5 * Sagitta(c);
-        foreach (SectionCurve curve in made.Value.Curves)
+        foreach (SectionPiece curve in made.Value.Curves)
         {
             for (int k = 0; k <= 32; k++)
             {

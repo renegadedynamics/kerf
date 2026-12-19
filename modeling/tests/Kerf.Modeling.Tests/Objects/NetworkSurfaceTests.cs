@@ -88,6 +88,9 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Assert.Equal(n, network.Report.Sections.Length);
         Assert.Equal(m, network.Report.Rails.Length);
         Assert.False(network.Report.SectionsClosed);
+        // One pole a crossing: polynomial at the interpolation's degree (kernel decision 95901). Before, the 6 x 6 grid was
+        // rational of degree 9 (576 poles), 4 x 3 70 and 2 x 5 68, its unit weights interpolated to 1 within rounding
+        Assert.Equal(n * m, network.Report.PoleCount);
     }
 
     [Fact]
@@ -146,52 +149,81 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Great_circle_arcs_are_refused_exactly_with_an_honest_figure_and_build_approximately_measured()
+    public void Great_circle_arcs_build_exactly_through_both_families()
     {
+        // Arcs of different spans are rational with weights that disagree where they cross: the kernel's exact
+        // construction missed the sections by 0.0114 and the network was refused (decision 92901). Now the kernel lifts
+        // one family's weights to agree with the other's (kernel decision 96101), and the surface holds both
         const double r = 10;
         var (sections, rails) = GreatCircles(r);
-        // Exactly: arcs of mixed weights can't be held together by an exact construction, and the kernel's surface misses
-        // one family; refused, with the figure. Checked here on the kernel's surface itself: its iso-parametric lines at the
-        // sections, which should lie on the sphere as the sections do, are this far off it
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails));
-        var error = Refused(made, ModelingDiagnostics.NetworkInexact);
-        output.WriteLine(error.Message);
-        // The cause named only because there are rational curves (review 2, finding 4): all ten arcs are
-        Assert.Contains("sections 1, 2, 3, 4 and 5, and rails 1, 2, 3, 4 and 5 are rational", error.Message);
-        Assert.True(error.TryGetValue("deviation", out var deviation));
+        var network = Built(made);
+        Say("sphere 5x5, exact", network);
+        Assert.True(network.Report.Exact);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkApproximate);
+        Assert.True(network.Report.Deviation <= 1e-9 * r, $"{network.Report.Deviation}");
+        double off = Off(network, sections.Concat(rails));
+        output.WriteLine(FormattableString.Invariant($"measured here: {off:G3}"));
+        Assert.True(off <= 1e-9 * r, $"{off}");
+
+        // The kernel's own iso lines at the curves lie on the sphere as the curves do (they were 0.0114 off it)
         Curve3D C(Edge e) { e.TryGetCurve(out var c, out var range); return new TrimmedCurve3D(c!, range.Minimum, range.Maximum); }
         var exact = Surfaces.Gordon(sections.Select(C).ToList(), rails.Select(C).ToList(), 1e-4).Value;
+        Assert.False(exact.IsApproximate);
+        Assert.True(exact.Deviation <= 1e-9 * r, $"{exact.Deviation}");
         var (ub, vb) = exact.Surface.Bounds;
         double offSphere = exact.ProfileParameters.Concat(exact.GuideParameters).Select((_, k) => k).Max(k =>
-            Enumerable.Range(0, 81).Max(i =>
+            Enumerable.Range(0, 401).Max(i =>
             {
-                double w = (double)i / 80;
+                double w = (double)i / 400;
                 var p = k < exact.ProfileParameters.Length ? exact.Surface.Evaluate(ub.Minimum + w * (ub.Maximum - ub.Minimum), exact.ProfileParameters[k])
                                                            : exact.Surface.Evaluate(exact.GuideParameters[k - exact.ProfileParameters.Length], vb.Minimum + w * (vb.Maximum - vb.Minimum));
                 return Math.Abs(p.DistanceTo(Point3D.Origin) - r);
             }));
-        output.WriteLine(FormattableString.Invariant($"refused at {deviation:G4}; the kernel's isos are {offSphere:G4} off the sphere"));
-        // The distance to a curve on the sphere is at least the distance to the sphere, and here it is about it
-        Assert.InRange(deviation, offSphere * (1 - 1e-6), offSphere * 1.5);
-        Assert.True(error.TryGetValue("approximate", out var a) && a == 1);
+        output.WriteLine(FormattableString.Invariant($"the kernel's isos are {offSphere:G4} off the sphere"));
+        Assert.True(offSphere <= 1e-9 * r, $"{offSphere}");
 
-        // Approximately: built, said, and measured; the report's figure is no less than the test's own measure
-        var allowed = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { AllowApproximate = true });
-        var network = Built(allowed);
-        Say("sphere 5x5, approximate", network);
-        Assert.False(network.Report.Exact);
-        var warning = Assert.Single(allowed.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkApproximate);
-        Assert.True(warning.TryGetValue("deviation", out var said) && said == network.Report.Deviation);
-        Assert.True(error.TryGetValue("fitted", out var fitted) && Math.Abs(fitted - network.Report.Deviation) <= 1e-12 * r);
-        double off = Off(network, sections.Concat(rails));
-        output.WriteLine(FormattableString.Invariant($"measured here: {off:G3}"));
-        Assert.True(network.Report.Deviation <= network.Report.AppliedTolerance);
-        Assert.True(off <= network.Report.Deviation + 1e-9, $"{off} against the report's {network.Report.Deviation}");
         // Between the curves it isn't the sphere (no interpolation of curves could be), but near it: measured, not assumed
         double sphere = Grid(network, 40).Max(p => Math.Abs(p.DistanceTo(Point3D.Origin) - r));
         output.WriteLine(FormattableString.Invariant($"off the sphere: {sphere:G3} ({sphere / r:P3} of the radius)"));
         Assert.True(sphere < 0.01 * r);
         Assert.True(network.Report.Ripple < NetworkBuilder.RippleLimit);
+    }
+
+    [Fact]
+    public void Polynomial_sections_and_rational_rails_build_exactly()
+    {
+        // Lane NDG's review case in modelling terms: straight-ish polynomial sections (splines through points) crossed by
+        // rational rails (arcs of different spans); the kernel missed the sections by about 2% of the size
+        double[] ys = [0, 3, 7, 10];
+        var rails = ys.Select((y, j) => Arc(P(0, y, 0), P(5, y, 1.5 + 0.4 * j), P(10, y, 0))).ToList();
+        var sections = new[] { 0.0, 2.5, 5, 7.5, 10 }.Select(x =>
+        {
+            // each section through its rail crossings (the arcs at that x), and one more point between
+            var pts = ys.Select((y, j) => OnArc(rails[j], x)).ToList();
+            pts.Insert(2, new Point3D(x, 5, 0.5 * (pts[1].Z + pts[2].Z) + 0.3));
+            return Spline([.. pts]);
+        }).ToList();
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails));
+        var network = Built(made);
+        Say("polynomial sections, rational rails", network);
+        Assert.True(network.Report.Exact);
+        Assert.True(network.Report.Deviation <= 1e-9 * 10, $"{network.Report.Deviation}");
+        Assert.True(Off(network, sections.Concat(rails)) <= 1e-9 * 10);
+    }
+
+    // The point of an arc in the plane y = const at x
+    private static Point3D OnArc(Edge arc, double x)
+    {
+        arc.TryGetCurve(out var c, out var range);
+        double lo = range.Minimum, hi = range.Maximum;
+        bool rising = c!.Evaluate(hi).X > c.Evaluate(lo).X;
+        for (int i = 0; i < 200; i++)
+        {
+            double mid = 0.5 * (lo + hi);
+            if ((c.Evaluate(mid).X < x) == rising) lo = mid; else hi = mid;
+        }
+        return c.Evaluate(0.5 * (lo + hi));
     }
 
     [Fact]
@@ -269,7 +301,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         var angles = Enumerable.Range(0, 5).Select(j => Math.PI / 2 * j).ToList();
         foreach (var allow in new[] { false, true })
         {
-            var made = NetworkSurface.Make(Shapes(angles.Select(Minor)), Shapes(angles.Select(Major)), new NetworkSurfaceOptions { AllowApproximate = allow });
+            var made = NetworkSurface.Make(Shapes(angles.Select(Minor)), Shapes(angles.Select(Major)), new NetworkSurfaceOptions { Fit = allow ? NetworkFit.ExactElseApproximate : NetworkFit.Exact });
             output.WriteLine(string.Join("; ", made.Diagnostics));
             Refused(made, ModelingDiagnostics.NetworkFailed);
             Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkFolds);
@@ -390,7 +422,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(string.Join("\n", made.Diagnostics));
         // Exactly, the kernel can't order such a network; the approximation it would fit folds, which is the refusal
         Refused(made, ModelingDiagnostics.NetworkFolds);
-        var allowed = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { AllowApproximate = true });
+        var allowed = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Fit = NetworkFit.ExactElseApproximate });
         var fold = Refused(allowed, ModelingDiagnostics.NetworkFolds);
         Assert.True(fold.TryGetValue("y", out var y) && y > 0 && y < 10);
         output.WriteLine(fold.Message);
@@ -512,7 +544,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         if (which == "leaf swapped")
             (sections, rails) = (rails, sections);
         Point3D[] tips = which == "nose" ? [P(0, 0, 8)] : [P(0, 0, 0), P(10, 0, 0)];
-        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { AllowApproximate = allow });
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Fit = allow ? NetworkFit.ExactElseApproximate : NetworkFit.Exact });
         var error = Refused(made, ModelingDiagnostics.NetworkFailed);
         output.WriteLine(error.Message);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkFolds);
@@ -599,8 +631,8 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     [Fact]
     public void A_time_limit_passed_is_refused_as_timed_out()
     {
-        // The exact 6 x 6 spline network takes most of a second; a limit of 1 ms runs out inside it, and the kernel's
-        // Gordon or the checks after it see the cancellation
+        // The exact 6 x 6 spline network takes about 0.15 s; a limit of 1 ms runs out inside it, and the kernel's Gordon or
+        // the checks after it see the cancellation
         static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
         double[] at = [0, 2, 4, 6, 8, 10];
         var sections = at.Select(y => Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))])).ToList();
@@ -625,7 +657,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
 
 
     [Fact]
-    public void A_six_by_six_network_of_splines_built_exactly_takes_under_a_second()
+    public void A_six_by_six_network_of_splines_built_exactly_takes_well_under_a_second()
     {
         // A hull-like 6 x 6 network: splines through points of z = sin(x/3) cos(y/4) * 2
         static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
@@ -649,11 +681,14 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing proof: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
         foreach (var p in Grid(first))
             Assert.True(Math.Abs(p.Z - 2 * Math.Sin(p.X / 3) * Math.Cos(p.Y / 4)) < 0.05, $"{p}");
-        // What this guards: the order of magnitude of the exact build, about 0.9 s a network unloaded in Release and 8 s in
-        // Debug, whose unoptimized kernel is some nine times slower (the old bound of 3 s failed every Debug run). The time
-        // is the least of three builds, the one a busy machine slowed least; the bound is 3 s in Release and 18 s in Debug,
-        // so a build ten times slower fails in either
-        Assert.True(ms < 3000 * DebugFactor, $"{ms} ms at best");
+        // Polynomial at the splines' degree (kernel decision 95901): 48 x 48 poles of degree 3. Before, rational of degree 9,
+        // 270 x 270 (72,900), 1.12 to 1.29 s a network and 0.32 s of it the fold proof, against 0.14 to 0.16 s and 0.03 to
+        // 0.045 s now (Release, least of three, measured one after the other on the same machine)
+        Assert.Equal(2304, first.Report.PoleCount);
+        // What this guards: the order of magnitude of the exact build, about 0.15 s a network unloaded in Release and some
+        // nine times that in Debug (its unoptimized kernel). The time is the least of three builds, the one a busy machine
+        // slowed least; the bound is 1.5 s in Release and 9 s in Debug, so a build ten times slower fails in either
+        Assert.True(ms < 1500 * DebugFactor, $"{ms} ms at best");
     }
 
 #if DEBUG

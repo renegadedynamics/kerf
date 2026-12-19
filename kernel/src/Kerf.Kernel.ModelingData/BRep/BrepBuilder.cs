@@ -1205,14 +1205,18 @@ internal sealed class BrepBuilder : Builder
             HearCancel(ref walked);
             CurveRepresentation cr = itcr.Value();
 
-            if (cr.IsCurveOnSurface())
-            {
-                UpdateEdge(eout, cr.PCurve(), cr.Surface(), ein.Placement * cr.Location(), tol);
-            }
-
-            else if (cr.IsCurveOnClosedSurface)
+            // Kerf (decision 95202): the closed case first. A curve on a closed surface is a curve on a surface too, so
+            // OCCT's order (IsCurveOnSurface, else IsCurveOnClosedSurface) never reached its second branch and gave a seam
+            // only its first pcurve (occt-issues.md). The only caller is AlgoTools2D.AttachExistingPCurve, whose
+            // temporary edge has two pcurves only for an old edge that is a seam of the face
+            if (cr.IsCurveOnClosedSurface)
             {
                 UpdateEdge(eout, cr.PCurve(), cr.PCurve2(), cr.Surface(), ein.Placement * cr.Location(), tol);
+            }
+
+            else if (cr.IsCurveOnSurface())
+            {
+                UpdateEdge(eout, cr.PCurve(), cr.Surface(), ein.Placement * cr.Location(), tol);
             }
 
             if (cr.IsRegularity())

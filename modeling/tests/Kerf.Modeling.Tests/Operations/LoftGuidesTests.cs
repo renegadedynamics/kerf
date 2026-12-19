@@ -128,7 +128,9 @@ public class LoftGuidesTests
     public void Circles_with_four_rails_alike_are_circles_all_the_way_at_today_s_poles_across(LoftInterpolation rule)
     {
         IShape[] sections = [Circle(10, 0), Circle(10, 40)];
-        var plain = Built(sections, new ModelLoftOptions { Interpolation = rule });
+        // Without rails, made split (LoftSplit): its faces are the columns the rails' faces keep (a rail is a connector,
+        // so the railed loop isn't joined, decision 94601)
+        var plain = LoftSplit.Made(() => Built(sections, new ModelLoftOptions { Interpolation = rule }));
         var made = Followed(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))]));
         // Across, the poles are today's: each face as many poles across as without rails; along, the rail's own (17
         // points through which the spline runs, so 19 poles)
@@ -158,7 +160,8 @@ public class LoftGuidesTests
     public void The_poles_along_the_loft_are_the_rail_s_own(int points, int poles)
     {
         IShape[] sections = [Circle(10, 0), Circle(10, 40)];
-        var plain = Built(sections, new ModelLoftOptions());
+        // Without rails, made split (LoftSplit), as above
+        var plain = LoftSplit.Made(() => Built(sections, new ModelLoftOptions()));
         var made = Followed(sections, Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z), points: points))]));
         var across = plain.Report.PoleCount / (plain.Report.LateralFaceCount * 2);
         Assert.Equal(made.Report.LateralFaceCount * across * poles, made.Report.PoleCount);

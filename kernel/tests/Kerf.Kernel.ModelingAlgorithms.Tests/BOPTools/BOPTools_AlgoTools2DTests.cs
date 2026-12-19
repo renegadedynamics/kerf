@@ -237,19 +237,58 @@ public class BOPTools_AlgoTools2DTests
     }
 
     /// <summary>
-    /// OCCT's file-static IsClosed of BOPTools_AlgoTools2D_1.cxx: its loop condition <c>(More() || iCnt == 2)</c>
-    /// restarts the exhausted explorer once both occurrences of a seam are counted, so a true seam gives false
-    /// (occt-issues.md). The port reproduces it.
+    /// The file-static IsClosed of BOPTools_AlgoTools2D_1.cxx: a seam is closed on its face and found twice in it. OCCT's
+    /// loop condition <c>(More() || iCnt == 2)</c> restarted the exhausted explorer once both occurrences were counted, so
+    /// a true seam gave false (occt-issues.md); the port counts to the end (decision 95202).
     /// </summary>
     [Fact]
-    public void IsClosed_of_AlgoTools2D_1_reproduces_OCCTs_restarting_loop()
+    public void IsClosed_of_AlgoTools2D_1_is_true_for_a_seam()
     {
         Face aF = FaceOfType<CylindricalSurface>(BOPToolsTestShapes.Cylinder());
         Edge aSeam = BOPToolsTestShapes.Edges(aF).First(e => Tool.IsClosed(e, aF));
         Assert.True(Tool.IsClosed(aSeam, aF));
         Assert.Equal(2, BOPToolsTestShapes.Edges(aF).Count(e => e.IsSame(aSeam)));
-        Assert.False(AlgoTools2D.IsClosed(aSeam, aF)); // OCCT
+        Assert.True(AlgoTools2D.IsClosed(aSeam, aF));
         Edge aCircle = BOPToolsTestShapes.Edges(aF).First(e => !Tool.IsClosed(e, aF));
         Assert.False(AlgoTools2D.IsClosed(aCircle, aF));
+        // a copy of the seam shares its pcurves (closed on the face) but is no edge of the face: the pave filler's case
+        Edge aSplit = ShapeCasts.Edge(aSeam.EmptyCopied());
+        Assert.True(Tool.IsClosed(aSplit, aF));
+        Assert.False(AlgoTools2D.IsClosed(aSplit, aF));
+    }
+
+    /// <summary>
+    /// With IsClosed right, AttachExistingPCurve gives a new edge along a seam both of the seam's pcurves
+    /// (UpdateClosedPCurve), each on the 3D line: OCCT gave it one (decision 95202), as Draw's <c>attachpcurve</c> showed.
+    /// The cylinder is radius 2 with its seam on x = 2, y = 0, z in [0, 5]; the new edge is a line edge over the same
+    /// range (the old edge's pcurve is moved onto the new range, so it must be the same part of it).
+    /// </summary>
+    [Fact]
+    public void AttachExistingPCurve_gives_a_new_edge_along_a_seam_both_pcurves()
+    {
+        Face aF = FaceOfType<CylindricalSurface>(BOPToolsTestShapes.Cylinder());
+        Edge aSeam = BOPToolsTestShapes.Edges(aF).First(e => Tool.IsClosed(e, aF));
+        Edge aNew = ShapeCasts.Edge(new MakeEdge(new Point3D(2, 0, 0), new Point3D(2, 0, 5)).InternalShape());
+        Assert.Equal(0, AlgoTools2D.AttachExistingPCurve(aSeam, aNew, aF, new IntersectionContext()));
+        Assert.True(Tool.IsClosed(aNew, aF));
+        Surface aS = Tool.Surface(aF)!;
+        Curve3D aC = Tool.Curve(aNew, out double aT1, out double aT2)!;
+        var aUs = new List<double>();
+        foreach (Orientation anOr in new[] { Forward, Reversed })
+        {
+            Curve2D aPC = Tool.CurveOnSurface(ShapeCasts.Edge(aNew.Oriented(anOr)), aF, out double aP1, out double aP2)!;
+            Assert.Equal(aT1, aP1, 1e-12);
+            Assert.Equal(aT2, aP2, 1e-12);
+            for (int k = 0; k <= 20; k++)
+            {
+                double t = aT1 + (aT2 - aT1) * k / 20;
+                Point2D aUV = aPC.Value(t);
+                Assert.True(aS.Value(aUV.X, aUV.Y).DistanceTo(aC.Value(t)) < 1e-9);
+            }
+            aUs.Add(aPC.Value(0.5 * (aT1 + aT2)).X);
+        }
+        // the two sides of the seam: u = 0 and u = 2 pi
+        Assert.Equal(2 * Math.PI, Math.Abs(aUs[0] - aUs[1]), 1e-9);
+        Assert.True(Tool.Tolerance(aNew) < 1e-6);
     }
 }

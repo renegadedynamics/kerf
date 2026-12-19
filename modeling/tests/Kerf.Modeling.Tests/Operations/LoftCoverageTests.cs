@@ -756,7 +756,8 @@ public class LoftCoverageTests
                     var options = new ModelLoftOptions { Interpolation = rule, Closed = closed };
                     if (square)
                         options = options with { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() };
-                    var result = Loft(sections.Select(w => (Shape)w), options);
+                    // Made split (LoftSplit): the hashes pin the columns' poles, as before the joins of decision 94601
+                    var result = LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w), options));
                     var key = $"{name}|{rule}|{(square ? "square" : "free")}";
                     yield return (key, result.IsSuccess ? ControlledLoftTests.PolesHash(result.Value.Part.Solids().Single()) : $"refused {result.Error!.Code}");
                 }

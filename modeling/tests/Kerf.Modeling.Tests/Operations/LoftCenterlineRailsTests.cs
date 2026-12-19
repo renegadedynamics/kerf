@@ -362,7 +362,8 @@ public class LoftCenterlineRailsTests
         foreach (var (name, poles) in new[] { ("arc", 70), ("helix", 1176) })
         {
             var path = PathOf(name);
-            var made = Loft(path, new[] { 0.0, 0.5, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))), new ModelLoftOptions());
+            // Made split (LoftSplit): round 1's poles were counted face by face, as before the joins of decision 94601
+            var made = LoftSplit.Made(() => Loft(path, new[] { 0.0, 0.5, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))), new ModelLoftOptions()));
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.Equal(poles, made.Value.Report.PoleCount);
         }
