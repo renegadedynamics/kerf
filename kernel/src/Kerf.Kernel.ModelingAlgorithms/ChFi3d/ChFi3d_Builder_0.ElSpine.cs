@@ -603,10 +603,11 @@ internal static partial class Builder_0
         }
         points[nbPoints] = c.Value(last);
 
-        // A guide kept to its edge is fitted through points evenly along its length, not its parameter: the same guide however
-        // the edge's curve is parametrised (a rational curve's weights scaled crowd OCCT's points into part of each span; lane
-        // CHP, decision 96901, placeholder)
-        if (tolerance < GuideTolerance)
+        // A guide kept to its rational edge is fitted through points evenly along its length, not its parameter: the same guide
+        // however the curve's weights are scaled (which crowds OCCT's points into part of each span). A polynomial edge keeps
+        // OCCT's points: along its length, unit 15U4's small solid's guides came out with its result unorientable (lane CHP,
+        // decision 96901, placeholder)
+        if (tolerance < GuideTolerance && IsRational(c))
         {
             double[] along = EvenlyAlong(c, first, last, nbPoints);
             for (int i = 1; i <= nbPoints; i++)
@@ -621,6 +622,14 @@ internal static partial class Builder_0
     }
 
     //=================================================================================================
+
+    // Whether a curve, or the basis of a trimmed one, is a rational B-spline or Bézier
+    private static bool IsRational(Curve3D c) => (c is TrimmedCurve3D trimmed ? trimmed.BasisCurve : c) switch
+    {
+        BSplineCurve3D spline => spline.IsRational,
+        BezierCurve3D bezier => bezier.IsRational,
+        _ => false,
+    };
 
     // Parameters of n points evenly along a curve's length between first and last, by a polyline of it: every segment whose
     // chord is over a 400th of the polyline's length is halved, pass by pass, at most 12 passes and 8,192 segments, so it ends

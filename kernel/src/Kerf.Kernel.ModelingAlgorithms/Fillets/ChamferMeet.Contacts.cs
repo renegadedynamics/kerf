@@ -3,6 +3,7 @@
 using Kerf.Engine.Fillets;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Fillets.Api;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -23,10 +24,11 @@ internal static partial class ChamferMeet
 
     /// <summary>
     /// How far ChFi3d's contacts lie from the distance asked, the most on any stripe, where a stripe's cut is known on that side
-    /// (both sides of one length or two, the reference side of a distance and an angle): each contact's 3D curve is looked at on
-    /// every knot span of it with eight points, and at the point of it whose foot is each knot of its edges' curves, and each local
+    /// (both sides of one length or two, the reference side of a distance and an angle): each contact, its curve on the stripe's
+    /// surface, is looked at on every knot span of it (and wherever it crosses a knot line of the surface) with eight points, and at the point of it whose foot is each knot of its edges' curves, and each local
     /// peak of the error is refined (successive parabolas), against the nearest point of the stripe's own edges with its foot inside an edge (a closed
-    /// edge's whole curve); points past the edges' ends (the stripe runs on to a corner) aren't looked at. ChFi3d keeps the
+    /// edge's whole curve); points past the edges' ends (the stripe runs on to a corner: an end of an edge nearer than any foot)
+    /// aren't looked at, nor a contact on a face that isn't one of the edges' own (carried on onto a tangent face). ChFi3d keeps the
     /// distance from its guide, not the edge (<c>BlendFunc_Corde</c>), so a guide off its edge moves the contact by as much
     /// (lane CHP, decision 96902, placeholder). Returns the error less what's allowed (twice the approximation's tolerance and
     /// the edge's), so positive where off, and null where nothing could be looked at.
@@ -50,6 +52,12 @@ internal static partial class ChamferMeet
                 continue;
             }
             EdgeCurve[] edges = [.. own.Select(EdgeCurve.Of).OfType<EdgeCurve>()];
+
+            // ChFi3d ends a stripe on the corner's faces, its last sections set by them, not by the distance: within twice the
+            // chamfer's width of an end of an open spine a contact isn't judged (unit 15U4 left out the first and last of seven
+            // sections; the guide's displacement this looks for lies along the whole edge)
+            double width = 2 * Math.Max(asked.Cut.Distance, asked.Cut.Second ?? asked.Cut.Distance);
+            Point3D[] ends = spine.FirstVertex().IsSame(spine.LastVertex()) ? [] : [Tool.Pnt(spine.FirstVertex()), Tool.Pnt(spine.LastVertex())];
             if (edges.Length == 0)
             {
                 continue;
@@ -60,15 +68,16 @@ internal static partial class ChamferMeet
                 foreach ((FaceInterference on, int index) in new[] { (data.InterferenceOnS1(), data.IndexOfS1()), (data.InterferenceOnS2(), data.IndexOfS2()) })
                 {
                     if (builder._ds.Shape(index) is not { IsDefault: false, Type: ShapeKind.Face } shape
+                        || !own.Any(e => OnFace(e, shape))
                         || IsReference(asked.Cut, asked.References, ShapeCasts.Face(shape)) is not { } isReference
                         || (!isReference && asked.Cut.Angle is not null)
-                        || on.LineIndex() <= 0 || builder._ds.Curve(on.LineIndex()).Curve() is not { } contact)
+                        || Contact(builder, data, on) is not { } contact)
                     {
                         continue;
                     }
                     double distance = isReference ? asked.Cut.Distance : asked.Cut.Second ?? asked.Cut.Distance;
                     double a = Math.Min(on.FirstParameter(), on.LastParameter()), b = Math.Max(on.FirstParameter(), on.LastParameter());
-                    if (!(b > a) || ContactError(contact, a, b, edges, distance, builder._tolapp3d) is not { } error)
+                    if (!(b > a) || ContactError(contact.At, contact.Knots, a, b, edges, distance, builder._tolapp3d, ends, width) is not { } error)
                     {
                         continue;
                     }
@@ -79,6 +88,37 @@ internal static partial class ChamferMeet
             }
         }
         return excess;
+    }
+
+    // A stripe's contact on one side: its curve on the stripe's surface (as ChFi3d's own interference parameters run on it,
+    // whatever the surface, an exact one of ChFiKPart's or an approximated one), with the parameters where it crosses a knot
+    // of either (a line across the surface's knot lines, or its own knots)
+    private static (Func<double, Point3D> At, double[] Knots)? Contact(ChBuilder builder, SurfData data, FaceInterference on)
+    {
+        if (builder._ds.Surface(data.Surf()).Surface() is not { } surface || on.PCurveOnSurf() is not { } curve)
+        {
+            return null;
+        }
+        Curve2D basis = curve is TrimmedCurve2D trimmed ? trimmed.BasisCurve : curve;
+        var knots = new List<double>();
+        if (basis is BSplineCurve2D spline)
+        {
+            knots.AddRange(spline.Knots);
+        }
+        else if (basis is LineCurve2D line && surface is BSplineSurface patch)
+        {
+            Point2D origin = line.EvalD0(0), next = line.EvalD0(1);
+            double du = next.X - origin.X, dv = next.Y - origin.Y;
+            if (Math.Abs(du) > 1e-15)
+            {
+                knots.AddRange(patch.UKnots.Select(k => (k - origin.X) / du));
+            }
+            if (Math.Abs(dv) > 1e-15)
+            {
+                knots.AddRange(patch.VKnots.Select(k => (k - origin.Y) / dv));
+            }
+        }
+        return (t => { Point2D uv = curve.EvalD0(t); return surface.EvalD0(uv.X, uv.Y); }, [.. knots]);
     }
 
     // An edge's curve and range, and whether it closes on itself (no end to run past)
@@ -167,6 +207,19 @@ internal static partial class ChamferMeet
                 best = (nearest, edge.Tolerance, i, hints[i]);
             }
         }
+
+        // Nearer an end of an edge that isn't closed than any foot inside: past the edges' ends, at a corner, not looked at
+        // (another edge's foot further off isn't this point's)
+        foreach (EdgeCurve edge in edges.Where(static e => !e.Closed))
+        {
+            foreach (double t in new[] { edge.First, edge.Last })
+            {
+                if (best is not { } known || p.DistanceTo(edge.Curve.EvalD0(t)) < known.Distance - Precision.Confusion())
+                {
+                    return null;
+                }
+            }
+        }
         return best;
     }
 
@@ -204,13 +257,15 @@ internal static partial class ChamferMeet
     }
 
     // The most a contact's curve over [a, b] is off the distance from the edges, and the tolerance of the edge it was nearest there
-    private static (double Off, double EdgeTolerance)? ContactError(Curve3D contact, double a, double b, EdgeCurve[] edges, double distance, double near)
+    private static (double Off, double EdgeTolerance, double At)? ContactError(Func<double, Point3D> contact, double[] contactKnots, double a, double b, EdgeCurve[] edges, double distance, double near,
+                                                                                    Point3D[] ends, double endWidth)
     {
         double[] hints = [.. edges.Select(static _ => double.NaN)];
         double? Error(double t, out double tolerance, out int edge, out double foot)
         {
             (tolerance, edge, foot) = (0, -1, double.NaN);
-            if (ToEdges(contact.EvalD0(t), edges, hints, distance, near) is not { } found)
+            Point3D p = contact(t);
+            if (ends.Any(e => e.DistanceTo(p) < endWidth) || ToEdges(p, edges, hints, distance, near) is not { } found)
             {
                 return null;
             }
@@ -221,7 +276,7 @@ internal static partial class ChamferMeet
 
         // The parameters looked at: every knot span of the contact
         var at = new SortedSet<double> { a, b };
-        double[] knots = [a, .. KnotsOf(contact).Where(t => t > a && t < b), b];
+        double[] knots = [a, .. contactKnots.Where(t => t > a && t < b).Order().Distinct(), b];
         if (knots.Length == 2)
         {
             for (int i = 1; i < ContactPlainPoints; i++)
@@ -272,7 +327,7 @@ internal static partial class ChamferMeet
         double[] ts = [.. at];
         var errors = new double?[ts.Length];
         var tolerances = new double[ts.Length];
-        double off = 0, edgeTolerance = 0;
+        double off = 0, edgeTolerance = 0, offAt = double.NaN;
         bool any = false;
         for (int i = 0; i < ts.Length; i++)
         {
@@ -289,7 +344,7 @@ internal static partial class ChamferMeet
                 any = true;
                 if (e > off)
                 {
-                    (off, edgeTolerance) = (e, tolerances[i]);
+                    (off, edgeTolerance, offAt) = (e, tolerances[i], ts[i]);
                 }
             }
         }
@@ -345,9 +400,9 @@ internal static partial class ChamferMeet
             }
             if (p1.F > off)
             {
-                (off, edgeTolerance) = (p1.F, tolerance1);
+                (off, edgeTolerance, offAt) = (p1.F, tolerance1, p1.X);
             }
         }
-        return (off, edgeTolerance);
+        return (off, edgeTolerance, offAt);
     }
 }
