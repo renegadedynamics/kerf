@@ -11,6 +11,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Exchange;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Topology;
@@ -393,6 +394,80 @@ public class ClosedSplineUnifyTests
             Assert.True(new Analyzer(unify.Shape()).IsValid());
             Assert.Equal(c == 1.0, Tool.Surface(face)!.IsUPeriodic);
             Assert.Equal(SphereVolume, Volume(unify.Shape()), 1e-9 * SphereVolume);
+        }
+    }
+
+    // ---- fillets on the tube's cap edges (lane FIN, decision 97301): a corner filling OCCT made, kept with no finite bound on
+    // its distance from its edges, gave the warning an infinite figure, and the fillet threw where it must return a result
+
+    private static List<Edge> CapEdges(Shape solid, bool both) =>
+        [.. solid.AllEdges().Where(e => !Tool.Degenerated(e)).Where(e =>
+        {
+            var curve = new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e);
+            double z0 = curve.Value(curve.FirstParameter()).Z, z1 = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2).Z;
+            return Math.Abs(z0 - z1) < 1e-6 && (Math.Abs(z0 - 10) < 1e-6 || (both && Math.Abs(z0) < 1e-6));
+        })];
+
+    // The fillet of the same edges at c = 1, whose shape is the same tube
+    private static double FilletedVolume(Shape tube, bool both, double r) =>
+        Volume(FilletOperations.Fillet(tube, CapEdges(tube, both), r).Value.Shape, 1e-8);
+
+    [Theory]
+    [InlineData(0.42, 0.5, false)]
+    [InlineData(0.42, 1.5, false)]
+    [InlineData(0.42, 0.5, true)]
+    [InlineData(0.42, 1.5, true)]
+    [InlineData(2.37, 0.5, false)]
+    [InlineData(2.37, 1.5, false)]
+    [InlineData(2.37, 0.5, true)]
+    public void A_fillet_on_a_tube_cap_returns_a_result_and_any_shape_it_returns_is_the_tube_filleted(double c, double r, bool both)
+    {
+        double expected = FilletedVolume(SolidOn(Tube(1), "capped"), both, r);
+        var shapes = new List<Shape> { SolidOn(Tube(c), "capped") };
+        foreach (Shape box in new[] { Box(-100, -50, -10, 100, 100, 100), Box(0, -0.5, -10, 100, 1, 100), Box(-100, -50, 3, 200, 100, 4) })
+        {
+            // the cut and fuse isn't under test here: at these scales it may refuse (tolerance grown), which is its own matter
+            Result<ShapeWithHistory<Shape>> fused = BooleanOperations.Fuse([BooleanOperations.Cut([shapes[0]], [box], Apart).Value.Shape],
+                                                                         [BooleanOperations.Intersect([shapes[0]], [box], Apart).Value.Shape]);
+            if (fused.IsSuccess)
+                shapes.Add(fused.Value.Shape);
+        }
+        foreach (Shape tube in shapes)
+        {
+            // never a throw: a result, and a shape returned is valid and the same filleted tube as at c = 1
+            Result<ShapeWithHistory<Shape>> filleted = FilletOperations.Fillet(tube, CapEdges(tube, both), r);
+            if (filleted.IsSuccess)
+            {
+                Assert.True(new Analyzer(filleted.Value.Shape).IsValid());
+                Assert.Equal(expected, Volume(filleted.Value.Shape, 1e-8), 1e-6 * expected);
+            }
+            else
+            {
+                Assert.NotNull(filleted.Error);
+            }
+            // a corner filling kept with no proved bound is said as unmeasured, never with a figure
+            foreach (Diagnostic d in filleted.Diagnostics.Where(d => d.Code == GeometryDiagnostics.ConversionInexact))
+                Assert.True(!d.TryGetValue("largest", out double largest) || double.IsFinite(largest));
+        }
+    }
+
+    [Theory]
+    [InlineData(0.7)]
+    [InlineData(1.15)]
+    public void A_fillet_on_a_tube_cap_at_moderate_end_weights_is_the_same_as_at_one(double c)
+    {
+        // the near misses: these succeed, valid, without a warning, and agree with c = 1 to 1e-6
+        foreach (bool both in new[] { false, true })
+        {
+            foreach (double r in new[] { 0.5, 1.5 })
+            {
+                Shape tube = SolidOn(Tube(c), "capped");
+                Result<ShapeWithHistory<Shape>> filleted = FilletOperations.Fillet(tube, CapEdges(tube, both), r);
+                Assert.True(filleted.IsSuccess, filleted.Error?.Message);
+                Assert.Empty(filleted.Diagnostics);
+                double expected = FilletedVolume(SolidOn(Tube(1), "capped"), both, r);
+                Assert.Equal(expected, Volume(filleted.Value.Shape, 1e-8), 1e-6 * expected);
+            }
         }
     }
 }

@@ -1214,7 +1214,10 @@ internal class ConstrainedFilling
                 continue;
             }
 
-            if (proof.Verdict == global::Kerf.Engine.Geometry.Conversion.FitVerdict.Past)
+            // Past with no finite bound (a boundary whose derivatives aren't bounded, so only sampled): the distance found
+            // is to a foot, which overstates where the foot isn't the nearest, so nothing is proved either way, and the
+            // boundary is unmeasured, never a figure of infinity (lane FIN, decision 97301)
+            if (proof.Verdict == global::Kerf.Engine.Geometry.Conversion.FitVerdict.Past && double.IsFinite(proof.Upper))
             {
                 if (proof.Upper / allowed > ratio)
                 {
