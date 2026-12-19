@@ -44,7 +44,8 @@ internal sealed class SplinePatches
 
     /// <summary>
     /// The face's surface as patches over its parameter box, or null where it isn't a B-spline or Bézier surface, an edge has
-    /// no pcurve on it, or its box isn't inside the surface's own range, or the surface can't be cut into patches there.
+    /// no pcurve on it, or its box passes the surface's own range (other than by turns of a periodic surface, at most
+    /// <see cref="MaxTurns"/>), or the surface can't be cut into patches there.
     /// </summary>
     public static SplinePatches? Of(in Face face)
     {
@@ -60,38 +61,63 @@ internal sealed class SplinePatches
         // The range the face's pcurves reach, past their own knots by rounding too: the proof needs every crossing covered
         BrepTools.ReachedUVBounds(face, out double u0, out double u1, out double v0, out double v1);
         basis.ParameterBounds(out double su0, out double su1, out double sv0, out double sv1);
-        // A face's box may pass its surface's range by its pcurves' rounding; anything more is a periodic surface's other turn
+        // A face's box may pass its surface's range by its pcurves' rounding. Kerf (decision 96301): on a periodic surface it
+        // may pass by more, a turn other than the first (a face across the seam: a cleaned loft's merged faces, on trimmed
+        // surfaces from 0.62 to 1.38 of a period 1); the box is then cut at the turns, each piece made into patches on the
+        // surface's own range and placed back on the face's by the period, which the surface evaluates at as well
         double slackU = 1e-9 * (Math.Abs(su0) + Math.Abs(su1) + 1), slackV = 1e-9 * (Math.Abs(sv0) + Math.Abs(sv1) + 1);
-        if (!(u1 > u0) || !(v1 > v0) || u0 < su0 - slackU || u1 > su1 + slackU || v0 < sv0 - slackV || v1 > sv1 + slackV)
+        if (!(u1 > u0) || !(v1 > v0)
+            || Turns(u0, u1, su0, su1, slackU, basis.IsUPeriodic) is not { } uTurns
+            || Turns(v0, v1, sv0, sv1, slackV, basis.IsVPeriodic) is not { } vTurns)
         {
             return null;
         }
 
-        (u0, u1, v0, v1) = (Math.Max(u0, su0), Math.Min(u1, su1), Math.Max(v0, sv0), Math.Min(v1, sv1));
         Transform3D trsf = location.Transform;
         var patches = new List<Patch>();
         try
         {
-            if (basis is BSplineSurface bspline)
+            foreach ((double a, double b, double uShift, double uBefore, double uAfter) in uTurns)
             {
-                var converter = new BSplineSurfaceToBezierSurface(bspline, u0, u1, v0, v1, global::Kerf.Engine.Foundation.Precision.PConfusion());
-                var uKnots = new NCollection_Array1<double>(1, converter.UPatchCount + 1);
-                var vKnots = new NCollection_Array1<double>(1, converter.VPatchCount + 1);
-                converter.UKnots(uKnots);
-                converter.VKnots(vKnots);
-                for (int i = 1; i <= converter.UPatchCount; i++)
+                foreach ((double c, double d, double vShift, double vBefore, double vAfter) in vTurns)
                 {
-                    for (int j = 1; j <= converter.VPatchCount; j++)
+                    int first = patches.Count;
+                    if (basis is BSplineSurface bspline)
                     {
-                        patches.Add(Homogeneous(converter.Patch(i, j), trsf, uKnots[i], uKnots[i + 1], vKnots[j], vKnots[j + 1]));
+                        var converter = new BSplineSurfaceToBezierSurface(bspline, a, b, c, d, global::Kerf.Engine.Foundation.Precision.PConfusion());
+                        var uKnots = new NCollection_Array1<double>(1, converter.UPatchCount + 1);
+                        var vKnots = new NCollection_Array1<double>(1, converter.VPatchCount + 1);
+                        converter.UKnots(uKnots);
+                        converter.VKnots(vKnots);
+                        for (int i = 1; i <= converter.UPatchCount; i++)
+                        {
+                            for (int j = 1; j <= converter.VPatchCount; j++)
+                            {
+                                patches.Add(Homogeneous(converter.Patch(i, j), trsf, uKnots[i] + uShift, uKnots[i + 1] + uShift,
+                                    vKnots[j] + vShift, vKnots[j + 1] + vShift));
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // A Bézier surface is one patch on [0, 1] x [0, 1], cut down to the face's box (never periodic)
+                        Patch whole = Homogeneous((BezierSurface)basis, trsf, 0, 1, 0, 1);
+                        patches.Add(Restricted(whole, a, b, c, d));
+                    }
+
+                    if (uBefore > 0 || uAfter > 0 || vBefore > 0 || vAfter > 0)
+                    {
+                        for (int k = first; k < patches.Count; k++)
+                        {
+                            if (Extended(patches[k], a, b, c, d, uBefore, uAfter, vBefore, vAfter) is not { } extended)
+                            {
+                                return null;
+                            }
+
+                            patches[k] = extended;
+                        }
                     }
                 }
-            }
-            else
-            {
-                // A Bézier surface is one patch on [0, 1] x [0, 1], cut down to the face's box
-                Patch whole = Homogeneous((BezierSurface)basis, trsf, 0, 1, 0, 1);
-                patches.Add(Restricted(whole, u0, u1, v0, v1));
             }
         }
         catch (global::Kerf.Engine.Foundation.FailureException)
@@ -100,6 +126,103 @@ internal sealed class SplinePatches
         }
 
         return new SplinePatches(basis, trsf, face.Orientation == Orientation.Reversed, [.. patches]);
+    }
+
+    // Most turns of a periodic surface a face's box is cut into; a box wider is no face's, and has no proof
+    private const int MaxTurns = 4;
+
+    // Kerf (decision 96301): the face's range [lo, hi] on the surface's [s0, s1] as pieces inside [s0, s1], each with the
+    // shift that places it back: one piece, unshifted, where the range is inside the surface's (past it by the slack only,
+    // which is clamped); on a periodic surface, a piece for each turn the range reaches, slivers of the slack or less
+    // dropped (a seam's rounding); null where the range passes a surface that isn't periodic, or reaches more turns than
+    // MaxTurns
+    private static List<(double Lo, double Hi, double Shift, double Before, double After)>? Turns(double lo, double hi, double s0, double s1,
+        double slack, bool periodic)
+    {
+        if (lo >= s0 - slack && hi <= s1 + slack)
+        {
+            return [(Math.Max(lo, s0), Math.Min(hi, s1), 0, 0, 0)];
+        }
+
+        if (!double.IsFinite(lo) || !double.IsFinite(hi))
+        {
+            return null;
+        }
+
+        // Kerf (decision 96302): past a surface that isn't periodic, the face's box reaches where the surface is evaluated
+        // by its end spans' polynomials carried on (as its intersector and the classifier's 2D tests evaluate it there);
+        // the end patches are carried on as far, by the caller, so the proof covers that too. Within the face's range only
+        if (!periodic)
+        {
+            double a = Math.Max(lo, s0), b = Math.Min(hi, s1);
+            return b > a ? [(a, b, 0, Math.Max(0, s0 - lo), Math.Max(0, hi - s1))] : null;
+        }
+
+        double period = s1 - s0;
+        if (!(period > 0) || (hi - lo) > MaxTurns * period)
+        {
+            return null;
+        }
+
+        var pieces = new List<(double, double, double, double, double)>();
+        for (double k = Math.Floor((lo - s0) / period); s0 + (k * period) < hi; k++)
+        {
+            double shift = k * period, a = Math.Max(lo, s0 + shift), b = Math.Min(hi, s1 + shift);
+            if (b - a > slack)
+            {
+                pieces.Add((Math.Max(a - shift, s0), Math.Min(b - shift, s1), shift, 0, 0));
+            }
+        }
+
+        return pieces.Count is > 0 and <= MaxTurns + 1 ? pieces : null;
+    }
+
+    // Kerf (decision 96302): a patch at an end of [a, b] x [c, d] carried on past it, by its own polynomial (de Casteljau's
+    // split outside [0, 1]), as far as the face's box reaches; null where that is more than the patch's own width (a face
+    // reaching so far past its surface is no face the proof can stand for) or a weight comes to 0 or less
+    private static Patch? Extended(Patch patch, double a, double b, double c, double d, double uBefore, double uAfter, double vBefore, double vAfter)
+    {
+        // A patch is at an end where its side is the piece's, to the rounding of the knots the converter cut it at
+        double du = patch.U1 - patch.U0, dv = patch.V1 - patch.V0;
+        double eu = 1e-12 * (Math.Abs(a) + Math.Abs(b) + 1), ev = 1e-12 * (Math.Abs(c) + Math.Abs(d) + 1);
+        bool low = uBefore > 0 && patch.U0 <= a + eu, high = uAfter > 0 && patch.U1 >= b - eu;
+        bool below = vBefore > 0 && patch.V0 <= c + ev, above = vAfter > 0 && patch.V1 >= d - ev;
+        if ((low && uBefore > du) || (high && uAfter > du) || (below && vBefore > dv) || (above && vAfter > dv))
+        {
+            return null;
+        }
+
+        if (low)
+        {
+            patch = RayProof.Split(patch, true, -uBefore / du).High;
+        }
+
+        if (high)
+        {
+            patch = RayProof.Split(patch, true, (patch.U1 + uAfter - patch.U0) / (patch.U1 - patch.U0)).Low;
+        }
+
+        if (below)
+        {
+            patch = RayProof.Split(patch, false, -vBefore / dv).High;
+        }
+
+        if (above)
+        {
+            patch = RayProof.Split(patch, false, (patch.V1 + vAfter - patch.V0) / (patch.V1 - patch.V0)).Low;
+        }
+
+        // Carried on, a rational patch's weights may reach 0 or below, where its points leave the hull of its poles, which
+        // the proof and the Boolean's cones (SectionPieces) stand on: no patches then
+        for (int k = 3; k < patch.Poles.Length; k += 4)
+        {
+            if (!(patch.Poles[k] > 0))
+            {
+                return null;
+            }
+        }
+
+        return patch;
     }
 
     private static Patch Homogeneous(BezierSurface bezier, in Transform3D trsf, double u0, double u1, double v0, double v1)

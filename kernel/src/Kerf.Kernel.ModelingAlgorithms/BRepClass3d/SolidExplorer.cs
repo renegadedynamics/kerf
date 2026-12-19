@@ -57,6 +57,10 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
+
+    /// <summary>For tests (decision 96301): on this thread no face has patches, as where none could be cut.</summary>
+    [ThreadStatic]
+    internal static bool s_noPatches;
     // Kerf (decision 2702): the faces a line can reach, made when a line first asks, and how many faces the walk meets
     // (-1 not yet counted); see IndexForALine
     private FaceIndex? _faceIndex;
@@ -624,8 +628,9 @@ internal class SolidExplorer
                     dist2Min = ext.SquareDistance(1);
                     // Kerf (decision 94804): OCCT's extrema alone, without the nearer foot the sampled search adds after them
                     // (decision 94801). The foot only aims the ray, which any point of the face would do; aimed at the added
-                    // foot, a point 1.87 inside the jacket of BooleanVolumeTests' cut, cleaned, read OUT (its ray's crossings
-                    // with the cleaned trimmed B-spline faces miscounted: an open item), so the ray is OCCT's, as before
+                    // foot, a point 1.87 inside the jacket of BooleanVolumeTests' cut, cleaned, read OUT (a crossing with a face
+                    // across its periodic surface's seam missed and not proved, mended by decision 96301), so the ray is OCCT's,
+                    // as before
                     iEnd = ext.ExtCount - ext.AddedCount;
                     for (i = 2; i <= iEnd; i++)
                     {
@@ -1197,6 +1202,11 @@ internal class SolidExplorer
     /// </summary>
     internal SplinePatches? Patches(in Face f)
     {
+        if (s_noPatches)
+        {
+            return null;
+        }
+
         _patches ??= new Dictionary<Shape, SplinePatches?>(ShapeHasher.Instance);
         if (!_patches.TryGetValue(f, out SplinePatches? patches))
         {
