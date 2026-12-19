@@ -369,6 +369,9 @@ public static partial class Surfaces
     /// profile and every guide, each profile crossing each guide. The engine converts the curves to B-splines, finds where
     /// each profile meets each guide (within <paramref name="tolerance"/>), orders and orients the network, reparametrizes
     /// the curves to shared parameters and interpolates them exactly; a closed family gives a surface closed that way.
+    /// Polynomial curves give a polynomial surface at their degree (decision 95901: native OCCT gives a rational one of
+    /// three times the degree, the same surface with about nine times the poles); a rational curve in either family gives a
+    /// rational surface of up to three times the curves' degree.
     /// </summary>
     /// <remarks>
     /// Nothing here checks what a caller would want checked (decision 92901): where a profile meets a guide twice the

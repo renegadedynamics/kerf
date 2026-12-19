@@ -529,9 +529,9 @@ internal static partial class NetworkBuilder
     /// A lower bound on the poles the kernel's Gordon surface would take, across and along, from the merged knot vectors
     /// (decision 93403), and the degree assumed. Gordon puts each family's curves on one knot vector: every curve's interior
     /// knots, as fractions of its range (curves made alike share theirs, merged within 1e-9; independent ones stay apart),
-    /// and the other family's crossings at the degree. The degree is the curves' own: the kernel sometimes raises it (to
-    /// three times, for independent cubic splines) and sometimes keeps it (cubics sharing their knots), which can't be told
-    /// before building, so it is not assumed raised; the count after building catches what this misses (NBT review).
+    /// and the other family's crossings at the degree. The degree is the curves' own: the kernel keeps it for polynomial
+    /// curves (kernel decision 95901) and raises it to three times for a network with a rational curve, which this doesn't
+    /// assume; the count after building catches what this misses (NBT review).
     /// </summary>
     private static (long Across, long Along, int Degree) Estimate(List<Strand> sections, List<Strand> rails)
     {

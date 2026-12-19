@@ -1143,7 +1143,7 @@ if (made.TryGetValue(out var network))
 
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
   surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
-  about 50 ms, against 270 x 270 of degree 9 in about a second).
+  about 50 ms, against 48 x 48 of degree 3 in about 0.15 s built exactly).
 - It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is how far it is,
   `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
 - Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
@@ -1160,10 +1160,20 @@ if (made.TryGetValue(out var network))
   `Tolerance`, trim the curves to the outermost crossings, or build exactly.
 - With `TangentTo` or `CurvatureTo`, the fitted surface places the curves for the fill in place of the exact one.
 
-Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
-(six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the
-fold proof); curves sharing their knots
-stay small.
+Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
+degree; splines each with knots of their own make a larger one (six 11-point splines each way: 48 x 48 poles of degree
+3, about 0.15 s with its checks, 0.04 s of it the fold proof), and curves sharing their knots stay small. A rational
+curve (an arc, a circle) makes the surface rational at three times the curves' degree, with about nine times the poles.
+
+```csharp
+// Six splines each way over a gently curved hull: 2,304 poles of degree 3, exact through every curve
+static Point3D H(double x, double y) => new(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
+double[] at = [0, 2, 4, 6, 8, 10];
+var sections = at.Select(y => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]).Edges()[0]).ToList();
+var rails = at.Select(x => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(x, k))]).Edges()[0]).ToList();
+var hull = NetworkSurface.Make(sections, rails).Value;
+Console.WriteLine($"{hull.Report.PoleCount} poles, {hull.Report.Deviation:G3} mm from its curves");
+```
 
 ## 4. Selecting faces and edges
 
