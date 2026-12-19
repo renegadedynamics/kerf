@@ -142,32 +142,40 @@ public class NearestFootTests
         Assert.Equal(0, new ExtPS().NearestIndex());
     }
 
-    // Decision 97401: a surface damaged out of doubles (poles near 1e201, as a file damaged to 1e300 has) puts every
-    // extremum OCCT finds at an infinite square distance. The recovery read the nearest extremum's index, which no
-    // extremum could set, and threw NCollection_Sequence::Value (classifying a point of DamagedFiles/1822-loft.brep);
-    // now it adds nothing, and the extrema are OCCT's
-    [Fact]
-    public void Extrema_whose_distances_are_all_infinite_get_no_recovered_point_and_dont_throw()
+    // Decision 97401: from a point so far off that its square distance to every point of a surface overflows (past about
+    // 1.3e154; the first is one of the points a corpus scan classified in DamagedFiles/1822-loft.brep, whose box reaches
+    // y = -1e300), every extremum OCCT's search finds is at an infinite square distance. The recovery read the nearest
+    // extremum by an index none could set, and threw NCollection_Sequence::Value out of ExtPS and the classifier; now it
+    // adds nothing, and the extrema are OCCT's
+    [Theory]
+    [InlineData(8.244571227684814, -5.958374052289116E+299, 1.9919839773976733)]
+    [InlineData(1e200, 0.0, 0.0)]
+    [InlineData(15.0, 15.0, 1e160)]
+    public void Extrema_none_of_which_is_at_a_finite_distance_get_no_recovered_point_and_dont_throw(double x, double y, double z)
     {
-        var adaptor = new SurfaceAdaptor(Scaled(1e200));
-        var p = new Point3D(35, 20, -2);
-        var ext = new ExtPS(p, adaptor, 1e-9, 1e-9, ExtFlag.ExtFlag_MIN);
-        Assert.True(ext.IsDone);
-        // The failing configuration: extrema found, none at a finite distance
-        Assert.True(ext.ExtCount > 0);
-        for (int i = 1; i <= ext.ExtCount; i++)
-        {
-            Assert.True(double.IsPositiveInfinity(ext.SquareDistance(i)), $"{i}: {ext.SquareDistance(i):R}");
-        }
+        var adaptor = new SurfaceAdaptor(Patch());
+        var p = new Point3D(x, y, z);
+        ExtPS occt;
         GenExtPS.t_asOcct = true;
         try
         {
-            Assert.Equal(ext.ExtCount, new ExtPS(p, adaptor, 1e-9, 1e-9, ExtFlag.ExtFlag_MIN).ExtCount);
+            occt = new ExtPS(p, adaptor, 1e-9, 1e-9, ExtFlag.ExtFlag_MIN);
         }
         finally
         {
             GenExtPS.t_asOcct = false;
         }
+        // The failing configuration: extrema found, none at a finite distance
+        Assert.True(occt.IsDone, "done");
+        Assert.True(occt.ExtCount > 0, "found");
+        for (int i = 1; i <= occt.ExtCount; i++)
+        {
+            Assert.False(double.IsFinite(occt.SquareDistance(i)), $"{i}: {occt.SquareDistance(i):R}");
+        }
+
+        var now = new ExtPS(p, adaptor, 1e-9, 1e-9, ExtFlag.ExtFlag_MIN);
+        Assert.True(now.IsDone);
+        Assert.Equal(occt.ExtCount, now.ExtCount);
     }
 
     // The near miss: scaled to 1e150, every square distance is finite (about 1e302), and the recovery still adds the

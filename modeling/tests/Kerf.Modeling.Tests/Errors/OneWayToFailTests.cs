@@ -426,9 +426,9 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.ForeignSelection, stray.Error!.Code);
     }
 
-    // Kernel decisions 97401 and 97402: IsInside on a loft damaged to 1e300 (a kernel fixture) let an
-    // OutOfRangeException ("NCollection_Sequence::Value") out of the kernel's classifier; now the point is undecided, and
-    // IsInside throws its documented failure
+    // Kernel decision 97402: IsInside on a loft damaged to 1e300 (a kernel fixture) let a zero-norm ArgumentException out
+    // of the kernel's classifier, which blamed the caller; now the point is undecided, and IsInside throws its documented
+    // failure
     [Fact]
     public void IsInside_on_a_loft_damaged_to_1e300_throws_its_documented_failure()
     {

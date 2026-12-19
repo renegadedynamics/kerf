@@ -1497,7 +1497,10 @@ internal class SolidExplorer
     /// (asked with <paramref name="tol"/> the first time, and kept).</summary>
     internal bool BoundsFiniteRegion(double tol)
     {
-        if (_reject)
+        // Kerf (decision 97402): a box past the kernel's infinity (a face damaged out of proportion) isn't known to bound a
+        // finite region: its point at infinity can't be classified (a face's normal there overflows and threw a zero-norm
+        // direction), so a point outside its box is left to the ray, which says UNKNOWN for it
+        if (_reject || BoxPastInfinity())
         {
             return false;
         }
