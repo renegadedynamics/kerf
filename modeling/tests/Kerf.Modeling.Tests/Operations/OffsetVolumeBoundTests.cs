@@ -38,7 +38,7 @@ public class OffsetVolumeBoundTests
     }
 
     // Its solid alone, valid and closed, the wall's outer side closed by its floor: 7891.04 where the faces bounding it
-    // (2899.47) times 0.3 hold 869.84
+    // (2899.47) times 0.3 hold 869.84 (879.32 with the margins)
     [Fact]
     public void The_repaired_walls_solid_alone_is_refused_by_its_faces_area()
     {
