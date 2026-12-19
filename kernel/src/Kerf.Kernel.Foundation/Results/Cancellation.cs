@@ -32,8 +32,10 @@ public static class Cancellation
     // The innermost scope opened on this flow; an ended one is passed over to its parent
     private static readonly AsyncLocal<AmbientScope<Entry>?> Innermost = new();
 
-    // A scope's token, and for one opened by Within, its time limit
-    internal readonly record struct Entry(CancellationToken Token, TimeLimit? Limit);
+    // A scope's token; the nearest limit set by Within in force where it was opened (its own, for a Within's scope); whether
+    // it is that Within's own scope; and whether its token is one Kerf joined to the token in force (so its cancel may be
+    // the limit's), not a caller's own
+    internal readonly record struct Entry(CancellationToken Token, TimeLimit? Limit, bool Own = false, bool Joined = false);
 
     // The longest time a CancellationTokenSource's timer takes (CancelAfter's), about 49.7 days
     private static readonly TimeSpan LongestLimit = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
@@ -41,16 +43,31 @@ public static class Cancellation
     /// <summary>The token in force here, or <see cref="CancellationToken.None"/>.</summary>
     public static CancellationToken Current => AmbientScope<Entry>.Live(Innermost.Value)?.Value.Token ?? default;
 
-    /// <summary>Makes <paramref name="token"/> the one in force until the result is disposed.</summary>
-    public static Scope Use(CancellationToken token) => new(AmbientScope<Entry>.Open(Innermost, new Entry(token, null)));
+    // The nearest limit in force here, or null
+    private static TimeLimit? NearestLimit => AmbientScope<Entry>.Live(Innermost.Value)?.Value.Limit;
+
+    /// <summary>
+    /// Makes <paramref name="token"/> the one in force until the result is disposed. A limit set by <see cref="Within"/>
+    /// around it still stops the work inside (decision 97501).
+    /// </summary>
+    public static Scope Use(CancellationToken token) => new(AmbientScope<Entry>.Open(Innermost, new Entry(token, NearestLimit)));
+
+    /// <summary>
+    /// As <see cref="Use"/>, for a token Kerf made by joining the token in force to its own (a construction's budget): its
+    /// cancel is read as the limit's where a limit is reached.
+    /// </summary>
+    internal static Scope UseJoined(CancellationToken token) => new(AmbientScope<Entry>.Open(Innermost, new Entry(token, NearestLimit, Joined: true)));
 
     /// <summary>
     /// Makes the token in force, joined to a wall-clock limit of <paramref name="limit"/> from now, the one in force until
     /// the result is disposed: past the limit, what Kerf is doing inside the scope stops, as cancelled, and throws
     /// <see cref="TimeLimitExceededException"/> (an <see cref="OperationCanceledException"/>), so a limit reached is loud and
-    /// told apart from a user's cancel, which still throws a plain <see cref="OperationCanceledException"/>. Nothing is
-    /// changed by an operation stopped this way (decision 1855), and its result is never one to keep: a host that caches
-    /// results caches neither (decision 97501). Scopes nest: the earliest limit stops the work, and the exception names it.
+    /// told apart from a user's cancel, which still throws a plain <see cref="OperationCanceledException"/>. An operation
+    /// inside given a token of its own obeys the limit too. Nothing is changed by an operation stopped this way (decision
+    /// 1855), and its result is never one to keep: a host that caches results caches neither (decision 97501). Scopes nest:
+    /// the earliest limit stops the work, and the exception names it. A limit under a millisecond has passed as the scope
+    /// opens. The limit is read on the clock at every check as well as by its timer, so a timer that comes late on a busy
+    /// machine doesn't let the work run past it.
     /// </summary>
     /// <param name="limit">How long, from now; <see cref="Timeout.InfiniteTimeSpan"/> for no limit (the scope then only
     /// joins the token in force).</param>
@@ -74,12 +91,21 @@ public static class Cancellation
         }
         CancellationToken outer = Current;
         CancellationTokenSource source = outer.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(outer) : new CancellationTokenSource();
-        var timed = new TimeLimit(limit, source, outer);
+        var timed = new TimeLimit(limit, source, outer, NearestLimit);
         if (limit != Timeout.InfiniteTimeSpan)
         {
-            source.CancelAfter(limit);
+            // Under a millisecond the timer's due time rounds to none, but still goes by the thread pool's timer: cancelled
+            // here, so it has passed as the scope opens, on any machine
+            if (limit < TimeSpan.FromMilliseconds(1))
+            {
+                source.Cancel();
+            }
+            else
+            {
+                source.CancelAfter(limit);
+            }
         }
-        return new Scope(AmbientScope<Entry>.Open(Innermost, new Entry(source.Token, timed)), timed);
+        return new Scope(AmbientScope<Entry>.Open(Innermost, new Entry(source.Token, timed, Own: true)), timed);
     }
 
     /// <summary>What <see cref="Use"/> and <see cref="Within"/> return: disposing it ends the scope, and the token that was in force outside it is again.</summary>
@@ -98,70 +124,162 @@ public static class Cancellation
         }
     }
 
-    /// <summary>A limit set by <see cref="Within"/>: how long, the source its timer cancels, and the token in force outside it.</summary>
-    internal sealed class TimeLimit(TimeSpan span, CancellationTokenSource source, CancellationToken outer)
+    /// <summary>
+    /// A limit set by <see cref="Within"/>: how long, the source its timer cancels, the token in force outside it, the limit
+    /// outside it, and when it ends (a <see cref="System.Diagnostics.Stopwatch"/> timestamp, read at every check: decision 97501).
+    /// </summary>
+    internal sealed class TimeLimit(TimeSpan span, CancellationTokenSource source, CancellationToken outer, TimeLimit? parent)
     {
+        private readonly long _ends = span == Timeout.InfiniteTimeSpan ? long.MaxValue
+            : System.Diagnostics.Stopwatch.GetTimestamp() + (long)Math.Ceiling(span.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
+
+        private volatile bool _ended;
+
         public TimeSpan Span => span;
 
-        // Reached: its source cancelled, and not by the token outside it (whose cancel is the caller's own)
-        public bool Reached => source.IsCancellationRequested && !outer.IsCancellationRequested;
+        public TimeLimit? Parent => parent;
 
-        // The timer stopped, so a scope ended early doesn't cancel later. The source isn't disposed: a task started inside
-        // the scope that outlives it may still read or link its token
-        public void End() => source.CancelAfter(Timeout.InfiniteTimeSpan);
+        public CancellationToken Token => source.Token;
+
+        /// <summary>
+        /// Reached: its time has passed (by its timer, or by the clock, its source then cancelled here so the tokens joined
+        /// to it see it too), and the token outside it isn't cancelled (whose cancel is the caller's own). False once ended.
+        /// </summary>
+        public bool Reached
+        {
+            get
+            {
+                if (_ended || outer.IsCancellationRequested)
+                {
+                    return false;
+                }
+                if (source.IsCancellationRequested)
+                {
+                    return true;
+                }
+                if (_ends == long.MaxValue || System.Diagnostics.Stopwatch.GetTimestamp() < _ends)
+                {
+                    return false;
+                }
+                try
+                {
+                    source.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    return false;
+                }
+                return true;
+            }
+        }
+
+        // Ended with its scope: the timer is stopped and the source disposed, which takes its registration off the token
+        // outside it (a scope under a long-lived token kept it otherwise). A task started inside that outlives the scope
+        // may still read its token, which stays as it was
+        public void End()
+        {
+            _ended = true;
+            source.Dispose();
+        }
     }
 
+    // The nearest limit reached among those in force here, or null; each nested limit's source is joined to the one
+    // outside it, so only the one whose own time has passed is reached
+    private static TimeLimit? ReachedLimit()
+    {
+        for (var limit = NearestLimit; limit is not null; limit = limit.Parent)
+        {
+            if (limit.Reached)
+            {
+                return limit;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Whether a limit set by <see cref="Within"/> in force here has been reached, for an engine's user-break check.</summary>
+    internal static bool LimitReached() => Innermost.Value is not null && ReachedLimit() is not null;
+
     /// <summary>
-    /// Throws where <paramref name="token"/> is cancelled: <see cref="TimeLimitExceededException"/> where a limit set by
-    /// <see cref="Within"/> in force here has been reached, else <see cref="OperationCanceledException"/>. For a host's or
-    /// a script's own long loops, so that they stop as Kerf's do.
+    /// Throws where <paramref name="token"/> is cancelled, or where a limit set by <see cref="Within"/> in force here has
+    /// been reached: <see cref="TimeLimitExceededException"/> for the limit, <see cref="OperationCanceledException"/> for a
+    /// caller's cancel (a token cancelled that isn't the limit's, though a limit was reached too). For a host's or a
+    /// script's own long loops, so that they stop as Kerf's do. Costs an async-local read, so it goes at the level of an
+    /// iteration that does real work, not an evaluation.
     /// </summary>
     /// <param name="token">The token to obey: an operation's own, or <see cref="Current"/>.</param>
     /// <exception cref="OperationCanceledException">The token was cancelled; a <see cref="TimeLimitExceededException"/>
-    /// where the cancel was a time limit's.</exception>
+    /// where a time limit was reached.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ThrowIfRequested(CancellationToken token)
     {
-        if (token.IsCancellationRequested)
+        if (token.IsCancellationRequested || (Innermost.Value is not null && ReachedLimit() is not null))
         {
             Throw(token);
         }
     }
 
     /// <summary>
-    /// Throws where the token in force (<see cref="Current"/>) is cancelled, as <see cref="ThrowIfRequested(CancellationToken)"/>.
-    /// For a long loop that has no progress range to ask; it costs an async-local read, so it goes at the level of an
-    /// iteration that does real work, not an evaluation.
+    /// Throws where the token in force (<see cref="Current"/>) is cancelled, or a limit in force reached, as
+    /// <see cref="ThrowIfRequested(CancellationToken)"/>.
     /// </summary>
     /// <exception cref="OperationCanceledException">The token in force was cancelled; a <see cref="TimeLimitExceededException"/>
-    /// where the cancel was a time limit's.</exception>
+    /// where a time limit was reached.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ThrowIfRequested() => ThrowIfRequested(Current);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Throw(CancellationToken token) => throw (Exception?)Reached(token) ?? new OperationCanceledException(token);
+    private static void Throw(CancellationToken token) => throw As(token, null);
 
-    // The limit reached among the Within scopes in force here, as the exception to throw; null for none. Each nested scope's
-    // source is joined to the one outside it, so only the one whose own timer fired is reached
-    private static TimeLimitExceededException? Reached(CancellationToken token, Exception? inner = null)
+    // The exception for a stop seen on token: the limit's where one in force is reached and the cancel isn't a caller's own
+    private static OperationCanceledException As(CancellationToken token, Exception? inner)
     {
+        if (ReachedLimit() is not { } reached)
+        {
+            return inner as OperationCanceledException ?? new OperationCanceledException(token);
+        }
+        // A caller's own token cancelled inside the limit (one in force from a scope that isn't the limit's or Kerf's joined
+        // one, or one given that isn't in force at all) is the caller's cancel, not the limit's
+        bool inForce = false;
         for (var scope = AmbientScope<Entry>.Live(Innermost.Value); scope is not null; scope = AmbientScope<Entry>.Live(scope.Parent))
         {
-            if (scope.Value.Limit is { Reached: true } limit)
+            Entry entry = scope.Value;
+            inForce |= entry.Token == token;
+            if (entry.Own)
             {
-                return new TimeLimitExceededException(limit.Span, token, inner);
+                break;
+            }
+            if (!entry.Joined && entry.Token.IsCancellationRequested)
+            {
+                return inner as OperationCanceledException ?? new OperationCanceledException(token);
             }
         }
-        return null;
+        if (!inForce && token.IsCancellationRequested && !IsLimitToken(token, reached))
+        {
+            return inner as OperationCanceledException ?? new OperationCanceledException(token);
+        }
+        return new TimeLimitExceededException(reached.Span, token, inner);
+    }
+
+    private static bool IsLimitToken(CancellationToken token, TimeLimit? limit)
+    {
+        for (; limit is not null; limit = limit.Parent)
+        {
+            if (limit.Token == token)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>
     /// A cancellation caught where the engine's work stops (a parallel loop's, which the runtime throws itself), as the
     /// caller should see it: <see cref="TimeLimitExceededException"/> where a limit set by <see cref="Within"/> in force here
-    /// was reached, else itself.
+    /// was reached and the cancel isn't a caller's own, else itself.
     /// </summary>
     internal static OperationCanceledException Distinct(OperationCanceledException e) =>
-        e is TimeLimitExceededException ? e : Reached(e.CancellationToken, e) ?? e;
+        e is TimeLimitExceededException ? e : As(e.CancellationToken, e);
 
     /// <summary>Throws <paramref name="e"/> as the caller should see it (<see cref="Distinct"/>): itself, its stack kept, or the time limit reached.</summary>
     [System.Diagnostics.CodeAnalysis.DoesNotReturn]

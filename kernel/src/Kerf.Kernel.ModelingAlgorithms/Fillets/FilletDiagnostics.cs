@@ -51,6 +51,14 @@ public static class FilletDiagnostics
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
 
     /// <summary>
+    /// An error: a chamfer's faces came out off the lengths asked from their edges by more than its tolerance (a share of the
+    /// length, and the edge's tolerance), and built again along guides kept to the edges they were off too, or that build
+    /// failed: <c>fillet.off-distance</c>. ChFi3d keeps a chamfer's length from a guide it makes smooth by moving it off the
+    /// edge, by more where the edge's curve is a rational one unevenly parametrized (lane CHP, decision 96902).
+    /// </summary>
+    public static DiagnosticCode OffDistance { get; } = new("fillet.off-distance");
+
+    /// <summary>
     /// A warning: the fillet or chamfer is wider than a wall of the part beside its edge, and cuts through it into the space
     /// behind (lane FF; decision 3179): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
     /// cut as if that space came after it; a smaller size keeps the wall closed. The message names the edges.

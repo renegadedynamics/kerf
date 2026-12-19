@@ -253,7 +253,7 @@ public static class FilletOperations
 
     // A chamfer whose faces are off the distance asked, along guides smoothed off their edges and along the edges too
     private static Diagnostic OffDistance(EdgeChamfer[] specs) =>
-        Diagnostic.Error(FilletDiagnostics.Failed, "The chamfer couldn't be built at the distance asked: its faces come out off the distance from their edges by more than "
+        Diagnostic.Error(FilletDiagnostics.OffDistance, "The chamfer couldn't be built at the distance asked: its faces come out off the distance from their edges by more than "
                                  + "the tolerance. Try another distance, or an edge whose curve is smoother.")
                   .WithShapes(specs.Select(static s => (Shape)s.Edge));
 
@@ -949,13 +949,37 @@ public static class FilletOperations
                     }
                 }
 
+                // Where ChFi3d failed, its guides may have been moved off their edges (a rational circle's made C2: a tube's cap
+                // whose weights are scaled, where what it built was invalid): ChFi3d again along guides kept to their edges, taken
+                // where it builds on its distance; otherwise the failure goes on as before (lane CHP, decision 96903, placeholder)
+                if (!outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances)
+                {
+                    MakeChamfer kept = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces);
+                    if (kept.IsDone && !ChamferMeet.OffItsEdges(solid, kept, specs, faces) && new global::Kerf.Engine.Healing.Checks.Analyzer(kept.Shape()).IsValid())
+                    {
+                        EngineOutcome again = MakerOutcome.Done(kept, [solid],
+                                                                () => (width is { } fit ? FilletLimits.TooLarge(fit, specs) : FilletLimits.TooLarge(solid, specs, faces, options))
+                                                                      ?? FilletLimits.AtBend(bends, specs)
+                                                                      ?? ChamferFailure(kept, specs));
+                        if (again.IsDone)
+                        {
+                            (chamfer, built, outcome) = (kept, kept, again);
+                        }
+                    }
+                }
+
                 // What ChFi3d built along a guide it had smoothed off its edge, its contacts off the distance asked, isn't
                 // the chamfer asked (OCCT keeps such a guide to 1e-3 whatever the shape's size): ChFi3d again with its guides
                 // kept to their edges, and that in its place, built or failed; if that is off too, a failure (unit 15U4)
                 if (outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances && ChamferMeet.OffItsEdges(solid, chamfer, specs, faces))
                 {
                     MakeChamfer nearer = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces);
-                    if (ChamferMeet.OffItsEdges(solid, nearer, specs, faces))
+
+                    // Found off, and not built along its edges either (failed, off, or invalid): refused at once, not carried on to
+                    // Kerf's own construction or the checks after, which on a large part ran a minute and more, and seven, before
+                    // failing (lane CHP's review; decision 96905, placeholder)
+                    if (!nearer.IsDone || ChamferMeet.OffItsEdges(solid, nearer, specs, faces)
+                        || !new global::Kerf.Engine.Healing.Checks.Analyzer(nearer.Shape()).IsValid())
                     {
                         Diagnostic off = OffDistance(specs);
                         return new EngineOutcome(false, static () => default, Failure: off, MoreFailures: [off]);

@@ -3551,6 +3551,69 @@ public sealed partial class BSplineSurface : BoundedSurface
         return true;
     }
 
+    /// <summary>
+    /// Kerf (decision 96801): a bound on how far apart the isolines at the two ends of the bounds in U
+    /// (<paramref name="inU"/>) or V lie, from their poles and weights alone. <see cref="IsUClosed"/> (OCCT's) asks the
+    /// two isolines' weights to be the same to the last place, so a surface closed with its end rows' weights in another
+    /// ratio (a circle reparametrised, a loft joined round its loop) isn't closed by it, though its ends are the same
+    /// curve. The isolines share the other direction's knots and degree: poles P and P', weights w and w' = r·w. Each is
+    /// a convex combination of its poles, with coefficients a = N·w / Σ N·w and a' = N·w' / Σ N·w', whose ratio a'/a lies
+    /// between rmin/rmax and rmax/rmin; so |C' − C| ≤ |Σ a'·(P' − P)| + |Σ (a' − a)·(P − Q)| ≤ max |P' − P| +
+    /// (rmax/rmin − 1)·max |P − Q|, for any point Q (here the centre of the poles' box), since Σ (a' − a) = 0. Where the
+    /// weights are in one ratio (r the same for every pole) the second term is 0 but for rounding. Not periodic in that
+    /// direction (where it is the bound is 0); positive infinity where a weight isn't positive.
+    /// </summary>
+    internal double EndIsolinesApart(bool inU)
+    {
+        if (inU ? _uPeriodic : _vPeriodic)
+        {
+            return 0;
+        }
+        ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        int n = inU ? _poles.RowLength() : _poles.ColLength();
+        var p1 = new NCollection_Array1<Point3D>(1, n);
+        var p2 = new NCollection_Array1<Point3D>(1, n);
+        var w1 = new NCollection_Array1<double>(1, n);
+        var w2 = new NCollection_Array1<double>(1, n);
+        bool rational = _uRational || _vRational;
+        NCollection_Array2<double>? weights = rational ? InternalWeights() : SurfaceBSplSLib.NoWeights();
+        NCollection_Array1<double> flat = inU ? _uFlatKnots : _vFlatKnots;
+        int degree = inU ? _uDeg : _vDeg;
+        SurfaceBSplSLib.Iso(inU ? u1 : v1, inU, _poles, weights, flat, global::Kerf.Engine.Geometry.Splines.BSplCLib.NoMults(), degree, false, p1, w1);
+        SurfaceBSplSLib.Iso(inU ? u2 : v2, inU, _poles, weights, flat, global::Kerf.Engine.Geometry.Splines.BSplCLib.NoMults(), degree, false, p2, w2);
+        double apart = 0, rmin = double.PositiveInfinity, rmax = 0;
+        double xmin = double.PositiveInfinity, ymin = double.PositiveInfinity, zmin = double.PositiveInfinity;
+        double xmax = double.NegativeInfinity, ymax = double.NegativeInfinity, zmax = double.NegativeInfinity;
+        for (int j = 1; j <= n; j++)
+        {
+            apart = Math.Max(apart, p1[j].DistanceTo(p2[j]));
+            Point3D p = p1[j];
+            xmin = Math.Min(xmin, p.X); ymin = Math.Min(ymin, p.Y); zmin = Math.Min(zmin, p.Z);
+            xmax = Math.Max(xmax, p.X); ymax = Math.Max(ymax, p.Y); zmax = Math.Max(zmax, p.Z);
+            if (rational)
+            {
+                if (!(w1[j] > 0) || !(w2[j] > 0))
+                {
+                    return double.PositiveInfinity;
+                }
+                double r = w2[j] / w1[j];
+                rmin = Math.Min(rmin, r);
+                rmax = Math.Max(rmax, r);
+            }
+        }
+        if (!rational)
+        {
+            return apart;
+        }
+        var centre = new Point3D((xmin + xmax) / 2, (ymin + ymax) / 2, (zmin + zmax) / 2);
+        double radius = 0;
+        for (int j = 1; j <= n; j++)
+        {
+            radius = Math.Max(radius, p1[j].DistanceTo(centre));
+        }
+        return apart + (rmax / rmin - 1) * radius;
+    }
+
     /// <summary>A copy made U-periodic (see <see cref="SetUPeriodic"/>).</summary>
     public BSplineSurface WithUPeriodic()
     {

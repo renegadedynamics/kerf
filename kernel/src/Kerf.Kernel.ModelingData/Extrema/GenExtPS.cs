@@ -906,6 +906,13 @@ internal class GenExtPS
             }
         }
 
+        // Kerf (decision 97401): no extremum at a finite distance (a surface damaged out of doubles, a pole at 1e300, puts
+        // every one at an infinite or NaN distance): nothing to measure a sample against, so nothing is added
+        if (best == 0)
+        {
+            return;
+        }
+
         // From the nearest extremum, which a descent leaves where it is a minimum in the range, and moves where the search
         // stopped at a bound short of one; and from the sample where it is nearer
         double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
@@ -1023,6 +1030,12 @@ internal class GenExtPS
                 break;
             }
 
+            // A step a damaged surface's derivatives (infinite or NaN) make no number of: stop where it is (decision 97401)
+            if (!double.IsFinite(du) || !double.IsFinite(dv))
+            {
+                break;
+            }
+
             bool lowered = false;
             double nu = u, nv = v;
             Point3D nat = at;
@@ -1086,6 +1099,10 @@ internal class GenExtPS
             (eu, ev) = huu <= hvv ? (1.0, 0.0) : (0.0, 1.0);
         }
         double norm = Math.Sqrt(eu * eu + ev * ev);
+        if (!(norm > 0) || !double.IsFinite(norm))
+        {
+            return null;
+        }
         (eu, ev) = (eu / norm, ev / norm);
         double d2 = p.DistanceSquaredTo(at), step = 0.1 * Math.Max(uMax - uMin, vMax - vMin);
         for (int halving = 0; halving < 40; halving++, step *= 0.5)

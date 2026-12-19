@@ -127,6 +127,8 @@ public static partial class Shape3DExtensions
                                             ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message
                                             // A feature beside it removed, and the chamfer couldn't be cut in its place (lane FF round 2)
                                             ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffRound)?.Message
+                                            // Its faces off the lengths asked, built along its edges or not (lane CHP's review)
+                                            ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffDistance)?.Message
                                             ?? (chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.WorkLimitReached) is { } spent
                                                 ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its work budget of {Formatting.Number(spent.Values.Single(v => v.Name == "work-limit").Value)} steps; try another length, or raise ChamferOptions.WorkLimitScale."
                                                 : chamfered.TryGetInvalid(out _) ? ""

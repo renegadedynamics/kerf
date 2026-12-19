@@ -38,7 +38,8 @@ public static class Step
     /// one node for it, in each (decision 2888). The model's lengths are millimetres, converted from the
     /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:
     /// <see cref="ExchangeDiagnostics.EntitySkipped"/> for entities left out, <see cref="ExchangeDiagnostics.InvalidFace"/> for faces the read's check found
-    /// invalid, <see cref="ExchangeDiagnostics.UnitMissing"/> for data declaring no length unit, <see cref="ExchangeDiagnostics.UnitUnnamed"/> for one without a
+    /// invalid, <see cref="ExchangeDiagnostics.SolidNotClosed"/> for solids read back with a shell that isn't closed (held as
+    /// open shells, decision 96802), <see cref="ExchangeDiagnostics.UnitMissing"/> for data declaring no length unit, <see cref="ExchangeDiagnostics.UnitUnnamed"/> for one without a
     /// name and <see cref="ExchangeDiagnostics.UnitsMixed"/> for several. A model read holds at least one face, edge or vertex: one that gives
     /// some parts and leaves others out is a success with those warnings.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -770,6 +771,42 @@ public static class Step
             .WithValue("count", count).WithValue("largest", largest).WithValue(DiagnosticValue.Limit, limit);
     }
 
+    /// <summary>
+    /// Kerf (decision 96802): the warning for solids of the data the read left as shells that aren't closed, or as
+    /// solids whose shell isn't closed (<see cref="ExchangeDiagnostics.SolidNotClosed"/>): how many, and the STEP
+    /// identifiers of the entities they were read from, the first eight. Null where there are none.
+    /// </summary>
+    private static Diagnostic? OpenSolids(CafReader reader)
+    {
+        if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
+            || process.OpenSolids.Count == 0)
+        {
+            return null;
+        }
+
+        var ids = new SortedSet<int>();
+        if (session.Model() is StepModel model)
+        {
+            foreach ((_, var entity) in process.OpenSolids)
+            {
+                if (entity is not null && model.IdentLabel(entity) is > 0 and var id)
+                {
+                    ids.Add(id);
+                }
+            }
+        }
+
+        int count = process.OpenSolids.Count;
+        string which = ids.Count == 0
+            ? ""
+            : FormattableString.Invariant($" (from {string.Join(", ", ids.Take(8).Select(id => FormattableString.Invariant($"#{id}")))}")
+              + (ids.Count > 8 ? FormattableString.Invariant($" and {ids.Count - 8} more") : "") + ")";
+        return Diagnostic.Warning(ExchangeDiagnostics.SolidNotClosed, count == 1
+                ? $"1 solid of the STEP data{which} couldn't be read closed: an edge of its shell bounds one face only, or a shell of it (a void's) was left out of it. The model holds it as an open shell, or a solid whose shell is open or missing (a loose shell beside it), which has no volume, or a wrong one."
+                : FormattableString.Invariant($"{count} solids of the STEP data{which} couldn't be read closed: an edge of each one's shell bounds one face only, or a shell of it (a void's) was left out of it. The model holds them as open shells, or solids whose shells are open or missing (loose shells beside them), which have no volume, or a wrong one."))
+            .WithValue("count", count);
+    }
+
     private static Diagnostic? InvalidFaces(CafReader reader)
     {
         if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
@@ -889,7 +926,7 @@ public static class Step
             List<(string Part, string? Unit, double Millimetres)> declared = reader.Reader().GeometryLengthUnits();
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), BoundlessFaces(reader), ShortPieces(reader), UnitMissingWarning(declared), empty ? null : TolerancesGrown(reader, read!) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
+                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), OpenSolids(reader), BoundlessFaces(reader), ShortPieces(reader), UnitMissingWarning(declared), empty ? null : TolerancesGrown(reader, read!) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             if (empty)
             {

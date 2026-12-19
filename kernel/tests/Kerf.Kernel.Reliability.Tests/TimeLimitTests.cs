@@ -18,8 +18,8 @@ public class TimeLimitTests
 {
     private static Shape Box(double x = 0) => Solid.Box(2, 2, 2, new Frame3D(new Point3D(x, 0, 0), Direction3D.UnitZ)).Value.Shape;
 
-    // A limit of a tick has passed before anything starts: the timer's due time rounds to none, so the source is cancelled
-    // as the scope opens, on any machine however busy
+    // A limit of a tick has passed before anything starts: under a millisecond, Within cancels its source as the scope
+    // opens (not by the pool's timer, which a busy machine delays), so on any machine however busy
     private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
 
     private static CancellationToken Cancelled()
@@ -74,6 +74,79 @@ public class TimeLimitTests
         // An operation's own token cancelled, no limit in force: plain
         var own = Assert.ThrowsAny<OperationCanceledException>(() => a.Fuse(b, cancellationToken: Cancelled()));
         Assert.IsNotType<TimeLimitExceededException>(own);
+    }
+
+    [Fact]
+    public void A_limit_under_a_millisecond_has_passed_as_the_scope_opens()
+    {
+        // Review of lane TIM: CancelAfter(0) went by the pool's timer, so right after Within(a tick) the token was live in
+        // 1,999 of 2,000 tries
+        for (int i = 0; i < 2000; i++)
+        {
+            using (Cancellation.Within(Tick))
+            {
+                Assert.True(Cancellation.Current.IsCancellationRequested, $"try {i}");
+            }
+        }
+        using (Cancellation.Within(TimeSpan.FromMilliseconds(0.999)))
+        {
+            Assert.True(Cancellation.Current.IsCancellationRequested);
+        }
+    }
+
+    [Fact]
+    public void An_operation_given_its_own_token_obeys_a_limit_and_its_own_cancel_is_plain()
+    {
+        Shape a = Box(), b = Box(1);
+        using var live = new CancellationTokenSource();
+        using (Cancellation.Within(Tick))
+        {
+            // The earliest limit stops the work, a token of its own or not
+            Assert.Throws<TimeLimitExceededException>(() => a.Fuse(b, cancellationToken: live.Token));
+            // The caller's own token cancelled, inside a limit reached too: the caller's cancel
+            var own = Assert.ThrowsAny<OperationCanceledException>(() => a.Fuse(b, cancellationToken: Cancelled()));
+            Assert.IsNotType<TimeLimitExceededException>(own);
+            var checkedOwn = Assert.ThrowsAny<OperationCanceledException>(() => Cancellation.ThrowIfRequested(Cancelled()));
+            Assert.IsNotType<TimeLimitExceededException>(checkedOwn);
+        }
+    }
+
+    [Fact]
+    public void A_limit_is_read_on_the_clock_not_only_by_its_timer()
+    {
+        // Past the limit, a check sees it whether or not the pool's timer has fired (a loaded run once returned success at
+        // 1,876 ms under a limit of 1,000): the check reads the deadline and cancels the source itself
+        using (Cancellation.Within(TimeSpan.FromMilliseconds(30)))
+        {
+            Thread.Sleep(60);
+            Assert.Throws<TimeLimitExceededException>(() => Cancellation.ThrowIfRequested(CancellationToken.None));
+            Assert.True(Cancellation.Current.IsCancellationRequested);
+        }
+    }
+
+    [Fact]
+    public void Limits_under_a_long_lived_token_keep_nothing_once_ended()
+    {
+        // Review of lane TIM: each scope's linked registration stayed on the outer token, about 253 B a scope
+        using var app = new CancellationTokenSource();
+        using (Cancellation.Use(app.Token))
+        {
+            for (int i = 0; i < 1000; i++)
+            {
+                using (Cancellation.Within(TimeSpan.FromMinutes(5)))
+                {
+                }
+            }
+            long before = GC.GetTotalMemory(true);
+            for (int i = 0; i < 200_000; i++)
+            {
+                using (Cancellation.Within(TimeSpan.FromMinutes(5)))
+                {
+                }
+            }
+            long after = GC.GetTotalMemory(true);
+            Assert.True(after - before < 4 << 20, $"{(after - before) / 1024.0 / 1024.0:F1} MB kept");
+        }
     }
 
     [Fact]
