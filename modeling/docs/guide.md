@@ -857,18 +857,20 @@ Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == Ge
   edge made of edges further apart than that is said, `modeling.sew-tolerance-raised` (`gap`, `tolerance`, `count`,
   `x`, `y`, `z`, the sewn edges its shapes). The result carries it, and so does every part made from it.
 - **Raised tolerances.** The sewing may keep an edge that lies off one of its faces by more than the tolerance it gave it
-  (a wall's top with a bump, sewn to a flat top: the bump stays in the edge). Each sewn edge is measured against its own
-  faces, and one lying further off has its tolerance raised to state it: 1.1 times its largest distance, at most the
-  sewing tolerance you gave, its vertices with it. The warning says how many were raised and to what (`raised`,
-  `distance`, `raised-tolerance`). The faces you gave are not changed. Where the distance is past the tolerance you gave,
-  the result is refused, `modeling.sew-inconsistent`. **A raised tolerance is a wider fuzz:** later Booleans and checks
-  treat anything within it of that edge as touching it, so a cut or fillet near a raised edge may merge features that
-  close. Sew with the smallest tolerance that closes your gaps.
+  (a wall's top with a bump, sewn to a flat top: the bump stays in the edge). Every edge sewn from two or more edges is
+  measured against its own faces, as the kernel reads a tolerance (its curve against the face's surface through its
+  curve on the face), and one lying further off has its tolerance raised to state it: 1.1 times its largest deviation,
+  its vertices with it. The warning says how many were raised and to what (`raised`, `distance`, `raised-tolerance`).
+  The faces you gave are not changed. Where 1.1 times the deviation is past the tolerance you gave, the result is
+  refused, `modeling.sew-inconsistent`. **A raised tolerance is a wider fuzz:** later Booleans and checks treat
+  anything within it of that edge as touching it, and **features smaller than about ten times the raised tolerance near
+  that edge may be lost by later Booleans** (a notch of 0.04 cut at an edge raised to 0.0656 vanishes; the Boolean
+  warns `boolean.loose-input`). Sew with the smallest tolerance that closes your gaps.
 
   ```csharp
   // A wall whose top has a bump of 0.05, sewn at 0.1 to a flat top: the edge keeps the bump, 0.05 off the top's plane
   Result<Part> bumped = Enclose([.. faces], new EncloseOptions { Tolerance = 0.1 });
-  // warning sew-tolerance-raised: raised 1, distance 0.0595 (the spline through the bump overshoots it), raised-tolerance 0.0655
+  // warning sew-tolerance-raised: raised 1, distance 0.0597 (the spline through the bump overshoots it), raised-tolerance 0.0656
   ```
 - **`Sew`** takes faces of any surface (and shapes holding them) and makes one sheet, a `Sketch` of one shell, checked
   valid with no edge on more than two faces, or fails `modeling.sheet-failed`. `SheetOptions.MergeCoplanar` merges the

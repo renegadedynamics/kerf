@@ -725,6 +725,17 @@ public class PatchTests(ITestOutputHelper output)
         var cutterSolid = cutter.Solids().First();
         Assert.True(Inside(FaceOf(made.Value)).All(p => cutterSolid.Classify(p).TryGetValue(out var where) && where != Containment.Out));
         var closed = Enclose([face, made.Value]);
+        if (s > 1)
+        {
+            // Lane TRA (decision 96002, review 1): at 10000 times the size the sewn rim lies 1.28e-4 mm off the torus at the
+            // same parameter (1.3e-9 of its size) while stating 2.47e-5, which was returned silently until every sewn edge was
+            // measured; 1.1 times that is past the default sewing tolerance of 1e-6 mm, so it is refused, the figures said. A
+            // tolerance to the model's size sews it, the edge raised to state its deviation
+            Assert.Equal(ModelingDiagnostics.SewInconsistent, closed.Error!.Code);
+            Assert.True(closed.Error.TryGetValue("distance", out var off) && closed.Error.TryGetValue("tolerance", out var stated) && off > stated);
+            closed = Enclose([face, made.Value], new EncloseOptions { Tolerance = 1e-6 * s });
+            Assert.Contains(closed.Diagnostics, d => d.Code == ModelingDiagnostics.SewToleranceRaised);
+        }
         Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
         double volume = 2 * Math.PI * Math.PI * 10 * 9 * s * s * s;
         Assert.Equal(volume, closed.Value.Volume, volume * 1e-6);

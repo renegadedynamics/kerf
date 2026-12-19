@@ -77,7 +77,8 @@ public class SewingRaiseTests(ITestOutputHelper output)
                 {
                     double truth = solid.Faces().Where(g => g.Edges().Any(x => x.IsSame(edge))).Max(f => f.TryGetPlane(out var q) ? FromPlane(edge, q) : 0);
                     Assert.True(edge.Tolerance >= truth, $"{edge.Tolerance} below the true {truth}");
-                    Assert.True(edge.Tolerance <= Math.Min(1.1 * truth * (1 + 1e-4), tolerance), $"{edge.Tolerance} past 1.1 × the true {truth}");
+                    // (the raise is 1.1 times the same-parameter deviation, which may pass the distance from the plane by a few tenths of a percent)
+                    Assert.True(edge.Tolerance <= 1.1 * truth * 1.005, $"{edge.Tolerance} past 1.1 × the true {truth}");
                     Assert.All(edge.Vertices(), v => Assert.True(v.Tolerance >= edge.Tolerance));
                 }
             }
@@ -88,7 +89,7 @@ public class SewingRaiseTests(ITestOutputHelper output)
     [InlineData(0.05, 0.25, 0.1)]     // the bump repro of decision 94509: refused before
     [InlineData(0.05, 0.025, 0.1)]    // 800 spans
     [InlineData(0.01, 0.25, 0.05)]
-    [InlineData(0.05, 0.25, 0.063)]   // the tolerance asked under 1.1 times the distance (0.0595): raised to it
+    [InlineData(0.05, 0.25, 0.066)]   // the tolerance asked just past 1.1 times the deviation (0.0597): raised
     public void A_bumped_edge_is_raised_to_state_how_far_it_lies(double h, double step, double tolerance)
     {
         var bumped = Bumped(h, -9.375, step);
@@ -106,8 +107,8 @@ public class SewingRaiseTests(ITestOutputHelper output)
         // The warning: the gap and the distance in full, one edge raised, at most 1.1 times the distance
         var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.Equal(1, V(said, "raised"));
-        Assert.True(V(said, "distance") >= truth * 0.999 && V(said, "distance") <= truth * 1.001, $"{V(said, "distance")} against {truth}");
-        Assert.Equal(Math.Min(1.1 * V(said, "distance"), tolerance), V(said, "raised-tolerance"), 12);
+        Assert.True(V(said, "distance") >= truth * 0.999 && V(said, "distance") <= truth * 1.005, $"{V(said, "distance")} against {truth}");
+        Assert.Equal(1.1 * V(said, "distance"), V(said, "raised-tolerance"), 12);
         Assert.Contains("fuzz", said.Message);
         Assert.Contains(said.Shapes, s => s.Type == ShapeKind.Edge && solid.Edges().Any(e => e.IsSame(s) && e.Tolerance == V(said, "raised-tolerance")));
         CheckRaised(solid, tolerance);
@@ -181,6 +182,6 @@ public class SewingRaiseTests(ITestOutputHelper output)
         Assert.Equal(1, V(said, "raised"));
         var edge = made.Value.Edges().MaxBy(e => e.Tolerance);
         double truth = top.TryGetPlane(out var plane) ? FromPlane(edge, plane) : double.NaN;
-        Assert.True(edge.Tolerance >= truth && edge.Tolerance <= 1.1 * truth * (1 + 1e-4), $"{edge.Tolerance} against {truth}");
+        Assert.True(edge.Tolerance >= truth && edge.Tolerance <= 1.1 * truth * 1.005, $"{edge.Tolerance} against {truth}");
     }
 }

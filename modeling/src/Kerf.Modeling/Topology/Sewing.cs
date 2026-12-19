@@ -99,7 +99,7 @@ internal static class Sewing
     /// <remarks>
     /// Two edges each within its tolerance of the same curve may be the sum of their tolerances apart, so that sum (of the
     /// two largest, where more were sewn into one) is what the faces allow. Every sewn edge made of two or more given edges
-    /// is measured, each source from every other and the sewn edge from each source (<see cref="SewingGaps.Largest"/>):
+    /// is measured, each source from every other and the sewn edge from each source (<see cref="SewingGaps.Largest(Edge, Func{Point3D, double})"/>):
     /// the sewn edge's tolerance is no bound, as the sewing may leave a feature of one source (a bump between the sewn
     /// edge's points) further off than it.
     /// </remarks>
@@ -129,6 +129,7 @@ internal static class Sewing
         double largest = 0, allowedThere = 0;
         bool capped = false;
         Point3D at = default;
+        var measured = new List<Shape>();
         foreach (var (image, list) in sources)
         {
             if (list.Count < 2)
@@ -138,56 +139,101 @@ internal static class Sewing
             double allowed = tolerances[0] + tolerances[1];
             var (gap, where, cut) = Gap(sewnEdge, list);
             capped |= cut;
+            gaps[image] = gap;
+            measured.Add(image);
             if (gap <= allowed)
                 continue;
             over.Add(image);
-            gaps[image] = gap;
             if (gap > largest)
                 (largest, at, allowedThere) = (gap, where, allowed);
         }
+        // Every sewn edge made of two or more given edges is checked against its own faces (decisions 94509, 96002, review 1
+        // of TRA): the kernel's sewing may give it a tolerance below how far it lies from them, even where the gap it closed
+        // was within the given edges' own tolerances (sources of 0.06 sewn into an edge stating 0.0239, lying 0.0597 off).
+        // What is measured is what the kernel's tolerance means: the 3D curve against the face's surface through the edge's
+        // curve on that face at the same parameter, sampled at the knots of both. Within the edge's tolerance (or near a
+        // vertex, the vertex's), nothing is done; past it, the edge is raised to 1.1 times its largest deviation, and refused
+        // where that is past the tolerance asked, or where the measure was capped (a least value can't be raised on)
         var raises = new List<(Edge Edge, double Tolerance)>();
-        if (over.Count == 0)
-            return (null, raises);
-        // Where a sewn edge's tolerance is less than the gap it closed, the result itself is checked (decision 94509): its
-        // edge against its own faces. Within its tolerance (or near a vertex, the vertex's), the solid is consistent and the
-        // gap is how far the sewing moved the shape from the faces given, within the tolerance asked. Past it, the edge's
-        // tolerance is raised to state how far it lies (decision 96002): 1.1 times its largest distance from its faces, at
-        // most the tolerance asked; refused only where that distance is past the tolerance asked, or not known in full
         double farthest = 0;
-        foreach (var e in over.Where(e => ((Edge)e).Tolerance < gaps[e]))
+        int raisedWithin = 0;
+        foreach (var e in measured)
         {
             var edge = (Edge)e;
             var own = sewn.FacesOf[e];
-            // How far past what it may be each point is: the edge's tolerance, or near a vertex (within its tolerance) the
-            // vertex's, as the kernel's validity check reads them; the faces measured as their surfaces where planar
             var vertices = edge.SubShapes<Vertex>().Select(v => (v.Point, v.Tolerance)).ToList();
-            var surfaces = own.Select(SurfaceDistance).ToList();   // the kernel's face distance would read 0 on the face's own edge
             double Allowed(Point3D p) => vertices.Where(v => v.Point.DistanceTo(p) <= v.Tolerance).Select(v => v.Tolerance).Append(edge.Tolerance).Max();
-            var (past, where, cut) = SewingGaps.Largest(edge, p => surfaces.Max(d => d(p)) - Allowed(p));
+            var deviations = own.Select(f => SameParameter(edge, f)).ToList();
+            var knots = deviations.SelectMany(d => d.Knots).Take(200_000).ToList();
+            double Deviation(double t, Point3D p) => deviations.Max(d => d.Deviation(t, p));
+            var (past, where, cut) = SewingGaps.Largest(edge, (t, p) => Deviation(t, p) - Allowed(p), knots);
             capped |= cut;
             if (!(past > 0))
                 continue;
             // Off its faces past its tolerance: how far it lies anywhere along it, ends included, is what it must state
-            var (distance, at2, cut2) = SewingGaps.Largest(edge, p => surfaces.Max(d => d(p)));
-            if (cut2 || !(distance <= tolerance))
+            var (distance, at2, cut2) = SewingGaps.Largest(edge, Deviation, knots);
+            double raise = Margin * distance;
+            if (cut2 || !(raise <= tolerance))
             {
                 double off = cut2 ? Math.Max(distance, past + Allowed(where)) : distance;
                 var point = cut2 ? where : at2;
                 throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SewInconsistent, string.Create(CultureInfo.InvariantCulture,
-                        $"The sewing made an edge {(cut2 ? "at least " : "")}{off:G3} mm from its own faces (at {Formatting.Point(point)}), past the {edge.Tolerance:G3} it states, {(cut2 ? "and it has too many spans to measure in full, so no tolerance known to cover it can be given" : $"and past the sewing tolerance of {tolerance:G3} mm asked, so its tolerance isn't raised to cover it")}: the result would understate its tolerance, so it isn't returned. It closed a gap of {gaps[e]:G3} there; give a smaller sewing tolerance to leave it open, or make the faces meet."))
+                        $"The sewing made an edge {(cut2 ? "at least " : "")}{off:G3} mm from its own faces (at {Formatting.Point(point)}), past the {edge.Tolerance:G3} it states, {(cut2 ? "and it has too many spans to measure in full, so no tolerance known to cover it can be given" : $"and {Margin} times that is past the sewing tolerance of {tolerance:G3} mm asked, so its tolerance isn't raised to cover it")}: the result would understate its tolerance, so it isn't returned. It closed a gap of {gaps[e]:G3} there; give a smaller sewing tolerance to leave it open, or make the faces meet."))
                     .WithValue("distance", off).WithValue("tolerance", edge.Tolerance).WithValue("gap", gaps[e]).WithValue("capped", cut2 ? 1 : 0)
                     .WithValue("x", point.X).WithValue("y", point.Y).WithValue("z", point.Z).WithShapes([e, .. own.Select(f => (Shape)f)])]);
             }
-            raises.Add((edge, Math.Min(Margin * distance, tolerance)));
+            raises.Add((edge, raise));
+            if (!over.Any(o => o.IsSame(e)))
+                raisedWithin++;
             farthest = Math.Max(farthest, distance);
         }
+        if (over.Count == 0 && raises.Count == 0)
+            return (null, raises);
         string raisedText = raises.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
-            $" {raises.Count} of them lay further from their own faces than the tolerance the sewing gave them, up to {farthest:G3} mm: their tolerances were raised to state it (to {raises.Max(r => r.Tolerance):G3} mm at most, {Margin} times the distance within the tolerance asked). A raised tolerance is a wider fuzz: Booleans and checks treat anything within it of those edges as touching them.");
+            $" {raises.Count} sewn edge{(raises.Count == 1 ? "" : "s")} lay further from {(raises.Count == 1 ? "its" : "their")} own faces than the tolerance the sewing gave {(raises.Count == 1 ? "it" : "them")}, up to {farthest:G3} mm{(raisedWithin > 0 ? $" ({raisedWithin} of them sewn within the given edges' own tolerances)" : "")}: raised to state it ({Margin} times the distance, up to {raises.Max(r => r.Tolerance):G3} mm). A raised tolerance is a wider fuzz: later Booleans and checks treat anything within it of those edges as touching them, and features smaller than about ten times it near those edges may be lost.");
+        string closedText = over.Count == 0
+            ? "The sewing closed no gap past the faces' own tolerances."
+            : string.Create(CultureInfo.InvariantCulture,
+                $"The sewing closed gaps past the faces' own tolerances: {over.Count} edge{(over.Count == 1 ? " was" : "s were")} sewn across a gap of {(capped ? "at least" : "up to")} {largest:G3} mm (at {Formatting.Point(at)}), where the edges' own tolerances allow {allowedThere:G3}, so the result departs from the faces given by {(capped ? "at least" : "up to")} that, within the sewing tolerance of {tolerance:G3} mm asked.");
+        var shown = over.Count > 0 ? over : [.. raises.Select(r => (Shape)r.Edge)];
+        var place = over.Count > 0 ? at : raises.Select(r => r.Edge.Center()).First();
         return (Diagnostic.Warning(ModelingDiagnostics.SewToleranceRaised, string.Create(CultureInfo.InvariantCulture,
-                $"The sewing closed gaps past the faces' own tolerances: {over.Count} edge{(over.Count == 1 ? " was" : "s were")} sewn across a gap of {(capped ? "at least" : "up to")} {largest:G3} mm (at {Formatting.Point(at)}), where the edges' own tolerances allow {allowedThere:G3}, so the result departs from the faces given by {(capped ? "at least" : "up to")} that, within the sewing tolerance of {tolerance:G3} mm asked.{raisedText} {(capped ? "An edge had too many spans to sample each fully, so the figure is a least value, and the sewn edges were measured against their faces only at the points sampled." : "Each sewn edge lies within its own tolerance of its faces (checked).")} Give a smaller sewing tolerance to leave such gaps open."))
+                $"{closedText}{raisedText} {(capped ? "An edge had too many spans to sample each fully, so the figure is a least value, and the sewn edges were measured against their faces only at the points sampled." : "Each sewn edge lies within its own tolerance of its faces (checked).")} Give a smaller sewing tolerance to leave such gaps open."))
             .WithValue("gap", largest).WithValue("tolerance", allowedThere).WithValue("count", over.Count).WithValue("capped", capped ? 1 : 0)
             .WithValue("raised", raises.Count).WithValue("distance", farthest).WithValue("raised-tolerance", raises.Count == 0 ? 0 : raises.Max(r => r.Tolerance))
-            .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z).WithShapes(over), raises);
+            .WithValue("x", place.X).WithValue("y", place.Y).WithValue("z", place.Z).WithShapes(shown), raises);
+    }
+
+    // How far an edge lies from a face, as the kernel's tolerance means it: its 3D curve against the face's surface through
+    // its curve on the face at the same parameter (mapped linearly where the ranges differ), with that curve's knots as
+    // parameters of the edge to sample at (decision 96002). Without a curve on the face, the surface's distance
+    private static (Func<double, Point3D, double> Deviation, List<double> Knots) SameParameter(Edge edge, Face face)
+    {
+        if (edge.TryGetCurve(out var curve, out var range) && curve is not null && range.Maximum > range.Minimum
+            && edge.CurveOnFace(face).TryGetValue(out var onFace) && onFace is { } on && face.ToSurface().TryGetValue(out var surface))
+        {
+            var (c2, r2) = on;
+            double scale = (r2.Maximum - r2.Minimum) / (range.Maximum - range.Minimum);
+            var knots = new List<double>();
+            var basis = c2;
+            while (basis is TrimmedCurve2D trimmed)
+                basis = trimmed.BasisCurve;
+            if (basis is BSplineCurve2D spline && scale != 0)
+            {
+                var inside = spline.Knots.Where(k => k > Math.Min(r2.Minimum, r2.Maximum) && k < Math.Max(r2.Minimum, r2.Maximum))
+                    .Append(r2.Minimum).Append(r2.Maximum).Distinct().Order().ToList();
+                for (int k = 0; k + 1 < inside.Count; k++)
+                    for (int j = 0; j < 5; j++)
+                        knots.Add(range.Minimum + (inside[k] + (inside[k + 1] - inside[k]) * j / 5 - r2.Minimum) / scale);
+            }
+            return ((t, p) =>
+            {
+                var uv = c2.Evaluate(r2.Minimum + (t - range.Minimum) * scale);
+                return p.DistanceTo(surface.Evaluate(uv.X, uv.Y));
+            }, knots);
+        }
+        var d = SurfaceDistance(face);
+        return ((_, p) => d(p), []);
     }
 
     // The margin a raised tolerance carries over the distance measured (decision 93202's, ACT's): the measure samples and
