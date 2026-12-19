@@ -68,8 +68,8 @@ internal static class Sewing
     }
 
     /// <summary>
-    /// The default sewing tolerance (decision 96003): the larger of 1e-6 mm and 1e-11 times the diagonal of the faces' box,
-    /// so faces up to 100 m (1e5 mm) across keep 1e-6 mm, and a larger model sews within 1e-11 of its size; the sewing's
+    /// The default sewing tolerance (decision 96003): the larger of 1e-6 mm and 1e-9 times the diagonal of the faces' box,
+    /// so faces up to 1 m (1e3 mm) across keep 1e-6 mm, and a larger model sews within 1e-9 of its size (1e-5 mm at 10 m); the sewing's
     /// raise (decision 96002) keeps the tolerance stated honest.
     /// </summary>
     internal static double DefaultTolerance(List<Face> faces)
@@ -82,7 +82,7 @@ internal static class Sewing
                 (x1, y1, z1) = (Math.Max(x1, b.Maximum.X), Math.Max(y1, b.Maximum.Y), Math.Max(z1, b.Maximum.Z));
             }
         double diagonal = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
-        return double.IsFinite(diagonal) ? Math.Max(1e-6, 1e-11 * diagonal) : 1e-6;
+        return double.IsFinite(diagonal) ? Math.Max(1e-6, 1e-9 * diagonal) : 1e-6;
     }
 
     /// <summary>

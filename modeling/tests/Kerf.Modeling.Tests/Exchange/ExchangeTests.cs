@@ -292,8 +292,14 @@ public partial class ExchangeTests
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(5, read.Value.Faces().Count);
         Assert.Equal(500, read.Value.Area, 9);
-        var skipped = Assert.Single(read.Diagnostics);
-        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
+        Assert.Equal(2, read.Diagnostics.Count());
+        var skipped = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.EntitySkipped);
+        // the five faces left bound no volume: the solid is said to read back open, by its entity (the kernel's
+        // decision 96802)
+        Match solidEntity = Regex.Match(step, @"(#\d+) ?= ?MANIFOLD_SOLID_BREP\(");
+        Assert.True(solidEntity.Success);
+        var open = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.SolidNotClosed);
+        Assert.Contains($"(from {solidEntity.Groups[1].Value})", open.Message, StringComparison.Ordinal);
         // The face left out is named first, with why (the kernel's decision 3135), then the bound that isn't there
         Match face = Regex.Match(step, $@"(#\d+) ?= ?ADVANCED_FACE\('[^']*',\({bound.Groups[1].Value}\),");
         Assert.True(face.Success);

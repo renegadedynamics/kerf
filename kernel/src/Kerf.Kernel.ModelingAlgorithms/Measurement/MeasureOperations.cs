@@ -753,8 +753,22 @@ public static class MeasureOperations
             Finite(point);
             NotNaN(tolerance);
             // A mesh is classified as the solid it bounds (decision 2809), or fails saying why it bounds none
-            return ExpectedFailures.Run((s, point, tolerance), static a =>
-                StateWithLooseFaces(MeshSolids.OrThrow(a.s, "A point's classification"), a.point, a.tolerance, decided: false));
+            Diagnostic? failed = null;
+            Result<Containment> result = ExpectedFailures.Run((s, point, tolerance), a =>
+            {
+                Shape solid = MeshSolids.OrThrow(a.s, "A point's classification");
+                try
+                {
+                    return StateWithLooseFaces(solid, a.point, a.tolerance, decided: false);
+                }
+                catch (Exception e) when (ClassificationFailed(e))
+                {
+                    // Kerf (decision 97403): an unexpected failure inside the classifier is UNKNOWN, said loudly
+                    failed = FailedClassification(a.point, e);
+                    return Containment.Unknown;
+                }
+            });
+            return failed is { } loud && result.IsSuccess ? result.WithWarning(loud) : result;
         }
     }
 
@@ -1106,6 +1120,36 @@ public static class MeasureOperations
 
     /// <summary>The distance between two shapes with the default options, as <c>Distance</c> gives it (for LooseFaces).</summary>
     internal static Result<DistanceResult> DistanceBetween(in Shape a, in Shape b) => DistanceCore(a, b, DistanceOptions.Default, CancellationToken.None);
+
+    // Kerf (decision 97403): the failures inside the classifier a public classification answers UNKNOWN for, with a
+    // warning naming them: anything but cancellation, an expected failure (which keeps its own diagnostic) and the
+    // process's own faults. The caller's misuse (a point past 2e100, a NaN tolerance) is refused before the classifier
+    // runs, so an ArgumentException caught here is the engine's own (a zero-norm direction), not the caller's
+    internal static bool ClassificationFailed(Exception e) =>
+        e is not (OperationCanceledException or OutOfMemoryException or InsufficientExecutionStackException) && !ExpectedFailures.Is(e);
+
+    // Kerf (decision 97403): the warning of a classification that failed: the exception's type and message, and where it
+    // was thrown (its first frames), so a bug stays visible in logs and tests
+    internal static Diagnostic FailedClassification(in Point3D point, Exception e)
+    {
+        var frames = new System.Diagnostics.StackTrace(e, false).GetFrames()
+            .Select(System.Diagnostics.DiagnosticMethodInfo.Create)
+            .Where(m => m?.DeclaringTypeName is { } t && t.StartsWith("Kerf.", StringComparison.Ordinal)
+                        && !t.EndsWith(".Refusal", StringComparison.Ordinal))
+            .Take(4)
+            .Select(m => ShortTypeName(m!.DeclaringTypeName) + "." + m.Name);
+        string where = string.Join(" <- ", frames);
+        return Diagnostic.Warning(MeasurementDiagnostics.ClassificationFailed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the shape couldn't be decided: the classifier failed with {e.GetType().Name}: {e.Message}{(where.Length > 0 ? " (in " + where + ")" : "")}. This is a fault of the kernel or of a damaged shape; the answer is Unknown."));
+    }
+
+    // A type's name without its namespace or generic arguments (Kerf.Engine.X.Inter`10[...] gives Inter)
+    private static string ShortTypeName(string full)
+    {
+        int generic = full.IndexOfAny(['`', '[']);
+        string name = generic >= 0 ? full[..generic] : full;
+        return name[(name.LastIndexOfAny(['.', '+']) + 1)..];
+    }
 
     // Kerf (decision 3336): a point's state with the shape's loose faces (those no shell holds) tested by LooseFaces, which
     // the classifier never walks: ON on one of them; with no shell, OUT off them, or undecided where their test couldn't

@@ -43,6 +43,14 @@ public static class MeasurementDiagnostics
     /// </summary>
     public static DiagnosticCode ClassificationUnknown { get; } = new("measurement.classification-unknown");
 
+    /// <summary>
+    /// The code of the warning a point's classification carries where the classifier failed unexpectedly:
+    /// <c>measurement.classification-failed</c> (decision 97403). <c>ClassifyPoint</c> and <c>Classify</c> answer
+    /// <see cref="Containment.Unknown"/> with this warning, whose message names the exception's type and message and where
+    /// it was thrown, rather than let the exception out: a fault of the kernel, or a shape damaged past what it can read.
+    /// </summary>
+    public static DiagnosticCode ClassificationFailed { get; } = new("measurement.classification-failed");
+
     /// <summary>The code of a distance that couldn't be computed: <c>measurement.distance-failed</c>.</summary>
     public static DiagnosticCode DistanceFailed { get; } = new("measurement.distance-failed");
 
