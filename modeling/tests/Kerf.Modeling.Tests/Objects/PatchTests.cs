@@ -727,17 +727,16 @@ public class PatchTests(ITestOutputHelper output)
         var closed = Enclose([face, made.Value]);
         if (s > 1)
         {
-            // Lane TRA (decisions 96002, 96003): at 10000 times the size the sewn rim lies 1.28e-4 mm off the torus at the
-            // same parameter (1.3e-9 of its size) while the sewing states 2.47e-5, returned silently until every sewn edge was
-            // measured. The default tolerance, 1e-11 of the faces' box diagonal (3.7e5 mm), is 3.7e-6 mm, and 1.1 times the
-            // deviation is past it: refused, the figures said. A tolerance to the model's size, 1e-6 of it (0.01 mm), sews it,
-            // the rim raised to state its deviation
-            Assert.Equal(ModelingDiagnostics.SewInconsistent, closed.Error!.Code);
-            Assert.True(closed.Error.TryGetValue("distance", out var off) && closed.Error.TryGetValue("tolerance", out var stated) && off > stated);
-            closed = Enclose([face, made.Value], new EncloseOptions { Tolerance = 1e-6 * s });
+            // Lanes TRA and SNT (decisions 96002, 96003, 97101): at 10000 times the size the sewn rim is 1.28e-4 mm from its
+            // curve on the torus at the same parameter while the sewing states 2.47e-5, returned silently until every sewn
+            // edge was measured. It lies on the torus within the default tolerance (1e-11 of the faces' box diagonal of
+            // 3.7e5 mm, 3.7e-6 mm): the deviation is along the rim, so it sews at the default, the rim raised to state it and
+            // counted `along`. Given 0.01 mm (1e-6 of its size), it sews the same
             var said = closed.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
-            Assert.True(said.TryGetValue("raised", out var raised) && raised >= 1);
+            Assert.True(said.TryGetValue("raised", out var raised) && raised >= 1 && said.TryGetValue("along", out var along) && along == raised);
             Assert.True(said.TryGetValue("distance", out var deviation) && said.TryGetValue("raised-tolerance", out var to) && to >= deviation);
+            var given = Enclose([face, made.Value], new EncloseOptions { Tolerance = 1e-6 * s });
+            Assert.True(given.IsSuccess, string.Join("; ", given.Diagnostics));
         }
         Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
         double volume = 2 * Math.PI * Math.PI * 10 * 9 * s * s * s;

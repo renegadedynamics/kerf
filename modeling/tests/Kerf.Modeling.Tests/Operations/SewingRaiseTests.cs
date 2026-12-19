@@ -208,4 +208,43 @@ public class SewingRaiseTests(ITestOutputHelper output)
                 Assert.True(curve!.Evaluate(t).DistanceTo(surface.Evaluate(uv.X, uv.Y)) < 1e-9);
             }
     }
+
+    // Decision 97101: a network tube (rational since MXN) capped by disks at the default tolerance. The sewing keeps each
+    // disk's circle and makes the rim's curve on the tube anew, on the cylinder but running round it at another pace: 7.1e-6
+    // apart at the same parameter. The rim is raised to state it, counted `along`, not refused; the solid is the cylinder
+    [Fact]
+    public void A_deviation_along_the_edge_is_stated_not_refused()
+    {
+        Edge Circle(double z) => ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), 5)).Value;
+        var sections = new[] { 0.0, 4, 10 }.Select(z => (IShape)Circle(z)).ToList();
+        var rails = Enumerable.Range(0, 4).Select(j => Math.PI / 2 * j)
+            .Select(a => (IShape)Line(P(5 * Math.Cos(a), 5 * Math.Sin(a), 0), P(5 * Math.Cos(a), 5 * Math.Sin(a), 10))).ToList();
+        var tube = NetworkSurface.Make(sections, rails).Value;
+        var made = Enclose([tube, Patch.Make([Circle(0)]).Value, Patch.Make([Circle(10)]).Value]);
+        foreach (var d in made.Diagnostics)
+            output.WriteLine($"{d.Severity} {d.Code}: {d.Message}");
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(Math.PI * 25 * 10, made.Value.Volume, 6);
+        if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.SewToleranceRaised) is { } said)
+        {
+            Assert.Equal(V(said, "raised"), V(said, "along"));
+            // Every edge of the solid within its tolerance of each face at the same parameter, at 20001 points
+            foreach (var face in made.Value.Faces())
+            {
+                var surface = face.ToSurface().Value;
+                foreach (var edge in face.Edges().Where(e => !e.IsDegenerate))
+                {
+                    var (c2, r2) = edge.CurveOnFace(face).Value!.Value;
+                    Assert.True(edge.TryGetCurve(out var c, out var r));
+                    for (int i = 0; i <= 20000; i++)
+                    {
+                        var uv = c2.Evaluate(r2.Minimum + (r2.Maximum - r2.Minimum) * i / 20000);
+                        double d = c!.Evaluate(r.Minimum + (r.Maximum - r.Minimum) * i / 20000).DistanceTo(surface.Evaluate(uv.X, uv.Y));
+                        Assert.True(d <= Math.Max(edge.Tolerance, edge.Vertices().Max(v => v.Tolerance)), $"{d} past {edge.Tolerance}");
+                    }
+                }
+            }
+        }
+    }
 }
