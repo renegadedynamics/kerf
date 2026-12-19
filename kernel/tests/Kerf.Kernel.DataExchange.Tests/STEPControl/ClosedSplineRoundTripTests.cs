@@ -4,7 +4,9 @@ using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Exchange.Step.Export.Geometry;
 using Kerf.Engine.Exchange.Step.Geometry;
+using Kerf.Engine.Collections;
 using Kerf.Engine.Healing.Checks;
+using Kerf.Engine.Healing.Custom;
 using Kerf.Exchange;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -262,5 +264,83 @@ public class ClosedSplineRoundTripTests
             }
         }
         Assert.True(most < 1e-15);
+    }
+
+    // ---- ShapeCustom's ConvertToPeriodic, which the STEP read calls for every B-spline surface
+
+    [Fact]
+    public void A_surface_made_periodic_in_U_is_not_left_periodic_in_V_where_V_would_change_it()
+    {
+        // the reviewer's case: U clamped and closed with equal end weights (made periodic, the same surface); V
+        // unclamped (knots of multiplicity 1) and closed, its last two rows the first two weighted 3. V was made periodic
+        // in place on the U copy, so refusing it restored nothing: the result was 0.266 off
+        double[] ux = [1, 1, -1, -1, 1, 1], uy = [0, 1, 1, -1, -1, 0];
+        double[] r = [2, 3, 3, 2, 2, 3], z = [0, 0, 1, 1, 0, 0], a = [1, 1, 1, 1, 3, 3];
+        var poles = new NCollection_Array2<Point3D>(1, 6, 1, 6);
+        var weights = new NCollection_Array2<double>(1, 6, 1, 6);
+        for (int i = 1; i <= 6; i++)
+        {
+            for (int j = 1; j <= 6; j++)
+            {
+                poles[i, j] = new Point3D(r[j - 1] * ux[i - 1], r[j - 1] * uy[i - 1], z[j - 1]);
+                weights[i, j] = a[j - 1];
+            }
+        }
+        var surface = new BSplineSurface(poles, weights, Array(0.0, 1, 2, 3, 4), Array(0.0, 1, 2, 3, 4, 5, 6, 7, 8),
+                                         Array(3, 1, 1, 1, 3), Array(1, 1, 1, 1, 1, 1, 1, 1, 1), 2, 2);
+        Surface? converted = new SurfaceCustom(surface).ConvertToPeriodic(false);
+        Assert.NotNull(converted);
+        Assert.True(converted.IsUPeriodic);
+        Assert.False(converted.IsVPeriodic);
+        Assert.True(MostApart(surface, converted) < 1e-14);
+    }
+
+    [Theory]
+    [InlineData(50)]
+    [InlineData(200)]
+    public void A_large_closed_surface_is_still_made_periodic(int n)
+    {
+        // n by n poles, degree 3, clamped, closed in U with its end rows equal (weights too): periodic in U, the same
+        // surface; only the patches next to the seam (and the middle) are compared, so this costs little (decision 95701)
+        var poles = new NCollection_Array2<Point3D>(1, n, 1, n);
+        var weights = new NCollection_Array2<double>(1, n, 1, n);
+        for (int i = 1; i <= n; i++)
+        {
+            double t = 2 * Math.PI * (i - 1) / (n - 1);
+            for (int j = 1; j <= n; j++)
+            {
+                double radius = 10 + Math.Sin(j * 0.3);
+                poles[i, j] = new Point3D(radius * Math.Cos(t), radius * Math.Sin(t), j);
+                weights[i, j] = 1 + 0.2 * Math.Sin(j * 0.7);
+            }
+        }
+        var knots = new double[n - 2];
+        var mults = new int[n - 2];
+        for (int k = 0; k < n - 2; k++)
+        {
+            knots[k] = k;
+            mults[k] = 1;
+        }
+        mults[0] = mults[n - 3] = 4;
+        var surface = new BSplineSurface(poles, weights, Array(knots), Array(knots), Array(mults), Array(mults), 3, 3);
+        Surface? converted = new SurfaceCustom(surface).ConvertToPeriodic(false);
+        Assert.NotNull(converted);
+        Assert.True(converted.IsUPeriodic);
+        Assert.True(MostApart(surface, converted) < 1e-12);
+    }
+
+    private static double MostApart(Surface a, Surface b)
+    {
+        a.ParameterBounds(out double u0, out double u1, out double v0, out double v1);
+        double most = 0;
+        for (int i = 0; i <= 100; i++)
+        {
+            for (int j = 0; j <= 100; j++)
+            {
+                double u = u0 + (u1 - u0) * i / 100, v = v0 + (v1 - v0) * j / 100;
+                most = Math.Max(most, a.Value(u, v).DistanceTo(b.Value(u, v)));
+            }
+        }
+        return most;
     }
 }

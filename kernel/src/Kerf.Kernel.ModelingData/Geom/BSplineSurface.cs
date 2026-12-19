@@ -3462,9 +3462,10 @@ public sealed partial class BSplineSurface : BoundedSurface
 
     /// <summary>
     /// Kerf (decision 95701): whether <paramref name="other"/>, whose breakpoints are among this surface's knots, is
-    /// this surface on its bounds: on every patch, at (2·UDegree + 3) by (2·VDegree + 3) parameters, the two lie within
-    /// <paramref name="tolerance"/> (plus the rounding of the poles' size). Two rational patches of degrees p and q that
-    /// meet on a grid of 2p + 1 by 2q + 1 are the same patch. SetUPeriodic and SetVPeriodic drop the last row of poles
+    /// this surface on its bounds: on the patches the conversion can change (in each direction made periodic, the spans
+    /// of <see cref="PeriodicAgreement.Spans"/> by every span of the other direction), at (2·UDegree + 1) by
+    /// (2·VDegree + 1) Chebyshev points, the two lie within <paramref name="tolerance"/> (plus the rounding of the
+    /// poles' size); the bound between the points is <see cref="PeriodicAgreement"/>'s, in each direction. SetUPeriodic and SetVPeriodic drop the last row of poles
     /// and let the first stand in for it: a surface closed with its end rows' weights in another ratio (a loft joined
     /// round its loop) becomes another surface.
     /// </summary>
@@ -3480,28 +3481,40 @@ public sealed partial class BSplineSurface : BoundedSurface
             }
         }
         double allowed = tolerance + 1.0e-14 * size;
-        int uSamples = 2 * _uDeg + 2, vSamples = 2 * _vDeg + 2;
-        for (int ku = FirstUKnotIndex(); ku < LastUKnotIndex(); ku++)
+        // the patches a periodic form in U can change, then those one in V can (a form periodic in both is checked on
+        // both sets); every patch along the other direction
+        int uSamples = PeriodicAgreement.Count(_uDeg), vSamples = PeriodicAgreement.Count(_vDeg);
+        int fu = FirstUKnotIndex(), lu = LastUKnotIndex(), fv = FirstVKnotIndex(), lv = LastVKnotIndex();
+        bool uChanged = other is not BSplineSurface ob || ob.IsUPeriodic != IsUPeriodic;
+        bool vChanged = other is not BSplineSurface ob2 || ob2.IsVPeriodic != IsVPeriodic;
+        return (!uChanged || Agree(PeriodicAgreement.Spans(fu, lu, _uDeg), Enumerable.Range(fv, lv - fv)))
+            && (!vChanged || Agree(Enumerable.Range(fu, lu - fu), PeriodicAgreement.Spans(fv, lv, _vDeg)));
+
+        bool Agree(IEnumerable<int> uSpans, IEnumerable<int> vSpans)
         {
-            double u0 = _uKnots[ku], u1 = _uKnots[ku + 1];
-            for (int kv = FirstVKnotIndex(); kv < LastVKnotIndex(); kv++)
+            int[] vs = vSpans.ToArray();
+            foreach (int ku in uSpans)
             {
-                double v0 = _vKnots[kv], v1 = _vKnots[kv + 1];
-                for (int su = 0; su <= uSamples; su++)
+                double u0 = _uKnots[ku], u1 = _uKnots[ku + 1];
+                foreach (int kv in vs)
                 {
-                    double u = su == uSamples ? u1 : u0 + (u1 - u0) * su / uSamples;
-                    for (int sv = 0; sv <= vSamples; sv++)
+                    double v0 = _vKnots[kv], v1 = _vKnots[kv + 1];
+                    for (int su = 0; su < uSamples; su++)
                     {
-                        double v = sv == vSamples ? v1 : v0 + (v1 - v0) * sv / vSamples;
-                        if (EvalD0(u, v).DistanceSquaredTo(other.EvalD0(u, v)) > allowed * allowed)
+                        double u = PeriodicAgreement.Point(u0, u1, su, uSamples);
+                        for (int sv = 0; sv < vSamples; sv++)
                         {
-                            return false;
+                            double v = PeriodicAgreement.Point(v0, v1, sv, vSamples);
+                            if (EvalD0(u, v).DistanceSquaredTo(other.EvalD0(u, v)) > allowed * allowed)
+                            {
+                                return false;
+                            }
                         }
                     }
                 }
             }
+            return true;
         }
-        return true;
     }
 
     /// <summary>A copy made U-periodic (see <see cref="SetUPeriodic"/>).</summary>

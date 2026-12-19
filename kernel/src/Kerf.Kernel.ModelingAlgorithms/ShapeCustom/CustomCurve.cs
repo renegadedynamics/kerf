@@ -108,10 +108,7 @@ internal sealed class CustomCurve
                 // (decision 974)
                 // and the caller's curve itself is copied too, so that a periodic form that isn't the same curve can be
                 // dropped (decision 95701)
-                if (bSpl.IsFrozen || ReferenceEquals(bSpl, original))
-                {
-                    bSpl = (BSplineCurve3D)bSpl.Copy();
-                }
+                bSpl = (BSplineCurve3D)bSpl.Copy();
                 bSpl.SetPeriodic(); // make periodic
                 converted = original.AgreesWith(bSpl, preci < 0 ? global::Kerf.Engine.Foundation.Precision.Confusion() : preci);
             }

@@ -2282,10 +2282,10 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     }
 
     /// <summary>
-    /// Kerf (decision 95701): whether <paramref name="other"/>, whose breakpoints are among this curve's knots, is this
-    /// curve on its range: on every span, at 2·Degree + 3 parameters, the two lie within <paramref name="tolerance"/>
-    /// (plus the rounding of the poles' size). Two rational spans of degree p that meet at 2p + 1 parameters are the
-    /// same span.
+    /// Kerf (decision 95701): whether <paramref name="other"/>, this curve made periodic, is this curve on its range: on
+    /// the spans the conversion can change, at 2·Degree + 1 Chebyshev points each, the two lie within
+    /// <paramref name="tolerance"/> (plus the rounding of the poles' size); see <see cref="PeriodicAgreement"/> for the
+    /// spans and the bound between the points.
     /// </summary>
     internal bool AgreesWith(Curve3D other, double tolerance)
     {
@@ -2296,13 +2296,13 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
             size = Math.Max(size, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
         }
         double allowed = tolerance + 1.0e-14 * size;
-        int samples = 2 * _deg + 2;
-        for (int k = FirstUKnotIndex(); k < LastUKnotIndex(); k++)
+        int samples = PeriodicAgreement.Count(_deg);
+        foreach (int k in PeriodicAgreement.Spans(FirstUKnotIndex(), LastUKnotIndex(), _deg))
         {
             double u0 = _knots[k], u1 = _knots[k + 1];
-            for (int s = 0; s <= samples; s++)
+            for (int s = 0; s < samples; s++)
             {
-                double u = s == samples ? u1 : u0 + (u1 - u0) * s / samples;
+                double u = PeriodicAgreement.Point(u0, u1, s, samples);
                 if (EvalD0(u).DistanceSquaredTo(other.EvalD0(u)) > allowed * allowed)
                 {
                     return false;

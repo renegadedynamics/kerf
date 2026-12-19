@@ -532,12 +532,9 @@ internal sealed class SurfaceCustom
             {
                 // Kerf: OCCT makes the caller's surface periodic in place; a frozen surface is copied first
                 // (decision 974)
-                // and the caller's surface itself is copied too, so that a periodic form that isn't the same surface can
-                // be dropped (decision 95701)
-                if (bSpl.IsFrozen || ReferenceEquals(bSpl, original))
-                {
-                    bSpl = (global::Kerf.Geometry.BSplineSurface)bSpl.Copy();
-                }
+                // and whatever it is, the surface made periodic is always a copy, so that a periodic form that isn't
+                // the same surface can be dropped and the surface before it kept (decision 95701)
+                bSpl = (global::Kerf.Geometry.BSplineSurface)bSpl.Copy();
                 bSpl.SetUPeriodic(); // make periodic
                 if (original.AgreesWith(bSpl, agreement))
                 {
@@ -600,10 +597,9 @@ internal sealed class SurfaceCustom
             if (set)
             {
                 // Kerf: as above (decision 974)
-                if (bSpl.IsFrozen || ReferenceEquals(bSpl, original))
-                {
-                    bSpl = (global::Kerf.Geometry.BSplineSurface)bSpl.Copy();
-                }
+                // a copy always: after U, bSpl is already this method's own copy, made periodic in place it couldn't
+                // be restored (decision 95701)
+                bSpl = (global::Kerf.Geometry.BSplineSurface)bSpl.Copy();
                 bSpl.SetVPeriodic(); // make periodic
                 if (original.AgreesWith(bSpl, agreement))
                 {
