@@ -189,6 +189,13 @@ internal sealed class SameParameter
     /// <summary>The tolerance (maximal distance) between the 3D curve and the curve on surface of the result.</summary>
     public double TolReached() => _tolReached;
 
+    /// <summary>
+    /// Kerf (decision 97001): OCCT's figure for the result, its distance at 45 even points plus 5% (what OCCT's
+    /// <c>TolReached</c> gives), for callers that choose between curves as OCCT does; never a tolerance to state, which
+    /// <see cref="TolReached"/> is. Read on the curve the result keeps (<see cref="Curve2d"/>, or the one given).
+    /// </summary>
+    internal double SampledTolReached() => ComputeTolReached(_c3d, new CurveOnSurface(_hCurve2d, _surf), 2 * NbSamples);
+
     /// <summary>Whether the data already had the same parameter within the tolerance (then nothing is built).</summary>
     public bool IsSameParameter => _sameParameter;
 
