@@ -2999,6 +2999,7 @@ Kerf.Healing.HealingOperations.FixWireframe			member
 Kerf.Healing.HealingOperations.MakeSolid			member	
 Kerf.Healing.HealingOperations.MisorientedEdges			member	
 Kerf.Healing.HealingOperations.OpenBoundaries			member	was Kerf.Healing.HealingOperations.FreeBoundaries
+Kerf.Healing.HealingOperations.RaiseTolerances	BRep_Builder::UpdateEdge		member	new in 0.13.0 (decision 96001); raises, never lowers; a functional overlay, not the in-place builder
 Kerf.Healing.HealingOperations.Sew			member	
 Kerf.Healing.HealingOperations.Simplify			member	was Kerf.Healing.HealingOperations.Unify
 Kerf.Healing.HealingOperations.Validate			member	
