@@ -343,4 +343,107 @@ public class ClosedSplineRoundTripTests
         }
         return most;
     }
+
+    // ---- the exact test for clamped ends against the sampled one (decision 95701)
+
+    [Fact]
+    public void The_exact_test_of_clamped_ends_agrees_with_the_sampled_test_on_random_curves_and_surfaces()
+    {
+        // random clamped closed curves and surfaces, degrees 1 to 9: end weights equal or not, the last pole (row) at
+        // 0, 0.1 or 10 tolerances from the first; where the exact test decides, the sampled test decides the same
+        const double tolerance = 1e-7;
+        var random = new Random(95701);
+        int decided = 0, refused = 0;
+        for (int trial = 0; trial < 300; trial++)
+        {
+            int degree = 1 + random.Next(9);
+            int n = degree + 2 + random.Next(6);
+            double gap = new[] { 0.0, 0.1, 10.0 }[random.Next(3)] * tolerance;
+            bool sameWeights = random.Next(3) > 0;
+            BSplineCurve3D curve = RandomClampedLoop(random, degree, n, gap, sameWeights);
+            BSplineCurve3D periodic = curve.WithPeriodic();
+            bool exact = curve.SameOnceClampedEndsJoin(tolerance);
+            bool sampled = curve.AgreesWithSampled(periodic, tolerance);
+            Assert.Equal(sameWeights && gap <= tolerance, exact);
+            if (sameWeights)
+            {
+                Assert.Equal(exact, sampled);
+                Assert.Equal(sampled, curve.AgreesWith(periodic, tolerance));
+                decided++;
+            }
+            else
+            {
+                Assert.False(sampled);
+                refused++;
+            }
+
+            BSplineSurface surface = RandomClampedTube(random, degree, n, gap, sameWeights);
+            BSplineSurface tube = surface.WithUPeriodic();
+            bool exactSurface = surface.SameOnceClampedEndsJoin(true, tolerance);
+            bool sampledSurface = surface.AgreesWith(tube, tolerance, sampledOnly: true);
+            Assert.Equal(sameWeights && gap <= tolerance, exactSurface);
+            Assert.Equal(sameWeights ? exactSurface : false, sampledSurface);
+            Assert.Equal(sampledSurface, surface.AgreesWith(tube, tolerance));
+        }
+        Assert.True(decided > 100 && refused > 50);
+    }
+
+    private static double[] RandomWeights(Random random, int n, bool sameEnds)
+    {
+        var w = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            w[i] = 0.5 + 2.5 * random.NextDouble();
+        }
+        w[n - 1] = sameEnds ? w[0] : w[0] * (1.5 + random.NextDouble());
+        return w;
+    }
+
+    private static (double[] Knots, int[] Mults) ClampedKnots(int degree, int n)
+    {
+        int count = n - degree + 1;
+        var knots = new double[count];
+        var mults = new int[count];
+        for (int k = 0; k < count; k++)
+        {
+            knots[k] = k;
+            mults[k] = 1;
+        }
+        mults[0] = mults[count - 1] = degree + 1;
+        return (knots, mults);
+    }
+
+    private static Point3D LoopPoint(Random random, int i, int n, double z) =>
+        new(10 * Math.Cos(2 * Math.PI * i / (n - 1)) + random.NextDouble(), 10 * Math.Sin(2 * Math.PI * i / (n - 1)) + random.NextDouble(), z);
+
+    private static BSplineCurve3D RandomClampedLoop(Random random, int degree, int n, double gap, bool sameWeights)
+    {
+        var poles = new Point3D[n];
+        for (int i = 0; i < n - 1; i++)
+        {
+            poles[i] = LoopPoint(random, i, n, random.NextDouble());
+        }
+        poles[n - 1] = new Point3D(poles[0].X + gap, poles[0].Y, poles[0].Z);
+        (double[] knots, int[] mults) = ClampedKnots(degree, n);
+        return new BSplineCurve3D(Array(poles), Array(RandomWeights(random, n, sameWeights)), Array(knots), Array(mults), degree, false);
+    }
+
+    private static BSplineSurface RandomClampedTube(Random random, int degree, int n, double gap, bool sameWeights)
+    {
+        var poles = new NCollection_Array2<Point3D>(1, n, 1, 3);
+        var weights = new NCollection_Array2<double>(1, n, 1, 3);
+        for (int j = 1; j <= 3; j++)
+        {
+            double[] w = RandomWeights(random, n, sameWeights);
+            for (int i = 1; i < n; i++)
+            {
+                poles[i, j] = LoopPoint(random, i - 1, n, 4 * j);
+                weights[i, j] = w[i - 1];
+            }
+            poles[n, j] = new Point3D(poles[1, j].X, poles[1, j].Y + gap, poles[1, j].Z);
+            weights[n, j] = w[n - 1];
+        }
+        (double[] knots, int[] mults) = ClampedKnots(degree, n);
+        return new BSplineSurface(poles, weights, Array(knots), Array(0.0, 1.0), Array(mults), Array(3, 3), degree, 2);
+    }
 }

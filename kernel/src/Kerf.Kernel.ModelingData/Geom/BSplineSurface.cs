@@ -3469,7 +3469,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     /// and let the first stand in for it: a surface closed with its end rows' weights in another ratio (a loft joined
     /// round its loop) becomes another surface.
     /// </summary>
-    internal bool AgreesWith(Surface other, double tolerance)
+    internal bool AgreesWith(Surface other, double tolerance, bool sampledOnly = false)
     {
         double size = 0;
         for (int i = _poles.LowerRow(); i <= _poles.UpperRow(); i++)
@@ -3487,8 +3487,12 @@ public sealed partial class BSplineSurface : BoundedSurface
         int fu = FirstUKnotIndex(), lu = LastUKnotIndex(), fv = FirstVKnotIndex(), lv = LastVKnotIndex();
         bool uChanged = other is not BSplineSurface ob || ob.IsUPeriodic != IsUPeriodic;
         bool vChanged = other is not BSplineSurface ob2 || ob2.IsVPeriodic != IsVPeriodic;
-        return (!uChanged || Agree(PeriodicAgreement.Spans(fu, lu, _uDeg), Enumerable.Range(fv, lv - fv)))
-            && (!vChanged || Agree(Enumerable.Range(fu, lu - fu), PeriodicAgreement.Spans(fv, lv, _vDeg)));
+        // a direction clamped at both ends is decided exactly from its end rows (SameOnceClampedEndsJoin); the
+        // sampled test is the fallback
+        return (!uChanged || (sampledOnly ? false : SameOnceClampedEndsJoin(true, tolerance))
+                          || Agree(PeriodicAgreement.Spans(fu, lu, _uDeg), Enumerable.Range(fv, lv - fv)))
+            && (!vChanged || (sampledOnly ? false : SameOnceClampedEndsJoin(false, tolerance))
+                          || Agree(Enumerable.Range(fu, lu - fu), PeriodicAgreement.Spans(fv, lv, _vDeg)));
 
         bool Agree(IEnumerable<int> uSpans, IEnumerable<int> vSpans)
         {
@@ -3515,6 +3519,36 @@ public sealed partial class BSplineSurface : BoundedSurface
             }
             return true;
         }
+    }
+
+    /// <summary>
+    /// Kerf (decision 95701): the exact test for a direction clamped at both ends (multiplicity degree + 1), not
+    /// periodic: made periodic in it the surface is the same, to within <paramref name="tolerance"/>, where its last
+    /// row's weights are its first row's, exactly, and each pole of the last row lies within
+    /// <paramref name="tolerance"/> of the first row's. SetUPeriodic (SetVPeriodic) keeps the knots and poles and lowers
+    /// the end multiplicities to the degree, so on the bounds the only change is that the first row stands in for the
+    /// last; with the weights equal row by row, every isoline across moves by at most its pair's distance. False
+    /// decides nothing (the sampled test does).
+    /// </summary>
+    internal bool SameOnceClampedEndsJoin(bool inU, double tolerance)
+    {
+        NCollection_Array1<int> mults = inU ? _uMults : _vMults;
+        int deg = inU ? _uDeg : _vDeg;
+        if ((inU ? _uPeriodic : _vPeriodic) || mults[mults.Lower()] != deg + 1 || mults[mults.Upper()] != deg + 1)
+        {
+            return false;
+        }
+        int n = inU ? _poles.ColLength() : _poles.RowLength();
+        int m = inU ? _poles.RowLength() : _poles.ColLength();
+        for (int j = 1; j <= m; j++)
+        {
+            (int i1, int j1, int i2, int j2) = inU ? (1, j, n, j) : (j, 1, j, n);
+            if (Weight(i1, j1) != Weight(i2, j2) || Pole(i1, j1).DistanceSquaredTo(Pole(i2, j2)) > tolerance * tolerance)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>A copy made U-periodic (see <see cref="SetUPeriodic"/>).</summary>

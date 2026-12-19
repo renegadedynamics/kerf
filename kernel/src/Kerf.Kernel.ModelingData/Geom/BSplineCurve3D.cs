@@ -2287,7 +2287,30 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     /// <paramref name="tolerance"/> (plus the rounding of the poles' size); see <see cref="PeriodicAgreement"/> for the
     /// spans and the bound between the points.
     /// </summary>
-    internal bool AgreesWith(Curve3D other, double tolerance)
+    internal bool AgreesWith(Curve3D other, double tolerance) =>
+        !_periodic && other is BSplineCurve3D { IsPeriodic: true } && SameOnceClampedEndsJoin(tolerance)
+        || AgreesWithSampled(other, tolerance);
+
+    /// <summary>
+    /// Kerf (decision 95701): the exact test for a curve clamped at both ends (multiplicity Degree + 1): made periodic
+    /// it is the same curve, to within <paramref name="tolerance"/>, where its last weight is its first, exactly, and its
+    /// last pole lies within <paramref name="tolerance"/> of its first. SetPeriodic keeps the knots and poles and lowers
+    /// the end multiplicities to Degree, so on the range the only change is that the first pole and weight stand in for
+    /// the last; with the weights equal the curve moves by Nn·(P1 − Pn)·wn / Σ wi·Ni, at most |P1 − Pn|. False
+    /// decides nothing (the sampled test does).
+    /// </summary>
+    internal bool SameOnceClampedEndsJoin(double tolerance)
+    {
+        int n = _poles.Length();
+        if (_mults[_mults.Lower()] != _deg + 1 || _mults[_mults.Upper()] != _deg + 1 || Weight(1) != Weight(n))
+        {
+            return false;
+        }
+        return Pole(1).DistanceSquaredTo(Pole(n)) <= tolerance * tolerance;
+    }
+
+    /// <summary>The sampled test of <see cref="AgreesWith"/>, for any periodic form.</summary>
+    internal bool AgreesWithSampled(Curve3D other, double tolerance)
     {
         double size = 0;
         for (int i = _poles.Lower(); i <= _poles.Upper(); i++)
