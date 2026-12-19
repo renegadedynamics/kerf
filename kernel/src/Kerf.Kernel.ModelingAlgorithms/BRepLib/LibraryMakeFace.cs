@@ -37,6 +37,10 @@ internal class LibraryMakeFace : LibraryMakeShape
     private History? _history;
     // Kerf (decision 96801): a B-spline surface whose end isolines meet is closed there, its weights in any ratio
     private bool _closedWhereEndsMeet;
+    // Kerf (decision 96501): directions the caller knows the surface closes in, within _closedTolerance, though
+    // IsUClosed / IsVClosed say no (a rational surface whose end rows' weights are in another ratio)
+    private bool _closedU, _closedV;
+    private double _closedTolerance;
 
     /// <summary>Not done.</summary>
     public LibraryMakeFace()
@@ -88,6 +92,19 @@ internal class LibraryMakeFace : LibraryMakeShape
     /// <summary>A face on the whole surface; <paramref name="tolDegen"/> decides degenerated boundaries.</summary>
     public LibraryMakeFace(Surface s, double tolDegen)
     {
+        Init(s, true, tolDegen);
+    }
+
+    /// <summary>
+    /// Kerf (decision 96501): a face on the whole surface, with a seam edge in each direction the caller knows it closes
+    /// in (an edge of its faces closes it there), within <paramref name="closedTolerance"/>, whatever
+    /// <c>IsUClosed</c> / <c>IsVClosed</c> say: they ask the end rows' weights to agree to the last place.
+    /// </summary>
+    internal LibraryMakeFace(Surface s, double tolDegen, bool closedU, bool closedV, double closedTolerance)
+    {
+        _closedU = closedU;
+        _closedV = closedV;
+        _closedTolerance = closedTolerance;
         Init(s, true, tolDegen);
     }
 
@@ -517,9 +534,9 @@ internal class LibraryMakeFace : LibraryMakeShape
         bool vmaxinf = global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax);
 
         // closed flag
-        bool uclosed = s.IsUClosed && Math.Abs(uMin - umin) < epsilon && Math.Abs(uMax - umax) < epsilon;
+        bool uclosed = (s.IsUClosed || _closedU) && Math.Abs(uMin - umin) < epsilon && Math.Abs(uMax - umax) < epsilon;
 
-        bool vclosed = s.IsVClosed && Math.Abs(vMin - vmin) < epsilon && Math.Abs(vMax - vmax) < epsilon;
+        bool vclosed = (s.IsVClosed || _closedV) && Math.Abs(vMin - vmin) < epsilon && Math.Abs(vMax - vmax) < epsilon;
 
         if (_closedWhereEndsMeet && s is BSplineSurface spline)
         {
@@ -559,6 +576,8 @@ internal class LibraryMakeFace : LibraryMakeShape
 
         // compute vertices
         var b = new BrepBuilder();
+        // Kerf (decision 96501): the corners on a seam the caller closed are as wide as the seam edge
+        double cornerTol = (_closedU && uclosed) || (_closedV && vclosed) ? _closedTolerance : 0.0;
 
         Vertex v00 = new(), v10 = new(), v11 = new(), v01 = new();
 
@@ -566,22 +585,22 @@ internal class LibraryMakeFace : LibraryMakeShape
         {
             if (!vmininf)
             {
-                b.MakeVertex(ref v00, s.Value(uMin, vMin), Max(uminTol, vminTol));
+                b.MakeVertex(ref v00, s.Value(uMin, vMin), Max(Max(uminTol, vminTol), cornerTol));
             }
             if (!vmaxinf)
             {
-                b.MakeVertex(ref v01, s.Value(uMin, vMax), Max(uminTol, vmaxTol));
+                b.MakeVertex(ref v01, s.Value(uMin, vMax), Max(Max(uminTol, vmaxTol), cornerTol));
             }
         }
         if (!umaxinf)
         {
             if (!vmininf)
             {
-                b.MakeVertex(ref v10, s.Value(uMax, vMin), Max(umaxTol, vminTol));
+                b.MakeVertex(ref v10, s.Value(uMax, vMin), Max(Max(umaxTol, vminTol), cornerTol));
             }
             if (!vmaxinf)
             {
-                b.MakeVertex(ref v11, s.Value(uMax, vMax), Max(umaxTol, vmaxTol));
+                b.MakeVertex(ref v11, s.Value(uMax, vMax), Max(Max(umaxTol, vmaxTol), cornerTol));
             }
         }
 
@@ -654,7 +673,7 @@ internal class LibraryMakeFace : LibraryMakeShape
             }
             if (uclosed)
             {
-                b.UpdateEdge(eumin, lumax, lumin, f, Max(uminTol, umaxTol));
+                b.UpdateEdge(eumin, lumax, lumin, f, Max(Max(uminTol, umaxTol), _closedU ? _closedTolerance : 0.0));
             }
             else
             {
@@ -718,7 +737,7 @@ internal class LibraryMakeFace : LibraryMakeShape
             }
             if (vclosed)
             {
-                b.UpdateEdge(evmin, lvmin, lvmax, f, Max(vminTol, vmaxTol));
+                b.UpdateEdge(evmin, lvmin, lvmax, f, Max(Max(vminTol, vmaxTol), _closedV ? _closedTolerance : 0.0));
             }
             else
             {
