@@ -57,6 +57,12 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
+    private Dictionary<Shape, bool>? _reachesPast;
+    private Dictionary<Shape, Box>? _faceBoxes;
+
+    /// <summary>For tests (decision 96301): on this thread no face has patches, as where none could be cut.</summary>
+    [ThreadStatic]
+    internal static bool s_noPatches;
     // Kerf (decision 2702): the faces a line can reach, made when a line first asks, and how many faces the walk meets
     // (-1 not yet counted); see IndexForALine
     private FaceIndex? _faceIndex;
@@ -624,8 +630,9 @@ internal class SolidExplorer
                     dist2Min = ext.SquareDistance(1);
                     // Kerf (decision 94804): OCCT's extrema alone, without the nearer foot the sampled search adds after them
                     // (decision 94801). The foot only aims the ray, which any point of the face would do; aimed at the added
-                    // foot, a point 1.87 inside the jacket of BooleanVolumeTests' cut, cleaned, read OUT (its ray's crossings
-                    // with the cleaned trimmed B-spline faces miscounted: an open item), so the ray is OCCT's, as before
+                    // foot, a point 1.87 inside the jacket of BooleanVolumeTests' cut, cleaned, read OUT (a crossing with a face
+                    // across its periodic surface's seam missed and not proved, mended by decision 96301), so the ray is OCCT's,
+                    // as before
                     iEnd = ext.ExtCount - ext.AddedCount;
                     for (i = 2; i <= iEnd; i++)
                     {
@@ -1195,8 +1202,43 @@ internal class SolidExplorer
     /// <see cref="RayProof"/>; null for any other face, or one whose surface can't be cut into patches. Made when first
     /// asked, and kept: a function of the face alone, so a kept classifier gives each point what a new one would.
     /// </summary>
+    /// <summary>Kerf (decision 96302): whether the face's patches are carried on past its surface's range, kept per face.</summary>
+    internal bool ReachesPast(in Face f)
+    {
+        _reachesPast ??= new Dictionary<Shape, bool>(ShapeHasher.Instance);
+        if (!_reachesPast.TryGetValue(f, out bool past))
+        {
+            past = SplinePatches.ReachesPast(f);
+            _reachesPast[f] = past;
+        }
+
+        return past;
+    }
+
+    /// <summary>
+    /// Kerf (decision 96302): false where the line keeps clear of the face's box (its surface over the face's parameters, kept
+    /// per face): for a face past its surface's range that has no patches, where only a line that may reach it is unproved.
+    /// </summary>
+    internal bool MayReach(in Face f, in Line3D l)
+    {
+        _faceBoxes ??= new Dictionary<Shape, Box>(ShapeHasher.Instance);
+        if (!_faceBoxes.TryGetValue(f, out Box box))
+        {
+            box = new Box();
+            Bounds.Add(f, ref box, false);
+            _faceBoxes[f] = box;
+        }
+
+        return box.IsVoid || !box.IsOut(l);
+    }
+
     internal SplinePatches? Patches(in Face f)
     {
+        if (s_noPatches)
+        {
+            return null;
+        }
+
         _patches ??= new Dictionary<Shape, SplinePatches?>(ShapeHasher.Instance);
         if (!_patches.TryGetValue(f, out SplinePatches? patches))
         {
