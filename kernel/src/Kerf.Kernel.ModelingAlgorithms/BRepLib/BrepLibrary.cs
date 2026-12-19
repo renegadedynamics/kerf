@@ -1606,8 +1606,8 @@ internal static partial class BrepLibrary
                         else if (sameP.IsDone)
                         {
                             double tolreached = sameP.TolReached();
-                            // Kerf (decision 97001): the curve is chosen as OCCT chooses it, by the sampled figures (the
-                            // fit's 45 points against ComputeTol's 23), so the curves kept are OCCT's; the one kept is
+                            // Kerf (decision 97001): Approx_SameParameter's result or the curve given, chosen by the sampled
+                            // figures as OCCT chooses (the result's 45 points against ComputeTol's 23); the one kept is
                             // stated by its distance as measured on every knot span where the samples fall short
                             double errorCovered = Covering(error, hc, hc2d, hs, f3d, l3d);
                             if (sameP.SampledTolReached() <= error)

@@ -22,6 +22,12 @@ internal static class SameParameterDeviation
     private const int MinSamplesPerSpan = 4;
     private const int SamplesOverall = 32;
 
+    // Review 1 of lane SPM: a span of a degree-11 fit has up to ten humps, which 4 samples a span step over (a plane 1e5
+    // from the origin, a rational degree-1 3D curve: 7.71e-5 off where 6.75e-5 was found). So a span gets two samples a
+    // degree of the distance's pieces, the 3D curve's degree plus the curve on the surface's times the surface's, at most
+    // MaxSamplesPerSpan
+    private const int MaxSamplesPerSpan = 64;
+
     // Golden-section steps refining a peak: the bracket shrinks by 0.618 each, to 2e-7 of two sample steps after 32
     private const int RefineSteps = 32;
 
@@ -75,7 +81,8 @@ internal static class SameParameterDeviation
         }
         breaks.RemoveRange(distinct, breaks.Count - distinct);
         int spans = breaks.Count - 1;
-        int perSpan = Math.Max(MinSamplesPerSpan, (SamplesOverall + spans - 1) / spans);
+        int degree = Degree(curve) + Degree(onSurface) * Math.Max(Degree(surface, true), Degree(surface, false));
+        int perSpan = Math.Max(Math.Min(MaxSamplesPerSpan, 2 * degree + 2), Math.Max(MinSamplesPerSpan, (SamplesOverall + spans - 1) / spans));
         double[]? uKnots = SurfaceBreaks(surface, true);
         double[]? vKnots = SurfaceBreaks(surface, false);
         double lowU = Math.Min(onSurface.FirstParameter(), onSurface.LastParameter());
@@ -247,6 +254,62 @@ internal static class SameParameterDeviation
             }
             from = high;
             fromCell = CellAt(high);
+        }
+    }
+
+    // The degree of a curve's pieces: a B-spline's or Bézier's own, a line 1, a conic 2 (a rational quadratic), else 3
+    private static int Degree(CurveAdaptorBase curve)
+    {
+        try
+        {
+            return curve.GetType() switch
+            {
+                CurveKind.Line => 1,
+                CurveKind.BezierCurve or CurveKind.BSplineCurve => curve.Degree(),
+                CurveKind.Circle or CurveKind.Ellipse or CurveKind.Hyperbola or CurveKind.Parabola => 2,
+                _ => 3,
+            };
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return 3;
+        }
+    }
+
+    private static int Degree(Curve2DAdaptorBase curve)
+    {
+        try
+        {
+            return curve.GetType() switch
+            {
+                CurveKind.Line => 1,
+                CurveKind.BezierCurve or CurveKind.BSplineCurve => curve.Degree(),
+                CurveKind.Circle or CurveKind.Ellipse or CurveKind.Hyperbola or CurveKind.Parabola => 2,
+                _ => 3,
+            };
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return 3;
+        }
+    }
+
+    // A surface's degree along one direction: a B-spline's or Bézier's own, a plane 1, else 2 (elementary surfaces are
+    // rational quadratics in their parameters' trigonometric functions)
+    private static int Degree(SurfaceAdaptorBase surface, bool alongU)
+    {
+        try
+        {
+            return surface.GetType() switch
+            {
+                SurfaceKind.Plane => 1,
+                SurfaceKind.BezierSurface or SurfaceKind.BSplineSurface => alongU ? surface.UDegree() : surface.VDegree(),
+                _ => 2,
+            };
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return 2;
         }
     }
 
