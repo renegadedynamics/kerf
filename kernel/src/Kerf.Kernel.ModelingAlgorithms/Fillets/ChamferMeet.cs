@@ -456,32 +456,16 @@ internal static partial class ChamferMeet
     }
 
     /// <summary>
-    /// True if ChFi3d smoothed a guide of <paramref name="chamfer"/> and one of its stripes is off its spec's distance on a
-    /// contact by more than twice the approximation's tolerance and its edge's (unit 15U4): what it built there, if it built,
-    /// isn't the chamfer asked. Nothing is looked at unless a guide was smoothed.
+    /// True if a contact of one of <paramref name="chamfer"/>'s stripes is off its spec's distance by more than twice the
+    /// approximation's tolerance and its edge's (<see cref="ContactsOff"/>): what it built there, if it built, isn't the chamfer
+    /// asked. Every stripe is looked at, whether ChFi3d smoothed its guide (unit 15U4) or made it C2 by moving it off its edge
+    /// as it does a rational circle's (lane CHP, decision 96902, placeholder).
     /// </summary>
     internal static bool OffItsEdges(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces)
     {
-        ChBuilder builder = chamfer.InternalBuilder();
-        if (builder._guidesSmoothed == 0)
-        {
-            return false;
-        }
         try
         {
-            Face[] faces = shape.AllFaces().ToArray();
-            foreach (Stripe stripe in builder._listStripe)
-            {
-                if (stripe.Spine() is not { EdgeCount: > 0 } || builder._badstripes.Any(b => ReferenceEquals(b, stripe))
-                    || Bands(faces, builder, stripe, []) is not { Count: > 0 } own)
-                {
-                    continue;
-                }
-                if (CutOf(specs, referenceFaces, own[0].Edges) is { } asked && own.Any(b => OffItsCut(b, asked.Cut, asked.References, builder._tolapp3d, ends: false)))
-                {
-                    return true;
-                }
-            }
+            return ContactsOff(chamfer, specs, referenceFaces, out _) is > 0;
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {

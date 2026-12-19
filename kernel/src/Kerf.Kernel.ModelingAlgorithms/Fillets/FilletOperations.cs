@@ -951,6 +951,25 @@ public static class FilletOperations
                     }
                 }
 
+                // Where ChFi3d failed, its guides may have been moved off their edges (a rational circle's made C2: a tube's cap
+                // whose weights are scaled, where what it built was invalid): ChFi3d again along guides kept to their edges, taken
+                // where it builds on its distance; otherwise the failure goes on as before (lane CHP, decision 96903, placeholder)
+                if (!outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances)
+                {
+                    MakeChamfer kept = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces);
+                    if (kept.IsDone && !ChamferMeet.OffItsEdges(solid, kept, specs, faces))
+                    {
+                        EngineOutcome again = MakerOutcome.Done(kept, [solid],
+                                                                () => (width is { } fit ? FilletLimits.TooLarge(fit, specs) : FilletLimits.TooLarge(solid, specs, faces, options))
+                                                                      ?? FilletLimits.AtBend(bends, specs)
+                                                                      ?? ChamferFailure(kept, specs));
+                        if (again.IsDone)
+                        {
+                            (chamfer, built, outcome) = (kept, kept, again);
+                        }
+                    }
+                }
+
                 // What ChFi3d built along a guide it had smoothed off its edge, its contacts off the distance asked, isn't
                 // the chamfer asked (OCCT keeps such a guide to 1e-3 whatever the shape's size): ChFi3d again with its guides
                 // kept to their edges, and that in its place, built or failed; if that is off too, a failure (unit 15U4)
