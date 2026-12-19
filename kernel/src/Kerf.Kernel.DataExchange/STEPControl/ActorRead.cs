@@ -1013,6 +1013,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             ShapeProcessor shapeProcessor = new ShapeProcessor(parameters);
             Shape fixedResult = shapeProcessor.InternalProcessShape(comp, GetProcessingFlags().Item1, ps1.Next());
             fixedResult = HealedFaceCheck.Check(comp, fixedResult, shapeProcessor.GetContext(), tp, out var removed); // Kerf: decisions 2314, 3135
+            HealedFaceCheck.CheckSolids(comp, fixedResult, shapeProcessor.GetContext(), tp); // Kerf: decision 96802
             shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
             HealedFaceCheck.ClearResults(tp, removed);
 
@@ -1721,6 +1722,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 Shape unhealed = mappedShape;
                 mappedShape = shapeProcessor.InternalProcessShape(mappedShape, GetProcessingFlags().Item1, ps.Next());
                 mappedShape = HealedFaceCheck.Check(unhealed, mappedShape, shapeProcessor.GetContext(), tp, out var removed); // Kerf: decisions 2314, 3135
+                HealedFaceCheck.CheckSolids(unhealed, mappedShape, shapeProcessor.GetContext(), tp, start); // Kerf: decision 96802
                 shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
                 HealedFaceCheck.ClearResults(tp, removed);
             }
@@ -1907,6 +1909,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 ShapeProcessor shapeProcessor = new ShapeProcessor(parameters);
                 Shape shape = shapeProcessor.InternalProcessShape(s, GetProcessingFlags().Item1, progress);
                 shape = HealedFaceCheck.Check(s, shape, shapeProcessor.GetContext(), tp, out var removed); // Kerf: decisions 2314, 3135
+                HealedFaceCheck.CheckSolids(s, shape, shapeProcessor.GetContext(), tp, fs); // Kerf: decision 96802
                 shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
 
                 if (shape != s)

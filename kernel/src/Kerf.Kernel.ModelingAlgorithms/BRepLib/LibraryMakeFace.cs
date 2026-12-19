@@ -35,6 +35,8 @@ internal class LibraryMakeFace : LibraryMakeShape
     private LibraryFaceError _error;
     // Kerf: the history of the wire's sub-shapes the face replaced (null if none).
     private History? _history;
+    // Kerf (decision 96801): a B-spline surface whose end isolines meet is closed there, its weights in any ratio
+    private bool _closedWhereEndsMeet;
 
     /// <summary>Not done.</summary>
     public LibraryMakeFace()
@@ -301,6 +303,22 @@ internal class LibraryMakeFace : LibraryMakeShape
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 96801): a face on the whole surface (as <see cref="LibraryMakeFace(Surface, double)"/>) that, on a
+    /// B-spline surface not periodic in a direction, has a seam in it where the isolines at its two ends are the same
+    /// curve within Precision::Confusion() by <see cref="BSplineSurface.EndIsolinesApart"/>'s bound, whatever the ratio of
+    /// their weights. <see cref="Surface.IsUClosed"/> (OCCT's) asks the weights to be the same, and the face on a closed
+    /// surface whose end weights differ (a sphere's circles reparametrised) had two edges on the one curve: a shell of it
+    /// open, so not a solid. For the STEP reader's face of a vertex loop, which is the whole of a closed surface (ISO
+    /// 10303-42).
+    /// </summary>
+    internal static LibraryMakeFace WholeClosedWhereEndsMeet(Surface s, double tolDegen)
+    {
+        var made = new LibraryMakeFace { _closedWhereEndsMeet = true };
+        made.Init(s, true, tolDegen);
+        return made;
+    }
+
     /// <summary>A face on the surface; with <paramref name="bound"/>, bounded by its natural bounds.</summary>
     public void Init(Surface s, bool bound, double tolDegen)
     {
@@ -502,6 +520,13 @@ internal class LibraryMakeFace : LibraryMakeShape
         bool uclosed = s.IsUClosed && Math.Abs(uMin - umin) < epsilon && Math.Abs(uMax - umax) < epsilon;
 
         bool vclosed = s.IsVClosed && Math.Abs(vMin - vmin) < epsilon && Math.Abs(vMax - vmax) < epsilon;
+
+        if (_closedWhereEndsMeet && s is BSplineSurface spline)
+        {
+            double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+            uclosed = uclosed || (Math.Abs(uMin - umin) < epsilon && Math.Abs(uMax - umax) < epsilon && spline.EndIsolinesApart(true) <= confusion);
+            vclosed = vclosed || (Math.Abs(vMin - vmin) < epsilon && Math.Abs(vMax - vmax) < epsilon && spline.EndIsolinesApart(false) <= confusion);
+        }
 
         // compute 3d curves and degenerate flag
         double maxTol = tolDegen;

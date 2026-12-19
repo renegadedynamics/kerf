@@ -97,6 +97,100 @@ internal static class HealedFaceCheck
     }
 
     /// <summary>
+    /// Kerf (decision 96802): records in <paramref name="tp"/> (<see cref="TransientProcess.OpenSolids"/>) each solid of
+    /// <paramref name="before"/> the healing (<paramref name="context"/>, null for none) left as no solid, and each solid
+    /// of <paramref name="healed"/> whose shell isn't closed (an edge used by one face only), which <c>Step.Read</c>
+    /// turns into its warning (<c>exchange.solid-not-closed</c>). A manifold_solid_brep whose shell the reader couldn't
+    /// close was a shell in the model, the read succeeding and the shell valid (a shell needn't be closed), with nothing
+    /// said: a sphere read with its seam as two edges, volume 0. One pass over each solid's edges. <paramref name="entity"/>,
+    /// the entity being translated, names a solid not bound to one of its own.
+    /// </summary>
+    public static void CheckSolids(in Shape before, in Shape healed, ShapeContext? context, TransientProcess tp,
+                                   Kerf.Engine.Foundation.Transient? entity = null)
+    {
+        if (before.IsDefault || healed.IsDefault)
+        {
+            return;
+        }
+
+        Dictionary<Shape, Shape>? map = context?.InternalMap();
+        var seen = new HashSet<Shape>(ShapeHasher.Instance);
+        int beforeCount = 0, lost = 0;
+        for (var solids = new Explorer(before, ShapeKind.Solid); solids.More(); solids.Next())
+        {
+            Shape solid = solids.Current();
+            if (!seen.Add(solid))
+            {
+                continue;
+            }
+            beforeCount++;
+            Shape result = solid;
+            if (map is not null && (map.TryGetValue(solid, out Shape mapped) || map.TryGetValue(solid.Located(new Placement()), out mapped)))
+            {
+                result = mapped;
+            }
+            if (result.IsDefault || !new Explorer(result, ShapeKind.Solid).More())
+            {
+                lost++;
+                tp.AddOpenSolid(solid, EntityOf(solid, tp) ?? entity);
+            }
+        }
+
+        seen.Clear();
+        int healedCount = 0;
+        for (var solids = new Explorer(healed, ShapeKind.Solid); solids.More(); solids.Next())
+        {
+            Shape solid = solids.Current();
+            if (!seen.Add(solid))
+            {
+                continue;
+            }
+            healedCount++;
+            if (!IsClosed(solid))
+            {
+                tp.AddOpenSolid(solid, EntityOf(solid, tp) ?? entity);
+            }
+        }
+
+        // solids gone that the healing's map doesn't name (merged or removed without a record): said, without their entities
+        for (int missing = beforeCount - lost - healedCount; missing > 0; missing--)
+        {
+            tp.AddOpenSolid(new Shape(), entity);
+        }
+    }
+
+    /// <summary>
+    /// Whether every shell of <paramref name="solid"/> is closed: each edge (not degenerated, forward or reversed in its
+    /// face) used twice or more by its faces, a seam counted twice in its one face (ShapeAnalysis_FreeBounds' free
+    /// edges, counted without building their wires).
+    /// </summary>
+    private static bool IsClosed(in Shape solid)
+    {
+        for (var shells = new Explorer(solid, ShapeKind.Shell); shells.More(); shells.Next())
+        {
+            var uses = new Dictionary<Shape, int>(ShapeHasher.Instance);
+            for (var edges = new Explorer(shells.Current(), ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                Shape edge = edges.Current();
+                if (edge.Orientation is Orientation.Internal or Orientation.External
+                    || global::Kerf.Engine.Topology.Brep.Tool.Degenerated(ShapeCasts.Edge(edge)))
+                {
+                    continue;
+                }
+                uses[edge] = uses.GetValueOrDefault(edge) + 1;
+            }
+            foreach (int count in uses.Values)
+            {
+                if (count < 2)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Kerf (decision 3135): whether the healing left a face that had edges with none, on a surface of infinite extent:
     /// its whole plane, of area 2E+100, which the check of validity passes (a circle of radius 0 bounding a disc, its
     /// one edge removed as too small). A face of finite extent so left (a sphere's) keeps its natural extent, as a face
