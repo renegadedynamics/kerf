@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Topology;
@@ -82,11 +83,18 @@ public static class OffsetVolumes
     /// <para><b>What it can't see.</b> Only those points are tried, so a pass is no proof: a feature smaller than the spacing of
     /// the grid, a face whose grid points all fall outside it, a point whose side is uncertain (a ray through an edge or
     /// tangent to a face), material missing near a freeform face or within the distance of a face, and material kept further
-    /// than the distance outside an offset outwards all pass. A wall made outwards isn't tried within the distance of an
-    /// opening, where it ends.</para>
+    /// than the distance outside an offset outwards all pass. A wall made outwards isn't tried where it ends, at its
+    /// openings: a segment that comes within 2% of the distance of a planar opening's plane, or within the distance of any
+    /// other opening's box.</para>
+    /// <para><b>A wall too thin.</b> With round joins and every opening planar, a wall must also hold at least its thickness
+    /// times the area of its planar faces that lie on no plane of the input's faces and touch none of its edges, less 2%
+    /// (decision 96401): those are its faces the thickness from the input, each sweeping a prism of that volume back to it.
+    /// A wall half as thick as asked fails it, with <c>kerf.invalid-result</c>, wherever its segments can't be tried. With
+    /// mitred joins, an opening that isn't planar or no such planar face, that bound isn't tried.</para>
     /// <para><b>Where nothing is tried</b> it says so, with <c>offset.unverified</c>: the input has no solid, the result has
     /// none, the distance is no more than about 120 times the faces' largest tolerance (the edges' don't count: a repair can
-    /// make them large), or no point of any face could be tried.</para>
+    /// make them large), or no point of any face could be tried; and for a wall, naming them, faces none of whose points
+    /// could be tried for being within reach of an opening, whose wall's thickness isn't known.</para>
     /// <para><b>The skin only.</b> The rules are those of the skin offset, a side of the shape, which is the only offset Kerf
     /// builds (OCCT's has no other): a result made another way, such as a pipe round an open shape or both sides of it, isn't
     /// what they judge.</para>
@@ -173,6 +181,13 @@ public static class OffsetVolumes
         if (TooMuchForItsFaces(input, distance, result, isWall, before, after, margin, what) is { } tooMuch)
         {
             return tooMuch;
+        }
+
+        // Nor less than the distance times the area of its planar faces the distance from the input (decision 96401); a wall's
+        // is tried with its openings, by OffsetReach
+        if (!isWall && TooLittle(input, distance, join, result, isWall: false, before, after, what) is { } tooLittle)
+        {
+            return tooLittle;
         }
 
         // A wall made outwards lies outside its input, which is its cavity: a point well inside the input can't be in it
@@ -268,6 +283,191 @@ public static class OffsetVolumes
     private static readonly MassOptions AreaForTheBound = new() { Tolerance = 1e-3 };
 
     private const double MarginOfArea = 1e-2;
+
+    /// <summary>The error if <paramref name="result"/>, a wall (<paramref name="isWall"/>, with <paramref name="openings"/>)
+    /// or a whole offset of <paramref name="input"/>, holds less than its planar faces the distance from the input need, or
+    /// null: decision 96401's bound, for <see cref="OffsetReach"/>, which has the openings; a whole offset's is tried in
+    /// <see cref="Check"/>, which has its volumes.</summary>
+    internal static Diagnostic? TooLittleForItsFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings,
+                                                     bool isWall, string what)
+    {
+        // A wall cut at an opening that isn't planar may be cut across the segments the bound counts: not tried
+        if (!isWall || join != JoinKind.Arc || result.AllSolids().Length == 0 || input.Type != ShapeKind.Solid && input.AllSolids().Length == 0)
+        {
+            return null;
+        }
+        foreach (Face opening in openings)
+        {
+            if (new FaceSurfaceAdaptor(opening).GetType() != SurfaceKind.Plane)
+            {
+                return null;
+            }
+        }
+        return ExpectedFailures.Verdict((input, distance, join, result, what), static a =>
+        {
+            double planar = NewPlanarArea(a.input, Math.Abs(a.distance), a.result);
+            return planar > 0
+                ? TooLittle(a.input, a.distance, a.join, a.result, isWall: true, 0, a.result.IntegrateVolumeOrThrow(VolumeForTheLeast), a.what, planar)
+                : null;
+        });
+    }
+
+    // The bound of decision 96401. With round joins every face a right offset (or wall) makes, but a wall's rims at its
+    // openings, lies at the distance t from the input: on the level set d = t of the distance d from the input's boundary.
+    // From a point q of such a face the segment back along its normal by t ends at its nearest point of the input, and d
+    // falls along it from t to 0, so it lies in what the offset adds or takes away (for a wall, in the wall: it crosses
+    // no rim, which lies on an opening's plane, as both its ends lie on the wall's side of that plane); and two such segments
+    // from different points never meet but at their ends, as each is the shortest way from its point to the input (were x
+    // on both, the way from one point through x to the other's foot would be as short as the shortest, and so straight).
+    // Where the face is planar the segments are parallel, so they sweep a prism of volume t times its area. So the volume is
+    // at least t times the area of the planar faces at the distance; curved faces only add to it (a convex one's segments
+    // converge, so it is counted as nought, never more). Which faces those are isn't read from their distance (a wrong
+    // result's are elsewhere): a planar face of the result is counted unless it lies on a plane of the input's faces (a face
+    // the wall keeps, or a rim on its opening) or has a vertex on the input (a rim); leaving one out only lowers the bound.
+    // Mitred joins are left out: a mitre's points are further than t, and two mitred faces' prisms overlap at their edge.
+    private static Diagnostic? TooLittle(Shape input, double distance, JoinKind join, Shape result, bool isWall, double before, double after,
+                                         string what, double? planarArea = null)
+    {
+        if (join != JoinKind.Arc)
+        {
+            return null;
+        }
+        double t = Math.Abs(distance);
+        double planar = planarArea ?? NewPlanarArea(input, t, result);
+        if (!(planar > 0))
+        {
+            return null;
+        }
+        double held = isWall ? after : Math.Abs(after - before);
+        double least = t * planar * (1 - MarginOfLeast);
+        if (!double.IsFinite(held) || held >= least)
+        {
+            return null;
+        }
+        return Wrong(what, FormattableString.Invariant(
+            $"{(isWall ? "it holds" : distance < 0 ? "it takes away" : "it adds")} {held:G6}, less than its distance, {t:G6}, times the area of its planar faces that distance from its input, {planar:G6}, holds ({least:G6}, with its margin): its wall is too thin"));
+    }
+
+    // Of decision 96401's bound: a wall's volume is wanted only to a per cent or so, as its planar faces' areas are; a whole
+    // offset's is the difference of two volumes, which Check has to 1e-6
+    private static readonly MassOptions VolumeForTheLeast = new() { Tolerance = 1e-3 };
+
+    // How far short of decision 96401's bound a result may fall: the areas' and volume's integration (1e-3), and faces made to
+    // a tolerance; a right result with planar faces only holds the bound exactly (a slab), so it must cover them
+    private const double MarginOfLeast = 2e-2;
+
+    // The area of the planar faces of the result that lie on no plane of the input's faces and touch none of its edges
+    internal static double NewPlanarArea(Shape input, double distance, Shape result)
+    {
+        double tolerance = Math.Max(LargestTolerance(input), LargestTolerance(result));
+        double near = Math.Min(distance / 4, Math.Max(1e-7, 100 * tolerance));
+        var planes = new List<Axis3D>();
+        foreach (Face face in input.AllFaces())
+        {
+            var surface = new FaceSurfaceAdaptor(face);
+            if (surface.GetType() == SurfaceKind.Plane)
+            {
+                planes.Add(surface.Plane().Axis);
+            }
+        }
+        var edges = new List<(Edge Edge, BoundingBox Box)>();
+        foreach (Edge edge in input.AllEdges())
+        {
+            if (!global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge) && edge.BoundsOrThrow(optimal: false) is { IsEmpty: false } box)
+            {
+                edges.Add((edge, box.Enlarged(near)));
+            }
+        }
+        double area = 0;
+        // Each face once, though solids share it, and only a face that bounds: an internal face sweeps nothing
+        var counted = new HashSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+        foreach (Face face in result.AllFaces())
+        {
+            if (face.Orientation is not (Orientation.Forward or Orientation.Reversed) || !counted.Add(face))
+            {
+                continue;
+            }
+            var surface = new FaceSurfaceAdaptor(face);
+            if (surface.GetType() != SurfaceKind.Plane)
+            {
+                continue;
+            }
+            Axis3D plane = surface.Plane().Axis;
+            if (OnAPlane(plane, planes, near) || Touches(face, edges, near))
+            {
+                continue;
+            }
+            area += face.IntegrateAreaOrThrow(AreaForTheBound);
+        }
+        return area;
+
+        static bool OnAPlane(in Axis3D plane, List<Axis3D> planes, double near)
+        {
+            Vector3D normal = new(plane.Direction);
+            foreach (Axis3D other in planes)
+            {
+                Vector3D n = new(other.Direction);
+                if (Math.Abs(normal.Dot(n)) >= 1 - 1e-6 && Math.Abs(n.Dot(new Vector3D(other.Origin, plane.Origin))) <= near)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static bool Touches(Face face, List<(Edge Edge, BoundingBox Box)> edges, double near)
+        {
+            foreach (Vertex vertex in face.AllVertices())
+            {
+                Point3D p = vertex.Point;
+                foreach (var (edge, box) in edges)
+                {
+                    if (!box.Contains(p))
+                    {
+                        continue;
+                    }
+                    var extrema = new global::Kerf.Engine.Measurement.Distance.ExtPC(vertex, edge);
+                    if (!extrema.IsDone)
+                    {
+                        // Unknown: counted as touching, which only lowers the bound
+                        return true;
+                    }
+                    for (int n = 1; n <= extrema.ExtCount; n++)
+                    {
+                        if (Math.Sqrt(extrema.SquareDistance(n)) <= near)
+                        {
+                            return true;
+                        }
+                    }
+                    extrema.TrimmedSquareDistances(out double first, out double last, out _, out _);
+                    if (Math.Sqrt(Math.Min(first, last)) <= near)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    // The largest tolerance of a shape's faces, edges and vertices
+    private static double LargestTolerance(Shape shape)
+    {
+        double most = 0;
+        foreach (Face face in shape.AllFaces())
+        {
+            most = Math.Max(most, global::Kerf.Engine.Topology.Brep.Tool.Tolerance(face));
+        }
+        foreach (Edge edge in shape.AllEdges())
+        {
+            most = Math.Max(most, global::Kerf.Engine.Topology.Brep.Tool.Tolerance(edge));
+        }
+        foreach (Vertex vertex in shape.AllVertices())
+        {
+            most = Math.Max(most, global::Kerf.Engine.Topology.Brep.Tool.Tolerance(vertex));
+        }
+        return most;
+    }
 
     // The faces of a shape in none of its solids
     private static int LooseFaces(Shape shape)
