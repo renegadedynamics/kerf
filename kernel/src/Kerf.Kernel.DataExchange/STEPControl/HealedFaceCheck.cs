@@ -120,7 +120,8 @@ internal static class HealedFaceCheck
         for (var solids = new Explorer(before, ShapeKind.Solid); solids.More(); solids.Next())
         {
             Shape solid = solids.Current();
-            if (!seen.Add(solid))
+            // a solid with no face (each left out as unreadable, which the read names) is nothing to say open
+            if (!seen.Add(solid) || !new Explorer(solid, ShapeKind.Face).More())
             {
                 continue;
             }
@@ -144,7 +145,7 @@ internal static class HealedFaceCheck
         for (var solids = new Explorer(healed, ShapeKind.Solid); solids.More(); solids.Next())
         {
             Shape solid = solids.Current();
-            if (!seen.Add(solid))
+            if (!seen.Add(solid) || !new Explorer(solid, ShapeKind.Face).More())
             {
                 continue;
             }

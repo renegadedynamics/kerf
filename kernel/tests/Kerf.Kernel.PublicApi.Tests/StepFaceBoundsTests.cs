@@ -360,9 +360,14 @@ public class StepFaceBoundsTests
         Shape shape = read.Value.ToShape().Value;
         Assert.Equal(5, shape.AllFaces().Length);
         Assert.All(shape.AllFaces(), f => Assert.True(f.IntegrateArea().Value < 1000));
-        Diagnostic skipped = Assert.Single(read.Diagnostics);
-        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
+        Assert.Equal(2, read.Diagnostics.Count());
+        Diagnostic skipped = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.EntitySkipped);
         Assert.Contains($"{face.Groups[1].Value}, {bound.Groups[1].Value}. The first ({face.Groups[1].Value}) says: {BoundUnread}.", skipped.Message, StringComparison.Ordinal);
+        // the five faces left bound no volume: the solid is said to read back open, by its entity (decision 96802)
+        Match solidEntity = Regex.Match(box, @"^(#\d+) = MANIFOLD_SOLID_BREP\(", RegexOptions.Multiline);
+        Assert.True(solidEntity.Success);
+        Diagnostic open = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.SolidNotClosed);
+        Assert.Contains($"(from {solidEntity.Groups[1].Value})", open.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
