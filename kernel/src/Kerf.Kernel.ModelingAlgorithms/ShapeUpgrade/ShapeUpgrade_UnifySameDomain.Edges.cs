@@ -96,7 +96,8 @@ internal partial class UnifySameDomain
     // the last bit of a cosine (Swarf's request 77: macOS arm64 refused to clean what Windows x64 cleaned). The chain's curves
     // on the faces joined are as good as the chain's; they are kept only where, made to run with the glued curve, each is
     // within the chain's tolerance of it, so a join that comes out worse is the face fix's as before.
-    private Edge WithChainsCurvesOnFaces(NCollection_Sequence<Shape> chain, Edge glued, in Vertex first, in Vertex last)
+    private Edge WithChainsCurvesOnFaces(NCollection_Sequence<Shape> chain, Edge glued, in Vertex first, in Vertex last,
+                                         double firstTolerance, double lastTolerance)
     {
         double within = Tool.Tolerance(glued);
         for (int i = 1; i <= chain.Length(); i++)
@@ -124,7 +125,7 @@ internal partial class UnifySameDomain
             if (!global::Kerf.Engine.Booleans.Tools.AlgoTools.ComputeTolerance(face, edge, out double off, out _) || off > within
                 || Tool.Tolerance(edge) > within)
             {
-                return GlueEdgesWith3DCurves(chain, first, last);
+                return GlueExactly(chain, first, last, within, firstTolerance, lastTolerance) ?? GlueEdgesWith3DCurves(chain, first, last);
             }
             reach = Max(reach, off);
         }
@@ -135,6 +136,310 @@ internal partial class UnifySameDomain
             new BrepBuilder().UpdateEdge(edge, reach * 1.00001);
         }
         return any ? edge : glued;
+    }
+
+    // Kerf (decision 96701): OCCT's glue makes the chain C1 (GeomConvert's ConcatC1): each piece is scaled in parameter by
+    // the ratio of the speeds at its joint, and where a piece isn't parametrically C1 at its own knots (a rational circle
+    // whose weights are scaled by c^i, G1 at its quarters with speeds c^2 apart) it is cut there and each part scaled
+    // again. The curve in space stays exact, but its parameter is then piecewise linear in the faces' with kinks, and the
+    // curves on the faces, joined as lines and run with it by SameParameter (samples at 22 even points and the joined line's
+    // C1 breaks, of which it has none, a fit accepted when 45 even points are within 250 times the tolerance asked), were
+    // up to 0.0917 out of step with it between the samples on a reparametrised tube's cap; decision 2654 raised the
+    // edge's tolerance to cover that. Where the chain's own curves on the faces don't come within its tolerance so, the
+    // chain is glued exactly instead: each piece's curve in space and on each face (not a plane's, computed from the
+    // curve in space) shifted in parameter by the same amount, its weights scaled to meet the last piece's, joined C0 with
+    // the joint knot kept, so each curve on a face runs with the curve in space as the piece's did. Null (the old glue
+    // and the face fix) where a piece isn't SameParameter, a curve can't be converted keeping its parameter, a face is
+    // closed along the chain (a seam), or the glued edge isn't within the chain's tolerance of a face as the exact check
+    // measures it.
+    private Edge? GlueExactly(NCollection_Sequence<Shape> chain, in Vertex firstVertex, in Vertex lastVertex, double within,
+                              double firstTolerance, double lastTolerance)
+    {
+        var faces = new List<Face>();
+        for (var reps = new NCollection_List<Shape>.Iterator(_eFmap.GetValue(ShapeCasts.Edge(chain.Value(1)))); reps.More(); reps.Next())
+        {
+            Face face = ShapeCasts.Face(reps.Value());
+            if (_faceNewFace.ContainsKey(face))
+            {
+                face = ShapeCasts.Face(_faceNewFace.GetValue(face));
+            }
+            face = ShapeCasts.Face(face.Oriented(Forward));
+            if (new FaceSurfaceAdaptor(face, false).GetType() != Plane && !faces.Any(f => f.IsSame(face)))
+            {
+                faces.Add(face);
+            }
+        }
+
+        var curve = new ExactJoin3D();
+        var onFaces = faces.Select(_ => new ExactJoin2D()).ToArray();
+        Vertex prevVertex = firstVertex;
+        for (int i = 1; i <= chain.Length(); i++)
+        {
+            Edge edge = ShapeCasts.Edge(chain.Value(i));
+            if (!Tool.SameParameter(edge) || !Tool.SameRange(edge) || Tool.Degenerated(edge))
+            {
+                return null;
+            }
+            Exploration.Vertices(edge, out Vertex edgeFirst, out Vertex edgeLast);
+            bool toReverse = !edgeFirst.IsSame(prevVertex);
+            Curve3D? c3d = Tool.Curve(edge, out Placement location, out double first, out double last);
+            if (c3d is null || !(last > first))
+            {
+                return null;
+            }
+            if (!location.IsIdentity)
+            {
+                c3d = (Curve3D)c3d.Transformed(location.Transform);
+            }
+            BSplineCurve3D? piece = KeepingParameter(c3d, first, last);
+            if (piece is null || !curve.Add(piece, toReverse))
+            {
+                return null;
+            }
+            for (int j = 0; j < faces.Count; j++)
+            {
+                Curve2D? pc = Tool.CurveOnSurface(ShapeCasts.Edge(edge.Oriented(Forward)), faces[j], out double pf, out double pl);
+                if (pc is null || Tool.IsClosed(edge, faces[j]) || Math.Abs(pf - first) > 1e-9 * Max(1.0, Math.Abs(first))
+                    || Math.Abs(pl - last) > 1e-9 * Max(1.0, Math.Abs(last)))
+                {
+                    return null;
+                }
+                BSplineCurve2D? piece2d = KeepingParameter(pc, pf, pl);
+                if (piece2d is null || !onFaces[j].Add(piece2d, toReverse))
+                {
+                    return null;
+                }
+            }
+            prevVertex = toReverse ? edgeFirst : edgeLast;
+        }
+
+        BSplineCurve3D joined = curve.Result()!;
+        Edge result = new LibraryMakeEdge(joined, firstVertex, lastVertex, joined.FirstParameter, joined.LastParameter).InternalEdge();
+        var builder = new BrepBuilder();
+        double chainTolerance = 0.0;
+        for (int i = 1; i <= chain.Length(); i++)
+        {
+            chainTolerance = Max(chainTolerance, Tool.Tolerance(ShapeCasts.Edge(chain.Value(i))));
+        }
+        builder.UpdateEdge(result, Max(Tool.Tolerance(result), chainTolerance));
+        for (int j = 0; j < faces.Count; j++)
+        {
+            builder.UpdateEdge(result, onFaces[j].Result()!, faces[j], Tool.Tolerance(result));
+        }
+        builder.Range(result, joined.FirstParameter, joined.LastParameter);
+        builder.SameRange(result, true);
+        builder.SameParameter(result, true);
+        double reach = 0.0;
+        foreach (Face face in faces)
+        {
+            if (!global::Kerf.Engine.Booleans.Tools.AlgoTools.ComputeTolerance(face, result, out double off, out _) || off > within)
+            {
+                return null;
+            }
+            reach = Max(reach, off);
+        }
+        if (reach * 1.00001 > Tool.Tolerance(result))
+        {
+            builder.UpdateEdge(result, reach * 1.00001);
+        }
+        // Kerf (decision 96705): OCCT's glue and SameParameter, run before, raised the chain's end vertices to cover their
+        // own edge (Q1's to 2.1e-3 for an edge of 5e-4); the exact edge ends where the chain did, so each vertex goes back
+        // to its tolerance before them, or to its distance from the edge's ends in space and on its faces if that's more
+        RestoreTolerance(firstVertex, firstTolerance, result, faces, joined.FirstParameter);
+        RestoreTolerance(lastVertex, lastTolerance, result, faces, joined.LastParameter);
+        return result;
+    }
+
+    private static void RestoreTolerance(in Vertex vertex, double before, in Edge edge, List<Face> faces, double at)
+    {
+        Point3D p = Tool.Pnt(vertex);
+        Curve3D c3d = Tool.Curve(edge, out _, out _)!;
+        double needed = p.DistanceTo(c3d.Value(at));
+        foreach (Face face in faces)
+        {
+            Curve2D? pc = Tool.CurveOnSurface(edge, face, out _, out _);
+            if (pc is not null)
+            {
+                Point2D uv = pc.Value(at);
+                needed = Max(needed, p.DistanceTo(Tool.Surface(face)!.Value(uv.X, uv.Y)));
+            }
+        }
+        double tolerance = Max(before, needed * 1.00001);
+        if (tolerance < Tool.Tolerance(vertex))
+        {
+            ((BrepTVertex)vertex.TShape()!).Tolerance(tolerance);
+        }
+    }
+
+    // The curve between first and last as a non-periodic B-spline with the same parameter, or null where converting it
+    // would change the parameter (a conic, an offset curve)
+    internal static BSplineCurve3D? KeepingParameter(Curve3D curve, double first, double last)
+    {
+        Curve3D basis = curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve;
+        if (basis is not (BSplineCurve3D or BezierCurve3D))
+        {
+            return null;
+        }
+        BSplineCurve3D piece;
+        try
+        {
+            piece = Owned(global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(basis, first, last)));
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return null;
+        }
+        if (piece.IsPeriodic)
+        {
+            piece.SetNotPeriodic();
+        }
+        if (piece.Multiplicity(1) != piece.Degree + 1 || piece.Multiplicity(piece.KnotCount) != piece.Degree + 1)
+        {
+            return null;
+        }
+        double span = last - first;
+        return Math.Abs(piece.FirstParameter - first) <= 1e-12 * Max(span, Math.Abs(first))
+               && Math.Abs(piece.LastParameter - last) <= 1e-12 * Max(span, Math.Abs(last)) ? piece : null;
+    }
+
+    internal static BSplineCurve2D? KeepingParameter(Curve2D curve, double first, double last)
+    {
+        Curve2D basis = curve is TrimmedCurve2D trimmed ? trimmed.BasisCurve : curve;
+        if (basis is not (BSplineCurve2D or BezierCurve2D or LineCurve2D))
+        {
+            return null;
+        }
+        BSplineCurve2D piece;
+        try
+        {
+            piece = Owned(Geom2dConvert2D.CurveToBSplineCurve(new TrimmedCurve2D(basis, first, last)));
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return null;
+        }
+        if (piece.IsPeriodic)
+        {
+            piece.SetNotPeriodic();
+        }
+        if (piece.Multiplicity(1) != piece.Degree + 1 || piece.Multiplicity(piece.KnotCount) != piece.Degree + 1)
+        {
+            return null;
+        }
+        double span = last - first;
+        return Math.Abs(piece.FirstParameter - first) <= 1e-12 * Max(span, Math.Abs(first))
+               && Math.Abs(piece.LastParameter - last) <= 1e-12 * Max(span, Math.Abs(last)) ? piece : null;
+    }
+
+    // Joins B-splines end to end keeping each one's parameter up to a shift: the knots of each piece moved to start where
+    // the last ended, its weights scaled to meet the last's at the joint (both exact), the joint knot of multiplicity the
+    // degree, its pole the new piece's first
+    private sealed class ExactJoin3D
+    {
+        private readonly List<Point3D> _poles = [];
+        private readonly List<double> _weights = [], _knots = [];
+        private readonly List<int> _mults = [];
+        private readonly List<BSplineCurve3D> _pieces = [];
+
+        public bool Add(BSplineCurve3D piece, bool reverse)
+        {
+            if (reverse)
+            {
+                piece.Reverse();
+            }
+            _pieces.Add(piece);
+            return true;
+        }
+
+        public BSplineCurve3D? Result()
+        {
+            int degree = _pieces.Max(p => p.Degree);
+            double end = 0.0, weight = 1.0;
+            for (int i = 0; i < _pieces.Count; i++)
+            {
+                BSplineCurve3D piece = _pieces[i];
+                if (piece.Degree < degree)
+                {
+                    piece.IncreaseDegree(degree);
+                }
+                double shift = i == 0 ? 0.0 : end - piece.Knot(1);
+                double scale = i == 0 ? 1.0 : weight / piece.Weight(1);
+                int firstPole = i == 0 ? 1 : 2;
+                if (i > 0)
+                {
+                    _poles[^1] = piece.Pole(1);
+                    _mults[^1] = degree;
+                }
+                for (int k = firstPole; k <= piece.ControlPointCount; k++)
+                {
+                    _poles.Add(piece.Pole(k));
+                    _weights.Add(scale * piece.Weight(k));
+                }
+                for (int k = i == 0 ? 1 : 2; k <= piece.KnotCount; k++)
+                {
+                    _knots.Add(piece.Knot(k) + shift);
+                    _mults.Add(piece.Multiplicity(k));
+                }
+                end = _knots[^1];
+                weight = _weights[^1];
+            }
+            return new BSplineCurve3D(NCollection_Array1<Point3D>.From(_poles.ToArray()), NCollection_Array1<double>.From(_weights.ToArray()),
+                                      NCollection_Array1<double>.From(_knots.ToArray()), NCollection_Array1<int>.From(_mults.ToArray()), degree);
+        }
+    }
+
+    private sealed class ExactJoin2D
+    {
+        private readonly List<BSplineCurve2D> _pieces = [];
+
+        public bool Add(BSplineCurve2D piece, bool reverse)
+        {
+            if (reverse)
+            {
+                piece.Reverse();
+            }
+            _pieces.Add(piece);
+            return true;
+        }
+
+        public BSplineCurve2D? Result()
+        {
+            int degree = _pieces.Max(p => p.Degree);
+            var poles = new List<Point2D>();
+            var weights = new List<double>();
+            var knots = new List<double>();
+            var mults = new List<int>();
+            double end = 0.0, weight = 1.0;
+            for (int i = 0; i < _pieces.Count; i++)
+            {
+                BSplineCurve2D piece = _pieces[i];
+                if (piece.Degree < degree)
+                {
+                    piece.IncreaseDegree(degree);
+                }
+                double shift = i == 0 ? 0.0 : end - piece.Knot(1);
+                double scale = i == 0 ? 1.0 : weight / piece.Weight(1);
+                if (i > 0)
+                {
+                    poles[^1] = piece.Pole(1);
+                    mults[^1] = degree;
+                }
+                for (int k = i == 0 ? 1 : 2; k <= piece.ControlPointCount; k++)
+                {
+                    poles.Add(piece.Pole(k));
+                    weights.Add(scale * piece.Weight(k));
+                }
+                for (int k = i == 0 ? 1 : 2; k <= piece.KnotCount; k++)
+                {
+                    knots.Add(piece.Knot(k) + shift);
+                    mults.Add(piece.Multiplicity(k));
+                }
+                end = knots[^1];
+                weight = weights[^1];
+            }
+            return new BSplineCurve2D(NCollection_Array1<Point2D>.From(poles.ToArray()), NCollection_Array1<double>.From(weights.ToArray()),
+                                      NCollection_Array1<double>.From(knots.ToArray()), NCollection_Array1<int>.From(mults.ToArray()), degree);
+        }
     }
 
     // Glues 3d curves of the sequence of edges
@@ -1180,11 +1485,14 @@ internal partial class UnifySameDomain
             }
             if (needUnion)
             {
+                // Kerf (decision 96705): the chain's end vertices' tolerances before OCCT's glue and SameParameter raise
+                // them, given back if the chain is glued exactly
+                double vfTolerance = Tool.Tolerance(vf), vlTolerance = Tool.Tolerance(vl);
                 outEdge = GlueEdgesWith3DCurves(chain, vf, vl);
                 // Kerf (decision 3364): the glued edge takes its curves on its faces from its chain's, joined as a chain of
                 // lines or arcs is (UnionPCurves) and made to run with its new curve in space (SameParameter), where they come
                 // within the chain's tolerance of it; else it is left to the face fix as OCCT leaves it
-                outEdge = WithChainsCurvesOnFaces(chain, outEdge, vf, vl);
+                outEdge = WithChainsCurvesOnFaces(chain, outEdge, vf, vl, vfTolerance, vlTolerance);
                 _gluedEdges.Add(outEdge);
                 return true;
             }
