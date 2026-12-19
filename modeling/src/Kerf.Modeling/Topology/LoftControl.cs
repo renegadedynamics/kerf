@@ -459,7 +459,9 @@ public enum LoftLateralFaces
     /// <summary>
     /// As <see cref="Joined"/>, its sections all circles on one axis, joined without twist: each face on the exact
     /// cylinder, cone or surface of revolution the loft lies on, within the plain faces' tolerance (1e-8 mm, and 1e-12 of
-    /// the loft's reach from the origin), and each section's edge its circle.
+    /// the loft's reach from the origin), and each section's edge its circle. In 0.13.0 only cylinders and cones (each
+    /// band between two circles straight along the loft: two circles, a Straight loft); a loft whose surface of revolution
+    /// would have a curved meridian is <see cref="Split"/> (decisions 94603, 94604).
     /// </summary>
     Revolved,
 }

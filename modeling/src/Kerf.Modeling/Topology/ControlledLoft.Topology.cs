@@ -168,7 +168,7 @@ internal static partial class ControlledLoft
                     var reach = 0.0;
                     foreach (var p in loops[l].Points)
                         reach = Math.Max(reach, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
-                    joined.Exact = ExactOf(loops[l], joined, bands, rows, s => TipAt(s) is null, first, EdgeTolerance / 10 + 1e-12 * reach);
+                    joined.Exact = ExactOff.Value ? null : ExactOf(loops[l], joined, bands, rows, s => TipAt(s) is null, first, EdgeTolerance / 10 + 1e-12 * reach);
                 }
         // A loop joined into one B-spline face (not on an exact surface) stays split for now (decision 94603): the kernel's
         // shell can't yet open some such faces (Hollow with an opening, "Intersecting wires", where the faces cut shell),

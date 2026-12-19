@@ -210,13 +210,14 @@ var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation
 ```
 
 The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every corner, smooth join and
-connector is an edge along the loft, and the faces share their edges as built. A loop of circles on one axis, joined
-without twist, is one side face round, with a seam edge where its first face starts, as in OCCT's ThruSections and other
-CAD systems: the exact cylinder, cone or surface of revolution the loft lies on (`LoftReport.LateralFaces` is
-`LoftLateralFaces.Revolved`), each section's edge its circle. Other loops without corners (ellipses, offset circles,
-splines) keep a face between each two joined points in 0.13.0 (`LoftLateralFaces.Split`): joining them exactly is built,
-but held back until the kernel's shell opens every such face. `LoftReport.LateralFaceCount` gives the count, and each
-hole's `HoleChain` its own.
+connector is an edge along the loft, and the faces share their edges as built. A loop of circles on one axis whose bands
+run straight between them (two circles, or a Straight loft of circles) is one side face round, with a seam line where
+its first face starts, as in OCCT's ThruSections and other CAD systems: the exact cylinder or cone
+(`LoftReport.LateralFaces` is `LoftLateralFaces.Revolved`), each section's edge its circle. Other loops without corners
+(ellipses, offset circles, splines, a smooth loft of circles) keep a face between each two joined points in 0.13.0
+(`LoftLateralFaces.Split`): joining them exactly is built, but held back until the kernel's shell opens every such face
+and a Boolean on a surface of revolution costs no more. `LoftReport.LateralFaceCount` gives the count, and each hole's
+`HoleChain` its own.
 
 ```csharp
 var tube = Loft([Frame3D.XY * new Circle(10), Frame3D.XY.Offset(20) * new Circle(6)]).Value;

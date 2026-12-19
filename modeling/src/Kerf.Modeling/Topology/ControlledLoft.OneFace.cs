@@ -40,6 +40,13 @@ internal static partial class ControlledLoft
     // (decision 94603); off, such loops stay split and say so
     internal static readonly AsyncLocal<bool> BSplineJoinsOn = new();
 
+    // For measures: the exact surfaces (decision 94602) turned off, a joined loop kept its B-spline
+    internal static readonly AsyncLocal<bool> ExactOff = new();
+
+    // For tests and measures, until a Boolean on one costs no more than on the faces cut: surfaces of revolution of a
+    // curved meridian made (decision 94604)
+    internal static readonly AsyncLocal<bool> RevolutionOn = new();
+
     /// <summary>
     /// The loop's columns joined into one surface (decision 94601), or null where the loop keeps a face per column: an open
     /// loop; a section with a corner or a smooth join (decision 3376: where its shape changes, a rounded rectangle's eight,
@@ -436,6 +443,11 @@ internal static partial class ControlledLoft
             }
             else
             {
+                // A surface of revolution of a curved meridian is held back (decision 94604): a Boolean on it cost up to
+                // three times the split loft's (10 rings of radius 10 − 3|sin 0.9i|: a box cut 307 ms against 119), where
+                // a cylinder or cone costs a fifth; such a loop is a joined B-spline, held back too (94603), so split
+                if (!RevolutionOn.Value)
+                    return null;
                 var surface = new RevolutionSurface(piece, new Axis3D(origin, axis.ToDirection()));
                 distance = null!;
                 band = new ExactBand(surface, v0, v1, piece, new Interval(v0, v1),

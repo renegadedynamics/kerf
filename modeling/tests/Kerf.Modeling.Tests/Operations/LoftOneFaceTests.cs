@@ -65,15 +65,15 @@ public class LoftOneFaceTests
     // With joined B-spline faces on (decision 94603 holds them back by default until the kernel's shell opens every one)
     private static T On<T>(Func<T> make)
     {
-        var was = ControlledLoft.BSplineJoinsOn.Value;
-        ControlledLoft.BSplineJoinsOn.Value = true;
+        var (was, revolution) = (ControlledLoft.BSplineJoinsOn.Value, ControlledLoft.RevolutionOn.Value);
+        (ControlledLoft.BSplineJoinsOn.Value, ControlledLoft.RevolutionOn.Value) = (true, true);
         try
         {
             return make();
         }
         finally
         {
-            ControlledLoft.BSplineJoinsOn.Value = was;
+            (ControlledLoft.BSplineJoinsOn.Value, ControlledLoft.RevolutionOn.Value) = (was, revolution);
         }
     }
 
@@ -404,7 +404,9 @@ public class LoftOneFaceTests
             : Case(name);
         var made = Loft(sections(), options);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Equal(Revolved.Contains(name) ? LoftLateralFaces.Revolved : LoftLateralFaces.Split, made.Value.Report.LateralFaces);
+        // (by default only cylinders and cones are exact, decision 94604: the three smooth circles' surface of revolution is
+        // held back, and the loop split)
+        Assert.Equal(name == "circle to a smaller" ? LoftLateralFaces.Revolved : LoftLateralFaces.Split, made.Value.Report.LateralFaces);
         var split = LoftSplit.Made(() => Loft(sections(), options)).Value.Part;
         double Opened(Part p)
         {
@@ -413,5 +415,25 @@ public class LoftOneFaceTests
             return result.Value.Volume;
         }
         Assert.Equal(Opened(split), Opened(made.Value.Part), 1e-6 * split.Volume);
+    }
+
+    // Decision 94604: by default a curved meridian's surface of revolution is held back (a Boolean on it cost up to three
+    // times the split loft's), so such a loop is split; straight bands are cylinders and cones
+    [Theory]
+    [InlineData("circles, smooth", 3)]
+    [InlineData("circles, noovershoot", 3)]
+    [InlineData("circles, straight", 2)]
+    [InlineData("two circles", 1)]
+    public void By_default_only_cylinders_and_cones_are_made_exact(string name, int curvedOrBands)
+    {
+        var (sections, options) = Case(name);
+        var made = Loft(sections(), options);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var solid = made.Value.Part.Solids().Single();
+        var straight = name is "circles, straight" or "two circles";
+        Assert.Equal(straight ? LoftLateralFaces.Revolved : LoftLateralFaces.Split, made.Value.Report.LateralFaces);
+        Assert.DoesNotContain(solid.Faces(), f => f.GeometryKind == GeometryKind.Revolution);
+        if (straight)
+            Assert.Equal(curvedOrBands, solid.Faces().Count(f => f.GeometryKind is GeometryKind.Cone or GeometryKind.Cylinder));
     }
 }
