@@ -421,12 +421,26 @@ internal static partial class ChamferMeet
     // approximation's tolerance, where OCCT keeps it to a length of 1e-3 whatever the shape's size
     private const double GuideOnEdge = 1e-3;
 
-    // ChFi3d's chamfer of the same specs, its guides kept to their edges; its stripes are what's wanted, built or not
+    // ChFi3d's chamfer of the same specs, its guides kept to their edges; its stripes are what's wanted, built or not. Kept to
+    // 1e-7 as a length first; where that fails or isn't valid (BRepCheck), kept to 1e-7 per unit of the spine's length past 1,
+    // which a long spine needs (the tube a thousand times the size) and which left the tube ten times the size invalid, where
+    // the length builds it right (lane CHP's review round 2; decision 96905, placeholder)
     internal static MakeChamfer AlongItsEdges(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces)
+    {
+        MakeChamfer asLength = Kept(shape, chamfer, specs, referenceFaces, false);
+        if (asLength.IsDone && new global::Kerf.Engine.Healing.Checks.Analyzer(asLength.Shape()).IsValid())
+        {
+            return asLength;
+        }
+        return Kept(shape, chamfer, specs, referenceFaces, true);
+    }
+
+    private static MakeChamfer Kept(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, bool perLength)
     {
         var nearer = new MakeChamfer(shape);
         ChBuilder builder = nearer.InternalBuilder();
         builder._guideTolerance = GuideOnEdge * chamfer.InternalBuilder()._tolapp3d;
+        builder._guidePerLength = perLength;
         for (int i = 0; i < specs.Length; i++)
         {
             EdgeChamfer spec = specs[i];

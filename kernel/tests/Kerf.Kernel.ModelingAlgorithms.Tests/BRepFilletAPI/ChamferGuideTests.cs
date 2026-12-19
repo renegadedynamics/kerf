@@ -289,4 +289,17 @@ public class ChamferGuideTests
             Assert.Equal(FilletDiagnostics.OffDistance, chamfered.Error!.Code);
         }
     }
+    [Fact]
+    public void The_tube_ten_times_the_size_is_built_right_along_its_edges()
+    {
+        // Ten times the size, chamfers of 3: OCCT's guides are off, so it's built along kept ones. Kept per unit of the spine's
+        // length the result wasn't valid (removed over k³ −17.948); kept to 1e-7 as a length, tried first now, it is right
+        // (lane CHP's review round 2)
+        const double k = 10;
+        Shape tube = CappedTube(1, k);
+        Result<ShapeWithHistory<Shape>> chamfered = tube.Chamfer(TubeEdges(tube), 0.3 * k);
+        Assert.True(chamfered.IsSuccess, chamfered.Error?.Message);
+        Assert.True(new Analyzer(chamfered.Value.Shape).IsValid());
+        Assert.Equal(2 * CapChamfer, (Volume(tube) - Volume(chamfered.Value.Shape)) / (k * k * k), 2e-5);
+    }
 }

@@ -40,7 +40,7 @@ internal static partial class Builder_0
     /// </remarks>
     /// <returns>How many of the edges' curves were smoothed to C2 (Kerf's own, unit 15U4).</returns>
     internal static int ChFi3d_PerformElSpine(ElSpine hes, Spine spine, Continuity continuity,
-                                              double tol, bool isOffset = false, double guideTolerance = GuideTolerance)
+                                              double tol, bool isOffset = false, double guideTolerance = GuideTolerance, bool perLength = false)
     {
         bool periodic, bof, checkdeb, cepadur, bIsSmooth;
         int iEdge, IF, il, nbed, iToApproxByC2;
@@ -62,10 +62,11 @@ internal static partial class Builder_0
         bool onEdge = guideTolerance < GuideTolerance;
         wf = es.FirstParameter();
         wl = es.LastParameter();
-        // Kept to its edges, a guide is held to the tolerance asked per unit of the spine's length past a length of 1: a fit through
+        // Kept to its edges and asked per length (the second try, decision 96905), a guide is held to the tolerance asked per unit
+        // of the spine's length past a length of 1: a fit through
         // 101 points can't keep a spine 20,000 long to 1e-7, and a guide 2e-3 off it moves a chamfer of 300 by 7e-6 of itself, well
         // inside what the contacts are held to (decision 96902)
-        if (onEdge)
+        if (onEdge && perLength)
         {
             guideTolerance *= Math.Max(1, Math.Abs(wl - wf));
         }
