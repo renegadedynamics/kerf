@@ -13,8 +13,8 @@ public sealed record EncloseOptions
 
     /// <summary>
     /// The largest gap the sewing closes between edges, mm; null (the default) for the default relative to the faces'
-    /// size, the larger of 1e-6 mm and 1e-8 times their box's diagonal (decision 96003), so a small part sews within
-    /// 1e-6 mm and a large one within the same fraction of its size. Edges further apart stay free. A gap closed that is
+    /// size, the larger of 1e-6 mm and 1e-11 times their box's diagonal (decision 96003), so anything up to 100 m across
+    /// sews within 1e-6 mm and a larger model within 1e-11 of its size. Edges further apart stay free. A gap closed that is
     /// more than the edges' own tolerances allow is a warning, <see cref="ModelingDiagnostics.SewToleranceRaised"/>, with
     /// the gap, never a tolerance raised without a word.
     /// </summary>
@@ -34,7 +34,7 @@ public sealed record SheetOptions
     public static SheetOptions Default { get; } = new();
 
     /// <summary>
-    /// The largest gap the sewing closes between edges, mm; null (the default) for the larger of 1e-6 mm and 1e-8 times
+    /// The largest gap the sewing closes between edges, mm; null (the default) for the larger of 1e-6 mm and 1e-11 times
     /// the faces' box's diagonal, as <see cref="EncloseOptions.Tolerance"/> (decision 96003). A gap closed past the edges'
     /// own tolerances is the warning <see cref="ModelingDiagnostics.SewToleranceRaised"/>.
     /// </summary>

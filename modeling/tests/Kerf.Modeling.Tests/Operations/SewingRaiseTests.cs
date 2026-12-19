@@ -184,4 +184,28 @@ public class SewingRaiseTests(ITestOutputHelper output)
         double truth = top.TryGetPlane(out var plane) ? FromPlane(edge, plane) : double.NaN;
         Assert.True(edge.Tolerance >= truth && edge.Tolerance <= 1.1 * truth * 1.005, $"{edge.Tolerance} against {truth}");
     }
+
+    // Review 2 of TRA: a seam's face is listed twice for its edge, and each use has its own curve on the face; the second is
+    // read with the edge reversed. The premise, on a cylinder's seam: the two curves differ (u = 0 and u = 2π), each lies on
+    // the face at the same parameter. (Making the kernel's sewing close a periodic face's two boundary edges into a seam,
+    // so that the seam is a sewn edge of two sources, wasn't found within the lane's budget.)
+    [Fact]
+    public void A_seams_two_curves_on_its_face_are_both_read()
+    {
+        Part cylinder = new Cylinder(5, 10);
+        var side = cylinder.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
+        var seam = side.Edges().Single(e => e.IsSeam(side));
+        var one = seam.CurveOnFace(side).Value!.Value;
+        var other = seam.Reversed().CurveOnFace(side).Value!.Value;
+        var surface = side.ToSurface().Value;
+        Assert.NotEqual(one.Curve.Evaluate(one.Range.Minimum).X, other.Curve.Evaluate(other.Range.Minimum).X, 6);
+        Assert.True(seam.TryGetCurve(out var curve, out var range));
+        foreach (var (c2, r2) in new[] { one, other })
+            for (int i = 0; i <= 10; i++)
+            {
+                double t = range.Minimum + (range.Maximum - range.Minimum) * i / 10;
+                var uv = c2.Evaluate(r2.Minimum + (r2.Maximum - r2.Minimum) * i / 10);
+                Assert.True(curve!.Evaluate(t).DistanceTo(surface.Evaluate(uv.X, uv.Y)) < 1e-9);
+            }
+    }
 }

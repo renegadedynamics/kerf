@@ -68,10 +68,9 @@ internal static class Sewing
     }
 
     /// <summary>
-    /// The default sewing tolerance (decision 96003): the larger of 1e-6 mm and 1e-8 times the diagonal of the faces' box.
-    /// A fixed absolute default refused right results at large sizes (a torus patch at 10 000 times, whose sewn rim
-    /// deviates 1.3e-9 of the size); relative to the size, the sewing's raise (decision 96002) keeps the tolerance stated
-    /// honest. Faces under 100 m across keep 1e-6 mm.
+    /// The default sewing tolerance (decision 96003): the larger of 1e-6 mm and 1e-11 times the diagonal of the faces' box,
+    /// so faces up to 100 m (1e5 mm) across keep 1e-6 mm, and a larger model sews within 1e-11 of its size; the sewing's
+    /// raise (decision 96002) keeps the tolerance stated honest.
     /// </summary>
     internal static double DefaultTolerance(List<Face> faces)
     {
@@ -83,7 +82,7 @@ internal static class Sewing
                 (x1, y1, z1) = (Math.Max(x1, b.Maximum.X), Math.Max(y1, b.Maximum.Y), Math.Max(z1, b.Maximum.Z));
             }
         double diagonal = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
-        return double.IsFinite(diagonal) ? Math.Max(1e-6, 1e-8 * diagonal) : 1e-6;
+        return double.IsFinite(diagonal) ? Math.Max(1e-6, 1e-11 * diagonal) : 1e-6;
     }
 
     /// <summary>
@@ -183,7 +182,10 @@ internal static class Sewing
             var own = sewn.FacesOf[e];
             var vertices = edge.SubShapes<Vertex>().Select(v => (v.Point, v.Tolerance)).ToList();
             double Allowed(Point3D p) => vertices.Where(v => v.Point.DistanceTo(p) <= v.Tolerance).Select(v => v.Tolerance).Append(edge.Tolerance).Max();
-            var deviations = own.Select(f => SameParameter(edge, f)).ToList();
+            // A seam's face is listed twice: its second use is measured with the edge reversed, which reads the face's
+            // other curve on it (review 2 of TRA: both uses read the same curve before)
+            var used = new HashSet<Shape>(ShapeComparer.Same);
+            var deviations = own.Select(f => SameParameter(used.Add(f) ? edge : edge.Reversed(), f)).ToList();
             var knots = deviations.SelectMany(d => d.Knots).Take(200_000).ToList();
             double Deviation(double t, Point3D p) => deviations.Max(d => d.Deviation(t, p));
             var (past, where, cut) = SewingGaps.Largest(edge, (t, p) => Deviation(t, p) - Allowed(p), knots);

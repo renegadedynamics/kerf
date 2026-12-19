@@ -11,6 +11,6 @@
   sewing tolerance, can't be measured in full, or the
   raised shape isn't valid. The faces given are unchanged, and tags and lineage resolve to the raised edges.
 - **The default sewing tolerance is relative to the faces' size** (kernel decision 96003): `EncloseOptions.Tolerance`
-  and `SheetOptions.Tolerance` are `double?`, null by default, meaning the larger of 1e-6 mm and 1e-8 times the
-  diagonal of the faces' box. Anything under 100 m across sews at 1e-6 mm as before; a large model sews within the same
-  fraction of its size, its sewn edges' tolerances raised where they deviate. A tolerance given is used as given.
+  and `SheetOptions.Tolerance` are `double?`, null by default, meaning the larger of 1e-6 mm and 1e-11 times the
+  diagonal of the faces' box. Anything up to 100 m across sews at 1e-6 mm as before; a larger model sews within 1e-11
+  of its size, its sewn edges' tolerances raised where they deviate. A tolerance given is used as given.

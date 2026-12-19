@@ -546,7 +546,7 @@ public static partial class Operations
     /// <summary>
     /// Faces sewn into one closed solid (decisions 3317 and 94501): patches (<see cref="Patch"/>), network surfaces, and the
     /// faces of sketches, parts and shells, meeting edge to edge within <see cref="EncloseOptions.Tolerance"/> (by default
-    /// the larger of 1e-6 mm and 1e-8 of the faces' size), any surface. The solid is turned outward, its volume positive. <see cref="Sew"/> makes an open sheet of
+    /// the larger of 1e-6 mm and 1e-11 of the faces' size), any surface. The solid is turned outward, its volume positive. <see cref="Sew"/> makes an open sheet of
     /// faces; <see cref="Openings"/> finds what keeps faces from closing.
     /// </summary>
     /// <param name="surfaces">The faces, or shapes holding them.</param>

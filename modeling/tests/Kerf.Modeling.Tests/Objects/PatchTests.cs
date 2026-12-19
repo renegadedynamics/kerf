@@ -729,13 +729,15 @@ public class PatchTests(ITestOutputHelper output)
         {
             // Lane TRA (decisions 96002, 96003): at 10000 times the size the sewn rim lies 1.28e-4 mm off the torus at the
             // same parameter (1.3e-9 of its size) while the sewing states 2.47e-5, returned silently until every sewn edge was
-            // measured. The default tolerance is relative to the size (1e-8 of the box's diagonal, about 3.3e-3 mm here), so
-            // it sews, the rim raised to state its deviation; at 1e-6 mm given, 1.1 times that is past it, refused
+            // measured. The default tolerance, 1e-11 of the faces' box diagonal (3.7e5 mm), is 3.7e-6 mm, and 1.1 times the
+            // deviation is past it: refused, the figures said. A tolerance to the model's size, 1e-6 of it (0.01 mm), sews it,
+            // the rim raised to state its deviation
+            Assert.Equal(ModelingDiagnostics.SewInconsistent, closed.Error!.Code);
+            Assert.True(closed.Error.TryGetValue("distance", out var off) && closed.Error.TryGetValue("tolerance", out var stated) && off > stated);
+            closed = Enclose([face, made.Value], new EncloseOptions { Tolerance = 1e-6 * s });
             var said = closed.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
             Assert.True(said.TryGetValue("raised", out var raised) && raised >= 1);
-            Assert.True(said.TryGetValue("distance", out var off) && said.TryGetValue("raised-tolerance", out var to) && to >= off);
-            var strict = Enclose([face, made.Value], new EncloseOptions { Tolerance = 1e-6 });
-            Assert.Equal(ModelingDiagnostics.SewInconsistent, strict.Error!.Code);
+            Assert.True(said.TryGetValue("distance", out var deviation) && said.TryGetValue("raised-tolerance", out var to) && to >= deviation);
         }
         Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
         double volume = 2 * Math.PI * Math.PI * 10 * 9 * s * s * s;
