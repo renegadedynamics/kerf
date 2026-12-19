@@ -1656,6 +1656,19 @@ distances, within the tolerance asked. A small face the offset left out isn't se
 One that isn't fails with `modeling.offset-failed`, its values `largest` and `thickness`. The check samples sixteen
 points a face, so a shell it passes isn't proved right.
 
+**What a shell holds.** Every point of a wall lies between the input's surface and its offset, the thickness apart, so a
+wall (`Hollow`, `Offset` with openings, `Thicken`) holds no more than its thickness times the area of its own faces, and
+what a whole `Offset` adds or takes away no more than the distance times the input's area and the result's together. A
+right thin wall holds about half that. A result past it, or one with faces beside its solid, fails as the size check does
+(`kerf.invalid-result`), and so does a repair of an invalid shell that comes out so:
+
+```csharp
+// The kernel's shell of a joined loft, open at the top, wasn't valid; repaired, it was a solid of 7891 and a loose shell
+// beside it, where the wall holds 849.6 and its faces (5678.2) times 0.3 allow 1703.5: now refused
+var made = Operations.Hollow(loft, 0.3, new ModelOffsetOptions { Openings = [top] });
+// made.IsSuccess is false, or (where the offset builds the shell valid) made.Value.Volume is about 849.59
+```
+
 **An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
 valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along
 it, 4 below the middle, shrunk by 9, came back as the box shrunk to 22 × 12 × 2 with no hole, where the grown hole takes
