@@ -9,7 +9,7 @@
   passes through itself between its curves are refused (`modeling.network-folds`); the surface is proved free of folds
   and self-crossings by the kernel's `Surfaces.Folds` (kernel decision 93001), and one the proof can't settle is refused
   (`modeling.network-not-proved`), never built unproved; a cell bulging past a quarter of its
-  diagonal from its Coons patch is warned of (`modeling.network-ripples`). `AllowApproximate` fits rational curves of
+  diagonal from its Coons patch is warned of (`modeling.network-ripples`). `NetworkFit.ExactElseApproximate` fits rational curves of
   mixed weights (where the exact construction misses a family, as on a sphere of great circles) and says so with the
   measured figure (`modeling.network-approximate`). `Report` gives the deviation, corner gap, ripple, poles, and each
   curve's place and direction. G0 at the boundary only. A 6 x 6 network of lines takes about 45 ms; one of independent

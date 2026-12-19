@@ -205,6 +205,29 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Asked_fitted_within_the_tolerance_the_fitted_surface_places_the_curves_and_the_fill_is_as_tangent()
+    {
+        // NetworkFit.WithinTolerance with TangentTo (decision 95402): the fitted surface is the fill's reference in place
+        // of the exact one; the fill's own measures are unchanged, checked here as for the exact reference
+        const double a = 0.05, b = 0.02;
+        var (faces, hole, sections, rails) = Network(3, a, b);
+        var (made, ms) = Timed(sections, rails, new NetworkSurfaceOptions { TangentTo = [.. faces], Fit = NetworkFit.WithinTolerance });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        var report = made.Value.Report;
+        Say("4x4 G1, fitted reference", made.Value, ms);
+        var face = made.Value.Faces().Single();
+        Assert.True(face.Validate().IsValid);
+        Assert.False(report.Exact);
+        double off = Off(face, sections.Concat(rails));
+        Assert.True(off <= report.AppliedTolerance, $"{off}");
+        Assert.True(report.Deviation <= report.AppliedTolerance && off <= report.Deviation * 1.01 + 1e-12, $"{off} against the report's {report.Deviation}");
+        double angle = Tangency(face, hole, a, b);
+        output.WriteLine(FormattableString.Invariant($"angle here {angle:G3}°, report {report.TangentAngle?.Degrees:G3}°"));
+        Assert.True(angle <= 0.01, $"{angle}");
+        Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(face).Value.Outcome);
+    }
+
+    [Fact]
     public void An_inner_curve_off_the_neighbors_surface_is_held_within_the_tolerance()
     {
         // The inner curves on the quadratic raised by h (16 s (1 - s) t (1 - t))², 0.05 in the middle and flat across the

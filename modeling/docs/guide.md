@@ -1081,7 +1081,7 @@ What you get, and what is refused:
   the two indexes (from 0), the gap and a point. Smaller gaps are closed; `Report.CornerGap` says the largest.
 - Rational curves of mixed weights (circular arcs of different spans: great circles on a sphere) can't be held together
   by the exact construction, which then misses one family; Kerf measures that and refuses it (`modeling.network-inexact`),
-  saying how far off the approximation would be. With `AllowApproximate = true` the rational curves are fitted by
+  saying how far off the approximation would be. With `Fit = NetworkFit.ExactElseApproximate` the rational curves are fitted by
   polynomial ones within a twentieth of the tolerance and the surface built through those, measured against the curves
   given, and warned of (`modeling.network-approximate`); `Report.Exact` is false.
 - Two sections, or two rails, that meet anywhere but at their ends are refused before anything is built
@@ -1128,6 +1128,34 @@ if (made.TryGetValue(out var surface))
 - It takes about 1 to 2 s for a 4 x 4 network closing a gently curved hole, and about 4 to 16 s for strongly curved
   holes or inner curves rising well off the faces' surface (the fill needs its finer grids); inner curves leaving the
   boundary too steeply for the fill are refused, never built off. Give it a `Timeout` to bound it.
+
+**Fitted within the tolerance, for previews and large networks.** The exact surface keeps every curve's knots, so
+curves with knots of their own make a large, slow surface. Ask for a fitted one instead:
+
+```csharp
+var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance });
+if (made.TryGetValue(out var network))
+    Console.WriteLine($"{network.Report.Deviation} mm from its curves, {network.Report.PoleCount} poles");
+```
+
+- Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
+  surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
+  about 50 ms, against 270 x 270 of degree 9 in about a second).
+- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is how far it is,
+  `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
+- Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
+  point), never built exactly in its place. A `Tolerance` you give is used as given: for a preview, a looser one
+  (say 0.01) takes fewer poles still.
+- Folds are proved absent, ripples warned of and `Timeout` observed, as for the exact surface. Arcs and other
+  rational curves are fitted like any other, without `NetworkFit.ExactElseApproximate`.
+- A network with a closed curve (a tube) isn't fitted: it is built exactly, and `Report.Exact` is true. So is one
+  whose curves end on a curve across them (within the tolerance) while others of their family run on past it.
+- What it refuses as `modeling.network-inexact` though the curves are sound: sections running on past the outermost
+  rails **and** rails running on past the outermost sections (the corners beyond both have no curves to hold them, and
+  the fitted surface strays there); crossings bunched closely together on curves of fine detail; and detail finer than
+  128 spans a curve can follow at the tolerance (a tooth a thousandth of the curve's length, say). Give a looser
+  `Tolerance`, trim the curves to the outermost crossings, or build exactly.
+- With `TangentTo` or `CurvatureTo`, the fitted surface places the curves for the fill in place of the exact one.
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
 (six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the

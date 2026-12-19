@@ -176,7 +176,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Assert.True(error.TryGetValue("approximate", out var a) && a == 1);
 
         // Approximately: built, said, and measured; the report's figure is no less than the test's own measure
-        var allowed = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { AllowApproximate = true });
+        var allowed = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Fit = NetworkFit.ExactElseApproximate });
         var network = Built(allowed);
         Say("sphere 5x5, approximate", network);
         Assert.False(network.Report.Exact);
@@ -269,7 +269,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         var angles = Enumerable.Range(0, 5).Select(j => Math.PI / 2 * j).ToList();
         foreach (var allow in new[] { false, true })
         {
-            var made = NetworkSurface.Make(Shapes(angles.Select(Minor)), Shapes(angles.Select(Major)), new NetworkSurfaceOptions { AllowApproximate = allow });
+            var made = NetworkSurface.Make(Shapes(angles.Select(Minor)), Shapes(angles.Select(Major)), new NetworkSurfaceOptions { Fit = allow ? NetworkFit.ExactElseApproximate : NetworkFit.Exact });
             output.WriteLine(string.Join("; ", made.Diagnostics));
             Refused(made, ModelingDiagnostics.NetworkFailed);
             Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkFolds);
@@ -390,7 +390,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(string.Join("\n", made.Diagnostics));
         // Exactly, the kernel can't order such a network; the approximation it would fit folds, which is the refusal
         Refused(made, ModelingDiagnostics.NetworkFolds);
-        var allowed = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { AllowApproximate = true });
+        var allowed = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Fit = NetworkFit.ExactElseApproximate });
         var fold = Refused(allowed, ModelingDiagnostics.NetworkFolds);
         Assert.True(fold.TryGetValue("y", out var y) && y > 0 && y < 10);
         output.WriteLine(fold.Message);
@@ -512,7 +512,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         if (which == "leaf swapped")
             (sections, rails) = (rails, sections);
         Point3D[] tips = which == "nose" ? [P(0, 0, 8)] : [P(0, 0, 0), P(10, 0, 0)];
-        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { AllowApproximate = allow });
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Fit = allow ? NetworkFit.ExactElseApproximate : NetworkFit.Exact });
         var error = Refused(made, ModelingDiagnostics.NetworkFailed);
         output.WriteLine(error.Message);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkFolds);
