@@ -415,6 +415,9 @@ internal partial class UnifySameDomain : Transient
 
             double uperiod = (baseSurface.IsUPeriodic) ? baseSurface.UPeriod : 0.0;
             double vperiod = (baseSurface.IsVPeriodic) ? baseSurface.VPeriod : 0.0;
+            // Kerf (decision 96501): a direction the faces close in across a smooth seam on a surface that can't be made
+            // periodic without becoming another surface; the merged face keeps the seam there
+            bool uSeamKept = false, vSeamKept = false;
 
             // Get shells connected to the face (in normal cases should not be more than 2)
             HashSet<Shape>? pFShells1 =
@@ -836,7 +839,18 @@ internal partial class UnifySameDomain : Transient
                         }
                         if (!isApproximation && !bSplineSurface.AgreesWith(trial, Math.Max(global::Kerf.Engine.Foundation.Precision.Confusion(), Tool.Tolerance(edgeWith2pcurves))))
                         {
+                            // Kerf (decision 96501): the faces are merged on the surface as it is, closed and not
+                            // periodic, and the wire takes the seam edge back in on both sides (ReconstructMissedSeam,
+                            // as for any closed surface below): the face is the faces' union, its seam where the
+                            // surface's ends meet. The surface isn't copied or replaced.
+                            uSeamKept = toMakeUPeriodic;
+                            vSeamKept = toMakeVPeriodic;
                             toMakeUPeriodic = toMakeVPeriodic = false;
+                            if (isPeriodicCopy)
+                            {
+                                bSplineSurface = (BSplineSurface)baseSurface;
+                                isPeriodicCopy = false;
+                            }
                         }
 
                         if (toMakeUPeriodic)
@@ -1047,11 +1061,11 @@ internal partial class UnifySameDomain : Transient
                         surf = rts.BasisSurface;
                     }
                     surf.ParameterBounds(out double ufirst, out double ulast, out double vfirst, out double vlast);
-                    if (uperiod == 0 && surf.IsUClosed)
+                    if (uperiod == 0 && (uSeamKept || surf.IsUClosed))
                     {
                         uperiod = ulast - ufirst;
                     }
-                    if (vperiod == 0 && surf.IsVClosed)
+                    if (vperiod == 0 && (vSeamKept || surf.IsVClosed))
                     {
                         vperiod = vlast - vfirst;
                     }
