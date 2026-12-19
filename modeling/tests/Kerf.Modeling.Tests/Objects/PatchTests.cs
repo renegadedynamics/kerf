@@ -82,7 +82,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Equal(PatchConstruction.Plane, patch.Report.Construction);
         Assert.Equal(4, patch.Report.Sides);
         Assert.Equal(100, FaceOf(patch).Area, 9);
-        Assert.True(patch.Report.Deviation <= 1e-12);
+        Assert.True(patch.Report.Deviation.Value <= 1e-12);
         Assert.True(FaceOf(patch).Validate().IsValid);
         Assert.Equal(4, patch.Report.Edges.Length);
         Assert.All(patch.Report.Edges, e => Assert.Null(e.TangentTo));
@@ -108,7 +108,7 @@ public class PatchTests(ITestOutputHelper output)
         Say("saddle", patch);
         Assert.Equal(PatchConstruction.Coons, patch.Report.Construction);
         Assert.Equal(4, patch.Report.Sides);
-        Assert.True(patch.Report.Deviation <= 1e-12);
+        Assert.True(patch.Report.Deviation.Value <= 1e-12);
         Assert.True(Off(FaceOf(patch), saddle) <= 1e-12);
         Assert.True(FaceOf(patch).Validate().IsValid);
         // The hyperbolic paraboloid through the four corners: its middle at (5, 5, 2.5)
@@ -126,7 +126,7 @@ public class PatchTests(ITestOutputHelper output)
         Say("spline4", patch);
         Assert.Equal(PatchConstruction.Coons, patch.Report.Construction);
         Assert.Equal(4, patch.Report.Sides);
-        Assert.True(patch.Report.Deviation <= 1e-12, $"{patch.Report.Deviation}");
+        Assert.True(patch.Report.Deviation.Value <= 1e-12, $"{patch.Report.Deviation.Value}");
         Assert.True(Off(FaceOf(patch), loop) <= 1e-12);
         Assert.True(FaceOf(patch).Validate().IsValid);
     }
@@ -160,14 +160,14 @@ public class PatchTests(ITestOutputHelper output)
         Say("ring A 2 k 2", patch);
         Assert.Equal(PatchConstruction.Plate, patch.Report.Construction);
         Assert.Equal(1e-4, patch.Report.AppliedTolerance);
-        Assert.True(patch.Report.Deviation <= 1e-4);
+        Assert.True(patch.Report.Deviation.Value <= 1e-4);
         Assert.True(Off(FaceOf(patch), loop) <= 1e-4);
         Assert.True(FaceOf(patch).Validate().IsValid);
         // Off by more than the edges' own tolerance, if it is: said, with the figure
-        if (patch.Report.Deviation > 1e-7)
+        if (patch.Report.Deviation.Value > 1e-7)
         {
             var raised = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
-            Assert.True(raised.TryGetValue("deviation", out var deviation) && deviation == patch.Report.Deviation);
+            Assert.True(raised.TryGetValue("deviation", out var deviation) && deviation == patch.Report.Deviation.Value);
         }
     }
 
@@ -506,7 +506,7 @@ public class PatchTests(ITestOutputHelper output)
         Say($"cap at {z0} times {scale}", made.Value);
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
         Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetSphere(out var sphere) && Math.Abs(sphere.Radius - 10 * scale) <= 1e-9 * scale);
-        Assert.True(made.Value.Report.Deviation <= 1e-9 * scale, $"{made.Value.Report.Deviation}");
+        Assert.True(made.Value.Report.Deviation.Value <= 1e-9 * scale, $"{made.Value.Report.Deviation.Value}");
         Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 1e-6);
         Assert.True(Inside(FaceOf(made.Value)).Min(p => p.Z) >= z0 * scale - 1e-9 * scale);
         var closed = Enclose([below, made.Value]);
@@ -540,7 +540,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
         Assert.Equal(4 * Math.PI * 100 / 8, FaceOf(made.Value).Area, 1e-6 * 4 * Math.PI * 100 / 8);
-        Assert.True(made.Value.Report.Deviation <= 1e-9);
+        Assert.True(made.Value.Report.Deviation.Value <= 1e-9);
         Assert.True(Inside(FaceOf(made.Value)).All(p => p.X >= -1e-9 && p.Y >= -1e-9 && p.Z >= -1e-9));
     }
 
@@ -656,7 +656,7 @@ public class PatchTests(ITestOutputHelper output)
         Say($"tilted cap ({tx}, {ty}) at {z0}", made.Value);
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
         Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetSphere(out _));
-        Assert.True(made.Value.Report.Deviation <= 1e-6, $"{made.Value.Report.Deviation}");
+        Assert.True(made.Value.Report.Deviation.Value <= 1e-6, $"{made.Value.Report.Deviation.Value}");
         Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 1e-4);
         Assert.True(Inside(FaceOf(made.Value)).All(p => (p - P(0, 0, 0)).Dot(normal) >= z0 - 1e-6));
         var closed = Enclose([below, made.Value]);
@@ -683,7 +683,7 @@ public class PatchTests(ITestOutputHelper output)
             Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
             Say($"pole window {width} {sign}", made.Value);
             Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
-            Assert.True(made.Value.Report.Deviation <= 1e-6, $"{made.Value.Report.Deviation}");
+            Assert.True(made.Value.Report.Deviation.Value <= 1e-6, $"{made.Value.Report.Deviation.Value}");
             Assert.True(Inside(FaceOf(made.Value)).All(p => sign * p.Z > 0 && Math.Abs(p.X) <= width / 2 + 1e-6 && Math.Abs(p.Y) <= width / 2 + 1e-6));
             caps.Add(made.Value);
         }
@@ -719,7 +719,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say($"torus {cut} times {s}", made.Value);
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
-        Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
         Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetTorus(out _));
         Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 1e-3);
         var cutterSolid = cutter.Solids().First();
@@ -788,7 +788,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say($"spherical square {half}", made.Value);
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
-        Assert.True(made.Value.Report.Deviation <= 1e-6, $"{made.Value.Report.Deviation}");
+        Assert.True(made.Value.Report.Deviation.Value <= 1e-6, $"{made.Value.Report.Deviation.Value}");
         double s = Math.Sin(half * Math.PI / 180), area = 4 * Math.Asin(s * s) * r * r;
         Assert.Equal(area, FaceOf(made.Value).Area, area * 1e-6);
     }
@@ -832,7 +832,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
         double own = rim.Max(e => e.Tolerance);
         Assert.True(made.Value.Report.AppliedTolerance >= own, $"{made.Value.Report.AppliedTolerance} {own}");
-        Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
     }
 
     [Fact]
@@ -904,7 +904,7 @@ public class PatchTests(ITestOutputHelper output)
         Say($"window times {scale}", made.Value);
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
         Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetCylinder(out var cylinder) && Math.Abs(cylinder.Radius - 10 * scale) <= 1e-9 * scale);
-        Assert.True(made.Value.Report.Deviation <= 1e-9 * scale);
+        Assert.True(made.Value.Report.Deviation.Value <= 1e-9 * scale);
         Assert.True(Inside(FaceOf(made.Value)).All(p => p.X > 0));
     }
 
@@ -1008,7 +1008,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Equal(PatchConstruction.Coons, backward.Report.Construction);
         Assert.Equal(FaceOf(forward).Area, FaceOf(backward).Area, 9);
         Assert.Equal(FaceOf(forward).Area, FaceOf(curve).Area, 9);
-        Assert.True(backward.Report.Deviation <= 1e-12 && curve.Report.Deviation <= 1e-12);
+        Assert.True(backward.Report.Deviation.Value <= 1e-12 && curve.Report.Deviation.Value <= 1e-12);
     }
 
     // ---- Refusals ----
@@ -1075,7 +1075,7 @@ public class PatchTests(ITestOutputHelper output)
         var made = Patch.Make(gapped.Select(e => (IShape)e), new PatchOptions { Tolerance = 0.1 });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Assert.Equal(0.1, made.Value.Report.AppliedTolerance);
-        Assert.True(made.Value.Report.Deviation <= 0.1);
+        Assert.True(made.Value.Report.Deviation.Value <= 0.1);
         // The square's area, 100, to within what the gap of 1e-4 along a side of 10 can change it
         Assert.Equal(100, FaceOf(made.Value).Area, 1e-2);
         // A square of side 1 by default: 1e-5 times its diagonal, √2
@@ -1142,7 +1142,7 @@ public class PatchTests(ITestOutputHelper output)
         Say($"spline4 at {scale}", patch);
         Assert.Equal(PatchConstruction.Coons, patch.Report.Construction);
         Assert.True(scale < 1 ? patch.Report.AppliedTolerance < 1e-6 : patch.Report.AppliedTolerance == 1e-4, $"{patch.Report.AppliedTolerance}");
-        Assert.True(patch.Report.Deviation <= 1e-12 * scale * 10);
+        Assert.True(patch.Report.Deviation.Value <= 1e-12 * scale * 10);
         Assert.True(FaceOf(patch).Validate().IsValid);
     }
 
@@ -1155,7 +1155,7 @@ public class PatchTests(ITestOutputHelper output)
         if (made.IsSuccess)
         {
             Say($"pentagon at {scale}", made.Value);
-            Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+            Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
             Assert.True(made.Value.Report.AppliedTolerance <= 1e-5 * 20 * scale);
             Assert.True(Off(FaceOf(made.Value), Pentagon(scale)) <= made.Value.Report.AppliedTolerance);
         }
@@ -1177,7 +1177,7 @@ public class PatchTests(ITestOutputHelper output)
         var made = Patch.Make(loop.Select(e => (IShape)e));
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say("gap 4e-7", made.Value);
-        Assert.True(made.Value.Report.Deviation is >= 1.9e-7 and <= 1e-4);
+        Assert.True(made.Value.Report.Deviation.Value is >= 1.9e-7 and <= 1e-4);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
     }
 
@@ -1190,9 +1190,9 @@ public class PatchTests(ITestOutputHelper output)
         Parallel.For(0, 32, new ParallelOptions { MaxDegreeOfParallelism = 16 }, _ =>
         {
             var p = One();
-            results.Add((FaceOf(p).Area, p.Report.Deviation));
+            results.Add((FaceOf(p).Area, p.Report.Deviation.Value));
         });
-        Assert.All(results, r => { Assert.Equal(FaceOf(first).Area, r.Area); Assert.Equal(first.Report.Deviation, r.Deviation); });
+        Assert.All(results, r => { Assert.Equal(FaceOf(first).Area, r.Area); Assert.Equal(first.Report.Deviation.Value, r.Deviation); });
     }
 
     // ---- Two- and three-sided loops downstream (ruling 3) ----
@@ -1466,7 +1466,7 @@ public class PatchTests(ITestOutputHelper output)
         }
         var dense = DenseOff(FaceOf(made.Value), [Wave(amplitude, k)]);
         output.WriteLine(FormattableString.Invariant($"A {amplitude} k {k} point ({x}, {y}, {z}): reported {made.Value.Report.Deviation:G4}, dense {dense:G4}"));
-        Assert.True(made.Value.Report.Deviation >= dense * (1 - 1e-6), $"{made.Value.Report.Deviation} < {dense}");
+        Assert.True(made.Value.Report.Deviation.Value >= dense * (1 - 1e-6), $"{made.Value.Report.Deviation.Value} < {dense}");
         Assert.True(dense <= made.Value.Report.AppliedTolerance);
     }
 
@@ -1562,7 +1562,7 @@ public class PatchTests(ITestOutputHelper output)
         if (made.IsSuccess && made.Value.Report.Construction == PatchConstruction.Variational)
         {
             Say($"cap {sides} at {degrees}", made.Value);
-            Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+            Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
             Assert.True(Along(FaceOf(made.Value), SphericalCap(sides, degrees)) <= made.Value.Report.AppliedTolerance);
             Assert.True(FaceOf(made.Value).Validate().IsValid);
             return;
@@ -1798,7 +1798,7 @@ public class PatchTests(ITestOutputHelper output)
         double T = report.AppliedTolerance;
         var face = FaceOf(made.Value);
         Assert.True(face.Validate().IsValid);
-        Assert.True(report.Deviation <= T && report.TangentAngle!.Value.Degrees <= 0.01, $"{report.Deviation} {report.TangentAngle}");
+        Assert.True(report.Deviation.Value <= T && report.TangentAngle!.Value.Degrees <= 0.01, $"{report.Deviation.Value} {report.TangentAngle}");
         Assert.True(Along(face, rim) <= T, $"{Along(face, rim)}");
         double worst = 0;
         foreach (var edge in rim)

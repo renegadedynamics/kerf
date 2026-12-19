@@ -61,11 +61,12 @@ public sealed record SheetOptions
 /// Its largest gap: the most that a point of its edges is from the nearest free edge of another opening, mm; where it is
 /// the only opening, from its own other edges (a slit's width; about half the width of a missing face). Measured at every
 /// knot and several points in each span of its edges, each local largest refined (decision 94507), every distance one
-/// between actual points: sampled, not proved. A small one is a seam left open (a tolerance past it sews it); a large one, a
+/// between actual points: sampled, not proved, so <see cref="FigureBasis.Measured"/>, or <see cref="FigureBasis.AtLeast"/>
+/// where an edge's sampling was capped (decision 94510; decision 97601). A small one is a seam left open (a tolerance past it sews it); a large one, a
 /// face missing. Null only for a lone opening of one edge closed on itself (a round hole).
 /// </param>
 /// <param name="GapAt">The point of its edges where <see cref="Gap"/> is reached; null with it.</param>
-public sealed record Opening(ImmutableArray<Edge> Edges, Wire? Loop, double? Gap, Point3D? GapAt)
+public sealed record Opening(ImmutableArray<Edge> Edges, Wire? Loop, Figure? Gap, Point3D? GapAt)
 {
     /// <summary>Whether <paramref name="edge"/> is one of its edges (the same edge, <c>IsSame</c>).</summary>
     public bool Contains(Edge edge) => Edges.Any(e => e.IsSame(edge));
@@ -177,20 +178,21 @@ public static partial class Operations
             var o = openings[i];
             string loop = o.Loop is null ? $"a run of {o.Edges.Length} edge{(o.Edges.Length == 1 ? "" : "s")} that doesn't close into one loop" : $"a loop of {o.Edges.Length} edge{(o.Edges.Length == 1 ? "" : "s")}";
             string gap = o.Gap is { } g && o.GapAt is { } at
-                ? string.Create(CultureInfo.InvariantCulture, $", {g:G3} mm at most from {(openings.Count == 1 ? "its own other edges" : "another opening's edges")} (at {Formatting.Point(at)})")
+                // Worded as what it is (decision 97601): the largest measured, never "at most"
+                ? string.Create(CultureInfo.InvariantCulture, $", {g.Value:G3} mm from {(openings.Count == 1 ? "its own other edges" : "another opening's edges")} at its widest ({(g.Basis == FigureBasis.AtLeast ? "at least: its sampling was capped" : "the largest measured")}, at {Formatting.Point(at)})")
                 : ", the only one, one edge closed on itself";
             if (i < MessageOpenings)
                 said.Add($"opening {i + 1}, {loop}{gap}");
             var d = Diagnostic.Info(ModelingDiagnostics.EncloseOpening, string.Create(CultureInfo.InvariantCulture, $"Opening {i + 1}: {loop}{gap}."))
                 .WithValue("opening", i + 1).WithValue("edges", o.Edges.Length);
             if (o.Gap is { } value && o.GapAt is { } p)
-                d = d.WithValue("gap", value).WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
+                d = d.WithValue("gap", value.Value).WithValue("x", p.X).WithValue("y", p.Y).WithValue("z", p.Z);
             each.Add(d.WithShapes(o.Loop is { } w ? new[] { (Shape)w } : o.Edges.Select(e => (Shape)e)));
         }
         // A tolerance closes an opening only where its far side runs alongside it, a seam or slit: its gap a small part of
         // its length round (under a hundredth). A missing face's gap is half its width, which no tolerance sews (decision
         // 94511)
-        double? smallest = openings.Where(o => o.Gap is { } g && g < 0.01 * o.Edges.Sum(e => e.Length)).Select(o => o.Gap!.Value)
+        double? smallest = openings.Where(o => o.Gap is { } g && g.Value < 0.01 * o.Edges.Sum(e => e.Length)).Select(o => o.Gap!.Value.Value)
             .DefaultIfEmpty(double.NaN).Min() is var s && double.IsFinite(s) ? s : null;
         string hint = smallest is { } least
             ? string.Create(CultureInfo.InvariantCulture, $" A sewing tolerance (EncloseOptions.Tolerance) past {least:G3} mm closes the narrowest seam; add the faces missing, or patch the other openings (Patch, Opening.Loop).")

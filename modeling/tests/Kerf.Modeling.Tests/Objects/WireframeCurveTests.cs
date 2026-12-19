@@ -45,14 +45,14 @@ public class WireframeCurveTests(ITestOutputHelper output)
         double worst = Along(curve.Edge).Max(q => Math.Max(Math.Abs(q.Z), Math.Abs((q - P(1, 2, 0)).Magnitude - 2)));
         output.WriteLine($"deviation {curve.Report.Deviation:G3} (measured here {worst:G3}), tolerance {curve.Report.AppliedTolerance:G3}, pieces {curve.Report.Pieces}");
         Assert.True(worst <= curve.Report.AppliedTolerance, $"{worst}");
-        Assert.True(curve.Report.Deviation <= curve.Report.AppliedTolerance);
+        Assert.True(curve.Report.Deviation.Value <= curve.Report.AppliedTolerance);
         Assert.Equal(1e-4, curve.Report.AppliedTolerance);   // the default: the size (about 28) is large enough
         Assert.True(curve.Edge.IsClosed);
         Assert.Equal((0.0, 1.0), (curve.Report.Start, curve.Report.End));
         Assert.Equal(1, curve.Report.Branches);
         Assert.False(curve.Report.Exact);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.CurveApproximate);
-        Assert.True(warning.TryGetValue("deviation", out double said) && said == curve.Report.Deviation);
+        Assert.True(warning.TryGetValue("deviation", out double said) && said == curve.Report.Deviation.Value);
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         double off = Along(cut.Value.Edge).Max(q => Math.Max(Math.Abs(q.X - 4), Math.Abs(q.Z - 0.4 * q.Y)));
         output.WriteLine($"section deviation {cut.Value.Report.Deviation:G3}, measured here {off:G3}, exact {cut.Value.Report.Exact}");
         Assert.True(off <= cut.Value.Report.AppliedTolerance);
-        Assert.True(cut.Value.Report.Deviation >= off - 1e-14);
+        Assert.True(cut.Value.Report.Deviation.Value >= off - 1e-14);
     }
 
     [Fact]
@@ -347,7 +347,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(Math.Sqrt(q.Y * q.Y + q.Z * q.Z) - 1), Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 2)));
         output.WriteLine($"deviation {r.Deviation:G3} (measured here {worst:G3}), pieces {r.Pieces}, exact {r.Exact}, tolerance {r.AppliedTolerance:G3}");
         Assert.True(worst <= r.AppliedTolerance, $"{worst}");
-        Assert.True(r.Deviation >= worst, "the report's figure must not understate what is found here");
+        Assert.True(r.Deviation.Value >= worst, "the report's figure must not understate what is found here");
         Assert.True(Along(made.Value.Edge).All(q => q.X > 1.7));
         Assert.True(made.Value.Edge.IsClosed);
     }
@@ -461,7 +461,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(q.Z - q.X * q.Y / 10) / Math.Sqrt(1 + (q.X * q.X + q.Y * q.Y) / 100), Math.Abs((q - P(5, 5, 2.5)).Magnitude - 3)));
         output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}, pieces {r.Pieces}, exact {r.Exact}");
         Assert.True(worst <= r.AppliedTolerance);
-        Assert.True(r.Deviation >= worst);
+        Assert.True(r.Deviation.Value >= worst);
         Assert.True(made.Value.Edge.IsClosed);
     }
 

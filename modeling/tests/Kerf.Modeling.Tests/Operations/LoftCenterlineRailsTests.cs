@@ -126,7 +126,7 @@ public class LoftCenterlineRailsTests
         var tilt = LargestOffPlane(part, path);
         Assert.True(tilt <= Math.Max(1e-6, 1e-9 * size), $"{what}: off plane {tilt}");
         Assert.Equal(rails.Count, made.Value.Report.Rails.Length);
-        Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, tol));
+        Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation.Value, 0, tol));
         Console.WriteLine($"{what}: rails off {off:G3}, off plane {tilt:G3}, {made.Value.Report.PoleCount} poles, degree {made.Value.Report.LargestDegree}, fitted {made.Value.Report.Centerline!.Fitted}/{string.Join(",", made.Value.Report.Rails.Select(r => r.Fitted))}");
     }
 

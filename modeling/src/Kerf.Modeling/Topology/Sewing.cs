@@ -408,21 +408,24 @@ internal static class Sewing
             // side); each point's distance to it, its largest over the opening's edges measured (decision 94507)
             var mine = new HashSet<int>(edges.Select(e => position[e]));
             bool alone = chains.Count == 1;
-            double? gap = null;
+            Figure? gap = null;
             Point3D? gapAt = null;
             if (!(alone && edges.Count == 1))
             {
                 double largest = 0;
+                bool capped = false;
                 Point3D where = default;
                 foreach (var edge in edges)
                 {
                     int self = position[edge];
-                    var (g, p, _) = SewingGaps.Largest((Edge)edge, q => index.Nearest(q, k => k == self || (!alone && mine.Contains(k))));
+                    var (g, p, thinned) = SewingGaps.Largest((Edge)edge, q => index.Nearest(q, k => k == self || (!alone && mine.Contains(k))));
+                    capped |= thinned;
                     if (g > largest || where == default)
                         (largest, where) = (g, p);
                 }
+                // Measured, or at least where an edge's sampling was capped (decisions 94510, 97601)
                 if (double.IsFinite(largest))
-                    (gap, gapAt) = (largest, where);
+                    (gap, gapAt) = (new Figure(largest, capped ? FigureBasis.AtLeast : FigureBasis.Measured), where);
             }
             openings.Add(new Opening([.. edges.Select(Given)], loop, gap, gapAt));
         }

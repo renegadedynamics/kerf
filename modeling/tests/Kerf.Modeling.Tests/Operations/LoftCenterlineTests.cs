@@ -106,7 +106,7 @@ public class LoftCenterlineTests
         var report = made.Value.Report.Centerline!;
         Assert.Equal(!exact, report.Fitted);
         Assert.Equal(count, report.Crossings.Length);
-        Assert.True(report.Deviation <= (exact ? 1e-10 : 1e-7), $"deviation {report.Deviation}");
+        Assert.True(report.Deviation.Value <= (exact ? 1e-10 : 1e-7), $"deviation {report.Deviation.Value}");
         Assert.True(report.LargestTilt.Radians <= (exact ? 1e-12 : 1e-7), $"tilt {report.LargestTilt.Radians}");
         Assert.True(report.TightestRatio < 1);
         Assert.True(LargestOffPlane(made.Value, path) <= 1e-6, $"off plane {LargestOffPlane(made.Value, path)}");
@@ -146,7 +146,7 @@ public class LoftCenterlineTests
         // (review 1, N4: the warning, not a bound, so a larger stray isn't hidden)
         if (rule == LoftInterpolation.NoOvershoot)
         {
-            Assert.True(made.Value.Report.Overshoot.Largest > 0, $"overshoot {made.Value.Report.Overshoot.Largest}");
+            Assert.True(made.Value.Report.Overshoot.Largest.Value > 0, $"overshoot {made.Value.Report.Overshoot.Largest.Value}");
             Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         }
     }
@@ -601,7 +601,7 @@ public class LoftCenterlineTests
         Console.WriteLine($"volume {part.Volume:R} against {Math.PI * length:R} ({(part.Volume - Math.PI * length) / (Math.PI * length):G3}), valid {part.IsValid}, fitted {report.Centerline!.Fitted}, deviation {report.Centerline.Deviation:G3}, poles {report.PoleCount}, tightest {report.Centerline.TightestRadius:G6}");
         Assert.True(part.IsValid);
         Assert.True(report.Centerline.Fitted);
-        Assert.True(report.Centerline.Deviation <= 4e-7, $"deviation {report.Centerline.Deviation}");
+        Assert.True(report.Centerline.Deviation.Value <= 4e-7, $"deviation {report.Centerline.Deviation.Value}");
         var expected = Math.PI * length;
         Assert.True(Math.Abs(part.Volume - expected) <= 1e-6 * expected, $"{part.Volume} against {expected}");
         // The ends: each a unit disk centered on the centerline's end, square to it there
@@ -670,7 +670,7 @@ public class LoftCenterlineTests
         Assert.True(part.IsValid);
         var report = made.Value.Report.Centerline!;
         Assert.True(report.Fitted);
-        Assert.True(report.Deviation <= 1e-7, $"deviation {report.Deviation}");
+        Assert.True(report.Deviation.Value <= 1e-7, $"deviation {report.Deviation.Value}");
 
         // The length: the derivative 25 Σ (P[i+1] − P[i]) B(24, i) by de Casteljau, 5-point Gauss-Legendre on 400 pieces
         double Speed(double t)

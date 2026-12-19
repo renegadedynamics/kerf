@@ -85,13 +85,13 @@ public class NetworkFitTests(ITestOutputHelper output)
         Say(name, network);
         Assert.False(network.Report.Exact);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkApproximate);
-        Assert.True(warning.TryGetValue("deviation", out var said) && said == network.Report.Deviation);
+        Assert.True(warning.TryGetValue("deviation", out var said) && said == network.Report.Deviation.Value);
         Assert.True(warning.TryGetValue("fit", out var fit) && fit == 1);
-        Assert.True(network.Report.Deviation <= network.Report.AppliedTolerance);
+        Assert.True(network.Report.Deviation.Value <= network.Report.AppliedTolerance);
         double off = Off(network, sections.Concat(rails));
         output.WriteLine(FormattableString.Invariant($"  measured here: {off:G3}"));
-        Assert.True(off <= network.Report.Deviation + 1e-9, $"{off} against the report's {network.Report.Deviation}");
-        Assert.All(network.Report.Sections.Concat(network.Report.Rails), c => Assert.True(c.Deviation <= network.Report.Deviation));
+        Assert.True(off <= network.Report.Deviation.Value + 1e-9, $"{off} against the report's {network.Report.Deviation.Value}");
+        Assert.All(network.Report.Sections.Concat(network.Report.Rails), c => Assert.True(c.Deviation.Value <= network.Report.Deviation.Value));
         Assert.Equal(SurfaceFoldOutcome.Proved, Surfaces.Folds(network.Faces().Single()).Value.Outcome);
         return network;
     }
@@ -170,7 +170,7 @@ public class NetworkFitTests(ITestOutputHelper output)
         var network = Fitted($"saddle {n}x{m}, fitted", sections, rails);
         foreach (var p in Grid(network))
             Assert.True(Math.Abs(p.Z - p.X * p.Y / 10) <= 1e-9, $"{p}: z {p.Z} against {p.X * p.Y / 10}");
-        Assert.True(network.Report.Deviation <= 1e-9);
+        Assert.True(network.Report.Deviation.Value <= 1e-9);
         // Lines fit on the blending functions' own knots: one span up to four curves across, one more for each after
         var surface = SurfaceOf(network);
         Assert.Equal((Math.Max(4, m), Math.Max(4, n)), (surface.ControlPoints.RowCount, surface.ControlPoints.ColumnCount));
@@ -254,7 +254,7 @@ public class NetworkFitTests(ITestOutputHelper output)
         var loose = Fitted("hull, 0.02", sections, rails, Within with { Tolerance = 0.02 });
         Assert.Equal(0.02, loose.Report.AppliedTolerance);
         Assert.True(loose.Report.PoleCount < tight.Report.PoleCount, $"{loose.Report.PoleCount} against {tight.Report.PoleCount}");
-        Assert.True(loose.Report.Deviation > tight.Report.Deviation);
+        Assert.True(loose.Report.Deviation.Value > tight.Report.Deviation.Value);
 
         // 1e-12: no cubic on 128 spans is that near a spline of other knots; refused, never built, with the curve and figure
         var error = Refused(NetworkSurface.Make(Shapes(sections), Shapes(rails), Within with { Tolerance = 1e-12 }), ModelingDiagnostics.NetworkInexact);
@@ -359,14 +359,14 @@ public class NetworkFitTests(ITestOutputHelper output)
         double here = ToothOff(network, curve, x0, e);
         output.WriteLine(FormattableString.Invariant($"  at 0.05: stated {network.Report.Deviation:G4}, about the tooth here {here:G4}"));
         Assert.True(here > 1e-4, $"the tooth isn't one: {here}");
-        Assert.True(here <= network.Report.Deviation * (1 + 1e-6) + 1e-12, $"{here} against the report's {network.Report.Deviation}");
+        Assert.True(here <= network.Report.Deviation.Value * (1 + 1e-6) + 1e-12, $"{here} against the report's {network.Report.Deviation.Value}");
         var error = Refused(NetworkSurface.Make(Shapes(first), Shapes(second), Within), ModelingDiagnostics.NetworkInexact);
         Assert.True(error.TryGetValue("deviation", out var deviation) && deviation >= 0.5 * here, $"{deviation} against {here}");
         // Exactly: built through the tooth, or refused; never built off it
         var exact = NetworkSurface.Make(Shapes(first), Shapes(second));
         output.WriteLine($"  exact: {(exact.IsSuccess ? FormattableString.Invariant($"built, stated {exact.Value.Report.Deviation:G3}, here {ToothOff(exact.Value, curve, x0, e):G3}") : string.Join("; ", exact.Diagnostics.Select(d => d.Code)))}");
         if (exact.IsSuccess)
-            Assert.True(ToothOff(exact.Value, curve, x0, e) <= exact.Value.Report.Deviation + 1e-9);
+            Assert.True(ToothOff(exact.Value, curve, x0, e) <= exact.Value.Report.Deviation.Value + 1e-9);
     }
 
     [Fact]
@@ -418,12 +418,12 @@ public class NetworkFitTests(ITestOutputHelper output)
         Say("toothed, 0.05", network);
         double off = Off(network, sections);
         output.WriteLine(FormattableString.Invariant($"  measured here: {off:G3}"));
-        Assert.True(off <= network.Report.Deviation + 1e-9, $"{off} against the report's {network.Report.Deviation}");
-        Assert.True(network.Report.Sections[1].Deviation >= 0.5 * height, $"{network.Report.Sections[1].Deviation}");
+        Assert.True(off <= network.Report.Deviation.Value + 1e-9, $"{off} against the report's {network.Report.Deviation.Value}");
+        Assert.True(network.Report.Sections[1].Deviation.Value >= 0.5 * height, $"{network.Report.Sections[1].Deviation.Value}");
 
         // The exact surface through it holds the tooth: its measure, on the same samples, is unchanged at rounding
         var exact = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails)));
-        Assert.True(exact.Report.Exact && exact.Report.Deviation <= 1e-9 && Off(exact, sections) <= 1e-9, $"{exact.Report.Deviation}");
+        Assert.True(exact.Report.Exact && exact.Report.Deviation.Value <= 1e-9 && Off(exact, sections) <= 1e-9, $"{exact.Report.Deviation.Value}");
     }
 
     // The spirals of NetworkSurfaceTests: two sections, each a spline round a spiral for a turn and a sixth (or to `to`),
@@ -465,7 +465,7 @@ public class NetworkFitTests(ITestOutputHelper output)
         // rest (it was a sliver past the section, refused as a fold)
         var (ls, lr) = Spirals(5, [0, 2.0, 3.5, 5.0], lengthened: 1, on: 2e-5);
         var longer = Fitted("spirals, a rail 2e-5 long", ls, lr);
-        Assert.True(longer.Report.Rails[1].Deviation >= 1.9e-5, $"{longer.Report.Rails[1].Deviation}");
+        Assert.True(longer.Report.Rails[1].Deviation.Value >= 1.9e-5, $"{longer.Report.Rails[1].Deviation.Value}");
         Assert.True(Built(NetworkSurface.Make(Shapes(ls), Shapes(lr))).Report.Exact);
 
         // One rail running on a whole millimeter past it, the others not: no one place for the fitted surface to end, so

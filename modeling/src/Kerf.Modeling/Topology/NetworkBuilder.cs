@@ -407,8 +407,10 @@ internal static partial class NetworkBuilder
         if (!validation.IsValid)
             throw Failures.Invalid(face, validation, "The network surface");
 
-        var report = new NetworkSurfaceReport(!gordon.IsApproximate, tolerance, final.Deviation, cornerGap,
-            sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, ripple.Ratio,
+        // Measured (decision 97601): every curve's knot spans, every peak that counts refined; the ripple on a 5 x 5 grid a
+        // cell, so at least
+        var report = new NetworkSurfaceReport(!gordon.IsApproximate, tolerance, new Figure(final.Deviation, FigureBasis.Measured), cornerGap,
+            sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, new Figure(ripple.Ratio, FigureBasis.AtLeast),
             [.. sections.Select(c => final.Curves[c])], [.. rails.Select(c => final.Curves[c])]);
         return (face, report);
     }
@@ -451,7 +453,7 @@ internal static partial class NetworkBuilder
             return null;
         CheckPoles(fit.Surface, shapes);
         // Its figure (Deviation) is the measure below, set once measured
-        var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU], double.NaN);
+        var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU], default);
         var measured = Measure(fit.Surface, sections, rails, gordon, tolerance, token);
         // Each curve's figure: the larger of the surface measured against it and its fitted curve against it
         var curves = new Dictionary<Strand, NetworkCurveReport>();
@@ -460,11 +462,11 @@ internal static partial class NetworkBuilder
         foreach (var (strand, report) in measured.Curves)
         {
             double fitted = (strand.IsSection ? fit.SectionDeviation : fit.RailDeviation)[strand.Index];
-            curves[strand] = report with { Deviation = Math.Max(report.Deviation, fitted) };
+            curves[strand] = report with { Deviation = new Figure(Math.Max(report.Deviation.Value, fitted), FigureBasis.Measured) };
             largest = Math.Max(largest, fitted);
         }
         measured = measured with { Deviation = largest, Curves = curves };
-        gordon = gordon with { Deviation = largest };
+        gordon = gordon with { Deviation = new Figure(largest, FigureBasis.Measured) };
         if (measured.Deviation <= tolerance)
             return (gordon, measured);
         if (!refuse)
@@ -940,7 +942,7 @@ internal static partial class NetworkBuilder
                 if (d > off)
                     (off, offAt) = (d, q);
             }
-            curves[strand] = new NetworkCurveReport(strand.Index, order, reversed, off);
+            curves[strand] = new NetworkCurveReport(strand.Index, order, reversed, new Figure(off, FigureBasis.Measured));
             if (off > largest)
                 (largest, worst) = (off, (strand, offAt));
         }

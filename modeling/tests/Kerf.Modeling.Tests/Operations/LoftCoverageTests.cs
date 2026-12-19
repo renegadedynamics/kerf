@@ -204,7 +204,7 @@ public class LoftCoverageTests
             return Holed(Circle(5, frame), Circle(1.5, off));
         }
         var made = Built([Section(0), Section(45), Section(90)], new ModelLoftOptions { Interpolation = rule });
-        Assert.InRange(made.Report.Overshoot.Largest, 0, 1e-9);
+        Assert.InRange(made.Report.Overshoot.Largest.Value, 0, 1e-9);
         // Straight down the middle of the bend the hole's off centre: the solid holds the volume of the tube less the hole's
         Assert.Single(made.Report.Holes);
     }

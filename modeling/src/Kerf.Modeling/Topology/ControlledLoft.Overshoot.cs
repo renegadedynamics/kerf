@@ -142,9 +142,12 @@ internal static partial class ControlledLoft
             if (candidate.Excess > candidate.Measure.Floor)
                 each[candidate.Span] = Math.Max(each[candidate.Span], candidate.Excess / scale);
         if (best.Measure is not { } worst)
-            return new LoftReport.OvershootReport { Largest = 0, Span = 0, At = points[0, 0], Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
+            // Proved there is none: Measured until the cell proof's rounding is audited (decision 97601); else nothing found
+            // past the floor by sampling, at least
+            return new LoftReport.OvershootReport { Largest = new Figure(0, proved ? FigureBasis.Measured : FigureBasis.AtLeast), Span = 0, At = points[0, 0], Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
         each[best.Span] = best.Excess / scale;
-        return new LoftReport.OvershootReport { Largest = best.Excess / scale, Span = best.Span, At = worst.PointAt(best.U, best.V), Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
+        // Sampled, only the largest few refined: at least (decision 97601)
+        return new LoftReport.OvershootReport { Largest = new Figure(best.Excess / scale, FigureBasis.AtLeast), Span = best.Span, At = worst.PointAt(best.U, best.V), Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
     }
 
     /// <summary>Whether a cell is proved to keep between its sections (see <see cref="Overshoot"/>).</summary>
@@ -419,7 +422,7 @@ internal static partial class ControlledLoft
         var k = sections.Count;
         bool Turns(int span) => sections[span].Normal.Cross(sections[(span + 1) % k].Normal).Magnitude > LeastBend;
         var threshold = rule == LoftInterpolation.Smooth ? SmoothOvershoot : RuleOvershoot;
-        if (!(overshoot.Largest > threshold))
+        if (!(overshoot.Largest.Value > threshold))
             return;
         var s = overshoot.Span;
         var at = overshoot.At;
@@ -447,7 +450,7 @@ internal static partial class ControlledLoft
             var hint = "";
             if (provedAt is not null)
             {
-                var before = overshoot.Largest;
+                var before = overshoot.Largest.Value;
                 foreach (var f in new[] { 0.5, 0.25, 0.1 })
                 {
                     var (holds, largest) = provedAt(f);
@@ -475,8 +478,8 @@ internal static partial class ControlledLoft
             why += $" The curvature end at {named} bends its end span as the faces do, which can carry a NoOvershoot loft past its sections as far as a Smooth loft, or further.{hint}";
         }
         var warning = Diagnostic.Warning(ModelingDiagnostics.LoftOvershoot, string.Create(CultureInfo.InvariantCulture,
-            $"The loft strays past its sections between sections {s + 1} and {(s + 1) % k + 1} by {overshoot.Largest:G3} of its largest section's size, at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), past {threshold:G1} for a {rule} loft.{why}"))
-            .WithValue("largest", overshoot.Largest).WithValue("span", s).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)
+            $"The loft strays past its sections between sections {s + 1} and {(s + 1) % k + 1} by {overshoot.Largest.Value:G3} of its largest section's size, at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), past {threshold:G1} for a {rule} loft.{why}"))
+            .WithValue("largest", overshoot.Largest.Value).WithValue("span", s).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)
             .WithValue("threshold", threshold);
         if (proved is { } factor)
             foreach (var (_, condition, name) in curving)

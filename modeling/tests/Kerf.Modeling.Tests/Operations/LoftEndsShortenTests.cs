@@ -83,7 +83,7 @@ public class LoftEndsShortenTests
     private static void Shortened(LoftReport.EndReport end, double[] bounds, BoundingBox box, double room = 0.35)
     {
         Assert.True(end.Proved);
-        Assert.InRange(end.CurvatureFromRequestedBound!.Value, 0, 1e-6);
+        Assert.InRange(end.CurvatureFromRequestedBound!.Value.Value, 0, 1e-6);
         Assert.Null(((SectionCondition.Curvature)end.Requested).Weight);
         // Shortened where the default length strays (at w = 0.5 with both ends it doesn't, so the default stands)
         Assert.InRange(end.Weight!.Value, 1e-5, 1);
@@ -107,7 +107,7 @@ public class LoftEndsShortenTests
         {
             // Not a balloon by the trigger's measure: within the loft's size, the larger of its largest section's size and
             // the span's length (S2 of review 1: both ends at w = 0.1 stray 1.61 of the section's size, 0.96 of the span's)
-            Assert.InRange(report.Overshoot.Largest, 0, Math.Max(1, report.Overshoot.Lengths.Max()));
+            Assert.InRange(report.Overshoot.Largest.Value, 0, Math.Max(1, report.Overshoot.Lengths.Max()));
             Assert.DoesNotContain(diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened);
             return;
         }
@@ -119,7 +119,7 @@ public class LoftEndsShortenTests
         // N4 of review 2: the shortened share is named apart from loft-overshoot's "largest" (a share of the section's size)
         Assert.True(said.TryGetValue("largest-of-loft", out var now) && now >= 0 && now < was);
         Assert.False(said.TryGetValue("largest", out _));
-        Assert.InRange(report.Overshoot.Largest, 0, 5e-2);
+        Assert.InRange(report.Overshoot.Largest.Value, 0, 5e-2);
         Shortened(end, bounds, box, room);
     }
 
@@ -214,7 +214,7 @@ public class LoftEndsShortenTests
             new ModelLoftOptions { Start = new SectionCondition.Curvature([Rational(1e-3)], weight) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(weight, made.Value.Report.Start!.Weight);
-        Assert.True(made.Value.Report.Overshoot.Largest > 1e3);
+        Assert.True(made.Value.Report.Overshoot.Largest.Value > 1e3);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened);
     }
@@ -269,7 +269,7 @@ public class LoftEndsShortenTests
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.Equal(1, made.Value.Report.Start!.Weight);
             if (w == 1)
-                Assert.Equal(0.125, made.Value.Report.Overshoot.Largest, 3e-3);
+                Assert.Equal(0.125, made.Value.Report.Overshoot.Largest.Value, 3e-3);
             return made.Value.Surface;
         }
         var (free, one) = (Made(null), Made(1));
@@ -289,7 +289,7 @@ public class LoftEndsShortenTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Report.Start!.Weight < 1);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened && d.TryGetValue("section", out var section) && section == 0);
-        Assert.InRange(made.Value.Report.Overshoot.Largest, 0, 1);
+        Assert.InRange(made.Value.Report.Overshoot.Largest.Value, 0, 1);
         foreach (var x in new[] { 0.5, 1, 3, 5, 7, 9, 9.5 })
             Assert.InRange(Strays(made.Value.Surface, P(x, 0, 0), new Vector3D(0, 1, 0), 0.1), 0, 1e-6);
     }
@@ -351,7 +351,7 @@ public class LoftEndsShortenTests
             new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Report.Start!.Weight < 1);
-        Assert.InRange(made.Value.Report.Overshoot.Largest, 0, 5e-2);
+        Assert.InRange(made.Value.Report.Overshoot.Largest.Value, 0, 5e-2);
         // The closed form, in a frame moved to the section (exact differences), its curvature 0.08/(w² scale)
         var by = new Vector3D(-offset, 0, 0);
         foreach (var x in new[] { 0.25, 1, 2.5, 5, 7.5, 9, 9.75 })
