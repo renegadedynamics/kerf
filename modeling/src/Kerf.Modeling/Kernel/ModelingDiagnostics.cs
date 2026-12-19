@@ -603,9 +603,10 @@ public static class ModelingDiagnostics
     public static DiagnosticCode FaceFailed { get; } = new("modeling.face-failed");
 
     /// <summary>
-    /// Faces couldn't be sewn into a sheet (decision 3045): a face that is neither planar nor cylindrical (or a cylinder of
-    /// no radius), faces that don't sew into one connected shell, or a shell that isn't valid or has an edge shared by more
-    /// than two faces: <c>modeling.sheet-failed</c>, carrying the faces or the shell.
+    /// Faces couldn't be sewn into a sheet (decisions 3045 and 94504): faces that don't sew into one connected shell, or a
+    /// shell that isn't valid or has an edge shared by more than two faces; and, for a sheet's 2D fillet or chamfer and
+    /// <c>CutSheet</c>, a face that is neither planar nor cylindrical (or a cylinder of no radius) (<see cref="Operations.Sew"/>
+    /// takes faces of any surface): <c>modeling.sheet-failed</c>, carrying the faces or the shell.
     /// </summary>
     public static DiagnosticCode SheetFailed { get; } = new("modeling.sheet-failed");
 
@@ -974,37 +975,65 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchFillDeclined { get; } = new("modeling.patch-fill-declined");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> don't close: sewn, they leave free edges,
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/> don't close: sewn, they leave free edges,
     /// which are its shapes, their number its <c>count</c> value: <c>modeling.enclose-open</c>.
     /// </summary>
     public static DiagnosticCode EncloseOpen { get; } = new("modeling.enclose-open");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> close, but don't make one valid solid: a face
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/> close, but don't make one valid solid: a face
     /// was left out by the sewing, they sew into more than one shell, or the solid isn't valid. Its shapes are what was
     /// made: <c>modeling.enclose-invalid</c>.
     /// </summary>
     public static DiagnosticCode EncloseInvalid { get; } = new("modeling.enclose-invalid");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/>, sewn, have edges on more than two faces (a
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, sewn, have edges on more than two faces (a
     /// fin, or a face doubled), so they bound no one solid. Value <c>count</c>; the edges are its shapes:
     /// <c>modeling.enclose-not-manifold</c>.
     /// </summary>
     public static DiagnosticCode EncloseNotManifold { get; } = new("modeling.enclose-not-manifold");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> cross one another away from the edges they
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/> cross one another away from the edges they
     /// share (a roof pushed through the floor), so the solid would pass through itself, though the validity check passes it.
     /// The two faces are its shapes: <c>modeling.enclose-self-intersects</c>.
     /// </summary>
     public static DiagnosticCode EncloseSelfIntersects { get; } = new("modeling.enclose-self-intersects");
 
     /// <summary>
-    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> close, but enclose no volume to speak of
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/> close, but enclose no volume to speak of
     /// (under a millionth of their box's). Value <c>volume</c>: <c>modeling.enclose-no-volume</c>.
     /// </summary>
     public static DiagnosticCode EncloseNoVolume { get; } = new("modeling.enclose-no-volume");
+
+    /// <summary>
+    /// One opening of the faces given to <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, after its
+    /// <see cref="EncloseOpen"/> failure, one for each (decision 94503): its loop of free edges its shape (a wire
+    /// <see cref="Patch"/> can span; its edges where they don't close into one loop). Values <c>opening</c> (from 1),
+    /// <c>edges</c>, and, where there is another opening, <c>gap</c> (mm, its largest distance from another opening's edges)
+    /// and <c>x</c>, <c>y</c>, <c>z</c> (where): <c>modeling.enclose-opening</c>. An info.
+    /// </summary>
+    public static DiagnosticCode EncloseOpening { get; } = new("modeling.enclose-opening");
+
+    /// <summary>
+    /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/>,
+    /// <see cref="Operations.Openings"/>, or a sheet's 2D fillet, chamfer or <c>CutSheet</c> closed a gap between edges further apart than their own tolerances allow (the sum
+    /// of the two largest), within the sewing tolerance (decision 94502). The sewn edges carry tolerances that cover it.
+    /// Values <c>gap</c> (mm, the largest), <c>tolerance</c> (what the edges there allow), <c>count</c> (edges) and
+    /// <c>x</c>, <c>y</c>, <c>z</c> (where); the sewn edges are its shapes: <c>modeling.sew-tolerance-raised</c> (decision 94507 measures it).
+    /// </summary>
+    public static DiagnosticCode SewToleranceRaised { get; } = new("modeling.sew-tolerance-raised");
+
+    /// <summary>
+    /// The sewing of <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/>, <see cref="Operations.Sew"/>,
+    /// <see cref="Operations.Openings"/> or a sheet's 2D fillet, chamfer or <c>CutSheet</c> made an edge further from its
+    /// own faces than the tolerance it states, closing a gap past that tolerance: the result would understate its
+    /// tolerance, so it is refused (decision 94509). Values <c>distance</c> (the edge from its faces), <c>tolerance</c>
+    /// (what it states), <c>gap</c> (what it closed), <c>x</c>, <c>y</c>, <c>z</c>; the edge and its faces are its shapes:
+    /// <c>modeling.sew-inconsistent</c>.
+    /// </summary>
+    public static DiagnosticCode SewInconsistent { get; } = new("modeling.sew-inconsistent");
 
     // ---- Wireframe: reference points, splines through points, joined curves (decisions 3411 to 3416) ----
 
@@ -1030,9 +1059,49 @@ public static class ModelingDiagnostics
     /// <summary>
     /// <see cref="ReferencePoints.Intersection(Edge, Face)"/> found other than one crossing or touch and no stretch:
     /// <c>modeling.intersection-count</c>, with the values <c>crossings</c>, <c>touches</c> and <c>stretches</c> (decision
-    /// 3229). <see cref="ReferencePoints.Intersections"/> gives them all.
+    /// 3229). <see cref="ReferencePoints.Intersections"/> gives them all. Also a <see cref="ProjectedCurve"/> or
+    /// <see cref="SectionCurve"/> with no curve or several and no <c>Near</c> point to choose one, or two equally near it:
+    /// the value <c>branches</c>, each branch among its shapes, after the inputs (decision 94702).
     /// </summary>
     public static DiagnosticCode IntersectionCount { get; } = new("modeling.intersection-count");
+
+    /// <summary>
+    /// A warning: a <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> isn't the true curve but a fit to it, measured
+    /// within its tolerance: <c>modeling.curve-approximate</c>, with the values <c>deviation</c> (the largest distance
+    /// measured from the true projection or section, in mm) and <c>tolerance</c> (decision 94703).
+    /// </summary>
+    public static DiagnosticCode CurveApproximate { get; } = new("modeling.curve-approximate");
+
+    /// <summary>
+    /// A <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> couldn't be made within its tolerance: the fit, at its
+    /// most points, or the section the kernel found, is measured further than the tolerance from the true curve:
+    /// <c>modeling.curve-inexact</c>, with the values <c>deviation</c>, <c>tolerance</c>, <c>x</c>, <c>y</c>, <c>z</c>
+    /// (where it is furthest) (decision 94703).
+    /// </summary>
+    public static DiagnosticCode CurveInexact { get; } = new("modeling.curve-inexact");
+
+    /// <summary>
+    /// A <see cref="ProjectedCurve"/> (or the two-view <see cref="SectionCurve.FromViews"/>) whose curve, projected, meets
+    /// none of the faces anywhere along it, or only at points: <c>modeling.projection-misses</c>, with the value
+    /// <c>touches</c>, the number of single points where it meets them (decision 94702).
+    /// </summary>
+    public static DiagnosticCode ProjectionMisses { get; } = new("modeling.projection-misses");
+
+    /// <summary>
+    /// A <see cref="SectionCurve"/> of two faces that only touch: at points, with no curve through them (the values
+    /// <c>touches</c>, <c>x</c>, <c>y</c>, <c>z</c>, the first point), or along a curve where they are tangent, which the
+    /// kernel's section doesn't give in closed form (the values <c>angle</c>, the largest angle between the faces along it,
+    /// radians, and <c>x</c>, <c>y</c>, <c>z</c>), that lie on each other over an area (the values <c>overlap</c> 1 and
+    /// <c>x</c>, <c>y</c>, <c>z</c>), or that meet so nearly tangent that where the curve lies can't be measured (the values
+    /// <c>x</c>, <c>y</c>, <c>z</c>): <c>modeling.intersection-tangent</c> (decision 94704).
+    /// </summary>
+    public static DiagnosticCode IntersectionTangent { get; } = new("modeling.intersection-tangent");
+
+    /// <summary>
+    /// A <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> took longer than its options' <c>Timeout</c>:
+    /// <c>modeling.curve-timed-out</c>, with the value <c>limit</c> (s) (decision 94705).
+    /// </summary>
+    public static DiagnosticCode CurveTimedOut { get; } = new("modeling.curve-timed-out");
 
     /// <summary>
     /// Two points of a spline in a row (or the last and first of a periodic one) are closer than

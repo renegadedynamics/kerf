@@ -20,7 +20,7 @@ public class SectionCurvesFaceBoundsTests
     private static Face Patch(Surface surface, double u0, double u1, double v0, double v1) =>
         Face.FromSurface(surface, (new Interval(u0, u1), new Interval(v0, v1))).Value;
 
-    private static double Length(SectionCurve c)
+    private static double Length(SectionPiece c)
     {
         double l = 0;
         Point3D prev = c.Curve.Evaluate(c.Range.Minimum);
@@ -38,7 +38,7 @@ public class SectionCurvesFaceBoundsTests
     // Every sample of every curve inside the plane face's square [-h, h]² (in the plane's own x, y): a curve must not leave a face
     private static void AssertInsideSquare(SectionCurves found, Func<Point3D, (double X, double Y)> inPlane, double h, double tolerance)
     {
-        foreach (SectionCurve c in found.Curves)
+        foreach (SectionPiece c in found.Curves)
         {
             for (int k = 0; k <= 200; k++)
             {
@@ -132,7 +132,7 @@ public class SectionCurvesFaceBoundsTests
         Result<SectionCurves> made = BooleanOperations.SectionCurves(sphere, cylinder);
 
         Assert.True(made.IsSuccess, made.Error?.Message);
-        SectionCurve circle = Assert.Single(made.Value.Curves);
+        SectionPiece circle = Assert.Single(made.Value.Curves);
         Assert.Empty(made.Value.Touches);
         Assert.InRange(Length(circle), 2 * Math.PI - 1e-5, 2 * Math.PI + 1e-5);
     }
@@ -180,7 +180,7 @@ public class SectionCurvesFaceBoundsTests
 
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.NotEmpty(made.Value.Curves);
-        foreach (SectionCurve line in made.Value.Curves)
+        foreach (SectionPiece line in made.Value.Curves)
         {
             foreach (double t in new[] { line.Range.Minimum, line.Range.Maximum })
             {

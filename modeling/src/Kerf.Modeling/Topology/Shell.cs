@@ -113,23 +113,25 @@ public static partial class ShellExtensions
     }
 
     /// <summary>
-    /// Faces sewn into a sheet, the sheet invariant checked, and the sewing recorded after the records of whatever
-    /// booleans made the faces.
+    /// Faces sewn into a sheet within <paramref name="tolerance"/>, the sheet invariant checked, and the sewing recorded after
+    /// the records of whatever booleans made the faces. A sheet of the 2D fillets and chamfers and of <c>CutSheet</c> has only
+    /// planar and cylindrical faces; <see cref="Operations.Sew"/>'s, <paramref name="anySurface"/>, any (decision 94504). A
+    /// gap closed past the edges' own tolerances is a warning (<see cref="Sewing.Sew"/>).
     /// </summary>
-    internal static Shell SewnSheet(List<Face> faces, List<ModelHistory> records)
+    internal static Shell SewnSheet(List<Face> faces, List<ModelHistory> records, double tolerance = 1e-6, bool anySurface = false)
     {
         if (faces.Count == 0)
             return default(Shell);
-        foreach (var face in faces)
+        foreach (var face in anySurface ? new List<Face>() : faces)
         {
             if (face.GeometryKind is not (GeometryKind.Plane or GeometryKind.Cylinder))
                 throw Failures.Expected(ModelingDiagnostics.SheetFailed, "A sheet has only planar and cylindrical faces.", shapes: face);
             if (face.GeometryKind == GeometryKind.Cylinder && face.Radius is not > 0)
                 throw Failures.Expected(ModelingDiagnostics.SheetFailed, "A sheet's cylindrical faces need a positive radius.", shapes: face);
         }
-        // BRepBuilderAPI_Sewing's defaults; its history records the faces it rebuilt, the edges and vertices it merged, and
-        // the faces it dropped
-        var sewing = Failures.Get(HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { CheckResult = false }), () => "sew");
+        // BRepBuilderAPI_Sewing's defaults but the tolerance; its history records the faces it rebuilt, the edges and vertices
+        // it merged, and the faces it dropped
+        var sewing = Sewing.Sew(faces, tolerance, checkResult: false, "sew");
         var sewn = TopoUtil.Downcast(sewing.Shape);
         var shell = sewn.IsFace() ? ShellExtensions.MakeFromFaces([(Face)sewn], Constants.Tolerance)   // one face is a sheet of one face
             : sewn.IsShell() ? (Shell)sewn

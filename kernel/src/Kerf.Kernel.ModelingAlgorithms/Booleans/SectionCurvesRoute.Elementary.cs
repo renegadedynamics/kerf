@@ -232,7 +232,7 @@ internal static partial class SectionCurvesRoute
     /// <summary>The error if the section of two elementary faces is proved incomplete or off (decision 93303); null if not, or
     /// if the faces aren't both elementary and rectangular. <paramref name="closedForm"/>: the direct route's answer, all lines
     /// and conics, which skips the grid (2).</summary>
-    internal static Diagnostic? CheckElementary(Face first, Face second, IReadOnlyList<SectionCurve> curves, IReadOnlyList<SectionTouch> touches,
+    internal static Diagnostic? CheckElementary(Face first, Face second, IReadOnlyList<SectionPiece> curves, IReadOnlyList<SectionTouch> touches,
                                                 bool closedForm = false)
     {
         if (Elementary(first, second, curves, touches, closedForm) is not { } found)
@@ -246,7 +246,7 @@ internal static partial class SectionCurvesRoute
         return found.Off is { } off ? Diagnostic.Error(BooleanDiagnostics.SectionCurveOff, off) : null;
     }
 
-    internal static ElementaryFinding? Elementary(Face first, Face second, IReadOnlyList<SectionCurve> curves, IReadOnlyList<SectionTouch> touches,
+    internal static ElementaryFinding? Elementary(Face first, Face second, IReadOnlyList<SectionPiece> curves, IReadOnlyList<SectionTouch> touches,
                                                   bool closedForm = false)
     {
         // The direct route has asked that both are their parameter boxes
@@ -265,7 +265,7 @@ internal static partial class SectionCurvesRoute
         var points = new List<Point3D>(touches.Select(t => t.Point));
         var segments = new List<(Point3D, Point3D)>();
         bool gridded = !closedForm && (curves.Count == 0 || curves.Any(c => !Exact(c.Curve)));
-        foreach (SectionCurve c in gridded ? curves : [])
+        foreach (SectionPiece c in gridded ? curves : [])
         {
             Point3D previous = c.Curve.Evaluate(c.Range.Minimum);
             points.Add(previous);
@@ -399,7 +399,7 @@ internal static partial class SectionCurvesRoute
         // (3) Each curve's points taken to the true intersection (Gauss-Newton on both equations, the least move)
         double worst = 0;
         string? off = null;
-        foreach (SectionCurve c in curves)
+        foreach (SectionPiece c in curves)
         {
             // A line or conic, as made, has no wiggle to miss between 16 points; an approximated curve is taken at 64
             int n = Exact(c.Curve) ? 16 : 64;

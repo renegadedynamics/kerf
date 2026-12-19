@@ -136,7 +136,7 @@ internal static partial class SectionCurvesRoute
 
     private static Result<SectionCurves> Read(Shape section, Face first, Face second)
     {
-        var curves = ImmutableArray.CreateBuilder<SectionCurve>();
+        var curves = ImmutableArray.CreateBuilder<SectionPiece>();
         var ends = new List<Point3D>();
         foreach (Edge edge in ShapeTraversal.AllEdges(section))
         {
@@ -159,7 +159,7 @@ internal static partial class SectionCurvesRoute
                 onFirst = Tool.CurveOnSurface(edge.Oriented(Orientation.Forward), first, out _, out _) ?? onFirst;
                 onSecond = Tool.CurveOnSurface(edge.Oriented(Orientation.Forward), second, out _, out _) ?? onSecond;
             }
-            curves.Add(new SectionCurve(curve, range, onFirst, onSecond, edge.Tolerance));
+            curves.Add(new SectionPiece(curve, range, onFirst, onSecond, edge.Tolerance));
         }
         var points = ImmutableArray.CreateBuilder<SectionTouch>();
         foreach (Vertex vertex in ShapeTraversal.AllVertices(section))
@@ -182,7 +182,7 @@ internal static partial class SectionCurvesRoute
 
     private sealed class Direct
     {
-        public List<SectionCurve> Curves { get; } = [];
+        public List<SectionPiece> Curves { get; } = [];
         public List<SectionTouch> Touches { get; } = [];
         public string? Fallback { get; private init; }
 
@@ -252,7 +252,7 @@ internal static partial class SectionCurvesRoute
             double tolerance = Math.Max(line.Tolerance(), Tolerances.Linear);
             tolerance = Math.Max(tolerance, Deviation(curve, range, onFirst, Tool.Surface(first)!));
             tolerance = Math.Max(tolerance, Deviation(curve, range, onSecond, Tool.Surface(second)!));
-            direct.Curves.Add(new SectionCurve(curve, range, onFirst, onSecond, tolerance));
+            direct.Curves.Add(new SectionPiece(curve, range, onFirst, onSecond, tolerance));
         }
         // The points, as the curves' curves on the faces, come back in the faces' order given, whichever way the intersector
         // took them
@@ -416,8 +416,8 @@ internal static partial class SectionCurvesRoute
     private static string? Clip(Direct direct, ParameterBox first, ParameterBox second)
     {
         bool cutShort = false;
-        var clipped = new List<SectionCurve>(direct.Curves.Count);
-        foreach (SectionCurve curve in direct.Curves)
+        var clipped = new List<SectionPiece>(direct.Curves.Count);
+        foreach (SectionPiece curve in direct.Curves)
         {
             Interval range = curve.Range;
             var cuts = new List<double> { range.Minimum, range.Maximum };
@@ -470,7 +470,7 @@ internal static partial class SectionCurvesRoute
     // piece into a vertex of a face, or not, by its pave filler's rules (a circle grazing a square face's corners from
     // inside comes back as four points while its arcs are up to about 9e-7 long at a tolerance of 1e-7, and as arcs beyond),
     // so the section is asked, and the routes agree
-    private static bool Keep(SectionCurve curve, double start, double end, List<SectionCurve> into)
+    private static bool Keep(SectionPiece curve, double start, double end, List<SectionPiece> into)
     {
         // A piece only roundoff long is a curve's end grazing a side, not a curve
         if (!(end - start > 1e-12 * Math.Max(1, curve.Range.Length)))
@@ -561,7 +561,7 @@ internal static partial class SectionCurvesRoute
     // gives up
     private static string? Leaves(Direct direct, ParameterBox first, ParameterBox second, BooleanOptions options)
     {
-        foreach (SectionCurve curve in direct.Curves)
+        foreach (SectionPiece curve in direct.Curves)
         {
             for (int k = 0; k <= 16; k++)
             {
@@ -856,14 +856,14 @@ internal static partial class SectionCurvesRoute
     private static double Reach(Direct direct, BooleanOptions options)
     {
         double tolerance = Math.Max(options.FuzzyTolerance, Tolerances.Linear);
-        foreach (SectionCurve curve in direct.Curves)
+        foreach (SectionPiece curve in direct.Curves)
         {
             tolerance = Math.Max(tolerance, curve.Tolerance);
         }
         return 10 * tolerance;
     }
 
-    private static bool Near(SectionCurve curve, Point3D point, double reach)
+    private static bool Near(SectionPiece curve, Point3D point, double reach)
     {
         if (curve.Curve.Evaluate(curve.Range.Minimum).DistanceTo(point) <= reach || curve.Curve.Evaluate(curve.Range.Maximum).DistanceTo(point) <= reach)
         {
@@ -877,12 +877,12 @@ internal static partial class SectionCurvesRoute
     // figure eight, where the section splits them): the section's way, which joins and splits them, is asked instead
     private static string? Overlaps(Direct direct)
     {
-        List<SectionCurve> curves = direct.Curves;
+        List<SectionPiece> curves = direct.Curves;
         for (int i = 0; i < curves.Count; i++)
         {
             for (int k = i + 1; k < curves.Count; k++)
             {
-                SectionCurve a = curves[i], b = curves[k];
+                SectionPiece a = curves[i], b = curves[k];
                 double reach = 10 * Math.Max(a.Tolerance, b.Tolerance);
                 // Curves whose boxes are farther apart than the reach can't meet
                 if (Boxed(a, reach).IsOut(Boxed(b, reach)))
@@ -925,7 +925,7 @@ internal static partial class SectionCurvesRoute
     private static bool StopsShort(Face first, Face second, BooleanOptions options, Direct direct)
     {
         Shape? border = null;
-        foreach (SectionCurve curve in direct.Curves)
+        foreach (SectionPiece curve in direct.Curves)
         {
             Point3D start = curve.Curve.Evaluate(curve.Range.Minimum), end = curve.Curve.Evaluate(curve.Range.Maximum);
             double reach = 10 * Math.Max(Math.Max(curve.Tolerance, options.FuzzyTolerance), Tolerances.Linear);
@@ -949,7 +949,7 @@ internal static partial class SectionCurvesRoute
     }
 
     // The largest distance from a curve's start to its points, sampled: its size, for telling a closed curve from a piece
-    private static double Size(SectionCurve curve)
+    private static double Size(SectionPiece curve)
     {
         Point3D start = curve.Curve.Evaluate(curve.Range.Minimum);
         double size = 0;
@@ -975,7 +975,7 @@ internal static partial class SectionCurvesRoute
     }
 
     // A curve's box over its range, enlarged by the reach
-    private static Box Boxed(SectionCurve curve, double reach)
+    private static Box Boxed(SectionPiece curve, double reach)
     {
         var box = new Box();
         Add3dCurve.Add(new CurveAdaptor(curve.Curve), curve.Range.Minimum, curve.Range.Maximum, reach, ref box);

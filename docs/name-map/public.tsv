@@ -33,7 +33,7 @@ Kerf.Booleans.BooleanOperations.Partition			member
 Kerf.Booleans.BooleanOperations.RetryWithSpheresTurned			member	was Kerf.Booleans.BooleanOperations.Turned
 Kerf.Booleans.BooleanOperations.RetryWithVolumeCheck			member	was Kerf.Booleans.BooleanOperations.Retry
 Kerf.Booleans.BooleanOperations.Section			member	
-Kerf.Booleans.BooleanOperations.SectionCurves	IntTools_FaceFace::Perform		member	new in 0.13.0 (decision 92501): two faces' section as geometry (curves with their curves on each face, and points), without the section's shape that BRepAlgoAPI_Section builds; decision 92502 keeps the Modeling name SectionCurve
+Kerf.Booleans.BooleanOperations.SectionCurves	IntTools_FaceFace::Perform		member	new in 0.13.0 (decision 92501): two faces' section as geometry (curves with their curves on each face, and points), without the section's shape that BRepAlgoAPI_Section builds; decision 92502 keeps the Modeling name SectionCurve, and decision 94701 names the kernel's pieces SectionPiece
 Kerf.Booleans.BooleanOperations.Split			member	
 Kerf.Booleans.BooleanOptions			type	
 Kerf.Booleans.BooleanOptions.ApproximateSection			member	
@@ -56,19 +56,19 @@ Kerf.Booleans.CoincidentFaces	BOPAlgo_GlueEnum		enum	was Kerf.Booleans.GlueMode 
 Kerf.Booleans.CoincidentFaces.Full			enum-member	was Kerf.Booleans.GlueMode.Full
 Kerf.Booleans.CoincidentFaces.None			enum-member	was Kerf.Booleans.GlueMode.Off
 Kerf.Booleans.CoincidentFaces.Partial			enum-member	was Kerf.Booleans.GlueMode.Shift
-Kerf.Booleans.SectionCurve	IntTools_Curve		type	new in 0.13.0 (decision 92501): one curve of a two-face section, with its range, its curves on each face and its tolerance
-Kerf.Booleans.SectionCurve.Curve	IntTools_Curve::Curve		member	new in 0.13.0 (decision 92501): the 3D curve
-Kerf.Booleans.SectionCurve.Deconstruct			member	record member; new in 0.13.0 (decision 92501)
-Kerf.Booleans.SectionCurve.Equals			member	record member; new in 0.13.0 (decision 92501)
-Kerf.Booleans.SectionCurve.GetHashCode			member	record member; new in 0.13.0 (decision 92501)
-Kerf.Booleans.SectionCurve.OnFirst	IntTools_Curve::FirstCurve2d		member	new in 0.13.0 (decision 92501): the curve on the first face's surface
-Kerf.Booleans.SectionCurve.OnSecond	IntTools_Curve::SecondCurve2d		member	new in 0.13.0 (decision 92501): the curve on the second face's surface
-Kerf.Booleans.SectionCurve.Range	IntTools_Curve::Bounds		member	new in 0.13.0 (decision 92501): the parameter range of the piece inside both faces
-Kerf.Booleans.SectionCurve.ToString			member	record member; new in 0.13.0 (decision 92501)
-Kerf.Booleans.SectionCurve.Tolerance	IntTools_Curve::Tolerance		member	new in 0.13.0 (decision 92501): the curve's distance from the faces' true section
 Kerf.Booleans.SectionCurves	IntTools_FaceFace		type	new in 0.13.0 (decision 92501): the result of BooleanOperations.SectionCurves, its curves and points
 Kerf.Booleans.SectionCurves.Curves	IntTools_FaceFace::Lines		member	new in 0.13.0 (decision 92501)
 Kerf.Booleans.SectionCurves.Touches	IntTools_FaceFace::Points		member	new in 0.13.0 (decision 92501): isolated points where the faces touch
+Kerf.Booleans.SectionPiece	IntTools_Curve		type	new in 0.13.0 (decision 92501): one piece of a two-face section, with its range, its curves on each face and its tolerance; named SectionPiece by decision 94701, Kerf.Modeling.SectionCurve being the whole curve
+Kerf.Booleans.SectionPiece.Curve	IntTools_Curve::Curve		member	new in 0.13.0 (decision 92501): the 3D curve
+Kerf.Booleans.SectionPiece.Deconstruct			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionPiece.Equals			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionPiece.GetHashCode			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionPiece.OnFirst	IntTools_Curve::FirstCurve2d		member	new in 0.13.0 (decision 92501): the curve on the first face's surface
+Kerf.Booleans.SectionPiece.OnSecond	IntTools_Curve::SecondCurve2d		member	new in 0.13.0 (decision 92501): the curve on the second face's surface
+Kerf.Booleans.SectionPiece.Range	IntTools_Curve::Bounds		member	new in 0.13.0 (decision 92501): the parameter range of the piece inside both faces
+Kerf.Booleans.SectionPiece.ToString			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionPiece.Tolerance	IntTools_Curve::Tolerance		member	new in 0.13.0 (decision 92501): the curve's distance from the faces' true section
 Kerf.Booleans.SectionTouch	IntTools_PntOn2Faces		type	new in 0.13.0 (decision 92501): an isolated point of a two-face section, with its parameters on each face; named apart from Kerf.Modeling.SectionPoint (a loft's point section)
 Kerf.Booleans.SectionTouch.Deconstruct			member	record member; new in 0.13.0 (decision 92501)
 Kerf.Booleans.SectionTouch.Equals			member	record member; new in 0.13.0 (decision 92501)
@@ -3630,6 +3630,12 @@ Kerf.Modeling.EllipticalCenterArc			type
 Kerf.Modeling.EllipticalCenterArc.Make		EllipticalCenterArc	member	decision 3037: the object's own Make; was Operations.MakeEllipticalCenterArc
 Kerf.Modeling.EllipticalStartArc			type	
 Kerf.Modeling.EllipticalStartArc.Make		EllipticalStartArc	member	decision 3037: the object's own Make; was Operations.MakeEllipticalStartArc
+Kerf.Modeling.EncloseOptions			type	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.Default			member	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.Equals			member	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.GetHashCode			member	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.ToString			member	new in 0.13.0 (decision 94501)
+Kerf.Modeling.EncloseOptions.Tolerance			member	new in 0.13.0 (decision 94501)
 Kerf.Modeling.Export2D			type	
 Kerf.Modeling.Export2D.DefaultColorIndex		default_color_index	member	b123d derived (verify)
 Kerf.Modeling.Export2D.DefaultLineType		default_line_type	member	b123d derived (verify)
@@ -4213,6 +4219,9 @@ Kerf.Modeling.ModelingDiagnostics.BridgeLoops			diagnostic	code modeling.bridge-
 Kerf.Modeling.ModelingDiagnostics.BridgeNotContinuous			diagnostic	code modeling.bridge-not-continuous; new in 0.13.0 (decision 92404)
 Kerf.Modeling.ModelingDiagnostics.ChamferFailed		chamfer_failed	diagnostic	code modeling.chamfer-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ConstructionFailed		object_failed	diagnostic	code modeling.construction-failed; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.ObjectFailed
+Kerf.Modeling.ModelingDiagnostics.CurveApproximate			diagnostic	code modeling.curve-approximate; new in 0.13.0 (decision 94703)
+Kerf.Modeling.ModelingDiagnostics.CurveInexact			diagnostic	code modeling.curve-inexact; new in 0.13.0 (decision 94703)
+Kerf.Modeling.ModelingDiagnostics.CurveTimedOut			diagnostic	code modeling.curve-timed-out; new in 0.13.0 (decision 94705)
 Kerf.Modeling.ModelingDiagnostics.CurvesEncloseNothing		curves_enclose_nothing	diagnostic	code modeling.curves-enclose-nothing; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.CurvesLeftOut		curves_left_out	diagnostic	code modeling.curves-left-out; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.DerivationAmbiguous		derivation_ambiguous	diagnostic	code modeling.derivation-ambiguous; b123d derived (verify)
@@ -4224,6 +4233,7 @@ Kerf.Modeling.ModelingDiagnostics.EncloseInvalid			diagnostic	code modeling.encl
 Kerf.Modeling.ModelingDiagnostics.EncloseNoVolume			diagnostic	code modeling.enclose-no-volume; to fill
 Kerf.Modeling.ModelingDiagnostics.EncloseNotManifold			diagnostic	code modeling.enclose-not-manifold; to fill
 Kerf.Modeling.ModelingDiagnostics.EncloseOpen			diagnostic	code modeling.enclose-open; to fill
+Kerf.Modeling.ModelingDiagnostics.EncloseOpening			diagnostic	code modeling.enclose-opening; new in 0.13.0 (decision 94503)
 Kerf.Modeling.ModelingDiagnostics.EncloseSelfIntersects			diagnostic	code modeling.enclose-self-intersects; to fill
 Kerf.Modeling.ModelingDiagnostics.ExtentNotReached		limit_not_reached	diagnostic	code modeling.extent-not-reached; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LimitNotReached
 Kerf.Modeling.ModelingDiagnostics.ExtrudeFailed		extrude_failed	diagnostic	code modeling.extrude-failed; b123d derived (verify)
@@ -4235,6 +4245,7 @@ Kerf.Modeling.ModelingDiagnostics.HoleChangedSolids		hole_changed_solids	diagnos
 Kerf.Modeling.ModelingDiagnostics.HoleFailed		hole_failed	diagnostic	code modeling.hole-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.HullFailed		hull_failed	diagnostic	code modeling.hull-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.IntersectionCount			diagnostic	code modeling.intersection-count; new in 0.12.0 (decision 3229)
+Kerf.Modeling.ModelingDiagnostics.IntersectionTangent			diagnostic	code modeling.intersection-tangent; new in 0.13.0 (decision 94704)
 Kerf.Modeling.ModelingDiagnostics.JoinNotSmooth			diagnostic	code modeling.join-not-smooth; new in 0.12.0 (decision 3415)
 Kerf.Modeling.ModelingDiagnostics.LoftCenterlineAmbiguous			diagnostic	code modeling.loft-centerline-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftCenterlineCorner			diagnostic	code modeling.loft-centerline-corner; to fill
@@ -4331,8 +4342,11 @@ Kerf.Modeling.ModelingDiagnostics.PathNotJoined		path_not_joined	diagnostic	code
 Kerf.Modeling.ModelingDiagnostics.PointNotOnCurve			diagnostic	code modeling.point-not-on-curve; new in 0.12.0 (decision 3411)
 Kerf.Modeling.ModelingDiagnostics.PointNotOnFace			diagnostic	code modeling.point-not-on-face; new in 0.12.0 (decision 3413)
 Kerf.Modeling.ModelingDiagnostics.PointOutsideFace			diagnostic	code modeling.point-outside-face; new in 0.12.0 (decision 3411)
+Kerf.Modeling.ModelingDiagnostics.ProjectionMisses			diagnostic	code modeling.projection-misses; new in 0.13.0 (decision 94702)
 Kerf.Modeling.ModelingDiagnostics.RegionsNotPlanar		regions_not_planar	diagnostic	code modeling.regions-not-planar; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable		selector_not_applicable	diagnostic	code modeling.selector-not-applicable; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.SewInconsistent			diagnostic	code modeling.sew-inconsistent; new in 0.13.0 (decision 94509)
+Kerf.Modeling.ModelingDiagnostics.SewToleranceRaised			diagnostic	code modeling.sew-tolerance-raised; new in 0.13.0 (decision 94502)
 Kerf.Modeling.ModelingDiagnostics.SheetFailed			diagnostic	code modeling.sheet-failed; decision 3045 (Operations.Sew, was Shell.MakeSheet's ArgumentException)
 Kerf.Modeling.ModelingDiagnostics.SplineFailed		spline_failed	diagnostic	code modeling.spline-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SplinePointsCoincident			diagnostic	code modeling.spline-points-coincident; new in 0.12.0 (decision 3413)
@@ -4408,6 +4422,16 @@ Kerf.Modeling.NumberDisplay.Decimal		decimal	enum-member	b123d derived (verify)
 Kerf.Modeling.NumberDisplay.Fraction		fraction	enum-member	b123d derived (verify)
 Kerf.Modeling.OffsetShorthands			type	decision 90704: the parts' offset shorthands
 Kerf.Modeling.OffsetShorthands.OffsetFaces			member	decision 90704
+Kerf.Modeling.Opening			type	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Contains			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Deconstruct			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Edges			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Equals			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Gap			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.GapAt			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.GetHashCode			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.Loop			member	new in 0.13.0 (decision 94503)
+Kerf.Modeling.Opening.ToString			member	new in 0.13.0 (decision 94503)
 Kerf.Modeling.Operations			type	
 Kerf.Modeling.Operations.BoundingBox		BoundBox	member	b123d name-map.md
 Kerf.Modeling.Operations.Chamfer		chamfer	member	b123d derived (verify)
@@ -4417,7 +4441,7 @@ Kerf.Modeling.Operations.CutCounterBoreHole		cut_counter_bore_hole	member	b123d 
 Kerf.Modeling.Operations.CutCounterSinkHole		cut_counter_sink_hole	member	b123d derived (verify)
 Kerf.Modeling.Operations.CutHole		cut_hole	member	b123d derived (verify)
 Kerf.Modeling.Operations.Draft		draft	member	b123d derived (verify)
-Kerf.Modeling.Operations.Enclose			member	to fill
+Kerf.Modeling.Operations.Enclose			member	decision 3317; options (sewing tolerance) and openings since 0.13.0 (decisions 94501, 94503)
 Kerf.Modeling.Operations.Extrude		extrude	member	b123d name-map.md
 Kerf.Modeling.Operations.FillOutline		make_face	member	decision 3041; was MakeFace
 Kerf.Modeling.Operations.Fillet		fillet	member	b123d name-map.md
@@ -4431,16 +4455,18 @@ Kerf.Modeling.Operations.MeshToSolids			member	decision 3041; was MakeMeshSolids
 Kerf.Modeling.Operations.Mirror		fix	member	b123d name-map.md
 Kerf.Modeling.Operations.Offset		to_align_offset	member	b123d name-map.md
 Kerf.Modeling.Operations.OffsetFaces			member	decision 90704; SolidCore's Offset Face
+Kerf.Modeling.Operations.Openings			member	new in 0.13.0 (decision 94503)
 Kerf.Modeling.Operations.Project		project	member	b123d derived (verify)
 Kerf.Modeling.Operations.ProjectPoints		project	member	b123d name-map.md
 Kerf.Modeling.Operations.ProjectWorkplane		project_workplane	member	b123d derived (verify)
 Kerf.Modeling.Operations.Revolve		revolve	member	b123d derived (verify)
 Kerf.Modeling.Operations.Scale		rotate	member	b123d name-map.md
 Kerf.Modeling.Operations.Section		section	member	b123d derived (verify)
-Kerf.Modeling.Operations.Sew			member	decision 3045; was Shell.MakeSheet
+Kerf.Modeling.Operations.Sew			member	decision 3045; was Shell.MakeSheet; any surface, SheetOptions since 0.13.0 (decision 94504)
 Kerf.Modeling.Operations.Split		split	member	b123d name-map.md
 Kerf.Modeling.Operations.SurfaceLoft			member	was Kerf.Modeling.Operations.ControlledSurfaceLoft (decision 3309)
 Kerf.Modeling.Operations.Sweep		sweep	member	b123d name-map.md
+Kerf.Modeling.Operations.TangentChain			member	new in 0.13.0 (decision 94505)
 Kerf.Modeling.Operations.Thicken		thicken	member	b123d name-map.md
 Kerf.Modeling.Operations.Trace		trace	member	b123d derived (verify)
 Kerf.Modeling.OrientedBoxExtensions			type	to fill
@@ -4558,6 +4584,32 @@ Kerf.Modeling.Polyline.Make		Polyline	member	decision 3037: the object's own Mak
 Kerf.Modeling.PositionMode			enum	
 Kerf.Modeling.PositionMode.Length		LENGTH	enum-member	b123d name-map.md
 Kerf.Modeling.PositionMode.Parameter		parameter	enum-member	b123d derived (verify)
+Kerf.Modeling.ProjectedCurve			type	new in 0.13.0 (decision 94701): a curve projected onto faces, along a direction or square to them, measured; for curves, where build123d's project_to_shape measured nothing
+Kerf.Modeling.ProjectedCurve.Make			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectedCurve.Options			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectedCurve.Report			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions			type	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions.Default			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions.DefaultTolerance			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions.Direction			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions.Equals			member	record member; new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions.GetHashCode			member	record member; new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions.Near			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions.Timeout			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions.ToString			member	record member; new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionOptions.Tolerance			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.ProjectionReport			type	new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.AppliedTolerance			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.Branches			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.Deconstruct			member	record member; new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.Deviation			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.End			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.Equals			member	record member; new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.Exact			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.GetHashCode			member	record member; new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.Pieces			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.Start			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.ProjectionReport.ToString			member	record member; new in 0.13.0 (decision 94703)
 Kerf.Modeling.RadiusArc			type	
 Kerf.Modeling.RadiusArc.Make		RadiusArc	member	decision 3037: the object's own Make; was Operations.MakeRadiusArc
 Kerf.Modeling.Rectangle			type	
@@ -4630,6 +4682,31 @@ Kerf.Modeling.SectionCondition.Tangent.Picks			member	new (decision 3279)
 Kerf.Modeling.SectionCondition.Tangent.ToString			member	to fill
 Kerf.Modeling.SectionCondition.Tangent.Weight			member	to fill
 Kerf.Modeling.SectionCondition.ToString			member	to fill
+Kerf.Modeling.SectionCurve			type	new in 0.13.0 (decisions 92502, 94701): the curve where two faces meet, or the two-view curve (FromViews); the owner's name, not IntersectionCurve
+Kerf.Modeling.SectionCurve.FromViews			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurve.Make			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurve.Options			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurve.Report			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurveOptions			type	new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurveOptions.Default			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurveOptions.Equals			member	record member; new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurveOptions.GetHashCode			member	record member; new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurveOptions.Near			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurveOptions.Timeout			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurveOptions.ToString			member	record member; new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurveOptions.Tolerance			member	new in 0.13.0 (decision 94701)
+Kerf.Modeling.SectionCurveReport			type	new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.AppliedTolerance			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.Branches			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.Deconstruct			member	record member; new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.Deviation			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.End			member	new in 0.13.0 (decision 94706): from two views, where along the first curve it runs; null from two faces
+Kerf.Modeling.SectionCurveReport.Equals			member	record member; new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.Exact			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.GetHashCode			member	record member; new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.Pieces			member	new in 0.13.0 (decision 94703)
+Kerf.Modeling.SectionCurveReport.Start			member	new in 0.13.0 (decision 94706): from two views, where along the first curve it runs; null from two faces
+Kerf.Modeling.SectionCurveReport.ToString			member	record member; new in 0.13.0 (decision 94703)
 Kerf.Modeling.SectionPoint			type	
 Kerf.Modeling.SectionPoint.Equals			member	to fill
 Kerf.Modeling.SectionPoint.GetHashCode			member	to fill
@@ -4962,6 +5039,13 @@ Kerf.Modeling.ShapeTrace.IsDescendant		is_descendant	member	b123d derived (verif
 Kerf.Modeling.ShapeTrace.IsGenerated		is_generated	member	b123d derived (verify)
 Kerf.Modeling.ShapeTrace.IsModified		is_modified	member	b123d derived (verify)
 Kerf.Modeling.ShapeTrace.IsUntouched		is_untouched	member	b123d derived (verify)
+Kerf.Modeling.SheetOptions			type	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.Default			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.Equals			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.GetHashCode			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.MergeCoplanar			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.ToString			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
+Kerf.Modeling.SheetOptions.Tolerance			member	new in 0.13.0 (decision 94504): Sew's options, was its mergeCoplanar parameter
 Kerf.Modeling.SheetSurface			enum	
 Kerf.Modeling.SheetSurface.Inside		inside	enum-member	b123d derived (verify)
 Kerf.Modeling.SheetSurface.Middle		mid	enum-member	b123d derived (verify); was Kerf.Modeling.SheetSurface.Mid

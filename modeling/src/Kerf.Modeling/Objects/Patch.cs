@@ -15,7 +15,7 @@ namespace Kerf.Modeling;
 /// A surface further from its boundary than the tolerance, or less tangent to a face than the angular tolerance, fails;
 /// one further off than the boundary edges' own tolerance, within the patch's, is the warning
 /// <see cref="ModelingDiagnostics.PatchToleranceRaised"/>: a tolerance grown without a word is carried into every later
-/// Boolean, so every raise is said. <see cref="Operations.Enclose(IEnumerable{IShape})"/> sews patches and other faces into
+/// Boolean, so every raise is said. <see cref="Operations.Enclose(IEnumerable{IShape}, EncloseOptions?)"/> sews patches and other faces into
 /// a solid.
 /// <para>
 /// A plate is the smoothest surface its boundary allows, bent as little as it can be, and that isn't always the surface

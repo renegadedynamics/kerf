@@ -182,7 +182,7 @@ public class SectionElementaryCheckTests
                 continue;
             }
             Assert.NotEmpty(made.Value.Curves);
-            foreach (SectionCurve c in made.Value.Curves)
+            foreach (SectionPiece c in made.Value.Curves)
             {
                 for (int k = 0; k <= 200; k++)
                 {
@@ -268,7 +268,7 @@ public class SectionElementaryCheckTests
         foreach (var (route, made) in BothRoutes(both, tangent))
         {
             Assert.True(made.IsSuccess, $"{route}: {made.Error?.Message}");
-            foreach (SectionCurve c in made.Value.Curves)
+            foreach (SectionPiece c in made.Value.Curves)
             {
                 for (int k = 0; k <= 100; k++)
                 {
@@ -287,7 +287,7 @@ public class SectionElementaryCheckTests
         foreach (var (route, made) in BothRoutes(cone, other))
         {
             Assert.True(made.IsSuccess, $"{route}: {made.Error?.Message}");
-            foreach (SectionCurve c in made.Value.Curves)
+            foreach (SectionPiece c in made.Value.Curves)
             {
                 for (int k = 0; k <= 100; k++)
                 {
@@ -371,7 +371,7 @@ public class SectionElementaryCheckTests
         Assert.Equal(volume, built.Shape.IntegrateVolume().Value, 1e-7 * Math.Max(1, volume));
     }
 
-    private static double Length(SectionCurve c)
+    private static double Length(SectionPiece c)
     {
         double l = 0;
         Point3D previous = c.Curve.Evaluate(c.Range.Minimum);
