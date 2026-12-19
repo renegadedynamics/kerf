@@ -460,10 +460,17 @@ internal static class Bridges
             : level >= 3 && !(rate <= ContinuityRule.CurvatureTolerance) ? ("differs in its curvature's rate of change from its curve, relatively, by", rate, ContinuityRule.CurvatureTolerance)
             : null;
         if (missed is { } m)
-            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.BridgeNotContinuous, string.Create(CultureInfo.InvariantCulture,
-                    $"The bridge's {Name(which)}, asked {end.Continuity}, {m.What} {m.Figure:G3}, past Kerf's tolerance of {m.Tolerance:G3}, measured on the bridge as built. {Why(curve.Speed)}"))
-                .WithValue("end", which).WithValue("continuity", level).WithValue("gap", gap).WithValue("angle", angle ?? double.NaN)
-                .WithValue("curvature-error", curvature).WithValue("rate-error", rate).WithValue("tolerance", m.Tolerance)]);
+        {
+            // Kerf (lane FIN, decision 97301): a figure that isn't finite (an angle where a curve has no direction, an error
+            // that couldn't be measured) is said in the words and left out of the values, which must be finite
+            var failure = Diagnostic.Error(ModelingDiagnostics.BridgeNotContinuous, string.Create(CultureInfo.InvariantCulture,
+                    $"The bridge's {Name(which)}, asked {end.Continuity}, {m.What} {(double.IsFinite(m.Figure) ? m.Figure.ToString("G3", CultureInfo.InvariantCulture) : "an amount that couldn't be measured (a curve without a direction there)")}, past Kerf's tolerance of {m.Tolerance:G3}, measured on the bridge as built. {Why(curve.Speed)}"))
+                .WithValue("end", which).WithValue("continuity", level);
+            foreach (var (name, value) in new[] { ("gap", gap), ("angle", angle ?? double.NaN), ("curvature-error", curvature), ("rate-error", rate) })
+                if (double.IsFinite(value))
+                    failure = failure.WithValue(name, value);
+            throw Failures.Failed([failure.WithValue("tolerance", m.Tolerance)]);
+        }
         return new BridgeEndReport(end.Continuity, curve.AtCurveEnd, gap, angle is { } r ? Kerf.Geometry.Angle.FromRadians(r) : null, curvature, rate);
     }
 

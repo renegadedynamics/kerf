@@ -42,6 +42,13 @@ internal class SClassifier
     // be proved (RayProof)
     private bool _unproved;
 
+    // Kerf (decision 97201): a line was unproved by a face that leaves every line from the point unproved
+    private bool _everyLineUnproved;
+
+    /// <summary>For the tests' measures of decision 97201: on this thread, every line is tried still, as before it.</summary>
+    [ThreadStatic]
+    internal static bool s_tryEveryLine;
+
     // Kerf (decision 2941): the point last classified, and the patches its lines' proofs may still look at, all lines
     // together; past them the point is UNKNOWN, and why
     private Point3D _point;
@@ -289,6 +296,7 @@ internal class SClassifier
         // (occt-issues.md, "Found by unit 15C").
         solidExplorer.ForANewPoint();
         _unproved = false;
+        _everyLineUnproved = false;
         _exhausted = false;
         _why = null;
         _point = p;
@@ -476,6 +484,7 @@ internal class SClassifier
                 index.Candidates(l, -addW, Min(par * 10, par + addW), _candidates);
                 foreach (int k in _candidates)
                 {
+                    Cancellation.ThrowIfRequested();
                     if (isFaultyLine || WalkFace(solidExplorer, index.Face(k), p, tol, l, par, ref parmin, ref isFaultyLine))
                     {
                         break;
@@ -533,6 +542,19 @@ internal class SClassifier
                     case RayProof.Outcome.Unproved:
                         isFaultyLine = true;
                         _unproved = true;
+                        // Kerf (decision 97201): every other line would be unproved by the same face, after the same walk
+                        // and search (over 400 lines, half a second or more, on trj7_b1-ec-214's solid): UNKNOWN now, as it
+                        // would be after them, said why. The walk that ended here found no crossing at the point, so it
+                        // isn't ON by this line's faces either
+                        if (_everyLineUnproved && s_testLine is null && !s_tryEveryLine)
+                        {
+                            _state = 5;
+                            _face = new Face();
+                            _why = "every line from it may reach a B-spline face whose surface can't be cut into patches where the face reaches (its pcurves run past the surface's range further than the patches can be carried on and trusted), so no line from it can be proved";
+                            s_route?.Add("every line unproved");
+                            return;
+                        }
+
                         break;
                     case RayProof.Outcome.Exhausted:
                         // Out of work for this point: UNKNOWN, not another line
@@ -743,6 +765,7 @@ internal class SClassifier
     private RayProof.Outcome ProveFace(SolidExplorer solidExplorer, in Face f, in Line3D l, double from, double reach, double nearer, double tol,
                                        ref List<RayProof.Crossing>? found, ref RayProof.Crossing? nearest, ref Face nearestFace)
     {
+        Cancellation.ThrowIfRequested();
         // Kerf (decision 96302): a face whose box passes its surface's range reaches outside its surface's poles' hull, so
         // there the patches' poles, carried on, are asked; where it has none, only a line that may reach the face's box is
         // unproved below
@@ -759,6 +782,9 @@ internal class SClassifier
         if (solidExplorer.Patches(f) is not { } patches)
         {
             RayProof.s_unproved++;
+            // Kerf (decision 97201): where every line from the point may reach such a face (its box holds the point, or is
+            // the whole space), every line is unproved by it, and trying the others proves nothing more
+            _everyLineUnproved |= solidExplorer.UnprovedEveryLine(f, _point);
             return RayProof.Outcome.Unproved;
         }
 
@@ -1071,6 +1097,7 @@ internal class SClassifier
         int alongEdges = 0;
         foreach (Vector3D direction in FallbackDirections)
         {
+            Cancellation.ThrowIfRequested();
             // From a point beyond the shape on one side to beyond it on the other: the point is at `reach` along it
             var line = new Line3D(p.Translated(direction * -reach), new Direction3D(direction));
             selectorLine.ClearResults();
@@ -1109,6 +1136,7 @@ internal class SClassifier
             var crossings = new List<(double W, TransitionOnCurve Transition)>();
             foreach (Face face in faces)
             {
+                Cancellation.ThrowIfRequested();
                 CurveSurfaceIntersector intersector = solidExplorer.Intersector(face);
                 intersector.Perform(line, 0, 2 * reach);
                 if (!intersector.IsDone)
@@ -1329,6 +1357,7 @@ internal class SClassifier
         double least = double.PositiveInfinity;
         for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())
         {
+            Cancellation.ThrowIfRequested();
             var distance = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape(point, ShapeCasts.Face(faces.Current()));
             if (!distance.IsDone || distance.SolutionCount == 0)
             {

@@ -564,6 +564,9 @@ internal class SolidExplorer
             {
                 //  Modified by skv - Thu Sep  4 14:31:12 2003 OCC578 End
                 nbFacesInSolid++;
+                // Kerf (decision 97201): each face's extrema may be made here, for every point: the caller's cancellation is
+                // honoured face by face
+                Cancellation.ThrowIfRequested();
                 if (_firstFace > nbFacesInSolid)
                 {
                     continue;
@@ -1221,6 +1224,29 @@ internal class SolidExplorer
     /// </summary>
     internal bool MayReach(in Face f, in Line3D l)
     {
+        Box box = FaceBox(f);
+        return box.IsVoid || !box.IsOut(l);
+    }
+
+    /// <summary>
+    /// Kerf (decision 97201): true where every line from <paramref name="p"/> is unproved by the face
+    /// <paramref name="f"/> alone: a face past its surface's range that has no patches, whose box (the one
+    /// <see cref="MayReach"/> reads) holds the point or is the whole space, so every line through the point may reach it.
+    /// </summary>
+    internal bool UnprovedEveryLine(in Face f, in Point3D p)
+    {
+        if (!ReachesPast(f) || Patches(f) is not null)
+        {
+            return false;
+        }
+
+        Box box = FaceBox(f);
+        return box.IsVoid || box.IsWhole || !box.IsOut(p);
+    }
+
+    // The box of the face's surface over its parameters, kept per face (decision 96302)
+    private Box FaceBox(in Face f)
+    {
         _faceBoxes ??= new Dictionary<Shape, Box>(ShapeHasher.Instance);
         if (!_faceBoxes.TryGetValue(f, out Box box))
         {
@@ -1229,7 +1255,7 @@ internal class SolidExplorer
             _faceBoxes[f] = box;
         }
 
-        return box.IsVoid || !box.IsOut(l);
+        return box;
     }
 
     internal SplinePatches? Patches(in Face f)

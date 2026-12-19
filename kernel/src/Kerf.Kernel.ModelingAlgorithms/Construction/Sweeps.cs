@@ -714,6 +714,13 @@ public static class Sweeps
         {
             return null;
         }
+        if (!double.IsFinite(largest))
+        {
+            // A sample no face's distance was found for (or NaN): unmeasured, said so, never a figure (lane FIN, decision 97301)
+            return Diagnostic.Warning(ConstructionDiagnostics.SweepMissesSection, FormattableString.Invariant(
+                    $"The sweep couldn't be measured against section {section + 1} of {placed.Count}: a point of it has no distance found from the sweep, so the sweep may not pass through it."))
+                .WithValue("tolerance", tolerance).WithValue("section", section + 1);
+        }
         return Diagnostic.Warning(ConstructionDiagnostics.SweepMissesSection, FormattableString.Invariant(
                 $"The sweep passes up to {largest:G3} from section {section + 1} of {placed.Count}, further than its tolerance of {tolerance:G3}, so it doesn't pass through that section."))
             .WithValue("largest", largest).WithValue("tolerance", tolerance).WithValue("section", section + 1);
