@@ -3,6 +3,7 @@
 namespace Kerf.Modeling.Tests;
 
 using System.Diagnostics;
+using Kerf.Construction;
 using Kerf.Modeling;
 
 public class LoftProofBudgetTests
@@ -135,5 +136,45 @@ public class LoftProofBudgetTests
         Assert.Equal(ModelingDiagnostics.LoftNotProved, late.Error!.Code);
         Assert.Equal(0.001, late.Error.Values.Single(x => x.Name == "time-limit").Value);
         Assert.Contains("time limit", late.Error.Message);
+    }
+
+    private static Wire Ring(double r, double z) =>
+        ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), r)).Value]).Value;
+
+    private static Wire Square(double side, double z) =>
+        ShapeFactory.Polygon([.. new[] { 45.0, 135, 225, 315 }.Select(a => new Point3D(side / 2 * Math.Sqrt(2) * Math.Cos(a * Math.PI / 180), side / 2 * Math.Sqrt(2) * Math.Sin(a * Math.PI / 180), z))], closed: true).Value;
+
+    [Fact]
+    public void A_refusal_found_before_the_time_runs_out_in_the_weight_search_keeps_its_diagnosis()
+    {
+        // The review's duct (decision 95602): a circle to a square with Perpendicular ends of weight 5 and 1 folds, and the
+        // search for end weights that build runs the proof again and again. Where the loft's time limit runs out in that
+        // search, the refusal is still the fold found, at its place, saying no weights are offered for the time; where it
+        // runs out before the fold is found, the refusal is for the time. Never the fold's place lost to the time
+        Shape[] sections = [Ring(10, 0), Square(16, 20)];
+        ModelLoftOptions Options(TimeSpan limit) => new() { Start = new SectionCondition.Perpendicular(5), End = new SectionCondition.Perpendicular(1), TimeLimit = limit };
+        var free = Kerf.Modeling.Operations.Loft(sections, Options(Timeout.InfiniteTimeSpan));
+        Assert.True(free.IsFailure);
+        var found = free.Error!.Code;
+        Assert.True(free.Error.TryGetValue("x", out _));
+        var keptWithTimeAdvice = 0;
+        foreach (var ms in new[] { 1, 2, 3, 5, 7, 10, 15, 20, 30, 50, 75, 100, 200 })
+        {
+            var late = Kerf.Modeling.Operations.Loft(sections, Options(TimeSpan.FromMilliseconds(ms)));
+            Assert.True(late.IsFailure);
+            var error = late.Error!;
+            if (error.TryGetValue("time-limit", out var limit))
+            {
+                Assert.Equal(ModelingDiagnostics.LoftNotProved, error.Code);
+                Assert.Equal(ms / 1000.0, limit, 12);
+                continue;
+            }
+            Assert.Equal(found, error.Code);
+            Assert.True(error.TryGetValue("x", out _), error.Message);
+            if (error.Message.Contains("reached the loft's time limit, so none are offered"))
+                keptWithTimeAdvice++;
+        }
+        // Some limit in the sweep runs out within the search (1 to 20 ms in the review's runs)
+        Assert.True(keptWithTimeAdvice > 0);
     }
 }

@@ -338,15 +338,16 @@ internal static partial class ControlledLoft
     // How many halvings, all told, may go to parting patches that come close (decision 95601): a twist of 179° needs tens
     // of thousands, and a face of many spans about a dozen for each of its patches (the road's 8 sections measured 11.9 to
     // 12.7 for 1,092 to 8,925 patches), so 100,000, or 32 for each of the loft's patches where that is more, but never
-    // more than 400,000 (as many again for the joined proof's pieces: a hairpin of 31,240 patches whose legs can't be
-    // parted is refused in about 4 s, Release)
+    // more than 400,000 (and 400,000 pieces for the joined proof, whatever the loft's size: a hairpin of 31,240 patches
+    // whose legs can't be parted is refused in about 4 s, Release)
     private const int MostParts = 100000;
     private const int PartsEach = 32;
     private const int MostPartsEver = 400000;
 
     /// <summary>
     /// The crossing search's budget of halvings for one loft's patches (decision 95601), spent across every pair it
-    /// tries to part, the crease proof's too; a budget as large of the pieces the joined proof cuts (decision 3422: each
+    /// tries to part, the crease proof's too; a budget of the pieces the joined proof cuts, the halvings' ceiling whatever
+    /// the loft's size (decision 3422: each
     /// of its tries cuts every patch between the two, so a face of many spans that turns back on itself, a hairpin, would
     /// otherwise spend minutes there); and, every 1024 of either, a check of the cancellation in force and of the loft's
     /// time limit (decision 95602), the proof's time from when this was made counted against the loft's clock.
@@ -364,7 +365,7 @@ internal static partial class ControlledLoft
         {
             if ((++_pieces & 1023) == 0)
                 Check();
-            return _pieces <= _most;
+            return _pieces <= MostPartsEver;
         }
 
         /// <summary>
