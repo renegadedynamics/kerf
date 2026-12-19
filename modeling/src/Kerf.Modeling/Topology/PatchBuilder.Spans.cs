@@ -163,7 +163,7 @@ internal static partial class PatchBuilder
     /// <summary>
     /// Breaks inside a rational B-spline's spans (PTB review 2): weights can crowd a span's parameter (a Möbius warp), so a
     /// span's shape lies in a sliver of its parameter that points even in it step over. Each span, as its rational Bézier
-    /// form (decomposed by knot insertion on the homogeneous poles), is halved in its parameter (de Casteljau) until each
+    /// form (the blossom of the homogeneous curve at its ends, by de Boor's algorithm), is halved in its parameter (de Casteljau) until each
     /// piece's control polygon is at most an eighth of the span's: by the convex hull property (positive weights) a
     /// piece's curve is no longer than its polygon, so every piece of the curve is short in space whatever its parameter.
     /// The pieces' ends are the breaks. A trimmed or offset curve's are its basis's. Halved 40 times at most (a piece then
@@ -190,53 +190,42 @@ internal static partial class PatchBuilder
         var poles = b.ControlPoints;
         var weights = b.Weights;
         var u = b.KnotSequence;
-        int n = poles.Count - 1, m = n + p + 1;
+        int n = poles.Count - 1;
+        if (weights.Count != poles.Count || u.Count != n + p + 2)
+            return breaks;
         var pw = new (double X, double Y, double Z, double W)[n + 1];
         for (int i = 0; i <= n; i++)
             pw[i] = (weights[i] * poles[i].X, weights[i] * poles[i].Y, weights[i] * poles[i].Z, weights[i]);
         var cancel = Cancellation.Current;
-        // The NURBS Book's decomposition (A5.6), each span's Bézier poles in turn
-        var q = new (double X, double Y, double Z, double W)[p + 1];
-        var next = new (double X, double Y, double Z, double W)[p + 1];
-        var alphas = new double[p + 1];
-        for (int i = 0; i <= p; i++)
-            q[i] = pw[i];
-        int a = p, bb = p + 1, spans = 0;
-        while (bb < m)
+        // Each span of the domain (u[p] to u[n + 1]), clamped or not: its rational Bézier poles, the blossom of the
+        // homogeneous curve at (a, ..., a, b, ..., b), by de Boor's algorithm with the span's ends as its arguments
+        var d = new (double X, double Y, double Z, double W)[p + 1];
+        var ts = new double[p + 1];
+        for (int k = p; k <= n; k++)
         {
-            if ((++spans & 63) == 0)
+            double a = u[k], c = u[k + 1];
+            if (!(c > a))
+                continue;
+            if (((k - p) & 63) == 63)
                 cancel.ThrowIfCancellationRequested();
-            int i0 = bb;
-            while (bb < m && u[bb + 1] == u[bb])
-                bb++;
-            int mult = bb - i0 + 1;
-            if (mult < p)
+            var bezier = new (double X, double Y, double Z, double W)[p + 1];
+            for (int i = 0; i <= p; i++)
             {
-                double numer = u[bb] - u[a];
-                for (int j = p; j > mult; j--)
-                    alphas[j - mult - 1] = numer / (u[a + j] - u[a]);
-                int r = p - mult;
-                for (int j = 1; j <= r; j++)
-                {
-                    int save = r - j, s0 = mult + j;
-                    for (int k = p; k >= s0; k--)
+                for (int r = 1; r <= p; r++)
+                    ts[r] = r <= p - i ? a : c;
+                for (int j = 0; j <= p; j++)
+                    d[j] = pw[j + k - p];
+                for (int r = 1; r <= p; r++)
+                    for (int j = p; j >= r; j--)
                     {
-                        double al = alphas[k - s0];
-                        q[k] = (al * q[k].X + (1 - al) * q[k - 1].X, al * q[k].Y + (1 - al) * q[k - 1].Y, al * q[k].Z + (1 - al) * q[k - 1].Z, al * q[k].W + (1 - al) * q[k - 1].W);
+                        int at = j + k - p;
+                        double alpha = (ts[r] - u[at]) / (u[at + p - r + 1] - u[at]);
+                        d[j] = ((1 - alpha) * d[j - 1].X + alpha * d[j].X, (1 - alpha) * d[j - 1].Y + alpha * d[j].Y,
+                                (1 - alpha) * d[j - 1].Z + alpha * d[j].Z, (1 - alpha) * d[j - 1].W + alpha * d[j].W);
                     }
-                    if (bb < m)
-                        next[save] = q[p];
-                }
+                bezier[i] = d[p];
             }
-            Halve(q, u[a], u[bb], range, breaks);
-            if (bb < m)
-            {
-                for (int i = p - mult; i <= p; i++)
-                    next[i] = pw[bb - p + i];
-                (q, next) = (next, q);
-                a = bb;
-                bb++;
-            }
+            Halve(bezier, a, c, range, breaks);
         }
         return breaks;
 
@@ -418,25 +407,25 @@ internal static partial class PatchBuilder
     /// </summary>
     private sealed class Near(Curve3D curve, Interval range, double accept)
     {
-        private double? _t;
-
-        public Curve3D Curve => curve;
-
-        public Interval Range => range;
+        // Readonly, and the last foot one double (NaN for none): one measure's own, but nothing in it reads half written
+        private readonly Curve3D _curve = curve;
+        private readonly Interval _range = range;
+        private readonly double _accept = accept;
+        private double _t = double.NaN;
 
         public (double T, Point3D At) Foot(Point3D p)
         {
             (double T, Point3D At)? local = null;
-            if (_t is { } t0)
+            if (!double.IsNaN(_t))
             {
-                local = Newton(curve, range, p, t0);
-                if (local.Value.At.DistanceTo(p) <= accept)
+                local = Newton(_curve, _range, p, _t);
+                if (local.Value.At.DistanceTo(p) <= _accept)
                 {
                     _t = local.Value.T;
                     return local.Value;
                 }
             }
-            var global = Newton(curve, range, p, ParameterNear(curve, range, p));
+            var global = Newton(_curve, _range, p, ParameterNear(_curve, _range, p));
             if (local is { } l && l.At.DistanceTo(p) < global.At.DistanceTo(p))
                 global = l;
             _t = global.T;

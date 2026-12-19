@@ -330,4 +330,23 @@ public class PatchMeasureTests(ITestOutputHelper output)
         Assert.NotNull(thrown);
         Assert.True(watch.Elapsed.TotalSeconds < 12, $"{watch.Elapsed.TotalSeconds}");
     }
+
+    [Theory]
+    [InlineData(false, 0.0)]
+    [InlineData(true, 0.0)]
+    [InlineData(true, 0.37)]
+    public void A_rational_periodic_circle_bounds_a_patch(bool periodic, double turn)
+    {
+        // The full run's crash: a network tube's opening, a periodic rational B-spline, made non-periodic for its spans is
+        // not clamped, which the decomposition then needed. A circle of radius 5 as a rational B-spline, periodic or not,
+        // its seam turned: patched, a disk within the tolerance
+        var circle = ShapeFactory.Circle(new Circle3D(Frame3D.At(P(1, 2, 3), new Vector3D(Math.Cos(turn), Math.Sin(turn), 0), new Vector3D(0, 0, 1)), 5)).Value;
+        Assert.True(circle.ToCurve().TryGetBSpline(out var b) && b is not null && b.IsRational);
+        var spline = periodic ? b.WithPeriodic() : b;
+        var made = Patch.Make([ShapeFactory.FromCurve(spline).Value]);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        output.WriteLine(FormattableString.Invariant($"periodic {spline.IsPeriodic}: {made.Value.Report.Construction}, {made.Value.Report.Deviation:G3}, area {made.Value.Faces().Single().Area:G9}"));
+        Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+        Assert.Equal(Math.PI * 25, made.Value.Faces().Single().Area, 6);
+    }
 }
