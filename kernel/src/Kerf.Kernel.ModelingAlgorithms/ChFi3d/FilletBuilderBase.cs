@@ -66,6 +66,9 @@ internal abstract partial class FilletBuilderBase
     // shape's size), and how many guides were smoothed
     internal double _guideTolerance = Builder_0.GuideTolerance;
 
+    // A guide kept to its edges held to its tolerance per unit of the spine's length past 1, not as a length (lane CHP, decision 96905)
+    internal bool _guidePerLength;
+
     internal int _guidesSmoothed;
     internal double _tolapp2d;
     internal double _fleche;
