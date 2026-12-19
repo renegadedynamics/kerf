@@ -689,6 +689,49 @@ internal class NetworkSurface
                                        vDegree);
     }
 
+    /// <summary>
+    /// Kerf (decision 96101): P + G - T taken in homogeneous coordinates, for aligned skins whose families' weights
+    /// agree at the contacts (a lifted network): each skin's homogeneous form then holds the other's along the curves,
+    /// so the sum holds both families, at the skins' own degree. Null where a weight of the sum isn't positive.
+    /// </summary>
+    private static BSplineSurface? MakeHomogeneousSum(BSplineSurface profileSurface, BSplineSurface guideSurface,
+                                                      BSplineSurface referenceSurface)
+    {
+        if (profileSurface.UControlPointCount != guideSurface.UControlPointCount
+            || profileSurface.UControlPointCount != referenceSurface.UControlPointCount
+            || profileSurface.VControlPointCount != guideSurface.VControlPointCount
+            || profileSurface.VControlPointCount != referenceSurface.VControlPointCount)
+        {
+            return null;
+        }
+        int nbUPoles = profileSurface.UControlPointCount;
+        int nbVPoles = profileSurface.VControlPointCount;
+        NCollection_Array2<Point3D> poles = new(1, nbUPoles, 1, nbVPoles);
+        NCollection_Array2<double> weights = new(1, nbUPoles, 1, nbVPoles);
+        for (int uIdx = 1; uIdx <= nbUPoles; ++uIdx)
+        {
+            for (int vIdx = 1; vIdx <= nbVPoles; ++vIdx)
+            {
+                double profileWeight = profileSurface.Weight(uIdx, vIdx);
+                double guideWeight = guideSurface.Weight(uIdx, vIdx);
+                double referenceWeight = referenceSurface.Weight(uIdx, vIdx);
+                double weight = profileWeight + guideWeight - referenceWeight;
+                if (!RationalWeights.IsAllowed(weight))
+                {
+                    return null;
+                }
+                Xyz numerator = profileSurface.Pole(uIdx, vIdx).XYZ() * profileWeight
+                                + guideSurface.Pole(uIdx, vIdx).XYZ() * guideWeight
+                                - referenceSurface.Pole(uIdx, vIdx).XYZ() * referenceWeight;
+                weights.ChangeAt(uIdx - 1, vIdx - 1) = weight;
+                poles.ChangeAt(uIdx - 1, vIdx - 1) = new Point3D(numerator / weight);
+            }
+        }
+        return new BSplineSurface(poles, weights, profileSurface.InternalUKnots(), profileSurface.InternalVKnots(),
+                                  profileSurface.InternalUMultiplicities(), profileSurface.InternalVMultiplicities(),
+                                  profileSurface.UDegree, profileSurface.VDegree);
+    }
+
     private static bool CanSetPeriodic(BSplineSurface surface, bool alongU, double tolerance)
     {
         int nbChecks = alongU ? surface.VControlPointCount : surface.UControlPointCount;
@@ -826,6 +869,296 @@ internal class NetworkSurface
         return true;
     }
 
+    // Kerf (decision 96101): how far the contact weight ratios may be from a product of a profile factor and a guide
+    // factor, in their logarithm, for the families to be taken as consistent without a lift. Rounding in the weights'
+    // evaluation is a few units in the last place; anything beyond is a real disagreement, which the lift settles exactly.
+    private const double ConsistentRatioTolerance = 1e-13;
+
+    /// <summary>
+    /// Kerf (decision 96101): the reference surface's contact weights, consistent with both families, lifting one
+    /// family where its weights at the contacts can't be made to agree with the other's.
+    /// </summary>
+    /// <remarks>
+    /// The result is P + G - T (the profile skin, the guide skin, the reference). It holds the profiles only where
+    /// G and T agree along each profile, and the guides only where P and T agree along each guide. Each skin interpolates
+    /// homogeneously, so along profile i, G is the rational interpolation of the contacts with the guides' weights there,
+    /// w_j(v_i), and along guide j, P is that with the profiles' weights there, pi_i(u_j). T, a tensor interpolation with
+    /// weights W, agrees with both only if W is proportional to w_j(v_i) along each profile and to pi_i(u_j) along each
+    /// guide: only if the ratios R = w_j(v_i) / pi_i(u_j) are a product a_j b_i. Where they are, W = pi_i(u_j) a_j / a_0.
+    /// Where they aren't (a mixed network: polynomial profiles, rational guides; or arcs of different spans), one family is
+    /// lifted: each curve's numerator and weight are multiplied by one positive spline f, the curve unchanged, with f at
+    /// its contacts the ratio that makes its weights there the other family's. The lift raises that family's degree by
+    /// the skinning basis's; the family that keeps the surface's degree lowest is lifted, and one whose f isn't positive
+    /// (its interpolating spline's poles) isn't used. False, with the status, where neither family can be.
+    /// </remarks>
+    private static bool MakeConsistentWeights(ref NCollection_Array1<BSplineCurve3D?> profiles,
+                                              NCollection_Array1<double> profileParameters, SkinningBasis vBasis,
+                                              ref NCollection_Array1<BSplineCurve3D?> guides,
+                                              NCollection_Array1<double> guideParameters, SkinningBasis uBasis,
+                                              NCollection_Array2<double> referenceWeights, out bool isLifted,
+                                              ref ResultStatus status)
+    {
+        isLifted = false;
+        int nbGuides = guides.Size();
+        int nbProfiles = profiles.Size();
+        double[,] profileWeights = new double[nbGuides, nbProfiles];
+        double[,] guideWeights = new double[nbGuides, nbProfiles];
+        double[,] logRatios = new double[nbGuides, nbProfiles];
+        for (int guideIdx = 0; guideIdx < nbGuides; ++guideIdx)
+        {
+            for (int profileIdx = 0; profileIdx < nbProfiles; ++profileIdx)
+            {
+                double profileWeight = global::Kerf.Engine.Construction.Surfaces.GordonUtilities.CurveWeightAt(
+                    profiles.At(profileIdx)!, guideParameters.At(guideIdx));
+                double guideWeight = global::Kerf.Engine.Construction.Surfaces.GordonUtilities.CurveWeightAt(
+                    guides.At(guideIdx)!, profileParameters.At(profileIdx));
+                if (!RationalWeights.IsAllowed(profileWeight) || !RationalWeights.IsAllowed(guideWeight))
+                {
+                    status = ResultStatus.RationalConstructionFailed;
+                    return false;
+                }
+                profileWeights[guideIdx, profileIdx] = profileWeight;
+                guideWeights[guideIdx, profileIdx] = guideWeight;
+                logRatios[guideIdx, profileIdx] = Math.Log(guideWeight) - Math.Log(profileWeight);
+            }
+        }
+
+        double inconsistency = 0.0;
+        for (int guideIdx = 0; guideIdx < nbGuides; ++guideIdx)
+        {
+            for (int profileIdx = 0; profileIdx < nbProfiles; ++profileIdx)
+            {
+                inconsistency = Max(inconsistency, Math.Abs(logRatios[guideIdx, profileIdx] - logRatios[guideIdx, 0]
+                                                            - logRatios[0, profileIdx] + logRatios[0, 0]));
+            }
+        }
+        if (inconsistency <= ConsistentRatioTolerance)
+        {
+            // W = pi_i(u_j) a_j / a_0, a_j = R_j0: proportional to pi along each guide, and to w along each profile
+            double first = guideWeights[0, 0] / profileWeights[0, 0];
+            for (int guideIdx = 0; guideIdx < nbGuides; ++guideIdx)
+            {
+                double factor = guideWeights[guideIdx, 0] / profileWeights[guideIdx, 0] / first;
+                for (int profileIdx = 0; profileIdx < nbProfiles; ++profileIdx)
+                {
+                    referenceWeights.ChangeAt(guideIdx, profileIdx) = profileWeights[guideIdx, profileIdx] * factor;
+                }
+            }
+            return true;
+        }
+
+        // A lift: the profiles' (in u, by the u basis) or the guides' (in v, by the v basis), the lower degree first
+        int profileDegree = profiles.At(0)!.Degree;
+        int guideDegree = guides.At(0)!.Degree;
+        int liftProfilesDegree = Max(Max(profileDegree + uBasis.Degree, uBasis.Degree), Max(guideDegree, vBasis.Degree));
+        int liftGuidesDegree = Max(Max(profileDegree, uBasis.Degree), Max(guideDegree + vBasis.Degree, vBasis.Degree));
+        bool profilesFirst = liftProfilesDegree <= liftGuidesDegree;
+        bool tooHigh = true;
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            bool liftProfiles = profilesFirst == (attempt == 0);
+            // The lifted skins are summed in homogeneous coordinates, at their own degree (MakeHomogeneousSum)
+            if ((liftProfiles ? liftProfilesDegree : liftGuidesDegree) > BSplineSurface.MaxDegree)
+            {
+                continue;
+            }
+            tooHigh = false;
+            double[,] factors = new double[nbGuides, nbProfiles];
+            for (int guideIdx = 0; guideIdx < nbGuides; ++guideIdx)
+            {
+                for (int profileIdx = 0; profileIdx < nbProfiles; ++profileIdx)
+                {
+                    factors[guideIdx, profileIdx] = liftProfiles
+                        ? guideWeights[guideIdx, profileIdx] / profileWeights[guideIdx, profileIdx]
+                        : profileWeights[guideIdx, profileIdx] / guideWeights[guideIdx, profileIdx];
+                }
+            }
+            NCollection_Array1<BSplineCurve3D?>? lifted = liftProfiles
+                ? LiftFamily(profiles, guideParameters, uBasis, (curveIdx, contactIdx) => factors[contactIdx, curveIdx])
+                : LiftFamily(guides, profileParameters, vBasis, (curveIdx, contactIdx) => factors[curveIdx, contactIdx]);
+            if (lifted is null)
+            {
+                continue;
+            }
+            isLifted = true;
+            if (liftProfiles)
+            {
+                profiles = lifted;
+            }
+            else
+            {
+                guides = lifted;
+            }
+            // The lifted family's contact weights are now the other's
+            for (int guideIdx = 0; guideIdx < nbGuides; ++guideIdx)
+            {
+                for (int profileIdx = 0; profileIdx < nbProfiles; ++profileIdx)
+                {
+                    referenceWeights.ChangeAt(guideIdx, profileIdx) =
+                        liftProfiles ? guideWeights[guideIdx, profileIdx] : profileWeights[guideIdx, profileIdx];
+                }
+            }
+            return true;
+        }
+        status = tooHigh ? ResultStatus.RationalDegreeOverflow : ResultStatus.RationalConstructionFailed;
+        return false;
+    }
+
+    /// <summary>One-dimensional B-spline function, the lift's factor (decision 96101).</summary>
+    private sealed class SplineFactor : EvaluatorFunction
+    {
+        private readonly int _degree;
+        private readonly NCollection_Array1<double> _flatKnots;
+        private readonly double[] _poles;
+
+        public SplineFactor(int degree, NCollection_Array1<double> flatKnots, double[] poles)
+        {
+            _degree = degree;
+            _flatKnots = flatKnots;
+            _poles = poles;
+        }
+
+        public override void Evaluate(int derivativeRequest, ReadOnlySpan<double> startEnd, double parameter,
+                                      out double result, out int errorCode)
+        {
+            if (derivativeRequest != 0)
+            {
+                result = 0.0;
+                errorCode = 1;
+                return;
+            }
+            ReadOnlySpan<int> extrapMode = [_degree, _degree];
+            Span<double> value = stackalloc double[1];
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(parameter, false, 0, extrapMode, _degree, _flatKnots, 1,
+                                                                _poles, value);
+            result = value[0];
+            errorCode = 0;
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 96101): each curve of a compatible family with its numerator and weight multiplied by a positive
+    /// spline on <paramref name="basis"/> that takes <paramref name="factor"/>(curve, contact) at the contacts
+    /// (<paramref name="contactParameters"/>, on the curves); the curves are unchanged as point sets and in their
+    /// parameter. Null where a factor isn't positive (a pole of its spline isn't), the product fails or the ranges differ.
+    /// </summary>
+    private static NCollection_Array1<BSplineCurve3D?>? LiftFamily(NCollection_Array1<BSplineCurve3D?> curves,
+                                                                  NCollection_Array1<double> contactParameters,
+                                                                  SkinningBasis basis, Func<int, int, double> factor)
+    {
+        BSplineCurve3D reference = curves.At(0)!;
+        int degree = reference.Degree;
+        int newDegree = degree + basis.Degree;
+        if (!SameKnotRange(reference.InternalKnots(), basis.Knots, out double start, out double end)
+            || newDegree > BSplineCurve3D.MaxDegree)
+        {
+            return null;
+        }
+
+        // The product's knots: a curve knot of multiplicity m keeps its continuity (degree - m), a basis knot its own
+        NCollection_LinearVector<KnotEntry> entries = new();
+        for (int knotIdx = 0; knotIdx < reference.KnotCount; ++knotIdx)
+        {
+            double knot = NormalizedKnot(start, end, reference.Knot(knotIdx + 1));
+            bool isBoundary = knot == start || knot == end;
+            entries.Append(new KnotEntry
+            {
+                Parameter = knot,
+                Multiplicity = isBoundary ? newDegree + 1 : basis.Degree + reference.Multiplicity(knotIdx + 1)
+            });
+        }
+        for (int knotIdx = 0; knotIdx < basis.Knots.Size(); ++knotIdx)
+        {
+            double knot = NormalizedKnot(start, end, basis.Knots.At(knotIdx));
+            bool isBoundary = knot == start || knot == end;
+            entries.Append(new KnotEntry
+            {
+                Parameter = knot,
+                Multiplicity = isBoundary ? newDegree + 1 : degree + basis.Mults.At(knotIdx)
+            });
+        }
+        NCollection_LinearVector<double> knotVector = new();
+        NCollection_LinearVector<int> multVector = new();
+        CompactKnots(entries, knotVector, multVector);
+        NCollection_Array1<double> newKnots = new(1, knotVector.Size());
+        NCollection_Array1<int> newMults = new(1, multVector.Size());
+        int flatLength = 0;
+        for (int knotIdx = 0; knotIdx < knotVector.Size(); ++knotIdx)
+        {
+            newKnots.ChangeAt(knotIdx) = knotVector.Value(knotIdx);
+            newMults.ChangeAt(knotIdx) = Min(multVector.Value(knotIdx), newDegree + 1);
+            flatLength += newMults.At(knotIdx);
+        }
+        NCollection_Array1<double> newFlatKnots = new(1, flatLength);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.KnotSequence(newKnots, newMults, newFlatKnots);
+        int nbNewPoles = flatLength - newDegree - 1;
+
+        NCollection_Array1<int> contactOrders = new(1, contactParameters.Size());
+        contactOrders.Init(0);
+        NCollection_Array1<BSplineCurve3D?> result = new(1, curves.Size());
+        for (int curveIdx = 0; curveIdx < curves.Size(); ++curveIdx)
+        {
+            BSplineCurve3D curve = curves.At(curveIdx)!;
+            double[] factorPoles = new double[contactParameters.Size()];
+            for (int contactIdx = 0; contactIdx < factorPoles.Length; ++contactIdx)
+            {
+                factorPoles[contactIdx] = factor(curveIdx, contactIdx);
+            }
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Interpolate(basis.Degree, basis.FlatKnots, contactParameters,
+                                                                       contactOrders, 1, factorPoles,
+                                                                       out int inversionProblem);
+            if (inversionProblem != 0)
+            {
+                return null;
+            }
+            foreach (double pole in factorPoles)
+            {
+                // Poles all positive: the factor is positive everywhere (the convex hull), so the weights stay so
+                if (!RationalWeights.IsAllowed(pole))
+                {
+                    return null;
+                }
+            }
+
+            int nbPoles = curve.ControlPointCount;
+            double[] homogeneous = new double[4 * nbPoles];
+            for (int poleIdx = 1; poleIdx <= nbPoles; ++poleIdx)
+            {
+                double weight = PoleWeight(curve, poleIdx);
+                Point3D pole = curve.Pole(poleIdx);
+                int offset = 4 * (poleIdx - 1);
+                homogeneous[offset] = pole.X * weight;
+                homogeneous[offset + 1] = pole.Y * weight;
+                homogeneous[offset + 2] = pole.Z * weight;
+                homogeneous[offset + 3] = weight;
+            }
+            double[] product = new double[4 * nbNewPoles];
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.FunctionMultiply(
+                new SplineFactor(basis.Degree, basis.FlatKnots, factorPoles), degree, curve.InternalKnotSequence(), 4,
+                homogeneous, newFlatKnots, newDegree, product, out int multiplyStatus);
+            if (multiplyStatus != 0)
+            {
+                return null;
+            }
+
+            NCollection_Array1<Point3D> newPoles = new(1, nbNewPoles);
+            NCollection_Array1<double> newWeights = new(1, nbNewPoles);
+            for (int poleIdx = 0; poleIdx < nbNewPoles; ++poleIdx)
+            {
+                double weight = product[4 * poleIdx + 3];
+                if (!RationalWeights.IsAllowed(weight))
+                {
+                    return null;
+                }
+                newWeights.ChangeAt(poleIdx) = weight;
+                newPoles.ChangeAt(poleIdx) = new Point3D(product[4 * poleIdx] / weight, product[4 * poleIdx + 1] / weight,
+                                                         product[4 * poleIdx + 2] / weight);
+            }
+            result.ChangeAt(curveIdx) = new BSplineCurve3D(newPoles, newWeights, newKnots, newMults, newDegree);
+        }
+        return result;
+    }
+
     private static BSplineSurface? MakeNetworkSurface(NCollection_Array1<BSplineCurve3D?> profiles,
                                                            NCollection_Array1<BSplineCurve3D?> guides,
                                                            NCollection_Array1<double> profileParameters,
@@ -871,8 +1204,22 @@ internal class NetworkSurface
         SkinningBasis vBasis = new();
         vBasis.Init(profileParameters);
 
+        // The reference surface starts from the same contact grid validated during preparation.
+        NCollection_Array2<Point3D> referencePoles = new(aIntersectionPoints);
+        NCollection_Array2<double> referenceWeights = new(aIntersectionWeights);
+        // Kerf: where either family is rational, the reference's contact weights come from the curves themselves and
+        // must agree with both families' weights at the contacts; where they can't, a family is lifted to weights that
+        // do (decision 96101). OCCT takes the caller's weights, or all 1 for a mixed network, and misses a family.
+        bool isLifted = false;
+        if ((HasRationalCurve(profiles) || HasRationalCurve(aGuides))
+            && !MakeConsistentWeights(ref profiles, profileParameters, vBasis, ref aGuides, aGuideParameters, uBasis,
+                                      referenceWeights, out isLifted, ref status))
+        {
+            return null;
+        }
+        // (The surface skins below are built from the families as made consistent.)
         BSplineSurface? profileSurface = MakeProfileSkin(profiles, profileParameters, vBasis.Degree,
-                                                               vBasis.Knots, vBasis.Mults, vBasis.FlatKnots);
+                                                         vBasis.Knots, vBasis.Mults, vBasis.FlatKnots);
         if (profileSurface is null)
         {
             status = ResultStatus.SkinningFailed;
@@ -882,22 +1229,13 @@ internal class NetworkSurface
         // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
         Cancellation.ThrowIfRequested();
         BSplineSurface? guideSurface = MakeGuideSkin(aGuides, aGuideParameters, uBasis.Degree, uBasis.Knots,
-                                                           uBasis.Mults, uBasis.FlatKnots);
+                                                     uBasis.Mults, uBasis.FlatKnots);
         if (guideSurface is null)
         {
             status = ResultStatus.SkinningFailed;
             return null;
         }
 
-        // The reference surface starts from the same contact grid validated during preparation.
-        NCollection_Array2<Point3D> referencePoles = new(aIntersectionPoints);
-        NCollection_Array2<double> referenceWeights = new(aIntersectionWeights);
-        bool isReferencePolynomial = HasRationalCurve(profiles) != HasRationalCurve(aGuides);
-        if (isReferencePolynomial)
-        {
-            referenceWeights.Init(1.0);
-        }
-        else
         {
             Span<Point3D> poles = referencePoles.AsSpan();
             Span<double> weights = referenceWeights.AsSpan();
@@ -917,7 +1255,6 @@ internal class NetworkSurface
             status = ResultStatus.ReferenceSurfaceFailed;
             return null;
         }
-        if (!isReferencePolynomial)
         {
             Span<Point3D> poles = referencePoles.AsSpan();
             Span<double> weights = referenceWeights.AsSpan();
@@ -944,6 +1281,11 @@ internal class NetworkSurface
         }
         // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
         Cancellation.ThrowIfRequested();
+        // Kerf: a lifted network meets in homogeneous space, so the sum is taken there (decision 96101)
+        if (isLifted && MakeHomogeneousSum(profileSurface, guideSurface, referenceSurface) is { } sum)
+        {
+            return sum;
+        }
         return MakeCorrectedProfileSkin(profileSurface, guideSurface, referenceSurface, ref status);
     }
 
