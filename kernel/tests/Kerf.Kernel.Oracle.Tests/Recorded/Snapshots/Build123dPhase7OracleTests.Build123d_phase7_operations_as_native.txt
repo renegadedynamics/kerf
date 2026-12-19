@@ -5,6 +5,11 @@ item	call 7: SolidTests.OffsetOrientationTests: cup
 	SolidTests.OffsetOrientationTests: cup [Offset3D] history: port 8 lines, SHA-256 933951DC6D113168; native 8 lines, SHA-256 38F67255EC76815D
 	SolidTests.OffsetOrientationTests: cup [Offset3D] result: port no error; ; 173 lines, SHA-256 1F9057C127A82FD8
 	tape: replays as recorded, to step 64161
+item	call 71: FaceTests.SplitByPerimeter: sphere across the seam
+	FaceTests.SplitByPerimeter: sphere across the seam [SplitByPerimeter] result: port no error; done=True; 139 lines, SHA-256 FF3825BB5FBB7A4E; native no error; done=True; 139 lines, SHA-256 56EE34CCB198576E
+	FaceTests.SplitByPerimeter: sphere across the seam [SplitByPerimeter] history: port 11 lines, SHA-256 8A3D79D8526D3AC6
+	FaceTests.SplitByPerimeter: sphere across the seam [SplitByPerimeter] result: port no error; ; 143 lines, SHA-256 E7212A2DE12EEB87
+	tape: replays as recorded, to step 205270
 item	call 87: Shape.ToSplines (reference primitives): cylinder
 	Shape.ToSplines (reference primitives): cylinder [ToSplines] result: port no error; ; 109 lines, SHA-256 25F3CFDA2D0677F1; native no error; ; 109 lines, SHA-256 68B9F246EDFF5178
 	tape: replays as recorded, to step 392614

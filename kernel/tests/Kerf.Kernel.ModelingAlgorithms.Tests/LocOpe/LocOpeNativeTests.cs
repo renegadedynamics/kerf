@@ -40,6 +40,14 @@ public class LocOpeNativeTests(ITestOutputHelper output)
     // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
+        // fuse.brep: 'DPRISM 3 C237d7ac3396bf363 7 18 12 C4c94764597bb662f 1 4 4 NULL 1,1,1,1,1,1 48 3ff0000000000000
+        // 3fe02d82c516caf2 3fe02d82c516caf2' natively, 'DPRISM 3 Ca547f5bec9b7f627 7 18 12 C4c94764597bb662f 1 4 4 NULL
+        // 1,1,1,1,1,1 48 3ff0000000000000 3fe02d82c516caf2 3fe02d82c516caf2' in the port
+        ["C84E8214C8326BA7"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): fuse.brep: 'DPRISM 3 C237d7ac3396bf363 7 18 12 C4c94764597bb662f 1 4 4 NULL 1,1,1,1,1,1 48 3ff0000000000000 3fe02d82c516",
+        // fuse.brep: 'DPRISM2 3 C5f6f662088486093 14 38 22 C24c67c0a9f962812 2 10 10 NULL 1,1,1,1,3,3 48 c007f4c5ed12e60e
+        // 3fe0b60b59135b6c 3fe0b60b59135b6d' natively, 'DPRISM2 3 C7ddc678aee0d58bf 14 38 22 C24c67c0a9f962812 2 10 10
+        // NULL 1,1,1,1,3,3 48 c007f4c5ed12e60e 3fe0b60b59135b6c 3fe0b60b59135b6d' in the port
+        ["5BC275FE9B50F7EC"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): fuse.brep: 'DPRISM2 3 C5f6f662088486093 14 38 22 C24c67c0a9f962812 2 10 10 NULL 1,1,1,1,3,3 48 c007f4c5ed12e60e 3fe0b60b",
         // CFE900_cts20gap.rle: 'SPLITTER 5 369546293e09e639 18 40 25 1 18 159586b9c8559d8b 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1'
         // natively, 'SPLITTER 5 55d487b592462116 18 40 25 1 18 7fe87e0941b24d7e 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1' in the port
         ["32AE26C055CB30B5"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts20gap.rle: 'SPLITTER 5 369546293e09e639 18 40 25 1 18 159586b9c8559d8b 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1' natively, 'SPLITTER 5 55d487b59246",

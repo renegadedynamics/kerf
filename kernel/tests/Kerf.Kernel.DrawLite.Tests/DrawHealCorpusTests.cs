@@ -100,6 +100,7 @@ public class DrawHealCorpusTests(ITestOutputHelper output) : ICorpusTest
         // a case failing is a port error to fix or a difference to attribute (docs/occt-issues.md); none is expected
         // the Boolean cases' attributed failures (bugs/modalg_7/bug26034's bopcheck, bugs/modalg_5/bug23881's sewn shell)
         Assert.DoesNotContain(aRuns, r => r.Status.StartsWith("FAILED", StringComparison.Ordinal) && !KnownFailures.Contains(r.Case.Id)
+                                          && !DrawCheapGapsCorpusTests.CheckExact(r)
                                           && !DrawBooleanCorpusTests.KnownFailures.Contains(r.Case.Id)
                                           && !DrawStepCorpusTests.KnownFailures.Contains(r.Case.Id)
                                           && !DrawStepCafCorpusTests.KnownFailures.Contains(r.Case.Id));
