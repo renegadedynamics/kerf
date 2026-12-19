@@ -540,8 +540,13 @@ internal sealed class TranslateFace : ImportRoot
                     // surface shall be closed (e.g. a spherical_surface.)"
                     // - natural bounds are applied only in case if VertexLoop is only the one defined face
                     // bound.
-                    var auxiliaryFaceBuilder = new MakeFace(geomSurface, Precision());
-                    for (var faceIt = new Iterator(auxiliaryFaceBuilder.InternalShape()); faceIt.More(); faceIt.Next())
+                    // Kerf (decision 96801): the whole of a B-spline surface closed with its end rows' weights in another
+                    // ratio (not IsUClosed, OCCT's, nor made periodic, decision 95701) has its seam; it had two edges on
+                    // the one curve, and a sphere so written read back an open shell, its solid dropped
+                    Shape wholeFace = geomSurface is BSplineSurface
+                        ? global::Kerf.Engine.Construction.Library.LibraryMakeFace.WholeClosedWhereEndsMeet(geomSurface, Precision()).InternalShape()
+                        : new MakeFace(geomSurface, Precision()).InternalShape();
+                    for (var faceIt = new Iterator(wholeFace); faceIt.More(); faceIt.Next())
                     {
                         faceBuilder.Add(resultFace, faceIt.Value());
                     }

@@ -44,6 +44,7 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode PartNotWritten { get; }
   public static DiagnosticCode PrimitiveSkipped { get; }
   public static DiagnosticCode RootScaled { get; }
+  public static DiagnosticCode SolidNotClosed { get; }
   public static DiagnosticCode Stopped { get; }
   public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TrailingData { get; }
@@ -2365,6 +2366,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode NoStartingSolution { get; }
   public static DiagnosticCode NotPlanar { get; }
   public static DiagnosticCode NotRounded { get; }
+  public static DiagnosticCode OffDistance { get; }
   public static DiagnosticCode OffRound { get; }
   public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
@@ -2851,6 +2853,7 @@ public static class Kerf.Measurement.MeasurementDiagnostics
   public static DiagnosticCode BoxFallback { get; }
   public static DiagnosticCode BoxMeasured { get; }
   public static DiagnosticCode BoxUnknown { get; }
+  public static DiagnosticCode ClassificationFailed { get; }
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode DistanceFailed { get; }
   public static DiagnosticCode DistanceUnproven { get; }

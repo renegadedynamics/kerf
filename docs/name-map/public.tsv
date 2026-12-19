@@ -728,6 +728,7 @@ Kerf.Exchange.ExchangeDiagnostics.OutOfRange			diagnostic	code exchange.out-of-r
 Kerf.Exchange.ExchangeDiagnostics.PartNotWritten			diagnostic	code exchange.part-not-written; to fill
 Kerf.Exchange.ExchangeDiagnostics.PrimitiveSkipped			diagnostic	code exchange.primitive-skipped; was Kerf.Exchange.Gltf.PrimitiveSkipped
 Kerf.Exchange.ExchangeDiagnostics.RootScaled			diagnostic	code exchange.root-scaled; was Kerf.Exchange.Brep.RootScaled
+Kerf.Exchange.ExchangeDiagnostics.SolidNotClosed			diagnostic	code exchange.solid-not-closed; new in 0.13.0 (lane STP)
 Kerf.Exchange.ExchangeDiagnostics.Stopped			diagnostic	R1: new property for the inline code exchange.stopped
 Kerf.Exchange.ExchangeDiagnostics.ToleranceGrown			diagnostic	code exchange.tolerance-grown; new in 0.12.0 (lane SW4)
 Kerf.Exchange.ExchangeDiagnostics.TrailingData			diagnostic	code exchange.trailing-data; was Kerf.Exchange.Stl.TrailingData
@@ -978,6 +979,7 @@ Kerf.Fillets.FilletDiagnostics.NoStartingSolution			diagnostic	R1: new property 
 Kerf.Fillets.FilletDiagnostics.NotPlanar	ChFi2d_NotPlanar		diagnostic	code fillet.not-planar; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.NotRounded			diagnostic	code fillet.not-rounded; was Kerf.Fillets.FilletOperations.NotRounded
 Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (lane FF, decision 3180)
+Kerf.Fillets.FilletDiagnostics.OffDistance			diagnostic	code fillet.off-distance; new in 0.13.0 (lane CHP, decision 96902)
 Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 3187)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting
@@ -3196,6 +3198,7 @@ Kerf.Measurement.MeasurementDiagnostics.BoxFallback			diagnostic	code measuremen
 Kerf.Measurement.MeasurementDiagnostics.BoxMeasured			diagnostic	code measurement.box-measured; was Kerf.Measurement.MeasureOperations.BoxMeasured
 Kerf.Measurement.MeasurementDiagnostics.BoxUnknown			diagnostic	code measurement.box-unknown; was Kerf.Measurement.MeasureOperations.BoxUnknown
 Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown		classification_unknown	diagnostic	code measurement.classification-unknown; was Kerf.Measurement.MeasureOperations.ClassificationUnknown; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.ClassificationUnknown
+Kerf.Measurement.MeasurementDiagnostics.ClassificationFailed			diagnostic	code measurement.classification-failed; Kerf's own
 Kerf.Measurement.MeasurementDiagnostics.DistanceFailed			diagnostic	code measurement.distance-failed; was Kerf.Measurement.MeasureOperations.DistanceFailed
 Kerf.Measurement.MeasurementDiagnostics.DistanceUnproven			diagnostic	code measurement.distance-unproven; was Kerf.Measurement.MeasureOperations.DistanceUnproven
 Kerf.Measurement.MeasurementDiagnostics.IntersectionMayBeTwo			diagnostic	code measurement.intersection-may-be-two; new in 0.12.0 (decision 3223): where an edge meets a face

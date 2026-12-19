@@ -20,6 +20,12 @@ public static class ExchangeDiagnostics
     /// <summary>A warning that faces of the model read are invalid: <c>exchange.invalid-face</c> (decision 2314).</summary>
     public static DiagnosticCode InvalidFace { get; } = new("exchange.invalid-face");
 
+    /// <summary>
+    /// A warning that solids of the data read back with a shell that isn't closed, held as open shells (or solids whose
+    /// shells are open): <c>exchange.solid-not-closed</c> (decision 96802).
+    /// </summary>
+    public static DiagnosticCode SolidNotClosed { get; } = new("exchange.solid-not-closed");
+
     /// <summary>Data past a reader's limits: <c>exchange.limit-exceeded</c>.</summary>
     public static DiagnosticCode LimitExceeded { get; } = new("exchange.limit-exceeded");
 
