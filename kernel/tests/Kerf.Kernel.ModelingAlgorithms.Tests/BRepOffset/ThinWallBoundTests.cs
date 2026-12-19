@@ -82,6 +82,32 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         Assert.Equal(byVolume, least is not null);
     }
 
+    // Off the axes the bound holds as square to them: the face's reach along the opening's normal is measured in the
+    // opening's frame, not by its box (review 2: by the box every face was left out, and the bound said nothing)
+    [Theory]
+    [InlineData("rot-plate", 1)]
+    [InlineData("rot-plate", -0.3)]
+    [InlineData("rot-dovetail45", -0.3)]
+    [InlineData("rot-dovetail45", 1)]
+    public void A_wall_half_as_thick_off_the_axes_is_refused(string name, double asked)
+    {
+        Shape s = Make(name);
+        Face[] openings = Openings(name, s);
+        var right = s.ThickSolid(openings, asked);
+        var half = s.ThickSolid(openings, asked / 2);
+        Assert.True(right.IsSuccess && half.IsSuccess, (right.Error ?? half.Error)?.Message);
+        double rightBound = Math.Abs(asked) * OffsetVolumes.NewPlanarArea(s, Math.Abs(asked), right.Value.Shape, openings);
+        double halfBound = Math.Abs(asked) * OffsetVolumes.NewPlanarArea(s, Math.Abs(asked), half.Value.Shape, openings);
+        output.WriteLine($"{name} {asked}: right holds {right.Value.Shape.IntegrateVolume().Value:G6} of {rightBound:G6}, half {half.Value.Shape.IntegrateVolume().Value:G6} of {halfBound:G6}");
+        Assert.True(rightBound > 0);
+        Assert.Null(OffsetVolumes.Check(s, asked, JoinKind.Arc, right.Value.Shape, "It", true, openings));
+        Diagnostic? least = OffsetVolumes.Check(s, asked, JoinKind.Arc, half.Value.Shape, "It", true, openings);
+        output.WriteLine(least?.Message ?? "the bound passes it");
+        Assert.NotNull(least);
+        Assert.Contains("its wall is too thin", least!.Message);
+        Assert.NotNull(OffsetVolumes.TooLittleForItsFaces(s, asked, JoinKind.Arc, half.Value.Shape, openings, isWall: true, "It"));
+    }
+
     // A whole offset given half its distance: the box of 10 grown by 0.05 given as grown by 0.1 adds 30.4 against 0.1 × 600;
     // shrunk by 0.05 for 0.1, takes away 29.7 against 0.1 × 576.24. Both passed before
     [Theory]
@@ -109,7 +135,7 @@ public class ThinWallBoundTests(ITestOutputHelper output)
     public static TheoryData<string> Shapes => new()
     {
         "plate", "box", "L", "holes", "slot", "fin", "gap", "filleted", "cylinder", "thincyl", "torus", "cone", "sphere", "far", "tiny", "huge",
-        "side-open", "two-open", "step", "step-high", "U", "boss", "dovetail20", "dovetail30", "dovetail45", "dovetail70", "overhang", "wedge",
+        "side-open", "two-open", "step", "step-high", "U", "boss", "dovetail20", "dovetail30", "dovetail45", "dovetail70", "overhang", "wedge", "rot-plate", "rot-dovetail45",
     };
 
     // The faces left open: the top, but where a case says otherwise
@@ -128,8 +154,24 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         "boss" => [PlanarWhere(s, p => Math.Abs(p.Z - 1) < 1e-9)],
         // A side of a wedge whose edge is 15 degrees
         "wedge" => [PlanarWhere(s, p => Math.Abs(p.Y - 10) < 1e-9)],
+        // Turned off the axes: the face that was the top
+        "rot-plate" or "rot-dovetail45" => [TurnedTop(name, s)],
         _ => [Top(s)],
     };
+
+    // A shape turned 0.7 radians about (1, 1, 0.3) through (1, 2, 3), square to no axis (review 2)
+    private static Shape OffAxes(Shape s) => Turned(s, new Point3D(1, 2, 3), new Direction3D(1, 1, 0.3), 0.7 * 180 / Math.PI);
+
+    private static Shape Unturned(string name) => name == "rot-plate" ? Plate() : Dovetail(45);
+
+    // The face of the turned shape that was the top: faces keep their order when the shape is turned
+    private static Face TurnedTop(string name, Shape turned)
+    {
+        Shape before = Unturned(name);
+        Face top = Top(before);
+        int k = Array.FindIndex(before.AllFaces().ToArray(), f => f.IsSame(top));
+        return turned.AllFaces()[k];
+    }
 
     private static Face PlanarWhere(Shape s, Func<Point3D, bool> on) =>
         s.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => on(v.Point)));
@@ -189,6 +231,7 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         // One side overhanging at 30 degrees, the rest upright
         "overhang" => Box(0, 0, 0, 10, 10, 2).Cut(Turned(Box(-50, -50, -48, 100, 100, 50), new Point3D(0, 0, 2), Direction3D.UnitY, 30)).Value.Shape.AllSolids()[0],
         "wedge" => Box(0, 0, 0, 10, 10, 10).Cut(Turned(Box(0, -1, 0, 30, 12, 20), Point3D.Origin, Direction3D.UnitY, -15)).Value.Shape.AllSolids()[0],
+        "rot-plate" or "rot-dovetail45" => OffAxes(Unturned(name)),
         "U" => Box(0, 0, 0, 10, 10, 1).Fuse(Box(0, 0, 1, 3, 10, 3)).Value.Shape.Fuse(Box(7, 0, 1, 3, 10, 5)).Value.Shape.AllSolids()[0],
         _ => throw new ArgumentException(name),
     };

@@ -438,28 +438,108 @@ public static class OffsetVolumes
         return area;
 
         // Whether the face's prism, swept back into the wall by the distance (against its outward normal), may reach past
-        // an opening's plane: tried at the corners of its box and of that box moved, which hold the prism between them
+        // an opening's plane: measured in each opening's frame, along its normal, where a planar face reaches furthest on
+        // its edges (a linear function on a plane region is greatest on its boundary), and the prism no further than the
+        // face or the face moved. An edge whose reach isn't bounded leaves the face out, which only lowers the bound
         static bool MayCross(Face face, double distance, List<(Point3D Origin, Vector3D Out)> cuts, double near)
         {
-            if (Outward(face) is not { } normal || face.BoundsOrThrow(optimal: false) is not { IsEmpty: false } box)
+            if (Outward(face) is not { } normal)
             {
                 return true;
             }
-            Vector3D back = normal * -distance;
-            for (int k = 0; k < 16; k++)
+            foreach (var (origin, outward) in cuts)
             {
-                var corner = new Point3D((k & 1) == 0 ? box.Minimum.X : box.Maximum.X, (k & 2) == 0 ? box.Minimum.Y : box.Maximum.Y,
-                                         (k & 4) == 0 ? box.Minimum.Z : box.Maximum.Z);
-                Point3D at = k < 8 ? corner : corner.Translated(back);
-                foreach (var (origin, outward) in cuts)
+                if (Reach(face, outward) is not { } reach)
                 {
-                    if (outward.Dot(new Vector3D(origin, at)) > near)
-                    {
-                        return true;
-                    }
+                    return true;
+                }
+                double furthest = reach - outward.Dot(new Vector3D(origin.X, origin.Y, origin.Z)) + Math.Max(0, -distance * normal.Dot(outward));
+                if (furthest > near)
+                {
+                    return true;
                 }
             }
             return false;
+        }
+
+        // At least how far a face reaches along a unit direction (the greatest dot product of its points with it), from its
+        // edges: a line's ends, a circle's or ellipse's whole curve, a B-spline's or Bézier's poles (its hull, its weights
+        // positive), each grown by the edge's tolerance; null for any other edge
+        static double? Reach(Face face, Vector3D along)
+        {
+            double most = double.NegativeInfinity;
+            foreach (Edge edge in face.AllEdges())
+            {
+                if (global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge))
+                {
+                    continue;
+                }
+                double grown = global::Kerf.Engine.Topology.Brep.Tool.Tolerance(edge), edgeMost;
+                var curve = new EdgeCurveAdaptor(edge);
+                switch (curve.GetType())
+                {
+                    case CurveKind.Line:
+                        edgeMost = double.NegativeInfinity;
+                        foreach (Vertex vertex in edge.AllVertices())
+                        {
+                            Point3D p = vertex.Point;
+                            edgeMost = Math.Max(edgeMost, along.Dot(new Vector3D(p.X, p.Y, p.Z)) + global::Kerf.Engine.Topology.Brep.Tool.Tolerance(vertex));
+                        }
+                        if (double.IsNegativeInfinity(edgeMost))
+                        {
+                            return null;
+                        }
+                        break;
+                    case CurveKind.Circle:
+                    {
+                        Circle3D circle = curve.Circle();
+                        Point3D c = circle.Axis.Origin;
+                        double tilt = along.Dot(new Vector3D(circle.Axis.Direction));
+                        edgeMost = along.Dot(new Vector3D(c.X, c.Y, c.Z)) + circle.Radius * Math.Sqrt(Math.Max(0, 1 - tilt * tilt));
+                        break;
+                    }
+                    case CurveKind.Ellipse:
+                    {
+                        Ellipse3D ellipse = curve.Ellipse();
+                        Point3D c = ellipse.Origin;
+                        edgeMost = along.Dot(new Vector3D(c.X, c.Y, c.Z)) + ellipse.MajorRadius;
+                        break;
+                    }
+                    case CurveKind.BSplineCurve or CurveKind.BezierCurve:
+                    {
+                        IReadOnlyList<Point3D> poles;
+                        IReadOnlyList<double> weights;
+                        if (curve.GetType() == CurveKind.BSplineCurve)
+                        {
+                            var spline = curve.BSpline();
+                            (poles, weights) = (spline.ControlPoints, spline.IsRational ? spline.Weights : []);
+                        }
+                        else
+                        {
+                            var bezier = curve.Bezier();
+                            (poles, weights) = (bezier.ControlPoints, bezier.IsRational ? bezier.Weights : []);
+                        }
+                        edgeMost = double.NegativeInfinity;
+                        for (int k = 0; k < poles.Count; k++)
+                        {
+                            if (weights.Count > 0 && !(weights[k] > 0))
+                            {
+                                return null;
+                            }
+                            edgeMost = Math.Max(edgeMost, along.Dot(new Vector3D(poles[k].X, poles[k].Y, poles[k].Z)));
+                        }
+                        break;
+                    }
+                    default:
+                        return null;
+                }
+                if (!double.IsFinite(edgeMost))
+                {
+                    return null;
+                }
+                most = Math.Max(most, edgeMost + grown);
+            }
+            return double.IsFinite(most) ? most : null;
         }
 
         static bool OnAPlane(in Axis3D plane, List<Axis3D> planes, double near)
