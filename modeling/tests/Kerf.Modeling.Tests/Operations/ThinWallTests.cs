@@ -29,10 +29,10 @@ public class ThinWallTests
         // As Hollow checks a repaired shell: the volume's checks, then the faces'
         var input = plate.Solids()[0].AsShape();
         var top = KernelTop(input);
-        Assert.Null(OffsetVolumes.Check(input, thickness, JoinKind.Arc, made.Value.AsShape(), "The hollow solid", isWall: true));
-        Assert.Null(OffsetVolumes.CheckFaces(input, thickness, JoinKind.Arc, made.Value.AsShape(), [top], "The hollow solid"));
-        var wrong = OffsetVolumes.Check(input, thickness, JoinKind.Arc, half.Value.AsShape(), "The hollow solid", isWall: true)
-                    ?? OffsetVolumes.CheckFaces(input, thickness, JoinKind.Arc, half.Value.AsShape(), [top], "The hollow solid");
+        Assert.Null(OffsetVolumes.Check(input, thickness, JoinKind.Arc, ((IShape)made.Value).AsShape(), "The hollow solid", isWall: true));
+        Assert.Null(OffsetVolumes.CheckFaces(input, thickness, JoinKind.Arc, ((IShape)made.Value).AsShape(), [top], "The hollow solid"));
+        var wrong = OffsetVolumes.Check(input, thickness, JoinKind.Arc, ((IShape)half.Value).AsShape(), "The hollow solid", isWall: true)
+                    ?? OffsetVolumes.CheckFaces(input, thickness, JoinKind.Arc, ((IShape)half.Value).AsShape(), [top], "The hollow solid");
         Assert.NotNull(wrong);
         Assert.True(wrong!.IsError, wrong.Message);
     }

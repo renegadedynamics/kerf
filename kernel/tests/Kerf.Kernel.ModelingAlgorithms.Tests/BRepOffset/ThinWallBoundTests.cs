@@ -109,7 +109,7 @@ public class ThinWallBoundTests(ITestOutputHelper output)
     public static TheoryData<string> Shapes => new()
     {
         "plate", "box", "L", "holes", "slot", "fin", "gap", "filleted", "cylinder", "thincyl", "torus", "cone", "sphere", "far", "tiny", "huge",
-        "side-open", "two-open", "step", "step-high",
+        "side-open", "two-open", "step", "step-high", "U",
     };
 
     // The faces left open: the top, but where a case says otherwise
@@ -122,6 +122,8 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         "step" => [s.AllFaces().Single(f => f.AllVertices().All(v => Math.Abs(v.Point.Z - 2) < 1e-9))],
         // The higher step's top, the lower's top beside it below the opening's plane
         "step-high" => [Top(s)],
+        // The lower prong's top, whose plane cuts the higher prong's sides
+        "U" => [s.AllFaces().Single(f => f.AllVertices().All(v => Math.Abs(v.Point.Z - 4) < 1e-9))],
         _ => [Top(s)],
     };
 
@@ -154,6 +156,8 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         "huge" => Box(0, 0, 0, 1e4, 1e4, 1e3),
         "side-open" or "two-open" => Plate(),
         "step" or "step-high" => Box(0, 0, 0, 10, 10, 2).Fuse(Box(0, 0, 2, 5, 10, 3)).Value.Shape.AllSolids()[0],
+        // Two prongs on a base, 3 and 5 high
+        "U" => Box(0, 0, 0, 10, 10, 1).Fuse(Box(0, 0, 1, 3, 10, 3)).Value.Shape.Fuse(Box(7, 0, 1, 3, 10, 5)).Value.Shape.AllSolids()[0],
         _ => throw new ArgumentException(name),
     };
 
@@ -208,33 +212,27 @@ public class ThinWallBoundTests(ITestOutputHelper output)
         Assert.True(tried > 0);
     }
 
-    // A wall made outwards round an opening that isn't planar: faces none of whose points could be tried for it are named in
-    // offset.unverified, not passed in silence. A plate 10 by 10 by 1 with a top edge rounded, open there
-    [Theory]
-    [InlineData("fillet", 0.5, 1)]
-    [InlineData("fillet", 0.5, 0.3)]
-    [InlineData("fillet", 0.3, 1)]
-    [InlineData("end", 2, 0.3)]
-    [InlineData("end", 2, 1)]
-    public void Faces_untried_near_an_opening_that_isnt_planar_are_named(string kind, double radius, double t)
+    // Faces none of whose points could be tried for an opening are named in offset.unverified, not passed in silence: a
+    // frustum (radii 5 and 3, 1 high) hollowed outwards by 1 with its top open, where every point of its conical side tried,
+    // moved along its normal, comes up through the opening's plane, past which the wall is cut off. Its bottom is tried, and
+    // the volume's bound holds the wall to 1 times its bottom's offset (78.54)
+    [Fact]
+    public void Faces_untried_for_an_opening_are_named()
     {
-        Shape rounded;
-        if (kind == "fillet")
-        {
-            Shape plate = Plate();
-            Edge edge = plate.AllEdges().Single(e => e.AllVertices().All(v => v.Point.X > 9.9 && v.Point.Z > 0.9));
-            rounded = plate.Fillet([edge], radius).Value.Shape;
-        }
-        else
-        {
-            rounded = Box(0, 0, 0, 10, 2 * radius, 1).Fuse(Solid.Cylinder(radius, 1, new Frame3D(new Point3D(10, radius, 0), Direction3D.D.Z)).Value.Shape).Value.Shape.AllSolids()[0];
-        }
-        Face round = rounded.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Cylinder);
-        var made = rounded.ThickSolid([round], t);
-        output.WriteLine(made.IsSuccess ? "made " + string.Join(";", made.Diagnostics.Select(d => d.Code + " " + d.Message)) : "not made " + made.Error!.Message);
-        if (!made.IsSuccess) return;
-        Diagnostic? faces = OffsetVolumes.CheckFaces(rounded, t, JoinKind.Arc, made.Value.Shape, [round], "The thick solid");
+        Shape frustum = Solid.Cone(5, 3, 1).Value.Shape;
+        Face top = Top(frustum);
+        Face side = frustum.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Cone);
+        var made = frustum.ThickSolid([top], 1);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Diagnostic? faces = OffsetVolumes.CheckFaces(frustum, 1, JoinKind.Arc, made.Value.Shape, [top], "The thick solid");
         output.WriteLine(faces?.Message ?? "nothing said");
-    }
+        Assert.NotNull(faces);
+        Assert.False(faces!.IsError, faces.Message);
+        Assert.Equal(OffsetDiagnostics.Unverified, faces.Code);
+        Assert.Contains("a conical face of its input, within reach of an opening, couldn't be tried", faces.Message);
+        Assert.True(faces.Shapes.Single().IsSame(side));
+        // The kernel's own thick solid carries it
+        Assert.Contains(made.Diagnostics, d => d.Code == OffsetDiagnostics.Unverified);
+        Assert.Equal(25 * Math.PI, OffsetVolumes.NewPlanarArea(frustum, 1, made.Value.Shape), 0.1);
     }
 }

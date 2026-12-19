@@ -91,12 +91,15 @@ internal static class OffsetReach
     /// The error naming the faces of <paramref name="input"/> whose offset <paramref name="result"/> left out (or past which
     /// it lacks material it must keep); <c>offset.unverified</c>, a warning, where nothing could be tried; or null.
     /// </summary>
+    /// <remarks>With <paramref name="boundWall"/>, a wall is held to decision 96401's lower bound of volume too, as where
+    /// <see cref="OffsetVolumes.Check(Shape, double, JoinKind, Shape, string, bool, IReadOnlyCollection{Face})"/> wasn't
+    /// given its openings.</remarks>
     internal static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, Kind kind,
-                                      string what, CancellationToken cancellationToken)
+                                      string what, CancellationToken cancellationToken, bool boundWall = false)
     {
         try
         {
-            return Checked(input, distance, join, result, openings, kind, what, cancellationToken);
+            return Checked(input, distance, join, result, openings, kind, what, cancellationToken, boundWall);
         }
         catch (Kerf.Engine.Foundation.UndecidedPointException e)
         {
@@ -106,14 +109,14 @@ internal static class OffsetReach
     }
 
     private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, Kind kind,
-                                       string what, CancellationToken cancellationToken)
+                                       string what, CancellationToken cancellationToken, bool boundWall)
     {
         var (missed, unverified, untried) = Missed(input, distance, join, result, openings, kind, cancellationToken);
         if (missed.Count == 0)
         {
-            // What an offset adds or takes away, or a wall, holds at least the distance times the area of its planar faces
-            // the distance from the input (decision 96401)
-            if (kind != Kind.Thickening && OffsetVolumes.TooLittleForItsFaces(input, distance, join, result, openings, kind == Kind.Wall, what) is { } tooLittle)
+            // A wall holds at least the distance times the area of its planar faces the distance from the input (decision
+            // 96401), where the volume's check didn't have its openings to try that
+            if (boundWall && kind == Kind.Wall && OffsetVolumes.TooLittleForItsFaces(input, distance, join, result, openings, kind == Kind.Wall, what) is { } tooLittle)
             {
                 return tooLittle;
             }

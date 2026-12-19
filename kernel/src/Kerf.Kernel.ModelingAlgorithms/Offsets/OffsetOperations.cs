@@ -380,7 +380,7 @@ public static partial class OffsetOperations
             notChecked = null;
             Shape shape = result.Shape.AsShape();
             Shape outward = reversed ? shape.Reversed() : shape;
-            if ((OffsetVolumes.Check(input, distance, join, outward, what, isWall)
+            if ((OffsetVolumes.Check(input, distance, join, outward, what, isWall, openings)
                  ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what)) is { } wrongBefore)
             {
                 return wrongBefore;

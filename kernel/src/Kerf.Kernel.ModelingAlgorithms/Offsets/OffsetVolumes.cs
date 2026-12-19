@@ -15,7 +15,10 @@ namespace Kerf.Offsets;
 /// <remarks>
 /// Moving every face inwards can only remove material, and outwards can only add it, so the result's volume is on one side of
 /// the input's. Its box lies inside the input's box grown by the distance, by a factor that allows for a loose box and for the
-/// point of a mitre: an apex of half-angle 0.1 degrees moves 573 times the distance. There's no rule for what isn't a solid.
+/// point of a mitre: an apex of half-angle 0.1 degrees moves 573 times the distance. What it adds or takes away holds no
+/// more than the distance times the area of the faces bounding it (decision 95801) and, with round joins, no less than the
+/// distance times the area of its planar faces that distance from the input (decision 96401; a wall's, where its openings are
+/// known and planar, here, else in <see cref="CheckFaces"/>). There's no rule for what isn't a solid.
 /// Public, as <c>BooleanVolumes</c> is, for <c>Kerf.Modeling</c>, on the public API alone, which repairs an invalid offset and
 /// then checks what the repair made.
 /// </remarks>
@@ -45,7 +48,14 @@ public static class OffsetVolumes
     /// <param name="result">What came of it.</param>
     /// <param name="operationName">What to call it.</param>
     /// <param name="isWall">A hollow solid: it holds less than a whole offset, so outwards there is no lower limit; inwards it must hold less than its input.</param>
-    public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall = false)
+    public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall = false) =>
+        Check(input, distance, join, result, operationName, isWall, openings: null);
+
+    /// <summary>As the public <see cref="Check(Shape, double, JoinKind, Shape, string, bool)"/>; a wall's
+    /// <paramref name="openings"/>, where known, let it hold the wall to decision 96401's lower bound with the volume it
+    /// measures anyway (where they aren't, <see cref="CheckFaces"/> does, measuring it again).</summary>
+    internal static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall,
+                                      IReadOnlyCollection<Face>? openings)
     {
         if (OffsetOperations.Refused(join, nameof(join)) is { } refused)
         {
@@ -54,8 +64,8 @@ public static class OffsetVolumes
         // A volume or center it needs that couldn't be confirmed, a point it needs that the classifier couldn't decide (decision
         // 2941), or a fit kept past its tolerance where nothing watches (decision 3008): it can't vouch for the result, so that
         // is its verdict
-        return ExpectedFailures.Verdict((input, distance, join, result, operationName, isWall),
-            static a => Checked(a.input, a.distance, a.join, a.result, a.operationName, a.isWall));
+        return ExpectedFailures.Verdict((input, distance, join, result, operationName, isWall, openings),
+            static a => Checked(a.input, a.distance, a.join, a.result, a.operationName, a.isWall, a.openings));
     }
 
     /// <summary>
@@ -98,7 +108,7 @@ public static class OffsetVolumes
     /// <para><b>The skin only.</b> The rules are those of the skin offset, a side of the shape, which is the only offset Kerf
     /// builds (OCCT's has no other): a result made another way, such as a pipe round an open shape or both sides of it, isn't
     /// what they judge.</para>
-    /// <para>Public, as <see cref="Check"/> is, for Kerf.Modeling, which repairs an invalid offset and must check the repair.</para>
+    /// <para>Public, as <see cref="Check(Shape, double, JoinKind, Shape, string, bool)"/> is, for Kerf.Modeling, which repairs an invalid offset and must check the repair.</para>
     /// </remarks>
     /// <param name="input">The solid.</param>
     /// <param name="distance">How far: outwards when positive.</param>
@@ -120,10 +130,11 @@ public static class OffsetVolumes
         // An expected failure on the way is the verdict, an error (decision 3008)
         return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, cancellationToken), static a =>
             OffsetReach.Check(a.input, a.distance, a.join, a.result, a.openings, a.openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
-                              a.operationName, a.cancellationToken));
+                              a.operationName, a.cancellationToken, boundWall: true));
     }
 
-    private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall)
+    private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall,
+                                       IReadOnlyCollection<Face>? openings)
     {
         if (input.Type != ShapeKind.Solid && input.AllSolids().Length == 0)
         {
@@ -184,8 +195,8 @@ public static class OffsetVolumes
         }
 
         // Nor less than the distance times the area of its planar faces the distance from the input (decision 96401); a wall's
-        // is tried with its openings, by OffsetReach
-        if (!isWall && TooLittle(input, distance, join, result, isWall: false, before, after, what) is { } tooLittle)
+        // only where its openings are known and all planar
+        if ((!isWall || openings is not null && AllPlanar(openings)) && TooLittle(input, distance, join, result, isWall, before, after, what) is { } tooLittle)
         {
             return tooLittle;
         }
@@ -201,7 +212,7 @@ public static class OffsetVolumes
     }
 
     /// <summary>The error if <paramref name="result"/>, a thickening of <paramref name="input"/> (a face or shell), reaches
-    /// further from it than <paramref name="reach"/>, or null: the size check of <see cref="Check"/>, which a face or shell,
+    /// further from it than <paramref name="reach"/>, or null: the size check of <see cref="Check(Shape, double, JoinKind, Shape, string, bool)"/>, which a face or shell,
     /// having no volume to compare, gets alone, its reach worked out from its geometry (decision 2709).</summary>
     internal static Diagnostic? ThickeningReaches(Shape input, double reach, Shape result, string what)
     {
@@ -287,7 +298,7 @@ public static class OffsetVolumes
     /// <summary>The error if <paramref name="result"/>, a wall (<paramref name="isWall"/>, with <paramref name="openings"/>)
     /// or a whole offset of <paramref name="input"/>, holds less than its planar faces the distance from the input need, or
     /// null: decision 96401's bound, for <see cref="OffsetReach"/>, which has the openings; a whole offset's is tried in
-    /// <see cref="Check"/>, which has its volumes.</summary>
+    /// <see cref="Check(Shape, double, JoinKind, Shape, string, bool)"/>, which has its volumes.</summary>
     internal static Diagnostic? TooLittleForItsFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings,
                                                      bool isWall, string what)
     {
@@ -296,12 +307,9 @@ public static class OffsetVolumes
         {
             return null;
         }
-        foreach (Face opening in openings)
+        if (!AllPlanar(openings))
         {
-            if (new FaceSurfaceAdaptor(opening).GetType() != SurfaceKind.Plane)
-            {
-                return null;
-            }
+            return null;
         }
         return ExpectedFailures.Verdict((input, distance, join, result, what), static a =>
         {
@@ -310,6 +318,18 @@ public static class OffsetVolumes
                 ? TooLittle(a.input, a.distance, a.join, a.result, isWall: true, 0, a.result.IntegrateVolumeOrThrow(VolumeForTheLeast), a.what, planar)
                 : null;
         });
+    }
+
+    private static bool AllPlanar(IReadOnlyCollection<Face> openings)
+    {
+        foreach (Face opening in openings)
+        {
+            if (new FaceSurfaceAdaptor(opening).GetType() != SurfaceKind.Plane)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // The bound of decision 96401. With round joins every face a right offset (or wall) makes, but a wall's rims at its
