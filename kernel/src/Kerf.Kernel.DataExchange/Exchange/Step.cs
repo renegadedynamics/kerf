@@ -802,8 +802,8 @@ public static class Step
             : FormattableString.Invariant($" (from {string.Join(", ", ids.Take(8).Select(id => FormattableString.Invariant($"#{id}")))}")
               + (ids.Count > 8 ? FormattableString.Invariant($" and {ids.Count - 8} more") : "") + ")";
         return Diagnostic.Warning(ExchangeDiagnostics.SolidNotClosed, count == 1
-                ? $"1 solid of the STEP data{which} couldn't be read closed: an edge of its shell bounds one face only. The model holds it as an open shell (or a solid whose shell is open), which has no volume."
-                : FormattableString.Invariant($"{count} solids of the STEP data{which} couldn't be read closed: an edge of each one's shell bounds one face only. The model holds them as open shells (or solids whose shells are open), which have no volume."))
+                ? $"1 solid of the STEP data{which} couldn't be read closed: an edge of its shell bounds one face only, or a shell of it (a void's) was left out of it. The model holds it as an open shell, or a solid whose shell is open or missing (a loose shell beside it), which has no volume, or a wrong one."
+                : FormattableString.Invariant($"{count} solids of the STEP data{which} couldn't be read closed: an edge of each one's shell bounds one face only, or a shell of it (a void's) was left out of it. The model holds them as open shells, or solids whose shells are open or missing (loose shells beside them), which have no volume, or a wrong one."))
             .WithValue("count", count);
     }
 

@@ -354,8 +354,9 @@ millimeters. One pass over each shape's edges and vertices, each once, reading o
 
 `exchange.solid-not-closed` is a warning on a STEP read that succeeded (decision 96802): a solid of the data (a
 manifold_solid_brep, a brep_with_voids) read back with a shell that isn't closed, an edge of it bounding one face only.
-The healing leaves such a solid as its open shell, and with `StepReadOptions.Heal` off it stays a solid whose shell is
-open; either has no volume, and the read said nothing before (a sphere on a closed B-spline whose end weights differ
+The healing leaves such a solid as its open shell, or, for an open void, the solid without it and the void's shell
+loose beside it; with `StepReadOptions.Heal` off it stays a solid whose shell is open. Each has no volume, or a wrong
+one (the box with its void gone), and the read said nothing before (a sphere on a closed B-spline whose end weights differ
 read back as a shell, volume 0, until decision 96801). Its message gives how many solids and the STEP identifiers of
 the entities they were read from, the first eight; it carries `count`. One pass over each solid's edges. Property of
 `Step`: `ExchangeDiagnostics.SolidNotClosed`.

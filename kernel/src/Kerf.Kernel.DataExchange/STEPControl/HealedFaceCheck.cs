@@ -98,7 +98,8 @@ internal static class HealedFaceCheck
 
     /// <summary>
     /// Kerf (decision 96802): records in <paramref name="tp"/> (<see cref="TransientProcess.OpenSolids"/>) each solid of
-    /// <paramref name="before"/> the healing (<paramref name="context"/>, null for none) left as no solid, and each solid
+    /// <paramref name="before"/> the healing (<paramref name="context"/>, null for none) left as no solid or with fewer
+    /// shells (a void's shell found open and moved out as a loose shell), and each solid
     /// of <paramref name="healed"/> whose shell isn't closed (an edge used by one face only), which <c>Step.Read</c>
     /// turns into its warning (<c>exchange.solid-not-closed</c>). A manifold_solid_brep whose shell the reader couldn't
     /// close was a shell in the model, the read succeeding and the shell valid (a shell needn't be closed), with nothing
@@ -129,7 +130,9 @@ internal static class HealedFaceCheck
             {
                 result = mapped;
             }
-            if (result.IsDefault || !new Explorer(result, ShapeKind.Solid).More())
+            // no solid left, or fewer shells in its solids than it had: a shell (a void's, say) the healing found open
+            // and moved out of the solid as a loose shell, the solid then closed but without it (review 1)
+            if (result.IsDefault || !new Explorer(result, ShapeKind.Solid).More() || ShellsInSolids(result) < ShellsInSolids(solid))
             {
                 lost++;
                 tp.AddOpenSolid(solid, EntityOf(solid, tp) ?? entity);
@@ -159,10 +162,25 @@ internal static class HealedFaceCheck
         }
     }
 
+    // The shells of the solids in the shape, each once
+    private static int ShellsInSolids(in Shape shape)
+    {
+        var shells = new HashSet<Shape>(ShapeHasher.Instance);
+        for (var solids = new Explorer(shape, ShapeKind.Solid); solids.More(); solids.Next())
+        {
+            for (var inner = new Explorer(solids.Current(), ShapeKind.Shell); inner.More(); inner.Next())
+            {
+                shells.Add(inner.Current());
+            }
+        }
+        return shells.Count;
+    }
+
     /// <summary>
     /// Whether every shell of <paramref name="solid"/> is closed: each edge (not degenerated, forward or reversed in its
     /// face) used twice or more by its faces, a seam counted twice in its one face (ShapeAnalysis_FreeBounds' free
-    /// edges, counted without building their wires).
+    /// edges, counted without building their wires). A non-manifold edge (three faces or more) counts as used twice:
+    /// it isn't said.
     /// </summary>
     private static bool IsClosed(in Shape solid)
     {

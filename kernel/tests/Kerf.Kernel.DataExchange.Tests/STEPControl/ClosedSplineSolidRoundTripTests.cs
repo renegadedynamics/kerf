@@ -467,4 +467,72 @@ public class ClosedSplineSolidRoundTripTests(ITestOutputHelper output)
             }
         }
     }
+
+    // ---- voids (review 1): a void's shell left open is said, with the healing on and off
+
+    private static string StepText(Shape shape)
+    {
+        using var stream = new MemoryStream();
+        Assert.True(Step.Write(shape, stream).IsSuccess);
+        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static Result<ModelNode> ReadText(string text, bool heal)
+    {
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text));
+        Result<ModelNode> read = Step.Read(stream, new StepReadOptions { Heal = heal });
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        return read;
+    }
+
+    private static Shape Hollow(Shape outer, Shape inner) => Kerf.Booleans.BooleanOperations.Cut([outer], [inner]).Value.Shape;
+
+    [Fact]
+    public void A_box_whose_void_shell_reads_back_open_is_said()
+    {
+        Shape box = Hollow(Solid.Box(20, 20, 20, new Frame3D(new Point3D(0, 0, 0), Direction3D.D.Z)).Value.Shape,
+                           Solid.Box(10, 10, 10, new Frame3D(new Point3D(5, 5, 5), Direction3D.D.Z)).Value.Shape);
+        string text = StepText(box);
+        Assert.Contains("BREP_WITH_VOIDS", text);
+        foreach (bool heal in new[] { true, false })
+        {
+            // intact: no warning, 8000 − 1000
+            Result<ModelNode> intact = ReadText(text, heal);
+            Assert.DoesNotContain(intact.Diagnostics, d => d.Code == ExchangeDiagnostics.SolidNotClosed);
+            Assert.Equal(7000, Volume(intact.Value.ToShape().Value), 1e-6);
+        }
+        // the void's shell (the CLOSED_SHELL an ORIENTED_CLOSED_SHELL refers to) without its first face: with the
+        // healing on, the void was moved out as a loose open shell and the solid read 8000, unsaid
+        var oriented = System.Text.RegularExpressions.Regex.Match(text, @"ORIENTED_CLOSED_SHELL\('',\*,(#\d+),");
+        Assert.True(oriented.Success);
+        var voidShell = System.Text.RegularExpressions.Regex.Match(text, oriented.Groups[1].Value + @"\s*=\s*CLOSED_SHELL\('',\((#\d+),");
+        Assert.True(voidShell.Success);
+        string broken = text.Remove(voidShell.Groups[1].Index, voidShell.Groups[1].Length + 1);
+        foreach (bool heal in new[] { true, false })
+        {
+            Result<ModelNode> read = ReadText(broken, heal);
+            output.WriteLine($"heal {heal}: " + string.Join(" | ", read.Diagnostics.Select(d => d.Code + ": " + d.Message)));
+            Diagnostic said = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.SolidNotClosed);
+            Assert.True(said.TryGetValue("count", out double count));
+            Assert.Equal(1, count);
+        }
+    }
+
+    [Fact]
+    public void A_sphere_with_a_spherical_void_reads_back_without_the_warning()
+    {
+        Shape hollow = Hollow(Solid.Sphere(5, new Frame3D(new Point3D(0, 0, 0), Direction3D.D.Z)).Value.Shape,
+                              Solid.Sphere(2, new Frame3D(new Point3D(0.5, 0, 0), Direction3D.D.Z)).Value.Shape);
+        string text = StepText(hollow);
+        Assert.Contains("BREP_WITH_VOIDS", text);
+        double volume = 4.0 / 3 * Math.PI * (125 - 8);
+        foreach (bool heal in new[] { true, false })
+        {
+            Result<ModelNode> read = ReadText(text, heal);
+            Assert.DoesNotContain(read.Diagnostics, d => d.Code == ExchangeDiagnostics.SolidNotClosed);
+            Shape shape = read.Value.ToShape().Value;
+            Assert.Single(shape.AllSolids());
+            Assert.Equal(volume, Volume(shape), 1e-8 * volume);
+        }
+    }
 }
