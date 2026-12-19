@@ -328,13 +328,74 @@ internal static partial class ControlledLoft
     /// </summary>
     private sealed record FoldFinding(Point3D At, bool Crossing, bool Unproved, double Within = 0);
 
-    // How deep a patch is halved to prove its normal never vanishes, how many patches (or pairs) may be tried, and how deep
+    // How deep a patch is halved to prove its normal never vanishes, how many patches may be tried for that (40,000, or
+    // four for each of the loft's patches where that is more: each is tried once at least; decision 95601), and how deep
     // two patches whose boxes meet are halved to part them (the boxes then a 4000th of their first size each way)
     private const int MostDepth = 18;
     private const int MostPatches = 40000;
+    private const int PatchTriesEach = 4;
     private const int MostPartDepth = 24;
-    // How many halvings, all told, may go to parting patches that come close: a twist of 179° needs tens of thousands
+    // How many halvings, all told, may go to parting patches that come close (decision 95601): a twist of 179° needs tens
+    // of thousands, and a face of many spans about a dozen for each of its patches (the road's 8 sections measured 11.9 to
+    // 12.7 for 1,092 to 8,925 patches), so 100,000, or 32 for each of the loft's patches where that is more, but never
+    // more than 400,000 (and 400,000 pieces for the joined proof, whatever the loft's size: a hairpin of 31,240 patches
+    // whose legs can't be parted is refused in about 4 s, Release)
     private const int MostParts = 100000;
+    private const int PartsEach = 32;
+    private const int MostPartsEver = 400000;
+
+    /// <summary>
+    /// The crossing search's budget of halvings for one loft's patches (decision 95601), spent across every pair it
+    /// tries to part, the crease proof's too; a budget of the pieces the joined proof cuts, the halvings' ceiling whatever
+    /// the loft's size (decision 3422: each
+    /// of its tries cuts every patch between the two, so a face of many spans that turns back on itself, a hairpin, would
+    /// otherwise spend minutes there); and, every 1024 of either, a check of the cancellation in force and of the loft's
+    /// time limit (decision 95602), the proof's time from when this was made counted against the loft's clock.
+    /// </summary>
+    private sealed class Halvings(int patches, ProofClock? clock = null)
+    {
+        private readonly long _since = System.Diagnostics.Stopwatch.GetTimestamp();
+        private readonly int _most = (int)Math.Min(MostPartsEver, Math.Max(MostParts, (long)PartsEach * patches));
+        private int _pieces;
+
+        public int Spent { get; private set; }
+
+        /// <summary>One more piece cut by the joined proof; false once its budget is spent (the proof then fails, proving nothing).</summary>
+        public bool Piece()
+        {
+            if ((++_pieces & 1023) == 0)
+                Check();
+            return _pieces <= MostPartsEver;
+        }
+
+        /// <summary>
+        /// Throws where the cancellation in force is cancelled, or where the loft's proofs, this one's time with them, are
+        /// past its time limit (decision 95602): the loft is then refused as not proved in that time, as a Curvature end's
+        /// proof is (decision 3217).
+        /// </summary>
+        public void Check()
+        {
+            Kerf.Cancellation.Current.ThrowIfCancellationRequested();
+            if (clock is not null && clock.Over(_since))
+                throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The loft couldn't be shown free of folds and crossings: its proofs reached the loft's time limit of {clock.Limit.TotalSeconds:0.###} s before they finished, so it is refused. Raise ModelLoftOptions.TimeLimit (Timeout.InfiniteTimeSpan for none) to let them finish."),
+                    [("time-limit", clock.Limit.TotalSeconds)]);
+        }
+
+        /// <summary>This proof's time added to the loft's clock.</summary>
+        public void Stop() => clock?.Add(_since);
+
+        /// <summary>Whether the budget is spent.</summary>
+        public bool Over => Spent > _most;
+
+        /// <summary>One more halving; false once the budget is spent.</summary>
+        public bool Take()
+        {
+            if ((++Spent & 1023) == 0)
+                Check();
+            return Spent <= _most;
+        }
+    }
 
     /// <summary>
     /// Whether the loft's lateral surfaces fold, pinch or cross themselves (decision 2714). Each surface is cut into its
@@ -344,15 +405,35 @@ internal static partial class ControlledLoft
     /// creases), the faces either side are proved to meet only along it (<see cref="Creases"/>).
     /// </summary>
     private static FoldFinding? Folds(List<Patch> patches, bool[][] sliver, bool ring, IReadOnlyList<Cap> caps, double size,
-                                     IReadOnlyList<(double V, Vector3D Normal)> creases, bool open = false)
+                                     IReadOnlyList<(double V, Vector3D Normal)> creases, bool open = false, ProofClock? clock = null)
+    {
+        // The loft's one clock (decision 95602): checked before the proof starts, every 1024 steps of it, and charged
+        // with its time however it ends
+        var parted = new Halvings(patches.Count, clock);
+        try
+        {
+            parted.Check();
+            return Folds(patches, sliver, ring, caps, size, creases, open, parted);
+        }
+        finally
+        {
+            parted.Stop();
+        }
+    }
+
+    private static FoldFinding? Folds(List<Patch> patches, bool[][] sliver, bool ring, IReadOnlyList<Cap> caps, double size,
+                                     IReadOnlyList<(double V, Vector3D Normal)> creases, bool open, Halvings parted)
     {
         var leaves = new List<(Patch Patch, Point3D Min, Point3D Max)>();
         var stack = new Stack<Patch>(patches);
         int tried = 0;
+        var mostTried = Math.Max(MostPatches, (long)PatchTriesEach * patches.Count);
         while (stack.Count > 0)
         {
             var patch = stack.Pop();
-            if (++tried > MostPatches)
+            if ((++tried & 1023) == 0)
+                parted.Check();
+            if (tried > mostTried)
                 return new FoldFinding(patch.Derivatives(0.5, 0.5).S, false, true);
             if (patch.Proved())
             {
@@ -387,8 +468,7 @@ internal static partial class ControlledLoft
 
         var margin = 1e-9 * Math.Max(1, size);
         FoldFinding? unsettled = null;
-        // Every pair halved, all told, against one budget: past it the loft is refused as not shown free of crossings
-        int parted = 0;
+        // Every pair halved, all told, against one budget (parted): past it the loft is refused as not shown free of crossings
         // Each face's own patches, for the joined proof (decision 3422) of two of them the search can't part
         Dictionary<(int Loop, int Column), PatchColumn>? columns = null;
         bool Joins(Patch x, Patch y)
@@ -397,24 +477,28 @@ internal static partial class ControlledLoft
             if (x.Loop != y.Loop || cx != cy)
                 return false;
             columns ??= patches.GroupBy(p => (p.Loop, ColumnOf(p))).ToDictionary(g => g.Key, g => new PatchColumn(g));
-            return columns.TryGetValue((x.Loop, cx), out var column) && Joined(x, y, column);
+            return columns.TryGetValue((x.Loop, cx), out var column) && Joined(x, y, column, parted);
         }
         // Patches that don't touch round the loft must lie apart
         leaves.Sort((a, b) => a.Min.X.CompareTo(b.Min.X));
+        var swept = 0;
         for (int a = 0; a < leaves.Count; a++)
             for (int b = a + 1; b < leaves.Count; b++)
             {
+                // The sweep's pairs, each boxed and filtered, are checked as the halvings are (decision 95602)
+                if ((++swept & 4095) == 0)
+                    parted.Check();
                 if (leaves[b].Min.X > leaves[a].Max.X + margin)
                     break;
                 if (!Overlap(leaves[a].Min, leaves[a].Max, leaves[b].Min, leaves[b].Max, margin)
                     || Touch(leaves[a].Patch, leaves[b].Patch, sliver, ring, open))
                     continue;
-                if (Apart(leaves[a].Patch, leaves[b].Patch, margin, ref parted, Joins) is { } meet)
+                if (Apart(leaves[a].Patch, leaves[b].Patch, margin, parted, Joins) is { } meet)
                 {
                     if (!meet.Unproved)
                         return meet;
                     unsettled ??= meet;
-                    if (parted > MostParts)
+                    if (parted.Over)
                         return unsettled;
                 }
             }
@@ -424,7 +508,7 @@ internal static partial class ControlledLoft
         // loop's alone
         if (creases.Count > 0)
             foreach (var loop in patches.GroupBy(p => p.Loop))
-                if (Creases(loop.ToList(), creases, margin, ref parted, open) is { } creased)
+                if (Creases(loop.ToList(), creases, margin, parted, open) is { } creased)
                     return creased;
         // And the caps: no patch away from a cap's own section passes through its plane within the cap's outline, and the
         // patches on the cap's own row leave it on the solid's side, or else pass through the plane only off the cap
@@ -435,6 +519,9 @@ internal static partial class ControlledLoft
             var outline = new Lazy<CapOutline>(() => CapOutline.Of(patches, cap, size));
             foreach (var (patch, pmin, pmax) in leaves)
             {
+                // The caps' proof too is checked for cancellation and the loft's time limit (decision 95602)
+                if ((++swept & 63) == 0)
+                    parted.Check();
                 if ((cap.V == 0 && patch.V0 <= 1e-12) || (cap.V == 1 && patch.V1 >= 1 - 1e-12))
                 {
                     if (LeavesCap(patch, cap, outline, margin) is { } left)
@@ -746,7 +833,7 @@ internal static partial class ControlledLoft
     /// holds or the depth or count runs out (not proved). Where the two faces' rulings leave the crease the same way, the
     /// loft folds back on itself there.
     /// </summary>
-    private static FoldFinding? Creases(List<Patch> patches, IReadOnlyList<(double V, Vector3D Normal)> creases, double margin, ref int parted, bool open = false)
+    private static FoldFinding? Creases(List<Patch> patches, IReadOnlyList<(double V, Vector3D Normal)> creases, double margin, Halvings parted, bool open = false)
     {
         FoldFinding? unsettled = null;
         foreach (var (v, normal) in creases)
@@ -792,7 +879,7 @@ internal static partial class ControlledLoft
                     {
                         // Round an open loop nothing wraps (decision 3251)
                         var apart = open ? Math.Abs(i - j) : Math.Min((i - j + n) % n, (j - i + n) % n);
-                        if (apart >= 2 && Apart(items[i].A, items[j].B, margin, ref parted) is { } meet)
+                        if (apart >= 2 && Apart(items[i].A, items[j].B, margin, parted) is { } meet)
                         {
                             if (!meet.Unproved)
                                 return meet;
@@ -801,7 +888,7 @@ internal static partial class ControlledLoft
                     }
             var windows = 0;
             for (int i = 0; i < (open ? n - 1 : n); i++)
-                if (Window([items[i], items[(i + 1) % n]], normal, 0, margin, ref parted, ref windows) is { } found)
+                if (Window([items[i], items[(i + 1) % n]], normal, 0, margin, parted, ref windows) is { } found)
                 {
                     if (!found.Unproved)
                         return found;
@@ -820,11 +907,11 @@ internal static partial class ControlledLoft
     }
 
     // One window of a crease (see Creases): proved, or halved along the loft and across until it is
-    private static FoldFinding? Window(List<(Patch A, Patch B)> window, Vector3D normal, int depth, double margin, ref int parted, ref int windows)
+    private static FoldFinding? Window(List<(Patch A, Patch B)> window, Vector3D normal, int depth, double margin, Halvings parted, ref int windows)
     {
         if (Lemma(window, normal))
             return null;
-        if (++windows > MostCreaseWindows || depth >= MostCreaseDepth || parted > MostParts)
+        if (++windows > MostCreaseWindows || depth >= MostCreaseDepth || parted.Over)
         {
             var (a0, a1) = (window[0].A.Derivatives(0, 1).S, window[^1].A.Derivatives(1, 1).S);
             return new FoldFinding(window[window.Count / 2].A.Derivatives(0.5, 1).S, true, true, a0.DistanceTo(a1));
@@ -843,7 +930,7 @@ internal static partial class ControlledLoft
         // The far halves don't touch the crease: kept apart from the other side's pieces in the window
         foreach (var af in farA)
             foreach (var b in near.Select(x => x.B).Concat(farB))
-                if (Apart(af, b, margin, ref parted) is { } meet)
+                if (Apart(af, b, margin, parted) is { } meet)
                 {
                     if (!meet.Unproved)
                         return meet;
@@ -851,7 +938,7 @@ internal static partial class ControlledLoft
                 }
         foreach (var bf in farB)
             foreach (var (an, _) in near)
-                if (Apart(an, bf, margin, ref parted) is { } meet)
+                if (Apart(an, bf, margin, parted) is { } meet)
                 {
                     if (!meet.Unproved)
                         return meet;
@@ -869,14 +956,14 @@ internal static partial class ControlledLoft
         for (int i = 0; i < halves.Count; i++)
             for (int j = i + 2; j < halves.Count; j++)
                 foreach (var (x, y) in new[] { (halves[i].A, halves[j].B), (halves[j].A, halves[i].B) })
-                    if (Apart(x, y, margin, ref parted) is { } meet)
+                    if (Apart(x, y, margin, parted) is { } meet)
                     {
                         if (!meet.Unproved)
                             return meet;
                         unsettled ??= meet;
                     }
         for (int i = 0; i + 1 < halves.Count; i++)
-            if (Window([halves[i], halves[i + 1]], normal, depth + 1, margin, ref parted, ref windows) is { } found)
+            if (Window([halves[i], halves[i + 1]], normal, depth + 1, margin, parted, ref windows) is { } found)
             {
                 if (!found.Unproved)
                     return found;
@@ -1023,7 +1110,7 @@ internal static partial class ControlledLoft
     // <paramref name="joined"/> is given (decision 3422), a pair not parted after JoinedDepth halvings has the face tried
     // for one-to-one over the two whole patches, once, and a pair halved as far as it goes and still too near to tell,
     // over that pair: where it is, they share no point
-    private static FoldFinding? Apart(Patch a, Patch b, double margin, ref int tried, Func<Patch, Patch, bool>? joined = null)
+    private static FoldFinding? Apart(Patch a, Patch b, double margin, Halvings tried, Func<Patch, Patch, bool>? joined = null)
     {
         var joinedTried = false;
         var pairs = new Stack<(Patch A, Patch B, int Depth)>();
@@ -1034,7 +1121,7 @@ internal static partial class ControlledLoft
             var (x, y, depth) = pairs.Pop();
             // Two surfaces that run along each other closely, but apart, can take many halvings to part: past this many,
             // the loft is refused as not shown free of crossings, rather than taking minutes
-            if (++tried > MostParts)
+            if (!tried.Take())
                 return unproved ?? new FoldFinding(x.Derivatives(0.5, 0.5).S, true, true, Math.Max(x.Box().Min.DistanceTo(x.Box().Max), 0));
             var (x0, x1) = x.Box();
             var (y0, y1) = y.Box();
@@ -1240,7 +1327,11 @@ internal static partial class ControlledLoft
     /// is given, so its patches there are proved with the tip's factor taken out (decision 3252); null proves them as
     /// any patch, as the proof did before.
     /// </summary>
-    internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip)
+    internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip) =>
+        FoldsOf(grid, u, v, endTip, null);
+
+    /// <summary>For tests: <see cref="FoldsOf(H4[,], LoftBasis, LoftBasis, Point3D?)"/> under a loft's time limit (decision 95602).</summary>
+    internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip, TimeSpan? limit)
     {
         var patches = BezierPatches(grid, u, v, 0, 0, null, endTip).ToList();
         var (min, max) = (new Point3D(double.MaxValue, double.MaxValue, double.MaxValue), new Point3D(double.MinValue, double.MinValue, double.MinValue));
@@ -1250,7 +1341,8 @@ internal static partial class ControlledLoft
             (min, max) = (new Point3D(Math.Min(min.X, p0.X), Math.Min(min.Y, p0.Y), Math.Min(min.Z, p0.Z)),
                           new Point3D(Math.Max(max.X, p1.X), Math.Max(max.Y, p1.Y), Math.Max(max.Z, p1.Z)));
         }
-        return Folds(patches, [[false]], false, [], min.DistanceTo(max), []) is { } found ? (found.At, found.Crossing, found.Unproved) : null;
+        return Folds(patches, [[false]], false, [], min.DistanceTo(max), [], false, limit is { } l ? new ProofClock(l) : null) is { } found
+            ? (found.At, found.Crossing, found.Unproved) : null;
     }
 
     /// <summary>For tests: <see cref="Patch.NumeratorAt"/> of the Bézier patch with these homogeneous poles.</summary>
