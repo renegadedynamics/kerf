@@ -517,6 +517,12 @@ public sealed class DrawCorpus(string theTestsDirectory)
                                 theLog => HasOnlyShapeCountDifferences(theLog, "Face     = 415  ( 414 )")),
             ["de/step_2/U8"] = ("upstream's newer reference (ec0167b409): 414 faces (414) for 8.0.1's 415 (415) (decisions 2424, 2425)",
                                 theLog => HasOnlyShapeCountDifferences(theLog, "Face     = 414  ( 414 )")),
+            // The point/surface extrema's nearer feet (lane EXT, fix/extps-far-feet): the read's healing projects onto nearer
+            // points and corrects 10 intersecting edges where native corrected 12. The tolerances move both ways: the first
+            // read's largest 0.1242 for the reference's 0.1187, the round trip's 0.0911 for 0.1186, the averages lower
+            // (0.00241 for 0.00271, 0.01148 for 0.01158); the shape's checks are the reference's. Pinned to the figures
+            ["de/step_2/S9"] = ("the extrema's nearer feet (fix/extps-far-feet): tolerances 0.1242 (0.0911) for the reference's 0.1187 (0.1186), averages lower",
+                                theLog => HasOnlyToleranceDifference(theLog, "MaxTol   =   0.1242372858  (  0.09114413444 )  AvgTol   =  0.002407452965  (   0.01148424799 )")),
             // OCCT's script holds 7.05e-7, the distance between the two shapes' nearest vertices' points: OCCT's edge-edge
             // extrema don't return a range's ends, which it leaves to the vertex pairs. Kerf's search, credited with the
             // bound it proves (decisions 2852 to 2857), finds the pair on the two edges' own circles at their range ends,
@@ -550,6 +556,16 @@ public sealed class DrawCorpus(string theTestsDirectory)
                && aCurrent.Length == 2
                && aCurrent.All(l => (l.Contains("- NBSHAPES ", StringComparison.Ordinal) || l.Contains("- STATSHAPE ", StringComparison.Ordinal))
                                     && l.Contains(theFaces, StringComparison.Ordinal));
+    }
+
+    // A log whose one difference from the reference is its TOLERANCE line, with the figures given
+    private static bool HasOnlyToleranceDifference(string theLog, string theFigures)
+    {
+        string[] anErrors = [.. theLog.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("Error", StringComparison.Ordinal))];
+        string[] aCurrent = [.. theLog.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("Current data", StringComparison.Ordinal))];
+        return anErrors.Length == 1 && anErrors[0].StartsWith("Error : 1 differences with reference data found", StringComparison.Ordinal)
+               && aCurrent.Length == 1 && aCurrent[0].Contains("- TOLERANCE ", StringComparison.Ordinal)
+               && aCurrent[0].Contains(theFigures, StringComparison.Ordinal);
     }
 
     // A log with no error or faulty shape beside the script's own TODO lines
