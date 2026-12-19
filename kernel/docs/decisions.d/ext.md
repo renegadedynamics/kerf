@@ -73,3 +73,13 @@ are refined where a foot was added, and the added foot's result is kept only whe
 `Precision.Confusion`. Its oracle then differs from native at 3 points of the corpus shapes, each nearer than native
 (by 2.7e-6, 4.3e-7 and 5.5e-7; listed), and is native's everywhere else. The extra refinement runs only where a foot
 was added.
+
+94804. **The solid classifier aims its ray from OCCT's extrema alone, not the nearer foot decision 94801 adds**
+(`SolidExplorer.OtherSegment`'s face pass, `ExtPS.AddedCount`). The classifier projects the point onto a face to pick
+where its ray goes; any point of the face would do, so the nearer foot is no gain there. Aimed at it, the point
+(97.626843, -13.958843, 7.0169254), 1.87 inside the jacket of `BooleanVolumeTests`' jacket less its core, read OUT of
+that cut's result once cleaned: the volume check then refused the clean ("would change its result's volume"), and the cut
+came back uncleaned, 12 faces for 10, with a warning. The Boolean's split and its clean were the same, bit for bit; only
+this ray differed. With OCCT's ray the point reads IN, the clean is kept, and the cut is the one it was. That a ray
+through the cleaned faces (B-spline faces merged onto trimmed surfaces) can miscount its crossings is an open item of the
+classifier's own, found here, not mended here.
