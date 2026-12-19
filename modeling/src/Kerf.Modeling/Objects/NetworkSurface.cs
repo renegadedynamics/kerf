@@ -196,9 +196,11 @@ public enum NetworkFit
 /// <param name="Deviation">The largest distance between the surface and any curve, both ways, mm: each curve's points
 /// from the surface, and the surface's own curve along it (its iso-parametric line) from the curve. For a surface fitted
 /// within the tolerance (<see cref="NetworkFit.WithinTolerance"/>), no less than each refitted curve's distance from the
-/// curve given at matched parameters, measured densely and refined about its largest. Measured on every knot span of
-/// every curve, every peak that counts refined: <see cref="FigureBasis.Measured"/>, the largest found, not a proved bound
-/// (decision 97601).</param>
+/// curve given at matched parameters, measured densely and refined about its largest. The curve's points are taken on
+/// its own knot spans, not the surface's; the iso is taken evenly in the surface's parameter, unrefined; and only peaks
+/// above a quarter of the largest are refined: <see cref="FigureBasis.AtLeast"/>, the true largest may be larger
+/// (decisions 97601, 97602). Asked tangent or curvature continuous (the variational fill), each boundary curve's figure
+/// is the patch's and each inner curve's the fill's dense measure: <see cref="FigureBasis.Measured"/>.</param>
 /// <param name="CornerGap">The largest gap at which a section and a rail were taken to meet, mm.</param>
 /// <param name="SectionsClosed">Whether the sections are closed, so the surface is closed across them (a tube).</param>
 /// <param name="RailsClosed">Whether the rails are closed, so the surface is closed along them.</param>
@@ -226,8 +228,8 @@ public sealed record NetworkSurfaceReport(bool Exact, double AppliedTolerance, F
 /// <param name="Order">Its place across the surface, from 0: sections in the order the rails cross them, rails in the
 /// order the sections cross them.</param>
 /// <param name="Reversed">Whether it runs against the surface's direction along it.</param>
-/// <param name="Deviation">The largest distance between it and the surface, both ways, mm (<see cref="FigureBasis.Measured"/>,
-/// as <see cref="NetworkSurfaceReport.Deviation"/>).</param>
+/// <param name="Deviation">The largest distance between it and the surface, both ways, mm, on the basis
+/// <see cref="NetworkSurfaceReport.Deviation"/> says.</param>
 /// <param name="TangentAngle">For a boundary curve asked tangent or curvature continuous to a face, the largest angle
 /// between the surface and that face along it, 0° to 180°; else null.</param>
 /// <param name="CurvatureError">For a boundary curve asked curvature continuous to a face, the largest curvature error along

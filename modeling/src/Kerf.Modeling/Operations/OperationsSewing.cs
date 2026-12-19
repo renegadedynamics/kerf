@@ -62,7 +62,8 @@ public sealed record SheetOptions
 /// the only opening, from its own other edges (a slit's width; about half the width of a missing face). Measured at every
 /// knot and several points in each span of its edges, each local largest refined (decision 94507), every distance one
 /// between actual points: sampled, not proved, so <see cref="FigureBasis.Measured"/>, or <see cref="FigureBasis.AtLeast"/>
-/// where an edge's sampling was capped (decision 94510; decision 97601). A small one is a seam left open (a tolerance past it sews it); a large one, a
+/// where an edge's sampling or its peaks' refinement was capped, or where an edge is an offset curve (decisions 94510,
+/// 97602). A small one is a seam left open (a tolerance past it sews it); a large one, a
 /// face missing. Null only for a lone opening of one edge closed on itself (a round hole).
 /// </param>
 /// <param name="GapAt">The point of its edges where <see cref="Gap"/> is reached; null with it.</param>

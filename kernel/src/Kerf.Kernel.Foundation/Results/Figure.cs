@@ -30,14 +30,15 @@ public enum FigureBasis
 
     /// <summary>
     /// The largest a dense measure found: sampled on every knot span of every curve and surface it runs along, several
-    /// points a span, and every local peak refined. Not a proof: a feature narrower than the samples could still be
+    /// points a span, and every local peak that could reach the largest refined (each producer states its floor, below
+    /// which a sampled peak is taken as unable to). Not a proof: a feature narrower than the samples could still be
     /// missed, so the value is what was found, not a guarantee.
     /// </summary>
     Measured = 3,
 
     /// <summary>
     /// The largest found by a coarser search (evenly spaced samples, a fixed grid, a capped count, or only the largest few
-    /// peaks refined): the truth may be larger, never smaller.
+    /// peaks refined): the true largest may be larger.
     /// </summary>
     AtLeast = 4,
 

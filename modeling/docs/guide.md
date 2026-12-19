@@ -1059,7 +1059,7 @@ Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), 
   cylinders crossing meet in two loops): give `Near`, a point, and the curve passing nearest it is taken; without it, or
   with two equally near, it fails `modeling.intersection-count` with `branches`, each curve among the error's shapes
   after the inputs, so it can be shown and picked. Faces that don't meet fail the same way, `branches` 0.
-- **Measured.** A projected curve is a cubic B-spline through projected points, one piece per face it crosses and per edge
+- **Checked against the true projection.** A projected curve is a cubic B-spline through projected points, one piece per face it crosses and per edge
   of the curve given (corners kept where they meet), refined until the true projection, found afresh between every two
   of its points, is within half the tolerance, then measured at eighths between them, the largest refined to their
   peak: `Report.Deviation`; each fitted piece is then checked on its face by the kernel's certified edge × face meetings,
@@ -1097,7 +1097,7 @@ var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(new Point3D(0, 
 var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(new Point3D(x, 0, 0), new Point3D(x, 10, x)));
 Result<NetworkSurface> made = NetworkSurface.Make(sections, rails);
 if (made.TryGetValue(out var surface))
-    Console.WriteLine(surface.Report.Deviation);   // the largest distance from any curve, measured: rounding level here
+    Console.WriteLine(surface.Report.Deviation);   // the largest distance found from any curve, "… (AtLeast)": rounding level here
 ```
 
 Closed sections (circles, say) make a tube, closed across with a seam; capped with `Patch` faces, it sews into a solid
@@ -1160,7 +1160,7 @@ var sections = new IShape[] { hole[0], middleAcross, hole[2] };
 var rails = new IShape[] { hole[3], middleAlong, hole[1] };
 var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { CurvatureTo = [.. around] });
 if (made.TryGetValue(out var surface))
-    Console.WriteLine($"{surface.Report.Deviation} mm, {surface.Report.TangentAngle}, {surface.Report.CurvatureError}");
+    Console.WriteLine($"{surface.Report.Deviation.Value:G3} mm, {surface.Report.TangentAngle}, {surface.Report.CurvatureError?.Value:G3}");
 ```
 
 - The surface is then the variational fill of the four boundary curves (`Patch`'s, decision 93401) through the inner
@@ -1182,13 +1182,13 @@ curves with knots of their own make a large, slow surface. Ask for a fitted one 
 ```csharp
 var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance });
 if (made.TryGetValue(out var network))
-    Console.WriteLine($"{network.Report.Deviation} mm from its curves, {network.Report.PoleCount} poles");
+    Console.WriteLine($"{network.Report.Deviation.Value:G3} mm from its curves, {network.Report.PoleCount} poles");
 ```
 
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
   surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
   about 50 ms, against 48 x 48 of degree 3 in about 0.15 s built exactly).
-- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is how far it is,
+- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`AtLeast`: the truth may be larger),
   `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
 - Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
   point), never built exactly in its place. A `Tolerance` you give is used as given: for a preview, a looser one
@@ -1944,10 +1944,11 @@ basis before you trust the number:
 - `Proved`: an upper bound proved over the whole result, its rounding counted: the truth is no more than the value.
   Nothing says this yet. Kerf's existing proofs are being audited for rounding first, and until then their figures say
   `Measured`.
-- `Measured`: the largest a dense measure found, on every knot span of every curve and surface involved with every
-  local peak refined. It is checked, but it isn't a guarantee: a feature narrower than the samples could be missed.
+- `Measured`: the largest a dense measure found, on every knot span of every curve and surface involved, with every
+  local peak that could reach the largest refined (each report's documentation says its floor). It is checked, but it
+  isn't a guarantee: a feature narrower than the samples could be missed.
 - `AtLeast`: the largest a coarser search found (even samples, a fixed grid, a capped count, only the largest peaks
-  refined). The truth may be larger.
+  refined). The true largest may be larger.
 - `Estimate`: a heuristic or a ratio of sampled figures, an indication only.
 
 `IsBound` is true only for `Exact` and `Proved`. `Max` gives the larger of two figures on the less sure basis, as the
