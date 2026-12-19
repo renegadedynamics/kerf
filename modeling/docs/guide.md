@@ -975,7 +975,7 @@ What you get, and what is refused:
   the two indexes (from 0), the gap and a point. Smaller gaps are closed; `Report.CornerGap` says the largest.
 - Rational curves of mixed weights (circular arcs of different spans: great circles on a sphere) can't be held together
   by the exact construction, which then misses one family; Kerf measures that and refuses it (`modeling.network-inexact`),
-  saying how far off the approximation would be. With `AllowApproximate = true` the rational curves are fitted by
+  saying how far off the approximation would be. With `Fit = NetworkFit.ExactElseApproximate` the rational curves are fitted by
   polynomial ones within a twentieth of the tolerance and the surface built through those, measured against the curves
   given, and warned of (`modeling.network-approximate`); `Report.Exact` is false.
 - Two sections, or two rails, that meet anywhere but at their ends are refused before anything is built
@@ -1041,7 +1041,7 @@ if (made.TryGetValue(out var network))
   point), never built exactly in its place. A `Tolerance` you give is used as given: for a preview, a looser one
   (say 0.01) takes fewer poles still.
 - Folds are proved absent, ripples warned of and `Timeout` observed, as for the exact surface. Arcs and other
-  rational curves are fitted like any other, without `AllowApproximate`.
+  rational curves are fitted like any other, without `NetworkFit.ExactElseApproximate`.
 - A network with a closed curve (a tube) isn't fitted: it is built exactly, and `Report.Exact` is true. So is one
   whose curves end on a curve across them (within the tolerance) while others of their family run on past it.
 - What it refuses as `modeling.network-inexact` though the curves are sound: sections running on past the outermost

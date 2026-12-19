@@ -108,16 +108,10 @@ public sealed record NetworkSurfaceOptions
     public double? Tolerance { get; init; }
 
     /// <summary>
-    /// Where the surface can't be built exactly through the curves (mixed rational curves past the highest degree), fit
-    /// it approximately, held to the tolerance like any other and warned of
-    /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>). False by default: such a network is refused.
-    /// </summary>
-    public bool AllowApproximate { get; init; }
-
-    /// <summary>
-    /// How the surface is made through its curves: <see cref="NetworkFit.Exact"/>, the default, or
-    /// <see cref="NetworkFit.WithinTolerance"/>, a far smaller and quicker surface within the tolerance of them, for
-    /// previews and for curves whose knots don't line up, measured, warned of
+    /// How the surface is made through its curves (decision 95405): <see cref="NetworkFit.Exact"/>, the default, exactly
+    /// or refused; <see cref="NetworkFit.ExactElseApproximate"/>, exactly where that can be done and approximately where
+    /// it can't; or <see cref="NetworkFit.WithinTolerance"/>, a far smaller and quicker surface within the tolerance of
+    /// them, for previews and for curves whose knots don't line up. A surface that isn't exact is measured, warned of
     /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>) and refused past the tolerance
     /// (<see cref="ModelingDiagnostics.NetworkInexact"/>).
     /// </summary>
@@ -166,6 +160,16 @@ public enum NetworkFit
     Exact,
 
     /// <summary>
+    /// Exactly where that can be done, as <see cref="Exact"/>; where it can't (the exact construction fails, or comes out
+    /// past the tolerance from its curves: mixed rational curves, great-circle arcs on a sphere say), approximately: the
+    /// rational curves fitted by polynomial ones and the surface built through those, or the kernel's own approximation,
+    /// held to the tolerance like any other, measured and warned of
+    /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>, value <c>fit</c> 0), <see cref="NetworkSurfaceReport.Exact"/>
+    /// false. With <see cref="Exact"/> such a network is refused, saying what this would give.
+    /// </summary>
+    ExactElseApproximate,
+
+    /// <summary>
     /// Within the tolerance of the curves (decision 95402). Each curve is refitted as a cubic B-spline on one knot vector
     /// its family shares, crossing the other family at shared parameters and through the points where the curves given
     /// meet, within a quarter of the tolerance of the curve given; the surface is the Gordon surface of the refitted
@@ -175,7 +179,7 @@ public enum NetworkFit
     /// <see cref="NetworkSurfaceOptions.Tolerance"/>); built, it is warned of
     /// (<see cref="ModelingDiagnostics.NetworkApproximate"/>), <see cref="NetworkSurfaceReport.Exact"/> is false and
     /// <see cref="NetworkSurfaceReport.Deviation"/> says how far it is. Rational curves (arcs) are fitted like any other,
-    /// so <see cref="NetworkSurfaceOptions.AllowApproximate"/> isn't needed. A network with a closed curve (a tube), or with
+    /// so <see cref="ExactElseApproximate"/> isn't needed. A network with a closed curve (a tube), or with
     /// curves that end on a curve across them where others of their family run on past it, isn't fitted: it is built
     /// exactly, as by default, and <see cref="NetworkSurfaceReport.Exact"/> says so. With
     /// <see cref="NetworkSurfaceOptions.TangentTo"/> or <see cref="NetworkSurfaceOptions.CurvatureTo"/> the fitted surface
@@ -186,7 +190,7 @@ public enum NetworkFit
 
 /// <summary>How a <see cref="NetworkSurface"/> was made, and how far it is from its curves.</summary>
 /// <param name="Exact">Whether the surface was built exactly through the curves; false where it was fitted
-/// (<see cref="NetworkSurfaceOptions.AllowApproximate"/>, or <see cref="NetworkFit.WithinTolerance"/>).</param>
+/// (<see cref="NetworkFit.ExactElseApproximate"/>, or <see cref="NetworkFit.WithinTolerance"/>).</param>
 /// <param name="AppliedTolerance">The tolerance applied, mm: the one given, or by default 1e-4, or 1e-5 times the
 /// network's size if smaller.</param>
 /// <param name="Deviation">The largest distance between the surface and any curve, both ways, mm: each curve's points

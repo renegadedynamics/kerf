@@ -1157,7 +1157,8 @@ public sealed record Kerf.Modeling.NetworkCurveReport : IEquatable<NetworkCurveR
   public int Order { get; init; }
 public enum Kerf.Modeling.NetworkFit
   Exact = 0
-  WithinTolerance = 1
+  ExactElseApproximate = 1
+  WithinTolerance = 2
 public sealed class Kerf.Modeling.NetworkSurface : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public NetworkSurface(IEnumerable<IShape> sections, IEnumerable<IShape> rails, NetworkSurfaceOptions? options = default)
   public NetworkSurfaceOptions Options { get; }
@@ -1171,7 +1172,6 @@ public sealed record Kerf.Modeling.NetworkSurfaceOptions : IEquatable<NetworkSur
   public ImmutableArray<Face> TangentTo { get; init; }
   public NetworkFit Fit { get; init; }
   public TimeSpan Timeout { get; init; }
-  public bool AllowApproximate { get; init; }
   public double CurvatureTolerance { get; init; }
   public double? Tolerance { get; init; }
   public static NetworkSurfaceOptions Default { get; }

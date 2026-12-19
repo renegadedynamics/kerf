@@ -115,8 +115,7 @@ internal static partial class NetworkBuilder
         // (the knots among them), however many, so a feature of a few short spans isn't stepped over
         public required double[] MT { get; init; }
         public required Point3D[] MP { get; init; }
-        public required double[] Knots { get; init; }    // a B-spline's knots inside the range
-        public required int Degree { get; init; }
+        public required double[] Knots { get; init; }    // where it parts into smooth stretches (Stretches)
         public string Name => IsSection ? "section" : "rail";
         // Closed within the tolerance the kernel's Gordon is given, so the report says what the engine built (review 1)
         public bool ClosedWithin(double tolerance) => P[0].DistanceTo(P[^1]) <= tolerance;
@@ -143,17 +142,59 @@ internal static partial class NetworkBuilder
             sag[k] = mid.DistanceTo(Mid(p[k], p[k + 1]));
         }
         var trimmed = new TrimmedCurve3D(curve, range.Minimum, range.Maximum);
-        double[] knots = curve is BSplineCurve3D k3 ? [.. k3.Knots.Where(x => x > range.Minimum && x < range.Maximum)] : [];
-        int degree = curve switch { BSplineCurve3D bd => bd.Degree, BezierCurve3D z => z.Degree, _ => 3 };
+        var (knots, each) = Stretches(curve, range);
         var mt = new SortedSet<double>(t);
         double[] ends = [range.Minimum, .. knots, range.Maximum];
-        int each = Math.Max(4, degree + 1);
         for (int k = 0; k + 1 < ends.Length; k++)
             for (int g = 0; g <= each; g++)
                 mt.Add(ends[k] + (ends[k + 1] - ends[k]) * g / each);
         double[] measured = [.. mt];
         return new Strand { Index = index, IsSection = isSection, Edge = edge, Curve = trimmed, Range = range, T = t, P = p, Sag = sag, Poles = poles,
-                            MT = measured, MP = [.. measured.Select(curve.Evaluate)], Knots = knots, Degree = degree };
+                            MT = measured, MP = [.. measured.Select(curve.Evaluate)], Knots = knots };
+    }
+
+    /// <summary>
+    /// Where a curve given is to be measured (decision 95404): the parameters inside its range that part it into stretches
+    /// each smooth and of one piece, and the points to take on each. A B-spline's are its knots, at its degree plus one
+    /// points a span (four at least); a trimmed curve's and an offset curve's are their basis curve's, which they share
+    /// their parameter with (an offset's spans each in three, since it bends more sharply than its basis); a Bézier curve,
+    /// a line and a conic are one stretch. A curve of any other kind (there is none today) is parted evenly into 64.
+    /// </summary>
+    private static (double[] Knots, int Each) Stretches(Curve3D curve, Interval range)
+    {
+        double[] Inside(IEnumerable<double> at) => [.. at.Where(x => x > range.Minimum && x < range.Maximum).Distinct().Order()];
+        // A periodic basis repeats its knots every period: those of every turn the range reaches
+        IEnumerable<double> Turns(BSplineCurve3D b)
+        {
+            if (!b.IsPeriodic)
+                return b.Knots;
+            double period = b.LastParameter - b.FirstParameter;
+            int from = (int)Math.Floor((range.Minimum - b.FirstParameter) / period), to = (int)Math.Ceiling((range.Maximum - b.FirstParameter) / period);
+            return Enumerable.Range(from, Math.Max(1, to - from + 1)).SelectMany(turn => b.Knots.Select(k => k + turn * period));
+        }
+        switch (curve)
+        {
+            case BSplineCurve3D b:
+                return (Inside(Turns(b)), (b.IsRational ? 2 : 1) * Math.Max(4, b.Degree + 1));
+            case BezierCurve3D z:
+                return ([], Math.Max(4, z.Degree + 1));
+            case TrimmedCurve3D trimmed:
+                return Stretches(trimmed.BasisCurve, range);
+            case OffsetCurve3D offset:
+                {
+                    var (basis, each) = Stretches(offset.BasisCurve, range);
+                    double[] ends = [range.Minimum, .. basis, range.Maximum];
+                    var thirds = new List<double>();
+                    for (int k = 0; k + 1 < ends.Length; k++)
+                        for (int g = 0; g < 3; g++)
+                            thirds.Add(ends[k] + (ends[k + 1] - ends[k]) * g / 3);
+                    return (Inside(thirds), each);
+                }
+            case LineCurve3D or ConicCurve3D:
+                return ([], 4);
+            default:
+                return (Inside(Enumerable.Range(1, 63).Select(k => range.Minimum + (range.Maximum - range.Minimum) * k / 64)), 4);
+        }
     }
 
     private static Point3D Mid(Point3D a, Point3D b) => new(0.5 * (a.X + b.X), 0.5 * (a.Y + b.Y), 0.5 * (a.Z + b.Z));
@@ -313,21 +354,21 @@ internal static partial class NetworkBuilder
                     // decision 92914)
                     var folded = e.Diagnostics.First(d => d.Code == ModelingDiagnostics.NetworkFolds);
                     var failed = Located(Diagnostic.Error(ModelingDiagnostics.NetworkFailed, string.Create(CultureInfo.InvariantCulture,
-                            $"{inexact} {Named(tip.Curves, true)} meet at a tip at {Formatting.Point(tip.At)}, which the exact construction can't build through; fitted approximately, the surface folds back on itself at the tip (near {Formatting.Point(FoldAt(folded))}), so it is refused, with AllowApproximate or without. End the {tip.Curves[0].Name}s short of the tip on a {(tip.Curves[0].IsSection ? "rail" : "section")} across them, and close the end another way (a Patch, say).")), tip.At)
+                            $"{inexact} {Named(tip.Curves, true)} meet at a tip at {Formatting.Point(tip.At)}, which the exact construction can't build through; fitted approximately, the surface folds back on itself at the tip (near {Formatting.Point(FoldAt(folded))}), so it is refused, with NetworkFit.ExactElseApproximate or without. End the {tip.Curves[0].Name}s short of the tip on a {(tip.Curves[0].IsSection ? "rail" : "section")} across them, and close the end another way (a Patch, say).")), tip.At)
                         .WithValue("tip", 1).WithValue(tip.Curves[0].Name, tip.Curves[0].Index).WithValue("other", tip.Curves[1].Index)
                         .WithShapes([.. tip.Curves.Select(c => (Shape)c.Edge)]);
                     throw kernel is null ? Failures.Failed([failed]) : Failures.Failed([failed, kernel]);
                 }
-            if (fitted is { } within && within.Measure.Deviation <= tolerance && request.Options.AllowApproximate)
+            if (fitted is { } within && within.Measure.Deviation <= tolerance && (request.Options.Fit == NetworkFit.ExactElseApproximate))
                 (gordon, measure) = (within.Surface with { IsApproximate = true }, within.Measure);
             else
             {
                 string would = fitted is not { } g ? " It couldn't be fitted approximately either."
                     : g.Measure.Deviation <= tolerance
-                        ? string.Create(CultureInfo.InvariantCulture, $" Fitted approximately (NetworkSurfaceOptions.AllowApproximate) it is {g.Measure.Deviation:G3} mm from its curves at most, within its tolerance.")
+                        ? string.Create(CultureInfo.InvariantCulture, $" Fitted approximately (NetworkFit.ExactElseApproximate) it is {g.Measure.Deviation:G3} mm from its curves at most, within its tolerance.")
                         : string.Create(CultureInfo.InvariantCulture, $" Fitted approximately it is {g.Measure.Deviation:G3} mm from its curves, more than its tolerance, so it is refused too.");
                 var error = Diagnostic.Error(ModelingDiagnostics.NetworkInexact, inexact + would).WithValue("tolerance", tolerance);
-                if (!request.Options.AllowApproximate)
+                if (!(request.Options.Fit == NetworkFit.ExactElseApproximate))
                     error = error.WithValue("approximate", 1);
                 if (worst is { } w)
                     error = Located(error.WithValue(w.Strand.Name, w.Strand.Index).WithValue("deviation", exactDeviation), w.At).WithShapes([w.Strand.Edge]);

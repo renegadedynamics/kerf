@@ -1112,7 +1112,7 @@ public static class ModelingDiagnostics
     /// A <see cref="NetworkSurface"/> isn't within its tolerance of its curves: built and measured further than it from a
     /// curve (values <c>section</c> or <c>rail</c>, from 0, <c>deviation</c>, <c>tolerance</c>, <c>x</c>, <c>y</c>,
     /// <c>z</c>; rational curves of mixed weights do this to an exact construction), or not buildable exactly at all.
-    /// Where <see cref="NetworkSurfaceOptions.AllowApproximate"/> wasn't set, value <c>approximate</c> 1, and an
+    /// Where <see cref="NetworkFit.ExactElseApproximate"/> wasn't set, value <c>approximate</c> 1, and an
     /// approximation is built to say what it would give: <c>fitted</c>, its measured deviation, and the message says
     /// whether it would fold. Asked fitted within the tolerance (<see cref="NetworkFit.WithinTolerance"/>), a curve that
     /// can't be refitted within a quarter of it, or the fitted surface measured past it: value <c>fit</c> 1, with the
@@ -1121,7 +1121,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NetworkInexact { get; } = new("modeling.network-inexact");
 
     /// <summary>
-    /// A warning: the <see cref="NetworkSurface"/> was fitted approximately (<see cref="NetworkSurfaceOptions.AllowApproximate"/>),
+    /// A warning: the <see cref="NetworkSurface"/> was fitted approximately (<see cref="NetworkFit.ExactElseApproximate"/>),
     /// or within its tolerance as asked (<see cref="NetworkFit.WithinTolerance"/>, value <c>fit</c> 1, else 0), not built
     /// exactly through its curves; it is within its tolerance of them, measured. Values <c>deviation</c>, <c>tolerance</c>
     /// and <c>fit</c>: <c>modeling.network-approximate</c>.
@@ -1174,7 +1174,7 @@ public static class ModelingDiagnostics
     /// The kernel couldn't build a <see cref="NetworkSurface"/> through curves that passed the checks: values
     /// <c>stage</c> and <c>status</c>, the kernel's (<c>construction.gordon-failed</c>, kept beside it). Also where curves
     /// of one family meet at a tip: the exact construction failed there (or came out off its curves) and the fitted
-    /// surface folds at the tip, with or without <see cref="NetworkSurfaceOptions.AllowApproximate"/>; values <c>tip</c> 1,
+    /// surface folds at the tip, with or without <see cref="NetworkFit.ExactElseApproximate"/>; values <c>tip</c> 1,
     /// <c>section</c> or <c>rail</c> and <c>other</c> (two of the curves meeting there, from 0), <c>x</c>, <c>y</c>,
     /// <c>z</c> (the tip): <c>modeling.network-failed</c>.
     /// </summary>

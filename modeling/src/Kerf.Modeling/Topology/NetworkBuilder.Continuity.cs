@@ -33,7 +33,7 @@ internal static partial class NetworkBuilder
             if (family.All(c => c.ClosedWithin(tolerance)))
                 throw Refused($"The network surface can't be made tangent or curvature continuous at its boundary: its {family[0].Name}s are closed, so it is a tube with no four-sided boundary, which the variational fill needs. Leave TangentTo and CurvatureTo empty, or split the closed curves.");
 
-        // The reference: the exact Gordon surface, or the fitted one (whether AllowApproximate or not: the surface made is
+        // The reference: the exact Gordon surface, or the fitted one (whether NetworkFit.ExactElseApproximate or not: the surface made is
         // approximate either way), which places every curve on the fill's domain
         GordonSurface? gordon = compact?.Surface;
         Measured? measure = compact?.Measure;

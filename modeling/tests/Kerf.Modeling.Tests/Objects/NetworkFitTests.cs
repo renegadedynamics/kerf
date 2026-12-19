@@ -298,15 +298,91 @@ public class NetworkFitTests(ITestOutputHelper output)
 
     // A cubic B-spline along y from x = 0 to 10 in z = 0 with six spans of length e about x0, its poles at their Greville
     // points (so it is the straight line) but one beside x0 lifted by h: a tooth a few e wide (the review's F1)
-    private static Edge Toothed(double y, double x0, double e, double h)
+    private static Edge Toothed(double y, double x0, double e, double h) => ShapeFactory.FromCurve(ToothedCurve(y, x0, e, h)).Value;
+
+    private static BSplineCurve3D ToothedCurve(double y, double x0, double e, double h, double weight = 1)
     {
-        double[] knots = [0, 2, .. Enumerable.Range(-3, 7).Select(k => x0 + k * e), 8, 10];
+        double[] knots = [.. new[] { 0.0, 2, 8, 10 }.Concat(Enumerable.Range(-3, 7).Select(k => x0 + k * e)).Order()];
         double[] full = [0, 0, 0, .. knots, 10, 10, 10];
         var poles = Enumerable.Range(0, knots.Length + 2).Select(a => P((full[a + 1] + full[a + 2] + full[a + 3]) / 3, y, 0)).ToArray();
         int lifted = Enumerable.Range(0, poles.Length).MinBy(a => Math.Abs(poles[a].X - x0));
         poles[lifted] = P(poles[lifted].X, y, h);
         int[] multiplicities = [.. knots.Select((_, k) => k == 0 || k == knots.Length - 1 ? 4 : 1)];
-        return ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, 3)).Value;
+        // Rational where asked: the poles beside the tooth weighted, which sharpens or blunts it
+        double[] weights = weight == 1 ? [] : [.. poles.Select((_, a) => Math.Abs(a - lifted) <= 1 ? weight : 1.0)];
+        return new BSplineCurve3D(poles, knots, multiplicities, 3, weights: weights);
+    }
+
+    // How far the curve is from the face about the tooth, measured here: 4,001 points across 12 e
+    private static double ToothOff(NetworkSurface network, Curve3D curve, double x0, double e)
+    {
+        var face = network.Faces().Single();
+        // The curve's parameter is x to within the offset, so the stretch is found by x
+        return Enumerable.Range(0, 4001).Max(k => face.DistanceTo(curve.Evaluate(x0 - 6 * e + 12 * e * k / 4000)));
+    }
+
+    public static TheoryData<string> Wrapped => ["offset 0.001", "offset 1", "trimmed", "offset of trimmed", "trimmed offset of trimmed", "rational 1e3", "rational 1e-3", "offset of rational", "near the end", "rail"];
+
+    [Theory]
+    [MemberData(nameof(Wrapped))]
+    public void A_tooth_on_a_curve_that_is_not_a_plain_spline_is_measured_too(string kind)
+    {
+        // Review 2, F3: an offset curve of the toothed spline was sampled evenly and built with 5e-15 stated, 0.0067 off.
+        // Every kind of curve that wraps a spline is measured on the spline's spans. Fitted at a tolerance that admits the
+        // tooth, the figure stated is no less than the distance measured here about the tooth; at the default it is refused
+        const double e = 0.0005;
+        double x0 = kind == "near the end" ? 9.99 : 4.5317;
+        var up = new Direction3D(0, 0, 1);
+        Curve3D curve = kind switch
+        {
+            "offset 0.001" => new OffsetCurve3D(ToothedCurve(3.001, x0, e, 0.01), 0.001, up),
+            "offset 1" => new OffsetCurve3D(ToothedCurve(4, x0, e, 0.01), 1, up),
+            "trimmed" => new TrimmedCurve3D(ToothedCurve(3, x0, e, 0.01), 0, 10),
+            "offset of trimmed" => new OffsetCurve3D(new TrimmedCurve3D(ToothedCurve(3.001, x0, e, 0.01), 0, 10), 0.001, up),
+            "trimmed offset of trimmed" => new TrimmedCurve3D(new OffsetCurve3D(new TrimmedCurve3D(ToothedCurve(3.001, x0, e, 0.01), 0, 10), 0.001, up), 0, 10),
+            "rational 1e3" => ToothedCurve(3, x0, e, 0.01, 1e3),
+            "rational 1e-3" => ToothedCurve(3, x0, e, 0.01, 1e-3),
+            "offset of rational" => new OffsetCurve3D(ToothedCurve(3.001, x0, e, 0.01, 30), 0.001, up),
+            _ => ToothedCurve(3, x0, e, 0.01),
+        };
+        var toothed = ShapeFactory.FromCurve(curve).Value;
+        // Where the curve given lies (an offset in the plane z = 0 moves it in y): its ends
+        Point3D start = curve.Evaluate(0), end = curve.Evaluate(10);
+        output.WriteLine(FormattableString.Invariant($"{kind}: from {start} to {end}"));
+        List<Edge> sections = [Line(P(0, 0, 0), P(10, 0, 0)), toothed, Line(P(0, 6, 0), P(10, 6, 0)), Line(P(0, 10, 0), P(10, 10, 0))];
+        var rails = new[] { 0.0, 3, 6, 10 }.Select(x => Line(P(x, 0, 0), P(x, 10, 0))).ToList();
+        // As a rail in place of a section: the same network with its families given the other way round
+        var (first, second) = kind == "rail" ? (rails, sections) : (sections, rails);
+        var loose = NetworkSurface.Make(Shapes(first), Shapes(second), Within with { Tolerance = 0.05 });
+        var network = Built(loose);
+        double here = ToothOff(network, curve, x0, e);
+        output.WriteLine(FormattableString.Invariant($"  at 0.05: stated {network.Report.Deviation:G4}, about the tooth here {here:G4}"));
+        Assert.True(here > 1e-4, $"the tooth isn't one: {here}");
+        Assert.True(here <= network.Report.Deviation * (1 + 1e-6) + 1e-12, $"{here} against the report's {network.Report.Deviation}");
+        var error = Refused(NetworkSurface.Make(Shapes(first), Shapes(second), Within), ModelingDiagnostics.NetworkInexact);
+        Assert.True(error.TryGetValue("deviation", out var deviation) && deviation >= 0.5 * here, $"{deviation} against {here}");
+        // Exactly: built through the tooth, or refused; never built off it
+        var exact = NetworkSurface.Make(Shapes(first), Shapes(second));
+        output.WriteLine($"  exact: {(exact.IsSuccess ? FormattableString.Invariant($"built, stated {exact.Value.Report.Deviation:G3}, here {ToothOff(exact.Value, curve, x0, e):G3}") : string.Join("; ", exact.Diagnostics.Select(d => d.Code)))}");
+        if (exact.IsSuccess)
+            Assert.True(ToothOff(exact.Value, curve, x0, e) <= exact.Value.Report.Deviation + 1e-9);
+    }
+
+    [Fact]
+    public void Smooth_curves_that_wrap_others_still_fit_without_false_refusals()
+    {
+        // The near side of the F3 fix: offset and trimmed curves and arcs with no narrow feature fit as before
+        var up = new Direction3D(0, 0, 1);
+        static Edge Of(Curve3D c) => ShapeFactory.FromCurve(c).Value;
+        Curve3D Wave(double y)
+        {
+            Assert.True(Spline([.. Enumerable.Range(0, 11).Select(k => P(k, y + 0.3 * Math.Sin(k / 2.0), 0))]).ToCurve().TryGetBSpline(out var b));
+            return b!;
+        }
+        List<Edge> sections = [Of(Wave(0)), Of(new OffsetCurve3D(Wave(3), 0.2, up)), Of(new TrimmedCurve3D(new OffsetCurve3D(Wave(6), -0.1, up), 0, Wave(6).LastParameter)), Of(Wave(9))];
+        // Rails through the sections' ends and middles, as splines
+        var rails = new[] { 0.0, 0.5, 1 }.Select(f => Spline([.. sections.Select(s => s.ToCurve()).Select(c => c.Evaluate(c.Range.Minimum + f * (c.Range.Maximum - c.Range.Minimum)))])).ToList();
+        Fitted("wrapped smooth curves", sections, rails);
     }
 
     [Theory]
