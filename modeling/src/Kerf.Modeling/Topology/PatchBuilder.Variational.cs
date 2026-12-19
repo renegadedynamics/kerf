@@ -397,7 +397,7 @@ internal static partial class PatchBuilder
                     bool throughWithin = true;
                     if (made is { } shaped && loop.Through is { } held && measure is not null && Within(measure.Report, loop))
                     {
-                        var (deviation, worstAt) = ThroughMeasured(shaped, held, paths!);
+                        var (deviation, worstAt) = ThroughMeasured(shaped, held, paths!, tolerance);
                         (held.Deviation, held.WorstAt, held.Poles) = (deviation, worstAt, grid.Nu * grid.Nv);
                         // A network with no inner curves (2 x 2) holds none: nothing to measure but the loop (NBT review)
                         if (deviation.Length > 0)
