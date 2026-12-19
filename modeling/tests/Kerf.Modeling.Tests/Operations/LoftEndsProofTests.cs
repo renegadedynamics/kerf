@@ -272,6 +272,10 @@ public class LoftEndsProofTests
         Assert.True(start.Proved, "not proved");
         var bound = start.CurvatureFromRequestedBound!.Value.Value;
         Assert.InRange(bound, 0, 1e-6);
+        // Proved, but said Measured until the Taylor models' rounding is audited; the search Measured (decision 97601)
+        Assert.Equal(FigureBasis.Measured, start.CurvatureFromRequestedBound!.Value.Basis);
+        Assert.Equal(FigureBasis.Measured, start.CurvatureFromRequested!.Value.Basis);
+        Assert.Equal(FigureBasis.Measured, start.CurvatureAlongSection!.Value.Basis);
         // Far from the origin (ten sizes and more) the search reads the poles before they were stored, at their coordinates'
         // rounding, and the independent measure is taken in a frame moved to the section (exactly: each coordinate's
         // difference from one near it is exact), else that rounding swamps it too
@@ -638,6 +642,8 @@ public class LoftEndsProofTests
         var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
         // The straight section is moved to its foot: straight down by the lift
         Assert.InRange(start.SectionMoved!.Value.Value, 0.99 * z, 1.01 * z);
+        // Found at a few places a span, not refined: at least (decision 97601)
+        Assert.Equal(FigureBasis.AtLeast, start.SectionMoved!.Value.Basis);
         Assert.NotNull(start.SectionMovedAt);
         Assert.Equal(0, start.SectionMovedAt!.Value.Y, 1e-9);
     }
@@ -653,6 +659,8 @@ public class LoftEndsProofTests
         var on = Made(0);
         Assert.True(on.IsSuccess, on.Error?.Message);
         Assert.Equal(0, on.Value.Report.Start!.SectionMoved?.Value);
+        // Nothing moved: an exact 0 (decision 97601)
+        Assert.Equal(new Figure(0, FigureBasis.Exact), on.Value.Report.Start!.SectionMoved);
         Assert.Null(on.Value.Report.Start!.SectionMovedAt);
         var off = Made(1.5 * 5e-6);
         Assert.False(off.IsSuccess);

@@ -67,7 +67,7 @@ public class PatchTests(ITestOutputHelper output)
     private static Face FaceOf(Patch patch) => patch.Faces().Single();
 
     private void Say(string name, Patch patch) =>
-        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, deviation {patch.Report.Deviation:G3}, tolerance {patch.Report.AppliedTolerance:G3}, angle {patch.Report.TangentAngle?.Degrees:G3}, area {FaceOf(patch).Area:R}"));
+        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, deviation {patch.Report.Deviation.Value:G3}, tolerance {patch.Report.AppliedTolerance:G3}, angle {patch.Report.TangentAngle?.Degrees:G3}, area {FaceOf(patch).Area:R}"));
 
     // ---- The sweep ----
 
@@ -83,6 +83,10 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Equal(4, patch.Report.Sides);
         Assert.Equal(100, FaceOf(patch).Area, 9);
         Assert.True(patch.Report.Deviation.Value <= 1e-12);
+        // Densely measured, every span and peak: Measured, not a bound (decision 97601)
+        Assert.Equal(FigureBasis.Measured, patch.Report.Deviation.Basis);
+        Assert.All(patch.Report.Edges, e => Assert.Equal(FigureBasis.Measured, e.Deviation.Basis));
+        Assert.Null(patch.Report.CurvatureError);
         Assert.True(FaceOf(patch).Validate().IsValid);
         Assert.Equal(4, patch.Report.Edges.Length);
         Assert.All(patch.Report.Edges, e => Assert.Null(e.TangentTo));
@@ -1465,7 +1469,7 @@ public class PatchTests(ITestOutputHelper output)
             return;
         }
         var dense = DenseOff(FaceOf(made.Value), [Wave(amplitude, k)]);
-        output.WriteLine(FormattableString.Invariant($"A {amplitude} k {k} point ({x}, {y}, {z}): reported {made.Value.Report.Deviation:G4}, dense {dense:G4}"));
+        output.WriteLine(FormattableString.Invariant($"A {amplitude} k {k} point ({x}, {y}, {z}): reported {made.Value.Report.Deviation.Value:G4}, dense {dense:G4}"));
         Assert.True(made.Value.Report.Deviation.Value >= dense * (1 - 1e-6), $"{made.Value.Report.Deviation.Value} < {dense}");
         Assert.True(dense <= made.Value.Report.AppliedTolerance);
     }
@@ -1605,7 +1609,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         var (loop, refused) = ThreeSidedCases[name];
         var made = Patch.Make(loop().Select(e => (IShape)e));
-        output.WriteLine(made.IsSuccess ? $"{name}: {made.Value.Report.Construction}, deviation {made.Value.Report.Deviation:G3}" : $"{name}: {made.Error!.Message}");
+        output.WriteLine(made.IsSuccess ? $"{name}: {made.Value.Report.Construction}, deviation {made.Value.Report.Deviation.Value:G3}" : $"{name}: {made.Error!.Message}");
         if (refused is { } code)
         {
             Assert.False(made.IsSuccess);

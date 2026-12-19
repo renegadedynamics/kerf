@@ -82,7 +82,7 @@ public class WireframeCurveReview2Tests(ITestOutputHelper output)
                 run = 0;
             prev = q.X;
         }
-        output.WriteLine($"deviation {made.Value.Report.Deviation:G3} exact {made.Value.Report.Exact}; furthest off the face {most:G3}; longest stretch more than tol off {longest:G3} ({longest / tol:G3} tol)");
+        output.WriteLine($"deviation {made.Value.Report.Deviation.Value:G3} exact {made.Value.Report.Exact}; furthest off the face {most:G3}; longest stretch more than tol off {longest:G3} ({longest / tol:G3} tol)");
         Assert.True(most <= Math.Max(made.Value.Report.Deviation.Value, tol), $"off the face by {most:G3}, more than the deviation {made.Value.Report.Deviation.Value:G3} and the tolerance");
         Assert.True(longest <= 2.5 * tol, $"off the face for {longest:G3}");
     }
@@ -181,7 +181,7 @@ public class WireframeCurveReview2Tests(ITestOutputHelper output)
             return;
         double worst = Along(made.Value.Edge, 20000).Max(q => Math.Abs((q.X - 1) * (q.Y - 1) - k) / Math.Sqrt((q.X - 1) * (q.X - 1) + (q.Y - 1) * (q.Y - 1)));
         var r = made.Value.Report;
-        output.WriteLine($"deviation {r.Deviation:G3} tolerance {r.AppliedTolerance:G3}; plan distance to the true curve {worst:G3}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3} tolerance {r.AppliedTolerance:G3}; plan distance to the true curve {worst:G3}");
         Assert.True(r.Deviation.Value >= 0.95 * worst, $"understated {r.Deviation.Value:G3} < {worst:G3}");
     }
 
@@ -200,7 +200,7 @@ public class WireframeCurveReview2Tests(ITestOutputHelper output)
             return;
         double worst = Along(made.Value.Edge, 20000).Max(q => Math.Abs(q.X - 5));
         var r = made.Value.Report;
-        output.WriteLine($"deviation {r.Deviation:G3}; |x − 5| at most {worst:G3}; ends {made.Value.Edge.StartPoint()} {made.Value.Edge.EndPoint()}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3}; |x − 5| at most {worst:G3}; ends {made.Value.Edge.StartPoint()} {made.Value.Edge.EndPoint()}");
         Assert.True(r.Deviation.Value >= 0.95 * worst, $"understated {r.Deviation.Value:G3} < {worst:G3}");
     }
 

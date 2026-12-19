@@ -147,7 +147,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     }
 
     private void Say(string name, NetworkSurface n, long ms) => output.WriteLine(FormattableString.Invariant(
-        $"{name}: {ms} ms, exact {n.Report.Exact}, deviation {n.Report.Deviation:G3} (T {n.Report.AppliedTolerance:G3}), angle {n.Report.TangentAngle?.Degrees:G3}°, curvature {n.Report.CurvatureError:G3}, poles {n.Report.PoleCount}"));
+        $"{name}: {ms} ms, exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3} (T {n.Report.AppliedTolerance:G3}), angle {n.Report.TangentAngle?.Degrees:G3}°, curvature {n.Report.CurvatureError?.Value:G3}, poles {n.Report.PoleCount}"));
 
     // ---- Holes closed tangent and curvature continuous ----
 
@@ -179,6 +179,10 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         Assert.True(off <= tolerance, $"{off}");
         Assert.True(report.Deviation.Value <= tolerance && off <= report.Deviation.Value * 1.01 + 1e-12, $"{off} against the report's {report.Deviation.Value}");
         Assert.All(report.Sections.Concat(report.Rails), c => Assert.True(c.Deviation.Value <= tolerance));
+        // The fill's figures densely measured; it has no Gordon cells, so no ripple (decision 97601)
+        Assert.Equal(FigureBasis.Measured, report.Deviation.Basis);
+        Assert.All(report.Sections.Concat(report.Rails), c => Assert.Equal(FigureBasis.Measured, c.Deviation.Basis));
+        Assert.Null(report.Ripple);
 
         // Tangent: the face's normal against the quadratic's along the hole
         double angle = Tangency(face, hole, a, b);
@@ -192,10 +196,11 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         if (curvature)
         {
             double here = Against(face, hole, Enumerable.Range(0, 4), a, b);
-            output.WriteLine(FormattableString.Invariant($"curvature here {here:G3}, report {report.CurvatureError:G3}"));
+            output.WriteLine(FormattableString.Invariant($"curvature here {here:G3}, report {report.CurvatureError?.Value:G3}"));
             Assert.True(here <= 1e-3, $"{here}");
             Assert.True(report.CurvatureError?.Value <= 1e-3);
             Assert.True(here <= 1.5 * report.CurvatureError!.Value.Value + 1e-9);
+            Assert.Equal(FigureBasis.Measured, report.CurvatureError!.Value.Basis);
         }
         else
             Assert.Null(report.CurvatureError);

@@ -147,6 +147,7 @@ public class LoftCenterlineTests
         if (rule == LoftInterpolation.NoOvershoot)
         {
             Assert.True(made.Value.Report.Overshoot.Largest.Value > 0, $"overshoot {made.Value.Report.Overshoot.Largest.Value}");
+            Assert.Equal(FigureBasis.AtLeast, made.Value.Report.Overshoot.Largest.Basis);
             Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         }
     }
@@ -598,10 +599,12 @@ public class LoftCenterlineTests
         Assert.True(seconds < 30, $"{seconds} s");
         var part = made.Value.Part;
         var report = made.Value.Report;
-        Console.WriteLine($"volume {part.Volume:R} against {Math.PI * length:R} ({(part.Volume - Math.PI * length) / (Math.PI * length):G3}), valid {part.IsValid}, fitted {report.Centerline!.Fitted}, deviation {report.Centerline.Deviation:G3}, poles {report.PoleCount}, tightest {report.Centerline.TightestRadius:G6}");
+        Console.WriteLine($"volume {part.Volume:R} against {Math.PI * length:R} ({(part.Volume - Math.PI * length) / (Math.PI * length):G3}), valid {part.IsValid}, fitted {report.Centerline!.Fitted}, deviation {report.Centerline.Deviation.Value:G3}, poles {report.PoleCount}, tightest {report.Centerline.TightestRadius:G6}");
         Assert.True(part.IsValid);
         Assert.True(report.Centerline.Fitted);
         Assert.True(report.Centerline.Deviation.Value <= 4e-7, $"deviation {report.Centerline.Deviation.Value}");
+        // A bound at degree + 3 points a span, its peaks not refined: at least (decision 97601)
+        Assert.Equal(FigureBasis.AtLeast, report.Centerline.Deviation.Basis);
         var expected = Math.PI * length;
         Assert.True(Math.Abs(part.Volume - expected) <= 1e-6 * expected, $"{part.Volume} against {expected}");
         // The ends: each a unit disk centered on the centerline's end, square to it there

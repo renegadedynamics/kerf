@@ -48,7 +48,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     }
 
     private void Say(string name, NetworkSurface n) => output.WriteLine(FormattableString.Invariant(
-        $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation:G3}, tolerance {n.Report.AppliedTolerance:G3}, gap {n.Report.CornerGap:G3}, poles {n.Report.PoleCount}, ripple {n.Report.Ripple:G3}"));
+        $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3}, tolerance {n.Report.AppliedTolerance:G3}, gap {n.Report.CornerGap:G3}, poles {n.Report.PoleCount}, ripple {n.Report.Ripple?.Value:G3}"));
 
     private static NetworkSurface Built(Result<NetworkSurface> made)
     {
@@ -188,6 +188,10 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"off the sphere: {sphere:G3} ({sphere / r:P3} of the radius)"));
         Assert.True(sphere < 0.01 * r);
         Assert.True(network.Report.Ripple?.Value < NetworkBuilder.RippleLimit);
+        // The deviation densely measured; the ripple on a 5 x 5 grid a cell, so at least (decision 97601)
+        Assert.Equal(FigureBasis.Measured, network.Report.Deviation.Basis);
+        Assert.All(network.Report.Sections.Concat(network.Report.Rails), c => Assert.Equal(FigureBasis.Measured, c.Deviation.Basis));
+        Assert.Equal(FigureBasis.AtLeast, network.Report.Ripple!.Value.Basis);
     }
 
     [Fact]

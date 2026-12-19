@@ -99,7 +99,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
         var face = made.Value.Faces().Single();
         double here = Dense(curve, s0, e).Max(s => face.DistanceTo(curve.Evaluate(s)));
         var stated = made.Value.Report.Sections[1].Deviation.Value;
-        output.WriteLine(FormattableString.Invariant($"e {e}, h {h}, s0 {s0}: built, stated {stated:G4} (all {made.Value.Report.Deviation:G4}, T {made.Value.Report.AppliedTolerance:G3}), here {here:G4}"));
+        output.WriteLine(FormattableString.Invariant($"e {e}, h {h}, s0 {s0}: built, stated {stated:G4} (all {made.Value.Report.Deviation.Value:G4}, T {made.Value.Report.AppliedTolerance:G3}), here {here:G4}"));
         Assert.True(here <= stated * (1 + 1e-6) + 1e-12, $"{here} against the stated {stated}");
         Assert.True(stated <= made.Value.Report.AppliedTolerance);
     }
@@ -180,7 +180,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var made = Patch.Make(Shapes(loop));
         watch.Stop();
-        output.WriteLine(FormattableString.Invariant($"h {h}: {watch.ElapsedMilliseconds} ms, {(made.IsSuccess ? $"{made.Value.Report.Construction}, stated {made.Value.Report.Edges[0].Deviation:G4}" : string.Join("; ", made.Diagnostics.Select(d => d.Code)))}"));
+        output.WriteLine(FormattableString.Invariant($"h {h}: {watch.ElapsedMilliseconds} ms, {(made.IsSuccess ? $"{made.Value.Report.Construction}, stated {made.Value.Report.Edges[0].Deviation.Value:G4}" : string.Join("; ", made.Diagnostics.Select(d => d.Code)))}"));
         if (h == 0)
         {
             Assert.True(made.IsSuccess);
@@ -352,7 +352,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
         var spline = periodic ? b.WithPeriodic() : b;
         var made = Patch.Make([ShapeFactory.FromCurve(spline).Value]);
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        output.WriteLine(FormattableString.Invariant($"periodic {spline.IsPeriodic}: {made.Value.Report.Construction}, {made.Value.Report.Deviation:G3}, area {made.Value.Faces().Single().Area:G9}"));
+        output.WriteLine(FormattableString.Invariant($"periodic {spline.IsPeriodic}: {made.Value.Report.Construction}, {made.Value.Report.Deviation.Value:G3}, area {made.Value.Faces().Single().Area:G9}"));
         Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
         Assert.Equal(Math.PI * 25, made.Value.Faces().Single().Area, 6);
     }

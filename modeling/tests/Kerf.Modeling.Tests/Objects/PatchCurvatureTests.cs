@@ -187,6 +187,9 @@ public class PatchCurvatureTests(ITestOutputHelper output)
         double here = Against(face, hole, Enumerable.Range(0, n), a, b);
         output.WriteLine(FormattableString.Invariant($"measured here against the closed form: {here:G3}"));
         Assert.True(report.CurvatureError?.Value <= 1e-3, $"{report.CurvatureError?.Value}");
+        // Measured along every span, every peak refined (decision 97601)
+        Assert.Equal(FigureBasis.Measured, report.CurvatureError!.Value.Basis);
+        Assert.All(report.Edges, e => Assert.Equal(FigureBasis.Measured, e.CurvatureError!.Value.Basis));
         Assert.True(here <= 1e-3, $"{here}");
         Assert.True(here <= 1.5 * report.CurvatureError!.Value.Value + 1e-9, $"{here} against the report's {report.CurvatureError?.Value}");
     }

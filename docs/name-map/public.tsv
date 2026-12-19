@@ -1,4 +1,9 @@
 kerf	occt	build123d	kind	note
+Kerf.AssuranceClass			enum	new in 0.13.0 (decision 97601)
+Kerf.AssuranceClass.Exact			enum-member	new in 0.13.0 (decision 97601)
+Kerf.AssuranceClass.Measured			enum-member	new in 0.13.0 (decision 97601)
+Kerf.AssuranceClass.Proved			enum-member	new in 0.13.0 (decision 97601)
+Kerf.AssuranceClass.Unverified			enum-member	new in 0.13.0 (decision 97601)
 Kerf.Booleans.BooleanChecks			type	
 Kerf.Booleans.BooleanChecks.Scope			type	
 Kerf.Booleans.BooleanChecks.Scope.Dispose			member	
@@ -912,6 +917,22 @@ Kerf.Features.SplitFacesResult.Left			member
 Kerf.Features.SplitFacesResult.Right			member	
 Kerf.Features.SplitFacesResult.Shape			member	
 Kerf.Features.SplitFacesResult.ToString			member	to fill
+Kerf.Figure			type	new in 0.13.0 (decision 97601)
+Kerf.Figure.Basis			member	new in 0.13.0 (decision 97601)
+Kerf.Figure.Deconstruct			member	new in 0.13.0 (decision 97601)
+Kerf.Figure.Equals			member	new in 0.13.0 (decision 97601)
+Kerf.Figure.GetHashCode			member	new in 0.13.0 (decision 97601)
+Kerf.Figure.IsBound			member	new in 0.13.0 (decision 97601)
+Kerf.Figure.IsStated			member	new in 0.13.0 (decision 97601)
+Kerf.Figure.Max			member	new in 0.13.0 (decision 97601)
+Kerf.Figure.ToString			member	new in 0.13.0 (decision 97601)
+Kerf.Figure.Value			member	new in 0.13.0 (decision 97601)
+Kerf.FigureBasis			enum	new in 0.13.0 (decision 97601)
+Kerf.FigureBasis.AtLeast			enum-member	new in 0.13.0 (decision 97601)
+Kerf.FigureBasis.Estimate			enum-member	new in 0.13.0 (decision 97601)
+Kerf.FigureBasis.Exact			enum-member	new in 0.13.0 (decision 97601)
+Kerf.FigureBasis.Measured			enum-member	new in 0.13.0 (decision 97601)
+Kerf.FigureBasis.Proved			enum-member	new in 0.13.0 (decision 97601)
 Kerf.Fillets.ChamferMode			enum	
 Kerf.Fillets.ChamferMode.ByDistances			enum-member	was Kerf.Fillets.ChamferMode.Classic
 Kerf.Fillets.ChamferMode.ConstantThroat			enum-member	

@@ -71,6 +71,8 @@ public class SewingTests(ITestOutputHelper output)
         var only = Assert.Single(found);
         Assert.Equal(4, only.Edges.Length);
         Assert.Equal(10, only.Gap!.Value.Value, 1e-9);
+        // Every knot span, every peak refined, uncapped: measured (decisions 94507, 97601)
+        Assert.Equal(FigureBasis.Measured, only.Gap!.Value.Basis);
         Assert.NotNull(only.Loop);
         Assert.Equal(80, only.Edges.Sum(e => e.Length), 9);
         var lid = Patch.Make([only.Loop!]).Value;

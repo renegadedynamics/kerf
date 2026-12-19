@@ -66,7 +66,7 @@ public class NetworkFitTests(ITestOutputHelper output)
     {
         var s = SurfaceOf(n);
         output.WriteLine(FormattableString.Invariant(
-            $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation:G3}, tolerance {n.Report.AppliedTolerance:G3}, poles {s.ControlPoints.RowCount} x {s.ControlPoints.ColumnCount} of degree {s.UDegree}, {s.VDegree}, ripple {n.Report.Ripple:G3}"));
+            $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3}, tolerance {n.Report.AppliedTolerance:G3}, poles {s.ControlPoints.RowCount} x {s.ControlPoints.ColumnCount} of degree {s.UDegree}, {s.VDegree}, ripple {n.Report.Ripple?.Value:G3}"));
     }
 
     private static NetworkSurface Built(Result<NetworkSurface> made)
@@ -357,14 +357,14 @@ public class NetworkFitTests(ITestOutputHelper output)
         var loose = NetworkSurface.Make(Shapes(first), Shapes(second), Within with { Tolerance = 0.05 });
         var network = Built(loose);
         double here = ToothOff(network, curve, x0, e);
-        output.WriteLine(FormattableString.Invariant($"  at 0.05: stated {network.Report.Deviation:G4}, about the tooth here {here:G4}"));
+        output.WriteLine(FormattableString.Invariant($"  at 0.05: stated {network.Report.Deviation.Value:G4}, about the tooth here {here:G4}"));
         Assert.True(here > 1e-4, $"the tooth isn't one: {here}");
         Assert.True(here <= network.Report.Deviation.Value * (1 + 1e-6) + 1e-12, $"{here} against the report's {network.Report.Deviation.Value}");
         var error = Refused(NetworkSurface.Make(Shapes(first), Shapes(second), Within), ModelingDiagnostics.NetworkInexact);
         Assert.True(error.TryGetValue("deviation", out var deviation) && deviation >= 0.5 * here, $"{deviation} against {here}");
         // Exactly: built through the tooth, or refused; never built off it
         var exact = NetworkSurface.Make(Shapes(first), Shapes(second));
-        output.WriteLine($"  exact: {(exact.IsSuccess ? FormattableString.Invariant($"built, stated {exact.Value.Report.Deviation:G3}, here {ToothOff(exact.Value, curve, x0, e):G3}") : string.Join("; ", exact.Diagnostics.Select(d => d.Code)))}");
+        output.WriteLine($"  exact: {(exact.IsSuccess ? FormattableString.Invariant($"built, stated {exact.Value.Report.Deviation.Value:G3}, here {ToothOff(exact.Value, curve, x0, e):G3}") : string.Join("; ", exact.Diagnostics.Select(d => d.Code)))}");
         if (exact.IsSuccess)
             Assert.True(ToothOff(exact.Value, curve, x0, e) <= exact.Value.Report.Deviation.Value + 1e-9);
     }
