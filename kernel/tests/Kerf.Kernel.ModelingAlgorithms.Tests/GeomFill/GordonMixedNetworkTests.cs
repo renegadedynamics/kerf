@@ -268,6 +268,12 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         ["both rational, mismatched weights"] = () => Make(13, 5, 5, _ => 3, _ => 2, 6, Kind.BothMismatched),
         ["two by two"] = () => Make(14, 2, 2, _ => 3, _ => 3, 4, Kind.RationalGuides),
         ["many spans, 6 x 6, 20 extra points"] = () => Make(15, 6, 6, _ => 3, _ => 3, 20, Kind.RationalGuides),
+        // The review's further shapes: few profiles or guides, degree-1 families
+        ["3 x 5, rational guides"] = () => Make(25, 3, 5, _ => 3, _ => 3, 4, Kind.RationalGuides),
+        ["5 x 3, rational guides"] = () => Make(26, 5, 3, _ => 3, _ => 3, 4, Kind.RationalGuides),
+        ["5 x 3, both rational, mismatched"] = () => Make(28, 5, 3, _ => 2, _ => 3, 4, Kind.BothMismatched),
+        ["degree-1 profiles, rational guides"] = () => Make(29, 4, 4, _ => 1, _ => 3, 4, Kind.RationalGuides),
+        ["degree-1 guides, rational profiles"] = () => Make(30, 4, 4, _ => 3, _ => 1, 4, Kind.RationalProfiles),
     };
 
     [Theory]
@@ -384,5 +390,95 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         Assert.True(g.IsApproximate);
         Assert.True(g.Deviation > tolerance);
         Assert.True(g.Deviation <= 1e-12 * Size);
+    }
+
+    // Degree-1 polylines crossing single-span circular arcs of different angles (the review's case), either way round
+    private static (BSplineCurve3D[] Profiles, BSplineCurve3D[] Guides) PolylinesAndArcs(int nP, int nG, bool swapped)
+    {
+        var arcs = new BSplineCurve3D[nG];
+        for (int j = 0; j < nG; ++j)
+        {
+            double x = 2.0 * j, half = 0.2 + 0.25 * j + 0.1 * Math.Sin(j);
+            arcs[j] = new BSplineCurve3D([new Point3D(x, 0, 0), new Point3D(x, 2, 2 * Math.Tan(half)), new Point3D(x, 4, 0)],
+                                         [0, 1], [3, 3], 2, false, [1, Math.Cos(half), 1]);
+        }
+        double[] vs = [.. Enumerable.Range(0, nP).Select(i => (double)i / (nP - 1))];
+        double[] us = [.. Enumerable.Range(0, nG).Select(j => (double)j / (nG - 1))];
+        var lines = new BSplineCurve3D[nP];
+        for (int i = 0; i < nP; ++i)
+            lines[i] = new BSplineCurve3D([.. arcs.Select(g => g.Value(vs[i]))], us,
+                                          [.. Enumerable.Range(0, nG).Select(j => j == 0 || j == nG - 1 ? 2 : 1)], 1);
+        return swapped ? (arcs, lines) : (lines, arcs);
+    }
+
+    // A vase: closed polynomial cubic profiles (bulged between the guides) at heights, crossed by rational guides
+    private static (BSplineCurve3D[] Profiles, BSplineCurve3D[] Guides) Vase(int nP, int nG)
+    {
+        double R(int i) => 3 + Math.Sin(1.3 * i);
+        double Z(int i) => 2.0 * i;
+        var profiles = new BSplineCurve3D[nP];
+        for (int i = 0; i < nP; ++i)
+        {
+            int m = 2 * nG;
+            double[] t = [.. Enumerable.Range(0, m + 1).Select(k => (double)k / m)];
+            var pts = t.Select((x, k) =>
+            {
+                double rr = R(i) * (k % 2 == 1 ? 1.15 : 1);
+                return new Point3D(rr * Math.Cos(2 * Math.PI * x), rr * Math.Sin(2 * Math.PI * x), Z(i));
+            }).ToArray();
+            pts[m] = pts[0];
+            profiles[i] = Interp(3, t, pts, null);
+        }
+        var guides = new BSplineCurve3D[nG];
+        for (int j = 0; j < nG; ++j)
+        {
+            double th = 2 * Math.PI * j / nG;
+            double[] t = [.. Enumerable.Range(0, nP).Select(i => (double)i / (nP - 1))];
+            var pts = Enumerable.Range(0, nP).Select(i => new Point3D(R(i) * Math.Cos(th), R(i) * Math.Sin(th), Z(i))).ToArray();
+            guides[j] = Interp(Math.Min(3, nP - 1), t, pts, [.. t.Select(x => 1.0 + 0.4 * Math.Sin(3 * x + 1.1 * j))]);
+        }
+        return (profiles, guides);
+    }
+
+    // F moved and scaled: each curve scaled about the origin, then translated
+    private static (BSplineCurve3D[] Profiles, BSplineCurve3D[] Guides) Moved(double scale, Vector3D offset)
+    {
+        var n = Cases["F polynomial profiles, rational guides"]();
+        BSplineCurve3D Move(BSplineCurve3D c)
+        {
+            var d = new BSplineCurve3D(c);
+            d.Scale(new Point3D(0, 0, 0), scale);
+            d.Translate(offset);
+            return d;
+        }
+        return ([.. n.Profiles.Select(Move)], [.. n.Guides.Select(Move)]);
+    }
+
+    public static TheoryData<string> FacadeNetworks() => [.. FacadeCases.Keys];
+
+    // name: the curves, the tolerance asked, and the largest figure allowed (rounding at the network's size and place)
+    private static readonly Dictionary<string, Func<(BSplineCurve3D[] Profiles, BSplineCurve3D[] Guides, double Tolerance, double Allowed)>> FacadeCases = new()
+    {
+        ["polylines x arcs 4 x 4"] = () => { var (p, g) = PolylinesAndArcs(4, 4, false); return (p, g, 1e-7, 1e-13); },
+        ["polylines x arcs 5 x 3"] = () => { var (p, g) = PolylinesAndArcs(5, 3, false); return (p, g, 1e-7, 1e-13); },
+        ["arcs x polylines 3 x 5"] = () => { var (p, g) = PolylinesAndArcs(5, 3, true); return (p, g, 1e-7, 1e-13); },
+        ["closed polynomial vase x rational guides 3 x 6"] = () => { var (p, g) = Vase(3, 6); return (p, g, 1e-7, 1e-13); },
+        ["F scaled 1e-3"] = () => { var (p, g) = Moved(1e-3, new Vector3D(0, 0, 0)); return (p, g, 1e-9, 1e-16); },
+        ["F scaled 1e4"] = () => { var (p, g) = Moved(1e4, new Vector3D(0, 0, 0)); return (p, g, 1e-5, 1e-9); },
+        ["F 1e5 from the origin"] = () => { var (p, g) = Moved(1, new Vector3D(1e5, -2e5, 3e5)); return (p, g, 1e-7, 1e-8); },
+    };
+
+    [Theory]
+    [MemberData(nameof(FacadeNetworks))]
+    public void Further_mixed_networks_are_exact_through_the_facade(string name)
+    {
+        var (profiles, guides, tolerance, allowed) = FacadeCases[name]();
+        var g = global::Kerf.Construction.Surfaces.Gordon([.. profiles.Select(c => (Curve3D)new BSplineCurve3D(c))],
+                                                          [.. guides.Select(c => (Curve3D)new BSplineCurve3D(c))], tolerance).Value;
+        double independent = Independent(g, profiles, guides);
+        Say(name, $"deg {g.Surface.UDegree}x{g.Surface.VDegree} poles {g.Surface.UControlPointCount}x{g.Surface.VControlPointCount} approximate {g.IsApproximate} deviation {g.Deviation:E2} independently {independent:E2}");
+        Assert.False(g.IsApproximate);
+        Assert.True(g.Deviation <= allowed, $"{g.Deviation}");
+        Assert.True(independent <= allowed, $"{independent}");
     }
 }

@@ -217,7 +217,9 @@ poles that it doesn't fold or pinch and that its parts that don't meet lie apart
 a section meeting only along it); one that does fails with
 `construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
-(a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
+(a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. The proof's work grows with the number
+of the surfaces' Bézier patches (sections of many points, many sections), and its budget with it, to a ceiling of a few
+seconds (decision 95601); it stops when the cancellation in force is cancelled, and at the loft's `TimeLimit`. Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
@@ -331,8 +333,9 @@ pieces, against the face its run of the section carries on (and, within the hold
 and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 3207, 3208 and 3210). Planes, spheres,
 cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
 reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
-`modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proof runs past
-`ModelLoftOptions.TimeLimit` (20 s by default; decision 3217). A section lying off a B-spline or Bézier face it carries
+`modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proofs run past
+`ModelLoftOptions.TimeLimit` (20 s by default; decision 3217): one clock for all the loft's proofs, its Curvature ends
+and its folds and crossings, every build and weight trial they run (decision 95602), the `time-limit` value the limit. A section lying off a B-spline or Bézier face it carries
 on, within the hold distance (1e-6 · max(1, the section's size)) but further than a ten-thousandth of it, is brought onto
 the face before the loft is built (decision 3221): moved within its plane where it is planar (so a solid's cap stays
 flat), else to its nearest points on the face, at its own parameters, never further than the hold distance, and refitted
@@ -1083,7 +1086,7 @@ What you get, and what is refused:
   on a sphere) are built exactly through both families: the kernel lifts one family to weights that agree with the
   other's (kernel decision 96101), so the surface is of higher degree than an all-polynomial network's. Where that
   can't be done (it would pass the highest degree), or the surface is still off its curves past the tolerance, it is
-  refused (`modeling.network-inexact`), saying how far off an approximation would be. With `AllowApproximate = true`
+  refused (`modeling.network-inexact`), saying how far off an approximation would be. With `Fit = NetworkFit.ExactElseApproximate`
   the rational curves are then fitted by polynomial ones within a twentieth of the tolerance and the surface built
   through those, measured against the curves given, and warned of (`modeling.network-approximate`); `Report.Exact` is
   false.
@@ -1141,10 +1144,48 @@ if (made.TryGetValue(out var surface))
   holes or inner curves rising well off the faces' surface (the fill needs its finer grids); inner curves leaving the
   boundary too steeply for the fill are refused, never built off. Give it a `Timeout` to bound it.
 
-Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
-(six 11-point splines each way: 270 x 270 poles of degree 9, about 1.2 s with its checks, a third of a second of it the
-fold proof); curves sharing their knots
-stay small.
+**Fitted within the tolerance, for previews and large networks.** The exact surface keeps every curve's knots, so
+curves with knots of their own make a large, slow surface. Ask for a fitted one instead:
+
+```csharp
+var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance });
+if (made.TryGetValue(out var network))
+    Console.WriteLine($"{network.Report.Deviation} mm from its curves, {network.Report.PoleCount} poles");
+```
+
+- Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
+  surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
+  about 50 ms, against 48 x 48 of degree 3 in about 0.15 s built exactly).
+- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is how far it is,
+  `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
+- Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
+  point), never built exactly in its place. A `Tolerance` you give is used as given: for a preview, a looser one
+  (say 0.01) takes fewer poles still.
+- Folds are proved absent, ripples warned of and `Timeout` observed, as for the exact surface. Arcs and other
+  rational curves are fitted like any other, without `NetworkFit.ExactElseApproximate`.
+- A network with a closed curve (a tube) isn't fitted: it is built exactly, and `Report.Exact` is true. So is one
+  whose curves end on a curve across them (within the tolerance) while others of their family run on past it.
+- What it refuses as `modeling.network-inexact` though the curves are sound: sections running on past the outermost
+  rails **and** rails running on past the outermost sections (the corners beyond both have no curves to hold them, and
+  the fitted surface strays there); crossings bunched closely together on curves of fine detail; and detail finer than
+  128 spans a curve can follow at the tolerance (a tooth a thousandth of the curve's length, say). Give a looser
+  `Tolerance`, trim the curves to the outermost crossings, or build exactly.
+- With `TangentTo` or `CurvatureTo`, the fitted surface places the curves for the fill in place of the exact one.
+
+Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
+degree; splines each with knots of their own make a larger one (six 11-point splines each way: 48 x 48 poles of degree
+3, about 0.15 s with its checks, 0.04 s of it the fold proof), and curves sharing their knots stay small. A rational
+curve (an arc, a circle) makes the surface rational at three times the curves' degree, with about nine times the poles.
+
+```csharp
+// Six splines each way over a gently curved hull: 2,304 poles of degree 3, exact through every curve
+static Point3D H(double x, double y) => new(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
+double[] at = [0, 2, 4, 6, 8, 10];
+var sections = at.Select(y => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]).Edges()[0]).ToList();
+var rails = at.Select(x => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(x, k))]).Edges()[0]).ToList();
+var hull = NetworkSurface.Make(sections, rails).Value;
+Console.WriteLine($"{hull.Report.PoleCount} poles, {hull.Report.Deviation:G3} mm from its curves");
+```
 
 ## 4. Selecting faces and edges
 
@@ -1639,6 +1680,19 @@ distances, within the tolerance asked. A small face the offset left out isn't se
 `offset.face-left-out` covers that.
 One that isn't fails with `modeling.offset-failed`, its values `largest` and `thickness`. The check samples sixteen
 points a face, so a shell it passes isn't proved right.
+
+**What a shell holds.** Every point of a wall lies between the input's surface and its offset, the thickness apart, so a
+wall (`Hollow`, `Offset` with openings, `Thicken`) holds no more than its thickness times the area of its own faces, and
+what a whole `Offset` adds or takes away no more than the distance times the input's area and the result's together. A
+right thin wall holds about half that. A result past it, or one with faces beside its solid, fails as the size check does
+(`kerf.invalid-result`), and so does a repair of an invalid shell that comes out so:
+
+```csharp
+// The kernel's shell of a joined loft, open at the top, wasn't valid; repaired, it was a solid of 7891 and a loose shell
+// beside it, where the wall holds 849.6 and its faces (5678.2) times 0.3 allow 1703.5: now refused
+var made = Operations.Hollow(loft, 0.3, new ModelOffsetOptions { Openings = [top] });
+// made.IsSuccess is false, or (where the offset builds the shell valid) made.Value.Volume is about 849.59
+```
 
 **An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
 valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along

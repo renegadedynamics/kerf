@@ -915,9 +915,14 @@ internal static partial class ControlledLoft
 
     // Whether a refusal of the loft is built again paired as before: a pair was matched by its smooth joins, and the loft
     // was refused as folding or unproved (decision 3376)
+    // (never one for the loft's time limit, decision 95602: the clock is spent, and the refusal says so as it is)
     private static bool FallsBack(Exception e) =>
-        e is ModelingException m && SmoothJoinsMatched.Value
+        e is ModelingException m && SmoothJoinsMatched.Value && !OutOfTime(e)
         && (m.Error.Code == ModelingDiagnostics.LoftNotProved || m.Error.Code == ConstructionDiagnostics.LoftFolds);
+
+    // A refusal for the loft's time limit, its proofs' clock spent (decisions 3217 and 95602)
+    private static bool OutOfTime(Exception e) =>
+        e is ModelingException m && m.Error.Code == ModelingDiagnostics.LoftNotProved && m.Error.TryGetValue("time-limit", out _);
 
     // Whether pairs are matched by their smooth joins in this build (off for the build again after a refusal), and whether
     // any was (decision 3376)
@@ -948,7 +953,7 @@ internal static partial class ControlledLoft
                 built = Build(given, options, surface, true, ref evened, objects, clock);
                 first.Stands();
             }
-            catch (ModelingException e) when (evened)
+            catch (ModelingException e) when (evened && !OutOfTime(e))
             {
                 refused = e;
             }
@@ -1555,7 +1560,7 @@ internal static partial class ControlledLoft
                 }
             if (searching)
                 searchWork += patches.Sum(p => (long)p.Poles.Length);
-            return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open);
+            return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open, refine.Clock);
         }
         if (Built(1, 1) is { } finding)
         {
@@ -3247,6 +3252,9 @@ internal static partial class ControlledLoft
     {
         /// <summary>The search stopped at its work limit, so no weights are known.</summary>
         public bool Spent { get; init; }
+
+        /// <summary>The search stopped at the loft's time limit (decision 95602), so no weights are known.</summary>
+        public bool OutOfTime { get; init; }
     }
 
     private static WeightLimits? Limits(ModelLoftOptions options, Func<double, double, FoldFinding?> build, Func<bool> spent)
@@ -3262,6 +3270,12 @@ internal static partial class ControlledLoft
         catch (SearchSpent)
         {
             return new WeightLimits(null, null, false) { Spent = true };
+        }
+        // Out of the loft's time in a trial build (decision 95602): the search stops, and the loft is refused for what
+        // was found before it, its place and kind kept, rather than for the time
+        catch (ModelingException e) when (OutOfTime(e))
+        {
+            return new WeightLimits(null, null, false) { OutOfTime = true };
         }
         WeightLimits? Searched()
         {
@@ -3285,7 +3299,9 @@ internal static partial class ControlledLoft
             : $"folds back on itself or pinches near {where}";
         var values = new List<(string, double)> { ("x", finding.At.X), ("y", finding.At.Y), ("z", finding.At.Z) };
         string advice;
-        if (limits is { Spent: true })
+        if (limits is { OutOfTime: true })
+            advice = " The search for end weights that build reached the loft's time limit, so none are offered: raise ModelLoftOptions.TimeLimit (Timeout.InfiniteTimeSpan for none) to let it finish.";
+        else if (limits is { Spent: true })
             advice = " Building it again to find end weights that build would take more work than that search is allowed, so none are offered. Its sections may be turned too far from one another, or its rails cross the sections too unevenly.";
         else if (limits is not null)
         {

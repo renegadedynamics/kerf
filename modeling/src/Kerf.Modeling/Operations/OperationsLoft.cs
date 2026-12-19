@@ -171,8 +171,9 @@ public sealed record ModelLoftOptions
     public Curve? Centerline { get; init; }
 
     /// <summary>
-    /// How long the proof of <see cref="SectionCondition.Curvature"/> ends may take, over the whole loft and every time it
-    /// is built again to settle the proof (decision 3217): 20 s by default; any positive time, or
+    /// How long the loft's proofs may take, all told: that its surfaces don't fold, pinch or cross themselves (decision
+    /// 95602), and its <see cref="SectionCondition.Curvature"/> ends, over the whole loft and every time it is built again
+    /// to settle a proof or to search its end weights (decision 3217): 20 s by default; any positive time, or
     /// <see cref="Timeout.InfiniteTimeSpan"/> for no limit. Past it the loft is refused with
     /// <see cref="ModelingDiagnostics.LoftNotProved"/>, its value <c>time-limit</c> the limit in seconds, the message saying
     /// the limit was reached and how to raise it. Most ends are proved in milliseconds; faces whose parameter runs very

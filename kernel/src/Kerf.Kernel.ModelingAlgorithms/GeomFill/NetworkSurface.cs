@@ -222,11 +222,32 @@ internal class NetworkSurface
     private static bool InterpolatePoles(int degree, NCollection_Array1<double> flatKnots,
                                          NCollection_Array1<double> parameters,
                                          NCollection_Array1<int> contactOrders, NCollection_Array1<Point3D> poles,
-                                         NCollection_Array1<double> weights)
+                                         NCollection_Array1<double>? weights)
     {
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Interpolate(degree, flatKnots, parameters, contactOrders, poles, weights,
-                             out int inversionProblem);
+        int inversionProblem;
+        if (weights is null)
+        {
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Interpolate(degree, flatKnots, parameters, contactOrders, poles,
+                                 out inversionProblem);
+        }
+        else
+        {
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Interpolate(degree, flatKnots, parameters, contactOrders, poles, weights,
+                                 out inversionProblem);
+        }
         return inversionProblem == 0;
+    }
+
+    private static bool AllUnitWeights(NCollection_Array2<double> weights)
+    {
+        foreach (double weight in weights.AsSpan())
+        {
+            if (weight != 1.0)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static double PoleWeight(BSplineCurve3D curve, int poleIdx)
@@ -366,10 +387,13 @@ internal class NetworkSurface
                                                         NCollection_Array1<double> vFlatKnots)
     {
         BSplineCurve3D baseProfile = profiles.At(0)!;
+        // Kerf: a family of polynomial curves is skinned polynomially (decision 95901): interpolating its unit weights
+        // gave 1 within rounding, which made the skin rational and the network three times its curves' degree
+        bool isRational = HasRationalCurve(profiles);
         NCollection_Array2<Point3D> poles = new(1, baseProfile.ControlPointCount, 1, profiles.Length());
         NCollection_Array2<double> weights = new(1, baseProfile.ControlPointCount, 1, profiles.Length());
         NCollection_Array1<Point3D> column = new(1, profiles.Length());
-        NCollection_Array1<double> columnWeights = new(1, profiles.Length());
+        NCollection_Array1<double>? columnWeights = isRational ? new(1, profiles.Length()) : null;
         NCollection_Array1<int> contactOrders = new(1, profileParameters.Size());
         contactOrders.Init(0);
 
@@ -378,7 +402,10 @@ internal class NetworkSurface
             for (int profileIdx = 0; profileIdx < profiles.Size(); ++profileIdx)
             {
                 column.ChangeAt(profileIdx) = profiles.At(profileIdx)!.Pole(uPoleIdx);
-                columnWeights.ChangeAt(profileIdx) = PoleWeight(profiles.At(profileIdx)!, uPoleIdx);
+                if (columnWeights is not null)
+                {
+                    columnWeights.ChangeAt(profileIdx) = PoleWeight(profiles.At(profileIdx)!, uPoleIdx);
+                }
             }
             if (!InterpolatePoles(vDegree, vFlatKnots, profileParameters, contactOrders, column,
                                   columnWeights))
@@ -388,13 +415,18 @@ internal class NetworkSurface
             for (int vIdx = 0; vIdx < profiles.Size(); ++vIdx)
             {
                 poles.ChangeAt(uPoleIdx - 1, vIdx) = column.At(vIdx);
-                weights.ChangeAt(uPoleIdx - 1, vIdx) = columnWeights.At(vIdx);
+                if (columnWeights is not null)
+                {
+                    weights.ChangeAt(uPoleIdx - 1, vIdx) = columnWeights.At(vIdx);
+                }
             }
         }
 
-        return new BSplineSurface(poles, weights, baseProfile.InternalKnots(), vKnots,
-                                       baseProfile.InternalMultiplicities(), vMults, baseProfile.Degree,
-                                       vDegree);
+        return isRational
+                 ? new BSplineSurface(poles, weights, baseProfile.InternalKnots(), vKnots,
+                                      baseProfile.InternalMultiplicities(), vMults, baseProfile.Degree, vDegree)
+                 : new BSplineSurface(poles, baseProfile.InternalKnots(), vKnots,
+                                      baseProfile.InternalMultiplicities(), vMults, baseProfile.Degree, vDegree);
     }
 
     private static BSplineSurface? MakeGuideSkin(NCollection_Array1<BSplineCurve3D?> guides,
@@ -404,10 +436,12 @@ internal class NetworkSurface
                                                       NCollection_Array1<double> uFlatKnots)
     {
         BSplineCurve3D baseGuide = guides.At(0)!;
+        // Kerf: polynomial guides are skinned polynomially, as the profiles are (decision 95901)
+        bool isRational = HasRationalCurve(guides);
         NCollection_Array2<Point3D> poles = new(1, guides.Length(), 1, baseGuide.ControlPointCount);
         NCollection_Array2<double> weights = new(1, guides.Length(), 1, baseGuide.ControlPointCount);
         NCollection_Array1<Point3D> row = new(1, guides.Length());
-        NCollection_Array1<double> rowWeights = new(1, guides.Length());
+        NCollection_Array1<double>? rowWeights = isRational ? new(1, guides.Length()) : null;
         NCollection_Array1<int> contactOrders = new(1, guideParameters.Size());
         contactOrders.Init(0);
 
@@ -416,7 +450,10 @@ internal class NetworkSurface
             for (int guideIdx = 0; guideIdx < guides.Size(); ++guideIdx)
             {
                 row.ChangeAt(guideIdx) = guides.At(guideIdx)!.Pole(vPoleIdx);
-                rowWeights.ChangeAt(guideIdx) = PoleWeight(guides.At(guideIdx)!, vPoleIdx);
+                if (rowWeights is not null)
+                {
+                    rowWeights.ChangeAt(guideIdx) = PoleWeight(guides.At(guideIdx)!, vPoleIdx);
+                }
             }
             if (!InterpolatePoles(uDegree, uFlatKnots, guideParameters, contactOrders, row, rowWeights))
             {
@@ -425,12 +462,18 @@ internal class NetworkSurface
             for (int uIdx = 0; uIdx < guides.Size(); ++uIdx)
             {
                 poles.ChangeAt(uIdx, vPoleIdx - 1) = row.At(uIdx);
-                weights.ChangeAt(uIdx, vPoleIdx - 1) = rowWeights.At(uIdx);
+                if (rowWeights is not null)
+                {
+                    weights.ChangeAt(uIdx, vPoleIdx - 1) = rowWeights.At(uIdx);
+                }
             }
         }
 
-        return new BSplineSurface(poles, weights, uKnots, baseGuide.InternalKnots(), uMults,
-                                       baseGuide.InternalMultiplicities(), uDegree, baseGuide.Degree);
+        return isRational
+                 ? new BSplineSurface(poles, weights, uKnots, baseGuide.InternalKnots(), uMults,
+                                      baseGuide.InternalMultiplicities(), uDegree, baseGuide.Degree)
+                 : new BSplineSurface(poles, uKnots, baseGuide.InternalKnots(), uMults,
+                                      baseGuide.InternalMultiplicities(), uDegree, baseGuide.Degree);
     }
 
     private static double NormalizedKnot(double start, double end, double knot)
@@ -1159,6 +1202,63 @@ internal class NetworkSurface
         return result;
     }
 
+    // The reference surface of a polynomial network: the contact grid interpolated without weights (decision 95901).
+    private static BSplineSurface? MakePolynomialReference(SkinningBasis uBasis, SkinningBasis vBasis,
+                                                          NCollection_Array1<double> guideParameters,
+                                                          NCollection_Array1<double> profileParameters,
+                                                          NCollection_Array2<Point3D> intersectionPoints)
+    {
+        NCollection_Array2<Point3D> referencePoles = new(intersectionPoints);
+        SurfaceBSplSLib.Interpolate(uBasis.Degree, vBasis.Degree, uBasis.FlatKnots, vBasis.FlatKnots, guideParameters,
+                                    profileParameters, referencePoles, out int inversionProblem);
+        if (inversionProblem != 0)
+        {
+            return null;
+        }
+        return new BSplineSurface(referencePoles, uBasis.Knots, vBasis.Knots, uBasis.Mults, vBasis.Mults, uBasis.Degree,
+                                  vBasis.Degree);
+    }
+
+    // The reference surface with its contact weights: the poles premultiplied, interpolated with the weights, and
+    // divided back (native's construction; the weights are the consistent ones of decision 96101 where a family is
+    // rational, the caller's otherwise)
+    private static BSplineSurface? MakeReference(SkinningBasis uBasis, SkinningBasis vBasis,
+                                                 NCollection_Array1<double> guideParameters,
+                                                 NCollection_Array1<double> profileParameters,
+                                                 NCollection_Array2<Point3D> intersectionPoints,
+                                                 NCollection_Array2<double> intersectionWeights)
+    {
+        NCollection_Array2<Point3D> referencePoles = new(intersectionPoints);
+        NCollection_Array2<double> referenceWeights = new(intersectionWeights);
+        Span<Point3D> poles = referencePoles.AsSpan();
+        Span<double> weights = referenceWeights.AsSpan();
+        for (int poleIdx = 0; poleIdx < poles.Length; ++poleIdx)
+        {
+            poles[poleIdx] = new Point3D(poles[poleIdx].XYZ() * weights[poleIdx]);
+        }
+
+        SurfaceBSplSLib.Interpolate(uBasis.Degree, vBasis.Degree, uBasis.FlatKnots, vBasis.FlatKnots, guideParameters,
+                             profileParameters, referencePoles, referenceWeights, out int inversionProblem);
+        if (inversionProblem != 0)
+        {
+            return null;
+        }
+        poles = referencePoles.AsSpan();
+        weights = referenceWeights.AsSpan();
+        for (int poleIdx = 0; poleIdx < poles.Length; ++poleIdx)
+        {
+            double weight = weights[poleIdx];
+            if (!RationalWeights.IsAllowed(weight))
+            {
+                return null;
+            }
+            poles[poleIdx] = new Point3D(poles[poleIdx].XYZ() / weight);
+        }
+
+        return new BSplineSurface(referencePoles, referenceWeights, uBasis.Knots, vBasis.Knots, uBasis.Mults,
+                                  vBasis.Mults, uBasis.Degree, vBasis.Degree);
+    }
+
     private static BSplineSurface? MakeNetworkSurface(NCollection_Array1<BSplineCurve3D?> profiles,
                                                            NCollection_Array1<BSplineCurve3D?> guides,
                                                            NCollection_Array1<double> profileParameters,
@@ -1204,8 +1304,7 @@ internal class NetworkSurface
         SkinningBasis vBasis = new();
         vBasis.Init(profileParameters);
 
-        // The reference surface starts from the same contact grid validated during preparation.
-        NCollection_Array2<Point3D> referencePoles = new(aIntersectionPoints);
+        // The reference surface's weights: the caller's contact weights, or where a family is rational, the curves'
         NCollection_Array2<double> referenceWeights = new(aIntersectionWeights);
         // Kerf: where either family is rational, the reference's contact weights come from the curves themselves and
         // must agree with both families' weights at the contacts; where they can't, a family is lifted to weights that
@@ -1236,42 +1335,22 @@ internal class NetworkSurface
             return null;
         }
 
-        {
-            Span<Point3D> poles = referencePoles.AsSpan();
-            Span<double> weights = referenceWeights.AsSpan();
-            for (int poleIdx = 0; poleIdx < poles.Length; ++poleIdx)
-            {
-                double weight = weights[poleIdx];
-                poles[poleIdx] = new Point3D(poles[poleIdx].XYZ() * weight);
-            }
-        }
-
+        // The reference surface starts from the same contact grid validated during preparation.
+        // Kerf: a network of polynomial curves whose contacts all weigh exactly 1 has a polynomial reference surface,
+        // interpolated without weights (decision 95901); native interpolated the unit weights as well, which left them 1
+        // within rounding, the reference rational and the network three times its curves' degree
         // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
         Cancellation.ThrowIfRequested();
-        SurfaceBSplSLib.Interpolate(uBasis.Degree, vBasis.Degree, uBasis.FlatKnots, vBasis.FlatKnots, aGuideParameters,
-                             profileParameters, referencePoles, referenceWeights, out int inversionProblem);
-        if (inversionProblem != 0)
+        BSplineSurface? referenceSurface =
+          !HasRationalCurve(profiles) && !HasRationalCurve(aGuides) && AllUnitWeights(aIntersectionWeights)
+            ? MakePolynomialReference(uBasis, vBasis, aGuideParameters, profileParameters, aIntersectionPoints)
+            : MakeReference(uBasis, vBasis, aGuideParameters, profileParameters, aIntersectionPoints, referenceWeights);
+        if (referenceSurface is null)
         {
             status = ResultStatus.ReferenceSurfaceFailed;
             return null;
         }
-        {
-            Span<Point3D> poles = referencePoles.AsSpan();
-            Span<double> weights = referenceWeights.AsSpan();
-            for (int poleIdx = 0; poleIdx < poles.Length; ++poleIdx)
-            {
-                double weight = weights[poleIdx];
-                if (!RationalWeights.IsAllowed(weight))
-                {
-                    status = ResultStatus.ReferenceSurfaceFailed;
-                    return null;
-                }
-                poles[poleIdx] = new Point3D(poles[poleIdx].XYZ() / weight);
-            }
-        }
 
-        BSplineSurface referenceSurface = new(referencePoles, referenceWeights, uBasis.Knots, vBasis.Knots,
-                                                    uBasis.Mults, vBasis.Mults, uBasis.Degree, vBasis.Degree);
         // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
         Cancellation.ThrowIfRequested();
         if (!AlignSurfaces(profileSurface, guideSurface, referenceSurface))
