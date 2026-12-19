@@ -834,8 +834,8 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 
 `Enclose` makes a solid of faces that close; `Sew` makes one sheet of faces that needn't (an open quilt of patches,
 network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, by default
-the larger of 1e-6 mm and 1e-11 of the diagonal of the faces' box (so 1e-6 mm for anything up to 100 m across, and
-1e-11 of a larger model's size); a tolerance you give is used as given. None grows a tolerance silently: a gap closed past the edges'
+the larger of 1e-6 mm and 1e-9 of the diagonal of the faces' box (so 1e-6 mm for anything up to 1 m across, and 1e-9
+of a larger model's size: 1e-5 mm at 10 m); a tolerance you give is used as given. None grows a tolerance silently: a gap closed past the edges'
 own tolerances is the warning `modeling.sew-tolerance-raised`, with the gap and where.
 
 ```csharp
