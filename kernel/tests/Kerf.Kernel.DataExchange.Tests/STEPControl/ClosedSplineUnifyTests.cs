@@ -366,7 +366,13 @@ public class ClosedSplineUnifyTests
             {
                 Shape fused = CutAndFused(torus, box);
                 Assert.Equal(TorusVolume, Volume(fused), 1e-9 * TorusVolume);
-                Assert.Single(Faces(fused));
+                Face face = Assert.Single(Faces(fused));
+                // every edge went: the face made on the whole surface with its seams; its corner is as wide as they are
+                foreach (Edge seam in Edges(face))
+                {
+                    Exploration.Vertices(seam, out Vertex first, out Vertex last);
+                    Assert.True(Tool.Tolerance(first) >= Tool.Tolerance(seam) && Tool.Tolerance(last) >= Tool.Tolerance(seam));
+                }
             }
         }
     }

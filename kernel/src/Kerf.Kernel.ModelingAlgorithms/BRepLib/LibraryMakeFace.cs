@@ -551,6 +551,8 @@ internal class LibraryMakeFace : LibraryMakeShape
 
         // compute vertices
         var b = new BrepBuilder();
+        // Kerf (decision 96501): the corners on a seam the caller closed are as wide as the seam edge
+        double cornerTol = (_closedU && uclosed) || (_closedV && vclosed) ? _closedTolerance : 0.0;
 
         Vertex v00 = new(), v10 = new(), v11 = new(), v01 = new();
 
@@ -558,22 +560,22 @@ internal class LibraryMakeFace : LibraryMakeShape
         {
             if (!vmininf)
             {
-                b.MakeVertex(ref v00, s.Value(uMin, vMin), Max(uminTol, vminTol));
+                b.MakeVertex(ref v00, s.Value(uMin, vMin), Max(Max(uminTol, vminTol), cornerTol));
             }
             if (!vmaxinf)
             {
-                b.MakeVertex(ref v01, s.Value(uMin, vMax), Max(uminTol, vmaxTol));
+                b.MakeVertex(ref v01, s.Value(uMin, vMax), Max(Max(uminTol, vmaxTol), cornerTol));
             }
         }
         if (!umaxinf)
         {
             if (!vmininf)
             {
-                b.MakeVertex(ref v10, s.Value(uMax, vMin), Max(umaxTol, vminTol));
+                b.MakeVertex(ref v10, s.Value(uMax, vMin), Max(Max(umaxTol, vminTol), cornerTol));
             }
             if (!vmaxinf)
             {
-                b.MakeVertex(ref v11, s.Value(uMax, vMax), Max(umaxTol, vmaxTol));
+                b.MakeVertex(ref v11, s.Value(uMax, vMax), Max(Max(umaxTol, vmaxTol), cornerTol));
             }
         }
 
