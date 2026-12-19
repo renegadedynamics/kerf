@@ -1233,7 +1233,8 @@ public static class FilletOperations
 
     // The warnings for the fillet's creases past the angular tolerance, each with its edge in the result
     // Kerf (decision 2797): the warning for a corner's filling kept further from its edges than their tolerance
-    private static Diagnostic CornerWarning((double Largest, double Tolerance, bool Measured) strays) => strays.Measured
+    // A figure that isn't finite is no measure: said as unmeasured, never a diagnostic value (lane FIN, decision 97301)
+    private static Diagnostic CornerWarning((double Largest, double Tolerance, bool Measured) strays) => strays.Measured && double.IsFinite(strays.Largest)
         ? Diagnostic.Warning(GeometryDiagnostics.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"A corner's filling is up to {strays.Largest:G3} from the edges it meets, past their tolerance of {strays.Tolerance:G3}: OCCT's filling, kept, there being no exact form."))
             .WithValue("largest", strays.Largest).WithValue("tolerance", strays.Tolerance)
