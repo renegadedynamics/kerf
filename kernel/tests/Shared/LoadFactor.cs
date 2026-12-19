@@ -12,8 +12,8 @@ namespace Kerf.Tests.Shared;
 /// </summary>
 internal static class LoadFactor
 {
-    // What the work takes on a quiet machine (the owner's, Release), in milliseconds
-    private const double QuietMs = 10;
+    // What the work takes on a quiet machine (the owner's, Release: 4.7 to 5.3 ms measured, lane TIM), in milliseconds
+    private const double QuietMs = 5;
 
     /// <summary>The factor now: the work's median of three timings against the quiet machine's, at least 1.</summary>
     public static double Now() => Math.Max(1, MedianMs() / QuietMs);

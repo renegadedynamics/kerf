@@ -40,7 +40,7 @@ public static partial class Surfaces
     /// its box keeps it from being proved.</para>
     /// </remarks>
     /// <param name="face">The face.</param>
-    /// <param name="cancellationToken">Stops the proof: it throws <see cref="OperationCanceledException"/>, never a result (decision 97501).</param>
+    /// <param name="cancellationToken">Stops the proof (none given, the one in force, <see cref="Cancellation.Current"/>): it throws <see cref="OperationCanceledException"/>, never a result (decision 97501).</param>
     /// <returns>The outcome (never a failure: an engine failure, a face with no surface, or one whose parameter box couldn't
     /// be read, is not proved); a fit kept past its tolerance in reading the box is its warning.</returns>
     /// <exception cref="ArgumentException">The face is empty.</exception>
@@ -71,7 +71,7 @@ public static partial class Surfaces
         {
             return new SurfaceFoldProof(SurfaceFoldOutcome.NotProved, null, "the face's parameter box couldn't be read: " + caught.Message);
         }
-        SurfaceFoldProof proof = Proved(surface, u0, u1, v0, v1, cancellationToken);
+        SurfaceFoldProof proof = Proved(surface, u0, u1, v0, v1, Cancellation.Effective(cancellationToken));
         return placement.IsIdentity || proof.At is not { } at ? proof : proof with { At = at.Transformed(placement.Transform) };
     }
 
@@ -81,7 +81,7 @@ public static partial class Surfaces
     /// </summary>
     /// <param name="surface">The surface.</param>
     /// <param name="bounds">The rectangle of its parameters to prove; its own bounds where null.</param>
-    /// <param name="cancellationToken">Stops the proof: it throws <see cref="OperationCanceledException"/>, never a result (decision 97501).</param>
+    /// <param name="cancellationToken">Stops the proof (none given, the one in force, <see cref="Cancellation.Current"/>): it throws <see cref="OperationCanceledException"/>, never a result (decision 97501).</param>
     /// <returns>The outcome.</returns>
     /// <exception cref="ArgumentNullException">The surface is null.</exception>
     public static Result<SurfaceFoldProof> Folds(Surface surface, (Interval U, Interval V)? bounds = null, CancellationToken cancellationToken = default)
@@ -96,7 +96,7 @@ public static partial class Surfaces
         {
             surface.ParameterBounds(out u0, out u1, out v0, out v1);
         }
-        return InexactFits.Watched<SurfaceFoldProof>(() => Proved(surface, u0, u1, v0, v1, cancellationToken));
+        return InexactFits.Watched<SurfaceFoldProof>(() => Proved(surface, u0, u1, v0, v1, Cancellation.Effective(cancellationToken)));
     }
 
     private static SurfaceFoldProof Proved(Surface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation)

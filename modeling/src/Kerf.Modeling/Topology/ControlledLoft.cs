@@ -3356,6 +3356,9 @@ internal static partial class ControlledLoft
         else
             advice = " Its sections may be turned too far from one another, or too far apart for its ends' conditions: connectors, more sections or a smaller twist may build it.";
         var consequence = finding.Unproved ? "so it isn't built, as its solid may be wrong" : "so its solid would be wrong";
+        // A budget spent says which and how to raise it (decision 97503)
+        if (finding.Budget is { } spentBudget)
+            advice = $" {char.ToUpperInvariant(spentBudget[0])}{spentBudget[1..]} before it could tell; raise ModelLoftOptions.WorkLimitScale to let it go on.{advice}";
         return Refusal(finding.Unproved ? ModelingDiagnostics.LoftNotProved : ConstructionDiagnostics.LoftFolds, $"The loft {what}, {consequence}.{advice}", [.. values],
                        [.. sections.Select(s => s.Given)]);
     }

@@ -487,11 +487,10 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         }
         using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         watch.Restart();
-        var proof = Surfaces.Folds(surface, surface.Bounds, limit.Token);
+        // A cancelled proof throws (kernel decision 97501), never "not proved", which a host would keep
+        Assert.ThrowsAny<OperationCanceledException>(() => Surfaces.Folds(surface, surface.Bounds, limit.Token));
         watch.Stop();
-        output.WriteLine($"proof cancelled at 50 ms: back after {watch.ElapsedMilliseconds} ms, {proof.Value.Outcome}: {proof.Value.Reason}");
-        Assert.Equal(SurfaceFoldOutcome.NotProved, proof.Value.Outcome);
-        Assert.Contains("cancelled", proof.Value.Reason);
+        output.WriteLine($"proof cancelled at 50 ms: back after {watch.ElapsedMilliseconds} ms");
         // Before, 2.2 to 2.8 s idle (the cut, unheard); now about 60 ms
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed.TotalSeconds:F2} s");
     }

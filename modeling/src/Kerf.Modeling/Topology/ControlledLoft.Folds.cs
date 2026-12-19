@@ -328,7 +328,11 @@ internal static partial class ControlledLoft
     /// What the fold check found: where, and whether a fold or pinch (local) or a crossing; for a crossing, how near the
     /// two parts came (the size of the boxes it couldn't part).
     /// </summary>
-    private sealed record FoldFinding(Point3D At, bool Crossing, bool Unproved, double Within = 0);
+    private sealed record FoldFinding(Point3D At, bool Crossing, bool Unproved, double Within = 0)
+    {
+        /// <summary>Where it is unproved because one of the proof's budgets was spent: which, and how much it was (decision 97503).</summary>
+        public string? Budget { get; init; }
+    }
 
     // How deep a patch is halved to prove its normal never vanishes, how many patches may be tried for that (40,000, or
     // four for each of the loft's patches where that is more: each is tried once at least; decision 95601), and how deep
@@ -390,6 +394,23 @@ internal static partial class ControlledLoft
                     [("work", budget.Spent), ("work-limit", budget.Limit)]);
         }
 
+        // Whether the normal proof tried more patches than it may
+        public bool TriedOver { get; set; }
+
+        /// <summary>Which of the proof's budgets was spent, and how much it was; null for none.</summary>
+        public string? SpentSaid()
+        {
+            var scale = budget?.Scale ?? 1;
+            var scaled = string.Create(CultureInfo.InvariantCulture, $"times ModelLoftOptions.WorkLimitScale, {scale:G6}");
+            if (Over)
+                return string.Create(CultureInfo.InvariantCulture, $"its crossing search spent its budget of {_most} halvings ({Math.Min(MostPartsEver, Math.Max(MostParts, (long)PartsEach * patches))} {scaled})");
+            if (_pieces > _mostPieces)
+                return string.Create(CultureInfo.InvariantCulture, $"its joined proof spent its budget of {_mostPieces} pieces ({MostPartsEver} {scaled})");
+            if (TriedOver)
+                return string.Create(CultureInfo.InvariantCulture, $"its normal proof spent its budget of {MostTried} patches ({Math.Max(MostPatches, (long)PatchTriesEach * patches)} {scaled})");
+            return null;
+        }
+
         /// <summary>The proof's end, for the trace of what it spent.</summary>
         public void Stop() => s_proofTrace?.Invoke(string.Create(CultureInfo.InvariantCulture,
             $"folds patches {patches} halvings {Spent} pieces {_pieces} units {_charged} ms {System.Diagnostics.Stopwatch.GetElapsedTime(_since).TotalMilliseconds:F1} spent {budget?.Spent ?? 0}"));
@@ -421,7 +442,8 @@ internal static partial class ControlledLoft
         try
         {
             parted.Check();
-            return Folds(patches, sliver, ring, caps, size, creases, open, parted);
+            var found = Folds(patches, sliver, ring, caps, size, creases, open, parted);
+            return found is { Unproved: true } && parted.SpentSaid() is { } said ? found with { Budget = said } : found;
         }
         finally
         {
@@ -441,7 +463,7 @@ internal static partial class ControlledLoft
             var patch = stack.Pop();
             if ((++tried & 1023) == 0)
                 parted.Check(1024 * HalvingWork);
-            if (tried > mostTried)
+            if (tried > mostTried && (parted.TriedOver = true))
                 return new FoldFinding(patch.Derivatives(0.5, 0.5).S, false, true);
             if (patch.Proved())
             {

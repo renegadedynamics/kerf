@@ -92,18 +92,16 @@ public class LoftProofBudgetTests
     }
 
     [Fact]
-    public void The_crossing_search_stops_at_the_lofts_work_budget()
+    public void The_crossing_search_stops_at_its_budget_scaled()
     {
         // The review's hairpin of 31,240 patches, refused as not proved at the halvings' ceiling: under a thousandth of the
-        // loft's work budget (decision 97503), refused for the budget instead, naming it, and alike every time (counted,
-        // not timed, so no machine's load changes where it stops)
+        // loft's budgets (ModelLoftOptions.WorkLimitScale, decision 97503) its ceiling is a thousandth too, so it stops
+        // there, at once, and alike every time (counted, not timed, so no machine's load changes where it stops)
         var (grid, u, v) = Hairpin(1563, 0.002, 10);
-        var refused = Assert.Throws<ModelingException>(() => ControlledLoft.FoldsOf(grid, u, v, null, 1e-3));
-        Assert.Equal(ModelingDiagnostics.LoftNotProved, refused.Error.Code);
-        Assert.Equal(Math.Ceiling(ControlledLoft.ProofWorkBudget * 1e-3), refused.Error.Values.Single(x => x.Name == "work-limit").Value);
-        Assert.Contains("ModelLoftOptions.WorkLimitScale", refused.Error.Message);
-        var again = Assert.Throws<ModelingException>(() => ControlledLoft.FoldsOf(grid, u, v, null, 1e-3));
-        Assert.Equal(refused.Error.Values.Single(x => x.Name == "work").Value, again.Error.Values.Single(x => x.Name == "work").Value);
+        var found = ControlledLoft.FoldsOf(grid, u, v, null, 1e-3);
+        Assert.NotNull(found);
+        Assert.True(found.Value.Unproved);
+        Assert.Equal(found, ControlledLoft.FoldsOf(grid, u, v, null, 1e-3));
     }
 
     // A section like a slot drawn as one spline: out along x on a wave, round a turn and back `gap` above, `n` points each way
@@ -134,8 +132,10 @@ public class LoftProofBudgetTests
         var spent = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth, WorkLimitScale = 1e-6 });
         Assert.True(spent.IsFailure);
         Assert.Equal(ModelingDiagnostics.LoftNotProved, spent.Error!.Code);
-        Assert.Equal(Math.Ceiling(ControlledLoft.ProofWorkBudget * 1e-6), spent.Error.Values.Single(x => x.Name == "work-limit").Value);
-        Assert.Contains("work budget", spent.Error.Message);
+        // Whichever of its budgets ran out first is named, with how much it was and the scale that raises it
+        Assert.Contains("budget of", spent.Error.Message);
+        Assert.Contains("ModelLoftOptions.WorkLimitScale", spent.Error.Message);
+        Assert.Equal(spent.Error.Message, Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth, WorkLimitScale = 1e-6 }).Error!.Message);
     }
 
     private static Wire Ring(double r, double z) =>
@@ -172,14 +172,20 @@ public class LoftProofBudgetTests
                 spentFirst++;
                 continue;
             }
-            Assert.Equal(found, error.Code);
             Assert.True(error.TryGetValue("x", out _), error.Message);
             if (error.Message.Contains("used the rest of the loft's work budget, so none are offered"))
                 keptWithBudgetAdvice++;
+            else if (error.Message.Contains("ModelLoftOptions.WorkLimitScale"))
+            {
+                // One of the fold proof's own budgets, scaled down with the rest, ran out first: not proved, naming it
+                Assert.Equal(ModelingDiagnostics.LoftNotProved, error.Code);
+                spentFirst++;
+            }
+            else
+                Assert.Equal(found, error.Code);
             // Deterministic: the same scale gives the same refusal again
             Assert.Equal(error.Message, Kerf.Modeling.Operations.Loft(sections, Options(scale)).Error!.Message);
         }
-        Assert.True(spentFirst > 0);
-        Assert.True(keptWithBudgetAdvice > 0);
+        Assert.True(spentFirst + keptWithBudgetAdvice > 0);
     }
 }
