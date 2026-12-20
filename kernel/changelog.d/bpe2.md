@@ -9,3 +9,8 @@
   measured), are now proved within their tolerances, or refuted where a tolerance understates. A curve or surface
   whose evaluation goes through a representation other than a full one stays Unsupported. Only an offset of an offset
   curve is left unmodelled, and the constructors never store one.
+- **The proof is about twice as fast on every kind** (decision 98905: a Taylor model's exact zeros stay exact): on
+  OCCT's Boolean tests it now costs 0.42 of the Boolean (simple) and 0.73 (complex), from 0.86 and 1.45.
+- **An understated tolerance is found even where part of the edge comes down to rounding** (decision 98906): the
+  search no longer stops at the first such piece. OCCT's corpus has one: lowalgos/intss/bug32701, whose Boolean
+  section edge near a surface of revolution's pole states 2.38296e-5 and reaches 2.38481e-5.
