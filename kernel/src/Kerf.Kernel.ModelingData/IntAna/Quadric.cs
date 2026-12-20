@@ -373,9 +373,22 @@ internal sealed class Quadric
         return Reach(p) <= NearReach && Reach(own) <= NearReach;
     }
 
-    /// <summary>Kerf: whether the quadric is a cone, whose line intersections are always worked out in a local system, from
-    /// the cone placed at its apex.</summary>
-    internal bool IsCone => _kind == Kind.Cone;
+    /// <summary>Kerf: whether the quadric is a cone whose apex <paramref name="line"/> passes within <paramref name="share"/>
+    /// of the coordinates' size there (the largest of the apex's and the line's origin's, at least 1).</summary>
+    internal bool ApexNear(in Line3D line, double share)
+    {
+        if (_kind != Kind.Cone)
+        {
+            return false;
+        }
+        Point3D apex = _cone.Apex;
+        Point3D origin = line.Origin;
+        Vector3D d = new(line.Direction);
+        Vector3D toApex = new(origin, apex);
+        double off = (toApex - d * toApex.Dot(d)).Magnitude;
+        static double Reach(in Point3D q) => Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z)));
+        return off <= share * Math.Max(1, Math.Max(Reach(apex), Reach(origin)));
+    }
 
     /// <summary>Kerf: the point a frame for <see cref="LocalCoefficients"/> is best placed at for points near
     /// <paramref name="near"/>: a sphere's centre, the point of a cylinder's or cone's axis nearest it, or the point of the

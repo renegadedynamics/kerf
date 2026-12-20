@@ -35,6 +35,21 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
     // decision 2994), the text beside it: where, and the port's cells' figures to the last digit
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
+        // boolean/volumemaker/F9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 24 cells, the volumes and
+        // centres native's to 0.00E+000. The faces reach 1560 from the origin, past 1024, where the quadrics' equations are made
+        // in a local frame from their surfaces (lane SCL); native rewrites the global coefficients, and the faces' crossings
+        // differ in their last bits, so they are split at other points
+        ["EA64D6174FD7A2F1"] = "lane SCL's local quadric frame (fix/scale-robustness): boolean/volumemaker/F9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        // boolean/volumemaker/G5 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 24 cells, the volumes and
+        // centres native's to 0.00E+000. The faces reach 1560 from the origin, past 1024, where the quadrics' equations are made
+        // in a local frame from their surfaces (lane SCL); native rewrites the global coefficients, and the faces' crossings
+        // differ in their last bits, so they are split at other points
+        ["175AEF82D788CC87"] = "lane SCL's local quadric frame (fix/scale-robustness): boolean/volumemaker/G5 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        // boolean/volumemaker/G6 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 24 cells, the volumes and
+        // centres native's to 0.00E+000. The faces reach 1560 from the origin, past 1024, where the quadrics' equations are made
+        // in a local frame from their surfaces (lane SCL); native rewrites the global coefficients, and the faces' crossings
+        // differ in their last bits, so they are split at other points
+        ["128AD6E8A149B891"] = "lane SCL's local quadric frame (fix/scale-robustness): boolean/volumemaker/G6 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
         // boolean/cells_test/A1 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
         // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
         // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,

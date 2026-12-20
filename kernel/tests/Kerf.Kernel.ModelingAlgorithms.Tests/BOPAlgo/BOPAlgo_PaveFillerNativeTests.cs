@@ -61,13 +61,20 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
         // c058bf9a5248527c pbs [-1 1046 695 3fdc66c66efcf0d3 693 3fe14c287c11820f] port c 3e8243b5a37ca1a7 3e88f9b24a2bcd79 tv
         // b 3fa4dbe78fd571c4 3ff1862c4d090366 4065e62110dbab9e 3fda967ebbfb7f80 c058bf9a5248527c 4065356e885fb0a6
         // 402222f42749f3cf c058bf9a5248527c pbs [-1 1046 695 3fdc66c66efcf0d3 693 3fe14c287c11820f]
-        ["9F902A3C908F40F5"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): case 440 occ/CrankArm.brep-shift mode 0 line 1864:",
+        // (Since lane SCL the first difference of case 440 mode 0 is earlier, line 756, and hides the one above.) case 440
+        // occ/CrankArm.brep-shift mode 0 line 756: native s 752 7 0 sub tol 3e824cf52f5b14c4 p 4050b69414f92d00 c023fb2ea6c0f060
+        // c05a2f79c69cde02 port s 752 7 0 sub tol 3e824438dae77702 p 4050b69414f976c0 c023fb2ea6c0d620 c05a2f79c69cde02: the
+        // part moved far from the origin, where the quadrics' equations are made in a local frame from their surfaces (lane
+        // SCL); native rewrites the global coefficients, which lose digits that far out, and the point differs in its last bits
+        ["2C62180168739E49"] = "lane SCL's local quadric frame (fix/scale-robustness), and decision 2950 after it: case 440 occ/CrankArm.brep-shift mode 0 line 756:",
         // case 440 occ/CrankArm.brep-shift mode 1 line 1749: native c 3e8243b5a37ca1a7 3e88f9b24a2bcd79 tv b 3fa4dbe78fd571c4
         // 3ff1862c4d08fbfd 4065e62110dbab9e 3fda967ebbfb7f80 c058bf9a5248527c 4065356e885fb12d 402222f42749ef7b
         // c058bf9a5248527c pbs [-1 1046 695 3fdc66c66efcf0d3 693 3fe14c287c11820f] port c 3e8243b5a37ca1a7 3e88f9b24a2bcd79 tv
         // b 3fa4dbe78fd571c4 3ff1862c4d090366 4065e62110dbab9e 3fda967ebbfb7f80 c058bf9a5248527c 4065356e885fb0a6
         // 402222f42749f3cf c058bf9a5248527c pbs [-1 1046 695 3fdc66c66efcf0d3 693 3fe14c287c11820f]
-        ["BB6AAF033A42D2AE"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): case 440 occ/CrankArm.brep-shift mode 1 line 1749:",
+        // case 440 occ/CrankArm.brep-shift mode 1 line 756: as mode 0 above (lane SCL; the decision-2950 difference at line
+        // 1749 after it)
+        ["6A236787D7A2903B"] = "lane SCL's local quadric frame (fix/scale-robustness), and decision 2950 after it: case 440 occ/CrankArm.brep-shift mode 1 line 756:",
         // case 441 occ/CrankArm.brep-box mode 0 line 584: native c 3e88f9b24a2bcd79 3e900a2c97435337 tv b 40ba85166b950945
         // 40ba8c4c5ba9a023 405c2f085fa6086c 400c52306e0e9000 c05bee41c99cfe5a 405c2f085fa6086c c00d5d5036a86000
         // c05bee41c99cfe5a pbs [-1 433 382 40ba871db648334b 383 40ba8a2f22eefe79] port c 3e88f9b24a2bcd79 3e900a2c97435337 tv

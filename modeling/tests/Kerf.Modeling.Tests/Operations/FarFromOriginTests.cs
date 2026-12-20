@@ -108,7 +108,8 @@ public class FarFromOriginTests
         Assert.True(origin.Generated.Sum() > 0);
         for (int i = 0; i < origin.Places.Count; i++)
         {
-            Assert.True(origin.Places[i].DistanceTo(far.Places[i]) <= 1e-6 + Floor(o), $"image {i}: {origin.Places[i]} at the origin, {far.Places[i]} moved back");
+            // Within the fit's 1e-5 (1e3 away the fillet runs in place, its blends fitted a little otherwise: 1.1e-6)
+            Assert.True(origin.Places[i].DistanceTo(far.Places[i]) <= 1e-5 + Floor(o), $"image {i}: {origin.Places[i]} at the origin, {far.Places[i]} moved back");
         }
         Assert.Equal(origin.Faces, far.Faces);
         // A face kept as it was at the origin is a moved copy far away (a new face, its image), so compare whether each has one
@@ -178,7 +179,8 @@ public class FarFromOriginTests
         if (tight.IsSuccess)
         {
             double largest = tight.Value.Shape.Faces().Max(f => f.Tolerance);
-            bool said = tight.Diagnostics.Any(d => d.Code == GeometryDiagnostics.ConversionInexact);
+            // Said as a fit past its tolerance, or (worked out near the origin and moved back) as tolerances raised to the floor
+            bool said = tight.Diagnostics.Any(d => d.Code == GeometryDiagnostics.ConversionInexact || d.Code == ConstructionDiagnostics.ToleranceGrown);
             Assert.True(largest <= 1.01e-7 || said, $"o {o}: faces at {largest:G3}, asked 1e-7, and nothing said");
         }
         else
@@ -200,7 +202,8 @@ public class FarFromOriginTests
     {
         var helix = new Helix(5, 20, 5);
         var circle = helix.PlacementAt(0) * new Circle(0.5);
-        static Wire Of(Shape s) => s.SubShapes<Kerf.Topology.Wire>().First();
+        static Wire Of(Shape s) => s.SubShapes<Kerf.Topology.Wire>().FirstOrDefault() is { IsDefault: false } w
+            ? w : Kerf.Topology.Wire.FromEdges(s.SubShapes<Kerf.Topology.Edge>()).Value;
         return (Of(o == 0 ? circle.Shape : circle.Shape.Transformed(Move(o), copyGeometry: true).Value.Shape),
                 Of(o == 0 ? helix.Shape : helix.Shape.Transformed(Move(o), copyGeometry: true).Value.Shape));
     }
@@ -224,9 +227,12 @@ public class FarFromOriginTests
         static List<(int Count, List<Point3D> Places)> Generated(Result<ShapeWithHistory<Shape>> r, Wire profile, Wire path, double o) =>
             [.. profile.AsShape().SubShapes<Kerf.Topology.Edge>().Concat(path.AsShape().SubShapes<Kerf.Topology.Edge>()).Select(e =>
             {
+                // Faces from the path's and the profile's edges, and an edge (the seam) from the profile's: each a sub-shape of the result
                 var images = r.Value.History.Generated(e);
-                Assert.All(images, g => Assert.Contains(r.Value.Shape.SubShapes<Kerf.Topology.Face>(), f => f.AsShape().IsSame(g)));
-                return (images.Count, images.Select(g => ((Kerf.Topology.Face)g).Center()).Select(c => new Point3D(c.X - o, c.Y - 0.5 * o, c.Z - o / 3)).ToList());
+                Assert.All(images, g => Assert.True(r.Value.Shape.SubShapes<Kerf.Topology.Face>().Any(f => f.AsShape().IsSame(g))
+                                                    || r.Value.Shape.SubShapes<Kerf.Topology.Edge>().Any(f => f.AsShape().IsSame(g))));
+                return (images.Count, images.Select(g => g.Type == Kerf.Topology.ShapeKind.Face ? ((Kerf.Topology.Face)g).Center() : ((Kerf.Topology.Edge)g).Center())
+                                            .Select(c => new Point3D(c.X - o, c.Y - 0.5 * o, c.Z - o / 3)).ToList());
             })];
         var expected = Generated(atOrigin, profile0, path0, 0);
         var found = Generated(made, profile, path, o);
@@ -236,7 +242,8 @@ public class FarFromOriginTests
         {
             for (int j = 0; j < expected[i].Places.Count; j++)
             {
-                Assert.True(expected[i].Places[j].DistanceTo(found[i].Places[j]) <= 1e-6 + 10 * Floor(o));
+                // A face's centre, within ten times the sweep's 1e-6 (1e3 away it runs in place and is fitted a little otherwise)
+                Assert.True(expected[i].Places[j].DistanceTo(found[i].Places[j]) <= 1e-5 + 10 * Floor(o), $"o {o}: edge {i} face {j}");
             }
         }
         // Valid where it is: as built, or with its tolerances raised to the floor and said (1e8 away: not valid at the
@@ -260,11 +267,14 @@ public class FarFromOriginTests
         // try where the part is (the review of 97903)
         Shape box = Primitives.Box(10, 10, 10).Value.Shape;
         Shape far = o == 0 ? box : box.Transformed(Move(o), copyGeometry: true).Value.Shape;
-        var made = Kerf.Fillets.FilletOperations.Fillet(far, [far.SubShapes<Kerf.Topology.Edge>().First()], 7);
-        var atOrigin = Kerf.Fillets.FilletOperations.Fillet(box, [box.SubShapes<Kerf.Topology.Edge>().First()], 7);
+        // Every edge of a 10 box rounded 6, past the 5 that fits (FilletLimitsTests): fillet.too-large at the origin
+        var made = Kerf.Fillets.FilletOperations.Fillet(far, far.SubShapes<Kerf.Topology.Edge>().ToList(), 6);
+        var atOrigin = Kerf.Fillets.FilletOperations.Fillet(box, box.SubShapes<Kerf.Topology.Edge>().ToList(), 6);
         Assert.False(atOrigin.IsSuccess);
+        Assert.Equal(Kerf.Fillets.FilletDiagnostics.TooLarge, atOrigin.Error!.Code);
         Assert.False(made.IsSuccess);
         Assert.Equal(atOrigin.Error!.Code, made.Error!.Code);
+        Assert.Equal(atOrigin.Error.Shapes.Length, made.Error.Shapes.Length);
     }
 
     [Theory]

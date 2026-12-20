@@ -77,12 +77,14 @@ internal class IntConicQuad
         Point3D anchor = quad.Anchor(lineOrigin);
         double shift = new Vector3D(lineOrigin, anchor).Dot(along);
         Point3D frameOrigin = lineOrigin.Translated(along * shift);
-        // A cone's always in the local system, from the cone placed at its apex, near the origin too (the review of 97901): a
-        // line through the apex meets it there in a double root, which an error in the constant term moves by its square
-        // root. The global coefficients' (512 from the origin) put it 1e-5 before the apex's vertex, and the cone placed at
-        // its circle of reference (whose constant term is 16 − 32 + 16 for radius 4 and height 6) 7.5e-8: either way a
-        // point 8.3e-4 from the side by the apex read IN at tolerance 1e-3, where ON is right
-        if (!quad.IsCone && quad.NearOrigin(lineOrigin) && quad.NearOrigin(frameOrigin))
+        // A line by a cone's apex is worked out locally, from the cone placed at its apex, near the origin too (the review of
+        // 97901): there it meets the cone in a double root, or two very near, which an error in the constant term moves by
+        // its square root. The global coefficients' (512 from the origin) put the root 1.07e-5 before the apex's vertex, and
+        // the cone placed at its circle of reference (its constant term 16 − 32 + 16 for radius 4 and height 6) 7.5e-8:
+        // either way a point 8.3e-4 from the side by the apex read IN at tolerance 1e-3, where ON is right. "By" is within
+        // 1e-6 of the coordinates' size, a hundred times that square root (√ε ≈ 1.5e-8); other lines keep OCCT's form
+        bool byApex = quad.ApexNear(l, 1e-6);
+        if (!byApex && quad.NearOrigin(lineOrigin) && quad.NearOrigin(frameOrigin))
         {
             // Near the origin, OCCT's own computation, to the last place
             (shift, frameOrigin) = (0, lineOrigin);
@@ -119,10 +121,15 @@ internal class IntConicQuad
             else
             {
                 _nbpts = linQuadPol.SolutionCount;
+                // In the local system, the roots in OCCT's order: its solver gives the root of larger magnitude first, of
+                // the line's own parameter, which the local one is shifted from (the review of 97901: a line against a
+                // cone, now always local, gave its two crossings the other way round from native OCCT)
+                bool swap = shift != 0 && _nbpts == 2
+                            && Math.Abs(linQuadPol.Value(2) + shift) > Math.Abs(linQuadPol.Value(1) + shift);
 
                 for (int i = 1; i <= _nbpts; i++)
                 {
-                    double t = linQuadPol.Value(i);
+                    double t = linQuadPol.Value(swap ? 3 - i : i);
                     _paramonc[i - 1] = t + shift;
                     _pnts[i - 1] = new Point3D(frameOrigin.X + lx * t, frameOrigin.Y + ly * t, frameOrigin.Z + lz * t);
                 }
