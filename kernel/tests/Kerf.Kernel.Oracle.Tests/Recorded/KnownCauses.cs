@@ -52,4 +52,8 @@ internal static class KnownCauses
     /// <summary>Decision 2893 (the owner's decision 9).</summary>
     public const string StraightMitre =
         "decision 2893's straight mitre (fix/straight-mitre; the owner's decision 9 of 5 December 2026): a mitred offset carries each curved face on along its tangent past its edge, where native OCCT carried it on round its own curve, so the port's result differs from native's (build123d's Offset3D cup: the cone's wall carried on straight, the same cone, exact to 1.5e-15) and feeds its arguments";
+
+    /// <summary>Lane SPM's honest SameParameter (branch fix/same-parameter-honest).</summary>
+    public const string HonestSameParameter =
+        "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance from SameParameter covers its curve on a face's distance from its 3D curve measured on every knot span, where OCCT stated its 23 or 45 even samples, so some edges' and vertices' stated tolerances are higher (only those: with the stated figures put back the item replays as recorded)";
 }
