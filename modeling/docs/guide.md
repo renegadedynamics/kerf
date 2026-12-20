@@ -1977,6 +1977,15 @@ if (off.IsBound && off.Value <= 1e-6) { /* a promise */ }
 else if (off.Basis is FigureBasis.Measured && off.Value <= 1e-6) { /* checked densely, not proved */ }
 ```
 
+An edge's tolerance (how far its 3D curve may be from each of its faces) is checked by a proof where the kernel can
+model the edge's curves and its faces' surfaces, so the assurance layer can state it `Proved` (or, where a point lies
+beyond it, `AtLeast` that distance: the tolerance understates). Modelled: lines, circles, ellipses, hyperbolas,
+parabolas, B-spline and Bézier curves (rational or not, periodic or not) and offset curves; planes, cylinders, cones,
+spheres, tori, B-spline and Bézier surfaces (periodic or not), surfaces of extrusion and of revolution, and offset
+surfaces. An edge on anything else (an offset of an offset curve, say), or one the proof can't settle within its budget
+(a tolerance tighter than the rounding allows, the neighbourhood of a cusp of an offset), keeps the tolerance as
+`Measured`.
+
 Diagnostic values stay plain numbers (`deviation`, `gap`, `largest`) and carry no basis: where a report states the same
 figure, read its basis there. A figure evaluated at a point, or at a few named points (a bridge's `Gap` at its end, a
 patch's `PointDeviations`), stays a `double`: there is nothing to sample, and its basis would always say exact. A

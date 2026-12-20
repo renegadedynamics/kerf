@@ -250,13 +250,29 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
         return new BSplineCurve3D(poles, [0, 1, 2, 3, 4, 5, 6, 7, 8], [4, 1, 1, 1, 1, 1, 1, 1, 4], 3, false, weights);
     }
 
+    // A closed periodic rational cubic in 3D over 9 uneven spans
+    private static BSplineCurve3D Loop(double far, double scale)
+    {
+        const int n = 9;
+        var poles = new Point3D[n];
+        var weights = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double a = 2 * Math.PI * i / n;
+            poles[i] = At(far, scale, 3 * Math.Cos(a), 2 * Math.Sin(a), 0.5 * Math.Sin(3 * a));
+            weights[i] = 1 + (0.6 * Math.Sin(2 * i));
+        }
+
+        return new BSplineCurve3D(poles, [0, 1, 2.2, 3, 4, 5.1, 6, 7, 8, 9], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 3, true, weights);
+    }
+
     // A non-unit-in-doubles direction (normalized from awkward components)
     private static readonly Direction3D s_extrusion = new(0.3, -0.2, 1.0 / 3);
 
     public static TheoryData<string, double, double> Extrusions()
     {
         var data = new TheoryData<string, double, double>();
-        foreach (string basis in new[] { "spline", "rational", "ellipse", "parabola" })
+        foreach (string basis in new[] { "spline", "rational", "ellipse", "parabola", "periodic" })
         {
             data.Add(basis, 1, 0);
             data.Add(basis, 1e-3, 0);
@@ -277,6 +293,8 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
             "rational" => (Wavy(far, scale, true, seed), 0.05, 7.95),
             "ellipse" => (new EllipseCurve3D(frame, 3 * scale, 1.2 * scale), 0.3, 5.9),
             "circle" => (new CircleCurve3D(frame, 2 * scale), 0.3, 5.9),
+            // a closed rational periodic B-spline, the range across its seam at 9
+            "periodic" => (Loop(far, scale), 5.5, 12.5),
             _ => (new ParabolaCurve3D(frame, 0.7 * scale), -2.5 * scale, 3.0 * scale),
         };
     }
@@ -298,7 +316,7 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
     public static TheoryData<string, double, double> Revolutions()
     {
         var data = new TheoryData<string, double, double>();
-        foreach (string basis in new[] { "spline", "rational", "circle", "line-through-axis", "spline-through-axis" })
+        foreach (string basis in new[] { "spline", "rational", "circle", "line-through-axis", "spline-through-axis", "periodic" })
         {
             data.Add(basis, 1, 0);
             data.Add(basis, 1e-3, 0);
@@ -323,6 +341,21 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
         {
             case "circle":
                 return (new RevolutionSurface(new CircleCurve3D(new Frame3D(InPlane(5, 1), new Direction3D(x.Cross(z)), new Direction3D(x)), 1.5 * scale), axis), 0.2, 6.0);
+            case "periodic":
+                // a closed periodic B-spline in the meridian plane (a spline torus), the range across its seam at 9
+                {
+                    const int n = 9;
+                    var poles = new Point3D[n];
+                    for (int i = 0; i < n; i++)
+                    {
+                        double a = 2 * Math.PI * i / n;
+                        poles[i] = InPlane(5 + (1.5 * Math.Cos(a)), 1 + (1.2 * Math.Sin(a)));
+                    }
+
+                    var loop = new BSplineCurve3D(poles, [0, 1, 2.2, 3, 4, 5.1, 6, 7, 8, 9], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 3, true);
+                    return (new RevolutionSurface(loop, axis), 5.5, 12.5);
+                }
+
             case "line-through-axis":
                 // a line crossing the axis at h = 2: the surface is a double cone with its apex on the axis
                 {
@@ -752,8 +785,11 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
     }
 
     // The tight regime of Boolean tolerances: a 3D curve that is S of the curve on it moved by δ (the cancellation the
-    // models must keep), along an iso line of the new surfaces: the bar at a thousandth, and a target a ten-thousandth
-    // under the largest never proved
+    // models must keep), along an iso line of the new surfaces: a target a ten-thousandth under the largest never
+    // proved; one a thousandth over proved at δ = 1e-7, and at δ = 1e-10 one 1e-12 over (a hundredth), the margin a
+    // Boolean's tolerance of 1e-7 carries (1e-5 of it): a thousandth of 1e-10 is under the models' rounding at a
+    // point here, about 1e-13 on geometry of size 5 (cosine and sine taken within 8 ulps, de Boor's steps on weights
+    // 1e-2 to 1e2, the unit axis), and stays Unproved, never Proved wrongly (decision 98901)
     [Theory]
     [MemberData(nameof(Tight))]
     public void Tight_curves_on_the_new_surfaces_meet_the_bar(string kind, double delta, double far)
@@ -844,10 +880,13 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
         }
 
         (double largest, double at2) = Measure(curve, onSurface, surface, first, last);
-        CurveOnSurfaceBound over = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, first, last, largest * (1 + 1e-3));
+        double margin = delta < 1e-9 ? 1e-2 : 1e-3;
+        CurveOnSurfaceBound over = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, first, last, largest * (1 + margin));
+        CurveOnSurfaceBound thousandth = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, first, last, largest * (1 + 1e-3));
         CurveOnSurfaceBound under = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, first, last, largest * (1 - 1e-4));
-        output.WriteLine($"{kind} δ {delta:G3} far {far}: largest {largest:R} at {at2:G6}; +1e-3 {over.Verdict} {over.Bound:R} ({over.Pieces}) {over.Reason}; " +
-                         $"−1e-4 {under.Verdict} w {under.Witness:R} ({under.Pieces}) {under.Reason}");
+        output.WriteLine($"{kind} δ {delta:G3} far {far}: largest {largest:R} at {at2:G6}; +{margin:G1} {over.Verdict} {over.Bound:R} ({over.Pieces}) {over.Reason}; " +
+                         $"+1e-3 {thousandth.Verdict} ({thousandth.Pieces}); −1e-4 {under.Verdict} w {under.Witness:R} ({under.Pieces}) {under.Reason}");
+        Assert.NotEqual(CurveOnSurfaceVerdict.Refuted, thousandth.Verdict);
         Assert.True(largest > 0.5 * delta, "the measure missed the move");
         Assert.Equal(CurveOnSurfaceVerdict.Proved, over.Verdict);
         Assert.True(over.Bound >= largest);
