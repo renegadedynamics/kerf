@@ -117,20 +117,48 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
-    public void A_large_default_is_applied_with_a_warning_and_a_large_given_one_without()
+    [Theory]
+    [InlineData(200.0)]
+    [InlineData(2000.0)]
+    public void A_large_default_the_result_didnt_need_is_not_warned_of_and_a_large_given_one_never(double side)
     {
-        // 2 m across: 2.8e-2 mm, over the 1e-3 threshold
-        var large = Patch.Make(Square(2000));
+        // 200 mm across: 2.8e-3 mm applied, over the 1e-3 threshold; but a plane, its deviation measured tiny: nothing to
+        // say (the owner's ruling of 21 Dec, decision 99101; before, every patch over about 100 mm was warned of)
+        var large = Patch.Make(Square(side));
         Assert.True(large.IsSuccess);
-        var warning = Assert.Single(large.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
-        Assert.Equal(large.Value.Report.AppliedTolerance, AppliedTolerance.From(warning));
-        Assert.True(warning.TryGetValue("threshold", out double threshold) && threshold == 1e-3);
-        var given = Patch.Make(Square(2000), new PatchOptions { Tolerance = 0.05 });
+        var report = large.Value.Report;
+        output.WriteLine($"{side} mm: applied {report.AppliedTolerance}, deviation {report.Deviation}");
+        Assert.Equal(ToleranceTerm.Feature, report.AppliedTolerance.Term);
+        Assert.True(report.AppliedTolerance.Value > 1e-3);
+        Assert.True(report.Deviation.Basis <= FigureBasis.Measured && report.Deviation.Value < 1e-6);
+        Assert.DoesNotContain(large.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
+        // A tolerance given is the caller's, never warned of
+        var given = Patch.Make(Square(side), new PatchOptions { Tolerance = 0.05 });
         Assert.DoesNotContain(given.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
+    }
+
+    [Fact]
+    public void A_large_default_is_judged_by_how_sure_the_figure_reached_is()
+    {
+        // Decision 99101: a figure measured densely or surer shows the result held within the threshold; one found by a
+        // coarser search (at least), an estimate, none, or an unmeasured one can't, so the default is warned of as before
+        var large = new AppliedTolerance(2e-3, ToleranceTerm.Feature);
+        Assert.False(ToleranceSizes.Large(large, new Figure(1e-6, FigureBasis.Measured), 1e-3));
+        Assert.False(ToleranceSizes.Large(large, new Figure(1e-6, FigureBasis.Exact), 1e-3));
+        Assert.False(ToleranceSizes.Large(large, new Figure(1e-3, FigureBasis.Measured), 1e-3));
+        Assert.True(ToleranceSizes.Large(large, new Figure(1.5e-3, FigureBasis.Measured), 1e-3));
+        Assert.True(ToleranceSizes.Large(large, new Figure(1e-6, FigureBasis.AtLeast), 1e-3));
+        Assert.True(ToleranceSizes.Large(large, new Figure(1e-6, FigureBasis.Estimate), 1e-3));
+        Assert.True(ToleranceSizes.Large(large, new Figure(double.PositiveInfinity, FigureBasis.Measured), 1e-3));
+        Assert.True(ToleranceSizes.Large(large, default(Figure), 1e-3));
+        Assert.True(ToleranceSizes.Large(large, null, 1e-3));
+        // Never a given one, nor one within the threshold, whatever the figure
+        Assert.False(ToleranceSizes.Large(AppliedTolerance.Given(2e-3), new Figure(1, FigureBasis.Measured), 1e-3));
+        Assert.False(ToleranceSizes.Large(new AppliedTolerance(1e-3, ToleranceTerm.Feature), null, 1e-3));
         // The threshold is a setting
         using (ModelingTolerances.Use(ModelingTolerances.Default with { WarningThreshold = 0.1 }))
-            Assert.DoesNotContain(Patch.Make(Square(2000)).Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
+            Assert.DoesNotContain(SectionCurve.Make(new Sphere(100).Faces()[0], (Placement.Translation(30, 0, 0) * new Cylinder(40, 300)).Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).Single(),
+                                                     new SectionCurveOptions { Near = new Point3D(70, 0, 70) }).Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
     }
 
     [Fact]
@@ -169,9 +197,17 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join(", ", made.Diagnostics.Select(d => d.Code)));
         Assert.Equal(AppliedTolerance.Given(given), made.Value.Report.AppliedTolerance);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge || d.Code == ModelingDiagnostics.ToleranceApplied);
-        // ...and by default it is warned of: the faces' box is over 100 mm, the default past 1e-3
-        Assert.Contains(SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = new Point3D(70, 0, 70) }).Diagnostics,
-                        d => d.Code == ModelingDiagnostics.ToleranceLarge);
+        // ...and by default it is warned of: the faces' box is over 100 mm, the default past 1e-3, and a section's deviation
+        // is at least what it found (128 points a piece, the largest eight refined), which can't show it held closer
+        // (decision 99101)
+        var byDefault = SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = new Point3D(70, 0, 70) });
+        Assert.Equal(FigureBasis.AtLeast, byDefault.Value.Report.Deviation.Basis);
+        var warning = Assert.Single(byDefault.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
+        output.WriteLine(warning.Message);
+        Assert.Equal(byDefault.Value.Report.AppliedTolerance, AppliedTolerance.From(warning));
+        Assert.True(warning.TryGetValue("threshold", out double threshold) && threshold == 1e-3);
+        Assert.True(warning.TryGetValue("deviation", out double said) && said == byDefault.Value.Report.Deviation.Value);
+        Assert.Contains("at least", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]

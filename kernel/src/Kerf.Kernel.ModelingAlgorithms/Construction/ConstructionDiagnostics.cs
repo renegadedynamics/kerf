@@ -178,6 +178,14 @@ public static class ConstructionDiagnostics
     /// <summary>A warning: the corrected Frenet frame failed, and the sweep used the Frenet frame: <c>construction.swept-with-frenet</c>.</summary>
     public static DiagnosticCode SweptWithFrenet { get; } = new("construction.swept-with-frenet");
 
+    /// <summary>
+    /// A warning: a fillet or a sweep far from the origin was worked out near it (decision 97903), and its result, valid
+    /// there, wasn't valid moved back, where every coordinate is rounded to the grid of its size; its tolerances below the
+    /// numeric floor there (50 times the double precision of its largest coordinate) were raised to it, and it is valid with
+    /// them: <c>construction.tolerance-grown</c>. Its value: <c>tolerance</c>, the floor they were raised to.
+    /// </summary>
+    public static DiagnosticCode ToleranceGrown { get; } = new("construction.tolerance-grown");
+
     /// <summary>The transformation couldn't be applied: <c>construction.transform-failed</c>.</summary>
     public static DiagnosticCode TransformFailed { get; } = new("construction.transform-failed");
 

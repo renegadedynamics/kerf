@@ -1288,9 +1288,43 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A warning: an operation given no tolerance applied a default over <see cref="ModelingTolerances.WarningThreshold"/>
-    /// (1e-3 mm): the rules have no ceiling, so a large part's tolerance is large; details under it may be lost. Values
-    /// <c>tolerance</c>, <c>term</c> (as <see cref="ToleranceApplied"/>) and <c>threshold</c> (decision 97803):
+    /// (1e-3 mm): the rules have no ceiling, so a large part's tolerance is large; details under it may be lost. Where the
+    /// operation states the deviation its result reached (a patch, network, projected or section curve), only if that figure
+    /// can't show the result held within the threshold: <see cref="FigureBasis.Measured"/> or surer and past it, or
+    /// <see cref="FigureBasis.AtLeast"/> or less sure (decision 99101). Values <c>tolerance</c>, <c>term</c> (as
+    /// <see cref="ToleranceApplied"/>), <c>threshold</c>, and <c>deviation</c> where a figure is stated (decision 97803):
     /// <c>modeling.tolerance-large</c>.
     /// </summary>
     public static DiagnosticCode ToleranceLarge { get; } = new("modeling.tolerance-large");
+
+    /// <summary>
+    /// An error: the result's assurance (<see cref="ShapeAssurance.Class"/>) is weaker than the options in force require
+    /// (<see cref="AssuranceOptions.Require"/>), so it is refused rather than returned; values <c>class</c> and
+    /// <c>required</c>, the <see cref="AssuranceClass"/> numbers (decision 98601): <c>modeling.assurance-below-required</c>.
+    /// </summary>
+    public static DiagnosticCode AssuranceBelowRequired { get; } = new("modeling.assurance-below-required");
+
+    /// <summary>
+    /// A warning of <see cref="ModelShape.Verify"/>: a figure stated about the shape understates what the audit found (a
+    /// face further from its reference than stated, an edge proved or measured further from a face than its tolerance), so
+    /// the class is Unverified; values <c>stated</c>, <c>found</c> (mm) and <c>proved</c> (1 where the excess is proved,
+    /// 0 measured), the shapes the face, or for edges one warning naming every edge understated with the worst's values and
+    /// <c>count</c> (decision 98603): <c>modeling.assurance-understated</c>.
+    /// </summary>
+    public static DiagnosticCode AssuranceUnderstated { get; } = new("modeling.assurance-understated");
+
+    /// <summary>
+    /// A warning of <see cref="ModelShape.Verify"/>: edges whose distance from their faces couldn't be proved within their
+    /// tolerances (a near-tangent section, a surface the proof doesn't model, the proof's work budget spent) were measured
+    /// instead, so they read Measured, not Proved, and so does the shape where they decide it; the message gives the reasons;
+    /// values <c>edges</c> (how many) and <c>budget</c> (how many spent the budget) (decision 98603):
+    /// <c>modeling.assurance-downgraded</c>.
+    /// </summary>
+    public static DiagnosticCode AssuranceDowngraded { get; } = new("modeling.assurance-downgraded");
+
+    /// <summary>
+    /// A warning of <see cref="ModelShape.Verify"/>: the shape isn't valid by the kernel's check (<c>IsValid</c>), so its
+    /// assurance is Unverified whatever its figures say (decision 98603): <c>modeling.assurance-invalid</c>.
+    /// </summary>
+    public static DiagnosticCode AssuranceInvalid { get; } = new("modeling.assurance-invalid");
 }
