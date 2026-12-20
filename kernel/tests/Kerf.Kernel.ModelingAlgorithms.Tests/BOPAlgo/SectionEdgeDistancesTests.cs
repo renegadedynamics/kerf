@@ -6,6 +6,7 @@ using Kerf.Construction;
 using Kerf.Engine.Approximation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Xunit.Abstractions;
@@ -103,5 +104,76 @@ public class SectionEdgeDistancesTests(ITestOutputHelper output)
         }
 
         Assert.True(hyperbolas > 0, "no hyperbola: the case doesn't test what it says");
+    }
+
+    // OCCT's bcut_complex/Q1 and bcommon_complex/C7 (buc60290): section edges on surfaces of revolution, Unsupported
+    // before BPE2 (decision 98901), now proved within their tolerances; checked by SameParameter's dense measure
+    [Theory]
+    [InlineData("cut")]
+    [InlineData("common")]
+    public void Section_edges_on_surfaces_of_revolution_are_proved(string operation)
+    {
+        Shape? a = Dataset("buc60290a.rle"), b = Dataset("buc60290b.rle");
+        if (a is not { } sol1 || b is not { } sol2)
+        {
+            output.WriteLine("OCCT's test data isn't here (tools/get-occt-testdata.ps1)");
+            return;
+        }
+
+        Shape result = (operation == "cut" ? BooleanOperations.Cut([sol2], [sol1]) : BooleanOperations.Intersect([sol2], [sol1])).Value.Shape;
+        IReadOnlyList<EdgeDistance> distances = SectionEdgeDistances.Of(result, [sol1, sol2]);
+        int onRevolution = 0, unprovedAtRounding = 0;
+        foreach (EdgeDistance distance in distances)
+        {
+            List<Face> faces = [.. result.SubShapes<Face>().Where(f => f.SubShapes<Edge>().Any(e => e.IsSame(distance.Edge)))];
+            bool revolution = faces.Any(f => Tool.Surface(f, out _) is RevolutionSurface);
+            Curve3D c3 = Tool.Curve(distance.Edge, out double f0, out double f1)!;
+            Point3D mid = c3.Value(0.5 * (f0 + f1));
+            string bases = string.Join(", ", faces.Select(f => Tool.Surface(f, out _) is RevolutionSurface r
+                ? $"revolution of {r.BasisCurve.GetType().Name} ({(r.BasisCurve as TrimmedCurve3D)?.BasisCurve.GetType().Name})"
+                : Tool.Surface(f, out _)!.GetType().Name));
+            output.WriteLine($"{(revolution ? "revolution" : "other")}: {c3.GetType().Name} on {bases} near ({mid.X:G4}, {mid.Y:G4}, {mid.Z:G4}): tol {distance.Tolerance:R} -> " +
+                             $"{distance.Distance} {distance.Verdict} pieces {distance.Pieces} witness {distance.Witness:R} {distance.Reason}");
+            Assert.NotEqual(CurveOnSurfaceVerdict.Refuted, distance.Verdict);
+            Assert.NotEqual(CurveOnSurfaceVerdict.Unsupported, distance.Verdict);
+            if (!revolution)
+            {
+                continue;
+            }
+
+            onRevolution++;
+            if (distance.Distance.Basis != FigureBasis.Proved)
+            {
+                // Unproved only at rounding: the tolerance's margin over the proved witness under the models' rounding at
+                // a point for geometry of this size (decision 98901: about 2e-14 of the size; 1e-12 of it allowed)
+                double size = Math.Max(1, Math.Max(Math.Abs(mid.X), Math.Max(Math.Abs(mid.Y), Math.Abs(mid.Z))));
+                Assert.Equal(CurveOnSurfaceVerdict.Unproved, distance.Verdict);
+                Assert.True(distance.Tolerance - distance.Witness < 1e-12 * size, $"unproved with a margin of {distance.Tolerance - distance.Witness:G3}");
+                unprovedAtRounding++;
+                continue;
+            }
+
+            Curve3D curve = Tool.Curve(distance.Edge, out double first, out double last)!;
+            foreach (Face face in faces)
+            {
+                Curve2D onFace = Tool.CurveOnSurface(distance.Edge, face, out _, out _)!;
+                Surface surface = Tool.Surface(face, out Placement placement)!;
+                Assert.True(placement.IsIdentity);
+                double measured = SameParameterDeviation.Of(new CurveAdaptor(curve, first, last), new CurveAdaptor2D(onFace, first, last),
+                                                            new SurfaceAdaptor(surface), first, last);
+                Assert.True(measured <= distance.Distance.Value, $"measured {measured:R} over the proved {distance.Distance.Value:R}");
+            }
+        }
+
+        output.WriteLine($"{operation}: {distances.Count} new edges, {onRevolution} on surfaces of revolution, {unprovedAtRounding} unproved at rounding");
+        Assert.True(onRevolution > 0, "no edge on a surface of revolution: the case doesn't test what it says");
+    }
+
+    private static Shape? Dataset(string file)
+    {
+        string? directory = typeof(SectionEdgeDistancesTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+                                .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout();
+        string path = Path.Combine(directory ?? "", "brep", file);
+        return File.Exists(path) && BrepTools.Read(out Shape shape, path) ? shape : null;
     }
 }
