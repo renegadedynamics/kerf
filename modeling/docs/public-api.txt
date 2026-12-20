@@ -1181,7 +1181,6 @@ public sealed class Kerf.Modeling.ModelingException : ResultFailureException, IS
   public bool TryGetInvalid(out Shape invalid)
 public sealed record Kerf.Modeling.ModelingTolerances : IEquatable<ModelingTolerances>
   public ModelingTolerances()
-  public ToleranceRule Chamfer { get; init; }
   public ToleranceRule Curve { get; init; }
   public ToleranceRule ExportDeflection { get; init; }
   public ToleranceRule Fillet { get; init; }

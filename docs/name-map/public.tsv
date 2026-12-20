@@ -4414,7 +4414,6 @@ Kerf.Modeling.ModelingDiagnostics.ToleranceLarge			diagnostic	code modeling.tole
 Kerf.Modeling.ModelingException			type	
 Kerf.Modeling.ModelingException.TryGetInvalid		try_get_invalid	member	b123d derived (verify)
 Kerf.Modeling.ModelingTolerances			type	new in 0.13.0 (decisions 97801, 97809)
-Kerf.Modeling.ModelingTolerances.Chamfer			member	new in 0.13.0 (decisions 97801, 97809)
 Kerf.Modeling.ModelingTolerances.Current			member	new in 0.13.0 (decisions 97801, 97809)
 Kerf.Modeling.ModelingTolerances.Curve			member	new in 0.13.0 (decisions 97801, 97809)
 Kerf.Modeling.ModelingTolerances.Default			member	new in 0.13.0 (decisions 97801, 97809)
