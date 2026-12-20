@@ -764,9 +764,30 @@ internal partial class EdgeFixer : Transient
         }
 
         sae.CheckSameParameter(edge, aFace, ref maxdev);
+        bool has3d = !sae.Status(ExtendStatus.FAIL1);
         if (sae.Status(ExtendStatus.FAIL2))
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
+        }
+
+        // Kerf (decision 98101): the curves kept are stated by their distance as measured on every knot span, peaks
+        // refined, where ShapeAnalysis's 23 even points and the edge's own tolerance fall short of it (5% over it, as
+        // BRepLib states it, decision 97001); where it can't be measured the original curves aren't stated SameParameter
+        // at all
+        double infinite = global::Kerf.Engine.Foundation.Precision.Infinite();
+        if (has3d)
+        {
+            double measured = EdgeAnalysis.MeasuredSameParameterDeviation(edge, aFace);
+            if (!(measured < infinite))
+            {
+                maxdev = infinite;
+                _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
+            }
+            else if (measured > maxdev)
+            {
+                // Within the edge's own tolerance the edge keeps it (maxdev under it changes nothing)
+                maxdev = measured <= tol ? measured : 1.05 * measured;
+            }
         }
 
         // if BRepLib was OK, compare and select the best variant
@@ -778,6 +799,16 @@ internal partial class EdgeFixer : Transient
             if (brlTol < brlDev)
             {
                 brlTol = brlDev;
+            }
+            // Kerf (decision 98101): BRepLib's result measured as the originals are, so the two compare like with like
+            double brlMeasured = EdgeAnalysis.MeasuredSameParameterDeviation(copyedge, new Face());
+            if (!(brlMeasured < infinite))
+            {
+                brlTol = infinite;
+            }
+            else if (brlMeasured > brlTol)
+            {
+                brlTol = 1.05 * brlMeasured;
             }
 
             // chose the best result
@@ -792,6 +823,18 @@ internal partial class EdgeFixer : Transient
                 maxdev = brlTol;
                 sfst.SetTolerance(edge, brlTol, ShapeKind.Edge);
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE5);
+            }
+        }
+
+        if (!(maxdev < infinite))
+        {
+            // Kerf (decision 98101): neither the original curves nor BRepLib's could be measured: left not SameParameter,
+            // at the tolerances the edge and its vertices had
+            b.SameParameter(edge, false);
+            maxdev = 0.0;
+            if (!wasSP && !sp)
+            {
+                _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE2);
             }
         }
 
