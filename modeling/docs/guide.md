@@ -2093,7 +2093,7 @@ foreach (var edge in audit.Value.Edges)
 ```
 
 **`Verify()`** proves every edge's distance from its faces (Taylor models, decision 98301) where it models the curves
-and surfaces, measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
+and surfaces (the kinds listed under "How sure a stated figure is" above), measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
 weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It covers every edge of the shape that bounds a face with a surface and has a 3D curve; an edge on no face (a wire),
 one with no 3D curve or whose faces have no surface (an STL mesh's) can't be audited, and then a Boolean or an import keeps
 its class as made, saying why; a degenerated edge (a pole) is audited at its vertex. Every edge end (of its 3D curve and of

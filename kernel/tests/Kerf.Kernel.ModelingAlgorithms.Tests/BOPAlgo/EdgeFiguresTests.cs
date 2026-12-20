@@ -15,7 +15,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// Decision 98601: the public figure of an edge's distance from its faces. Both sides: a Boolean's fitted section edges are
 /// proved within their tolerances (never under an independent dense measure); an edge whose tolerance is lowered under its
-/// distance is refuted (at least, the tolerance understated); an edge the proof doesn't model is measured densely; a
+/// distance is refuted (at least, the tolerance understated); a surface of revolution's edges are proved (lane BPE2); an
+/// edge the proof doesn't model is measured densely; a
 /// degenerated edge and an edge with no face give none.
 /// </summary>
 public class EdgeFiguresTests(ITestOutputHelper output)
@@ -121,13 +122,50 @@ public class EdgeFiguresTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void An_edge_the_proof_doesnt_model_is_measured_densely_and_no_face_gives_none()
+    public void A_surface_of_revolutions_edges_are_proved()
     {
-        // A surface of revolution (a revolved Bézier) isn't modelled by the proof: its edges are measured
+        // A surface of revolution (a revolved Bézier), Unsupported before lane BPE2 (decision 98901), now modelled: every
+        // edge with a stated figure is Proved within its tolerance, or Unproved at rounding (Measured, its reason saying so)
         Edge bow = ShapeFactory.FromCurve(new BezierCurve3D([new Point3D(5, 0, 0), new Point3D(7, 0, 2), new Point3D(5, 0, 4)])).Value;
         Shape revolved = bow.Revolve(new Axis3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
-        int measured = 0;
+        int proved = 0;
         foreach (var (edge, faces) in EdgesAndFaces(revolved))
+        {
+            EdgeFigure figure = EdgeFigures.Of(edge, faces).Value;
+            if (!figure.Distance.IsStated)
+            {
+                continue;
+            }
+
+            output.WriteLine($"{figure.Distance} tol {figure.Tolerance:G6} {figure.Reason}");
+            Assert.False(figure.IsUnderstated);
+            Assert.DoesNotContain("not modelled", figure.Reason ?? "", StringComparison.Ordinal);
+            if (figure.Distance.Basis == FigureBasis.Proved)
+            {
+                proved++;
+                Assert.True(figure.Distance.Value <= figure.Tolerance);
+            }
+            else
+            {
+                Assert.Equal(FigureBasis.Measured, figure.Distance.Basis);
+                Assert.Contains("rounding", figure.Reason ?? "", StringComparison.Ordinal);
+            }
+        }
+
+        Assert.True(proved > 0);
+    }
+
+    [Fact]
+    public void An_edge_the_proof_doesnt_model_is_measured_densely_and_no_face_gives_none()
+    {
+        // An offset of an extrusion of an offset curve would need the curve's second derivative: not modelled (decision
+        // 98903), so its edges are measured densely, with the reason
+        var profile = new OffsetCurve3D(new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, -1, 0), new Point3D(6, 0, 0)]),
+                                        0.3, Direction3D.UnitZ);
+        var surface = new OffsetSurface(new ExtrusionSurface(profile, Direction3D.UnitZ), 0.2);
+        Shape face = new Kerf.Engine.Construction.Api.MakeFace(surface, 0.1, 0.9, 0, 3, 1e-7).Face();
+        int measured = 0;
+        foreach (var (edge, faces) in EdgesAndFaces(face))
         {
             EdgeFigure figure = EdgeFigures.Of(edge, faces).Value;
             if (!figure.Distance.IsStated)
