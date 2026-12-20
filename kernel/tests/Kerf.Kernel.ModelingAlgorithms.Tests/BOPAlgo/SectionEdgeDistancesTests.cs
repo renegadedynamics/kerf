@@ -169,6 +169,81 @@ public class SectionEdgeDistancesTests(ITestOutputHelper output)
         Assert.True(onRevolution > 0, "no edge on a surface of revolution: the case doesn't test what it says");
     }
 
+    // OCCT's lowalgos/intss/bug32701 (a section near a surface of revolution's degenerated edge, its pole): the proof
+    // finds one section edge's tolerance understated (Refuted, AtLeast); checked independently by evaluating the curves
+    // in doubles at the proof's witness and by SameParameter's dense measure, both beyond the tolerance
+    [Theory]
+    [InlineData("cut")]
+    [InlineData("common")]
+    public void An_understated_tolerance_near_a_pole_is_refuted(string operation)
+    {
+        Shape? a = Dataset("bug32701s.brep"), b = Dataset("bug32701t.brep");
+        if (a is not { } s || b is not { } t)
+        {
+            output.WriteLine("OCCT's test data isn't here (tools/get-occt-testdata.ps1)");
+            return;
+        }
+
+        // as Draw's bcommon and bcut run it (BOPTest's BSmt: the Boolean itself, no fuzzy value, no glue), not
+        // BooleanOperations, whose extra steps leave this edge a tolerance the proof can't settle (Unproved at rounding)
+        var bop = new Kerf.Engine.Booleans.Bop();
+        bop.AddArgument(s);
+        bop.AddTool(t);
+        bop.SetOperation(operation == "cut" ? Kerf.Engine.Booleans.Operation.Cut : Kerf.Engine.Booleans.Operation.Common);
+        bop.SetNonDestructive(true);
+        bop.SetRunParallel(false);
+        bop.Perform();
+        Assert.False(bop.HasErrors);
+        Shape result = bop.Shape();
+        IReadOnlyList<EdgeDistance> distances = SectionEdgeDistances.Of(result, [s, t]);
+        int refuted = 0;
+        foreach (EdgeDistance distance in distances)
+        {
+            List<Face> faces = [.. result.SubShapes<Face>().Where(f => f.SubShapes<Edge>().Any(e => e.IsSame(distance.Edge)))];
+            output.WriteLine($"tol {distance.Tolerance:R} -> {distance.Distance} {distance.Verdict} witness {distance.Witness:R} {distance.Reason}");
+            if (distance.Verdict != CurveOnSurfaceVerdict.Refuted)
+            {
+                continue;
+            }
+
+            refuted++;
+            Assert.Equal(FigureBasis.AtLeast, distance.Distance.Basis);
+            Assert.True(distance.Witness > distance.Tolerance);
+            Curve3D curve = Tool.Curve(distance.Edge, out double first, out double last)!;
+            double largestMeasured = 0, atWitness = 0;
+            foreach (Face face in faces)
+            {
+                Surface surface = Tool.Surface(face, out Placement placement)!;
+                Assert.True(placement.IsIdentity);
+                foreach (Edge side in Tool.IsClosed(distance.Edge, face) ? [distance.Edge, distance.Edge.Reversed()] : new[] { distance.Edge })
+                {
+                    Curve2D onFace = Tool.CurveOnSurface(side, face, out _, out _)!;
+                    CurveOnSurfaceBound bound = CurveOnSurfaceProof.Of(curve, Placement.Identity, onFace, surface, Placement.Identity, first, last, distance.Tolerance);
+                    Point2D uv = onFace.Value(bound.At);
+                    double there = curve.Value(bound.At).DistanceTo(surface.Value(uv.X, uv.Y));
+                    double measured = SameParameterDeviation.Of(new CurveAdaptor(curve, first, last), new CurveAdaptor2D(onFace, first, last),
+                                                                new SurfaceAdaptor(surface), first, last);
+                    output.WriteLine($"  on {surface.GetType().Name}: {bound.Verdict} witness {bound.Witness:R} at t = {bound.At:R}; in doubles there {there:R}; " +
+                                     $"SameParameter's dense measure {measured:R}");
+                    if (bound.Verdict == CurveOnSurfaceVerdict.Refuted)
+                    {
+                        atWitness = Math.Max(atWitness, there);
+                        // the witness is a lower bound: the evaluator's own point there is no nearer, to its rounding
+                        Assert.True(there >= bound.Witness * (1 - 1e-9), $"in doubles {there:R} under the proved witness {bound.Witness:R}");
+                    }
+
+                    largestMeasured = Math.Max(largestMeasured, measured);
+                }
+            }
+
+            Assert.True(atWitness > distance.Tolerance, "the evaluator's point at the witness is within the tolerance");
+            Assert.True(largestMeasured > distance.Tolerance, "the dense measure finds the tolerance holds");
+        }
+
+        output.WriteLine($"{operation}: {distances.Count} new edges, {refuted} refuted");
+        Assert.True(refuted > 0, "no tolerance refuted: the case doesn't test what it says");
+    }
+
     private static Shape? Dataset(string file)
     {
         string? directory = typeof(SectionEdgeDistancesTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
