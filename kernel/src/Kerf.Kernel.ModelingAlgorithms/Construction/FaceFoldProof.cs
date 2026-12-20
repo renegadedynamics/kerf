@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Engine.Classification;
+using Kerf.Engine.Numerics;
 using Kerf.Geometry;
 
 namespace Kerf.Construction;
@@ -60,6 +62,9 @@ internal sealed partial class FaceFoldProof
     private readonly bool _closedU, _closedV, _poleLow, _poleHigh;
     private readonly double _periodU, _periodV;
     private readonly double _margin, _scale;
+    // Kerf (decision 98201): the most a piece's range as labelled (its halvings' and cuts' rounded parameters) may lie from
+    // its exact range, each way: 64 levels of a rounding of the largest parameter, doubled
+    private readonly double _slackU, _slackV;
     private readonly CancellationToken _cancellation;
     private int _pairWork;
     private int _pairBudget = MostPairWork;
@@ -76,11 +81,13 @@ internal sealed partial class FaceFoldProof
     private const int MostCutCells = 16;
 
     private FaceFoldProof(H[,] grid, int p, int q, double[] ku, double[] kv, bool closedU, bool closedV, bool tipLow, bool tipHigh, V lowTip, V highTip,
-                          double size, CancellationToken cancellation)
+                          double size, double error, double poleScale, CancellationToken cancellation)
     {
         (_ku, _kv, _closedU, _closedV, _cancellation) = (ku, kv, closedU, closedV, cancellation);
         (_poleLow, _poleHigh) = (tipLow, tipHigh);
         (_periodU, _periodV) = (ku[^1] - ku[0], kv[^1] - kv[0]);
+        _slackU = 128 * ProofRounding.U * (Math.Max(Math.Abs(ku[0]), Math.Abs(ku[^1])) + _periodU);
+        _slackV = 128 * ProofRounding.U * (Math.Max(Math.Abs(kv[0]), Math.Abs(kv[^1])) + _periodV);
         _scale = Math.Max(1, size);
         _margin = 1e-9 * _scale;
         _rootGrid = new Piece[ku.Length - 1, kv.Length - 1];
@@ -96,7 +103,7 @@ internal sealed partial class FaceFoldProof
                 var piece = new Piece
                 {
                     P = p, Q = q, Poles = poles, U0 = ku[a], U1 = ku[a + 1], V0 = kv[b], V1 = kv[b + 1],
-                    TipLow = low, TipHigh = high, LowTip = lowTip, HighTip = highTip,
+                    TipLow = low, TipHigh = high, LowTip = lowTip, HighTip = highTip, Error = error, Scale = poleScale,
                 };
                 _rootGrid[a, b] = piece;
                 _leavesOf[a, b] = [];
@@ -130,46 +137,15 @@ internal sealed partial class FaceFoldProof
         // is not the one proved)
         if (Fit(given, ref u0, ref u1, ref v0, ref v1) is { } refused)
             return new Finding(Outcome.NotProved, null, refused);
-        // The Bézier patches over the rectangle: a copy made non-periodic, cut to it, every inner knot raised to the degree.
-        // Segment makes a periodic direction non-periodic, a range across its seam included
-        var s = new BSplineSurface(given);
-        s.Segment(u0, u1, v0, v1);
-        if (s.IsUPeriodic || s.IsVPeriodic)
-            return new Finding(Outcome.NotProved, null, "the surface couldn't be cut into its Bézier patches");
-        var (p, q) = (s.UDegree, s.VDegree);
-        // Each insertion copies every pole, so a surface of many knots takes seconds here: the caller's cancellation is
-        // heard at each (decision 95902)
-        cancellation.ThrowIfCancellationRequested();
-        for (int i = 1; i + 1 < s.UKnots.Count; i++)
-            if (s.UMultiplicities[i] < p)
-            {
-                cancellation.ThrowIfCancellationRequested();
-                s.InsertUKnot(s.UKnots[i], p, 0, false);
-            }
-        for (int j = 1; j + 1 < s.VKnots.Count; j++)
-            if (s.VMultiplicities[j] < q)
-            {
-                cancellation.ThrowIfCancellationRequested();
-                s.InsertVKnot(s.VKnots[j], q, 0, false);
-            }
-        var (ku, kv) = (s.UKnots.ToArray(), s.VKnots.ToArray());
-        if (s.UMultiplicities[0] != p + 1 || s.UMultiplicities[^1] != p + 1 || s.VMultiplicities[0] != q + 1 || s.VMultiplicities[^1] != q + 1)
-            return new Finding(Outcome.NotProved, null, "the surface couldn't be cut into its Bézier patches");
-        var points = s.ControlPoints;
-        var weights = s.Weights;
-        var (nu, nv) = (s.UControlPointCount, s.VControlPointCount);
-        if (nu != (ku.Length - 1) * p + 1 || nv != (kv.Length - 1) * q + 1)
-            return new Finding(Outcome.NotProved, null, "the surface couldn't be cut into its Bézier patches");
-        var grid = new H[nu, nv];
+        if (Patches(given, u0, u1, v0, v1, cancellation, out var why) is not { } bezier)
+            return new Finding(Outcome.NotProved, null, why!);
+        var (grid, p, q, ku, kv, error, poleScale) = bezier;
+        var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
         double x0 = double.MaxValue, y0 = double.MaxValue, z0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue, z1 = double.MinValue;
         for (int i = 0; i < nu; i++)
             for (int j = 0; j < nv; j++)
             {
-                var pt = points[i, j];
-                var w = weights[i, j];
-                if (!(w > 0) || !double.IsFinite(w) || !double.IsFinite(pt.X) || !double.IsFinite(pt.Y) || !double.IsFinite(pt.Z))
-                    return new Finding(Outcome.NotProved, null, "a weight isn't positive or a pole isn't finite");
-                grid[i, j] = H.Of(new V(pt.X, pt.Y, pt.Z), w);
+                var pt = grid[i, j].Point;
                 (x0, y0, z0) = (Math.Min(x0, pt.X), Math.Min(y0, pt.Y), Math.Min(z0, pt.Z));
                 (x1, y1, z1) = (Math.Max(x1, pt.X), Math.Max(y1, pt.Y), Math.Max(z1, pt.Z));
             }
@@ -233,8 +209,153 @@ internal sealed partial class FaceFoldProof
             grid[nu - 1, k] = ratioU == 1 ? grid[0, k] : ratioU * grid[0, k];
         for (int k = 0; k < nu && closedV; k++)
             grid[k, nv - 1] = ratioV == 1 ? grid[k, 0] : ratioV * grid[k, 0];
-        return new FaceFoldProof(grid, p, q, ku, kv, closedU, closedV, vLow, vHigh, vLowAt, vHighAt, size, cancellation).Prove();
+        // Kerf (decision 98201): the pole's and seam's rows are identified as the face's topology has them (a pole's row
+        // one point, a seam's last row its first), a change of the surface of at most 1e-13 of its size, stated, not a
+        // rounding; their rows as computed (w̃·T, a ratio times the first row) are within the poles' bound and 4u more of
+        // the identified surface's, whose poles' points the tips' coordinates may pass S by their own bound
+        error = ProofRounding.AddUp(error, 4 * ProofRounding.U);
+        foreach (var tip in (ReadOnlySpan<V>)[vLowAt, vHighAt])
+            if (vLow || vHigh)
+                poleScale = Math.Max(poleScale, Math.Max(Math.Abs(tip.X), Math.Max(Math.Abs(tip.Y), Math.Abs(tip.Z))));
+        if (!(error < 0.5))
+            return new Finding(Outcome.NotProved, null, "the rounding of its Bézier patches can't be bounded (its weights spread too far)");
+        return new FaceFoldProof(grid, p, q, ku, kv, closedU, closedV, vLow, vHigh, vLowAt, vHighAt, size, error, poleScale, cancellation).Prove();
     }
+
+    /// <summary>
+    /// The surface's Bézier patches over the rectangle (Kerf, decision 98201): their homogeneous poles' grid, degrees and
+    /// knots (each span one patch, the ends those of the patches cut down to the rectangle, at or outside it exactly), and
+    /// the poles' relative bound and scale against the exact patches'. Null, with why, where they can't be made or bounded.
+    /// </summary>
+    internal static Bezier? Patches(BSplineSurface given, double u0, double u1, double v0, double v1, CancellationToken cancellation, out string? refused)
+    {
+        refused = null;
+        // Kerf (decision 98201): the bound on the conversion's rounding, relative to the poles' weights (as the classifier's
+        // patches', decision 97701), and the size of the surface's poles' points, whose hull holds every patch's poles
+        var conversion = SplinePatches.ConversionError(given);
+        double poleScale = 0;
+        var givenPoles = given.ControlPoints;
+        for (int i = 0; i < given.UControlPointCount; i++)
+            for (int j = 0; j < given.VControlPointCount; j++)
+            {
+                var pole = givenPoles[i, j];
+                poleScale = Math.Max(poleScale, Math.Max(Math.Abs(pole.X), Math.Max(Math.Abs(pole.Y), Math.Abs(pole.Z))));
+            }
+        if (!(conversion < 0.5) || !(poleScale > 0) || !double.IsFinite(poleScale))
+        {
+            refused = "the rounding of its Bézier patches can't be bounded (its weights spread too far)";
+            return null;
+        }
+        // The Bézier patches over the rectangle: a copy made non-periodic, cut to it, every inner knot raised to the degree.
+        // Segment makes a periodic direction non-periodic, a range across its seam included. Kerf (decision 98201): cut at
+        // the knots at or outside the rectangle, their own values (Segment, at a bound within its tolerance of a knot, moved
+        // the bound onto the knot, inward, leaving a strip unproved, and could step at the bound while recording the knot,
+        // decision 97702), and the end spans then cut down to the rectangle by de Casteljau, outward (CutSpan). A periodic
+        // direction whose knots around the range span more than a period is cut at a whole period from the lower: the same
+        // points of the surface (all of it, round that direction), proved whole
+        var (ka, kb, wholeU) = KnotsAround(given.UKnots, given.IsUPeriodic, u0, u1);
+        var (kc, kd, wholeV) = KnotsAround(given.VKnots, given.IsVPeriodic, v0, v1);
+        var s = new BSplineSurface(given);
+        s.Segment(ka, kb, kc, kd);
+        if (s.IsUPeriodic || s.IsVPeriodic)
+        {
+            refused = "the surface couldn't be cut into its Bézier patches";
+            return null;
+        }
+        var (p, q) = (s.UDegree, s.VDegree);
+        // Each insertion copies every pole, so a surface of many knots takes seconds here: the caller's cancellation is
+        // heard at each (decision 95902)
+        cancellation.ThrowIfCancellationRequested();
+        for (int i = 1; i + 1 < s.UKnots.Count; i++)
+            if (s.UMultiplicities[i] < p)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                s.InsertUKnot(s.UKnots[i], p, 0, false);
+            }
+        for (int j = 1; j + 1 < s.VKnots.Count; j++)
+            if (s.VMultiplicities[j] < q)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                s.InsertVKnot(s.VKnots[j], q, 0, false);
+            }
+        var (ku, kv) = (s.UKnots.ToArray(), s.VKnots.ToArray());
+        if (s.UMultiplicities[0] != p + 1 || s.UMultiplicities[^1] != p + 1 || s.VMultiplicities[0] != q + 1 || s.VMultiplicities[^1] != q + 1)
+        {
+            refused = "the surface couldn't be cut into its Bézier patches";
+            return null;
+        }
+        var points = s.ControlPoints;
+        var weights = s.Weights;
+        var (nu, nv) = (s.UControlPointCount, s.VControlPointCount);
+        if (nu != (ku.Length - 1) * p + 1 || nv != (kv.Length - 1) * q + 1)
+        {
+            refused = "the surface couldn't be cut into its Bézier patches";
+            return null;
+        }
+        if ((!wholeU && (ku[0] > u0 || ku[^1] < u1)) || (!wholeV && (kv[0] > v0 || kv[^1] < v1)))
+        {
+            refused = "the surface's Bézier patches don't cover the rectangle";
+            return null;
+        }
+        double largestPoint = 0;
+        var grid = new H[nu, nv];
+        for (int i = 0; i < nu; i++)
+            for (int j = 0; j < nv; j++)
+            {
+                var pt = points[i, j];
+                var w = weights[i, j];
+                if (!(w > 0) || !double.IsFinite(w) || !double.IsFinite(pt.X) || !double.IsFinite(pt.Y) || !double.IsFinite(pt.Z))
+                {
+                    refused = "a weight isn't positive or a pole isn't finite";
+                    return null;
+                }
+                grid[i, j] = H.Of(new V(pt.X, pt.Y, pt.Z), w);
+                largestPoint = Math.Max(largestPoint, Math.Max(Math.Abs(pt.X), Math.Max(Math.Abs(pt.Y), Math.Abs(pt.Z))));
+            }
+        // Kerf (decision 98201): the poles' relative bound as read (ReadRelative); then the end spans cut down to the
+        // rectangle, each cut's t stepped outward until the exact cut is at or past the bound, its pieces' bound the cut's
+        var error = ReadRelative(conversion, poleScale, largestPoint);
+        if (!wholeU && Narrowed(true, p, ku, u0, u1) is { } refusedU)
+        {
+            refused = refusedU;
+            return null;
+        }
+        if (!wholeV && Narrowed(false, q, kv, v0, v1) is { } refusedV)
+        {
+            refused = refusedV;
+            return null;
+        }
+        return new Bezier(grid, p, q, ku, kv, error, poleScale);
+
+        string? Narrowed(bool alongU, int degree, double[] knots, double from, double to)
+        {
+            var (lo, hi) = (Enclosure.Of(knots[0]), Enclosure.Of(knots[1]));
+            if (knots[0] < from)
+            {
+                var (t, cut) = Outward(lo, hi, from, false);
+                if (!(t >= 0))
+                    return "the surface's Bézier patches couldn't be cut to the rectangle";
+                CutSpan(grid, alongU, 0, degree, t, false);
+                error = ProofRounding.CutRelative(error, degree);
+                (knots[0], lo) = (cut.Low, cut);
+            }
+            var last = knots.Length - 2;
+            (lo, hi) = (last == 0 ? lo : Enclosure.Of(knots[last]), Enclosure.Of(knots[^1]));
+            if (knots[^1] > to)
+            {
+                var (t, cut) = Outward(lo, hi, to, true);
+                if (!(t >= 0))
+                    return "the surface's Bézier patches couldn't be cut to the rectangle";
+                CutSpan(grid, alongU, last, degree, t, true);
+                error = ProofRounding.CutRelative(error, degree);
+                knots[^1] = cut.High;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>A surface's Bézier patches as a grid of homogeneous poles (see <see cref="Patches"/>).</summary>
+    internal sealed record Bezier(H[,] Grid, int P, int Q, double[] Ku, double[] Kv, double Error, double Scale);
 
     /// <summary>
     /// The rectangle to prove, checked against the surface's own (decision 93001): null where it fits, else why not. A span
@@ -334,17 +455,21 @@ internal sealed partial class FaceFoldProof
         foreach (var leaf in leaves)
             _leavesOf[RootIndex(_ku, (leaf.U0 + leaf.U1) / 2), RootIndex(_kv, (leaf.V0 + leaf.V1) / 2)].Add(leaf);
 
-        // Pairs: every two leaves whose boxes meet shown to share no point
+        // Pairs: every two leaves whose boxes meet shown to share no point. Kerf (decision 98201): the sweep stops past the
+        // widest margin any pair of leaves can have (twice the most any leaf's poles' points lie from the exact)
         var sorted = leaves.OrderBy(l => l.Box().Min.X).ToList();
+        var widest = _margin;
+        foreach (var leaf in leaves)
+            widest = Math.Max(widest, ProofRounding.MulUp(2, leaf.Reach));
         for (int a = 0; a < sorted.Count; a++)
         {
-            var (a0, a1) = sorted[a].Box();
+            var (_, a1) = sorted[a].Box();
             for (int b = a + 1; b < sorted.Count; b++)
             {
-                var (b0, b1) = sorted[b].Box();
-                if (b0.X > a1.X + _margin)
+                var (b0, _) = sorted[b].Box();
+                if (b0.X > ProofRounding.AddUp(a1.X, widest))
                     break;
-                if (!Overlap(a0, a1, b0, b1))
+                if (!Overlap(sorted[a], sorted[b]))
                     continue;
                 if (Pair(sorted[a], sorted[b]) is { } crossing)
                     return crossing;
@@ -406,9 +531,18 @@ internal sealed partial class FaceFoldProof
         return lo;
     }
 
-    private bool Overlap(V a0, V a1, V b0, V b1) =>
-        a0.X <= b1.X + _margin && b0.X <= a1.X + _margin && a0.Y <= b1.Y + _margin && b0.Y <= a1.Y + _margin
-        && a0.Z <= b1.Z + _margin && b0.Z <= a1.Z + _margin;
+    // Whether two pieces' pole boxes meet, within the margin. Kerf (decision 98201): the margin at least the most the two
+    // pieces' poles' points lie from the exact (Reach), and the sums rounded upward, so boxes that don't meet hold exact
+    // poles' hulls apart
+    private bool Overlap(Piece a, Piece b)
+    {
+        var (a0, a1) = a.Box();
+        var (b0, b1) = b.Box();
+        var m = Math.Max(_margin, ProofRounding.AddUp(a.Reach, b.Reach));
+        return a0.X <= ProofRounding.AddUp(b1.X, m) && b0.X <= ProofRounding.AddUp(a1.X, m)
+               && a0.Y <= ProofRounding.AddUp(b1.Y, m) && b0.Y <= ProofRounding.AddUp(a1.Y, m)
+               && a0.Z <= ProofRounding.AddUp(b1.Z, m) && b0.Z <= ProofRounding.AddUp(a1.Z, m);
+    }
 
     // Whether two parameter ranges touch, directly or round a closed side; the shift of the second that makes them touch
     private bool Touch(double a0, double a1, double b0, double b1, bool closed, double period, out double shift)
@@ -487,9 +621,7 @@ internal sealed partial class FaceFoldProof
                 NotProved(Middle(x), "the work limit was reached keeping its parts apart");
                 return null;
             }
-            var (x0, x1) = x.Box();
-            var (y0, y1) = y.Box();
-            if (!Overlap(x0, x1, y0, y1))
+            if (!Overlap(x, y))
                 continue;
             if (!Adjacent(x, y, out var hull))
             {
@@ -547,9 +679,7 @@ internal sealed partial class FaceFoldProof
                 NotProved(Middle(x), "the work limit was reached keeping its parts apart");
                 return null;
             }
-            var (x0, x1) = x.Box();
-            var (y0, y1) = y.Box();
-            if (!Overlap(x0, x1, y0, y1) || Parted(x, y) || Slab(x, y))
+            if (!Overlap(x, y) || Parted(x, y) || Slab(x, y))
                 continue;
             if (!joinedTried && depth >= JoinedDepth)
             {
@@ -602,7 +732,22 @@ internal sealed partial class FaceFoldProof
             highest = Math.Max(highest, (h.Point - ca).Dot(d));
         foreach (var h in b.Poles)
             lowest = Math.Min(lowest, (h.Point - ca).Dot(d));
-        return highest + _margin < lowest;
+        return ProofRounding.AddUp(highest, Separation(a, b)) < lowest;
+    }
+
+    // Kerf (decision 98201): the margin by which two pieces' poles' projections on a computed unit direction d must lie
+    // apart: each projection (p − o)·d is within |x − p|·‖d‖₁ of the exact pole's (the points' bound, Reach) and its own
+    // rounding, γ_4·Σ|p_i − o_i|·|d_i| (o a pole of either, so |p − o| within the two boxes' hull R): (Reach + γ_4·R)·‖d‖₁
+    // for each piece, ‖d‖₁ ≤ √3·(1 + 16u). The old margin kept as a floor
+    private double Separation(Piece a, Piece b)
+    {
+        var (a0, a1) = a.Box();
+        var (b0, b1) = b.Box();
+        var hull = Math.Max(Math.Max(Math.Max(a1.X, b1.X) - Math.Min(a0.X, b0.X), Math.Max(a1.Y, b1.Y) - Math.Min(a0.Y, b0.Y)),
+                            Math.Max(a1.Z, b1.Z) - Math.Min(a0.Z, b0.Z));
+        var spread = ProofRounding.MulUp(ProofRounding.Up(hull), ProofRounding.Gamma(4));
+        var each = ProofRounding.AddUp(ProofRounding.AddUp(a.Reach, b.Reach), ProofRounding.MulUp(2, spread));
+        return Math.Max(_margin, ProofRounding.MulUp(each, ProofRounding.MulUp(Root3, UnitLength)));
     }
 
     // Whether a slab parts the two pieces' poles, along either's rough normal (its corners' diagonals crossed: two layers
@@ -653,7 +798,8 @@ internal sealed partial class FaceFoldProof
             var x = (h.Point - origin).Dot(n);
             (bLow, bHigh) = (Math.Min(bLow, x), Math.Max(bHigh, x));
         }
-        return aHigh + _margin < bLow || bHigh + _margin < aLow;
+        var margin = Separation(a, b);
+        return ProofRounding.AddUp(aHigh, margin) < bLow || ProofRounding.AddUp(bHigh, margin) < aLow;
     }
 
     /// <summary>
@@ -667,19 +813,29 @@ internal sealed partial class FaceFoldProof
         var (dx, dy) = (new List<(V Unit, double Slack)>(), new List<(V Unit, double Slack)>());
         if (!x.FromTip(dx) || !y.FromTip(dy) || Spanned(dx) is not { } cx || Spanned(dy) is not { } cy)
             return false;
-        if (Angle(cx.Axis, cy.Axis) > cx.Spread + cy.Spread + 1e-9)
+        // Kerf (decision 98201): the axes' angle bounded below, the sums upward
+        if (AngleDown(cx.Axis, cy.Axis) > ProofRounding.AddUp(ProofRounding.AddUp(cx.Spread, cy.Spread), 1e-9))
             return true;
         var n = cx.Axis - cy.Axis;
         if (!(n.Length > 0))
             return false;
         n /= n.Length;
         foreach (var (unit, slack) in dx)
-            if (!(Math.Asin(Math.Clamp(unit.Dot(n), -1, 1)) > slack + 1e-12))
+            if (!(Above(unit.Dot(n)) > ProofRounding.AddUp(slack, 1e-12)))
                 return false;
         foreach (var (unit, slack) in dy)
-            if (!(Math.Asin(Math.Clamp(-unit.Dot(n), -1, 1)) > slack + 1e-12))
+            if (!(Above(-unit.Dot(n)) > ProofRounding.AddUp(slack, 1e-12)))
                 return false;
         return true;
+
+        // A lower bound on the exact angle of a unit vector above the plane square to n, from their computed dot product:
+        // the dot's rounding (UnitProductError) taken off, over the most the two lengths' product can be, asin rounded down
+        // by 8 ulps; 0 where that isn't positive
+        static double Above(double dot)
+        {
+            var sine = ProofRounding.Down(ProofRounding.Down(dot - UnitProductError()) / ProofRounding.MulUp(UnitLength, UnitLength));
+            return sine > 0 ? ProofRounding.Down(Math.Asin(Math.Min(1, sine)) * (1 - (8 * ProofRounding.U))) : 0;
+        }
     }
 
     /// <summary>
@@ -702,29 +858,31 @@ internal sealed partial class FaceFoldProof
             foreach (var (vLo, vHi, _) in vParts)
             {
                 cells += (RootIndex(_ku, uHi) - RootIndex(_ku, uLo) + 1) * (RootIndex(_kv, vHi) - RootIndex(_kv, vLo) + 1);
+                // Kerf (decision 98201): a refused piece within the labels' slack of the part meets it
                 foreach (var refused in _refused)
-                    if (refused.U0 < uHi && refused.U1 > uLo && refused.V0 < vHi && refused.V1 > vLo)
+                    if (refused.U0 < uHi + _slackU && refused.U1 > uLo - _slackU && refused.V0 < vHi + _slackV && refused.V1 > vLo - _slackV)
                         return false;
             }
         if (cells > (cut ? MostCutCells : MostJoinedCells))
             return false;
         foreach (var (uLo, uHi, _) in uParts)
             foreach (var (vLo, vHi, _) in vParts)
-                for (int a = RootIndex(_ku, uLo); a + 1 < _ku.Length && _ku[a] < uHi; a++)
-                    for (int b = RootIndex(_kv, vLo); b + 1 < _kv.Length && _kv[b] < vHi; b++)
+                // Kerf (decision 98201): every leaf whose exact range may meet the part, its labels within the slack of it
+                for (int a = RootIndex(_ku, uLo - _slackU); a + 1 < _ku.Length && _ku[a] < uHi + _slackU; a++)
+                    for (int b = RootIndex(_kv, vLo - _slackV); b + 1 < _kv.Length && _kv[b] < vHi + _slackV; b++)
                         foreach (var leaf in _leavesOf[a, b])
                         {
-                            if (!(leaf.U0 < uHi && leaf.U1 > uLo && leaf.V0 < vHi && leaf.V1 > vLo))
+                            if (!(leaf.U0 < uHi + _slackU && leaf.U1 > uLo - _slackU && leaf.V0 < vHi + _slackV && leaf.V1 > vLo - _slackV))
                                 continue;
                             var (lu0, lu1, lv0, lv1) = (Math.Max(uLo, leaf.U0), Math.Min(uHi, leaf.U1), Math.Max(vLo, leaf.V0), Math.Min(vHi, leaf.V1));
-                            covered += (lu1 - lu0) * (lv1 - lv0);
+                            covered += Math.Max(0, lu1 - lu0) * Math.Max(0, lv1 - lv0);
                             if (!cut)
                             {
                                 cu.Add(leaf.ConeU!.Value);
                                 cv.Add(leaf.ConeV!.Value);
                                 continue;
                             }
-                            var piece = lu0 > leaf.U0 || lu1 < leaf.U1 || lv0 > leaf.V0 || lv1 < leaf.V1 ? leaf.Cut(lu0, lu1, lv0, lv1) : leaf;
+                            var piece = lu0 > leaf.U0 || lu1 < leaf.U1 || lv0 > leaf.V0 || lv1 < leaf.V1 ? leaf.Cut(lu0, lu1, lv0, lv1, _slackU, _slackV) : leaf;
                             if (!piece.Directions(true, along) || !piece.Directions(false, across))
                                 return false;
                         }

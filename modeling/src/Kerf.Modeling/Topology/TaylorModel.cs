@@ -1,3 +1,4 @@
+using Kerf.Engine.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace Kerf.Modeling;
@@ -38,11 +39,17 @@ internal struct TaylorModel
     /// <summary>The remainder's bound: the model stands for functions within this of the polynomial on [−1, 1].</summary>
     public double R;
 
-    /// <summary>γ_n = n·u / (1 − n·u): the relative error bound of n floating point operations in sequence.</summary>
+    /// <summary>
+    /// γ_n = n·u / (1 − n·u): the relative error bound of n floating point operations in sequence. Kerf (decision 98203):
+    /// computed upward (ProofRounding.Gamma, an ulp outward each step), not to nearest.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public static double Gamma(int n) => n * Unit / (1 - n * Unit);
+    public static double Gamma(int n) => ProofRounding.Gamma(n);
 
-    private static double Up(double x) => x * Inflate;
+    // Kerf (decision 98203): the raise past the sum's own roundings (at most 127u of it for the sums here, each of under
+    // a hundred nonnegative terms of a few products), its own product then stepped an ulp upward, so the bound never
+    // rests on round to nearest
+    private static double Up(double x) => ProofRounding.Up(x * Inflate);
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel Constant(double value)
@@ -245,7 +252,8 @@ internal struct TaylorModel
         var inverse = 1 / c0;
         y = inverse * y;
         y.R = Up(y.R + a.R * Unit * Math.Abs(inverse) + 2 * Unit * y.Magnitude());
-        var q = y.Magnitude() + y.R;
+        // Kerf (decision 98203): q upward, 1 − q downward below
+        var q = ProofRounding.AddUp(y.Magnitude(), y.R);
         if (!(q < 0.9))
             return false;
         Span<double> b = stackalloc double[Order + 2];
@@ -262,7 +270,7 @@ internal struct TaylorModel
             series = series * y + b[n];
         // The binomial coefficients' own rounding (each within 2n·u), and the series' Lagrange remainder (α − K − 1 < 0, so
         // (1 + ξ)^(α−K−1) is largest at ξ = −q)
-        var lagrange = Math.Abs(b[Order + 1]) * Math.Pow(q, Order + 1) * Math.Pow(1 - q, alpha - Order - 1);
+        var lagrange = Math.Abs(b[Order + 1]) * Math.Pow(q, Order + 1) * Math.Pow(ProofRounding.Down(1 - q), alpha - Order - 1);
         series.R = Up(series.R + Gamma(2 * Order + 4) * coefficients + Up(Up(lagrange)));
         var scale = alpha == -1 ? 1 / c0 : alpha == -0.5 ? 1 / Math.Sqrt(c0) : alpha == 0.5 ? Math.Sqrt(c0) : Math.Pow(c0, alpha);
         result = scale * series;
@@ -323,7 +331,9 @@ internal struct TaylorModel
             var b0 = 0.0 + C[0];
             var slack0 = Up(R + Gamma(4 * Order + 8) * Math.Abs(b0));
             var crude0 = Up(0.0 + R + Unit * (Math.Abs(C[0]) + 0.0));
-            return (Math.Max(b0 - slack0, C[0] - crude0), Math.Min(b0 + slack0, C[0] + crude0));
+            // Kerf (decision 98203): the ends stepped outward past their own rounding
+            return (Math.Max(ProofRounding.Down(b0 - slack0), ProofRounding.Down(C[0] - crude0)),
+                    Math.Min(ProofRounding.Up(b0 + slack0), ProofRounding.Up(C[0] + crude0)));
         }
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity, size = 0;
         for (int k = 0; k <= Order; k++)
@@ -344,7 +354,9 @@ internal struct TaylorModel
         for (int j = 1; j <= Order; j++)
             spread += Math.Abs(C[j]);
         var crude = Up(spread + R + Unit * (Math.Abs(C[0]) + spread));
-        return (Math.Max(lo - slack, C[0] - crude), Math.Min(hi + slack, C[0] + crude));
+        // Kerf (decision 98203): the ends stepped outward past their own rounding
+        return (Math.Max(ProofRounding.Down(lo - slack), ProofRounding.Down(C[0] - crude)),
+                Math.Min(ProofRounding.Up(hi + slack), ProofRounding.Up(C[0] + crude)));
     }
 
     /// <summary>The largest size the model takes on [−1, 1], from <see cref="Range"/>.</summary>
@@ -414,7 +426,7 @@ internal readonly struct TaylorVector(TaylorModel x, TaylorModel y, TaylorModel 
 
     /// <summary>At least its length anywhere on [−1, 1].</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public double MostLength() => Math.Sqrt(Square(X.MostAbs()) + Square(Y.MostAbs()) + Square(Z.MostAbs())) * (1 + 8 * TaylorModel.Unit);
+    public double MostLength() => ProofRounding.Up(Math.Sqrt(Square(X.MostAbs()) + Square(Y.MostAbs()) + Square(Z.MostAbs())) * (1 + 8 * TaylorModel.Unit));
 
     private static double Square(double x) => x * x;
 }

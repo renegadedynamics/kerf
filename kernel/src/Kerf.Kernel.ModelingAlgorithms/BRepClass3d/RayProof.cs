@@ -414,7 +414,7 @@ internal sealed class SplinePatches
     // pole reached by at most a degree's de Boor steps for each knot raised (the surface's own, its ends, a periodic
     // surface's knots counted again across its seam), plus the products by the weights before and the division after.
     // Where knots are shifted by a period (a periodic surface), the shift's rounding against the least span
-    private static double ConversionError(BSplineSurface surface)
+    internal static double ConversionError(BSplineSurface surface)
     {
         NCollection_Array2<Point3D> poles = surface.InternalPoles();
         NCollection_Array2<double>? weights = surface.IsURational || surface.IsVRational ? surface.InternalWeightsArray() : null;

@@ -341,6 +341,13 @@ public class FaceFoldProofTests(ITestOutputHelper output)
         // Checked by the formula: N(0.2) = (2, 0.054), w = 0.2, at either t
         Assert.True(s.Value(0.2, 0.5).DistanceTo(P(10, 0.27, 2.5)) < 1e-12 && s.Value(0.8, 0.5).DistanceTo(P(10, 0.27, 2.5)) < 1e-12);
         var found = Prove(s);
+        // Kerf (decision 98201): with two knots 1e-10 apart either side, the rigorous bounds leave the slivers' leaves
+        // unproved past the work limit before the crossing is found: still refused (loud), at the crossing, never proved
+        if (knots.Length > 5 && found.Outcome == SurfaceFoldOutcome.NotProved)
+        {
+            Assert.True(Math.Abs(found.At!.Value.X - 10) < 1e-6 && Math.Abs(found.At!.Value.Y - 0.27) < 1e-6, $"{found.At}");
+            return;
+        }
         Assert.Equal(SurfaceFoldOutcome.CrossesItself, found.Outcome);
         var at = found.At!.Value;
         Assert.True(Math.Abs(at.X - 10) < 1e-6 && Math.Abs(at.Y - 0.27) < 1e-6, $"{at}");

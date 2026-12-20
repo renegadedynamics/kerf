@@ -1,3 +1,4 @@
+using Kerf.Engine.Numerics;
 using System.Collections.Immutable;
 using System.Diagnostics;
 
@@ -518,10 +519,12 @@ internal static partial class ControlledLoft
         // The ranges are enclosures; what follows them is a few double operations (a square root, sums, products and a
         // quotient, each within u = 1.1e-16 of its exact value, so the lot within 10u). The factors (1 ∓ 1e-14), some 90u,
         // put the scale below and the bound above what exact arithmetic gives from the same ranges
-        var principal = mean.LeastAbs() + Math.Sqrt(Math.Max(0, spread.Range().Lo));
-        var scale = Math.Max(1 / size, principal * (1 - 1e-14));
+        // Kerf (decision 98203): and each operation's result stepped an ulp the side it must err (the factors kept as floors)
+        var principal = ProofRounding.Down(mean.LeastAbs() + ProofRounding.Down(Math.Sqrt(Math.Max(0, spread.Range().Lo))));
+        var scale = Math.Max(1 / size, ProofRounding.Down(principal * (1 - 1e-14)));
         var (ta, xa) = (twist.MostAbs(), across.MostAbs());
-        var worst = (xa / 2 + Math.Sqrt(xa * xa / 4 + ta * ta)) / scale * (1 + 1e-14);
+        var root = ProofRounding.Up(Math.Sqrt(ProofRounding.AddUp(ProofRounding.MulUp(xa, xa) / 4, ProofRounding.MulUp(ta, ta))));
+        var worst = ProofRounding.Up(ProofRounding.DivUp(ProofRounding.AddUp(xa / 2, root), scale) * (1 + 1e-14));
         return (double.IsFinite(worst) ? worst : double.PositiveInfinity, twist, across, value);
     }
 
