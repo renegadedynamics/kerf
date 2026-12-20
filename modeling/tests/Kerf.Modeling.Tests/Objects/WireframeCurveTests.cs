@@ -43,16 +43,18 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, Codes(made));
         var curve = made.Value;
         double worst = Along(curve.Edge).Max(q => Math.Max(Math.Abs(q.Z), Math.Abs((q - P(1, 2, 0)).Magnitude - 2)));
-        output.WriteLine($"deviation {curve.Report.Deviation:G3} (measured here {worst:G3}), tolerance {curve.Report.AppliedTolerance:G3}, pieces {curve.Report.Pieces}");
+        output.WriteLine($"deviation {curve.Report.Deviation.Value:G3} (measured here {worst:G3}), tolerance {curve.Report.AppliedTolerance:G3}, pieces {curve.Report.Pieces}");
         Assert.True(worst <= curve.Report.AppliedTolerance, $"{worst}");
-        Assert.True(curve.Report.Deviation <= curve.Report.AppliedTolerance);
+        Assert.True(curve.Report.Deviation.Value <= curve.Report.AppliedTolerance);
+        // Only the largest few peaks refined, not every input span: at least (decision 97601)
+        Assert.Equal(FigureBasis.AtLeast, curve.Report.Deviation.Basis);
         Assert.Equal(1e-4, curve.Report.AppliedTolerance);   // the default: the size (about 28) is large enough
         Assert.True(curve.Edge.IsClosed);
         Assert.Equal((0.0, 1.0), (curve.Report.Start, curve.Report.End));
         Assert.Equal(1, curve.Report.Branches);
         Assert.False(curve.Report.Exact);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.CurveApproximate);
-        Assert.True(warning.TryGetValue("deviation", out double said) && said == curve.Report.Deviation);
+        Assert.True(warning.TryGetValue("deviation", out double said) && said == curve.Report.Deviation.Value);
     }
 
     [Fact]
@@ -115,7 +117,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         double worst = 0;
         foreach (var q in Along(made.Value.Edge))
             worst = Math.Max(worst, Math.Max(Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 3), Math.Abs(Math.Sqrt(q.X * q.X + q.Z * q.Z) - 1)));
-        output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}, pieces {r.Pieces}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3}, measured here {worst:G3}, pieces {r.Pieces}");
         Assert.True(worst <= r.AppliedTolerance, $"{worst}");
         Assert.True(Along(made.Value.Edge).All(q => q.Y > 0));
     }
@@ -130,7 +132,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         var made = ProjectedCurve.Make(Segment(P(-4, 0.5, 20), P(4, 0.5, 20)), [left, right], new ProjectionOptions { Direction = V(0, 0, -1) });
         Assert.True(made.IsSuccess, Codes(made));
         var r = made.Value.Report;
-        output.WriteLine($"deviation {r.Deviation:G3}, pieces {r.Pieces}, start {made.Value.Edge.StartPoint()}, end {made.Value.Edge.EndPoint()}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3}, pieces {r.Pieces}, start {made.Value.Edge.StartPoint()}, end {made.Value.Edge.EndPoint()}");
         Assert.Equal(2, r.Pieces);
         Assert.True(r.Exact);
         Assert.All(Along(made.Value.Edge), q => Assert.True(Math.Abs(q.Z - (5 - Math.Abs(q.X))) < 1e-8 && Math.Abs(q.Y - 0.5) < 1e-9, q.ToString()));
@@ -155,7 +157,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, Codes(made));
         var r = made.Value.Report;
         double worst = Along(made.Value.Edge).Max(q => Math.Abs(q.Z - Math.Sqrt(9 - q.Y * q.Y)));
-        output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}, pieces {r.Pieces}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3}, measured here {worst:G3}, pieces {r.Pieces}");
         Assert.Equal(2, r.Pieces);
         Assert.True(worst <= r.AppliedTolerance);
         // The corner is where it was, on the cylinder's top
@@ -202,7 +204,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         {
             var r = made.Value.Report;
             double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 3), Math.Abs(Math.Sqrt(q.X * q.X + q.Z * q.Z) - 4)));
-            output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}, pieces {r.Pieces}, from {made.Value.Edge.StartPoint()} to {made.Value.Edge.EndPoint()}");
+            output.WriteLine($"deviation {r.Deviation.Value:G3}, measured here {worst:G3}, pieces {r.Pieces}, from {made.Value.Edge.StartPoint()} to {made.Value.Edge.EndPoint()}");
             Assert.True(worst <= r.AppliedTolerance);
             Assert.True(Along(made.Value.Edge).All(q => q.Y > -1e-6 && q.Z > 0));
             // It reaches the silhouette x = ±3 (to the tolerance: the projection's slope is infinite there)
@@ -245,16 +247,17 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, Codes(made));
         var r = made.Value.Report;
         double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(q.Z - q.X * q.Y / 10), Math.Abs((q - P(5, 5, q.Z)).Magnitude - 3)));
-        output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3}, measured here {worst:G3}");
         Assert.True(worst <= r.AppliedTolerance);
 
         // And the section of that face with the plane x = 4 is the line z = 0.4 y
         var cut = SectionCurve.Make(face, Plane(P(4, 0, 0), X, Y, -1, 11, -1, 11));
         Assert.True(cut.IsSuccess, Codes(cut));
         double off = Along(cut.Value.Edge).Max(q => Math.Max(Math.Abs(q.X - 4), Math.Abs(q.Z - 0.4 * q.Y)));
-        output.WriteLine($"section deviation {cut.Value.Report.Deviation:G3}, measured here {off:G3}, exact {cut.Value.Report.Exact}");
+        output.WriteLine($"section deviation {cut.Value.Report.Deviation.Value:G3}, measured here {off:G3}, exact {cut.Value.Report.Exact}");
         Assert.True(off <= cut.Value.Report.AppliedTolerance);
-        Assert.True(cut.Value.Report.Deviation >= off - 1e-14);
+        Assert.True(cut.Value.Report.Deviation.Value >= off - 1e-14);
+        Assert.Equal(FigureBasis.AtLeast, cut.Value.Report.Deviation.Basis);
     }
 
     [Fact]
@@ -295,7 +298,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         var made = ProjectedCurve.Make(Circle(P(1, 1, 1), Z, 5), [Sphere(P(1, 1, 1), 2)]);
         Assert.True(made.IsSuccess, Codes(made));
         double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(q.Z - 1), Math.Abs((q - P(1, 1, 1)).Magnitude - 2)));
-        output.WriteLine($"deviation {made.Value.Report.Deviation:G3}, measured here {worst:G3}");
+        output.WriteLine($"deviation {made.Value.Report.Deviation.Value:G3}, measured here {worst:G3}");
         Assert.True(worst <= made.Value.Report.AppliedTolerance);
         Assert.True(made.Value.Edge.IsClosed);
     }
@@ -318,7 +321,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         var made = SectionCurve.Make(Plane(P(0, 0, 0.5), Z, X, -5, 5, -5, 5), Sphere(P(0, 0, 0), 1));
         Assert.True(made.IsSuccess, Codes(made));
         var r = made.Value.Report;
-        output.WriteLine($"deviation {r.Deviation:G3}, pieces {r.Pieces}, exact {r.Exact}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3}, pieces {r.Pieces}, exact {r.Exact}");
         Assert.All(Along(made.Value.Edge), q => Assert.True(Math.Abs(q.Z - 0.5) < 1e-12 && Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - Math.Sqrt(0.75)) < 1e-12, q.ToString()));
         Assert.True(made.Value.Edge.IsClosed);
         Assert.True(r.Exact);
@@ -345,9 +348,9 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, Codes(made));
         var r = made.Value.Report;
         double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(Math.Sqrt(q.Y * q.Y + q.Z * q.Z) - 1), Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 2)));
-        output.WriteLine($"deviation {r.Deviation:G3} (measured here {worst:G3}), pieces {r.Pieces}, exact {r.Exact}, tolerance {r.AppliedTolerance:G3}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3} (measured here {worst:G3}), pieces {r.Pieces}, exact {r.Exact}, tolerance {r.AppliedTolerance:G3}");
         Assert.True(worst <= r.AppliedTolerance, $"{worst}");
-        Assert.True(r.Deviation >= worst, "the report's figure must not understate what is found here");
+        Assert.True(r.Deviation.Value >= worst, "the report's figure must not understate what is found here");
         Assert.True(Along(made.Value.Edge).All(q => q.X > 1.7));
         Assert.True(made.Value.Edge.IsClosed);
     }
@@ -398,7 +401,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, Codes(made));
         var r = made.Value.Report;
         double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 2), Math.Abs(q.Z - q.X / 2)));
-        output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}, exact {r.Exact}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3}, measured here {worst:G3}, exact {r.Exact}");
         Assert.True(worst <= r.AppliedTolerance);
         Assert.True(made.Value.Edge.IsClosed);
     }
@@ -459,9 +462,9 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, Codes(made));
         var r = made.Value.Report;
         double worst = Along(made.Value.Edge).Max(q => Math.Max(Math.Abs(q.Z - q.X * q.Y / 10) / Math.Sqrt(1 + (q.X * q.X + q.Y * q.Y) / 100), Math.Abs((q - P(5, 5, 2.5)).Magnitude - 3)));
-        output.WriteLine($"deviation {r.Deviation:G3}, measured here {worst:G3}, pieces {r.Pieces}, exact {r.Exact}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3}, measured here {worst:G3}, pieces {r.Pieces}, exact {r.Exact}");
         Assert.True(worst <= r.AppliedTolerance);
-        Assert.True(r.Deviation >= worst);
+        Assert.True(r.Deviation.Value >= worst);
         Assert.True(made.Value.Edge.IsClosed);
     }
 

@@ -88,7 +88,7 @@ public class SewingReviewTests(ITestOutputHelper output)
         }
         // The slit is the only opening: its width, the arc's height s, is its gap (it was null, "the only one")
         var only = Assert.Single(open.Value);
-        Assert.True(only.Gap >= s * 0.999 && only.Gap <= s * 1.001, $"{only.Gap}");
+        Assert.True(only.Gap?.Value >= s * 0.999 && only.Gap?.Value <= s * 1.001, $"{only.Gap?.Value}");
         Assert.Contains("past 0.01 mm closes", enc.Error!.Message);
         var raised = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.True(V(raised, "gap") >= s * 0.999);
@@ -122,7 +122,7 @@ public class SewingReviewTests(ITestOutputHelper output)
         Say("openings", open);
         foreach (var o in open.Value)
             output.WriteLine(FormattableString.Invariant($"  opening {o.Edges.Length} edges loop {o.Loop is not null} gap {o.Gap:R} at {o.GapAt}"));
-        double stated = open.Value.Where(o => o.Gap is not null).Max(o => o.Gap!.Value);
+        double stated = open.Value.Where(o => o.Gap?.Value is not null).Max(o => o.Gap!.Value.Value);
         var made = Enclose(Shapes(given), new EncloseOptions { Tolerance = 2 * stated });
         Say($"enclose at {2 * stated}", made);
         if (made.IsSuccess)
@@ -131,11 +131,14 @@ public class SewingReviewTests(ITestOutputHelper output)
         Assert.True(stated <= truth * 1.001, $"stated {stated} past the true {truth}");
         // Sewn at twice the gap stated, the sewing keeps the bumped edge, which lies the bump off the top's plane, past its
         // tolerance (decision 94509, case b; review 2 found the face distance it used read 0 on the face's own edge). Refused
-        // until lane TRA; now its tolerance is raised to state it (decision 96002), the true gap and distance stated
+        // until lane TRA; now its tolerance is raised to state it (decision 96002), the true gap and distance stated. Since
+        // kernel decision 97003 every sewn edge lying past the tolerances of the edges sewn into it (2e-7 here) counts as
+        // raised, not only those past what the kernel's sewing stated: the 4 edges sewn across gaps past those tolerances
         Assert.True(made.IsSuccess, made.Error?.Message);
         var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
         Assert.True(V(said, "gap") >= truth * 0.999, $"stated {V(said, "gap")}");
-        Assert.True(V(said, "distance") >= truth * 0.999 && V(said, "raised") == 1);
+        Assert.True(V(said, "distance") >= truth * 0.999, $"distance {V(said, "distance")}");
+        Assert.Equal(V(said, "count"), V(said, "raised"));
     }
 
     // F3: a long curved seam whose gap waves between 17 samples
@@ -194,7 +197,7 @@ public class SewingReviewTests(ITestOutputHelper output)
         foreach (var d in sewn.Diagnostics) output.WriteLine($"  {d.Code} gap={V(d, "gap")} count={V(d, "count")}");
         // Each square is its own opening, 0.02 from its neighbors: every gap at least that
         Assert.Equal(n * n, open.Value.Length);
-        Assert.All(open.Value, o => Assert.True(o.Gap >= 0.02 - 1e-9));
+        Assert.All(open.Value, o => Assert.True(o.Gap?.Value >= 0.02 - 1e-9));
         // The message names ten openings and counts the rest
         Assert.True(enc.Error!.Message.Length < 3000, $"{enc.Error.Message.Length} characters");
         Assert.Contains($"and {n * n - 10} more", enc.Error.Message);

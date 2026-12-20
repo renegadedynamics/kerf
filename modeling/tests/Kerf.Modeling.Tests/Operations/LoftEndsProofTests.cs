@@ -270,8 +270,12 @@ public class LoftEndsProofTests
     {
         var start = report.Start!;
         Assert.True(start.Proved, "not proved");
-        var bound = start.CurvatureFromRequestedBound!.Value;
+        var bound = start.CurvatureFromRequestedBound!.Value.Value;
         Assert.InRange(bound, 0, 1e-6);
+        // Proved, but said Measured until the Taylor models' rounding is audited; the search Measured (decision 97601)
+        Assert.Equal(FigureBasis.Measured, start.CurvatureFromRequestedBound!.Value.Basis);
+        Assert.Equal(FigureBasis.Measured, start.CurvatureFromRequested!.Value.Basis);
+        Assert.Equal(FigureBasis.Measured, start.CurvatureAlongSection!.Value.Basis);
         // Far from the origin (ten sizes and more) the search reads the poles before they were stored, at their coordinates'
         // rounding, and the independent measure is taken in a frame moved to the section (exactly: each coordinate's
         // difference from one near it is exact), else that rounding swamps it too
@@ -282,7 +286,7 @@ public class LoftEndsProofTests
             ? IndependentWithAllowance(made.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points, NullIfEmpty(start.Runs), by, exact)
             : IndependentWithAllowance(made, faces, section, size, points, NullIfEmpty(start.Runs), exact: exact);
         if (!far)
-            Assert.True(bound + allowance >= start.CurvatureFromRequested!.Value, $"bound {bound:G3} (+ rounding {allowance:G3}) under the largest measured {start.CurvatureFromRequested:G3}");
+            Assert.True(bound + allowance >= start.CurvatureFromRequested!.Value.Value, $"bound {bound:G3} (+ rounding {allowance:G3}) under the largest measured {start.CurvatureFromRequested?.Value:G3}");
         Assert.True(bound + allowance >= independent, $"bound {bound:G3} (+ rounding {allowance:G3}) under the independent measure {independent:G3}");
         return start;
     }
@@ -436,7 +440,7 @@ public class LoftEndsProofTests
         Proved(again.Value.Surface, again.Value.Report, [face], section, 5);
         // Built again refined: more poles, and closer to the face than the loft proved at its first build
         Assert.True(again.Value.Report.PoleCount > first.Value.Report.PoleCount, $"{again.Value.Report.PoleCount} poles, {first.Value.Report.PoleCount} at once");
-        Assert.True(again.Value.Report.Start!.CurvatureFromRequested < first.Value.Report.Start!.CurvatureFromRequested);
+        Assert.True(again.Value.Report.Start!.CurvatureFromRequested?.Value < first.Value.Report.Start!.CurvatureFromRequested?.Value);
     }
 
     [Theory]
@@ -637,7 +641,9 @@ public class LoftEndsProofTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
         // The straight section is moved to its foot: straight down by the lift
-        Assert.InRange(start.SectionMoved!.Value, 0.99 * z, 1.01 * z);
+        Assert.InRange(start.SectionMoved!.Value.Value, 0.99 * z, 1.01 * z);
+        // Found at a few places a span, not refined: at least (decision 97601)
+        Assert.Equal(FigureBasis.AtLeast, start.SectionMoved!.Value.Basis);
         Assert.NotNull(start.SectionMovedAt);
         Assert.Equal(0, start.SectionMovedAt!.Value.Y, 1e-9);
     }
@@ -652,7 +658,9 @@ public class LoftEndsProofTests
             new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
         var on = Made(0);
         Assert.True(on.IsSuccess, on.Error?.Message);
-        Assert.Equal(0, on.Value.Report.Start!.SectionMoved);
+        Assert.Equal(0, on.Value.Report.Start!.SectionMoved?.Value);
+        // Nothing moved: an exact 0 (decision 97601)
+        Assert.Equal(new Figure(0, FigureBasis.Exact), on.Value.Report.Start!.SectionMoved);
         Assert.Null(on.Value.Report.Start!.SectionMovedAt);
         var off = Made(1.5 * 5e-6);
         Assert.False(off.IsSuccess);
@@ -681,12 +689,12 @@ public class LoftEndsProofTests
         var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), Rails = [.. rails] });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = made.Value.Report.Start!;
-        Assert.Equal(0.0, start.SectionMoved);
+        Assert.Equal(0.0, start.SectionMoved?.Value);
         Assert.Null(start.SectionMovedAt);
         Assert.True(start.Proved, "not proved");
-        Assert.True(start.CurvatureFromRequested >= start.CurvatureFromRequestedBound, $"reported {start.CurvatureFromRequested:G3} under the bound {start.CurvatureFromRequestedBound:G3}");
+        Assert.True(start.CurvatureFromRequested?.Value >= start.CurvatureFromRequestedBound?.Value, $"reported {start.CurvatureFromRequested?.Value:G3} under the bound {start.CurvatureFromRequestedBound?.Value:G3}");
         // As integration measured: 2.4e-9 and 7.9e-9 from the condition
-        Assert.InRange(start.CurvatureFromRequested!.Value, 0, 1e-8);
+        Assert.InRange(start.CurvatureFromRequested!.Value.Value, 0, 1e-8);
     }
 
     [Theory]
@@ -708,7 +716,7 @@ public class LoftEndsProofTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = Proved(made.Value, sides, wider, 20);
         // Each side moved square to itself, the corners along their diagonals
-        Assert.InRange(start.SectionMoved!.Value, 0.99 * lift * hold, 1.01 * Math.Sqrt(2) * lift * hold);
+        Assert.InRange(start.SectionMoved!.Value.Value, 0.99 * lift * hold, 1.01 * Math.Sqrt(2) * lift * hold);
     }
 
     [Theory]
@@ -727,7 +735,7 @@ public class LoftEndsProofTests
         var made = Loft([section, CircleAt(P(0, 0, 30), 10)], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = Proved(made.Value, [face], section, 10);
-        Assert.InRange(start.SectionMoved!.Value, 1e-3 * lift * hold, 1.01 * lift * hold);
+        Assert.InRange(start.SectionMoved!.Value.Value, 1e-3 * lift * hold, 1.01 * lift * hold);
     }
 
     // A periodic cubic B-spline tube round the z axis from z = −10 to 0, its 8 poles round at radii 10 ± 5%, narrowing down
@@ -806,7 +814,7 @@ public class LoftEndsProofTests
         var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5, exact: ClosedForm.Parabolic(P(0, 0, 0), 1));
-        Assert.True(start.CurvatureFromRequested >= start.CurvatureFromRequestedBound, $"reported {start.CurvatureFromRequested:G3} under the bound {start.CurvatureFromRequestedBound:G3}");
+        Assert.True(start.CurvatureFromRequested?.Value >= start.CurvatureFromRequestedBound?.Value, $"reported {start.CurvatureFromRequested?.Value:G3} under the bound {start.CurvatureFromRequestedBound?.Value:G3}");
     }
 
     [Theory]

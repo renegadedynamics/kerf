@@ -33,6 +33,118 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
     // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
+        // published, random/periodic-43 step 2 (repeatshape r -z 1): result different (canonically different:
+        // TopAbs_VERTEX vertex (-0.470146430299807 0.916245208129656 0.38897896791718): native tol=1.18565101457671E-07
+        // closed=1 orientable=1 convex=1 infinite=0; port tol=1.24492109919369E-07 closed=1 orientable=1 convex=1
+        // infinite=0 TopAbs_VERTEX vertex (-0.590761447888206 -0.469158602152647 0.388978967917181): native
+        // tol=1.18565100786795E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.24492109919369E-07 closed=1
+        // orientable=1 convex=1 infinite=0 TopAbs_EDGE edge Geom_Circle [3.12285298173858, 6.128240375802]: native
+        // tol=1.1856510070829E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0;
+        // port tol=1.24492109919369E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0
+        // infinite=0), history sets (multiplicity), extra identical
+        ["E35C2159189605AF"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): published, random/periodic-43 step 2 (repeatshape r -z 1): result different",
+        // published, random/periodic-53 step 1 (makeperiodic r s1 -z 1.058200535505835 -trim -0.45521853808511181): result
+        // different (canonically different: TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 0.602981997420723):
+        // native tol=1.22049961345841E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.2815117747431E-07 closed=1
+        // orientable=1 convex=1 infinite=0 TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native
+        // tol=1.22049961345841E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0;
+        // port tol=1.2815117747431E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0
+        // infinite=0), history identical, extra identical
+        ["45F60D845151364E"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): published, random/periodic-53 step 1 (makeperiodic r s1 -z 1.058200535505835 -trim -0.45521853808511181): result different",
+        // published, random/periodic-53 step 2 (repeatshape r -z 1): result different (canonically different:
+        // TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 0.602981997420723): native tol=1.22049961345841E-07
+        // closed=1 orientable=1 convex=1 infinite=0; port tol=1.2815117747431E-07 closed=1 orientable=1 convex=1
+        // infinite=0 TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 1.661182532926563): native
+        // tol=1.22049961345841E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.2815117747431E-07 closed=1
+        // orientable=1 convex=1 infinite=0 TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native
+        // tol=1.22049961345841E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0;
+        // port tol=1.2815117747431E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0
+        // TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native tol=1.22049961345841E-07 degenerated=0
+        // sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0; port tol=1.2815117747431E-07
+        // degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0), history sets, extra
+        // identical
+        ["BC1A176822903373"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): published, random/periodic-53 step 2 (repeatshape r -z 1): result different",
+        // published, random/periodic-53 step 3 (clearrepetitions r): result different (canonically different:
+        // TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 0.602981997420723): native tol=1.22049961345841E-07
+        // closed=1 orientable=1 convex=1 infinite=0; port tol=1.2815117747431E-07 closed=1 orientable=1 convex=1
+        // infinite=0 TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native tol=1.22049961345841E-07 degenerated=0
+        // sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0; port tol=1.2815117747431E-07
+        // degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0), history identical, extra
+        // identical
+        ["3E02E5DD75163D38"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): published, random/periodic-53 step 3 (clearrepetitions r): result different",
+        // published, random/periodic-53 step 4 (repeatshape r -z -2): result different (canonically different:
+        // TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 0.602981997420723): native tol=1.22049961345841E-07
+        // closed=1 orientable=1 convex=1 infinite=0; port tol=1.2815117747431E-07 closed=1 orientable=1 convex=1
+        // infinite=0 TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 -0.455218538085112): native
+        // tol=1.22049961651152E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.28151177779621E-07 closed=1
+        // orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 -1.51341907359095):
+        // native tol=1.22049961817686E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.28151177946155E-07
+        // closed=1 orientable=1 convex=1 infinite=0 TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native
+        // tol=1.22049961345841E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0;
+        // port tol=1.2815117747431E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0
+        // TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native tol=1.22049961595641E-07 degenerated=0
+        // sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0; port tol=1.2815117772411E-07
+        // degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0 TopAbs_EDGE edge Geom_Circle
+        // [0, 6.28318530717959]: native tol=1.22049961595641E-07 degenerated=0 sameparameter=1 samerange=1 closed=0
+        // orientable=1 convex=0 infinite=0; port tol=1.2815117772411E-07 degenerated=0 sameparameter=1 samerange=1
+        // closed=0 orientable=1 convex=0 infinite=0), history sets, extra identical
+        ["EFC0E0A9BEDAED63"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): published, random/periodic-53 step 4 (repeatshape r -z -2): result different",
+        // unpublished, random/periodic-43 step 2 (repeatshape r -z 1): result different (canonically different:
+        // TopAbs_VERTEX vertex (-0.470146430299807 0.916245208129656 0.38897896791718): native tol=1.18565101457671E-07
+        // closed=1 orientable=1 convex=1 infinite=0; port tol=1.24492109919369E-07 closed=1 orientable=1 convex=1
+        // infinite=0 TopAbs_VERTEX vertex (-0.590761447888206 -0.469158602152647 0.388978967917181): native
+        // tol=1.18565100786795E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.24492109919369E-07 closed=1
+        // orientable=1 convex=1 infinite=0 TopAbs_EDGE edge Geom_Circle [3.12285298173858, 6.128240375802]: native
+        // tol=1.1856510070829E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0;
+        // port tol=1.24492109919369E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0
+        // infinite=0), history sets, extra identical
+        ["9E0221CD54D16038"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): unpublished, random/periodic-43 step 2 (repeatshape r -z 1): result different",
+        // unpublished, random/periodic-53 step 1 (makeperiodic r s1 -z 1.058200535505835 -trim -0.45521853808511181):
+        // result different (canonically different: TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859
+        // 0.602981997420723): native tol=1.22049961345841E-07 closed=1 orientable=1 convex=1 infinite=0; port
+        // tol=1.2815117747431E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_EDGE edge Geom_Circle [0,
+        // 6.28318530717959]: native tol=1.22049961345841E-07 degenerated=0 sameparameter=1 samerange=1 closed=0
+        // orientable=1 convex=0 infinite=0; port tol=1.2815117747431E-07 degenerated=0 sameparameter=1 samerange=1
+        // closed=0 orientable=1 convex=0 infinite=0), history identical, extra identical
+        ["B57DFFB732DF2AEB"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): unpublished, random/periodic-53 step 1 (makeperiodic r s1 -z 1.058200535505835 -trim -0.45521853808511181): result different",
+        // unpublished, random/periodic-53 step 2 (repeatshape r -z 1): result different (canonically different:
+        // TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 0.602981997420723): native tol=1.22049961345841E-07
+        // closed=1 orientable=1 convex=1 infinite=0; port tol=1.2815117747431E-07 closed=1 orientable=1 convex=1
+        // infinite=0 TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 1.661182532926563): native
+        // tol=1.22049961345841E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.2815117747431E-07 closed=1
+        // orientable=1 convex=1 infinite=0 TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native
+        // tol=1.22049961345841E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0;
+        // port tol=1.2815117747431E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0
+        // TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native tol=1.22049961345841E-07 degenerated=0
+        // sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0; port tol=1.2815117747431E-07
+        // degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0), history sets, extra
+        // identical
+        ["A135C1A7926C3560"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): unpublished, random/periodic-53 step 2 (repeatshape r -z 1): result different",
+        // unpublished, random/periodic-53 step 3 (clearrepetitions r): result different (canonically different:
+        // TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 0.602981997420723): native tol=1.22049961345841E-07
+        // closed=1 orientable=1 convex=1 infinite=0; port tol=1.2815117747431E-07 closed=1 orientable=1 convex=1
+        // infinite=0 TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native tol=1.22049961345841E-07 degenerated=0
+        // sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0; port tol=1.2815117747431E-07
+        // degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0), history identical, extra
+        // identical
+        ["B7E5F4212216BB9F"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): unpublished, random/periodic-53 step 3 (clearrepetitions r): result different",
+        // unpublished, random/periodic-53 step 4 (repeatshape r -z -2): result different (canonically different:
+        // TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 0.602981997420723): native tol=1.22049961345841E-07
+        // closed=1 orientable=1 convex=1 infinite=0; port tol=1.2815117747431E-07 closed=1 orientable=1 convex=1
+        // infinite=0 TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 -0.455218538085112): native
+        // tol=1.22049961651152E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.28151177779621E-07 closed=1
+        // orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex (0.132785101644695 -0.157783097959859 -1.51341907359095):
+        // native tol=1.22049961817686E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.28151177946155E-07
+        // closed=1 orientable=1 convex=1 infinite=0 TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native
+        // tol=1.22049961345841E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0;
+        // port tol=1.2815117747431E-07 degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0
+        // TopAbs_EDGE edge Geom_Circle [0, 6.28318530717959]: native tol=1.22049961595641E-07 degenerated=0
+        // sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0; port tol=1.2815117772411E-07
+        // degenerated=0 sameparameter=1 samerange=1 closed=0 orientable=1 convex=0 infinite=0 TopAbs_EDGE edge Geom_Circle
+        // [0, 6.28318530717959]: native tol=1.22049961595641E-07 degenerated=0 sameparameter=1 samerange=1 closed=0
+        // orientable=1 convex=0 infinite=0; port tol=1.2815117772411E-07 degenerated=0 sameparameter=1 samerange=1
+        // closed=0 orientable=1 convex=0 infinite=0), history sets, extra identical
+        ["95F6B3EBF326752D"] = "lane SPM's honest SameParameter (fix/same-parameter-honest): an edge's tolerance covers its curve on a face's distance measured on every knot span, where OCCT stated even samples (with OCCT's figures put back the step replays as recorded): unpublished, random/periodic-53 step 4 (repeatshape r -z -2): result different",
         // published, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result
         // different (canonically different: TopAbs_VERTEX vertex (-0.480857825359537 0.29582697256571 1.10587300550595):
         // native tol=1.50000004014113E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1

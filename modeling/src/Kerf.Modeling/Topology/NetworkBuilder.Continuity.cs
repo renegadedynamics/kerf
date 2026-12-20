@@ -146,10 +146,10 @@ internal static partial class NetworkBuilder
             curveReports[s] = measure.Curves[s] with { Deviation = e.Deviation, TangentAngle = e.TangentAngle, CurvatureError = e.CurvatureError };
         }
         for (int i = 0; i < inner.Count; i++)
-            curveReports[inner[i]] = measure.Curves[inner[i]] with { Deviation = through.Deviation[i] };
-        double deviation = curveReports.Values.Max(c => c.Deviation);
+            curveReports[inner[i]] = measure.Curves[inner[i]] with { Deviation = new Figure(through.Deviation[i], FigureBasis.Measured) };
+        var deviation = curveReports.Values.Aggregate(default(Figure), (most, c) => most.Max(c.Deviation));
         int poles = through.Poles;
-        var report = new NetworkSurfaceReport(false, tolerance, deviation, cornerGap, false, false, poles, double.NaN,
+        var report = new NetworkSurfaceReport(false, tolerance, deviation, cornerGap, false, false, poles, null,
             [.. sections.Select(c => curveReports[c])], [.. rails.Select(c => curveReports[c])], patch.TangentAngle, patch.CurvatureError);
         return (face, report);
     }

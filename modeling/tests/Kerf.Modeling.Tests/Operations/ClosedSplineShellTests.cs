@@ -37,9 +37,12 @@ public class ClosedSplineShellTests
     // on each, so their volumes agree to the shell's accuracy, not to the last place: measured 2.5e-9 to 6.2e-7 of the
     // volume here (seven ellipses, the most spans, the most), and where the joined face shelled before this fix too they
     // differed alike (seven ellipses closed all round 4.2e-7, an ellipse, a circle and an ellipse with free ends open at the
-    // top 1.3e-8). The split loft's volume is pinned as lane LOC's review measured it, where it gave one
+    // top 1.3e-8). The split loft's volume is pinned as lane LOC's review measured it, where it gave one; the ellipse with
+    // square ends opened at the top since kernel decision 97002 at 564.8195729 (LOC's 564.8195736, 1.15e-9 of it apart):
+    // a curve on a face of the offset, fitted above the tolerance asked, is now fitted by pieces cut at its kinks and kept
+    // because it lies closer, well inside the 1e-6 the two shells agree to
     [Theory]
-    [InlineData("ellipse-square-ends", -0.3, true, 564.8195736)]
+    [InlineData("ellipse-square-ends", -0.3, true, 564.8195729)]
     [InlineData("ellipse-square-ends", -0.3, false, double.NaN)]
     [InlineData("ellipse-square-ends", 0.3, true, double.NaN)]
     [InlineData("seven-ellipses", -0.3, true, 814.0887566)]

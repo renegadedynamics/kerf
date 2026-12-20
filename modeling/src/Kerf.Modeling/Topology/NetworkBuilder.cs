@@ -365,7 +365,7 @@ internal static partial class NetworkBuilder
             {
                 string would = fitted is not { } g ? " It couldn't be fitted approximately either."
                     : g.Measure.Deviation <= tolerance
-                        ? string.Create(CultureInfo.InvariantCulture, $" Fitted approximately (NetworkFit.ExactElseApproximate) it is {g.Measure.Deviation:G3} mm from its curves at most, within its tolerance.")
+                        ? string.Create(CultureInfo.InvariantCulture, $" Fitted approximately (NetworkFit.ExactElseApproximate) it is {g.Measure.Deviation:G3} mm from its curves at its farthest (the largest found), within its tolerance.")
                         : string.Create(CultureInfo.InvariantCulture, $" Fitted approximately it is {g.Measure.Deviation:G3} mm from its curves, more than its tolerance, so it is refused too.");
                 var error = Diagnostic.Error(ModelingDiagnostics.NetworkInexact, inexact + would).WithValue("tolerance", tolerance);
                 if (!(request.Options.Fit == NetworkFit.ExactElseApproximate))
@@ -392,7 +392,7 @@ internal static partial class NetworkBuilder
                 .WithValue("section", ripple.Section).WithValue("rail", ripple.Rail).WithValue("ripple", ripple.Ratio).WithValue("bulge", ripple.Bulge), ripple.At));
         if (gordon.IsApproximate)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NetworkApproximate, string.Create(CultureInfo.InvariantCulture,
-                    $"The network surface was fitted {(compact is null ? "approximately" : "within its tolerance, as asked (NetworkSurfaceOptions.Fit)")}, not built exactly through its curves: it is {final.Deviation:G3} mm from them at most, within its tolerance of {tolerance:G3} mm."))
+                    $"The network surface was fitted {(compact is null ? "approximately" : "within its tolerance, as asked (NetworkSurfaceOptions.Fit)")}, not built exactly through its curves: it is {final.Deviation:G3} mm from them at its farthest (the largest found), within its tolerance of {tolerance:G3} mm."))
                 .WithValue("deviation", final.Deviation).WithValue("tolerance", tolerance).WithValue("fit", compact is null ? 0 : 1));
 
         // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 93001). A
@@ -407,8 +407,11 @@ internal static partial class NetworkBuilder
         if (!validation.IsValid)
             throw Failures.Invalid(face, validation, "The network surface");
 
-        var report = new NetworkSurfaceReport(!gordon.IsApproximate, tolerance, final.Deviation, cornerGap,
-            sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, ripple.Ratio,
+        // At least (decisions 97601, 97602): the curve's points from the surface on the curve's spans only, not the surface's;
+        // the iso from the curve evenly in the surface's parameter, unrefined; peaks refined only above a quarter of the
+        // largest. The ripple on a 5 x 5 grid a cell, at least too
+        var report = new NetworkSurfaceReport(!gordon.IsApproximate, tolerance, new Figure(final.Deviation, FigureBasis.AtLeast), cornerGap,
+            sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, new Figure(ripple.Ratio, FigureBasis.AtLeast),
             [.. sections.Select(c => final.Curves[c])], [.. rails.Select(c => final.Curves[c])]);
         return (face, report);
     }
@@ -451,7 +454,7 @@ internal static partial class NetworkBuilder
             return null;
         CheckPoles(fit.Surface, shapes);
         // Its figure (Deviation) is the measure below, set once measured
-        var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU], double.NaN);
+        var gordon = new GordonSurface(fit.Surface, true, 0, [.. fit.SectionV], [.. fit.RailU], default);
         var measured = Measure(fit.Surface, sections, rails, gordon, tolerance, token);
         // Each curve's figure: the larger of the surface measured against it and its fitted curve against it
         var curves = new Dictionary<Strand, NetworkCurveReport>();
@@ -460,11 +463,11 @@ internal static partial class NetworkBuilder
         foreach (var (strand, report) in measured.Curves)
         {
             double fitted = (strand.IsSection ? fit.SectionDeviation : fit.RailDeviation)[strand.Index];
-            curves[strand] = report with { Deviation = Math.Max(report.Deviation, fitted) };
+            curves[strand] = report with { Deviation = new Figure(Math.Max(report.Deviation.Value, fitted), FigureBasis.AtLeast) };
             largest = Math.Max(largest, fitted);
         }
         measured = measured with { Deviation = largest, Curves = curves };
-        gordon = gordon with { Deviation = largest };
+        gordon = gordon with { Deviation = new Figure(largest, FigureBasis.AtLeast) };
         if (measured.Deviation <= tolerance)
             return (gordon, measured);
         if (!refuse)
@@ -940,7 +943,7 @@ internal static partial class NetworkBuilder
                 if (d > off)
                     (off, offAt) = (d, q);
             }
-            curves[strand] = new NetworkCurveReport(strand.Index, order, reversed, off);
+            curves[strand] = new NetworkCurveReport(strand.Index, order, reversed, new Figure(off, FigureBasis.AtLeast));
             if (off > largest)
                 (largest, worst) = (off, (strand, offAt));
         }

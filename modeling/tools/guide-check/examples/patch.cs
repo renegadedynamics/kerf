@@ -21,7 +21,7 @@ Edge[] sides = [new Spline(new Point3D(0, 0, 0), new Point3D(5, -1, 2), new Poin
                 new Spline(new Point3D(10, 10, 0), new Point3D(5, 11, 2), new Point3D(0, 10, 0)).Edges()[0],
                 new Spline(new Point3D(0, 10, 0), new Point3D(-1, 5, 2), new Point3D(0, 0, 0)).Edges()[0]];
 Patch roof = new Patch([.. sides]);
-Console.WriteLine($"2 roof {roof.Report.Construction}, {roof.Report.Sides} sides, deviation under 1e-12 {roof.Report.Deviation < 1e-12}, valid {roof.IsValid} (guide: Coons, 0)");
+Console.WriteLine($"2 roof {roof.Report.Construction}, {roof.Report.Sides} sides, deviation under 1e-12 {roof.Report.Deviation.Value < 1e-12}, valid {roof.IsValid} (guide: Coons, 0)");
 
 Part cone = new Cone(10, 5, 10);
 Face side = cone.Faces().Single(f => f.ToSurface().Value.TryGetCone(out _));

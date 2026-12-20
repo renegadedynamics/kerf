@@ -289,9 +289,11 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         // Through the facade: exact, said so, its figure tiny and no smaller than an independent measure
         var g = Public(n).Value;
         double independent = Independent(g, n.Profiles, n.Guides);
-        Say(name, $"facade approximate {g.IsApproximate}, deviation {g.Deviation:E2}, independently {independent:E2}");
+        Say(name, $"facade approximate {g.IsApproximate}, deviation {g.Deviation.Value:E2}, independently {independent:E2}");
         Assert.False(g.IsApproximate);
-        Assert.True(g.Deviation <= 1e-12 * Size, $"{g.Deviation}");
+        Assert.True(g.Deviation.Value <= 1e-12 * Size, $"{g.Deviation.Value}");
+        // Densely measured, not proved (decision 97601)
+        Assert.Equal(FigureBasis.Measured, g.Deviation.Basis);
         Assert.True(independent <= 1e-11 * Size, $"{independent}");
     }
 
@@ -309,10 +311,10 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
 
         var fitted = Public(n, 1e-7, allowApproximate: true).Value;
         double independent = Independent(fitted, n.Profiles, n.Guides);
-        Say("degree 23, fitted", $"approximate {fitted.IsApproximate}, deviation {fitted.Deviation:E2}, independently {independent:E2}");
+        Say("degree 23, fitted", $"approximate {fitted.IsApproximate}, deviation {fitted.Deviation.Value:E2}, independently {independent:E2}");
         Assert.True(fitted.IsApproximate);
         // The figure is no smaller than what an independent measure finds (to its own rounding)
-        Assert.True(fitted.Deviation >= independent * (1 - 1e-6) - 1e-12, $"{fitted.Deviation} said, {independent} found");
+        Assert.True(fitted.Deviation.Value >= independent * (1 - 1e-6) - 1e-12, $"{fitted.Deviation.Value} said, {independent} found");
     }
 
     [Theory]
@@ -329,9 +331,9 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         if (made.TryGetValue(out var g))
         {
             double independent = Independent(g, n.Profiles, n.Guides);
-            Say($"spread {spread}", $"deg {g.Surface.UDegree}x{g.Surface.VDegree} approximate {g.IsApproximate} deviation {g.Deviation:E2} independently {independent:E2}");
+            Say($"spread {spread}", $"deg {g.Surface.UDegree}x{g.Surface.VDegree} approximate {g.IsApproximate} deviation {g.Deviation.Value:E2} independently {independent:E2}");
             Assert.False(g.IsApproximate);
-            Assert.True(g.Deviation <= 1e-7, $"{g.Deviation}");
+            Assert.True(g.Deviation.Value <= 1e-7, $"{g.Deviation.Value}");
             Assert.True(independent <= 1e-7, $"{independent}");
         }
         else
@@ -363,10 +365,10 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         var (n, shifted) = Missing(0.3, tolerance);
         var g = Public(n, tolerance).Value;
         double independent = Independent(g, shifted, n.Guides);
-        Say("miss 0.3 of the tolerance", $"gap {g.ContactGap:E3} approximate {g.IsApproximate} deviation {g.Deviation:E3} independently {independent:E3}");
+        Say("miss 0.3 of the tolerance", $"gap {g.ContactGap:E3} approximate {g.IsApproximate} deviation {g.Deviation.Value:E3} independently {independent:E3}");
         Assert.False(g.IsApproximate);
-        Assert.True(g.Deviation <= tolerance);
-        Assert.True(g.Deviation >= independent * (1 - 1e-6) - 1e-12, $"{g.Deviation} said, {independent} found");
+        Assert.True(g.Deviation.Value <= tolerance);
+        Assert.True(g.Deviation.Value >= independent * (1 - 1e-6) - 1e-12, $"{g.Deviation.Value} said, {independent} found");
     }
 
     [Fact]
@@ -379,17 +381,17 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         // network is 2e-13 from its curves), the surface is past it: refused exactly, approximate where allowed
         var n = Cases["rational quintic profiles, polynomial guides"]();
         var exact = Public(n, tolerance);
-        Say($"tolerance {tolerance}", exact.IsSuccess ? $"built, deviation {exact.Value.Deviation:E3}" : exact.Error!.Message);
+        Say($"tolerance {tolerance}", exact.IsSuccess ? $"built, deviation {exact.Value.Deviation.Value:E3}" : exact.Error!.Message);
         Assert.False(exact.IsSuccess);
         Assert.Contains("ExactDeviationExceeded at Validation", exact.Error!.Message);
         Assert.True(exact.Error!.TryGetValue("approximate", out var a) && a == 1);
 
         var g = Public(n, tolerance, allowApproximate: true).Value;
         double independent = Independent(g, n.Profiles, n.Guides);
-        Say($"tolerance {tolerance}, allowed", $"approximate {g.IsApproximate} deviation {g.Deviation:E3} independently {independent:E3}");
+        Say($"tolerance {tolerance}, allowed", $"approximate {g.IsApproximate} deviation {g.Deviation.Value:E3} independently {independent:E3}");
         Assert.True(g.IsApproximate);
-        Assert.True(g.Deviation > tolerance);
-        Assert.True(g.Deviation <= 1e-12 * Size);
+        Assert.True(g.Deviation.Value > tolerance);
+        Assert.True(g.Deviation.Value <= 1e-12 * Size);
     }
 
     // Degree-1 polylines crossing single-span circular arcs of different angles (the review's case), either way round
@@ -476,9 +478,9 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         var g = global::Kerf.Construction.Surfaces.Gordon([.. profiles.Select(c => (Curve3D)new BSplineCurve3D(c))],
                                                           [.. guides.Select(c => (Curve3D)new BSplineCurve3D(c))], tolerance).Value;
         double independent = Independent(g, profiles, guides);
-        Say(name, $"deg {g.Surface.UDegree}x{g.Surface.VDegree} poles {g.Surface.UControlPointCount}x{g.Surface.VControlPointCount} approximate {g.IsApproximate} deviation {g.Deviation:E2} independently {independent:E2}");
+        Say(name, $"deg {g.Surface.UDegree}x{g.Surface.VDegree} poles {g.Surface.UControlPointCount}x{g.Surface.VControlPointCount} approximate {g.IsApproximate} deviation {g.Deviation.Value:E2} independently {independent:E2}");
         Assert.False(g.IsApproximate);
-        Assert.True(g.Deviation <= allowed, $"{g.Deviation}");
+        Assert.True(g.Deviation.Value <= allowed, $"{g.Deviation.Value}");
         Assert.True(independent <= allowed, $"{independent}");
     }
 }

@@ -119,12 +119,13 @@ internal static partial class ControlledLoft
         return new LoftReport.RailReport
         {
             Crossings = [.. rail.Crossings],
-            Deviation = deviation,
+            // Each on a fixed grid, its peaks not refined (decision 97601): at least; the strain a ratio of two such, an estimate
+            Deviation = new Figure(deviation, FigureBasis.AtLeast),
             TrimmedStart = rail.TrimmedStart,
             TrimmedEnd = rail.TrimmedEnd,
-            Strain = strain,
-            ParameterSpread = spread,
-            CurvatureJump = jump,
+            Strain = new Figure(strain, FigureBasis.Estimate),
+            ParameterSpread = new Figure(spread, FigureBasis.AtLeast),
+            CurvatureJump = new Figure(jump, FigureBasis.AtLeast),
             Fitted = rail.Fitted,
         };
     }
@@ -209,7 +210,7 @@ internal static partial class ControlledLoft
     /// </summary>
     private static void WarnParametersDiffer(List<RailPath> rails, IReadOnlyList<LoftReport.RailReport> reports, List<Loop> loops, int poleCount, double size)
     {
-        var differ = Enumerable.Range(0, reports.Count).Where(i => reports[i].ParameterSpread > 1e-7 * Math.Max(1, size)).ToList();
+        var differ = Enumerable.Range(0, reports.Count).Where(i => reports[i].ParameterSpread.Value > 1e-7 * Math.Max(1, size)).ToList();
         if (differ.Count == 0)
             return;
         var along = rails.Max(rail => rail.Pieces.Sum(p => p.Poles.Length) - (rail.Pieces.Count - 1));
@@ -221,7 +222,7 @@ internal static partial class ControlledLoft
                 var (across, alongPlain) = plain is null ? (column.Grid.GetLength(0), column.Grid.GetLength(1)) : (plain.Grid.GetLength(0), plain.Grid.GetLength(1));
                 light += across * Math.Max(alongPlain, along);
             }
-        var spread = differ.Max(i => reports[i].ParameterSpread);
+        var spread = differ.Max(i => reports[i].ParameterSpread.Value);
         var which = differ.Count == 1 ? $"Rail {differ[0] + 1} is" : $"Rails {string.Join(", ", differ.Select(i => i + 1))} are";
         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftRailParametersDiffer, string.Create(CultureInfo.InvariantCulture,
             $"{which} parametrized differently from the rails blended with them (at one parameter they lie up to {spread:G3} mm apart along the loft), so the loft blends them as rails that differ and needs {poleCount} poles instead of about {light}, which makes later Booleans and meshing slower. Draw the rails on one parameter to make it lighter: Béziers of one degree, or BSplines with the same knots, each reaching the sections at the same parameters (a Spline is parametrized by its points' spacing, so Splines through points at the same heights still differ where the rails' shapes do)."))

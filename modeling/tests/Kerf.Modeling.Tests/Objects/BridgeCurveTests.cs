@@ -192,10 +192,22 @@ public class BridgeCurveTests(ITestOutputHelper output)
         var b = new BridgeCurve(new BridgeEnd(new Line(P(0, 0), P(1, 0)).Edge, 1.0) { Continuity = GeometricContinuity.G3 },
                                 new BridgeEnd(new Line(P(4, 0), P(6, 0)).Edge, 0.0) { Continuity = GeometricContinuity.G3 });
         Assert.All(Poles(b), q => Assert.Equal(0, q.Y, 15));
-        Assert.Equal(0, b.Report.MaxCurvature, 12);
+        Assert.Equal(0, b.Report.MaxCurvature.Value, 12);
+        // Sampled, its peaks not refined: at least, even where it reads 0 (decision 97601)
+        Assert.Equal(FigureBasis.AtLeast, b.Report.MaxCurvature.Basis);
         Assert.Equal(0, b.Report.Inflections);
         Joins(Straight(P(1, 0), V(1, 0)), BridgeStart(b), GeometricContinuity.G3);
         Joins(Straight(P(4, 0), V(-1, 0)), BridgeEndOut(b), GeometricContinuity.G3);
+    }
+
+    [Fact]
+    public void A_bridge_asked_G0_at_both_ends_is_a_line_its_curvature_an_exact_zero()
+    {
+        // Degree 1: no curvature to sample, so the figure is exact (decision 97601)
+        var b = new BridgeCurve(new BridgeEnd(new Line(P(0, 0), P(1, 0)).Edge, 1.0) { Continuity = GeometricContinuity.G0 },
+                                new BridgeEnd(new Line(P(4, 1), P(6, 1)).Edge, 0.0) { Continuity = GeometricContinuity.G0 });
+        Assert.Equal(1, b.Report.Degree);
+        Assert.Equal(new Figure(0, FigureBasis.Exact), b.Report.MaxCurvature);
     }
 
     [Fact]
@@ -205,7 +217,8 @@ public class BridgeCurveTests(ITestOutputHelper output)
         Joins(Straight(P(1, 0), V(1, 0)), BridgeStart(b), GeometricContinuity.G2);
         Joins(Straight(P(4, 1), V(-1, 0)), BridgeEndOut(b), GeometricContinuity.G2);
         Assert.Equal(1, b.Report.Inflections);
-        Assert.True(b.Report.MaxCurvature > 0);
+        Assert.True(b.Report.MaxCurvature.Value > 0);
+        Assert.Equal(FigureBasis.AtLeast, b.Report.MaxCurvature.Basis);
     }
 
     [Theory]
@@ -431,8 +444,8 @@ public class BridgeCurveTests(ITestOutputHelper output)
             End = new SectionCondition.Curvature([fb]),
         });
         Assert.True(bridgeSurface.IsSuccess, bridgeSurface.Error?.Message);
-        Assert.InRange(bridgeSurface.Value.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
-        Assert.InRange(bridgeSurface.Value.Report.End!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(bridgeSurface.Value.Report.Start!.CurvatureFromRequested!.Value.Value, 0, 1e-6);
+        Assert.InRange(bridgeSurface.Value.Report.End!.CurvatureFromRequested!.Value.Value, 0, 1e-6);
     }
 
     // Review 1 of BRG: the seam of a closed single edge was never checked, its frame taken from whichever side the

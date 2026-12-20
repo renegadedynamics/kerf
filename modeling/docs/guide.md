@@ -372,7 +372,7 @@ stray past their crossings isn't counted as the loft's overshoot.
 // Four rails alike round two circles: a body of revolution, circles all the way
 var rails = new[] { 0.0, 90, 180, 270 }.Select(a => new LoftRail(new Spline(ProfileAt(a)))).ToList();
 var bulb = Loft([lowCircle, highCircle], new ModelLoftOptions { Rails = [.. rails] });
-double strayed = bulb.Value.Report.Rails.Max(r => r.Deviation);   // to rounding
+double strayed = bulb.Value.Report.Rails.Max(r => r.Deviation.Value);   // to rounding
 ```
 
 **A loft along a centerline.** `ModelLoftOptions.Centerline` holds a loft square to a curve: each section is carried
@@ -844,7 +844,7 @@ var top = box.Faces().MaxBy(f => f.Center().Z);
 var walls = box.Faces().Where(f => !f.IsSame(top)).Select(f => (IShape)f).ToList();
 
 // One opening, the rim: its loop patches it
-Opening rim = Openings(walls).Value.Single();          // rim.Edges.Length 4, rim.Gap 10 (from its own other edges)
+Opening rim = Openings(walls).Value.Single();          // rim.Edges.Length 4, rim.Gap 10 (Measured), from its own other edges
 Part closed = Enclose([.. walls, new Patch([rim.Loop!])]).Value;              // 4000
 
 // The top lifted 0.03 off the walls: two openings, 0.03 apart, refused with the figure ...
@@ -1042,7 +1042,7 @@ true curve, with a `Report`.
 var onTop = ProjectedCurve.Make(new CenterArc(new Point3D(0, 0, 50), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)),
                                 part.Faces().GroupBy(Axis3D.ZAxis).Last(), new ProjectionOptions { Direction = new Vector3D(0, 0, -1) });
 if (onTop.TryGetValue(out var curve))
-    Console.WriteLine($"{curve.Report.Deviation:G3} mm from the true projection, {curve.Report.Start:P0} to {curve.Report.End:P0} of the circle");
+    Console.WriteLine($"{curve.Report.Deviation.Value:G3} mm from the true projection, {curve.Report.Start:P0} to {curve.Report.End:P0} of the circle");
 
 // Where a plane cuts a sphere, and a path from its plan (seen down z) and its elevation (seen along y)
 Result<SectionCurve> cut = SectionCurve.Make(planeFace, sphereFace);
@@ -1059,7 +1059,7 @@ Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), 
   cylinders crossing meet in two loops): give `Near`, a point, and the curve passing nearest it is taken; without it, or
   with two equally near, it fails `modeling.intersection-count` with `branches`, each curve among the error's shapes
   after the inputs, so it can be shown and picked. Faces that don't meet fail the same way, `branches` 0.
-- **Measured.** A projected curve is a cubic B-spline through projected points, one piece per face it crosses and per edge
+- **Checked against the true projection.** A projected curve is a cubic B-spline through projected points, one piece per face it crosses and per edge
   of the curve given (corners kept where they meet), refined until the true projection, found afresh between every two
   of its points, is within half the tolerance, then measured at eighths between them, the largest refined to their
   peak: `Report.Deviation`; each fitted piece is then checked on its face by the kernel's certified edge × face meetings,
@@ -1097,7 +1097,7 @@ var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(new Point3D(0, 
 var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(new Point3D(x, 0, 0), new Point3D(x, 10, x)));
 Result<NetworkSurface> made = NetworkSurface.Make(sections, rails);
 if (made.TryGetValue(out var surface))
-    Console.WriteLine(surface.Report.Deviation);   // the largest distance from any curve, measured: rounding level here
+    Console.WriteLine(surface.Report.Deviation);   // the largest distance found from any curve, "… (AtLeast)": rounding level here
 ```
 
 Closed sections (circles, say) make a tube, closed across with a seam; capped with `Patch` faces, it sews into a solid
@@ -1160,7 +1160,7 @@ var sections = new IShape[] { hole[0], middleAcross, hole[2] };
 var rails = new IShape[] { hole[3], middleAlong, hole[1] };
 var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { CurvatureTo = [.. around] });
 if (made.TryGetValue(out var surface))
-    Console.WriteLine($"{surface.Report.Deviation} mm, {surface.Report.TangentAngle}, {surface.Report.CurvatureError}");
+    Console.WriteLine($"{surface.Report.Deviation.Value:G3} mm, {surface.Report.TangentAngle}, {surface.Report.CurvatureError?.Value:G3}");
 ```
 
 - The surface is then the variational fill of the four boundary curves (`Patch`'s, decision 93401) through the inner
@@ -1182,13 +1182,13 @@ curves with knots of their own make a large, slow surface. Ask for a fitted one 
 ```csharp
 var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance });
 if (made.TryGetValue(out var network))
-    Console.WriteLine($"{network.Report.Deviation} mm from its curves, {network.Report.PoleCount} poles");
+    Console.WriteLine($"{network.Report.Deviation.Value:G3} mm from its curves, {network.Report.PoleCount} poles");
 ```
 
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
   surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
   about 50 ms, against 48 x 48 of degree 3 in about 0.15 s built exactly).
-- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is how far it is,
+- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`AtLeast`: the truth may be larger),
   `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
 - Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
   point), never built exactly in its place. A `Tolerance` you give is used as given: for a preview, a looser one
@@ -1216,7 +1216,7 @@ double[] at = [0, 2, 4, 6, 8, 10];
 var sections = at.Select(y => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]).Edges()[0]).ToList();
 var rails = at.Select(x => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(x, k))]).Edges()[0]).ToList();
 var hull = NetworkSurface.Make(sections, rails).Value;
-Console.WriteLine($"{hull.Report.PoleCount} poles, {hull.Report.Deviation:G3} mm from its curves");
+Console.WriteLine($"{hull.Report.PoleCount} poles, {hull.Report.Deviation.Value:G3} mm from its curves");
 ```
 
 ## 4. Selecting faces and edges
@@ -1933,6 +1933,39 @@ var cut = part - hole;
 foreach (Diagnostic w in cut.Warnings)                          // the Boolean's warnings, and part's and hole's
     Console.WriteLine(w);
 ```
+
+### How sure a stated figure is: Figure and FigureBasis
+
+A report that states how far a result is from what was asked (a patch's `Deviation`, a loft's `PairingDeviation`, an
+opening's `Gap`) gives a `Figure`: the number, `Value`, and how it was obtained, `Basis` (a `FigureBasis`). Read the
+basis before you trust the number:
+
+- `Exact`: exact by construction, up to rounding (a closed form; nothing moved, so 0).
+- `Proved`: an upper bound proved over the whole result, its rounding counted: the truth is no more than the value.
+  Nothing says this yet. Kerf's existing proofs are being audited for rounding first, and until then their figures say
+  `Measured`.
+- `Measured`: the largest a dense measure found, on every knot span of every curve and surface involved, with every
+  local peak that could reach the largest refined (each report's documentation says its floor). It is checked, but it
+  isn't a guarantee: a feature narrower than the samples could be missed.
+- `AtLeast`: the largest a coarser search found (even samples, a fixed grid, a capped count, only the largest peaks
+  refined). The true largest may be larger.
+- `Estimate`: a heuristic or a ratio of sampled figures, an indication only.
+
+`IsBound` is true only for `Exact` and `Proved`. `Max` gives the larger of two figures on the less sure basis, as the
+figure of a whole from its parts'. `default(Figure)` states nothing (`IsStated` false) rather than an exact 0.
+
+```csharp
+Figure off = roof.Report.Deviation;           // the Coons roof of "Patches" above
+Console.WriteLine(off);                       // 0 (Measured): the largest found, not a bound
+if (off.IsBound && off.Value <= 1e-6) { /* a promise */ }
+else if (off.Basis is FigureBasis.Measured && off.Value <= 1e-6) { /* checked densely, not proved */ }
+```
+
+Diagnostic values stay plain numbers (`deviation`, `gap`, `largest`) and carry no basis: where a report states the same
+figure, read its basis there. A figure evaluated at a point, or at a few named points (a bridge's `Gap` at its end, a
+patch's `PointDeviations`), stays a `double`: there is nothing to sample, and its basis would always say exact. A
+smallest figure (a sweep's `TightestRadius`) stays a `double` too, as `Proved` and `AtLeast` read the other way round
+for it.
 
 ## 7. Meshing
 
