@@ -106,6 +106,26 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode ToleranceGrown { get; } = new("exchange.tolerance-grown");
 
     /// <summary>
+    /// The warning of a STEP read some of whose edges stated tolerances below the distance between their 3D curve and
+    /// their curves on faces at the same parameter, as measured on every knot span of both curves with every peak
+    /// refined, and were raised to 5% over that measure (Kerf's decision 98102): <c>exchange.tolerance-raised</c>. The
+    /// file (or its healing) had claimed the edges closer than they lie; they are now as tolerant as they are off. It
+    /// carries <c>count</c>, the edges raised, <c>ratio</c>, the largest measure over the tolerance stated, and
+    /// <c>largest</c>, the largest tolerance raised to, in millimeters.
+    /// </summary>
+    public static DiagnosticCode ToleranceRaised { get; } = new("exchange.tolerance-raised");
+
+    /// <summary>
+    /// The warning of a STEP read some of whose edges state tolerances below the distance their curves were measured
+    /// apart (as for <see cref="ToleranceRaised"/>), and couldn't be raised: the measure is past the read's largest
+    /// tolerance (the larger of <c>read.maxprecision.val</c> and the file's uncertainty), or a point of the curves couldn't
+    /// be evaluated (Kerf's decision 98102): <c>exchange.tolerance-understated</c>. The edges are left as read, stating
+    /// less than they are off: measures, Booleans and fillets near them may be wrong by as much. It carries <c>count</c>,
+    /// <c>ratio</c> and <c>largest</c>, the largest measure (+∞ where one couldn't be made), and <c>limit</c>.
+    /// </summary>
+    public static DiagnosticCode ToleranceUnderstated { get; } = new("exchange.tolerance-understated");
+
+    /// <summary>
     /// The warning of a read some of whose parts declare a length unit converted from another but given no name (a
     /// <c>CONVERSION_BASED_UNIT('', …)</c>): <c>exchange.unit-unnamed</c> (decision 2815), one for each size of such
     /// a unit, naming its parts, its <c>millimetres</c> value that size. Their lengths are converted by its factor, rightly;

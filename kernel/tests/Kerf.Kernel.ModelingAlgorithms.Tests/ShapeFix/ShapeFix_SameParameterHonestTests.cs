@@ -119,6 +119,31 @@ public class ShapeFix_SameParameterHonestTests(ITestOutputHelper output)
         Assert.True(Tool.Tolerance(Exploration.FirstVertex(edge)) >= Tool.Tolerance(edge) || !Tool.SameParameter(edge));
     }
 
+    // A curve on the face straying further from the edge than ten times the edge's size (2 here) isn't stated SameParameter
+    // at that distance (the corpus's trj7_b1-ec-214: curves 6.6e6 off a part of 200, which a tolerance of 6.9e6 would make
+    // ON everywhere): left not SameParameter at its own tolerance where BRepLib finds nothing closer; just within the bound
+    // it is stated at its measure
+    [Theory]
+    [InlineData(50.0, false)]
+    [InlineData(5.0, true)]
+    public void A_curve_straying_past_ten_times_the_edge_is_left_not_same_parameter(double height, bool stated)
+    {
+        (Edge edge, Face face, PlaneSurface plane) = Toothed(1.0337, height, 1e-7, weight: 1e3);
+        new EdgeFixer().FixSameParameter(edge, 1e-7);
+        double dense = DenseOf(edge, face, plane);
+        output.WriteLine($"stray {height}: sp {Tool.SameParameter(edge)} tol {Tool.Tolerance(edge):G6} dense {dense:G6}");
+        if (Tool.SameParameter(edge))
+        {
+            Assert.True(Tool.Tolerance(edge) >= dense);
+            Assert.True(stated || dense <= 20.0, "stated SameParameter past the bound");
+        }
+        else
+        {
+            Assert.False(stated, "left not SameParameter within the bound");
+            Assert.Equal(1e-7, Tool.Tolerance(edge));
+        }
+    }
+
     // Given the face, an edge already flagged SameParameter is checked on that face's curve only, measured the same way
     [Fact]
     public void A_flagged_edge_given_its_face_is_stated()

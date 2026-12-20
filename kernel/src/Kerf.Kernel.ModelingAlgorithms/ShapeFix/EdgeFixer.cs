@@ -826,12 +826,16 @@ internal partial class EdgeFixer : Transient
             }
         }
 
-        if (!(maxdev < infinite))
+        if (!(maxdev < infinite) || (has3d && maxdev > tol && maxdev > StraySize * EdgeSize(edge)))
         {
-            // Kerf (decision 98101): neither the original curves nor BRepLib's could be measured: left not SameParameter,
-            // at the tolerances the edge and its vertices had
+            // Kerf (decision 98101): neither the original curves nor BRepLib's could be measured, or the closer lies further
+            // from the 3D curve than ten times the edge's size (a curve on a face that doesn't run along the edge at all,
+            // which a tolerance that large would make every distance near the shape meaningless to state): left not
+            // SameParameter, at the tolerances the edge and its vertices had
             b.SameParameter(edge, false);
+            sfst.SetTolerance(edge, tol, ShapeKind.Edge);
             maxdev = 0.0;
+            _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
             if (!wasSP && !sp)
             {
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE2);
@@ -860,6 +864,23 @@ internal partial class EdgeFixer : Transient
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE2);
         }
         return Status(ExtendStatus.Done);
+    }
+
+    // Kerf (decision 98101): how many times its size a curve on a face may lie from the edge's 3D curve and still be
+    // stated SameParameter at that distance
+    private const double StraySize = 10.0;
+
+    // The diagonal of the box of the edge's 3D curve over its range (0 without one)
+    private static double EdgeSize(in Edge edge)
+    {
+        Curve3D? c = Tool.Curve(edge, out Placement _, out double first, out double last);
+        if (c is null)
+        {
+            return 0.0;
+        }
+        var box = new global::Kerf.Engine.Geometry.Bounds.Box();
+        global::Kerf.Engine.Geometry.Bounds.Add3dCurve.Add(new Kerf.Engine.Geometry.Adaptors.CurveAdaptor(c), first, last, 0.0, ref box);
+        return box.IsVoid ? 0.0 : Math.Sqrt(box.SquareExtent());
     }
 
     /// <summary>Returns the status (in the ShapeExtend_Status sense) of the last fix.</summary>

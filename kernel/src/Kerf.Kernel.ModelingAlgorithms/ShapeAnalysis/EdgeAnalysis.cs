@@ -730,7 +730,9 @@ internal sealed class EdgeAnalysis
 
     /// <summary>
     /// Kerf (decision 98101): the largest distance between the edge's 3D curve and each of its curves on a surface at the
-    /// same parameter (only those on <paramref name="face"/>'s surface where it isn't null), measured on every knot span
+    /// same parameter (only those on <paramref name="face"/>'s surface where it isn't null, or, on a plane holding none,
+    /// the 3D curve's projection on it, as <see cref="CheckSameParameter(in Edge, in Face, ref double, int)"/> reads it),
+    /// measured on every knot span
     /// of both curves and at the surface's knot lines with every local peak refined (<see
     /// cref="Kerf.Engine.Approximation.SameParameterDeviation"/>), where <see cref="CheckSameParameter(in Edge, in Face,
     /// ref double, int)"/> samples 23 even points. 0 for a degenerated edge or one with no curve on a surface; +∞ where
@@ -755,6 +757,7 @@ internal sealed class EdgeAnalysis
         }
         CurveAdaptor? gac = null, gacMoved = null;
         double largest = 0.0;
+        bool isPCurveFound = false;
         for (int i = 1; ; i++)
         {
             Curve2D? pc = null;
@@ -770,6 +773,7 @@ internal sealed class EdgeAnalysis
             {
                 continue;
             }
+            isPCurveFound = true;
             double d;
             if (loc.IsEqual(curveLoc))
             {
@@ -789,6 +793,25 @@ internal sealed class EdgeAnalysis
                 d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(pc, f, l), new SurfaceAdaptor((Surface)s!.Transformed(loc.Transform)),
                                                                         gacMoved.FirstParameter(), gacMoved.LastParameter());
             }
+            if (!(d < global::Kerf.Engine.Foundation.Precision.Infinite()))
+            {
+                return global::Kerf.Engine.Foundation.Precision.Infinite();
+            }
+            largest = Math.Max(largest, d);
+        }
+        // A plane given without a stored curve on it: the edge lies on it by its projection (as CheckSameParameter checks)
+        if (!isPCurveFound && faceSurf is not null && Tool.CurveOnPlane(edge, faceSurf, faceLoc, out _, out _) is { } onPlane)
+        {
+            if (gacMoved is null)
+            {
+                Transform3D trsf = curveLoc.Transform;
+                var moved = curveLoc.IsIdentity ? c3D : (Curve3D)c3D.Transformed(trsf);
+                gacMoved = curveLoc.IsIdentity ? new CurveAdaptor(c3D, first, last)
+                                               : new CurveAdaptor(moved, moved.TransformedParameter(first, trsf), moved.TransformedParameter(last, trsf));
+            }
+            Surface onSurface = faceLoc.IsIdentity ? faceSurf : (Surface)faceSurf.Transformed(faceLoc.Transform);
+            double d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(onPlane, gacMoved.FirstParameter(), gacMoved.LastParameter()),
+                                                                           new SurfaceAdaptor(onSurface), gacMoved.FirstParameter(), gacMoved.LastParameter());
             if (!(d < global::Kerf.Engine.Foundation.Precision.Infinite()))
             {
                 return global::Kerf.Engine.Foundation.Precision.Infinite();
