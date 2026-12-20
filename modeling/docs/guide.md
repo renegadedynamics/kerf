@@ -1219,7 +1219,11 @@ if (made.TryGetValue(out var network))
 Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
 degree; splines each with knots of their own make a larger one (six 11-point splines each way: 48 x 48 poles of degree
 3, about 0.15 s with its checks, 0.04 s of it the fold proof), and curves sharing their knots stay small. A rational
-curve (an arc, a circle) makes the surface rational at three times the curves' degree, with about nine times the poles.
+curve (an arc, a circle) makes the surface rational. Where the arcs are of one kind, so their weights agree where they
+cross (a cylinder of arcs and lines, torus or sphere patches of arcs), it keeps the curves' degree too, or the skins' (up to 3) where that is higher (a
+torus patch of quarter arcs is 4 x 4 poles of degree 3; kernel decision 98001). Curves of mixed weights (above) raise
+the lifted family's degree by up to 3; and in the rare network whose sum can't be taken that way, the surface is three
+times the curves' degree, with about nine times the poles.
 
 ```csharp
 // Six splines each way over a gently curved hull: 2,304 poles of degree 3, exact through every curve
