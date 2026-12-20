@@ -70,7 +70,9 @@ public class SewingTests(ITestOutputHelper output)
         var found = Openings(Shapes(faces.Skip(1))).Value;
         var only = Assert.Single(found);
         Assert.Equal(4, only.Edges.Length);
-        Assert.Equal(10, only.Gap!.Value, 1e-9);
+        Assert.Equal(10, only.Gap!.Value.Value, 1e-9);
+        // Every knot span, every peak refined, uncapped: measured (decisions 94507, 97601)
+        Assert.Equal(FigureBasis.Measured, only.Gap!.Value.Basis);
         Assert.NotNull(only.Loop);
         Assert.Equal(80, only.Edges.Sum(e => e.Length), 9);
         var lid = Patch.Make([only.Loop!]).Value;
@@ -201,8 +203,8 @@ public class SewingTests(ITestOutputHelper output)
         var four = Assert.Single(found, o => o.Edges.Length == 4);
         Assert.NotNull(six.Loop);
         Assert.NotNull(four.Loop);
-        Assert.Equal(20.01, six.Gap!.Value, 1e-9);
-        Assert.Equal(Math.Sqrt(100 + 1e-4), four.Gap!.Value, 1e-9);
+        Assert.Equal(20.01, six.Gap!.Value.Value, 1e-9);
+        Assert.Equal(Math.Sqrt(100 + 1e-4), four.Gap!.Value.Value, 1e-9);
     }
 
     [Fact]
@@ -218,7 +220,7 @@ public class SewingTests(ITestOutputHelper output)
         {
             Assert.Equal(4, o.Edges.Length);
             Assert.NotNull(o.Loop);
-            Assert.Equal(Math.Sqrt(2), o.Gap!.Value, 1e-9);
+            Assert.Equal(Math.Sqrt(2), o.Gap!.Value.Value, 1e-9);
         }
     }
 
@@ -233,7 +235,7 @@ public class SewingTests(ITestOutputHelper output)
         foreach (var o in found)
         {
             Assert.NotNull(o.Loop);
-            Assert.Equal(10, o.Gap!.Value, 1e-6);
+            Assert.Equal(10, o.Gap!.Value.Value, 1e-6);
             Assert.Equal(2 * Math.PI * 5, o.Edges.Sum(e => e.Length), 6);
         }
         var caps = found.Select(o => Patch.Make([o.Loop!]).Value).ToList();
@@ -252,7 +254,7 @@ public class SewingTests(ITestOutputHelper output)
         var found = Openings([loft]).Value;
         Assert.Equal(2, found.Length);
         // From the small circle, the farthest from the large one: the two circles' nearest points are √(3² + 8²) apart
-        Assert.Contains(found, o => Math.Abs(o.Gap!.Value - Math.Sqrt(9 + 64)) < 1e-6);
+        Assert.Contains(found, o => Math.Abs(o.Gap!.Value.Value - Math.Sqrt(9 + 64)) < 1e-6);
         var solid = Enclose([loft, .. found.Select(o => (IShape)Patch.Make([o.Loop!]).Value)]);
         Say("frustum", solid);
         Assert.True(solid.IsSuccess);
@@ -279,7 +281,7 @@ public class SewingTests(ITestOutputHelper output)
         var rest = faces.Where(f => !f.IsSame(corner)).ToList();
         var opening = Assert.Single(Openings(Shapes(rest)).Value);
         Assert.Equal(3, opening.Edges.Length);
-        Assert.True(opening.Gap > 0);   // the only opening: from its own other edges
+        Assert.True(opening.Gap?.Value > 0);   // the only opening: from its own other edges
         var beside = rest.Where(f => f.Edges().Any(opening.Contains)).ToList();
         Assert.Equal(3, beside.Count);
         var made = Patch.Make([opening.Loop!], new PatchOptions { TangentTo = [.. beside] });
@@ -325,7 +327,7 @@ public class SewingTests(ITestOutputHelper output)
         var opening = Assert.Single(Openings([sewn.Value]).Value);
         Assert.Equal(12, opening.Edges.Length);
         Assert.NotNull(opening.Loop);
-        Assert.True(opening.Gap > 0);   // the only opening: from its own other edges
+        Assert.True(opening.Gap?.Value > 0);   // the only opening: from its own other edges
     }
 
     [Fact]
@@ -439,13 +441,13 @@ public class SewingTests(ITestOutputHelper output)
         var walls = box.Faces().Where(f => !f.IsSame(top)).Select(f => (IShape)f).ToList();
         Opening rim = Openings(walls).Value.Single();
         Assert.Equal(4, rim.Edges.Length);
-        Assert.Equal(10, rim.Gap!.Value, 1e-9);
+        Assert.Equal(10, rim.Gap!.Value.Value, 1e-9);
         Part closed = Enclose([.. walls, new Patch([rim.Loop!])]).Value;
         Assert.Equal(4000, closed.Volume, 9);
         var lifted = top.Moved(Placement.Translation(new Vector3D(0, 0, 0.03)));
         Result<Part> open = Enclose([.. walls, lifted]);
         Assert.Equal(ModelingDiagnostics.EncloseOpen, open.Error!.Code);
-        Assert.Contains("0.03 mm at most from another opening's edges", open.Error.Message);
+        Assert.Contains("0.03 mm from another opening's edges at its widest (the largest measured", open.Error.Message);
         Result<Part> sewn = Enclose([.. walls, lifted], new EncloseOptions { Tolerance = 0.05 });
         Assert.Equal(0.03, V(sewn.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised), "gap"), 1e-6);
         Sketch quilt = Sew([.. walls]).Value;

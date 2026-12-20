@@ -194,6 +194,11 @@ public sealed record Kerf.Exchange.ThreeMfWriteOptions : IEquatable<ThreeMfWrite
   public string? Producer { get; init; }
 
 assembly Kerf.Kernel.Foundation
+public enum Kerf.AssuranceClass
+  Exact = 1
+  Proved = 2
+  Measured = 3
+  Unverified = 4
 public static class Kerf.Cancellation
   public static CancellationToken Current { get; }
   public static Cancellation.Scope Use(CancellationToken token)
@@ -257,6 +262,20 @@ public readonly record struct Kerf.DiagnosticValue : IEquatable<DiagnosticValue>
   public double Value { get; }
   public string Name { get; }
   public override string ToString()
+public readonly record struct Kerf.Figure : IEquatable<Figure>
+  public Figure(double Value, FigureBasis Basis)
+  public FigureBasis Basis { get; init; }
+  public bool IsBound { get; }
+  public bool IsStated { get; }
+  public double Value { get; init; }
+  public Figure Max(Figure other)
+  public override string ToString()
+public enum Kerf.FigureBasis
+  Exact = 1
+  Proved = 2
+  Measured = 3
+  AtLeast = 4
+  Estimate = 5
 public readonly struct Kerf.Geometry.Angle : IComparable, IComparable<Angle>, IEquatable<Angle>, IFormattable
   public double Degrees { get; }
   public double Radians { get; }
@@ -1865,13 +1884,13 @@ public sealed record Kerf.Construction.FillOptions : IEquatable<FillOptions>
   public int SamplesPerCurve { get; init; }
   public static FillOptions Default { get; }
 public sealed record Kerf.Construction.GordonSurface : IEquatable<GordonSurface>
-  public GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap, ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters, double Deviation)
+  public GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap, ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters, Figure Deviation)
   public BSplineSurface Surface { get; init; }
+  public Figure Deviation { get; init; }
   public ImmutableArray<double> GuideParameters { get; init; }
   public ImmutableArray<double> ProfileParameters { get; init; }
   public bool IsApproximate { get; init; }
   public double ContactGap { get; init; }
-  public double Deviation { get; init; }
 public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public HelixOptions()
   public Continuity Continuity { get; init; }

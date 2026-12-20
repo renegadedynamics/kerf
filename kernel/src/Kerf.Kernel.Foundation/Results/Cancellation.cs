@@ -116,6 +116,9 @@ public static class Cancellation
 
         internal Scope(AmbientScope<Entry> scope, TimeLimit? limit = null) => (_scope, _limit) = (scope, limit);
 
+        /// <summary>For tests: the source a <see cref="Within"/> scope's limit is joined by, to see it go once the scope ends.</summary>
+        internal CancellationTokenSource? LimitSourceForTests => _limit?.Source;
+
         /// <summary>Ends the scope, wherever it is disposed: on the flow that opened it, and in the tasks started from it.</summary>
         public void Dispose()
         {
@@ -140,6 +143,8 @@ public static class Cancellation
         public TimeLimit? Parent => parent;
 
         public CancellationToken Token => source.Token;
+
+        public CancellationTokenSource Source => source;
 
         /// <summary>
         /// Reached: its time has passed (by its timer, or by the clock, its source then cancelled here so the tokens joined

@@ -44,6 +44,9 @@ internal static class SewingGaps
                     set.Add(knots[k] + (knots[k + 1] - knots[k]) * j / (inside + 1));
             set.Add(b);
         }
+        // An offset curve's spans are its basis's, which aren't read here: its even points don't meet the every-span rule,
+        // so its figure is a least value too (FIG review, decision 97602)
+        capped |= Basis(curve) is OffsetCurve3D;
         list.AddRange(set);
         return list;
     }
@@ -97,7 +100,10 @@ internal static class SewingGaps
         // On a B-spline a peak may hide in any span: every local largest within half the largest is refined (up to
         // MostRefined); on other curves the largest few
         bool spline = Basis(curve) is BSplineCurve3D;
-        var peaks = local.Take(Refined).Concat(spline ? local.Skip(Refined).Where(i => values[i] >= 0.5 * largest).Take(MostRefined - Refined) : []);
+        var near = spline ? local.Skip(Refined).Where(i => values[i] >= 0.5 * largest).ToList() : [];
+        // More peaks within half the largest than the budget refines: the figure is a least value (FIG review, decision 97602)
+        capped |= near.Count > MostRefined - Refined;
+        var peaks = local.Take(Refined).Concat(near.Take(MostRefined - Refined));
         foreach (int i in peaks)
         {
             double lo = ts[Math.Max(0, i - 1)], hi = ts[Math.Min(ts.Count - 1, i + 1)];

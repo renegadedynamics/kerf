@@ -51,7 +51,7 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
         if (made.IsSuccess)
         {
             var r = made.Value.Report;
-            output.WriteLine($"deviation {r.Deviation:G3} exact {r.Exact} branches {r.Branches} start {r.Start} end {r.End}");
+            output.WriteLine($"deviation {r.Deviation.Value:G3} exact {r.Exact} branches {r.Branches} start {r.Start} end {r.End}");
             int over = Along(made.Value.Edge, 20000).Count(q => Math.Sqrt((q.X - 1) * (q.X - 1) + q.Y * q.Y) < 0.29);
             output.WriteLine($"points of the curve made over the hole: {over}");
         }
@@ -73,7 +73,7 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
         var made = ProjectedCurve.Make(Segment(P(-50, 0, 5), P(50, 0, 5)), [top]);
         Say("hole square", made);
         if (made.IsSuccess)
-            output.WriteLine($"deviation {made.Value.Report.Deviation:G3} exact {made.Value.Report.Exact} branches {made.Value.Report.Branches}");
+            output.WriteLine($"deviation {made.Value.Report.Deviation.Value:G3} exact {made.Value.Report.Exact} branches {made.Value.Report.Branches}");
         Assert.True(made.IsFailure, "joined across the hole");
         Assert.Equal(ModelingDiagnostics.IntersectionCount, made.Diagnostics.First(d => d.IsError).Code);
     }
@@ -90,9 +90,9 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
         {
             var r = made.Value.Report;
             double top = Along(made.Value.Edge, 20000).Max(q => q.Z);
-            output.WriteLine($"deviation {r.Deviation:G3} exact {r.Exact} branches {r.Branches} highest z {top}");
+            output.WriteLine($"deviation {r.Deviation.Value:G3} exact {r.Exact} branches {r.Branches} highest z {top}");
             // The boss top is at z = 4: the true projection is there over the boss
-            Assert.True(top > 3.9 || r.Deviation >= 2.9, $"curve stays on the plate (top {top}) with deviation {r.Deviation} claimed");
+            Assert.True(top > 3.9 || r.Deviation.Value >= 2.9, $"curve stays on the plate (top {top}) with deviation {r.Deviation.Value} claimed");
         }
     }
 
@@ -157,8 +157,8 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
             var pts = Along(made.Value.Edge, 200);
             double trueY = gap < 0 ? Math.Sqrt(2 * -gap - gap * gap) : 0;
             double worst = pts.Max(q => Math.Max(Math.Abs(q.Z), Math.Abs(Math.Abs(q.Y) - trueY)));
-            output.WriteLine($"deviation {r.Deviation:G3} exact {r.Exact} branches {r.Branches}; y {pts[0].Y:G3}; true |y| {trueY:G3}; off the true curve {worst:G3}");
-            Assert.True(r.Deviation >= worst, $"understated: {r.Deviation} vs {worst}");
+            output.WriteLine($"deviation {r.Deviation.Value:G3} exact {r.Exact} branches {r.Branches}; y {pts[0].Y:G3}; true |y| {trueY:G3}; off the true curve {worst:G3}");
+            Assert.True(r.Deviation.Value >= worst, $"understated: {r.Deviation.Value} vs {worst}");
         }
     }
 
@@ -200,9 +200,9 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
                 onSurf = Math.Max(onSurf, Math.Abs(q.Z - q.X * q.Y / 10) / Math.Sqrt(1 + (q.X * q.X + q.Y * q.Y) / 100));
                 onPlane = Math.Max(onPlane, Math.Abs(q.Z - (0.1 * q.X + 0.1 * q.Y - c)) / Math.Sqrt(1.02));
             }
-            output.WriteLine($"k {k}: deviation {r.Deviation:G3} exact {r.Exact} branches {r.Branches}; off the surface {onSurf:G3}, the plane {onPlane:G3}; plan distance to the true curve {worst:G3}; ends {made.Value.Edge.StartPoint()} {made.Value.Edge.EndPoint()}");
-            if (r.Deviation < worst)
-                bad.Add($"k {k}: {r.Deviation:G3} reported, {worst:G3} found");
+            output.WriteLine($"k {k}: deviation {r.Deviation.Value:G3} exact {r.Exact} branches {r.Branches}; off the surface {onSurf:G3}, the plane {onPlane:G3}; plan distance to the true curve {worst:G3}; ends {made.Value.Edge.StartPoint()} {made.Value.Edge.EndPoint()}");
+            if (r.Deviation.Value < worst)
+                bad.Add($"k {k}: {r.Deviation.Value:G3} reported, {worst:G3} found");
         }
         Assert.True(bad.Count == 0, string.Join("; ", bad));
     }
@@ -223,8 +223,8 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
         // Distance to the true front arc: the point at the same x, y = sqrt(9 − x²), z = 0.5 bounds it above; the circle's
         // radius error bounds it below
         double worst = Along(made.Value.Edge, 20000).Max(q => Math.Max(Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 3), Math.Abs(q.Z - 0.5)));
-        output.WriteLine($"deviation {r.Deviation:G3} found {worst:G3} pieces {r.Pieces} start {r.Start} end {r.End} branches {r.Branches} ends {made.Value.Edge.StartPoint()} {made.Value.Edge.EndPoint()}");
-        Assert.True(r.Deviation >= worst, $"understated {r.Deviation:G3} < {worst:G3}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3} found {worst:G3} pieces {r.Pieces} start {r.Start} end {r.End} branches {r.Branches} ends {made.Value.Edge.StartPoint()} {made.Value.Edge.EndPoint()}");
+        Assert.True(r.Deviation.Value >= worst, $"understated {r.Deviation.Value:G3} < {worst:G3}");
     }
 
     // ---- Time limits ----
@@ -316,8 +316,8 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess);
         var r = made.Value.Report;
         double worst = Along(made.Value.Edge, 4000).Max(q => Math.Max(Math.Abs(Math.Sqrt(q.X * q.X + q.Y * q.Y) - 2), Math.Abs(Math.Sqrt(q.X * q.X + q.Z * q.Z) - 2.5)));
-        output.WriteLine($"deviation {r.Deviation:G3} found {worst:G3} branches {r.Branches} pieces {r.Pieces}");
-        Assert.True(r.Deviation >= worst);
+        output.WriteLine($"deviation {r.Deviation.Value:G3} found {worst:G3} branches {r.Branches} pieces {r.Pieces}");
+        Assert.True(r.Deviation.Value >= worst);
         Assert.True(Along(made.Value.Edge).All(q => q.Z > 0));
     }
 
@@ -348,7 +348,7 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
             return;
         // Plan distance from the hyperbola (x − 1)(y − 1) = k, to first order: |g| / |grad g|
         double worst = Along(made.Value.Edge, 4000).Max(q => Math.Abs((q.X - 1) * (q.Y - 1) - k) / Math.Sqrt((q.X - 1) * (q.X - 1) + (q.Y - 1) * (q.Y - 1)));
-        output.WriteLine($"deviation {made.Value.Report.Deviation:G3}, plan distance to the true curve {worst:G3}");
+        output.WriteLine($"deviation {made.Value.Report.Deviation.Value:G3}, plan distance to the true curve {worst:G3}");
         Assert.True(worst <= 1e-6, $"accepted within 1e-6 but {worst:G3} from the true section");
     }
 }

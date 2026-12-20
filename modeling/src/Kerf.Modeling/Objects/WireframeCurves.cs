@@ -36,7 +36,9 @@ public sealed record ProjectionOptions
 /// <summary>What a <see cref="ProjectedCurve"/> is, measured after it was made.</summary>
 /// <param name="Deviation">The largest distance found between the curve made and the true projection of the curve given,
 /// in mm: each point checked is compared with the true projection of the given curve's point at the same place, found
-/// afresh (not one the fit passes through), between every two points the fit passes through.</param>
+/// afresh (not one the fit passes through), between every two points the fit passes through, the largest few refined to
+/// their peak. Not every knot span of the curve and faces given, nor every peak: <see cref="FigureBasis.AtLeast"/>, the
+/// truth may be larger (decision 97601).</param>
 /// <param name="AppliedTolerance">The tolerance it was held to, in mm.</param>
 /// <param name="Exact">Whether it is the true projection to rounding (a line projected onto a plane); otherwise it is a
 /// fit, and <see cref="ModelingDiagnostics.CurveApproximate"/> warns with the deviation.</param>
@@ -47,7 +49,7 @@ public sealed record ProjectionOptions
 /// <param name="Start">Where along the given curve the projection starts, as a fraction of its length (0 its start).</param>
 /// <param name="End">Where along the given curve it ends, as a fraction of its length (1 its end): less than the whole
 /// curve where the projection leaves the faces.</param>
-public sealed record ProjectionReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double Start, double End);
+public sealed record ProjectionReport(Figure Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double Start, double End);
 
 /// <summary>
 /// A curve projected onto faces, along a direction or square to them (decisions 94701 to 94705): one edge lying on the
@@ -149,7 +151,8 @@ public sealed record SectionCurveOptions
 /// a piece (the largest eight refined to their peak), the distance from each to a point of the true section that Newton's
 /// method finds on both surfaces at once from it, so at each point measured an upper bound of its distance to the true
 /// curve (not just to each surface, which understates it where the faces cross at a shallow angle); between those points
-/// it is sampled, not proved. From two views, as <see cref="ProjectionReport.Deviation"/>.</param>
+/// it is sampled, not proved, and only the largest few peaks are refined, so <see cref="FigureBasis.AtLeast"/>: the truth
+/// may be larger (decision 97601). From two views, as <see cref="ProjectionReport.Deviation"/>.</param>
 /// <param name="AppliedTolerance">The tolerance it was held to, in mm.</param>
 /// <param name="Exact">Whether it is the true curve to rounding (two planes' line, a plane's circle on a sphere); otherwise
 /// <see cref="ModelingDiagnostics.CurveApproximate"/> warns with the deviation.</param>
@@ -162,7 +165,7 @@ public sealed record SectionCurveOptions
 /// faces, whose curve is all of where they meet.</param>
 /// <param name="End">From two views, where along the first view's curve it ends (less than 1 where the views overlap over
 /// only part of it); null from two faces.</param>
-public sealed record SectionCurveReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double? Start, double? End);
+public sealed record SectionCurveReport(Figure Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double? Start, double? End);
 
 /// <summary>
 /// The curve where two faces meet, as one edge (decisions 94701 to 94705), or the two-view curve of two curves each seen

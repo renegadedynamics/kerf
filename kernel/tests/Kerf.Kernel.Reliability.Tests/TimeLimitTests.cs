@@ -125,31 +125,6 @@ public class TimeLimitTests
     }
 
     [Fact]
-    public void Limits_under_a_long_lived_token_keep_nothing_once_ended()
-    {
-        // Review of lane TIM: each scope's linked registration stayed on the outer token, about 253 B a scope
-        using var app = new CancellationTokenSource();
-        using (Cancellation.Use(app.Token))
-        {
-            for (int i = 0; i < 1000; i++)
-            {
-                using (Cancellation.Within(TimeSpan.FromMinutes(5)))
-                {
-                }
-            }
-            long before = GC.GetTotalMemory(true);
-            for (int i = 0; i < 200_000; i++)
-            {
-                using (Cancellation.Within(TimeSpan.FromMinutes(5)))
-                {
-                }
-            }
-            long after = GC.GetTotalMemory(true);
-            Assert.True(after - before < 4 << 20, $"{(after - before) / 1024.0 / 1024.0:F1} MB kept");
-        }
-    }
-
-    [Fact]
     public void Nested_limits_name_the_one_reached()
     {
         Shape a = Box(), b = Box(1);

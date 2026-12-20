@@ -1910,7 +1910,8 @@ internal static partial class ControlledLoft
         LargestTilt = Kerf.Geometry.Angle.FromRadians(Math.Max(path.SectionTilt, path.SurfaceTilt)),
         Tilts = [.. path.Tilts.Select(Kerf.Geometry.Angle.FromRadians)],
         LargestBlendTilt = Kerf.Geometry.Angle.FromRadians(path.BlendTilt),
-        Deviation = path.Deviation,
+        // At least (decision 97601): degree + 3 points a span, its peaks not refined
+        Deviation = new Figure(path.Deviation, FigureBasis.AtLeast),
         Fitted = path.Fitted,
         TightestRatio = path.TightestRatio,
         TightestRadius = path.TightestRatio > 0 ? path.TightestRadius : double.PositiveInfinity,

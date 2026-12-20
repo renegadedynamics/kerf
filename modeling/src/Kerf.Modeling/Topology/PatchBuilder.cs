@@ -836,7 +836,7 @@ internal static partial class PatchBuilder
                 && ShapeFactory.FromWire(wire, planarOnly: true).TryKeep(out var plane)
                 && Measured(PatchConstruction.Plane, plane, loop) is { } planar
                 && (!tangent || planar.Report.TangentAngle is { } a && a.Degrees <= options.AngularTolerance.Degrees)
-                && (!curved || planar.Report.CurvatureError <= options.CurvatureTolerance))
+                && (!curved || planar.Report.CurvatureError?.Value <= options.CurvatureTolerance))
                 return Finished(planar, plane, loop);
         }
 
@@ -850,7 +850,7 @@ internal static partial class PatchBuilder
         {
             var coons = Coons(sides);
             if (coons is { } face && !Folds(face) && Measured(PatchConstruction.Coons, face, loop) is { } measure
-                && measure.Report.Deviation <= tolerance)
+                && measure.Report.Deviation.Value <= tolerance)
                 return Finished(measure, face, loop);
         }
 
@@ -1107,9 +1107,9 @@ internal static partial class PatchBuilder
     }
 
     private static bool Within(PatchReport report, Loop loop) =>
-        report.Deviation <= loop.Tolerance
+        report.Deviation.Value <= loop.Tolerance
         && (report.TangentAngle is null || report.TangentAngle.Value.Degrees <= loop.Options.AngularTolerance.Degrees)
-        && (report.CurvatureError is null || report.CurvatureError <= loop.Options.CurvatureTolerance)
+        && (report.CurvatureError is null || report.CurvatureError.Value.Value <= loop.Options.CurvatureTolerance)
         && report.PointDeviations.All(d => d <= loop.Tolerance);
 
     // The plate's constraints: each edge, tangent (G1) to its face along that face's own edge where it has one
@@ -1400,16 +1400,16 @@ internal static partial class PatchBuilder
             var worst = report.Edges.Select((e, i) => (e, i)).Where(x => x.e.TangentAngle is not null).MaxBy(x => x.e.TangentAngle!.Value.Degrees);
             throw NotTangent(loop.Runs.First(r => r.Index == worst.i), angle.Degrees, options, report.Construction);
         }
-        if (report.CurvatureError is { } bent && !(bent <= options.CurvatureTolerance))
+        if (report.CurvatureError is { Value: var bent } && !(bent <= options.CurvatureTolerance))
         {
             var worst = measure.Curvatures.MaxBy(c => c.Error);
             throw NotCurved(loop.Runs.First(r => r.Index == worst.Run), worst.Error, worst.At, worst.Patch, worst.Face, report.Construction, options.CurvatureTolerance);
         }
-        var largest = report.Edges.Select((e, i) => (e, i)).MaxBy(x => x.e.Deviation);
-        if (largest.e.Deviation > tolerance)
+        var largest = report.Edges.Select((e, i) => (e, i)).MaxBy(x => x.e.Deviation.Value);
+        if (largest.e.Deviation.Value > tolerance)
             throw Refusal(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's {Name(report.Construction)} is {largest.e.Deviation:G3} mm off edge {largest.i + 1} of its boundary at its finest, more than its tolerance of {tolerance:G3} mm."),
-                [("deviation", largest.e.Deviation), ("tolerance", tolerance), ("edge", largest.i + 1)], largest.e.Boundary);
+                $"The patch's {Name(report.Construction)} is {largest.e.Deviation.Value:G3} mm off edge {largest.i + 1} of its boundary at its finest, more than its tolerance of {tolerance:G3} mm."),
+                [("deviation", largest.e.Deviation.Value), ("tolerance", tolerance), ("edge", largest.i + 1)], largest.e.Boundary);
         // Inside, a plate's face approximates the plate: off it past the tolerance there, or not known not to be, though it
         // meets its boundary (decision 3322)
         if (!(measure.Approximation <= tolerance))
@@ -1437,7 +1437,7 @@ internal static partial class PatchBuilder
         if (!validation.IsValid)
             throw Failures.Invalid(face, validation, $"The patch's {Name(report.Construction)}");
         double own = Math.Max(1e-7, loop.Runs.Max(r => r.Given.Tolerance));
-        if (largest.e.Deviation > own)
+        if (largest.e.Deviation.Value > own)
             WarningLog.Raise(Raised(report, face, largest.e, largest.i, own, tolerance, measure.Responded));
         return (face, report);
     }
@@ -1460,15 +1460,15 @@ internal static partial class PatchBuilder
         {
             double kept = face.SubShapes<Edge>().Select(e => e.Tolerance).DefaultIfEmpty(0).Max();
             said = string.Create(CultureInfo.InvariantCulture,
-                $"none of the patch's edges carries it (they keep tolerances of at most {kept:G3} mm): the distance is between the patch and the edges given, whose gaps it closed, so joining it to the faces those edges bound takes a tolerance of {edge.Deviation:G3}");
+                $"none of the patch's edges carries it (they keep tolerances of at most {kept:G3} mm): the distance is between the patch and the edges given, whose gaps it closed, so joining it to the faces those edges bound takes a tolerance of {edge.Deviation.Value:G3}");
         }
-        double inside = ResponseLimit * edge.Deviation;
+        double inside = ResponseLimit * edge.Deviation.Value;
         string within = responded
             ? string.Create(CultureInfo.InvariantCulture, $" Inside, the plate may be about {inside:G3} mm from the plate of the exact loop ({ResponseLimit:G2} times that distance, the most its checked response to its boundary allows, as far as that check shows), which may be more than its tolerance.")
             : "";
         var warning = Diagnostic.Warning(ModelingDiagnostics.PatchToleranceRaised, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's {Name(report.Construction)} is {edge.Deviation:G3} mm off edge {index + 1} of its boundary, within its tolerance of {tolerance:G3} mm but more than the edge's own {own:G3}: {said}.{within}"))
-            .WithValue("deviation", edge.Deviation).WithValue("tolerance", tolerance).WithValue("edge", index + 1);
+                $"The patch's {Name(report.Construction)} is {edge.Deviation.Value:G3} mm off edge {index + 1} of its boundary, within its tolerance of {tolerance:G3} mm but more than the edge's own {own:G3}: {said}.{within}"))
+            .WithValue("deviation", edge.Deviation.Value).WithValue("tolerance", tolerance).WithValue("edge", index + 1);
         if (responded)
             warning = warning.WithValue("inside", inside);
         return warning.WithShapes([edge.Boundary]);
@@ -1501,7 +1501,7 @@ internal static partial class PatchBuilder
         public bool Responded { get; init; }
 
         /// <summary>The larger of the boundary's deviation and the inside's, by which rungs are compared.</summary>
-        public double Off => double.IsNaN(Approximation) ? double.PositiveInfinity : Math.Max(Report.Deviation, Approximation);
+        public double Off => double.IsNaN(Approximation) ? double.PositiveInfinity : Math.Max(Report.Deviation.Value, Approximation);
     }
 
     // The largest value of f over [0, 1]: sampled at the sites given (every span of what it runs along, decision 96601;
@@ -1708,7 +1708,9 @@ internal static partial class PatchBuilder
                 (bent, bentAt) = (error, at);
                 curvatures.Add((run.Index, error, at, kp, kf));
             }
-            reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, deviation, run.Support, run.Match, angle, bent, bentAt);
+            // Measured (decision 97601): every knot span along the measure, every local peak refined (decision 96601)
+            reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, new Figure(deviation, FigureBasis.Measured), run.Support, run.Match, angle,
+                                                     bent is { } b ? new Figure(b, FigureBasis.Measured) : null, bentAt);
         }
         // Each point's distance from the face, within its boundary: a point the surface passes through only beyond the
         // boundary is outside the loop
@@ -1728,9 +1730,9 @@ internal static partial class PatchBuilder
             deviations[k] = MeasureOperations.Distance(face, ShapeFactory.VertexAt(points[k])).TryGetValue(out var d) ? d.Value : double.PositiveInfinity;
             outside[k] = gap <= loop.Tolerance;
         }
-        var report = new PatchReport(construction, loop.Sides, loop.Tolerance, reports.Max(r => r.Deviation),
+        var report = new PatchReport(construction, loop.Sides, loop.Tolerance, reports.Aggregate(default(Figure), (most, r) => most.Max(r.Deviation)),
                                      largestAngle is { } a ? Angle.FromDegrees(a) : null, [.. reports], [.. deviations],
-                                     curvatures.Count == 0 ? null : curvatures.Max(c => c.Item2));
+                                     curvatures.Count == 0 ? null : new Figure(curvatures.Max(c => c.Item2), FigureBasis.Measured));
         return new Measure(report, [.. outside], [.. gaps]) { Curvatures = curvatures.ToImmutable() };
     }
 

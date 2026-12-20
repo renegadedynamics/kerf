@@ -157,7 +157,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     }
 
     private void Say(string name, Patch patch, long ms) =>
-        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, {ms} ms, deviation {patch.Report.Deviation / patch.Report.AppliedTolerance:G3} T, angle {patch.Report.TangentAngle?.Degrees:G3}°, curvature error {patch.Report.CurvatureError:G3}"));
+        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, {ms} ms, deviation {patch.Report.Deviation.Value / patch.Report.AppliedTolerance:G3} T, angle {patch.Report.TangentAngle?.Degrees:G3}°, curvature error {patch.Report.CurvatureError?.Value:G3}"));
 
     // ---- Holes closed curvature continuous ----
 
@@ -180,15 +180,18 @@ public class PatchCurvatureTests(ITestOutputHelper output)
         Say($"{n}-gon in z = {a} x² + {b} y²", made.Value, ms);
         Assert.Equal(PatchConstruction.Variational, report.Construction);
         Assert.Equal(n, report.Sides);
-        Assert.True(report.Deviation <= report.AppliedTolerance && report.TangentAngle!.Value.Degrees <= 0.01);
+        Assert.True(report.Deviation.Value <= report.AppliedTolerance && report.TangentAngle!.Value.Degrees <= 0.01);
         Assert.All(report.Edges, e => Assert.True(e.CurvatureError is not null && e.CurvatureErrorAt is not null));
         var face = made.Value.Faces().Single();
         Assert.True(face.Validate().IsValid);
         double here = Against(face, hole, Enumerable.Range(0, n), a, b);
         output.WriteLine(FormattableString.Invariant($"measured here against the closed form: {here:G3}"));
-        Assert.True(report.CurvatureError <= 1e-3, $"{report.CurvatureError}");
+        Assert.True(report.CurvatureError?.Value <= 1e-3, $"{report.CurvatureError?.Value}");
+        // Measured along every span, every peak refined (decision 97601)
+        Assert.Equal(FigureBasis.Measured, report.CurvatureError!.Value.Basis);
+        Assert.All(report.Edges, e => Assert.Equal(FigureBasis.Measured, e.CurvatureError!.Value.Basis));
         Assert.True(here <= 1e-3, $"{here}");
-        Assert.True(here <= 1.5 * report.CurvatureError!.Value + 1e-9, $"{here} against the report's {report.CurvatureError}");
+        Assert.True(here <= 1.5 * report.CurvatureError!.Value.Value + 1e-9, $"{here} against the report's {report.CurvatureError?.Value}");
     }
 
     [Fact]
@@ -203,7 +206,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
         var report = made.Value.Report;
         Say("mixed", made.Value, ms);
         Assert.Equal(PatchConstruction.Variational, report.Construction);
-        Assert.True(report.Edges[0].CurvatureError <= 1e-3 && report.Edges[2].CurvatureError <= 1e-3);
+        Assert.True(report.Edges[0].CurvatureError?.Value <= 1e-3 && report.Edges[2].CurvatureError?.Value <= 1e-3);
         Assert.Null(report.Edges[1].CurvatureError);
         Assert.Null(report.Edges[3].CurvatureError);
         Assert.True(report.TangentAngle!.Value.Degrees <= 0.01);
@@ -224,7 +227,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess);
         Say("window", made.Value, ms);
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
-        Assert.True(made.Value.Report.CurvatureError <= 1e-9, $"{made.Value.Report.CurvatureError}");
+        Assert.True(made.Value.Report.CurvatureError?.Value <= 1e-9, $"{made.Value.Report.CurvatureError?.Value}");
         Assert.True(made.Value.Faces().Single().ToSurface().Value.TryGetCylinder(out var cylinder) && Math.Abs(cylinder.Radius - 10) <= 1e-9);
     }
 

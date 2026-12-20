@@ -637,7 +637,8 @@ internal static class CurveTracer
         double from = source.Fraction(chosen[0].S.T), to = source.Fraction(chosen[^1].S.T);
         if (source.Closed && chosen[^1].S.T > source.Count)
             to = source.Fraction(chosen[^1].S.T - source.Count);
-        return (EdgeExtensions.FromCurve(curve), new ProjectionReport(deviation, tolerance, exact, branches, pieces, from, to));
+        // At least (decision 97601): sampled between the fit's points, only the largest few peaks refined
+        return (EdgeExtensions.FromCurve(curve), new ProjectionReport(new Figure(deviation, FigureBasis.AtLeast), tolerance, exact, branches, pieces, from, to));
     }
 
     private static void Approximate(double deviation, double tolerance) =>
@@ -1067,7 +1068,8 @@ internal static class CurveTracer
         bool exact = deviation <= RoundingShare * Math.Max(1, size);
         if (!exact)
             Approximate(deviation, tolerance);
-        return (edge, new SectionCurveReport(deviation, tolerance, exact, chains.Count, chain.Count, null, null));
+        // At least (decision 97601): 128 points a piece and eight a knot span, only the largest eight refined
+        return (edge, new SectionCurveReport(new Figure(deviation, FigureBasis.AtLeast), tolerance, exact, chains.Count, chain.Count, null, null));
     }
 
     // Where a section is measured: evenly, and at eighths of every span of its B-spline (the kernel's approximation, whose

@@ -1620,7 +1620,7 @@ internal static partial class ControlledLoft
                     [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], given[s]);
         // A curvature end's bending as measured on the surfaces, or the loft is refused, naming where (decision 3260)
         foreach (var (report, s) in new[] { (startReport, 0), (endReport, count - 1) })
-            if (report?.CurvatureFromRequested is { } bent)
+            if (report?.CurvatureFromRequested is { Value: var bent })
             {
                 // Far from the origin (more than ten sizes, review 6's S1) the surfaces' rounding, about 1e-16 of their coordinates, is
                 // moved into their curvature by the high degrees an end asking curvature takes, and differs from point to
@@ -1681,7 +1681,7 @@ internal static partial class ControlledLoft
                     {
                         Hinting.Value = true;
                         var trial = Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects, refine.Budget).Report.Overshoot;
-                        return (trial.Proved, trial.Largest);
+                        return (trial.Proved, trial.Largest.Value);
                     }
                     catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
                     {
@@ -1715,7 +1715,8 @@ internal static partial class ControlledLoft
                     throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                         $"The loft strays {deviation:G3} mm from rail {i + 1} along its centerline, beyond {centerline.Tolerance:G3} mm."),
                         [("rail", i), ("largest", deviation), ("tolerance", centerline.Tolerance)]);
-                return report with { Crossings = [.. rails[i].Crossings], Deviation = deviation };
+                // At least (decision 97601): eight points a span, its peaks not refined
+                return report with { Crossings = [.. rails[i].Crossings], Deviation = new Figure(deviation, FigureBasis.AtLeast) };
             })];
         var (shape1, record, sides) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface, straight: shape == LoftInterpolation.Straight);
         // What later operations carry: the lateral faces' poles and degrees, from the columns' surfaces as the faces cut them
@@ -1731,7 +1732,8 @@ internal static partial class ControlledLoft
             Seams = [.. Enumerable.Range(0, count).Select(s => IsTip(s) ? centers[s] : sections[s - first].AtFraction(0, pairing))],
             Connectors = [.. c.Connectors.Select(x => first == 0 ? x : x with { Section = x.Section + first })],
             Twists = [.. twists],
-            PairingDeviation = departure.Largest,
+            // At least (decision 97601): even samples across each face, only the largest refined
+            PairingDeviation = new Figure(departure.Largest, FigureBasis.AtLeast),
             Start = startReport,
             End = endReport,
             LateralFaceCount = sides[0] == LoftLateralFaces.Split ? columnCount : 1,
@@ -3540,9 +3542,19 @@ internal static partial class ControlledLoft
         if (asked is SectionCondition.Curvature)
         {
             var (largest, at, alongEdge, alongAt, proved, bound) = CurvatureFromRequested(section, faces, columns, v, band, cache, loopSection);
-            report = report with { CurvatureFromRequested = largest, CurvatureFromRequestedAt = at, CurvatureAlongSection = alongEdge, CurvatureAlongSectionAt = alongAt, Proved = proved, CurvatureFromRequestedBound = proved ? bound : null };
-            // How far the section was brought onto its faces (decision 3221)
-            report = cache.Moved.TryGetValue(section.Index, out var moved) ? report with { SectionMoved = moved.Largest, SectionMovedAt = moved.At } : report with { SectionMoved = 0 };
+            // Measured (decision 97601): searched on every span of every face, every local largest refined (decision 3271).
+            // The proved bound says Measured too until the Taylor models' rounding is audited (ColumnsProved, decision 3207)
+            report = report with
+            {
+                CurvatureFromRequested = new Figure(largest, FigureBasis.Measured), CurvatureFromRequestedAt = at,
+                CurvatureAlongSection = new Figure(alongEdge, FigureBasis.Measured), CurvatureAlongSectionAt = alongAt, Proved = proved,
+                CurvatureFromRequestedBound = proved ? new Figure(bound, FigureBasis.Measured) : null,
+            };
+            // How far the section was brought onto its faces (decision 3221): found at four places between the fit's sites,
+            // not refined, so at least; nothing moved is an exact 0
+            report = cache.Moved.TryGetValue(section.Index, out var moved)
+                ? report with { SectionMoved = new Figure(moved.Largest, FigureBasis.AtLeast), SectionMovedAt = moved.At }
+                : report with { SectionMoved = new Figure(0, FigureBasis.Exact) };
         }
         return (report, fromAsked);
     }
@@ -3552,7 +3564,7 @@ internal static partial class ControlledLoft
     /// raised to the proved bound where that is larger (its place stays the search's largest); unchanged otherwise.
     /// </summary>
     private static LoftReport.EndReport? SparedReport(LoftReport.EndReport? report, bool spared) =>
-        spared && report is { Proved: true, CurvatureFromRequested: { } read, CurvatureFromRequestedBound: { } bound } && bound > read
+        spared && report is { Proved: true, CurvatureFromRequested: { } read, CurvatureFromRequestedBound: { } bound } && bound.Value > read.Value
             ? report with { CurvatureFromRequested = bound }
             : report;
 
