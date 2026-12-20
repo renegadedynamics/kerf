@@ -190,6 +190,41 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         Assert.DoesNotContain(unchecked_.Diagnostics, d => d.Code == ExchangeDiagnostics.ToleranceRaised);
     }
 
+    // The check measures a shape's edges side by side (lane SFX2): on one thread and on eight it finds the same edges with
+    // the same figures, in the same order, and raises the same (trj4_k1_geo-tc-214 read without the healing or the check)
+    [Fact]
+    public void The_check_is_the_same_on_any_number_of_threads()
+    {
+        string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "step", "trj4_k1_geo-tc-214.stp");
+        if (!File.Exists(path))
+        {
+            return;
+        }
+        Result<ModelNode> read;
+        using (StatedTolerances.Off())
+        {
+            read = Step.Read(path, new StepReadOptions { Heal = false });
+        }
+        Shape shape = read.Value.ToShape().Value;
+        var runs = new List<(int Measured, List<StatedTolerances.Raise> Raised, Shape Result)>();
+        foreach (int degree in new[] { 1, 8 })
+        {
+            using (global::Kerf.Engine.Foundation.OsdParallel.MaxDegreeOfParallelismScope(degree))
+            {
+                var audit = new StatedTolerances(1.0);
+                Shape result = audit.Checked(shape, "part");
+                runs.Add((audit.Measured, audit.Raised, result));
+            }
+        }
+        Assert.True(runs[0].Measured > 32, $"{runs[0].Measured} edges measured"); // past the serial threshold
+        Assert.Equal(runs[0].Measured, runs[1].Measured);
+        Assert.Equal(8, runs[0].Raised.Count);
+        Assert.Equal(runs[0].Raised, runs[1].Raised);
+        Assert.Equal(Tolerances(runs[0].Result), Tolerances(runs[1].Result));
+
+        static List<double> Tolerances(Shape s) => [.. s.AllEdges().Select(e => Tool.Tolerance(e))];
+    }
+
     // With the healing on (decision 98101), the file whose edges the base read stated furthest under (trj4_s1-ug-214: ten
     // edges at 1e-7 lying 0.315 off) reads with every edge's tolerance covering its measure, and nothing to raise
     [Fact]

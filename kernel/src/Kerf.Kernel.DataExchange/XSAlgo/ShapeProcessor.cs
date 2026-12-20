@@ -447,8 +447,13 @@ internal class ShapeProcessor
         bool sameRangeFlag = Tool.SameRange(tmpEdge);
         bool sameParameterFlag = Tool.SameParameter(tmpEdge);
 
+        // Kerf (decision 98101): FixSameParameter leaves an edge not SameParameter, at the tolerance it had, only where its
+        // curve strays from the 3D curve past ten times the edge's size and 1 (OCCT's always flags it): that curve is not
+        // nice whatever the tolerance says, so the projection is tried, and taken where it is SameParameter
+        bool isStray = !sameParameterFlag;
+
         // if result is not nice, try to call projection and take the best
-        if (tolerance > Math.Min(1.0, 2.0 * precision) || !sameRangeFlag)
+        if (tolerance > Math.Min(1.0, 2.0 * precision) || !sameRangeFlag || isStray)
         {
             // pdn trying to recompute pcurve
             Edge edgePr = MakeEdgeOnCurve(edge);
@@ -456,7 +461,7 @@ internal class ShapeProcessor
             edgeFixer.FixSameParameter(edgePr);
             double tolerancePr = Tool.Tolerance(edgePr);
             // pdn choose the best pcurve
-            if (tolerancePr < tolerance || !sameRangeFlag)
+            if ((tolerancePr < tolerance && !(isStray && !Tool.SameParameter(edgePr))) || !sameRangeFlag || (isStray && Tool.SameParameter(edgePr)))
             {
                 sameRangeFlag = Tool.SameRange(edgePr);
                 sameParameterFlag = Tool.SameParameter(edgePr);

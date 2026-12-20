@@ -777,6 +777,11 @@ internal partial class EdgeFixer : Transient
         double infinite = global::Kerf.Engine.Foundation.Precision.Infinite();
         double measured = has3d ? EdgeAnalysis.MeasuredSameParameterDeviation(edge, aFace) : maxdev;
         double stated = Honest(maxdev, measured, tol);
+        bool isNative = NativeSameParameterStatement.IsNative;
+        if (isNative)
+        {
+            stated = maxdev; // OCCT's statement, for the native comparisons (tests only)
+        }
 
         // if BRepLib was OK, compare and select the best variant
         if (sp)
@@ -801,6 +806,10 @@ internal partial class EdgeFixer : Transient
                 new BuildEdgeBuilder().CopyPCurves(edge, copyedge);
                 maxdev = brlTol;
                 stated = Honest(brlTol, brlMeasured, brlTol);
+                if (isNative)
+                {
+                    stated = brlTol;
+                }
                 sfst.SetTolerance(edge, stated, ShapeKind.Edge);
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE5);
             }

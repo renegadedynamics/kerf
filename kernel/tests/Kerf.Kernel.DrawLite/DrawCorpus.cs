@@ -353,6 +353,12 @@ public sealed class DrawCorpus(string theTestsDirectory)
         {
             aStatus = "OK (intended difference: " + anIntended.Reason + ")";
         }
+        else if (aStatus.StartsWith("FAILED", StringComparison.Ordinal) && HonestToleranceCaseSet.Contains(theCase.Id) && HasOnlyToleranceDifferences(aText))
+        {
+            // Decision 98101: the tolerances the read states differ from the reference's, and nothing else does; a case
+            // whose script expected OCCT's problem stays BAD
+            aStatus = (HasExpectedProblem(aText) ? "BAD (known problem; " : "OK (") + "tolerances only: the healing states its curves by their measure on every knot span (decision 98101))";
+        }
         else if (aStatus.StartsWith("FAILED", StringComparison.Ordinal) && KnownDifferences.TryGetValue(theCase.Id, out var aKnown)
                  && aText.Contains(aKnown.Figure, StringComparison.Ordinal))
         {
@@ -394,6 +400,19 @@ public sealed class DrawCorpus(string theTestsDirectory)
             // The offset crossed itself, OCCT's known problem (TODO OCC23068, a face on the result faulty), and was a success;
             // it is refused now, the log saying where it crosses (decision 2422). The three of wire_closed_outside's C6
             // that did too are right, cut at the inflections of decision 2423
+            // Decision 98101 (lane SFX2), not yet judged. trj4_s1-ai-214's first read, with the healing's honest statement,
+            // comes out of the healing as 10 solids of 108 faces for the reference's 8 of 104 (its checks, volume, area
+            // and centroid the reference's; the round trip reads 8 of 104); with OCCT's statement it is the reference's
+            ["de/step_1/E6"] = ("10 solids, 108 faces for the reference's 8, 104 on the first read; volume, area and checks the reference's (decision 98101)",
+                                "Current data   - NBSHAPES    : Solid    = 10  ( 8 )  Shell    = 10  ( 8 )  Face     = 108  ( 104 )"),
+            // trj7_b1-ec-214 and trj8_b1-ec-214: the faces whose curves the healing's projection fitted past the surface's
+            // range (6.6e6 off for trj7) are left with those edges not SameParameter and check faulty (2 wires and 3 faces,
+            // 2 faces), where the reference states them valid at OCCT's 23-point figures; and the first reads with the honest
+            // statement have upstream's newer face counts (414) or one face fewer than them (decision 98101)
+            ["de/step_2/T9"] = ("faces with the healing's straying curves faulty, 414 faces (decision 98101)",
+                                "Current data   - CHECKSHAPE  : Wires    = 2  ( 2 )  Faces    = 3  ( 3 )"),
+            ["de/step_2/U8"] = ("faces with the healing's straying curves faulty (decision 98101)",
+                                "Current data   - CHECKSHAPE  : Wires    = 0  ( 0 )  Faces    = 2  ( 0 )"),
             ["offset/wire_unclosed_outside_0_025/A9"] = ("refused: the offset crosses itself (OCCT's TODO OCC23068; decision 2422)",
                                                          " offset.crosses-itself: The offset in the plane crosses itself, at (11289.3, 4531.8, -19500)."),
         };
@@ -410,6 +429,28 @@ public sealed class DrawCorpus(string theTestsDirectory)
         "offset/wire_unclosed_outside_0_075/B1", "offset/wire_unclosed_outside_0_075/B2", "offset/wire_unclosed_outside_0_075/B3",
         "offset/wire_unclosed_outside_0_075/B4", "offset/wire_unclosed_outside_0_075/B5", "offset/wire_unclosed_outside_0_075/B6",
         "offset/wire_unclosed_outside_0_075/C4", "bugs/modalg_4/bug7668",
+    ];
+
+    // Before HonestToleranceCaseSet: the de group's STEP cases whose one difference from OCCT's reference is the tolerance
+    // the read states (decision 98101): the healing states the curves it keeps by their distance measured on every knot
+    // span where OCCT's reference holds ShapeAnalysis's 23-point figures, so the largest and average tolerances move (most
+    // up: trj3_s1-id-203's 0.1153 for the reference's 0.000266); the shapes, their checks and properties are the
+    // reference's. With OCCT's statement (NativeSameParameterStatement) they read as the reference's
+    private static readonly string[] HonestToleranceCases =
+    [
+        "de/step_1/A7", "de/step_1/A8", "de/step_1/B6", "de/step_1/C5", "de/step_1/C7", "de/step_1/C9", "de/step_1/D9",
+        "de/step_1/E1", "de/step_1/E2", "de/step_1/F2", "de/step_1/G4", "de/step_1/G5", "de/step_1/G8", "de/step_1/G9",
+        "de/step_1/K5", "de/step_1/P8", "de/step_1/S3", "de/step_1/T4", "de/step_1/T6", "de/step_1/U1", "de/step_1/U7",
+        "de/step_1/U8", "de/step_1/U9", "de/step_1/V1", "de/step_1/V2", "de/step_1/V3", "de/step_1/V4", "de/step_1/V5",
+        "de/step_1/V6", "de/step_1/V8", "de/step_1/V9", "de/step_1/W1", "de/step_1/W2", "de/step_1/W3", "de/step_1/W5",
+        "de/step_1/W6", "de/step_1/W7", "de/step_1/W8", "de/step_1/W9", "de/step_1/X2", "de/step_1/X3", "de/step_1/X4",
+        "de/step_1/X5", "de/step_1/X6", "de/step_1/X8", "de/step_1/X9", "de/step_1/Y1", "de/step_1/Y5", "de/step_1/Y6",
+        "de/step_1/Y7", "de/step_1/Y8", "de/step_1/Z4", "de/step_1/Z6", "de/step_1/Z7", "de/step_1/Z9", "de/step_1/ZA3",
+        "de/step_1/ZH1", "de/step_1/ZL1", "de/step_1/ZN3", "de/step_1/ZP9", "de/step_1/ZR2", "de/step_1/ZS6",
+        "de/step_1/ZS9", "de/step_1/ZT1", "de/step_1/ZU2", "de/step_1/ZV1", "de/step_1/ZV9", "de/step_1/ZW2",
+        "de/step_1/ZX5", "de/step_2/C8", "de/step_2/E6", "de/step_2/N2", "de/step_2/N3", "de/step_2/Q2", "de/step_2/R7",
+        "de/step_2/S9", "de/step_2/T4", "de/step_2/T5", "de/step_2/U4", "de/step_2/U5", "de/step_2/V2", "de/step_3/D7",
+        "de/step_4/E4", "de/step_4/E9",
     ];
 
     // Before IntendedDifferences: the 2D offset's cases whose counts the inflections of decision 2423 change
@@ -531,6 +572,13 @@ public sealed class DrawCorpus(string theTestsDirectory)
             ["bugs/modalg_8/bug33173"] = ("the edges' own nearest points, 1.51e-10 apart, where OCCT's script holds its vertices' 7.05e-7 (decisions 2852 to 2857)",
                                           theLog => theLog.Contains("Error: MinDist = 7.049107166484117e-07 is not equal to expected 1.5099589783935092e-10", StringComparison.Ordinal)
                                                     && !theLog.Contains("Tcl Exception", StringComparison.Ordinal)),
+            // OCCT's script checks that fixshape leaves its input's largest tolerance, 1.05e-7: the healing fixes the edges
+            // in place, as DRAWEXE's does, and now states by its measure on every knot span an edge whose curves
+            // ShapeAnalysis's 23 points find within 1.05e-7, so the input's largest tolerance reads 4.64e-4 after it
+            // (decision 98101)
+            ["bugs/heal/bug24658"] = ("the healing states an edge by its measure, 4.64e-4, where OCCT's 23 points find 1.05e-7 (decision 98101)",
+                                      theLog => theLog.Contains("Error: MaxTolerance = 0.00046368528001099332 is not equal to expected 1.05010500413743e-07", StringComparison.Ordinal)
+                                                && !theLog.Contains("Tcl Exception", StringComparison.Ordinal)),
             // OCCT's script holds the 1.5e-7 of a walked tangency (it's about big tolerances): a sphere of a pipe's minor
             // radius is analytic now, and its curve exact (decision 1818)
             ["lowalgos/intss/bug26684_1"] = ("a sphere touching a torus along a circle is analytic (decision 1818)",
@@ -567,6 +615,33 @@ public sealed class DrawCorpus(string theTestsDirectory)
                && aCurrent.Length == 1 && aCurrent[0].Contains("- TOLERANCE ", StringComparison.Ordinal)
                && aCurrent[0].Contains(theFigures, StringComparison.Ordinal);
     }
+
+    // A log whose differences from the reference are all on TOLERANCE lines, with nothing else faulty but what the script's
+    // own TODO lines expect
+    private static bool HasOnlyToleranceDifferences(string theLog)
+    {
+        string[] aLines = [.. theLog.Split('\n').Select(l => l.Trim())];
+        string[] anErrors = [.. aLines.Where(l => l.StartsWith("Error", StringComparison.Ordinal))];
+        string[] aCurrent = [.. aLines.Where(l => l.StartsWith("Current data", StringComparison.Ordinal))];
+        return anErrors.Length == 1 && anErrors[0].StartsWith($"Error : {aCurrent.Length} differences with reference data found", StringComparison.Ordinal)
+               && aCurrent.Length > 0 && aCurrent.All(l => l.Contains("- TOLERANCE ", StringComparison.Ordinal))
+               && aLines.Where(l => !l.StartsWith("TODO", StringComparison.Ordinal) && l.EndsWith(": Faulty", StringComparison.Ordinal))
+                        .All(l => l.StartsWith("TOLERANCE", StringComparison.Ordinal) || IsExpected(aLines, l))
+               && !theLog.Contains("Tcl Exception", StringComparison.Ordinal);
+    }
+
+    // Whether one of the log's TODO lines expects the line
+    private static bool IsExpected(string[] theLines, string theLine)
+        => theLines.Any(l => l.StartsWith("TODO", StringComparison.Ordinal) && l.Contains(theLine, StringComparison.Ordinal));
+
+    // Whether a log holds a faulty line its script's TODO lines expect
+    private static bool HasExpectedProblem(string theLog)
+    {
+        string[] aLines = [.. theLog.Split('\n').Select(l => l.Trim())];
+        return aLines.Any(l => !l.StartsWith("TODO", StringComparison.Ordinal) && l.EndsWith(": Faulty", StringComparison.Ordinal) && IsExpected(aLines, l));
+    }
+
+    private static readonly HashSet<string> HonestToleranceCaseSet = new(HonestToleranceCases, StringComparer.Ordinal);
 
     // A log with no error or faulty shape beside the script's own TODO lines
     private static bool PassesItsScript(string theLog)

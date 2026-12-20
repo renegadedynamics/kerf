@@ -175,12 +175,20 @@ public class StepReadCheckTests
         Result<ModelNode> read = Step.Read(aPath);
         Assert.True(read.IsSuccess, read.Error?.Message);
         Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.InvalidFace);
-        // and the tolerances its healing grew to reach its slivers' edges, 479.709 at most (decision 3380)
+        // and the tolerances its healing grew to reach its slivers' edges, 479.553 at most (decision 3380; 479.709 before
+        // decision 98101 left the straying curves not SameParameter)
         Diagnostic grown = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.ToleranceGrown);
         Assert.Equal(2, read.Diagnostics.Length);
         Assert.True(grown.TryGetValue("largest", out double largest) && largest > 400, grown.Message);
-        int invalid = read.Value.ToShape().Value.AllFaces().Count(face => !face.Validate().IsValid);
-        Assert.Equal(82, invalid);
-        Assert.StartsWith("82 faces of the STEP data are invalid as read", warning.Message, StringComparison.Ordinal);
+        var invalid = read.Value.ToShape().Value.AllFaces().Where(face => !face.Validate().IsValid).ToList();
+        // Decision 98101: 142 faces whose wires run four edges, about 480 long, each with a short edge (0.57) whose curve
+        // on the face the healing fitted 479.7 off it; stated at that tolerance before, each face checked valid by it.
+        // Past ten times its edge's size and 1 such a curve is left not SameParameter at the edge's own tolerance, and its
+        // face checks invalid
+        Assert.Equal(82, invalid.Count(face => face.AllEdges().Length <= 2));
+        Assert.Equal(142, invalid.Count(face => face.AllEdges().Length > 2
+                                                && face.AllEdges().Count(e => !global::Kerf.Engine.Topology.Brep.Tool.SameParameter(e)) == 1));
+        Assert.Equal(224, invalid.Count);
+        Assert.StartsWith("224 faces of the STEP data are invalid as read", warning.Message, StringComparison.Ordinal);
     }
 }

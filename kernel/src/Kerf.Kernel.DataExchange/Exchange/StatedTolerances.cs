@@ -18,7 +18,8 @@ namespace Kerf.Exchange;
 /// lines, every local peak refined (<see cref="EdgeAnalysis.MeasuredSameParameterDeviation"/>). An edge the measure finds
 /// further off than its tolerance states has its tolerance raised to 5% over the measure, and its vertices' to at
 /// least that, where that stays within the read's largest tolerance; past it (or where the measure fails) it is left as
-/// it is and counted as understated. The reads warn of both.
+/// it is and counted as understated. The reads warn of both. The edges are measured side by side on several threads
+/// and taken in their order, so the result is the same on any number of threads.
 /// </summary>
 internal sealed class StatedTolerances
 {
@@ -101,25 +102,40 @@ internal sealed class StatedTolerances
         Exploration.MapShapesAndAncestors(bare, ShapeKind.Edge, ShapeKind.Face, faces);
         var edges = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(bare, ShapeKind.Edge, edges, true);
+        // The edges not measured before, each once, measured side by side: each measure reads its edge and faces alone and
+        // goes into its own slot, so the figures are the same on any number of threads and are taken in the edges' order
+        var fresh = new List<int>();
+        var seen = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < edges.Count; i++)
+        {
+            TShape tEdge = edges[i].TShape()!;
+            if (!_edges.ContainsKey(tEdge) && seen.Add(tEdge))
+            {
+                fresh.Add(i);
+            }
+        }
+        var measures = new (double Measured, double Stated)[fresh.Count];
+        OsdParallel.For(0, fresh.Count, k =>
+        {
+            Cancellation.ThrowIfRequested();
+            Edge edge = ShapeCasts.Edge(edges[fresh[k]]);
+            int at = faces.IndexOf(edge);
+            measures[k] = Measure(edge, at >= 0 ? faces.ValueAt(at) : null);
+        }, fresh.Count < MeasuresInParallel);
+        for (int k = 0; k < fresh.Count; k++)
+        {
+            _edges[edges[fresh[k]].TShape()!] = measures[k];
+            if (!double.IsNaN(measures[k].Measured))
+            {
+                Measured++;
+            }
+        }
         var raise = new List<(int Index, double To)>();
         for (int i = 0; i < edges.Count; i++)
         {
-            if ((i & 63) == 63)
-            {
-                Cancellation.ThrowIfRequested();
-            }
             Edge edge = ShapeCasts.Edge(edges[i]);
             TShape tEdge = edge.TShape()!;
-            if (!_edges.TryGetValue(tEdge, out var known))
-            {
-                int at = faces.IndexOf(edge);
-                known = Measure(edge, at >= 0 ? faces.ValueAt(at) : null);
-                _edges[tEdge] = known;
-                if (!double.IsNaN(known.Measured))
-                {
-                    Measured++;
-                }
-            }
+            var known = _edges[tEdge];
             if (double.IsNaN(known.Measured) || known.Measured <= known.Stated)
             {
                 continue;
@@ -161,6 +177,9 @@ internal sealed class StatedTolerances
         _done[tShape] = result;
         return Placed(result, shape);
     }
+
+    // The fewest edges measured side by side: below this the threads cost more than they save
+    private const int MeasuresInParallel = 32;
 
     private static Shape Placed(in Shape bare, in Shape like)
     {
