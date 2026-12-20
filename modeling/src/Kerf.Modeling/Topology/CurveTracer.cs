@@ -1315,10 +1315,11 @@ internal static class CurveTracer
     /// The point of both surfaces that Newton's method reaches from <paramref name="q"/>, stepping each time the least
     /// distance that puts it on both tangent planes: its distance from q (plus what is left of its distance to either
     /// surface), and the sine of the surfaces' angle there; null where the normals are parallel to rounding before the
-    /// point is on both (the faces nearly tangent: no step settles it). Each step's foot on a surface is the nearer of the
-    /// kernel's projection and Gauss-Newton's from the last foot (or the seed given, a neighboring place's): the kernel's
-    /// projection can settle on a farther sheet (a narrow ridge's other flank a hundredth of a mm across), from which the
-    /// steps bounce and settle far off; the local foot keeps them on the sheet the curve lies on.
+    /// point is on both (the faces nearly tangent: no step settles it). Each step's foot on a surface is Gauss-Newton's from
+    /// the last foot (or the seed given, a neighboring place's), the kernel's projection taken only where that doesn't settle
+    /// (or there is no seed) and then the nearer: the kernel's projection can settle on a farther sheet (a narrow ridge's
+    /// other flank a hundredth of a mm across), from which the steps bounce and settle far off; the local foot keeps them on
+    /// the sheet the curve lies on. Any foot is a point of the surface, so the figure can only overstate by a foot's choice.
     /// </summary>
     private static (double D, double Sine, Point2D OnA, Point2D OnB)? Joint(Surface sa, Surface sb, Point3D q, double settled, double tolerance,
                                                                        Point2D? seedA = null, Point2D? seedB = null)
@@ -1349,15 +1350,18 @@ internal static class CurveTracer
         return null;
     }
 
-    // The nearer of the kernel's projection of x and Gauss-Newton's foot from `from` (see Joint); null where neither is found
+    // A foot of x on the surface (see Joint): from a seed, Gauss-Newton's from it, on the sheet the seed is on; without one,
+    // or where Gauss-Newton's steps don't settle, the kernel's projection too and the nearer. A foot is a point of the
+    // surface, so a point Newton's method reaches on both from such feet is a point of the true section: its distance from q
+    // can overstate the deviation there, never understate it
     private static (double U, double V, Point3D Point)? Foot(Surface s, Point3D x, Point2D? from)
     {
-        (double U, double V, Point3D Point)? best = s.TryProjectNearest(x, out var p) ? (p.U, p.V, p.Point) : null;
         if (from is not { } seed)
-            return best;
+            return s.TryProjectNearest(x, out var p0) ? (p0.U, p0.V, p0.Point) : null;
         var (ub, vb) = s.Bounds;
         double u = seed.X, v = seed.Y;
         var at = s.Evaluate(u, v);
+        bool settles = false;
         for (int i = 0; i < 30; i++)
         {
             var d = s.Derivatives(u, v, 1);
@@ -1365,14 +1369,25 @@ internal static class CurveTracer
             double a = su.Dot(su), b = su.Dot(sv), c = sv.Dot(sv), det = a * c - b * b;
             if (!(det > 1e-300))
                 break;
+            // Settled where the miss is square to the surface (to rounding of the point's coordinates)
+            double square = 1e-12 * (r.Magnitude + 1e-300) * Math.Sqrt(Math.Max(a, c));
+            if (Math.Abs(su.Dot(r)) <= square && Math.Abs(sv.Dot(r)) <= square)
+            {
+                settles = true;
+                break;
+            }
             double nu = Math.Clamp(u + (c * su.Dot(r) - b * sv.Dot(r)) / det, ub.Minimum, ub.Maximum);
             double nv = Math.Clamp(v + (a * sv.Dot(r) - b * su.Dot(r)) / det, vb.Minimum, vb.Maximum);
             var next = s.Evaluate(nu, nv);
+            // No nearer: stopped (a parameter bound, a seam), not settled; settled only where the miss is square (above)
             if (!(next.DistanceTo(x) < at.DistanceTo(x)))
                 break;
             (u, v, at) = (nu, nv, next);
         }
-        return best is { } g && g.Point.DistanceTo(x) <= at.DistanceTo(x) ? g : (u, v, at);
+        if (settles)
+            return (u, v, at);
+        (double U, double V, Point3D Point)? global = s.TryProjectNearest(x, out var p) ? (p.U, p.V, p.Point) : null;
+        return global is { } g && g.Point.DistanceTo(x) <= at.DistanceTo(x) ? g : (u, v, at);
     }
 
     private static Vector3D? Normal(Surface s, double u, double v)
