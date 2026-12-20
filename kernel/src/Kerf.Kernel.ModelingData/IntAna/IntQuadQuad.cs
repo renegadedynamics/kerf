@@ -391,15 +391,7 @@ internal class IntQuadQuad
         //-- Qxx x + Qyy y + Qzz z + 2 ( Qxy x y + Qxz x z + Qyz y z )
         //-- + 2 ( Qx x + Qy y + Qz z ) + Q1
         //----------------------------------------------------------------------
-        quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out q1);
-
-        //----------------------------------------------------------------------
-        //-- Writing the quadric coefficients in the reference frame
-        //-- associated with the Cylinder
-        //--                 Cyl.Position() -> Ax2
-        //----------------------------------------------------------------------
-        quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref q1,
-                             cyl.CoordinateSystem);
+        quad.LocalCoefficients(cyl.CoordinateSystem, out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out q1);
 
         //----------------------------------------------------------------------
         //-- Parameterization of Cylinder Cyl:
@@ -849,11 +841,10 @@ internal class IntQuadQuad
             _nextcurve[i] = 0;
         }
         //
-        quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out q1);
-        //
         CoordinateSystem tAx3 = cone.CoordinateSystem;
         tAx3 = tAx3.WithOrigin(cone.Apex);
-        quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref q1, tAx3);
+        // Kerf: made in the cone's system from the quadric's surface, not rewritten from its global coefficients (decision 97901)
+        quad.LocalCoefficients(tAx3, out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out q1);
         //
         tgAngle = 1.0 / (Math.Tan(cone.SemiAngle.Radians));
         //

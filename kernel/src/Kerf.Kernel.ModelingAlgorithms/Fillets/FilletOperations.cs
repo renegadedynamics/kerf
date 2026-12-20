@@ -361,6 +361,13 @@ public static class FilletOperations
                 }
             }
 
+            // Far from the origin, worked on near it (decision 97903): 1e8 away a fillet of radius 0.5 failed that built at the origin
+            if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
+            {
+                return Kerf.Construction.LocalFrame.Run(solid, shift, (local, toLocal) =>
+                    local.Fillet(given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) }), options, progress, cancellationToken));
+            }
+
             // What the geometry already settles (decision 1898): within tolerance of the limit is the limit, past it nothing fits
             FilletLimits.Fit? fit = null;
             EdgeFillet[] specs = given;

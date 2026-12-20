@@ -67,9 +67,19 @@ internal class IntConicQuad
         _nbpts = 0;
 
         l.Direction.Coord(out lx, out ly, out lz);
-        l.Origin.Coord(out lx0, out ly0, out lz0);
 
-        quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
+        // Kerf (decision 97901): the polynomial is made in a system at the point of the line nearest the quadric's anchor (a
+        // sphere's centre, the nearest point of an axis), with the quadric's coefficients made there from its surface: in the
+        // global system the constant term is the difference of numbers of the size of the squared distance from the origin,
+        // and 1e6 from it a line met a sphere of radius 10 1e-4 off. The line's parameter is counted from its own origin still
+        Point3D lineOrigin = l.Origin;
+        Vector3D along = new(l.Direction);
+        Point3D anchor = quad.Anchor(lineOrigin);
+        double shift = new Vector3D(lineOrigin, anchor).Dot(along);
+        Point3D frameOrigin = lineOrigin.Translated(along * shift);
+        quad.LocalCoefficients(new CoordinateSystem(frameOrigin, new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)),
+                               out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
+        lx0 = ly0 = lz0 = 0;
 
         double a0 = (qCte + qxx * lx0 * lx0 + qyy * ly0 * ly0 + qzz * lz0 * lz0
                      + 2.0 * (lx0 * (qx + qxy * ly0 + qxz * lz0) + ly0 * (qy + qyz * lz0) + qz * lz0));
@@ -98,8 +108,8 @@ internal class IntConicQuad
                 for (int i = 1; i <= _nbpts; i++)
                 {
                     double t = linQuadPol.Value(i);
-                    _paramonc[i - 1] = t;
-                    _pnts[i - 1] = new Point3D(lx0 + lx * t, ly0 + ly * t, lz0 + lz * t);
+                    _paramonc[i - 1] = t + shift;
+                    _pnts[i - 1] = frameOrigin.Translated(along * t);
                 }
             }
         }
@@ -128,9 +138,7 @@ internal class IntConicQuad
         //----------------------------------------------------------------------
         _done = _inquadric = _parallel = false;
 
-        quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
-        quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref qCte,
-                             new CoordinateSystem(c.Frame));
+        quad.LocalCoefficients(new CoordinateSystem(c.Frame), out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
 
         double r = c.Radius;
         double rr = r * r;
@@ -195,9 +203,7 @@ internal class IntConicQuad
         //-- We obtain a polynomial in Cos[t] and Sin[t] of degree 2
         //----------------------------------------------------------------------
 
-        quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
-        quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref qCte,
-                             new CoordinateSystem(e.Frame));
+        quad.LocalCoefficients(new CoordinateSystem(e.Frame), out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
 
         double R = e.MajorRadius;
         double r = e.MinorRadius;
@@ -261,9 +267,7 @@ internal class IntConicQuad
         //-- We obtain a polynomial in y of degree 4
         //----------------------------------------------------------------------
 
-        quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
-        quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref qCte,
-                             new CoordinateSystem(p.Frame));
+        quad.LocalCoefficients(new CoordinateSystem(p.Frame), out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
 
         double f = p.FocalLength;
         double Un_Sur_2p = 0.25 / f;
@@ -321,9 +325,7 @@ internal class IntConicQuad
         //-- We obtain a polynomial in Exp[t] of degree 4
         //----------------------------------------------------------------------
 
-        quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
-        quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref qCte,
-                             new CoordinateSystem(h.Frame));
+        quad.LocalCoefficients(new CoordinateSystem(h.Frame), out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
 
         double R = h.MajorRadius;
         double r = h.MinorRadius;

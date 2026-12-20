@@ -39,6 +39,24 @@ internal sealed class Quadric
     private double _cCte;
     private readonly NCollection_List<Point3D> _specialPoints = new();
 
+    // Kerf: the surface the coefficients were made from, so they can be made again in another system from the surface moved
+    // into it (LocalCoefficients) rather than from the global coefficients, whose constant term far from the origin is the
+    // difference of numbers of the size of the squared distance and loses its digits
+    private Kind _kind;
+    private Plane3D _plane;
+    private Cylinder3D _cylinder;
+    private Cone3D _cone;
+    private Sphere3D _sphere;
+
+    private enum Kind
+    {
+        None,
+        Plane,
+        Cylinder,
+        Cone,
+        Sphere,
+    }
+
     //----------------------------------------------------------------------
     //-- Empty Quadric
     //----------------------------------------------------------------------
@@ -60,21 +78,24 @@ internal sealed class Quadric
     /// <summary>Initializes the quadric with a plane.</summary>
     public void SetQuadric(in Plane3D p)
     {
-        p.Coefficients(out _cx, out _cy, out _cz, out _cCte);
-        _cx *= 0.5;
-        _cy *= 0.5;
-        _cz *= 0.5;
-        _cxx = _cyy = _czz = _cxy = _cxz = _cyz = 0.0;
+        PlaneCoefficients(p, out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        (_kind, _plane) = (Kind.Plane, p);
     }
 
     /// <summary>Creates a quadric from a plane.</summary>
     public Quadric(in Plane3D p)
     {
-        p.Coefficients(out _cx, out _cy, out _cz, out _cCte);
-        _cx *= 0.5;
-        _cy *= 0.5;
-        _cz *= 0.5;
-        _cxx = _cyy = _czz = _cxy = _cxz = _cyz = 0.0;
+        SetQuadric(p);
+    }
+
+    private static void PlaneCoefficients(in Plane3D p, out double cxx, out double cyy, out double czz, out double cxy, out double cxz,
+                                          out double cyz, out double cx, out double cy, out double cz, out double cCte)
+    {
+        p.Coefficients(out cx, out cy, out cz, out cCte);
+        cx *= 0.5;
+        cy *= 0.5;
+        cz *= 0.5;
+        cxx = cyy = czz = cxy = cxz = cyz = 0.0;
     }
 
     //----------------------------------------------------------------------
@@ -85,12 +106,13 @@ internal sealed class Quadric
     public void SetQuadric(in Cylinder3D cyl)
     {
         cyl.Coefficients(out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        (_kind, _cylinder) = (Kind.Cylinder, cyl);
     }
 
     /// <summary>Creates a quadric from a cylinder.</summary>
     public Quadric(in Cylinder3D cyl)
     {
-        cyl.Coefficients(out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        SetQuadric(cyl);
     }
 
     //----------------------------------------------------------------------
@@ -107,6 +129,7 @@ internal sealed class Quadric
     public void SetQuadric(in Cone3D cone)
     {
         cone.Coefficients(out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        (_kind, _cone) = (Kind.Cone, cone);
         double vParam = -cone.ReferenceRadius / Math.Sin(cone.SemiAngle.Radians);
         _specialPoints.Append(global::Kerf.Engine.Geometry.ElSLib.Value(0.0, vParam, cone));
     }
@@ -119,6 +142,7 @@ internal sealed class Quadric
     public void SetQuadric(in Sphere3D sph)
     {
         sph.Coefficients(out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
+        (_kind, _sphere) = (Kind.Sphere, sph);
         _specialPoints.Append(global::Kerf.Engine.Geometry.ElSLib.Value(0.0, -M_PI_2, sph));
         _specialPoints.Append(global::Kerf.Engine.Geometry.ElSLib.Value(0.0, M_PI_2, sph));
     }
@@ -269,6 +293,67 @@ internal sealed class Quadric
         _CXZ = cxz;
         _CYZ = cyz;
         _CCte = ccte;
+    }
+
+    /// <summary>
+    /// Kerf: the coefficients of the quadric's equation in the system <paramref name="axis"/>, made from its surface moved
+    /// into that system: translated by the system's origin first, which loses nothing where the surface lies near it, then
+    /// turned. <see cref="NewCoefficients"/> rewrites the global coefficients instead, whose constant term (a sphere's
+    /// |c|² − r²) and the terms it is rewritten with are of the size of the squared distance from the origin, so that 1e6 from
+    /// it a sphere of radius 10 kept about 1e-4 of its radius's digits, and 1e8 from it none.
+    /// </summary>
+    internal void LocalCoefficients(in CoordinateSystem axis, out double cxx, out double cyy, out double czz, out double cxy,
+                                    out double cxz, out double cyz, out double cx, out double cy, out double cz, out double cCte)
+    {
+        var shift = new Vector3D(-axis.Origin.X, -axis.Origin.Y, -axis.Origin.Z);
+        Transform3D turn = Transform3D.ChangeOfCoordinates(axis.Translated(shift));
+        switch (_kind)
+        {
+            case Kind.Plane:
+                PlaneCoefficients(_plane.Translated(shift).Transformed(turn), out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                return;
+            case Kind.Cylinder:
+                _cylinder.Translated(shift).Transformed(turn).Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                return;
+            case Kind.Cone:
+                _cone.Translated(shift).Transformed(turn).Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                return;
+            case Kind.Sphere:
+                _sphere.Translated(shift).Transformed(turn).Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                return;
+            default:
+                Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+                NewCoefficients(ref cxx, ref cyy, ref czz, ref cxy, ref cxz, ref cyz, ref cx, ref cy, ref cz, ref cCte, axis);
+                return;
+        }
+    }
+
+    /// <summary>Kerf: the point a frame for <see cref="LocalCoefficients"/> is best placed at for points near
+    /// <paramref name="near"/>: a sphere's centre, the point of a cylinder's or cone's axis nearest it, or the point of the
+    /// plane nearest it; <paramref name="near"/> itself for an empty quadric.</summary>
+    internal Point3D Anchor(in Point3D near)
+    {
+        switch (_kind)
+        {
+            case Kind.Sphere:
+                return _sphere.Origin;
+            case Kind.Cylinder:
+                return OnAxis(_cylinder.Axis, near);
+            case Kind.Cone:
+                return OnAxis(_cone.Axis, near);
+            case Kind.Plane:
+                Point3D o = _plane.Origin;
+                Vector3D n = new(_plane.Axis.Direction);
+                return near.Translated(n * -new Vector3D(o, near).Dot(n));
+            default:
+                return near;
+        }
+
+        static Point3D OnAxis(in Axis3D axis, in Point3D p)
+        {
+            Vector3D d = new(axis.Direction);
+            return axis.Origin.Translated(d * new Vector3D(axis.Origin, p).Dot(d));
+        }
     }
 
     /// <summary>The special points (singularities): a cone's apex, a sphere's poles. A copy.</summary>

@@ -1049,7 +1049,10 @@ internal static class CurveTracer
         // point of the true curve, and its distance is the deviation there (the distance to each surface alone understates
         // it by up to one over the sine of their angle)
         Surface sa = a.AsSurface(), sb = b.AsSurface();
-        double settled = 1e-12 * Math.Max(1, size);
+        // Nor finer than the coordinates' rounding allows (decision 97902): 1e6 from the origin a point is known only to about
+        // 2e-10, and Newton's method held to 1e-12 of the size never settled there, which was called a tangency
+        double floor = RoundingFloor(boxA.Union(boxB));
+        double settled = Math.Max(1e-12 * Math.Max(1, size), floor);
         double deviation = 0, sine = 0;
         var worst = curve.Evaluate(curve.FirstParameter);
         var widest = worst;
@@ -1100,7 +1103,7 @@ internal static class CurveTracer
                 At(widest, ("angle", Math.Asin(Math.Min(1, sine)))), given);
         if (deviation > tolerance)
             throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
-                    $"The section is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}, more than its tolerance of {tolerance:G3}."),
+                    $"The section is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}, more than its tolerance of {tolerance:G3}{(deviation <= floor ? $" (no point of it can be placed finer than {floor:G3} there, the coordinates' rounding: 50 times the double precision of their largest, {RoundingFloorReach(boxA.Union(boxB)):G3})" : "")}."),
                 At(worst, ("deviation", deviation), ("tolerance", tolerance)), given);
         bool exact = deviation <= RoundingShare * Math.Max(1, size);
         if (!exact)
@@ -1127,6 +1130,14 @@ internal static class CurveTracer
         }
         return [.. at];
     }
+
+    // The numeric floor (the owner's rule): 50 times the double precision of the largest coordinate a box reaches, the
+    // finest a point there can be placed or measured
+    private static double RoundingFloor(BoundingBox box) => 50 * 2.220446049250313e-16 * RoundingFloorReach(box);
+
+    private static double RoundingFloorReach(BoundingBox box) =>
+        Math.Max(Math.Max(Math.Max(Math.Abs(box.Minimum.X), Math.Abs(box.Maximum.X)), Math.Max(Math.Abs(box.Minimum.Y), Math.Abs(box.Maximum.Y))),
+                 Math.Max(Math.Abs(box.Minimum.Z), Math.Abs(box.Maximum.Z)));
 
     /// <summary>
     /// The point of both surfaces that Newton's method reaches from <paramref name="q"/>, stepping each time the least
