@@ -1,0 +1,150 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Healing.Checks;
+using Kerf.Engine.Measurement;
+using Kerf.Engine.Offsets;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Offsets;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests;
+
+/// <summary>
+/// A thick solid that came out as its input is refused, never a success (decision 98501), and made again with the arc join's
+/// pipes fitted more closely (decision 98502). OCCT's CHE900 part (offset/shape/A1, <c>offsetshape result s -5 s_1</c>) came
+/// out of the 3D offset as the restored solid itself, 9 faces and 2.80312e7, "performed successfully" (OCCT's own script holds
+/// that volume): with the pipes at OCCT's 1e-4 the offset's twelve faces made four shells with free edges, the 3D unwinding
+/// kept only the opening's face, and glued to the kept faces it closed the input again; OCCT took the count of faces equal to
+/// the input's for a null offset.
+/// </summary>
+public class ThickSolidGaveItsInputTests
+{
+    private static Shape? Dataset(string file)
+    {
+        string path = Path.Combine(typeof(ThickSolidGaveItsInputTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+                                       .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", file);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+        return BrepTools.Read(out Shape shape, path) ? shape : null;
+    }
+
+    // The part and its first face, as Draw's explode numbers it (s_1, the opening)
+    private static (Shape Part, Face Opening) Part()
+    {
+        Shape part = Dataset("CHE900_hkg60iob.rle") ?? throw new InvalidOperationException("OCCT's test data is missing: run tools/get-occt-testdata.ps1");
+        return (part, ShapeCasts.Face(new Explorer(part, ShapeKind.Face).Current()));
+    }
+
+    private static double Area(in Shape shape)
+    {
+        var properties = new Properties();
+        MassPropertiesBuilder.SurfaceProperties(shape, properties);
+        return properties.Mass();
+    }
+
+    private static MakeOffset ThickSolid(Shape part, Face opening, bool triesTighterPipes)
+    {
+        var maker = new MakeOffset { TriesTighterPipes = triesTighterPipes };
+        maker.Initialize(part, -5, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, JoinKind.Arc);
+        maker.AddFace(opening);
+        maker.MakeThickSolid();
+        return maker;
+    }
+
+    // The wall is the one asked for: valid, inside the part, and holding between 5 times its inner faces' area and 5 times the
+    // part's kept faces' (the faces it is moved from sweep at most that, and at least the faces it reaches)
+    private static void AssertTheWall(Shape part, Face opening, Shape wall)
+    {
+        Assert.Equal(ShapeKind.Solid, wall.Type);
+        Assert.True(new Analyzer(wall).IsValid());
+        double volume = BRepOffset_MakeOffsetTests.Volume(wall);
+        double kept = Area(part) - Area(opening);
+        // the inner faces: all the wall's but the kept ones (their area is the part's less the opening's) and the rim, the new face
+        // in the opening's plane (z = 0)
+        double rim = BRepOffset_MakeOffsetTests.SubShapes(wall, ShapeKind.Face)
+                                               .Where(f => f.BoundsOrThrow(optimal: true) is var box && box.Maximum.Z - box.Minimum.Z < 1e-6 && Math.Abs(box.Maximum.Z) < 1e-6)
+                                               .Sum(f => Area(f));
+        double inner = Area(wall) - kept - rim;
+        Assert.InRange(rim, 1, Area(opening));
+        Assert.InRange(volume, 5 * inner * (1 - 1e-4), 5 * kept * (1 + 1e-4));
+        // the 5 mm wall, nothing like the part's 2.80312e7
+        Assert.Equal(2.12816e6, volume, 2.12816e6 * 1e-5);
+        double common = BRepOffset_MakeOffsetTests.Volume(((Solid)part.AllSolids()[0]).Intersect(wall).Value.Shape);
+        Assert.Equal(volume, common, volume * 1e-4);
+    }
+
+    [Fact]
+    public void The_CHE900_parts_wall_is_made_with_closer_pipes()
+    {
+        (Shape part, Face opening) = Part();
+        MakeOffset maker = ThickSolid(part, opening, triesTighterPipes: true);
+        Assert.True(maker.IsDone, maker.Error().ToString());
+        Assert.False(maker.GaveItsInput);
+        Assert.Equal(1.0e-5, maker.PipeFit, 1e-12);
+        Assert.Equal(20, BRepOffset_MakeOffsetTests.SubShapes(maker.Shape(), ShapeKind.Face).Count);
+        AssertTheWall(part, opening, maker.Shape());
+    }
+
+    [Fact]
+    public void The_CHE900_part_given_back_at_OCCTs_fit_is_refused()
+    {
+        (Shape part, Face opening) = Part();
+        MakeOffset maker = ThickSolid(part, opening, triesTighterPipes: false);
+        Assert.False(maker.IsDone);
+        Assert.True(maker.GaveItsInput);
+        Assert.Equal(global::Kerf.Engine.Offsets.Error.UnknownError, maker.Error());
+        Assert.Equal(1.0e-4, maker.PipeFit, 1e-12);
+    }
+
+    [Fact]
+    public void The_public_hollow_makes_the_CHE900_parts_wall_checked_or_not()
+    {
+        (Shape part, Face opening) = Part();
+        Solid solid = (Solid)part.AllSolids()[0];
+        foreach (bool check in new[] { true, false })
+        {
+            Result<ShapeWithHistory<Solid>> wall = solid.Hollow([opening], -5, new OffsetOptions { CheckResult = check });
+            Assert.True(wall.IsSuccess, string.Join("; ", wall.Diagnostics.Select(d => d.Message)));
+            AssertTheWall(part, opening, wall.Value.Shape);
+        }
+    }
+
+    // Near misses: thick solids whose faces were never given back, with no pipes to fit, keep OCCT's first run and their
+    // closed-form volumes, as many faces open as kept and more
+    [Theory]
+    [InlineData(1, 1000 - 8 * 8 * 9)]
+    [InlineData(3, 1000 - 9 * 9 * 9)]
+    [InlineData(5, 1000 - 10 * 10 * 9)]
+    public void A_boxs_thick_solid_is_made_at_the_first_fit(int open, double expected)
+    {
+        Shape box = new MakeBox(10, 10, 10).Shape();
+        // the faces at z = 10, y = 0, x = 10, x = 0, y = 10, in that order: the first open, then a side at a time
+        Func<Shape, bool>[] which =
+        [
+            f => Min(f).Z > 9.5, f => Max(f).Y < 0.5, f => Min(f).X > 9.5, f => Max(f).X < 0.5, f => Min(f).Y > 9.5,
+        ];
+        var faces = BRepOffset_MakeOffsetTests.SubShapes(box, ShapeKind.Face);
+        var maker = new MakeOffset();
+        maker.Initialize(box, -1, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, JoinKind.Arc);
+        for (int i = 0; i < open; i++)
+        {
+            maker.AddFace(ShapeCasts.Face(faces.Single(which[i])));
+        }
+        maker.MakeThickSolid();
+        Assert.True(maker.IsDone, $"{maker.Error()} {maker.GaveItsInput}");
+        Assert.False(maker.GaveItsInput);
+        Assert.Equal(1.0e-4, maker.PipeFit, 1e-12);
+        Assert.Equal(expected, BRepOffset_MakeOffsetTests.Volume(maker.Shape()), 1e-6);
+        Assert.True(new Analyzer(maker.Shape()).IsValid());
+
+        static Point3D Min(Shape f) => f.BoundsOrThrow(optimal: true).Minimum;
+        static Point3D Max(Shape f) => f.BoundsOrThrow(optimal: true).Maximum;
+    }
+}
