@@ -788,8 +788,8 @@ internal static partial class ControlledLoft
                                     continue;
                                 _seen[k] = _stamp;
                                 var c = _chords[k];
-                                // Decision 99001: the distance bounded below (ToChord's own value the old test's)
-                                if (ChordDistance(p, c.AX, c.AY, c.BX, c.BY).Low <= ProofRounding.AddUp(clearance, c.Stray))
+                                // Decision 99001: the distance bounded below (ToChord's, 0.12.1's test, first: it costs less)
+                                if (ToChord(p, c.AX, c.AY, c.BX, c.BY) <= clearance + c.Stray || ChordDistance(p, c.AX, c.AY, c.BX, c.BY).Low <= ProofRounding.AddUp(clearance, c.Stray))
                                     return (false, false);
                             }
             // Within the cap: the crossings of the ray along +x, by the row of cells it runs through
@@ -847,11 +847,12 @@ internal static partial class ControlledLoft
                 return unsettled ?? new FoldFinding(p.Derivatives(0.5, 0.5).S, true, true);
             bool onRow = atEnd ? p.V1 >= 1 - 1e-12 : p.V0 <= 1e-12;
             int row = atEnd ? p.Q : 0;
-            // Decision 99001: each pole's distance from the plane bounded for the exact pole (Offset, the pole within Reach)
-            var (low, high) = CapSides(p, cap, onRow ? row : -1, out var rowOff);
+            // 0.12.1's distances from the plane first; where they accept, decision 99001's, each pole's bounded for the exact
+            // pole (Offset, the pole within Reach), must too (computed only there: a refused cap's search tries thousands)
+            var (low, high) = CapSides(p, cap, onRow ? row : -1, out var rowOff, false);
             if (onRow)
             {
-                if (low >= -(margin + rowOff))
+                if (low >= -(margin + rowOff) && CapSides(p, cap, row, out _, true).Low >= -(margin + rowOff))
                     continue;
                 if (depth >= MostCapDepth)
                 {
@@ -864,7 +865,8 @@ internal static partial class ControlledLoft
                 continue;
             }
             // Wholly on one side of the plane, or within the margin of it
-            if (low > 0 || high < 0 || (low >= -margin && high <= margin))
+            bool Beside((double Low, double High) s) => s.Low > 0 || s.High < 0 || (s.Low >= -margin && s.High <= margin);
+            if (Beside((low, high)) && Beside(CapSides(p, cap, -1, out _, true)))
                 continue;
             // Seen in the plane: the poles' circle, off the cap or within it, by more than the outline strays
             var outline = outlined.Value;
@@ -875,12 +877,17 @@ internal static partial class ControlledLoft
                 (x0, y0, x1, y1) = (Math.Min(x0, q.X), Math.Min(y0, q.Y), Math.Max(x1, q.X), Math.Max(y1, q.Y));
             }
             var middle = ((x0 + x1) / 2, (y0 + y1) / 2);
-            var radius = Math.Max(0.5 * Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)), DiskRadius(p, outline, middle));
-            var (clear, inside) = outline.Where(middle, ProofRounding.AddUp(radius, margin));
+            var radius = 0.5 * Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+            var (clear, inside) = outline.Where(middle, radius + margin);
+            // Off the cap: so too where the disk holds every exact pole's image (decision 99001), else not told yet
+            if (clear && !inside)
+            {
+                if (outline.Where(middle, ProofRounding.AddUp(Math.Max(radius, DiskRadius(p, outline, middle)), margin)) is (true, false))
+                    continue;
+                clear = false;
+            }
             if (clear)
             {
-                if (!inside)
-                    continue;
                 // Within the cap, passing through its plane, or its poles only straddling it: halved until told
                 if (depth >= MostPartDepth)
                 {
@@ -915,9 +922,9 @@ internal static partial class ControlledLoft
     /// <summary>
     /// Decision 99001: the least and greatest distance from a cap's plane, (P − O)·N, of the exact poles of a patch (the
     /// row <paramref name="row"/> left out, and its largest distance either way, as computed, given), each pole within the
-    /// patch's Reach of its computed point (<see cref="Offset"/>); 0.12.1's computed values bound them too (floors).
+    /// patch's Reach of its computed point (<see cref="Offset"/>) where <paramref name="bounded"/>, else 0.12.1's computed values.
     /// </summary>
-    private static (double Low, double High) CapSides(Patch p, Cap cap, int row, out double rowOff)
+    private static (double Low, double High) CapSides(Patch p, Cap cap, int row, out double rowOff, bool bounded)
     {
         double low = double.MaxValue, high = double.MinValue;
         rowOff = 0;
@@ -931,8 +938,8 @@ internal static partial class ControlledLoft
                     rowOff = Math.Max(rowOff, Math.Abs((point - cap.Origin).Dot(cap.Normal)));
                     continue;
                 }
-                var (l, h) = Offset(point, cap.Origin, cap.Normal, reach);
                 var d = (point - cap.Origin).Dot(cap.Normal);
+                var (l, h) = bounded ? Offset(point, cap.Origin, cap.Normal, reach) : (d, d);
                 (low, high) = (Math.Min(low, Math.Min(l, d)), Math.Max(high, Math.Max(h, d)));
             }
         return (low, high);
@@ -1579,9 +1586,9 @@ internal static partial class ControlledLoft
             var (p0, p1) = p.Box();
             if (!Overlap(p0, p1, min, max, Math.Max(margin, p.Reach)))
                 continue;
-            // Decision 99001: the exact poles' distances from the plane, bounded (0.12.1's computed ones floors)
-            var (low, high) = CapSides(p, cap, -1, out _);
-            if (low > margin || high < -margin)
+            // Off the plane by 0.12.1's computed distances, and then by decision 99001's, the exact poles' bounded
+            var (low, high) = CapSides(p, cap, -1, out _, false);
+            if ((low > margin || high < -margin) && CapSides(p, cap, -1, out _, true) is var (bl, bh) && (bl > margin || bh < -margin))
                 continue;
             // Seen in the plane, the disk that holds the poles: clear of the outline and outside it, the patch misses the cap
             var seen = outline.Value;
@@ -1598,11 +1605,14 @@ internal static partial class ControlledLoft
                 var (x, y) = seen.Seen(h.Point);
                 radius = Math.Max(radius, Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)));
             }
-            // Decision 99001: the disk holds every exact pole's image
-            radius = Math.Max(radius, DiskRadius(p, seen, (cx, cy)));
-            var (clear, inside) = seen.Where((cx, cy), ProofRounding.AddUp(radius, margin));
+            var (clear, inside) = seen.Where((cx, cy), radius + margin);
+            // Off the cap: so too where the disk holds every exact pole's image (decision 99001), else not told yet
             if (clear && !inside)
-                continue;
+            {
+                if (seen.Where((cx, cy), ProofRounding.AddUp(Math.Max(radius, DiskRadius(p, seen, (cx, cy))), margin)) is (true, false))
+                    continue;
+                clear = false;
+            }
             // Points of the patch well either side of the cap's plane, within the cap: it passes through it
             if (depth >= MostPartDepth)
             {
