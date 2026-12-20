@@ -209,7 +209,8 @@ internal static class CurveTracer
     private static AppliedTolerance Applied(double? asked, BoundingBox box)
     {
         var (size, extent) = ToleranceSizes.Of(box);
-        return ToleranceSizes.Applied(asked, ModelingTolerances.Current.Curve, "curve", size, double.PositiveInfinity, extent, state: false);
+        // Said once the curve states its deviation (decision 99101)
+        return ToleranceSizes.Applied(asked, ModelingTolerances.Current.Curve, "curve", size, double.PositiveInfinity, extent, state: false, judged: true);
     }
 
     private static BoundingBox BoxOf(IEnumerable<Point3D> points)
@@ -531,12 +532,18 @@ internal static class CurveTracer
     private static (Edge, ProjectionReport) Projected(ProjectionRequest request)
     {
         var source = new Source(request.Curve);
-        var token = Cancellation.Current;
         var start = Enumerable.Range(0, request.Curve.Length * StartSamples + 1).Select(i => (double)i / StartSamples).ToList();
         var boxes = request.Onto.Select(f => Failures.Get(f.Bounds(), () => "the bounds of a face to project onto"));
         var all = BoxOf(start.Select(source.At).Concat(boxes.SelectMany(b => new[] { b.Minimum, b.Maximum })));
         var size = all.IsEmpty ? 0 : all.Size.Magnitude;
         var applied = Applied(request.Tolerance, all);
+        return ToleranceSizes.Judging(applied, "curve", size, double.PositiveInfinity, () => Projected(request, source, start, size, applied), made => made.Item2.Deviation);
+    }
+
+    // The projection held to the tolerance applied
+    private static (Edge, ProjectionReport) Projected(ProjectionRequest request, Source source, List<double> start, double size, AppliedTolerance applied)
+    {
+        var token = Cancellation.Current;
         double tolerance = applied.Value;
         double merge = Math.Max(10 * Tolerances.Linear, 1e-3 * tolerance);
         var projector = new Projector(source, request.Onto, request.Direction, merge);
@@ -1004,6 +1011,13 @@ internal static class CurveTracer
         var boxB = Failures.Get(b.Bounds(), () => "the second face's bounds");
         double size = boxA.Union(boxB).Size.Magnitude;
         var applied = Applied(request.Options.Tolerance, boxA.Union(boxB));
+        return ToleranceSizes.Judging(applied, "curve", size, double.PositiveInfinity, () => Sectioned(request, given, found, boxA, boxB, size, applied), made => made.Item2.Deviation);
+    }
+
+    // The section held to the tolerance applied
+    private static (Edge, SectionCurveReport) Sectioned(SectionRequest request, Shape[] given, SectionCurves found, BoundingBox boxA, BoundingBox boxB, double size, AppliedTolerance applied)
+    {
+        Face a = request.A, b = request.B;
         double tolerance = applied.Value;
         var pieces = found.Curves;
         if (pieces.Length == 0)

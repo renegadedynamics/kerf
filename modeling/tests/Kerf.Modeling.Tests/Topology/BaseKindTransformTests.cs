@@ -90,7 +90,7 @@ public class BaseKindTransformTests
     public void Every_field_of_an_object_is_kept_in_its_base_kind()
     {
         var fields = typeof(ModelShape).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly);
-        string[] known = ["_shape", "_historyAt", "_lineage", "_path", "_warnings", "_sinceBuilt", "_tags", "_tagSources", "<Label>k__BackingField", "<Color>k__BackingField",
+        string[] known = ["_shape", "_historyAt", "_lineage", "_path", "_warnings", "_assurance", "_verified", "_sinceBuilt", "_tags", "_tagSources", "<Label>k__BackingField", "<Color>k__BackingField",
                           "<ForConstruction>k__BackingField", "<FileUnits>k__BackingField", "<History>k__BackingField"];
         Assert.Equal(known.Order(), fields.Select(f => f.Name).Order());
 
