@@ -2086,7 +2086,10 @@ and surfaces, measures the rest on every knot span (and says so: `modeling.assur
 weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It covers every edge of the shape that bounds a face with a surface and has a 3D curve; an edge on no face (a wire),
 one with no 3D curve or whose faces have no surface (an STL mesh's) can't be audited, and then a Boolean or an import keeps
 its class as made, saying why; a degenerated edge (a pole) is audited at its vertex. Every edge end (of its 3D curve and of
-its curves on faces) is checked against its vertex's tolerance, and a shape the kernel's check finds invalid reads
+its curves on faces, a seam's both) and a degenerated edge along its length are checked against their vertex's tolerance.
+An edge or vertex past its tolerance by more than rounding (a millionth of it and 50 ε of the largest coordinate) is
+understated; past it by less, it reads `Measured`, not `Proved`. A figure measured again by other code (a face's) is
+allowed 1e-9 of the part's size besides, as two measures differ; and a shape the kernel's check finds invalid reads
 `Unverified` (`modeling.assurance-invalid`). It upgrades what
 it settles (a Boolean or an import with every edge proved: `Proved`; a figure stated "at least" and now measured
 densely: `Measured`) and is loud about what it refutes: a figure found understated, or an edge proved further from a face
