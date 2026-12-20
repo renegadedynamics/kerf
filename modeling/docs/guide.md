@@ -2067,8 +2067,10 @@ imported part reads `Unverified`. A step's figures are in `Faces` (a `FaceFigure
 `Deviation`, a `Figure` with its basis, and what it is measured `Against`), its tolerances in `Tolerances` (each an
 `AppliedTolerance` naming the term of its rule that set it) and the checks it passed in `Checks` (each an
 `AssuranceCheck`: the code it refuses with and whether it is `Proved`, `Measured`, `Sampled` or a `Refutation`, a check
-that can only find the result wrong). A kernel shape passed where an object goes (a face selected from a part) carries no
-class: the result's class is then the operation's own; pass the object to carry its class on.
+that can only find the result wrong). A kernel shape passed where an object goes (a face selected from a part, an imported
+face) carries no class, so the result reads `Unverified` however exact the operation: pass the object itself (the
+`Rectangle`, the `Line`, the `Part`) to carry its class on. Nothing reads surer than its weakest input: copies, moves,
+labels and colours keep the class; a matrix or spline transformation states nothing and reads `Unverified`.
 
 ```csharp
 var drilled = new Box(20, 20, 10).Subtract(new Cylinder(4, 30)).Value;
@@ -2080,7 +2082,8 @@ foreach (var edge in audit.Value.Edges)
 ```
 
 **`Verify()`** proves every edge's distance from its faces (Taylor models, decision 98301) where it models the curves
-and surfaces, measures the rest on every knot span, and measures every face figure again by other code. It upgrades what
+and surfaces, measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
+weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It upgrades what
 it settles (a Boolean or an import with every edge proved: `Proved`; a figure stated "at least" and now measured
 densely: `Measured`) and is loud about what it refutes: a figure found understated, or an edge proved further from a face
 than its tolerance, is the warning `modeling.assurance-understated` and makes the class `Unverified`. An operation that
@@ -2089,7 +2092,9 @@ that made the shape again, hears `Cancellation.Use`, and is cached on the object
 
 **Requiring a class.** In an `AssuranceOptions.Use` scope, an operation whose result is weaker than `Require` is refused
 with `modeling.assurance-below-required` (values `class` and `required`) instead of returned; only the outermost
-operation is judged:
+operation is judged. **A bare constructor isn't judged** (`new Patch(…)`, `new Box(…)`: its object isn't complete when
+its step ends); its `Make` form is (`Patch.Make(…)`, a `Result` refused as any operation's), so under a requirement use
+`Make`:
 
 ```csharp
 using (AssuranceOptions.Use(new AssuranceOptions { Require = AssuranceClass.Measured }))

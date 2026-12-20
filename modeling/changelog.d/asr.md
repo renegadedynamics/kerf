@@ -12,12 +12,14 @@
     `FaceFigure`).
   - Unverified: a network surface fitted by Gordon (its figure is "at least"), most lofts (their reports' figures are
     "at least"), imported shapes, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps,
-    sewing): honest, not a guess.
+    sewing): honest, not a guess. A kernel shape given where an object goes (a face selected from a part, an imported
+    face) carries no class, so a result made from one reads `Unverified`: pass the object to carry its class.
 - **`ModelShape.Verify()`**: the independent audit, run only when asked and cached on the object. Every edge's distance
   from its faces is proved (Taylor models, decision 98301) or measured densely, every face figure measured again by
   other code; a Boolean or an import whose edges are all proved reads `Proved`, a figure stated "at least" and measured
   densely reads `Measured`. A figure found understated, or an edge proved further from a face than its tolerance, is
   the warning `modeling.assurance-understated` and makes the class `Unverified`; an edge whose proof spent its budget
-  is measured, with the warning `modeling.assurance-downgraded`. Cancellable.
+  is measured, and every edge left unproved (a near-tangent section, a surface the proof doesn't model, a spent
+  budget) is said in the warning `modeling.assurance-downgraded`. Cancellable.
 - **`AssuranceOptions.Require`**: in a scope (`AssuranceOptions.Use`), a result weaker than required is refused with
-  `modeling.assurance-below-required` (values `class`, `required`), judged on the outermost operation only.
+  `modeling.assurance-below-required` (values `class`, `required`), judged on the outermost operation only; a bare constructor isn't judged, its `Make` form is.
