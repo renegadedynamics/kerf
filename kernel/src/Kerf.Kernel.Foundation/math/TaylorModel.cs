@@ -264,6 +264,55 @@ internal sealed class TaylorSpace
     }
 
     /// <summary>
+    /// f^(−1/2), or false where f's range may hold 0 or less, or f strays too far from its constant (decision 98301:
+    /// offsets' unit normals): with c the middle of f's constant and e = (f − c)/c, f^(−1/2) = c^(−1/2)·Σ b_k·eᵏ,
+    /// b_k = binom(−1/2, k), every |b_k| ≤ 1, so the tail past the order is at most q^(n+1)/(1 − q) for |e| ≤ q; refused
+    /// where q reaches 1/2. c^(−1/2) from Math.Sqrt, which rounds correctly, an ulp outward.
+    /// </summary>
+    public bool TryInverseSqrt(in Taylor f, out Taylor inverseSqrt)
+    {
+        inverseSqrt = default;
+        Enclosure range = Range(f);
+        if (!(range.Low > 0) || !double.IsFinite(range.High))
+        {
+            return false;
+        }
+
+        double c = Middle(f.Terms[0]);
+        if (!(c > 0) || !double.IsFinite(c))
+        {
+            return false;
+        }
+
+        Taylor e = Scale(Add(f, Enclosure.Of(-c)), Enclosure.Of(1) / Enclosure.Of(c));
+        double q = Range(e).Magnitude;
+        if (!(q < 0.5))
+        {
+            return false;
+        }
+
+        // b_0 = 1, b_k = b_(k−1)·(1 − 2k)/(2k); Horner's scheme from b_n down
+        var b = new Enclosure[Order + 1];
+        b[0] = Enclosure.Of(1);
+        for (int k = 1; k <= Order; k++)
+        {
+            b[k] = b[k - 1] * Enclosure.Of(1 - (2 * k)) / Enclosure.Of(2 * k);
+        }
+
+        Taylor sum = Constant(b[Order]);
+        for (int k = Order - 1; k >= 0; k--)
+        {
+            sum = Add(Multiply(sum, e), b[k]);
+        }
+
+        double tail = ProofRounding.DivUp(PowerUp(q, Order + 1), ProofRounding.Down(1 - q));
+        double root = Math.Sqrt(c);
+        Enclosure scale = Enclosure.Of(1) / new Enclosure(Math.BitDecrement(root), Math.BitIncrement(root));
+        inverseSqrt = Scale(new Taylor(sum.Terms, sum.Rest + new Enclosure(-tail, tail)), scale);
+        return true;
+    }
+
+    /// <summary>
     /// cos f and sin f, as the series of each about f's constant's middle c to the order, with Lagrange's remainder
     /// |f − c|^(n+1)/(n+1)! (every derivative of cosine and sine is at most 1); false where that can't be bounded.
     /// </summary>
