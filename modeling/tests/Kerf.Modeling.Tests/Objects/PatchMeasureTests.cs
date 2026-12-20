@@ -99,9 +99,9 @@ public class PatchMeasureTests(ITestOutputHelper output)
         var face = made.Value.Faces().Single();
         double here = Dense(curve, s0, e).Max(s => face.DistanceTo(curve.Evaluate(s)));
         var stated = made.Value.Report.Sections[1].Deviation.Value;
-        output.WriteLine(FormattableString.Invariant($"e {e}, h {h}, s0 {s0}: built, stated {stated:G4} (all {made.Value.Report.Deviation.Value:G4}, T {made.Value.Report.AppliedTolerance:G3}), here {here:G4}"));
+        output.WriteLine(FormattableString.Invariant($"e {e}, h {h}, s0 {s0}: built, stated {stated:G4} (all {made.Value.Report.Deviation.Value:G4}, T {made.Value.Report.AppliedTolerance.Value:G3}), here {here:G4}"));
         Assert.True(here <= stated * (1 + 1e-6) + 1e-12, $"{here} against the stated {stated}");
-        Assert.True(stated <= made.Value.Report.AppliedTolerance);
+        Assert.True(stated <= made.Value.Report.AppliedTolerance.Value);
     }
 
     // ---- A boundary edge with a tooth: a five-sided loop in z = 0 (the variational fill), one side toothed in z ----
@@ -147,9 +147,9 @@ public class PatchMeasureTests(ITestOutputHelper output)
         // The tooth's points from the face's surface (untrimmed: the edge itself is the face's)
         double here = Dense(curve!, s0, e).Max(s => face.ParametersOf(curve!.Evaluate(s)).Gap);
         var stated = patch.Report.Edges[0].Deviation.Value;
-        output.WriteLine(FormattableString.Invariant($"e {e}, h {h}, s0 {s0}: {patch.Report.Construction}, stated {stated:G4} (T {patch.Report.AppliedTolerance:G3}), here {here:G4}"));
+        output.WriteLine(FormattableString.Invariant($"e {e}, h {h}, s0 {s0}: {patch.Report.Construction}, stated {stated:G4} (T {patch.Report.AppliedTolerance.Value:G3}), here {here:G4}"));
         Assert.True(here <= stated * (1 + 1e-6) + 1e-12, $"{here} against the stated {stated}");
-        Assert.True(stated <= patch.Report.AppliedTolerance);
+        Assert.True(stated <= patch.Report.AppliedTolerance.Value);
     }
 
     // ---- Many spans: the cost, and no false refusal ----
@@ -184,7 +184,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
         if (h == 0)
         {
             Assert.True(made.IsSuccess);
-            Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
+            Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance.Value);
             return;
         }
         if (!made.IsSuccess)
@@ -220,7 +220,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
         var face = made.Value.Faces().Single();
         double here = at.Max(s => face.ParametersOf(curve.Evaluate(s)).Gap);
         double stated = made.Value.Report.Edges[0].Deviation.Value;
-        output.WriteLine(FormattableString.Invariant($"{name}: {made.Value.Report.Construction}, stated {stated:G4} (T {made.Value.Report.AppliedTolerance:G3}), here {here:G4}"));
+        output.WriteLine(FormattableString.Invariant($"{name}: {made.Value.Report.Construction}, stated {stated:G4} (T {made.Value.Report.AppliedTolerance.Value:G3}), here {here:G4}"));
         Assert.True(here <= stated * (1 + 1e-6) + 1e-12, $"{here} against the stated {stated}");
     }
 
@@ -353,7 +353,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
         var made = Patch.Make([ShapeFactory.FromCurve(spline).Value]);
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         output.WriteLine(FormattableString.Invariant($"periodic {spline.IsPeriodic}: {made.Value.Report.Construction}, {made.Value.Report.Deviation.Value:G3}, area {made.Value.Faces().Single().Area:G9}"));
-        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
+        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance.Value);
         Assert.Equal(Math.PI * 25, made.Value.Faces().Single().Area, 6);
     }
 }

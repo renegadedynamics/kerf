@@ -577,7 +577,7 @@ public static partial class Operations
         var faces = given.SelectMany(g => g.AsShape().IsDefault ? [] : g.AsShape().SubShapes<Face>().ToList()).ToList();
         if (faces.Count == 0)
             throw Failures.NoFaces("enclose", given.Select(g => g.AsShape()));
-        double tolerance = asked ?? Sewing.DefaultTolerance(faces);
+        double tolerance = Sewing.Tolerance(asked, faces, state: true);
         var sewing = Sewing.Sew(faces, tolerance, checkResult: true, "enclose");
         var sewn = sewing.Shape;
         // Each edge's uses: once on each face it bounds, twice on a face it is a seam of
@@ -873,7 +873,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D fillet operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), options?.Kernel);
+                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius));
                 return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
             }
             case 2:
@@ -1180,7 +1180,7 @@ public static partial class Operations
         {
             var solidFaces = solid.Faces();
             var openingsInThisSolid = openingList.Where(f => solidFaces.Contains(f, ShapeComparer<Face>.Same)).ToList();
-            newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, kind: kind));
+            newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind));
         }
 
         List<Shape> made = [.. newWires, .. newFaces, .. newSolids];
@@ -1267,7 +1267,7 @@ public static partial class Operations
     {
         using var log = HistoryLog.Open();
         log.Bring(target);
-        var made = target.Hollow(options.Openings, thickness, kind: options.Join);
+        var made = target.Hollow(options.Openings, thickness, options.Tolerance, options.Join);
         var openingList = options.Openings.ToList();
         var record = Recorded([target.Shape], [made]);
         if (record is not null)
@@ -1766,8 +1766,10 @@ public static partial class Operations
         double reach = 0;
         var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach));
         // Fitted as closely for their size as sections of size 1 are (review 1, M1), or saying not
-        var kernel = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach,
+        var (part, extent) = ToleranceSizes.Of([.. measured, pathWire]);
+        var (kernel, applied) = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach, part, extent,
             SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options), options.Tolerance);
+        report = report with { AppliedTolerance = applied };
 
         // Sweep to create solids
         var newSolids = new List<Shape>();

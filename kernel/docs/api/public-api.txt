@@ -2347,6 +2347,7 @@ public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public TightCorners TightCorners { get; init; }
   public bool CheckResult { get; init; }
   public double WorkLimitScale { get; init; }
+  public double? Tolerance { get; init; }
   public static ChamferOptions Default { get; }
 public readonly record struct Kerf.Fillets.EdgeChamfer : IEquatable<EdgeChamfer>
   public Angle? Angle { get; }

@@ -634,8 +634,8 @@ public sealed record LoftReport
         /// where <see cref="Proved"/> isn't true. It bounds the true value at every point: a value measured in double
         /// arithmetic, <see cref="CurvatureFromRequested"/> included, may read above it by that measure's own rounding
         /// (a few hundred units in the last place of the curvatures compared, so at a loft matching its face to rounding,
-        /// a bound of 7e-29 beside a search's 1e-15). Its basis says <see cref="FigureBasis.Measured"/>, not
-        /// <see cref="FigureBasis.Proved"/>, until the proof's rounding allowance is audited (decision 97601).
+        /// a bound of 7e-29 beside a search's 1e-15). Its basis is <see cref="FigureBasis.Proved"/>: the proof's
+        /// rounding is audited (decisions 97601 and 98203).
         /// </summary>
         public Figure? CurvatureFromRequestedBound { get; init; }
 
@@ -874,6 +874,14 @@ public sealed record LoftReport
 
     /// <summary>The largest degree of its lateral faces' surfaces, across (U) and along (V) the loft.</summary>
     public (int U, int V) LargestDegree { get; init; }
+
+    /// <summary>
+    /// The tolerance of the loft's inner fits, mm, and which term set it: what every section's curve, every curve on a
+    /// surface and its edges are held to (a tenth of it for a reparametrized section's fit): <see cref="ModelLoftOptions.Tolerance"/>
+    /// as given, or the loft rule's (<see cref="ModelingTolerances.Loft"/>, decision 97806), 1e-9 of the sections' size, at
+    /// least 1e-7 mm, so a loft up to 100 mm across keeps 1e-7.
+    /// </summary>
+    public AppliedTolerance AppliedTolerance { get; init; }
 }
 
 /// <summary>A loft's part and its report (<see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>).</summary>

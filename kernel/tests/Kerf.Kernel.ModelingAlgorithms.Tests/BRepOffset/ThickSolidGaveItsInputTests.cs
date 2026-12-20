@@ -22,7 +22,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// kept only the opening's face, and glued to the kept faces it closed the input again; OCCT took the count of faces equal to
 /// the input's for a null offset.
 /// </summary>
-public class ThickSolidGaveItsInputTests
+public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static Shape? Dataset(string file)
     {
@@ -49,10 +49,11 @@ public class ThickSolidGaveItsInputTests
         return properties.Mass();
     }
 
-    private static MakeOffset ThickSolid(Shape part, Face opening, bool triesTighterPipes)
+    // At OCCT's (and the public API's default) 1e-4 the pipes' first fit is 1e-4 (decision 97811), which gives the part back
+    private static MakeOffset ThickSolid(Shape part, Face opening, bool triesTighterPipes, double tolerance = 1.0e-4, double distance = -5)
     {
         var maker = new MakeOffset { TriesTighterPipes = triesTighterPipes };
-        maker.Initialize(part, -5, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, JoinKind.Arc);
+        maker.Initialize(part, distance, tolerance, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, JoinKind.Arc);
         maker.AddFace(opening);
         maker.MakeThickSolid();
         return maker;
@@ -60,7 +61,7 @@ public class ThickSolidGaveItsInputTests
 
     // The wall is the one asked for: valid, inside the part, and holding between 5 times its inner faces' area and 5 times the
     // part's kept faces' (the faces it is moved from sweep at most that, and at least the faces it reaches)
-    private static void AssertTheWall(Shape part, Face opening, Shape wall)
+    private static void AssertTheWall(Shape part, Face opening, Shape wall, double scale = 1)
     {
         Assert.Equal(ShapeKind.Solid, wall.Type);
         Assert.True(new Analyzer(wall).IsValid());
@@ -72,10 +73,11 @@ public class ThickSolidGaveItsInputTests
                                                .Where(f => f.BoundsOrThrow(optimal: true) is var box && box.Maximum.Z - box.Minimum.Z < 1e-6 && Math.Abs(box.Maximum.Z) < 1e-6)
                                                .Sum(f => Area(f));
         double inner = Area(wall) - kept - rim;
-        Assert.InRange(rim, 1, Area(opening));
-        Assert.InRange(volume, 5 * inner * (1 - 1e-4), 5 * kept * (1 + 1e-4));
+        Assert.InRange(rim, scale * scale, Area(opening));
+        Assert.InRange(volume, 5 * scale * inner * (1 - 1e-4), 5 * scale * kept * (1 + 1e-4));
         // the 5 mm wall, nothing like the part's 2.80312e7
-        Assert.Equal(2.12816e6, volume, 2.12816e6 * 1e-5);
+        double cube = scale * scale * scale;
+        Assert.Equal(2.12816e6 * cube, volume, 2.12816e6 * cube * 1e-5);
         double common = BRepOffset_MakeOffsetTests.Volume(((Solid)part.AllSolids()[0]).Intersect(wall).Value.Shape);
         Assert.Equal(volume, common, volume * 1e-4);
     }
@@ -87,7 +89,7 @@ public class ThickSolidGaveItsInputTests
         MakeOffset maker = ThickSolid(part, opening, triesTighterPipes: true);
         Assert.True(maker.IsDone, maker.Error().ToString());
         Assert.False(maker.GaveItsInput);
-        Assert.Equal(1.0e-5, maker.PipeFit, 1e-12);
+        Assert.Equal(1.0e-5, maker.LastPipeFit, 1e-12);
         Assert.Equal(20, BRepOffset_MakeOffsetTests.SubShapes(maker.Shape(), ShapeKind.Face).Count);
         AssertTheWall(part, opening, maker.Shape());
     }
@@ -100,7 +102,83 @@ public class ThickSolidGaveItsInputTests
         Assert.False(maker.IsDone);
         Assert.True(maker.GaveItsInput);
         Assert.Equal(global::Kerf.Engine.Offsets.Error.UnknownError, maker.Error());
-        Assert.Equal(1.0e-4, maker.PipeFit, 1e-12);
+        Assert.Equal(1.0e-4, maker.LastPipeFit, 1e-12);
+    }
+
+    // At Draw's 1e-7, raised to the part's own largest vertex tolerance (EvalMax, 1.73e-6), the first fit is that, and builds
+    // the wall with no retry (decision 97811's result for offset/shape/A1)
+    [Fact]
+    public void At_the_parts_own_tolerance_the_first_fit_builds_the_wall()
+    {
+        (Shape part, Face opening) = Part();
+        MakeOffset maker = ThickSolid(part, opening, triesTighterPipes: false, tolerance: 1.0e-7);
+        Assert.True(maker.IsDone, maker.Error().ToString());
+        Assert.InRange(maker.LastPipeFit, 1.0e-6, 2.0e-6);
+        AssertTheWall(part, opening, maker.Shape());
+    }
+
+    // The retry starts again from the faces' own offsets (offsetonface): moved -4 but every kept face -5 of its own, the wall
+    // is the 5 mm one, made at the second fit; were the faces' offsets lost on the retry it would be 4 mm
+    [Fact]
+    public void The_retry_keeps_the_faces_own_offsets()
+    {
+        (Shape part, Face opening) = Part();
+        var maker = new MakeOffset();
+        maker.Initialize(part, -4, 1.0e-4, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, JoinKind.Arc);
+        maker.AddFace(opening);
+        foreach (Shape face in BRepOffset_MakeOffsetTests.SubShapes(part, ShapeKind.Face).Where(f => !f.IsSame(opening)))
+        {
+            maker.SetOffsetOnFace(ShapeCasts.Face(face), -5);
+        }
+        maker.MakeThickSolid();
+        Assert.True(maker.IsDone, $"{maker.Error()} {maker.GaveItsInput}");
+        Assert.Equal(1.0e-5, maker.LastPipeFit, 1e-12);
+        AssertTheWall(part, opening, maker.Shape());
+    }
+
+    // Scaled a thousand times down or up, with the absolute 1e-4 or the offset rule's 1e-5 of the thickness (Kerf.Modeling's,
+    // decision 97805), the part is cured or refused, never given back as a success
+    [Theory]
+    [InlineData(1e-3, 1e-4)]
+    [InlineData(1e-3, 5e-8)]
+    [InlineData(1e3, 1e-4)]
+    [InlineData(1e3, 5e-2)]
+    public void Scaled_the_part_is_never_given_back(double scale, double tolerance)
+    {
+        (Shape part, Face opening) = Part();
+        var transform = new Kerf.Engine.Construction.Api.Transform(part, Transform3D.Scale(new Point3D(0, 0, 0), scale), copyGeom: true);
+        Shape scaled = transform.Shape();
+        Face scaledOpening = ShapeCasts.Face(new Explorer(scaled, ShapeKind.Face).Current());
+        double input = BRepOffset_MakeOffsetTests.Volume(scaled);
+        Assert.Equal(2.80312e7 * scale * scale * scale, input, 2.80312e7 * scale * scale * scale * 1e-5);
+        MakeOffset maker = ThickSolid(scaled, scaledOpening, triesTighterPipes: true, tolerance, distance: -5 * scale);
+        bool valid = false;
+        double volume = double.NaN;
+        if (maker.IsDone)
+        {
+            // never the part given back
+            Assert.False(maker.GaveItsInput);
+            volume = BRepOffset_MakeOffsetTests.Volume(maker.Shape());
+            Assert.True(Math.Abs(volume - input) > 1e-3 * input, $"{volume} from {input}");
+            // the engine doesn't promise a valid result (the public API checks it); a valid one is the wall
+            valid = new Analyzer(maker.Shape()).IsValid();
+            if (valid)
+            {
+                AssertTheWall(scaled, scaledOpening, maker.Shape(), scale);
+            }
+        }
+        else
+        {
+            Assert.NotEqual(global::Kerf.Engine.Offsets.Error.NoError, maker.Error());
+        }
+        // The public hollow at that tolerance, checked: the wall or a failure, never anything else
+        Result<ShapeWithHistory<Solid>> hollow = ((Solid)scaled.AllSolids()[0]).Hollow([scaledOpening], -5 * scale, new OffsetOptions { Tolerance = tolerance });
+        if (hollow.IsSuccess)
+        {
+            AssertTheWall(scaled, scaledOpening, hollow.Value.Shape, scale);
+        }
+        output.WriteLine(FormattableString.Invariant(
+            $"OFS scaled {scale:G3} tol {tolerance:G3}: engine done {maker.IsDone} (valid {valid}, volume {volume:G6} of {input:G6}), given back {maker.GaveItsInput}, last fit {maker.LastPipeFit:G3}; public hollow {(hollow.IsSuccess ? "the wall" : hollow.Error!.Code.ToString())}"));
     }
 
     [Fact]
@@ -140,7 +218,7 @@ public class ThickSolidGaveItsInputTests
         maker.MakeThickSolid();
         Assert.True(maker.IsDone, $"{maker.Error()} {maker.GaveItsInput}");
         Assert.False(maker.GaveItsInput);
-        Assert.Equal(1.0e-4, maker.PipeFit, 1e-12);
+        Assert.Equal(0, maker.LastPipeFit); // no pipe: a box's edges are convex, moved inwards
         Assert.Equal(expected, BRepOffset_MakeOffsetTests.Volume(maker.Shape()), 1e-6);
         Assert.True(new Analyzer(maker.Shape()).IsValid());
 

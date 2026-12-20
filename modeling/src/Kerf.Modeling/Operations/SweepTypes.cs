@@ -110,7 +110,15 @@ public sealed record SweepCornerReport(int Join, Point3D Point, Angle Angle, Swe
 /// <param name="TiltPoint">Where <paramref name="LargestTilt"/> is, on the path.</param>
 public sealed record SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angle? ClosingTwist, double TightestRatio, double TightestRadius,
                                  double TightestExtent, double TightestAt, Point3D TightestPoint, ImmutableArray<SweepCornerReport> Corners,
-                                 Angle LargestTilt, Point3D TiltPoint);
+                                 Angle LargestTilt, Point3D TiltPoint)
+{
+    /// <summary>
+    /// The fit tolerance the swept surfaces were given, mm, and which term set it: <see cref="ModelSweepOptions.Tolerance"/>
+    /// as given, or the rule's (<see cref="ModelingTolerances.Sweep"/>, decision 97805). Surfaces a sweep makes exactly
+    /// aren't fitted. A sweep of nothing states the one given or the rule's floor.
+    /// </summary>
+    public AppliedTolerance AppliedTolerance { get; init; }
+}
 
 /// <summary>A sweep's shape and its report (<see cref="Operations.Sweep{T}(IEnumerable{T}, IShape1D, ModelSweepOptions?)"/>).</summary>
 /// <typeparam name="T">The shape's class: a <see cref="Part"/> from faces, a <see cref="Sketch"/> from curves.</typeparam>

@@ -93,7 +93,11 @@ public class ParallelToPlaneTests
         Assert.Equal("NotParallelTo(Frame3D.XY, planarTolerance: 0.001)", new Selector.NotParallelToPlane(Frame3D.XY, Angle.FromDegrees(1e-5), 0.001).ToString());
         // Text without one, as written before, is the default
         Assert.Equal("ParallelTo(Frame3D.XY, tolerance: Angle.FromDegrees(5))", new Selector.ParallelToPlane(Frame3D.XY, Angle.FromDegrees(5)).ToString());
-        Assert.Equal(new Selector.ParallelToPlane(Frame3D.XY), new Selector.ParallelToPlane(Frame3D.XY, Angle.FromDegrees(1e-5), Constants.Tolerance));
+        // The default distance is the query rule's (null), no longer a fixed 1e-6: a step given 1e-6 is a different step,
+        // the same only on parts under 1 m (the tolerance policy)
+        Assert.Equal(new Selector.ParallelToPlane(Frame3D.XY), new Selector.ParallelToPlane(Frame3D.XY, Angle.FromDegrees(1e-5)));
+        Assert.Null(new Selector.ParallelToPlane(Frame3D.XY).PlanarTolerance);
+        Assert.NotEqual(new Selector.ParallelToPlane(Frame3D.XY), new Selector.ParallelToPlane(Frame3D.XY, Angle.FromDegrees(1e-5), Constants.Tolerance));
         Assert.NotEqual(new Selector.ParallelToPlane(Frame3D.XY), new Selector.ParallelToPlane(Frame3D.XY, Angle.FromDegrees(1e-5), 0.5));
         Assert.Single(new Selector(ShapeKind.Edge, [step]).Apply(WobblingSpline).Value);
     }

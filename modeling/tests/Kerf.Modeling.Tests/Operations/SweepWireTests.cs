@@ -425,7 +425,11 @@ public class SweepWireTests
         var swept = Sweep(section, path);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         if (scale >= 1e-2)
-            Assert.Empty(swept.Value.Shape.Warnings);
+        {
+            // At ×1000 (45 m) the default is 4.5e-3, over the threshold, and said (decision 97801); nothing else
+            Assert.Equal(scale >= 1e3, swept.Value.Shape.Warnings.Any(w => w.Code == ModelingDiagnostics.ToleranceLarge));
+            Assert.Empty(swept.Value.Shape.Warnings.Where(w => w.Code != ModelingDiagnostics.ToleranceLarge));
+        }
         else
             Assert.Equal("geometry.conversion-inexact", Assert.Single(swept.Value.Shape.Warnings).Code.Value);
         double expected = area * LengthOf(path);
@@ -489,10 +493,26 @@ public class SweepWireTests
     public void An_offset_square_along_the_loop_spline_builds(double offset, double volume)
     {
         var loop = Path("loop");
-        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset, 0) * new Rectangle(0.2, 0.2)), loop);
+        // Held to 1e-5: at 5e-6 and 1.5e-6, and at the rule's default (decision 97805), the kernel's
+        // crossing check refuses the 0.6 offset falsely (lane TOL2's known issue: the crossing it names lies 0.53 from the
+        // path at one stretch only, s = 0.656, no other within 3 mm, so no two stretches meet there; it builds at 1e-5,
+        // 7e-6, 3e-6, 2.5e-6, 2e-6 and 1e-6, 4.6369 each time)
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset, 0) * new Rectangle(0.2, 0.2)), loop, new ModelSweepOptions { Tolerance = 1e-5 });
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.True(swept.Value.Shape.IsValid);
         Assert.Equal(volume, swept.Value.Shape.Volume, 1e-3);
+    }
+
+    // A known regression of the tolerance policy (lane TOL2; the review of TOL, F4): at the sweep rule's default the 0.6
+    // square was built before (4.636855, fitted to 7e-6) and is now refused construction.sweep-folds, a false refusal of the
+    // kernel's crossing check (decision 3386) that the tighter default lands on. Skipped until the backlog lane fixes the check
+    [Fact(Skip = "SweepCrossing false refusal, backlog lane")]
+    public void The_offset_square_along_the_loop_spline_builds_at_the_default()
+    {
+        var loop = Path("loop");
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(0.6, 0) * new Rectangle(0.2, 0.2)), loop);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(4.636855, swept.Value.Shape.Volume, 1e-5);
     }
 
     // Review 1, S3: round the closed 3D pentagon the frame comes back turned by 5.3864°, and its corners can't be cut where

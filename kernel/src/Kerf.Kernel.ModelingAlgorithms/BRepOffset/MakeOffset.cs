@@ -68,6 +68,10 @@ internal sealed partial class MakeOffset
 {
     private double _offset;
     private double _tol;
+
+    // The fit of the arc join's pipes: OCCT's 1e-4, or the offset's tolerance where tighter, at least the confusion
+    // (decision 97811)
+    private static double PipeFit(double tolerance) => Math.Min(1.0e-4, Math.Max(tolerance, global::Kerf.Engine.Foundation.Precision.Confusion()));
     private Shape _initialShape = new();
     private Shape _shape = new();
     private Compound _faceComp = new();
@@ -97,9 +101,10 @@ internal sealed partial class MakeOffset
     private bool _spheresLeftOut;
     private bool _isPlanar;
     private Shape _badShape = new();
-    // Kerf: the fit of the arc join's pipes (GeomFill along curved edges) this run, OCCT's 1e-4 unless a thick solid that came
-    // out as its input is made again more closely (decision 98502)
-    private double _pipeFit = FirstPipeFit;
+    // Kerf: the fit of the arc join's pipes (GeomFill along curved edges) the run used, PipeFit(tol) (decision 97811), and
+    // the fit a thick solid that came out as its input is made again with, more closely (decision 98502), null for PipeFit's
+    private double _pipeFit;
+    private double? _pipeFitAsked;
     // Kerf: how many of those pipes the run built (decision 98502: with none, a closer fit changes nothing)
     private int _pipesBuilt;
     private readonly Dictionary<Shape, Shape> _facePlanfaceMap = new(ShapeHasher.Instance);
@@ -1005,18 +1010,28 @@ internal sealed partial class MakeOffset
         // (only from a run's start after Initialize: a second run without it starts from the first's copies)
         ThickSolidArguments arguments = new(this);
         bool canRetry = _copies is null;
-        _pipeFit = FirstPipeFit;
+        _pipeFitAsked = null;
+        _pipeFit = 0;
         RunThickSolid(range);
+        // the first fit, PipeFit of the tolerance as the run raised it to the shape's own (EvalMax)
+        double first = _pipeFit;
         // A thick solid that came out as its input (decision 98501) is made again with the pipes fitted more closely, a decade at
-        // a time down to the confusion: on OCCT's CHE900 part (offset/shape/A1) the pipes at 1e-4 left the offset's faces in four
-        // shells with free edges that the 3D unwinding threw away, at 1e-5 they make the 5 mm wall. A pass that comes out as
-        // the input again, or fails, is followed by the next; the last one's status stands. Nothing is tried again after a break
-        for (double fit = FirstPipeFit / 10; TriesTighterPipes && canRetry && _pipesBuilt > 0 && GaveItsInput && fit >= global::Kerf.Engine.Foundation.Precision.Confusion() * 0.999; fit /= 10)
+        // a time from a tenth of the first fit down to the confusion: on OCCT's CHE900 part (offset/shape/A1) the pipes at 1e-4
+        // left the offset's faces in four shells with free edges that the 3D unwinding threw away, at 1e-5 they make the 5 mm
+        // wall. A pass that comes out as the input again, or fails, is followed by the next; the last one's status stands
+        try
         {
-            Cancellation.ThrowIfRequested();
-            arguments.Restore(this);
-            _pipeFit = fit;
-            RunThickSolid(default);
+            for (double fit = first / 10; TriesTighterPipes && canRetry && _pipesBuilt > 0 && GaveItsInput && fit >= global::Kerf.Engine.Foundation.Precision.Confusion() * 0.999; fit /= 10)
+            {
+                Cancellation.ThrowIfRequested();
+                arguments.Restore(this);
+                _pipeFitAsked = fit;
+                RunThickSolid(default);
+            }
+        }
+        finally
+        {
+            _pipeFitAsked = null;
         }
     }
 
@@ -1028,9 +1043,6 @@ internal sealed partial class MakeOffset
     }
 
 
-    // OCCT's fit of the arc join's pipes
-    private const double FirstPipeFit = 1.0e-4;
-
     /// <summary>
     /// Kerf: whether the last thick solid was refused for having come out as its input, the offset left out (decision 98501).
     /// </summary>
@@ -1040,8 +1052,8 @@ internal sealed partial class MakeOffset
     /// tests, it is refused at the first fit.</summary>
     internal bool TriesTighterPipes { get; set; } = true;
 
-    /// <summary>The pipe fit the last run used (decision 98502), for tests.</summary>
-    internal double PipeFit => _pipeFit;
+    /// <summary>The pipe fit the last run used (decisions 97811, 98502), for tests; 0 before any pipe.</summary>
+    internal double LastPipeFit => _pipeFit;
 
     // A thick solid's arguments, to run it again from them (decision 98502): Initialize's, the closing faces and the faces'
     // own offsets, and the linearization flag, all as the caller gave them (before a run's overlay copies them)
@@ -1996,6 +2008,10 @@ internal sealed partial class MakeOffset
                                 find = true;
                             }
                         }
+                        // Kerf (decision 97811): the pipe's fit is the offset's tolerance where that is tighter than
+                        // OCCT's 1e-4, so a shell checked to its tolerance isn't refused for its rolling faces' fit; a thick
+                        // solid that came out as its input is made again with closer pipes (decision 98502)
+                        _pipeFit = _pipeFitAsked ?? PipeFit(_tol);
                         Offset of = new(e, eOn1, eOn2, curOffset, e1f, e1l, tol: _pipeFit);
                         _pipesBuilt++;
                         mapSF[e] = of;

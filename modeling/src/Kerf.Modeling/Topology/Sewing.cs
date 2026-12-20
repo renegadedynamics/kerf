@@ -68,12 +68,17 @@ internal static class Sewing
     }
 
     /// <summary>
-    /// The default sewing tolerance (decision 96003): the larger of 1e-6 mm and 1e-9 times the diagonal of the faces' box,
-    /// so faces up to 1 m (1e3 mm) across keep 1e-6 mm, and a larger model sews within 1e-9 of its size (1e-5 mm at 10 m); the sewing's
-    /// raise (decision 96002) keeps the tolerance stated honest.
+    /// The sewing tolerance: <paramref name="given"/>, or by default the sewing rule's (decisions 96003, 97801:
+    /// <see cref="ModelingTolerances.Sewing"/>): the larger of 1e-6 mm, 1e-9 times the diagonal of the faces' box and the
+    /// numeric floor, so faces up to 1 m (1e3 mm) across keep 1e-6 mm, and a larger model sews within 1e-9 of its size
+    /// (1e-5 mm at 10 m); the sewing's raise (decision 96002) keeps the tolerance stated honest. A default is stated in the
+    /// info <see cref="ModelingDiagnostics.ToleranceApplied"/> where <paramref name="state"/> (the public sewing operations,
+    /// which have no report), and warned of past the threshold.
     /// </summary>
-    internal static double DefaultTolerance(List<Face> faces)
+    internal static double Tolerance(double? given, List<Face> faces, bool state)
     {
+        if (given is double g)
+            return g;
         double x0 = double.PositiveInfinity, y0 = x0, z0 = x0, x1 = double.NegativeInfinity, y1 = x1, z1 = x1;
         foreach (var face in faces)
             if (face.Bounds().TryGetValue(out var b))
@@ -82,7 +87,8 @@ internal static class Sewing
                 (x1, y1, z1) = (Math.Max(x1, b.Maximum.X), Math.Max(y1, b.Maximum.Y), Math.Max(z1, b.Maximum.Z));
             }
         double diagonal = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
-        return double.IsFinite(diagonal) ? Math.Max(1e-6, 1e-9 * diagonal) : 1e-6;
+        double extent = double.IsFinite(diagonal) ? new[] { x0, y0, z0, x1, y1, z1 }.Max(Math.Abs) : 0;
+        return ToleranceSizes.Applied(null, ModelingTolerances.Current.Sewing, "sewing", double.IsFinite(diagonal) ? diagonal : 0, double.PositiveInfinity, extent, state).Value;
     }
 
     /// <summary>

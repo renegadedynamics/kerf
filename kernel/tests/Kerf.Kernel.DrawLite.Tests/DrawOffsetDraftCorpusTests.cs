@@ -123,11 +123,12 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         // 1,714 (bugs/modalg_2/bug22864_1, SKIPPED: data not public). With the straight mitre (decision 2893), the engine strict:
         // OK 425, seventeen of the cases its mitres move attributed in KnownFailures (OCCT's broken results or TODOs, refusals);
         // with integration's volumes (aebc79038: offset/faces_type_i/F6 measured as its precise figure, 911.732): OK 426.
-        // A thick solid that came out as its input refused (decision 98501): OK 403, the 23 cases that held OCCT's input given
+        // A thick solid that came out as its input refused (decision 98501): OK 404, the 22 cases that held OCCT's input given
         // back, and 14 TODOs that now fail as not done, attributed in KnownFailures (GaveItsInput); offset/faces_type_i/C3
-        // now matches its TODO (BAD); offset/shape/A1, made again with closer pipes (decision 98502), is the 5 mm wall
+        // now matches its TODO (BAD). offset/shape/A1 stays OK, the 5 mm wall as an intended difference (DrawCorpus), made at
+        // the part's own fit (decision 97811) as before, and again with closer pipes wherever that gives the part back (98502)
         Assert.Equal(1714, aNew.Count);
-        Assert.Equal(403, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
+        Assert.Equal(404, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
         Assert.All(aRuns, Check);
     }
 
@@ -200,9 +201,6 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         ["offset/faces_type_i/E7"] = GaveItsInputTodo,
         ["offset/faces_type_i/F2"] = GaveItsInputTodo,
         ["offset/faces_type_i/N1"] = GaveItsInputTodo,
-        // made again with the arc join's pipes at 1e-5 (decision 98502): the 5 mm wall, 2.12816e6, valid, inside the part, where
-        // OCCT's script holds the part's own 2.80312e7
-        ["offset/shape/A1"] = "the right wall (decision 98502): OCCT's 2.80312e7 is the part given back; Kerf's 2.12816e6 is the 5 mm wall, valid and inside the part",
     };
 
     // Decision 98501's attributions
