@@ -242,7 +242,44 @@ public class SectionEdgeDistancesTests(ITestOutputHelper output)
 
         output.WriteLine($"{operation}: {distances.Count} new edges, {refuted} refuted");
         Assert.True(refuted > 0, "no tolerance refuted: the case doesn't test what it says");
+
+        // The same through BooleanOperations: wherever SameParameter's dense measure passes an edge's tolerance, the
+        // proof must say so (Refuted), never Proved nor Unproved (decision 98906: a piece stuck at rounding no longer
+        // ends the search)
+        Shape viaApi = (operation == "cut" ? BooleanOperations.Cut([s], [t]) : BooleanOperations.Intersect([s], [t])).Value.Shape;
+        foreach (EdgeDistance distance in SectionEdgeDistances.Of(viaApi, [s, t]))
+        {
+            Curve3D curve = Tool.Curve(distance.Edge, out double first, out double last)!;
+            double measured = 0;
+            foreach (Face face in viaApi.SubShapes<Face>().Where(f => f.SubShapes<Edge>().Any(e => e.IsSame(distance.Edge))))
+            {
+                Surface surface = Tool.Surface(face, out _)!;
+                foreach (Edge side in Tool.IsClosed(distance.Edge, face) ? [distance.Edge, distance.Edge.Reversed()] : new[] { distance.Edge })
+                {
+                    Curve2D onFace = Tool.CurveOnSurface(side, face, out _, out _)!;
+                    measured = Math.Max(measured, SameParameterDeviation.Of(new CurveAdaptor(curve, first, last), new CurveAdaptor2D(onFace, first, last),
+                                                                            new SurfaceAdaptor(surface), first, last));
+                }
+            }
+
+            output.WriteLine($"BooleanOperations: tol {distance.Tolerance:R} -> {distance.Distance} {distance.Verdict}; dense {measured:R} {distance.Reason}");
+            if (measured > distance.Tolerance * (1 + 1e-9))
+            {
+                Assert.Equal(CurveOnSurfaceVerdict.Refuted, distance.Verdict);
+            }
+
+            if (distance.Verdict == CurveOnSurfaceVerdict.Proved)
+            {
+                // the dense measure evaluates in doubles: allow its own rounding, a few ulps of the coordinates (an edge
+                // proved at 7e-20 measures 2e-16)
+                Point3D mid = curve.Value(0.5 * (first + last));
+                double rounding = 16 * ProofRoundingUlp(Math.Max(Math.Abs(mid.X), Math.Max(Math.Abs(mid.Y), Math.Abs(mid.Z))));
+                Assert.True(measured <= distance.Distance.Value + rounding, $"dense {measured:R} over the proved {distance.Distance.Value:R}");
+            }
+        }
     }
+
+    private static double ProofRoundingUlp(double x) => Math.BitIncrement(Math.Max(x, 1)) - Math.Max(x, 1);
 
     private static Shape? Dataset(string file)
     {

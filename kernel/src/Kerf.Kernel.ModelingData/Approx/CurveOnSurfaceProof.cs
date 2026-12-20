@@ -150,6 +150,7 @@ internal static partial class CurveOnSurfaceProof
             double squaredTarget = ProofRounding.Down(target * target);
             double bound = 0, witness = 0, at = first;
             int pieces = 0;
+            string? stuck = null;
             while (stack.Count > 0)
             {
                 (double a, double b) = stack.Pop();
@@ -194,13 +195,21 @@ internal static partial class CurveOnSurfaceProof
 
                 if (!(middle > a && middle < b))
                 {
-                    return new CurveOnSurfaceBound(CurveOnSurfaceVerdict.Unproved, double.PositiveInfinity, witness, at, pieces,
-                                                   string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                                                       $"a piece came down to rounding without a proof at t = {middle:R}: bound {Math.Sqrt(upper):G6} against {target:G6}"));
+                    // Neither proved nor refuted here, at rounding: the rest of the range is still searched (decision
+                    // 98906), so a point beyond the target elsewhere is still found and the verdict is Refuted, not
+                    // Unproved
+                    stuck ??= string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                            $"a piece came down to rounding without a proof at t = {middle:R}: bound {Math.Sqrt(upper):G6} against {target:G6}");
+                    continue;
                 }
 
                 stack.Push((middle, b));
                 stack.Push((a, middle));
+            }
+
+            if (stuck is not null)
+            {
+                return new CurveOnSurfaceBound(CurveOnSurfaceVerdict.Unproved, double.PositiveInfinity, witness, at, pieces, stuck);
             }
 
             double proved = ProofRounding.Up(Math.Sqrt(bound));
