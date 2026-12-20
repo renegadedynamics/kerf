@@ -153,6 +153,7 @@ Kerf.Construction.ConstructionDiagnostics.SweepMissesSection			diagnostic	code c
 Kerf.Construction.ConstructionDiagnostics.SweepTransformedCorner			diagnostic	code construction.sweep-transformed-corner; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.ConstructionDiagnostics.SweptWithDiscrete			diagnostic	code construction.swept-with-discrete; was Kerf.Construction.Sweeps.SweptWithDiscrete
 Kerf.Construction.ConstructionDiagnostics.SweptWithFrenet			diagnostic	code construction.swept-with-frenet; was Kerf.Construction.Sweeps.SweptWithFrenet
+Kerf.Construction.ConstructionDiagnostics.ToleranceGrown			diagnostic	code construction.tolerance-grown; new in 0.13.0 (decision 97903)
 Kerf.Construction.ConstructionDiagnostics.TransformFailed			diagnostic	code construction.transform-failed; was Kerf.Construction.ShapeTransforms.TransformFailed
 Kerf.Construction.ConstructionDiagnostics.WireNotConnected			diagnostic	code construction.wire-not-connected; R1: new property for the inline code construction.disconnected-wire
 Kerf.Construction.ExtrudeOptions			type	

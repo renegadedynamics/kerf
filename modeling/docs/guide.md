@@ -1079,7 +1079,10 @@ Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), 
   `modeling.curve-approximate` with `deviation` and `tolerance`; past the tolerance it fails `modeling.curve-inexact`.
   The tolerance is `Tolerance` as given, or 1e-5 of the size, at least 1e-6 mm (the curve rule). A section of two faces
   asked tighter than it reaches (its accuracy is the kernel intersector's) but within that default is given as close as it
-  reaches, with the warning `modeling.curve-tolerance-unmet`.
+  reaches, with the warning `modeling.curve-tolerance-unmet`. Far from the origin no point is placed finer than the
+  coordinates' rounding there, the numeric floor: 50 times the double precision of the largest coordinate (1.1e-8 mm 1e6 mm
+  away, 1.1e-6 mm 1e8 mm away). A section's deviation is never stated below it, and a curve within it counts as exact (no
+  warning); where a refusal's tolerance was below it, the message names the floor.
 - **Touching faces.** Faces that only touch at points, lie on each other over an area (value `overlap`), meet so nearly
   tangent that the curve's place can't be measured, or are tangent along a curve, fail `modeling.intersection-tangent`:
   along a tangent curve the place across the faces can't be told from the distance, so only the kernel's closed form is
@@ -3013,6 +3016,20 @@ Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab]
   sketch still gives an empty part.
 - **Angles are `Angle`s** in objects, operations and mesh options alike (`Rotation`, `Revolve`, `Taper`,
   `AngularDeflection`): `Angle.FromDegrees(…)` or `Angle.FromRadians(…)`, never a bare number.
+- **Parts far from the origin.** A coordinate is rounded to about 2.2e-16 of its size: 1e8 mm away that is 2.2e-8 mm,
+  a fifth of the kernel's 1e-7. Fillets and sweeps of a part further from the origin than 1024 times its size are
+  worked out near the origin and moved back (the history and the diagnostics' shapes are the part's own; a message
+  says the shift and what to add to a point in it); where the result moved back isn't valid with the tolerances it
+  had near the origin, they are raised to the numeric floor there (50 times the double precision of its largest
+  coordinate) with the warning `construction.tolerance-grown`, or it is given as not valid. A section there is
+  measured no finer than that floor and refuses a tolerance below it. Modelling near the origin and placing the
+  finished part keeps the digits:
+
+  ```csharp
+  var box = new Box(10, 10, 10);
+  Part rounded = Fillet(box, box.Edges(), 1).Value;           // near the origin
+  Part placed = Placement.Translation(1e8, 0, 0) * rounded;   // then moved
+  ```
 - **Not ported yet:** builder mode, `import_svg`. SVG drawings come from `Kerf.Drawing`, DXF from `ExportDxf`
   (section 8). [name-map.md](name-map.md) lists the rest.
 
