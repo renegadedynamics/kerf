@@ -1044,6 +1044,7 @@ public sealed record Kerf.Modeling.ModelThickenOptions : IEquatable<ModelThicken
 public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode AssuranceBelowRequired { get; }
   public static DiagnosticCode AssuranceDowngraded { get; }
+  public static DiagnosticCode AssuranceInvalid { get; }
   public static DiagnosticCode AssuranceUnderstated { get; }
   public static DiagnosticCode BoxNotFinite { get; }
   public static DiagnosticCode BoxNotKnown { get; }

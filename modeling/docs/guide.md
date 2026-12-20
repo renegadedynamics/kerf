@@ -2057,7 +2057,7 @@ Reading it costs nothing.
 
 | Class | Means | Made by |
 |---|---|---|
-| `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an extrusion along a line; a revolution; rigid moves and a uniform scale |
+| `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an untapered, unfused extrusion along a line (a tapered one, one up to a shape, or two halves fused, state nothing: Unverified); a revolution; rigid moves and a uniform scale (its figures scaled) |
 | `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean or an import whose edges it proves |
 | `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches |
 | `Unverified` | a figure coarser than that, or none stated | Gordon networks and most lofts (their figures are "at least"), imports until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
@@ -2083,7 +2083,11 @@ foreach (var edge in audit.Value.Edges)
 
 **`Verify()`** proves every edge's distance from its faces (Taylor models, decision 98301) where it models the curves
 and surfaces, measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
-weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It upgrades what
+weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It covers every edge of the shape that bounds a face with a surface and has a 3D curve; an edge on no face (a wire),
+one with no 3D curve or whose faces have no surface (an STL mesh's) can't be audited, and then a Boolean or an import keeps
+its class as made, saying why; a degenerated edge (a pole) is audited at its vertex. Every edge end (of its 3D curve and of
+its curves on faces) is checked against its vertex's tolerance, and a shape the kernel's check finds invalid reads
+`Unverified` (`modeling.assurance-invalid`). It upgrades what
 it settles (a Boolean or an import with every edge proved: `Proved`; a figure stated "at least" and now measured
 densely: `Measured`) and is loud about what it refutes: a figure found understated, or an edge proved further from a face
 than its tolerance, is the warning `modeling.assurance-understated` and makes the class `Unverified`. An operation that
@@ -2092,7 +2096,7 @@ that made the shape again, hears `Cancellation.Use`, and is cached on the object
 
 **Requiring a class.** In an `AssuranceOptions.Use` scope, an operation whose result is weaker than `Require` is refused
 with `modeling.assurance-below-required` (values `class` and `required`) instead of returned; only the outermost
-operation is judged. **A bare constructor isn't judged** (`new Patch(…)`, `new Box(…)`: its object isn't complete when
+operation is judged, and a result holding kernel shapes (a list of wires, a record of edges) is judged Unverified. **A bare constructor isn't judged** (`new Patch(…)`, `new Box(…)`: its object isn't complete when
 its step ends); its `Make` form is (`Patch.Make(…)`, a `Result` refused as any operation's), so under a requirement use
 `Make`:
 
