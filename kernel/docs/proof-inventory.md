@@ -1,0 +1,83 @@
+# Proof inventory: rounding audit (lane RND, 0.13.0)
+
+The owner's ruling of 19 Dec: no existing proof in Kerf may be labelled `Proved` in the assurance vocabulary
+(`Figure` / `FigureBasis`, lane FIG) until its rounding allowance is audited rigorously, as SolidCore's are (interval
+arithmetic, convex-hull bounds, Taylor forms, Krawczyk). This file lists every proof found, what it claims, where rounding
+enters, how its allowance is justified, and whether it is now **rigorous**. FIG and ASR label a figure `Proved` only from a
+row marked **yes**; every other proof's figures are `Measured` until its row changes.
+
+Shared machinery (decision 97701): `Kerf.Engine.Numerics.ProofRounding` (γ_n = n·u / (1 − n·u), every bound computed
+upward by an ulp; relative pole bounds through de Casteljau cuts, OCCT's Bézier conversion, placement and division;
+rigorous angle bounds by atan2) and `Enclosure` (an interval whose every operation's ends are stepped one ulp outward),
+in `kernel/src/Kerf.Kernel.Foundation/math/ProofRounding.cs`.
+
+Rigorous means: every floating point step the claim depends on is bounded by a forward error analysis or outward
+rounding, with stated assumptions; "reasoned" means a margin chosen as many times a typical rounding, which can be passed
+by adversarial inputs (extreme weights, near knots, far from the origin, deep subdivision).
+
+## Rigorous now (decision 97701)
+
+| Proof | Claim | Where rounding enters | Treatment | Rigorous | Decisions |
+|---|---|---|---|---|---|
+| Ray proof, per face (`RayProof`, `SplinePatches`) | For one B-spline or Bézier face's surface over the face's parameter box: no crossing of the line over [from, to] is missed, and each patch holds at most one. **Not** the point's classification (see below) | OCCT's Bézier conversion (de Boor steps, homogeneous; at the knots around the face's box since review 3 (the whole surface in review 2, 60 to 100 times the cost on one-span faces of large surfaces), as the converter cut at the box's bounds snapped a bound within 5e-10 of a knot inward and Segment ran its steps at a bound while recording the knot), the placement, de Casteljau cuts (halvings, restriction, carrying on past the range), the poles' points (x·w / w), the projection onto the line's frame (E1, E2, D not exactly orthonormal), the Jacobian interval | Each patch carries a relative bound ρ and scale S (`Patch.Error`, `Patch.Scale`): conversion (ProofRounding.ConversionRelative, counting the weights' spread and, periodic, the knots' shift), placement (γ_6), cuts (γ_3 a level, positive combinations; past [0, 1] the absolute combination's ratio). The clear test widens by the points' bound, the projection's γ_4 and the frame's tilt κ (coordinates taken along D exactly, so the line is (0, 0) and one-to-one means one crossing at most); the Jacobian test uses `Enclosure` with each control point widened by its derived bound. The old allowances are kept as floors | **yes** for this per-face claim (review 2: crossings merged by W alone dropped one of two 5e-7 apart; now merged only on two patches' common side, and review 3: never two going opposite ways, which leaves the range unproved); see limits | 2941, 96301, 96302, 96303, 97701 |
+| Classifier: carried-on patches' growth (1 + 2r)^n (CLS) | A patch carried past the surface's range has poles whose rounding grew at most (1 + 2r)^n | de Casteljau at t outside [0, 1] | Replaced as the bound by the absolute-combination ratio of the weights (`RayProof.CutBound`), which also covers the points leaving the hull; the (1 + 2r)^n cap (MostGrowth) is kept as a refusal threshold | **yes** | 96302, 97701 |
+| `RayProof.MayCross` (face and patches) | A face whose poles' box keeps clear of the ray holds no crossing | the placement of the stored poles, the projection | Placement γ_6 and the frame's bound (`Frame.Reach`) | **yes** | 2702, 96302, 97701 |
+| Booleans' section cones (`SectionPieces`, spline faces) | Two pieces whose boxes, extents or normal cones are apart can't hold a tangential contact | the patches' poles (as above), the hodograph and the rational derivative numerator's sums, the cones' angles (acos lost 3e-8 rad near 0), a × b and its length, the extents' dot products | Boxes widened by the points' bound; control vectors' error derived (`ControlError`: products, binomial factors' γ_5, sums' γ_n); angles bounded above/below by atan2 with their rounding (`AngleAbove`, `AngleBelow`); r and |a × b| bounded outward; extents by γ_4 and the points' bound | **yes** for spline patches; elementary pieces: see limits | 3359, 96302, 97701 |
+
+### Limits of the rigorous rows (stated, not hidden)
+
+- **The point's classification stays `Measured`** (review 2). Besides the per-face claim it rests on:
+  - crossing existence: a crossing counted is where Newton's method came within 1e-13 of the size (no Krawczyk or
+    quantitative inverse-function test), so a line passing that near a surface may count a crossing that isn't there;
+  - the crossing's (u, v) classified in its face by the 2D classifier, with its tolerance;
+  - faces that aren't B-spline or Bézier, crossed by OCCT's intersectors, with no proof;
+  - the face's parameter box: its reach from the pcurves (`ReachedUVBounds`), `Turns` dropping slivers of up to 1e-9 of
+    the range at a seam, `ReachesPast`'s 1e-9 slack, and `Extended`'s cuts at rounded t (`Restricted`'s cuts are stepped
+    outward since review 2).
+- **The converter's structure is an audited assumption.** The conversion bound rests on reading OCCT's
+  `BSplineSurfaceToBezierSurface` (`Segment`, `IncreaseUMultiplicity`, `BSplCLib.InsertKnots` / `BoorScheme` on
+  homogeneous poles): each pole is reached by at most degree × (knots + 2·degree + 4) steps per direction, each a
+  combination x·p + (1 − x)·q with x in [0, 1]. A change to those routines must revisit the bound.
+- **Elementary pieces of the section cones** (plane, cylinder, cone, sphere, torus): their points are the face's box
+  corners (`Bounds.Add`, an enclosure only as far as OCCT's box is) and their axes evaluated normals (error about 1e-15
+  rad, under the 1e-9 slack of `MayTouch`). Rigorous given the box; the box itself is not audited here.
+- **A crossing counted twice.** Two crossings within each other's Newton box (a hair, 1e-9 of the patch, past the
+  common side) going the same way are taken as one found twice; where they are two (a crease within the hair), one is
+  lost. The nearest crossing and its way are unchanged, which is what the classifier reads; a parity count could be off
+  by one. Two going opposite ways leave the range unproved.
+- **The platform's elementary functions.** The angle bounds take Math.Atan, Atan2 and Asin within 8 ulps of the exact
+  (measured within 1.23 ulps on .NET 10's Windows runtime by the review); a platform outside that voids them.
+
+## Not rigorous: figures stay `Measured` (with why, and what it would take)
+
+| Proof | Claim | Rounding treatment now | Rigorous | Why not / what it takes | Decisions |
+|---|---|---|---|---|---|
+| Loft fold proof, normals (`ControlledLoft.Patch.Proved`, Kerf.Modeling) | The loft's normal never vanishes on a patch | No allowance: control vectors at or under 1e-12 of the largest are dropped from the cone, angles exact as computed | no | Needs the patches' relative bound (as RayProof's) and atan2 angle bounds; Kerf.Modeling is on the public API only, so it needs the helper linked or made public (next lane) | 2714, 95601 |
+| Loft joined proof and tips (`FoldsJoined.Directions`, `Tips`) | One-to-one over a rectangle; parts near a tip apart | `1e-13 × (P + Q + 1) × degree × size` ("a thousand times the rounding"), reasoned; tip rows snapped to the tip | no | Same machinery; the snap is a change of the surface, to be added to the bound | 3422, 3252, 95601, 95602 |
+| Loft crossing search (`ControlledLoft.Folds`, boxes, planes, slabs) | Parts of the loft that don't touch lie apart | margins 1e-12 relative; pole boxes unwidened | no | Pole boxes widened by the patches' bound | 2714, 95601 |
+| `FaceFoldProof` (`Surfaces.Folds`, networks, lofts and sweeps through it) | A B-spline surface neither folds nor crosses itself | Same reasoned 1e-13 estimates as the loft's (`FaceFoldProof.Piece.cs` 403-451); crossings to 5e-14 of the size; margin 1e-9 of the scale; tips snapped | no | Same as the loft; its conversion is OCCT's (`Segment`, `InsertUKnot`), so ConversionRelative applies directly. Next after the loft | 93001, 92911, 95902 |
+| `SurfaceFolds` (sampled caps and rows) | No fold at the caps and rows sampled | Sampling with 1e-7 / 1e-3 clearances | no | A sampled check, not a proof: `Measured` by nature | 92911 |
+| Curvature ends (`TaylorModel`, `EndReport.Proved`) | Each span of each column bounded against its face | Higham's γ_n folded into the Taylor remainders by design; the bounds themselves not rounded upward | no (close) | Round the remainder arithmetic upward (Up/MulUp) and audit the double-double parts; small | 3207 |
+| Overshoot (`OvershootReport.Proved`) | The loft strays at most so far past its sections | Floors of 1e-12 of the size; peaks under rounding not refined | no | Pole-bound overshoot needs the patches' bound and upward rounding | 3301 |
+| Reparametrization within 1e-8 (`LoftFit`) | A section's fit within 1e-8 mm of C(φ(u)) | Span by span, reasoned | no | Audit of its span bound's arithmetic | 3308 |
+| Proved distances (`DistanceResult.Allowance`) | A distance is the least to within its allowance | The allowance is the deflection or a thousandth of the value, far above rounding; the lower bounds' own arithmetic (PairNearest's settled tests at 1e-15 relative, parallel tests at 1e-12) is reasoned | no | The allowance dwarfs rounding except at tiny distances; needs γ bounds on the lower bound's evaluation | 2727, 2736, 3030 |
+| Boolean check's deep points | A point counted deep is at least the depth from each shell | Rests on proved distances | no | As proved distances | 1866, 2944, 3030 |
+| Offset volume bounds (above, below) | A thickening holds no more than thickness × area; a wall no less than its bound | Gauss integration at 1e-3 with a 1 % margin | no | Refutation checks on integration estimates, not enclosures: rigour needs certified integration. `Measured` | 95801, 96401 |
+| Offset shell points at proved distances | Points of each offset face lie at the thickness | Proved distances (above) | no | As proved distances; "a pass is not a proof" | 2922 |
+| Helicoid least certificates (`Helicoids`) | A ruled B-spline face is within 1e-6 of a helicoid | `rounding = 64 × 1e-16 × (scale² + reach²)`, reasoned against the quadratic's value | no | Derive the quadratic's error by γ_n; small | 2750 |
+| Sweep bend and clearance (`SweepMeasures`, `SweepCrossing`) | The tightest bend proved below 1; clearance from itself proved on the spine | Halving to 1e-12 of the edge, roots at 1e-15; reasoned | no | Interval evaluation of the laws | 3384, 3386 |
+| Section elementary check | A section of two elementary faces is complete against their equations | Equations evaluated in doubles with tolerances | no | Tolerance-based check; `Measured` | 93303 |
+| Chamfer volume proof | The chamfer's volume within its allowance | Allowance from measured errors (1e-10 integrations) | no | Measured terms by design | 2318, 2371, 2374 |
+| `MaxFillet` / `MaxChamfer` limits | The proved limit less twice the tolerance | Closed forms in doubles, band of twice the tolerance | no | The tolerance band dwarfs rounding; audit of the closed forms' evaluation would make it yes | 2047, 2905 |
+| Fillets proved by the ball (Kerf's own constructions) | The blend lies on the rolling ball | Closed form, checked in doubles | no | Small audit | 2133, 2166, 2245 |
+| Box refinement where proved (`ProvedBoxes`, `PoleBounds`) | A refined box holds the face | Pole hulls with ulp slacks in places (`Bounds.cs`) | no | Pole hulls of converted patches need the conversion bound (as RayProof's) | 2826 |
+| Curve length (turn by turn, ulp-wide spans) | Length to within its stated figure | Reasoned | no | Audit | 92101, 92103 |
+| G2 checks | Curvature continuity to `CurvatureTolerance` | Measured | no | Sampling: `Measured` | 93101, 93401 |
+| Boolean check volume rules (`BooleanVolumes.ProvedToOverlap`, `ProvedByInputFaces`, `ProvedInsideTools`, `ProvedOffBoundary`) | A result is wrong where volumes or points proved so contradict it | Volumes by integration estimates; points by proved distances and the classifier | no (not audited) | Refutations on measured volumes and Measured classification | 1866, 2944, 3030 |
+| 2D offset's `ProvedApart` (`OffsetWire`) | Offset pieces are apart | Not audited by this lane | no | Audit | — |
+| Classifier's distance floor (`DistanceShapeShape.ProvedFloor`, used by `SClassifier`) | A point is at least this far from the boundary | Proved distances (above) | no | As proved distances | 2727, 3030 |
+| STEP end isoline bound | The face's end isoline within its bound | Reasoned (not audited by this lane) | no | Audit | 96801 (STP) |
+
+## Measurements (decision 97701)
+
+See the PR body (offline/rnd-pr-body.md) for the cost before and after on the classifier and the section cones.

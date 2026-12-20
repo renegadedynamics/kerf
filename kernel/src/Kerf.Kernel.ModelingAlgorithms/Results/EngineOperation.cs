@@ -50,7 +50,7 @@ internal static class EngineOperation
         Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(failure);
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var indicator = new ProgressIndicator(cancellationToken, progress);
         // The approximations OCCT's routines keep past their tolerance, with no exact form to fall back on (decision 2793)
         using InexactFits.Scope fits = InexactFits.Watch();
@@ -63,18 +63,19 @@ internal static class EngineOperation
         {
             outcome = run(indicator.Start());
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException canceled)
         {
+            Cancellation.Rethrow(canceled);
             throw;
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || ExpectedFailures.Is(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<ShapeWithHistory<TShape>>.Failure(OperationDiagnostics.FromException(e));
         }
 
         // A user break is cancellation, not a diagnostic
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         if (!outcome.IsDone)
         {
             if (outcome.Failure is { } known)
@@ -134,13 +135,14 @@ internal static class EngineOperation
                 // review 1, F7)
                 problem ??= alsoCheck?.Invoke(shape);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException canceled)
             {
+                Cancellation.Rethrow(canceled);
                 throw;
             }
             catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellationToken);
                 return Result<ShapeWithHistory<TShape>>.Failure(OperationDiagnostics.FromException(e));
             }
         }

@@ -385,7 +385,7 @@ public class FaceFoldProofTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Hostile_and_cancelled_inputs_are_not_proved_and_never_throw()
+    public void Hostile_inputs_are_not_proved_and_a_cancel_throws()
     {
         // Every pole one point: collapsed both ways
         var point = Spline(new[,] { { P(1, 1, 1), P(1, 1, 1) }, { P(1, 1, 1), P(1, 1, 1) } }, 1, 1);
@@ -394,12 +394,14 @@ public class FaceFoldProofTests(ITestOutputHelper output)
         Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(BowTie(), (new Interval(2, 3), new Interval(0, 1))).Outcome);
         Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(BowTie(), (new Interval(0.5, 0.5), new Interval(0, 1))).Outcome);
         Assert.Equal(SurfaceFoldOutcome.NotProved, Prove(BowTie(), (new Interval(0, double.PositiveInfinity), new Interval(0, 1))).Outcome);
-        // Cancelled before it starts: not proved, saying so
+        // Cancelled before it starts: a cancellation, never "not proved", which a host would keep (decision 97501); a time
+        // limit reached is its own exception
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        var stopped = Surfaces.Folds(RuledSpirals(0.05), null, cancelled.Token).Value;
-        Assert.Equal(SurfaceFoldOutcome.NotProved, stopped.Outcome);
-        Assert.Contains("cancelled", stopped.Reason);
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => Surfaces.Folds(RuledSpirals(0.05), null, cancelled.Token));
+        Assert.IsNotType<TimeLimitExceededException>(stopped);
+        using (Cancellation.Within(TimeSpan.FromTicks(1)))
+            Assert.Throws<TimeLimitExceededException>(() => Surfaces.Folds(RuledSpirals(0.05)));
     }
 
     // ---- Review 1's repros ----

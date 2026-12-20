@@ -418,7 +418,7 @@ internal static partial class SketchSolver
         var cancellation = Cancellation.Current;
         while (steps < MaxSteps)
         {
-            cancellation.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellation);
             steps++;
             Array.Fill(hDiagonal, damping);
             problem.Assemble(ldl, jacobian, hDiagonal, 1, null, x);

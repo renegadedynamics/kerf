@@ -40,7 +40,7 @@ internal static partial class ControlledLoft
     /// stands, warned of as before. Never refuses.
     /// </summary>
     private static void Shorten(LoftReport.OvershootReport overshoot, int k, IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface,
-                                IReadOnlyList<IShape>? objects, ProofClock? clock, IReadOnlyList<Section> sections)
+                                IReadOnlyList<IShape>? objects, ProofBudget? budget, IReadOnlyList<Section> sections)
     {
         if (Shortening.Value || Hinting.Value)
             return;
@@ -77,7 +77,7 @@ internal static partial class ControlledLoft
                 try
                 {
                     Shortening.Value = true;
-                    built = Run(given, Scaled(f), surface, objects, clock);
+                    built = Run(given, Scaled(f), surface, objects, budget);
                     warnings = trying.Raised;
                 }
                 catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)

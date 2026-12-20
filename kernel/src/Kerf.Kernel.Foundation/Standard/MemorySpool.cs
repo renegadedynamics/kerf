@@ -58,7 +58,7 @@ internal sealed class MemorySpool : Stream
         {
             while (spool._length < most)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellationToken);
                 Memory<byte> free = spool.FreeSpace(most - spool._length);
                 int read = await source.ReadAsync(free, cancellationToken).ConfigureAwait(false);
                 if (read <= 0)
@@ -119,7 +119,7 @@ internal sealed class MemorySpool : Stream
     public static async Task<Result> WriteThenAsync(Stream destination, Func<Stream, Result> write, CancellationToken cancellationToken)
     {
         CancellationToken effective = Cancellation.Effective(cancellationToken);
-        effective.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(effective);
         using var data = new MemorySpool();
         Result written = write(data);
         if (written.IsFailure)

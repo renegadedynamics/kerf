@@ -240,11 +240,13 @@ public class LoftCenterlineRailsTests
         Assert.InRange(made.Value.Report.PoleCount, 1, 30_000);
         foreach (var (path, n) in new[] { (line, 3000), (PathOf("helix"), 2000) })
         {
+            // The work limit is counted; the cost is guarded in time, stretched by the load now (LoadFactor)
+            TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(30));
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var refused = LoftAlong(path, Through(path, n));
             Assert.Equal(ModelingDiagnostics.LoftInexact, refused.Error!.Code);
             Assert.Contains("fewer points or knots", refused.Error.Message);
-            Assert.True(watch.Elapsed.TotalSeconds < 30, $"{n} points: refused after {watch.Elapsed.TotalSeconds} s");
+            Assert.True(watch.Elapsed < bound, $"{n} points: refused after {watch.Elapsed.TotalSeconds} s against {bound.TotalSeconds:F1} s");
         }
         // Review 2, S2: the limit is all the rails' together, so the refusal says their total and the limit, and names the
         // rail that took them past it (not the share the others left it as its limit)

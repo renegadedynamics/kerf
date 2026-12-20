@@ -63,7 +63,7 @@ internal static partial class PatchBuilder
             for (int k = 0; k + 1 < sites.Length; k++)
             {
                 if ((k & 63) == 63)
-                    cancel.ThrowIfCancellationRequested();
+                    Cancellation.ThrowIfRequested(cancel);
                 for (int axis = 0; axis < 2; axis++)
                 {
                     double x0 = axis == 0 ? uv[k].X : uv[k].Y, x1 = axis == 0 ? uv[k + 1].X : uv[k + 1].Y;
@@ -207,7 +207,7 @@ internal static partial class PatchBuilder
             if (!(c > a))
                 continue;
             if (((k - p) & 63) == 63)
-                cancel.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancel);
             var bezier = new (double X, double Y, double Z, double W)[p + 1];
             for (int i = 0; i <= p; i++)
             {
@@ -345,7 +345,7 @@ internal static partial class PatchBuilder
             for (int k = 0; k < runKnots.Length; k++)
             {
                 if ((k & 63) == 63)
-                    cancel.ThrowIfCancellationRequested();
+                    Cancellation.ThrowIfRequested(cancel);
                 breaks.Add(Fraction(range, onEdge.Parameter(run.Curve.Evaluate(runKnots[k]))));
             }
         }
@@ -372,7 +372,7 @@ internal static partial class PatchBuilder
         foreach (var p in points)
         {
             if ((++count & 63) == 0)
-                cancel.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancel);
             double f = Fraction(run.Range, onRun.Parameter(p));
             breaks.Add(run.Forward ? f : 1 - f);
         }

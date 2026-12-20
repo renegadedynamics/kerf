@@ -204,6 +204,9 @@ public enum Kerf.AssuranceClass
 public static class Kerf.Cancellation
   public static CancellationToken Current { get; }
   public static Cancellation.Scope Use(CancellationToken token)
+  public static Cancellation.Scope Within(TimeSpan limit)
+  public static void ThrowIfRequested()
+  public static void ThrowIfRequested(CancellationToken token)
 public readonly struct Kerf.Cancellation.Scope : IDisposable
   public void Dispose()
 public readonly struct Kerf.Color : IEquatable<Color>
@@ -1682,6 +1685,9 @@ public enum Kerf.Severity
   Info = 0
   Warning = 1
   Error = 2
+public sealed class Kerf.TimeLimitExceededException : OperationCanceledException, ISerializable
+  public TimeLimitExceededException(TimeSpan limit, CancellationToken token = default, Exception? inner = default)
+  public TimeSpan Limit { get; }
 public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometry
   public Placement()
   public Placement(in Transform3D transform)
@@ -2341,8 +2347,8 @@ public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public ChamferOptions()
   public ChamferMode Mode { get; init; }
   public TightCorners TightCorners { get; init; }
-  public TimeSpan Timeout { get; init; }
   public bool CheckResult { get; init; }
+  public double WorkLimitScale { get; init; }
   public static ChamferOptions Default { get; }
 public readonly record struct Kerf.Fillets.EdgeChamfer : IEquatable<EdgeChamfer>
   public Angle? Angle { get; }
@@ -2377,12 +2383,12 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode TangencyError { get; }
   public static DiagnosticCode TangentEnd { get; }
   public static DiagnosticCode ThroughWall { get; }
-  public static DiagnosticCode TimedOut { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode TooSmall { get; }
   public static DiagnosticCode TwistedSurface { get; }
   public static DiagnosticCode UnsupportedEdge { get; }
   public static DiagnosticCode WalkingFailed { get; }
+  public static DiagnosticCode WorkLimitReached { get; }
 public static class Kerf.Fillets.FilletOperations
   public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = default, bool checkResult = true)
   public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<(Vertex Corner, Edge First)> corners, double distance, double? secondDistance = default, bool checkResult = true)
