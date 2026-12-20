@@ -2049,6 +2049,62 @@ if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.Tolerance
     Console.WriteLine(AppliedTolerance.From(info));   // "1.73E-06 mm (the part term)" for a 10 mm box
 ```
 
+### How sure is a result: assurance and Verify
+
+Every object carries how sure it is, `shape.Assurance` (a `ShapeAssurance`), the way it carries its warnings: the
+class of the step that made it, from what that step already worked out, and its inputs' (decisions 98601 to 98603).
+Reading it costs nothing.
+
+| Class | Means | Made by |
+|---|---|---|
+| `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an extrusion along a line; a revolution; rigid moves and a uniform scale |
+| `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean or an import whose edges it proves |
+| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches |
+| `Unverified` | a figure coarser than that, or none stated | Gordon networks and most lofts (their figures are "at least"), imports until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
+
+The class is the weakest of the step's own (`StepClass`, with its `Reason`) and its inputs' (`Inputs`): a Boolean of an
+imported part reads `Unverified`. A step's figures are in `Faces` (a `FaceFigure` per face that isn't exact: its
+`Deviation`, a `Figure` with its basis, and what it is measured `Against`), its tolerances in `Tolerances` (each an
+`AppliedTolerance` naming the term of its rule that set it) and the checks it passed in `Checks` (each an
+`AssuranceCheck`: the code it refuses with and whether it is `Proved`, `Measured`, `Sampled` or a `Refutation`, a check
+that can only find the result wrong). A kernel shape passed where an object goes (a face selected from a part) carries no
+class: the result's class is then the operation's own; pass the object to carry its class on.
+
+```csharp
+var drilled = new Box(20, 20, 10).Subtract(new Cylinder(4, 30)).Value;
+Console.WriteLine(drilled.Assurance.Class);          // Measured: the Boolean's section edges as it measured them
+var audit = drilled.Verify();                        // the independent audit, only when asked; cached
+Console.WriteLine(audit.Value.Class);                // Proved: every edge's distance from its faces proved
+foreach (var edge in audit.Value.Edges)
+    Console.WriteLine(edge.Distance);                // "1.0E-07 (Proved)" ...
+```
+
+**`Verify()`** proves every edge's distance from its faces (Taylor models, decision 98301) where it models the curves
+and surfaces, measures the rest on every knot span, and measures every face figure again by other code. It upgrades what
+it settles (a Boolean or an import with every edge proved: `Proved`; a figure stated "at least" and now measured
+densely: `Measured`) and is loud about what it refutes: a figure found understated, or an edge proved further from a face
+than its tolerance, is the warning `modeling.assurance-understated` and makes the class `Unverified`. An operation that
+states no figures stays `Unverified`: its edges being right doesn't show its faces are. It costs about the operations
+that made the shape again, hears `Cancellation.Use`, and is cached on the object; `Assurance` itself never changes.
+
+**Requiring a class.** In an `AssuranceOptions.Use` scope, an operation whose result is weaker than `Require` is refused
+with `modeling.assurance-below-required` (values `class` and `required`) instead of returned; only the outermost
+operation is judged:
+
+```csharp
+using (AssuranceOptions.Use(new AssuranceOptions { Require = AssuranceClass.Measured }))
+{
+    var cut = box.Subtract(hole);                    // Measured: returned
+    var rounded = Operations.Fillet(box, edges, 1);  // Unverified: a failure, modeling.assurance-below-required
+}
+```
+
+**For an application (Swarf).** Show the class beside each result (none for `Exact`, a check for `Proved`, "≈" for
+`Measured`, an amber "?" for `Unverified`), and the figures with their basis in words: "≤ 1.2e-6 mm, proved", "1.2e-6 mm,
+largest measured", "≥ 3e-4 mm, at least", "about 2e-5 mm, estimate". Never word `Measured` as guaranteed. A verified
+assurance is the application's to keep: Kerf doesn't persist it (BRep and STEP carry no assurance), so an imported shape
+reads `Unverified` again when read again, until verified.
+
 ## 7. Meshing
 
 Two ways in. For a quick look, the modelling layer's `Triangulate`:

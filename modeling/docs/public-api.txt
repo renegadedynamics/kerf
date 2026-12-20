@@ -44,6 +44,18 @@ public class Kerf.Modeling.Assembly : ModelShape, IEquatable<ModelShape>, IShape
   public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double? tolerance = default)
   public Assembly WithChildren(IEnumerable<ModelShape> children)
   public override string ToString()
+public sealed record Kerf.Modeling.AssuranceCheck : IEquatable<AssuranceCheck>
+  public AssuranceCheck(string Code, CheckBasis Basis)
+  public CheckBasis Basis { get; init; }
+  public string Code { get; init; }
+public sealed record Kerf.Modeling.AssuranceOptions : IEquatable<AssuranceOptions>
+  public AssuranceOptions()
+  public AssuranceClass? Require { get; init; }
+  public static AssuranceOptions Current { get; }
+  public static AssuranceOptions Default { get; }
+  public static AssuranceOptions.Scope Use(AssuranceOptions options)
+public readonly struct Kerf.Modeling.AssuranceOptions.Scope : IDisposable
+  public void Dispose()
 public static class Kerf.Modeling.AxisExtensions
   public static Axis3D FromPoints(Point3D origin, Point3D endPoint)
   public static Axis3D Located(this Axis3D axis, Placement placement)
@@ -147,6 +159,11 @@ public enum Kerf.Modeling.CenterOf
   Geometry = 0
   Mass = 1
   BoundingBox = 2
+public enum Kerf.Modeling.CheckBasis
+  Proved = 1
+  Measured = 2
+  Sampled = 3
+  Refutation = 4
 public class Kerf.Modeling.Circle : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public Circle(double radius, Angle? sweepAngle = default, Alignment? align = default)
   public Alignment Align { get; }
@@ -458,10 +475,19 @@ public static class Kerf.Modeling.FaceExtensions
   public static double? get_Length(Face self)
   public static double? get_Radius(Face self)
   public static double? get_Width(Face self)
+public sealed record Kerf.Modeling.FaceFigure : IEquatable<FaceFigure>
+  public FaceFigure(Face Face, Figure Deviation, FigureReference Against)
+  public Face Face { get; init; }
+  public Figure Deviation { get; init; }
+  public FigureReference Against { get; init; }
+  public override string ToString()
 public sealed record Kerf.Modeling.FacePick : IEquatable<FacePick>
   public FacePick(Face face)
   public Face Face { get; init; }
   public Point3D? At { get; init; }
+public enum Kerf.Modeling.FigureReference
+  Boundary = 1
+  Curves = 2
 public class Kerf.Modeling.FilletPolyline : BaseWireObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public FilletPolyline(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
   public FilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
@@ -875,6 +901,7 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public ImmutableSortedSet<string> Tags { get; }
   public ModelHistory? History { get; }
   public Shape Shape { get; }
+  public ShapeAssurance Assurance { get; }
   public ShapeKind ShapeType { get; }
   public WarningHistory WarningHistory { get; }
   public bool ForConstruction { get; }
@@ -884,6 +911,7 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public Result<Face> TaggedFace(string tag)
   public Result<ImmutableArray<TaggedPoint>> TaggedPoints(string tag)
   public Result<MassProperties> Measure(Dimension? dimension = default)
+  public Result<ShapeAssurance> Verify()
   public Result<ShapeList<Edge>> Edges(Select select)
   public Result<ShapeList<Edge>> EdgesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape
   public Result<ShapeList<Edge>> EdgesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
@@ -1014,6 +1042,9 @@ public sealed record Kerf.Modeling.ModelThickenOptions : IEquatable<ModelThicken
   public double? Tolerance { get; init; }
   public static ModelThickenOptions Default { get; }
 public static class Kerf.Modeling.ModelingDiagnostics
+  public static DiagnosticCode AssuranceBelowRequired { get; }
+  public static DiagnosticCode AssuranceDowngraded { get; }
+  public static DiagnosticCode AssuranceUnderstated { get; }
   public static DiagnosticCode BoxNotFinite { get; }
   public static DiagnosticCode BoxNotKnown { get; }
   public static DiagnosticCode BridgeEndUndefined { get; }
@@ -1818,6 +1849,18 @@ public static class Kerf.Modeling.Shape3DExtensions
   public static Shape DraftPrism<TSelf>(this TSelf self, Face? basis, IReadOnlyList<Wire> bounds, double? depth = default, Angle taper = default, Face? upToFace = default, bool throughAll = true, bool additive = true) where TSelf : IShape3D
   public static Shape Hollow<TSelf>(this TSelf self, IEnumerable<Face>? faces, double thickness, double? tolerance = default, JoinKind kind = JoinKind.Arc) where TSelf : IShape3D
   public static bool IsInside<TSelf>(this TSelf self, Point3D point, double? tolerance = default) where TSelf : IShape3D
+public sealed class Kerf.Modeling.ShapeAssurance
+  public AssuranceClass Class { get; }
+  public AssuranceClass StepClass { get; }
+  public ImmutableArray<AppliedTolerance> Tolerances { get; }
+  public ImmutableArray<AssuranceCheck> Checks { get; }
+  public ImmutableArray<EdgeFigure> Edges { get; }
+  public ImmutableArray<FaceFigure> Faces { get; }
+  public ImmutableArray<ShapeAssurance> Inputs { get; }
+  public bool IsVerified { get; }
+  public static ShapeAssurance Unstated { get; }
+  public string Reason { get; }
+  public override string ToString()
 public static class Kerf.Modeling.ShapeExtensions
   public static (Point3D OnThis, Point3D OnOther) ClosestPoints<TSelf>(this TSelf self, Point3D point) where TSelf : IShape
   public static (Point3D OnThis, Point3D OnOther) ClosestPoints<TSelf>(this TSelf self, Shape other) where TSelf : IShape

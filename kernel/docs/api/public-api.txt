@@ -2798,6 +2798,16 @@ public sealed record Kerf.Measurement.EdgeFaceMeeting : IEquatable<EdgeFaceMeeti
   public MeetingEnd Start { get; init; }
   public MeetingFlags Flags { get; init; }
   public MeetingKind Kind { get; init; }
+public sealed record Kerf.Measurement.EdgeFigure : IEquatable<EdgeFigure>
+  public EdgeFigure(Edge Edge, Figure Distance, double Tolerance, string? Reason = default)
+  public Edge Edge { get; init; }
+  public Figure Distance { get; init; }
+  public bool IsUnderstated { get; }
+  public double Tolerance { get; init; }
+  public string? Reason { get; init; }
+public static class Kerf.Measurement.EdgeFigures
+  public const int DefaultBudget = 1500
+  public static EdgeFigure? Of(Edge edge, IEnumerable<Face> faces, int budget = 1500)
 public sealed class Kerf.Measurement.FaceParameterClassifier
   public Face Face { get; }
   public double Tolerance { get; }
