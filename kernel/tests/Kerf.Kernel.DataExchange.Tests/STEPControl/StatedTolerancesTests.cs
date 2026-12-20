@@ -23,7 +23,7 @@ public class StatedTolerancesTests(ITestOutputHelper output)
 
     // A face on z = 0 bounded (loosely: the check reads edges only) by a straight edge whose curve on the plane has a tooth
     // of the height given between the 23 even points, flagged SameParameter at the tolerance given, frozen
-    private static (Shape Face, Edge Edge) Toothed(double height, double tol)
+    private static (Shape Face, Edge Edge) Toothed(double height, double tol, bool sameParameter = true)
     {
         var plane = new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
         var line = new BSplineCurve3D(A(new Point3D(0, 0, 0), new Point3D(2, 0, 0)), A(0.0, 2.0), A(2, 2), 1);
@@ -42,7 +42,7 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         builder.Add(edge, v2.Oriented(Orientation.Reversed));
         builder.UpdateEdge(edge, onPlane, face, tol);
         builder.Range(edge, 0, 2);
-        builder.SameParameter(edge, true);
+        builder.SameParameter(edge, sameParameter);
         builder.SameRange(edge, true);
         Wire wire = new();
         builder.MakeWire(ref wire);
@@ -156,6 +156,124 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         {
             Assert.Same(face.TShape(), result.TShape());
         }
+    }
+
+    // Review of SFX (finding 3, decision 98104): an edge of a face left not SameParameter (the healing's stray bound, or a
+    // read with Heal off) states a tolerance that is no figure for its curves: listed with its measure at the same
+    // parameter and its face, never raised; flagged SameParameter at a tolerance covering it, the same curve isn't listed
+    [Theory]
+    [InlineData(50.0, false)]
+    [InlineData(50.0, true)]
+    public void An_edge_left_not_same_parameter_is_listed_with_its_measure(double height, bool flagged)
+    {
+        (Shape face, Edge edge) = Toothed(height, flagged ? 1.05 * height : 1e-7, sameParameter: flagged);
+        var audit = new StatedTolerances(1e9);
+        Shape result = audit.Checked(face, "part");
+        Assert.Same(face.TShape(), result.TShape());
+        Assert.Empty(audit.Raised);
+        Assert.Empty(audit.Understated);
+        Assert.Empty(audit.CurveMissing);
+        if (flagged)
+        {
+            Assert.Empty(audit.OffEdge);
+            Assert.Equal(0, audit.OffEdgeFaces);
+            return;
+        }
+        var off = Assert.Single(audit.OffEdge);
+        Assert.Equal(("part", 1, 1e-7), (off.Part, off.Index, off.Stated));
+        Assert.InRange(off.Measured, height * (1 - 1e-6), height * (1 + 1e-6));
+        Assert.Equal(1, audit.OffEdgeFaces);
+        Assert.Equal(1e-7, Tool.Tolerance(OnlyEdge(result)));
+    }
+
+    // Review of SFX (finding 4, decision 98104): an edge with no curve on a face that isn't a plane is listed (a read with
+    // Heal off of a file giving only 3D curves); the same edge on a plane, which needs no stored curve, isn't
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_edge_with_no_curve_on_a_face_not_a_plane_is_listed(bool onCylinder)
+    {
+        Surface surface = onCylinder
+            ? new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 1.0)
+            : new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)));
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, surface, 1e-7);
+        Edge edge = new();
+        // A line along z lying on the surface: at x = 1 on the cylinder of radius 1, at x = 0 on the plane x = 0
+        double x = onCylinder ? 1.0 : 0.0;
+        builder.MakeEdge(ref edge, new LineCurve3D(new Point3D(x, 0, 0), new Direction3D(0, 0, 1)), 1e-7);
+        Vertex v1 = new(), v2 = new();
+        builder.MakeVertex(ref v1, new Point3D(x, 0, 0), 1e-7);
+        builder.MakeVertex(ref v2, new Point3D(x, 0, 3), 1e-7);
+        builder.Add(edge, v1.Oriented(Orientation.Forward));
+        builder.Add(edge, v2.Oriented(Orientation.Reversed));
+        builder.Range(edge, 0, 3);
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        builder.Add(wire, edge);
+        builder.Add(face, wire);
+        face.TShape()!.FreezeGraph();
+        var audit = new StatedTolerances(1.0);
+        audit.Checked(face, "part");
+        Assert.Empty(audit.OffEdge);
+        if (onCylinder)
+        {
+            var missing = Assert.Single(audit.CurveMissing);
+            Assert.Equal(("part", 1), (missing.Part, missing.Index));
+            Assert.Equal(1, audit.CurveMissingFaces);
+        }
+        else
+        {
+            Assert.Empty(audit.CurveMissing);
+            Assert.Equal(0, audit.CurveMissingFaces);
+        }
+    }
+
+    // Review of SFX (finding 4): trj9_c2-pe-203 read with Heal off holds four edges not SameParameter (stated 1e-7), their
+    // curves on the face up to 4,880 from their 3D curves at the same parameter within both curves' ranges, and said
+    // nothing. Now the read says exchange.curve-off-edge with the four and the furthest, which an independent dense measure
+    // confirms; with the healing the same file reads clean of it
+    [Fact]
+    public void A_read_without_healing_says_its_edges_not_same_parameter()
+    {
+        string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "step", "trj9_c2-pe-203.stp");
+        if (!File.Exists(path))
+        {
+            return;
+        }
+        Result<ModelNode> read = Step.Read(path, new StepReadOptions { Heal = false });
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        foreach (Diagnostic d in read.Diagnostics)
+        {
+            output.WriteLine($"{d.Code}: {d.Message}");
+        }
+        Diagnostic off = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.CurveOffEdge);
+        Assert.True(off.TryGetValue("count", out double count) && count == 4, off.Message);
+        Assert.True(off.TryGetValue("faces", out double faces) && faces == 1, off.Message);
+        Assert.True(off.TryGetValue("largest", out double largest), off.Message);
+        // The independent dense measure of the same uses
+        double dense = 0;
+        Shape shape = read.Value.ToShape().Value;
+        for (var fx = new Explorer(shape, ShapeKind.Face); fx.More(); fx.Next())
+        {
+            Face face = ShapeCasts.Face(fx.Current());
+            for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
+            {
+                Edge edge = ShapeCasts.Edge(ex.Current());
+                Assert.False(Tool.SameParameter(edge));
+                var c = new EdgeCurveAdaptor(edge);
+                Tool.CurveOnSurface(edge, face, out double pf, out double pl);
+                output.WriteLine($"edge: same range {Tool.SameRange(edge)}, 3D [{c.FirstParameter():G6}, {c.LastParameter():G6}], on the face [{pf:G6}, {pl:G6}]");
+                dense = Math.Max(dense, Dense(c, new EdgeCurve2DAdaptor(edge, face), new FaceSurfaceAdaptor(face, false), c.FirstParameter(), c.LastParameter()));
+            }
+        }
+        output.WriteLine($"largest {largest:G6}, dense {dense:G6}");
+        Assert.InRange(largest, 4e3, 6e3);
+        Assert.InRange(largest, dense * (1 - 1e-6), dense * (1 + 1e-3));
+        Result<ModelNode> healed = Step.Read(path);
+        Assert.True(healed.IsSuccess, healed.Error?.Message);
+        Assert.DoesNotContain(healed.Diagnostics, d => d.Code == ExchangeDiagnostics.CurveOffEdge || d.Code == ExchangeDiagnostics.CurveOnFaceMissing);
     }
 
     // A STEP read through the public reader, the healing off: trj4_k1_geo-tc-214's eight edges state 1e-7 where they lie up

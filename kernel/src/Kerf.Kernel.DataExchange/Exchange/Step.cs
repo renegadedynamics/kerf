@@ -782,9 +782,11 @@ public static class Step
     /// Kerf (decision 98102): the model with the tolerances of its edges checked (<see cref="StatedTolerances"/>): each
     /// edge flagged SameParameter measured once, those found understated raised within <paramref name="limit"/>, and the
     /// warnings saying so (<see cref="ExchangeDiagnostics.ToleranceRaised"/>, <see cref="ExchangeDiagnostics.ToleranceUnderstated"/>).
-    /// The model itself where nothing is raised.
+    /// The model itself where nothing is raised. Kerf (decision 98104): with the warnings of edges left not SameParameter
+    /// (<see cref="ExchangeDiagnostics.CurveOffEdge"/>) and of edges with no curve on a face (<see
+    /// cref="ExchangeDiagnostics.CurveOnFaceMissing"/>), <paramref name="heal"/> saying whether the healing ran.
     /// </summary>
-    private static (ModelNode Model, Diagnostic?[] Warnings) CheckTolerances(ModelNode model, double limit)
+    private static (ModelNode Model, Diagnostic?[] Warnings) CheckTolerances(ModelNode model, double limit, bool heal)
     {
         var audit = new StatedTolerances(limit);
         var done = new Dictionary<ModelNode, ModelNode>(ReferenceEqualityComparer.Instance);
@@ -821,7 +823,59 @@ public static class Step
             return result;
         }
         ModelNode checkedModel = Checked(model);
-        return (checkedModel, [ToleranceWarning(audit.Raised, raised: true, limit), ToleranceWarning(audit.Understated, raised: false, limit)]);
+        return (checkedModel, [ToleranceWarning(audit.Raised, raised: true, limit), ToleranceWarning(audit.Understated, raised: false, limit),
+                               CurveOffEdgeWarning(audit.OffEdge, audit.OffEdgeFaces, heal), CurveMissingWarning(audit.CurveMissing, audit.CurveMissingFaces, heal)]);
+    }
+
+    // The parts and the edges in each (their indices in the part's map of edges, from 1), the first eight of each
+    private static string NamedEdges(List<StatedTolerances.Raise> edges)
+    {
+        var parts = edges.GroupBy(e => e.Part, StringComparer.Ordinal).ToList();
+        return string.Join("; ", parts.Take(8).Select(p => FormattableString.Invariant(
+                   $"{p.Key}: edge{(p.Count() == 1 ? "" : "s")} {string.Join(", ", p.Take(8).Select(e => e.Index))}{(p.Count() > 8 ? FormattableString.Invariant($" and {p.Count() - 8} more") : "")}")))
+               + (parts.Count > 8 ? FormattableString.Invariant($"; and {parts.Count - 8} more parts") : "");
+    }
+
+    // Kerf (decision 98104): the warning for edges bounding faces left not SameParameter, with the furthest measured at
+    // the same parameter; null where there are none
+    private static Diagnostic? CurveOffEdgeWarning(List<StatedTolerances.Raise> edges, int faces, bool heal)
+    {
+        if (edges.Count == 0)
+        {
+            return null;
+        }
+        int count = edges.Count;
+        StatedTolerances.Raise worst = edges.MaxBy(e => double.IsNaN(e.Measured) ? double.PositiveInfinity : e.Measured);
+        bool isMeasured = double.IsFinite(worst.Measured);
+        string which = count == 1 ? "1 edge" : FormattableString.Invariant($"{count} edges");
+        string on = faces == 1 ? "1 face" : FormattableString.Invariant($"{faces} faces");
+        string furthest = isMeasured
+            ? FormattableString.Invariant($"the furthest, edge {worst.Index} of {worst.Part}, stating {worst.Stated:G3} mm, has a curve on a face {worst.Measured:G4} mm from its 3D curve at the same parameter")
+            : FormattableString.Invariant($"edge {worst.Index} of {worst.Part} couldn't be measured: a point of its curves couldn't be evaluated");
+        string why = heal
+            ? "the healing left them so: it fits such curves where it can, and leaves one straying further than ten times its edge's size and 1 mm rather than state a tolerance that large"
+            : "the read's healing is off (Heal), which fits them";
+        Diagnostic warning = Diagnostic.Warning(ExchangeDiagnostics.CurveOffEdge, FormattableString.Invariant(
+                $"{which} of the STEP data, bounding {on}, are not SameParameter: their curves on faces aren't held to their 3D curves at the same parameter, so their tolerances say nothing of how far those lie ({NamedEdges(edges)}); {furthest}. {char.ToUpperInvariant(why[0])}{why[1..]}. A check of the shape finds them invalid; measures, Booleans and fillets near them may be wrong."))
+            .WithValue("count", count).WithValue("faces", faces);
+        return isMeasured ? warning.WithValue("largest", worst.Measured) : warning;
+    }
+
+    // Kerf (decision 98104): the warning for edges with no curve on a face they bound that isn't a plane; null where there
+    // are none
+    private static Diagnostic? CurveMissingWarning(List<StatedTolerances.Raise> edges, int faces, bool heal)
+    {
+        if (edges.Count == 0)
+        {
+            return null;
+        }
+        int count = edges.Count;
+        string which = count == 1 ? "1 edge" : FormattableString.Invariant($"{count} edges");
+        string on = faces == 1 ? "1 face" : FormattableString.Invariant($"{faces} faces");
+        string why = heal ? "The healing couldn't make them." : "The read's healing is off (Heal), which makes them.";
+        return Diagnostic.Warning(ExchangeDiagnostics.CurveOnFaceMissing, FormattableString.Invariant(
+                $"{which} of the STEP data have no curve on {on} they bound, which aren't planes ({NamedEdges(edges)}). {why} Such faces can't be trimmed, meshed or checked by their edges: a check of the shape finds them invalid."))
+            .WithValue("count", count).WithValue("faces", faces);
     }
 
     // A part as the warnings name it (Kerf's and OCCT's writers name a product they weren't given a name for 'Kerf STEP
@@ -840,10 +894,7 @@ public static class Step
         int count = edges.Count;
         StatedTolerances.Raise worst = edges.MaxBy(e => e.Ratio);
         double largest = edges.Max(e => e.Measured);
-        var parts = edges.GroupBy(e => e.Part, StringComparer.Ordinal).ToList();
-        string named = string.Join("; ", parts.Take(8).Select(p => FormattableString.Invariant(
-                           $"{p.Key}: edge{(p.Count() == 1 ? "" : "s")} {string.Join(", ", p.Take(8).Select(e => e.Index))}{(p.Count() > 8 ? FormattableString.Invariant($" and {p.Count() - 8} more") : "")}")))
-                       + (parts.Count > 8 ? FormattableString.Invariant($"; and {parts.Count - 8} more parts") : "");
+        string named = NamedEdges(edges);
         string which = count == 1 ? "1 edge" : FormattableString.Invariant($"{count} edges");
         string furthest = double.IsFinite(worst.Measured)
             ? FormattableString.Invariant($"the furthest, edge {worst.Index} of {worst.Part}, states {worst.Stated:G3} mm and lies {worst.Measured:G4} mm off, {worst.Ratio:G3} times")
@@ -1015,7 +1066,7 @@ public static class Step
             Diagnostic?[] tolerances = [];
             if (!empty && !StatedTolerances.IsOff)
             {
-                (read, tolerances) = CheckTolerances(read!, ReadLimit(reader));
+                (read, tolerances) = CheckTolerances(read!, ReadLimit(reader), options.Heal);
             }
             // The length units the file declares, which every length read was converted from: every representation's that
             // holds geometry, as a part in another unit, or in none, may sit under a root in millimetres (decision 2707)

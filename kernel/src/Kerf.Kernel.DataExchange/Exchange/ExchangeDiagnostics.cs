@@ -5,6 +5,25 @@ namespace Kerf.Exchange;
 /// <summary>The codes of exchange: reading and writing files, and the meshes read from them: <c>exchange.*</c>, one property per code (design-rules 1, N7).</summary>
 public static class ExchangeDiagnostics
 {
+    /// <summary>
+    /// The warning of a STEP read some of whose edges bounding faces are left not SameParameter: their curves on faces
+    /// aren't held to their 3D curves at the same parameter, so their tolerances say nothing of how far apart those lie
+    /// (a read with <c>Heal</c> off, or a curve the healing couldn't bring within ten times its edge's size and 1, Kerf's
+    /// decisions 98101 and 98104): <c>exchange.curve-off-edge</c>. A check of the shape finds them invalid; measures,
+    /// Booleans and fillets near them may be wrong. It carries <c>count</c>, the edges, <c>faces</c>, the faces they
+    /// bound, and, where every one could be measured, <c>largest</c>, the furthest a curve on a face lies from its 3D
+    /// curve at the same parameter, in millimeters.
+    /// </summary>
+    public static DiagnosticCode CurveOffEdge { get; } = new("exchange.curve-off-edge");
+
+    /// <summary>
+    /// The warning of a STEP read some of whose edges have no curve on a face they bound that isn't a plane (a read with
+    /// <c>Heal</c> off of a file that gives only 3D curves; Kerf's decision 98104): <c>exchange.curve-on-face-missing</c>.
+    /// Such a face can't be trimmed, meshed or checked by its edges; a check of the shape finds it invalid. It carries
+    /// <c>count</c>, the edges, and <c>faces</c>, the faces lacking one.
+    /// </summary>
+    public static DiagnosticCode CurveOnFaceMissing { get; } = new("exchange.curve-on-face-missing");
+
     /// <summary>A warning that entities of the data couldn't be read and were left out: <c>exchange.entity-skipped</c>.</summary>
     public static DiagnosticCode EntitySkipped { get; } = new("exchange.entity-skipped");
 

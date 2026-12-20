@@ -129,9 +129,12 @@ public class ShapeFix_SameParameterHonestTests(ITestOutputHelper output)
     public void A_curve_straying_past_ten_times_the_edge_is_left_not_same_parameter(double height, bool stated)
     {
         (Edge edge, Face face, PlaneSurface plane) = Toothed(1.0337, height, 1e-7, weight: 1e3);
-        new EdgeFixer().FixSameParameter(edge, 1e-7);
+        var fixer = new EdgeFixer();
+        fixer.FixSameParameter(edge, 1e-7);
         double dense = DenseOf(edge, face, plane);
         output.WriteLine($"stray {height}: sp {Tool.SameParameter(edge)} tol {Tool.Tolerance(edge):G6} dense {dense:G6}");
+        // The outcome is a status of its own (FAIL3), so a caller can't read the tolerance left as the fix's figure
+        Assert.Equal(!Tool.SameParameter(edge), fixer.IsLeftNotSameParameter);
         if (Tool.SameParameter(edge))
         {
             Assert.True(Tool.Tolerance(edge) >= dense);
@@ -141,6 +144,63 @@ public class ShapeFix_SameParameterHonestTests(ITestOutputHelper output)
         {
             Assert.False(stated, "left not SameParameter within the bound");
             Assert.Equal(1e-7, Tool.Tolerance(edge));
+        }
+    }
+
+    // Review of SFX (finding 1): WireFixer.TryNewPCurve builds a temporary edge from MakeEdge (tolerance 1e-7) with the
+    // curve given and reads its tolerance after FixSameParameter. A curve straying past the bound left that edge not
+    // SameParameter at 1e-7, and TryNewPCurve answered true with 1e-7 for a curve 50 off, which RemoveLoop and
+    // TryBendingPCurve then put on the edge at that tolerance. It now answers false there; within the bound (a 5-high tooth
+    // on the 2-long edge) it answers true with the honest figure, 5% over the measure
+    [Theory]
+    [InlineData(50.0, false)]
+    [InlineData(5.0, true)]
+    public void TryNewPCurve_refuses_a_curve_straying_past_the_bound(double height, bool taken)
+    {
+        (Edge edge, Face face, PlaneSurface plane) = Toothed(1.0337, height, 1e-7, weight: 1e3);
+        Curve2D? given = Tool.CurveOnSurface(edge, face, out _, out _);
+        Curve2D? c2d = given;
+        double first = 0.0, last = 2.0, tol = 0.0;
+        bool ok = WireFixer.TryNewPCurve(edge, face, ref c2d, ref first, ref last, ref tol);
+        double dense = Dense(Tool.Curve(edge, out _, out _)!, given!, plane, 0.0, 2.0);
+        output.WriteLine($"height {height}: TryNewPCurve {ok}, tol {tol:G6}, the curve lies {dense:G6} off");
+        Assert.Equal(taken, ok);
+        if (ok)
+        {
+            Curve2D returned = c2d!;
+            double off = Dense(Tool.Curve(edge, out _, out _)!, returned, plane, first, last);
+            Assert.True(tol >= off, $"stated {tol:G6} for a curve {off:G6} off");
+            Assert.InRange(tol, 1.05 * dense * (1 - 1e-6), 1.05 * dense * (1 + 1e-6));
+        }
+        else
+        {
+            Assert.Same(given, c2d);
+            Assert.Equal(0.0, tol);
+        }
+    }
+
+    // Review of SFX (finding 5): the edge's own tolerance is the figure only where it covers the measure by a part in a
+    // thousand (the measure's peaks can fall a few parts in 1e5 short of a denser check); a tooth of h under a tolerance
+    // of 1.0005 h is raised to 5% over it, under 1.002 h it keeps its tolerance
+    [Theory]
+    [InlineData(1.0005, true)]
+    [InlineData(1.002, false)]
+    public void The_edge_tolerance_is_kept_only_with_a_margin(double over, bool raised)
+    {
+        const double h = 0.01;
+        (Edge edge, Face face, PlaneSurface plane) = Toothed(1.0337, h, over * h);
+        new EdgeFixer().FixSameParameter(edge, over * h);
+        double dense = DenseOf(edge, face, plane);
+        output.WriteLine($"tolerance {over} h: sp {Tool.SameParameter(edge)} tol {Tool.Tolerance(edge):G9} dense {dense:G9}");
+        Assert.True(Tool.SameParameter(edge));
+        Assert.True(Tool.Tolerance(edge) >= dense);
+        if (raised)
+        {
+            Assert.InRange(Tool.Tolerance(edge), 1.05 * dense * (1 - 1e-6), 1.05 * dense * (1 + 1e-6));
+        }
+        else
+        {
+            Assert.Equal(over * h, Tool.Tolerance(edge));
         }
     }
 

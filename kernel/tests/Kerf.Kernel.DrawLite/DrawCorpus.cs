@@ -400,10 +400,12 @@ public sealed class DrawCorpus(string theTestsDirectory)
             // The offset crossed itself, OCCT's known problem (TODO OCC23068, a face on the result faulty), and was a success;
             // it is refused now, the log saying where it crosses (decision 2422). The three of wire_closed_outside's C6
             // that did too are right, cut at the inflections of decision 2423
-            // Decision 98101 (lane SFX2), not yet judged. trj4_s1-ai-214's first read, with the healing's honest statement,
-            // comes out of the healing as 10 solids of 108 faces for the reference's 8 of 104 (its checks, volume, area
-            // and centroid the reference's; the round trip reads 8 of 104); with OCCT's statement it is the reference's
-            ["de/step_1/E6"] = ("10 solids, 108 faces for the reference's 8, 104 on the first read; volume, area and checks the reference's (decision 98101)",
+            // Decision 98101 (lane SFX2; judged a known difference of this path only by the review of SFX).
+            // trj4_s1-ai-214's first read in the DrawLite document session, with the healing's honest statement, comes out
+            // of the healing as 10 solids of 108 faces for the reference's 8 of 104 (its checks, volume, area and centroid
+            // the reference's; the round trip reads 8 of 104); with OCCT's statement it is the reference's. Step.Read, the
+            // read users make, gives 8 solids of 104 faces with either statement, the same shapes
+            ["de/step_1/E6"] = ("10 solids, 108 faces for the reference's 8, 104 on the DrawLite session's first read only (Step.Read gives 8, 104); volume, area and checks the reference's (decision 98101)",
                                 "Current data   - NBSHAPES    : Solid    = 10  ( 8 )  Shell    = 10  ( 8 )  Face     = 108  ( 104 )"),
             // trj7_b1-ec-214 and trj8_b1-ec-214: the faces whose curves the healing's projection fitted past the surface's
             // range (6.6e6 off for trj7) are left with those edges not SameParameter and check faulty (2 wires and 3 faces,

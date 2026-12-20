@@ -716,6 +716,8 @@ Kerf.Exchange.BrepWriteOptions.ToString			member	to fill
 Kerf.Exchange.BrepWriteOptions.WithNormals			member	
 Kerf.Exchange.BrepWriteOptions.WithTriangles			member	
 Kerf.Exchange.ExchangeDiagnostics			type	
+Kerf.Exchange.ExchangeDiagnostics.CurveOffEdge			diagnostic	code exchange.curve-off-edge; new in 0.13.0 (lane SFX)
+Kerf.Exchange.ExchangeDiagnostics.CurveOnFaceMissing			diagnostic	code exchange.curve-on-face-missing; new in 0.13.0 (lane SFX)
 Kerf.Exchange.ExchangeDiagnostics.EntitySkipped			diagnostic	code exchange.entity-skipped; was Kerf.Exchange.Step.EntitySkipped
 Kerf.Exchange.ExchangeDiagnostics.ExtensionIgnored			diagnostic	code exchange.extension-ignored; was Kerf.Exchange.Gltf.ExtensionIgnored
 Kerf.Exchange.ExchangeDiagnostics.ExternalReferencesNotRead			diagnostic	code exchange.external-references-not-read; to fill

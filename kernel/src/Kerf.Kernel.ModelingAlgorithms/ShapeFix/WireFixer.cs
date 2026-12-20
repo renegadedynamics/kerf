@@ -2209,7 +2209,7 @@ internal partial class WireFixer : RootFixer
 
     // Create edge on basis of E with new pcurve and call FixSP
     // Return resulting tolerance and modified pcurve
-    private static bool TryNewPCurve(in Edge e, in Face face, ref Curve2D? c2d, ref double first,
+    internal static bool TryNewPCurve(in Edge e, in Face face, ref Curve2D? c2d, ref double first,
                                      ref double last, ref double tol)
     {
         Curve3D? crv = Tool.Curve(e, out double f, out double l);
@@ -2238,6 +2238,13 @@ internal partial class WireFixer : RootFixer
 
         EdgeFixer sfe = new EdgeFixer();
         sfe.FixSameParameter(edge, face);
+        // Kerf (decision 98101, review of SFX): a curve straying past the bound leaves the temporary edge not
+        // SameParameter at MakeEdge's tolerance, which says nothing of how far the curve lies: no new curve, never one
+        // stated at that tolerance (RemoveLoop and TryBendingPCurve would take it)
+        if (sfe.IsLeftNotSameParameter || !Tool.SameParameter(edge))
+        {
+            return false;
+        }
         c2d = Tool.CurveOnSurface(edge, face, out first, out last);
         tol = Tool.Tolerance(edge);
         return true;
@@ -2397,6 +2404,10 @@ internal partial class WireFixer : RootFixer
                 // OCC901
                 if (!TryNewPCurve(e, face, ref bs, ref a, ref b, ref newtol))
                 {
+                    // Kerf (decision 98101): TryNewPCurve now also fails where the plane's curve strays from the new 3D
+                    // curve past the bound (the 3D curve lying that far off the plane): the edge, already given the new
+                    // 3D curve, is said not SameParameter rather than left flagged at a tolerance its curves don't meet
+                    B.SameParameter(e, false);
                     return false;
                 }
             }
@@ -2484,6 +2495,8 @@ internal partial class WireFixer : RootFixer
         B.Range(e, face, f, l);
         B.SameRange(e, false);
 
+        // Kerf (decision 98101): where the new curves stray past the bound the edge is left not SameParameter, at the
+        // tolerance it had: its flag says so (the read warns, exchange.curve-off-edge), nothing here reads the tolerance
         EdgeFixer sfe = new EdgeFixer();
         sfe.FixSameParameter(e);
 
@@ -2656,6 +2669,11 @@ internal partial class WireFixer : RootFixer
         return true;
     }
 
+    // Kerf (decision 98101): an edge's tolerance as the figure for its curves: +∞ where it isn't SameParameter (after
+    // FixSameParameter, only where its curves stray past the bound), whose tolerance is no such figure
+    private static double StatedTolerance(in Edge edge)
+        => Tool.SameParameter(edge) || Tool.Degenerated(edge) ? Tool.Tolerance(edge) : double.PositiveInfinity;
+
     private bool FixSelfIntersectingEdge(int num)
     {
         _lastFixStatus = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
@@ -2815,14 +2833,17 @@ internal partial class WireFixer : RootFixer
                 {
                     _lastFixStatus |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE4);
                     loopRemoved = true;
+                    // Kerf (decision 98101, review of SFX): an edge FixSameParameter left not SameParameter (its curve
+                    // strays past the bound) keeps the tolerance it had, no figure for its curves: read as past any
+                    // tolerance, so the fix says it failed (FAIL2) rather than taking that tolerance as the result
                     if (!e1.IsDefault)
                     {
                         ttss.Append(e1);
-                        newtol = Max(Tool.Tolerance(e1), Tool.Tolerance(e2));
+                        newtol = Max(StatedTolerance(e1), StatedTolerance(e2));
                     }
                     else
                     {
-                        newtol = Tool.Tolerance(e2);
+                        newtol = StatedTolerance(e2);
                     }
                 }
             }
