@@ -1999,7 +1999,21 @@ thickness. The **part** is what it is made on: the solid filleted, its box's dia
 the feature's, an ordinary 100 mm part is fitted to 1e-5 mm by the part term, and only a feature under a hundredth of the
 part tightens that. The **floor** keeps small parts above what the kernel resolves; the **numeric floor** (50 ε, about
 1.1e-14 of the largest coordinate) keeps parts far from the origin above what doubles resolve. There is **no ceiling**: a
-10 m part's default is large, and a default over 1e-3 mm comes with the warning `modeling.tolerance-large`.
+10 m part's default is large, and a default over 1e-3 mm comes with the warning `modeling.tolerance-large`
+(`ModelingTolerances.WarningThreshold`), unless the result shows it didn't need it (decision 99101). A patch states a
+`Measured` deviation, so a large patch is warned of only where its deviation is past 1e-3 mm too: a 200 mm plane patch,
+given 2.8e-3 mm, reaches 2.8e-14 and says nothing. A network, projected or section curve states an `AtLeast` figure,
+which can't show the result held closer than its tolerance, so it is warned of past the threshold as before; so is every
+operation that states no deviation (fillet, chamfer, sweep, loft, offset, sewing) and any failure. A tolerance given is
+never warned of. The warning names the deviation reached, and carries it as the value `deviation`.
+
+```csharp
+var large = Patch.Make(square200);                       // a plane, 200 mm across
+// large.Value.Report.AppliedTolerance: 2.83e-3 mm (the feature term), over the threshold
+// large.Value.Report.Deviation: 2.8e-14 (Measured): no modeling.tolerance-large
+var curve = SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = near });   // faces over 100 mm
+// curve.Diagnostics: modeling.tolerance-large, "... its result's deviation is at least 5.37e-08 mm (AtLeast), ..."
+```
 
 | Rule (`ModelingTolerances.…`) | Used by | Feature / part | Factors (feature, part), floor |
 |---|---|---|---|

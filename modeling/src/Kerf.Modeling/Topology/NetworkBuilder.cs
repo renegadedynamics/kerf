@@ -187,15 +187,21 @@ internal static partial class NetworkBuilder
 
     private static (Face Face, NetworkSurfaceReport Report) Built(Request request)
     {
-        var token = Cancellation.Current;
         var sections = request.Sections.Select((e, i) => Sampled(e, i, true)).ToList();
         var rails = request.Rails.Select((e, i) => Sampled(e, i, false)).ToList();
         var all = sections.Concat(rails).ToList();
         double size = Diagonal(all.SelectMany(c => c.P));
         double extent = all.SelectMany(c => c.P).Select(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)))).DefaultIfEmpty(0).Max();
         // The tolerance asked, as given; by default the network rule's: 1e-5 of the network's size, at least 1e-6 and the
-        // numeric floor, no ceiling (decision 97804)
-        var applied = ToleranceSizes.Applied(request.Options.Tolerance, ModelingTolerances.Current.Network, "network surface", size, double.PositiveInfinity, extent, state: false);
+        // numeric floor, no ceiling (decision 97804); a default said by the deviation the surface reached, or with its
+        // failure (decision 99101)
+        var applied = ToleranceSizes.Applied(request.Options.Tolerance, ModelingTolerances.Current.Network, "network surface", size, double.PositiveInfinity, extent, state: false, judged: true);
+        return ToleranceSizes.Judging(applied, "network surface", size, double.PositiveInfinity, () => Built(request, sections, rails, all, size, applied), made => made.Report.Deviation);
+    }
+
+    private static (Face Face, NetworkSurfaceReport Report) Built(Request request, List<Strand> sections, List<Strand> rails, List<Strand> all, double size, AppliedTolerance applied)
+    {
+        var token = Cancellation.Current;
         double tolerance = applied.Value;
         double meet = MeetFraction * tolerance;
         var shapes = all.Select(c => (Shape)c.Edge).ToArray();

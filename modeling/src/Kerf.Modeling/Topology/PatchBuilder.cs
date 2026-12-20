@@ -214,7 +214,8 @@ internal static partial class PatchBuilder
         }
         double diagonal = minX > maxX ? 0 : new Point3D(minX, minY, minZ).DistanceTo(new Point3D(maxX, maxY, maxZ));
         double extent = minX > maxX ? 0 : new[] { minX, minY, minZ, maxX, maxY, maxZ }.Max(Math.Abs);
-        var tolerance = ToleranceSizes.Applied(options.Tolerance, ModelingTolerances.Current.Patch, "patch", diagonal, double.PositiveInfinity, extent, state: false);
+        // Said once the patch states its deviation (decision 99101)
+        var tolerance = ToleranceSizes.Applied(options.Tolerance, ModelingTolerances.Current.Patch, "patch", diagonal, double.PositiveInfinity, extent, state: false, judged: true);
         return (tolerance, JoinFraction * tolerance.Value, diagonal);
     }
 
@@ -807,10 +808,16 @@ internal static partial class PatchBuilder
     /// </summary>
     internal static (Face Face, PatchReport Report) Build(Request request) => Built(request);
 
+    // The default tolerance said by the deviation the patch reached, or with its failure (decision 99101)
     private static (Face Face, PatchReport Report) Built(Request request)
     {
+        var (applied, join, diagonal) = Tolerances(request.Edges, request.Options);
+        return ToleranceSizes.Judging(applied, "patch", diagonal, double.PositiveInfinity, () => Built(request, applied, join, diagonal), made => made.Report.Deviation);
+    }
+
+    private static (Face Face, PatchReport Report) Built(Request request, AppliedTolerance applied, double join, double diagonal)
+    {
         var options = request.Options;
-        var (applied, join, diagonal) = Tolerances(request.Edges, options);
         double tolerance = applied.Value;
         var runs = Ordered(request.Edges, join);
         MatchTangents(runs, options, Math.Min(MatchTolerance, join));

@@ -1288,8 +1288,11 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A warning: an operation given no tolerance applied a default over <see cref="ModelingTolerances.WarningThreshold"/>
-    /// (1e-3 mm): the rules have no ceiling, so a large part's tolerance is large; details under it may be lost. Values
-    /// <c>tolerance</c>, <c>term</c> (as <see cref="ToleranceApplied"/>) and <c>threshold</c> (decision 97803):
+    /// (1e-3 mm): the rules have no ceiling, so a large part's tolerance is large; details under it may be lost. Where the
+    /// operation states the deviation its result reached (a patch, network, projected or section curve), only if that figure
+    /// can't show the result held within the threshold: <see cref="FigureBasis.Measured"/> or surer and past it, or
+    /// <see cref="FigureBasis.AtLeast"/> or less sure (decision 99101). Values <c>tolerance</c>, <c>term</c> (as
+    /// <see cref="ToleranceApplied"/>), <c>threshold</c>, and <c>deviation</c> where a figure is stated (decision 97803):
     /// <c>modeling.tolerance-large</c>.
     /// </summary>
     public static DiagnosticCode ToleranceLarge { get; } = new("modeling.tolerance-large");

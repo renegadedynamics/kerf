@@ -2024,8 +2024,17 @@ public class PatchTests(ITestOutputHelper output)
             output.WriteLine(held.Error!.Message);
             Assert.Equal(ModelingDiagnostics.PatchInexact, held.Error!.Code);
             Assert.Contains(held.Diagnostics, d => d.IsError && d.Message.Contains("variational surface", StringComparison.Ordinal));
-            // ...and the default builds, past the warning threshold, said
-            Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
+            // ...and the default builds, past the warning threshold: warned of only if the deviation it reached is past it
+            // too (decision 99101)
+            Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+            var reached = made.Value.Report.Deviation;
+            output.WriteLine($"applied {made.Value.Report.AppliedTolerance}, reached {reached}");
+            Assert.True(made.Value.Report.AppliedTolerance.Value > 1e-3);
+            Assert.Equal(FigureBasis.Measured, reached.Basis);
+            // A deviation really past 1e-3 (0.033 mm of 0.195 applied, measured): warned of, naming it
+            Assert.True(reached.Value > 1e-3, $"{reached}");
+            var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
+            Assert.True(warning.TryGetValue("deviation", out double said) && said == reached.Value);
         }
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say($"placed x{scale}", made.Value);
@@ -2036,6 +2045,39 @@ public class PatchTests(ITestOutputHelper output)
         double asymmetry = Asymmetry(face, Inside(face, loop, scale), q => Place(Perm(Unplace(q))));
         output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
         Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Fact]
+    public void A_large_default_is_warned_of_only_where_the_deviation_reached_passes_the_threshold()
+    {
+        // The owner's ruling of 21 Dec (decision 99101): with the threshold between the deviation the fill reached and the
+        // tolerance applied, the default is past it but the result didn't need it: nothing said. Under the deviation, the
+        // result really is that far off: the warning, naming the deviation. A tolerance given is never warned of
+        var loop = ThreeFold(-0.15, 0.0).Select(e => (IShape)e).ToList();
+        var plain = Patch.Make(loop, Fill).Value;
+        double reached = plain.Report.Deviation.Value, applied = plain.Report.AppliedTolerance.Value;
+        output.WriteLine(FormattableString.Invariant($"applied {plain.Report.AppliedTolerance}, reached {plain.Report.Deviation}"));
+        Assert.Equal(FigureBasis.Measured, plain.Report.Deviation.Basis);
+        Assert.True(reached > 0 && reached < applied / 2, $"{reached} of {applied}");
+        using (ModelingTolerances.Use(ModelingTolerances.Default with { WarningThreshold = Math.Sqrt(reached * applied) }))
+        {
+            var quiet = Patch.Make(loop, Fill);
+            Assert.True(quiet.IsSuccess);
+            Assert.DoesNotContain(quiet.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
+        }
+        using (ModelingTolerances.Use(ModelingTolerances.Default with { WarningThreshold = reached / 2 }))
+        {
+            var loud = Patch.Make(loop, Fill);
+            Assert.True(loud.IsSuccess);
+            var warning = Assert.Single(loud.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
+            output.WriteLine(warning.Message);
+            Assert.True(warning.TryGetValue("deviation", out double said) && said == loud.Value.Report.Deviation.Value);
+            Assert.Equal(loud.Value.Report.AppliedTolerance, AppliedTolerance.From(warning));
+            Assert.Contains("reached a deviation of", warning.Message, StringComparison.Ordinal);
+            var given = Patch.Make(loop, Fill with { Tolerance = applied });
+            Assert.True(given.IsSuccess);
+            Assert.DoesNotContain(given.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
+        }
     }
 
     [Theory]
