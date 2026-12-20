@@ -129,8 +129,10 @@ public class SweepThroughSectionsTests
     // The figures every precision gives since the integration breaks where a boundary crosses the surface's knots
     // (decision 2978): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them.
     // Fitted to 1e-5 (decision 93201, placeholder): 81.45779243261475 and 35.556868422250147 at 1e-4; pi times the
-    // length is 81.4577997746, so 2.3e-6 over, where it was 7.3e-6 short
-    private const double SingleCircleVolume = 81.4578021144988;
+    // length is 81.4577997746, so 2.3e-6 over, where it was 7.3e-6 short. Fitted by the sweep rule's default (decision
+    // 97805: the part term, 1e-7 of the path's and section's box, tighter than 1e-5 on this part): 81.4578000401251,
+    // 2.7e-7 over, nearer still (81.4578021144988 at 1e-5)
+    private const double SingleCircleVolume = 81.4578000401251;
     // Along the 3D spline the minimal-twist frame turns the rounded rectangle less than the corrected Frenet law did (kernel
     // decision 3381): 35.55690673435213 before. The sweep is as it was; its measure isn't (decision 3407). Its
     // surfaces are fitted, and its eight edges along the path (18.7 long) grew to 7.1e-5 to 1.2e-4: the faces' figure,
@@ -138,7 +140,8 @@ public class SweepThroughSectionsTests
     // faces' boundaries to the edges' curves add 3.54e-5 about any point. Closed, below: 1.26e-5 under the tube's own
     // volume, the section's area times the path's length (Pappus, its centre on the path: 1.9027433388 x 18.6871662079 =
     // 35.5568810235), where the faces' figure was 4.8e-5 under. Fitted to 1e-5 (decision 93201, placeholder): 5.2e-7 over
-    private const double SingleRoundedVolume = 35.556881540144246;
+    // Fitted by the sweep rule's default (decision 97805, tighter on this part): 35.5568811424432, 1.2e-7 over, nearer still
+    private const double SingleRoundedVolume = 35.5568811424432;
 
     // Placed in the path's Frenet frames instead, the four sections along the 3D spline are 11.7°, 152.1° and 161.1° off the
     // frames the sweep carries them in (the first is placed alike), so the surface between them turns against itself and

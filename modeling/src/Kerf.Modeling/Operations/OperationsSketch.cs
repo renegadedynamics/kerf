@@ -310,24 +310,26 @@ public static partial class Operations
     /// order (decision 3040; it was <c>Wire.Combine</c>). The kernel's <c>HealingOperations.ConnectEdges</c> on their edges.
     /// </summary>
     /// <param name="curves">The edges, wires or curve objects; empty ones are left out.</param>
-    /// <param name="tolerance">How far apart two ends may be and still join.</param>
+    /// <param name="tolerance">How far apart two ends may be and still join; null, the default, for the query rule's for the
+    /// curves together (<see cref="ModelingTolerances.Query"/>, decision 97807): 1e-6 under 1 m, 1e-9 of their size beyond
+    /// (1e-9 absolute before 0.13).</param>
     /// <returns>The wires, or the kernel's failure.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, infinite or not a number.</exception>
-    public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double tolerance = 1e-9)
+    public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double? tolerance = null)
     {
         LayerArgumentNullException.ThrowIfNull(curves);
-        if (!(tolerance >= 0 && double.IsFinite(tolerance)))
+        if (tolerance is { } given && !(given >= 0 && double.IsFinite(given)))
             throw new LayerArgumentOutOfRangeException(nameof(tolerance), tolerance, "A tolerance must be a distance of zero or more.");
         var edges = curves.SelectMany(c => c.Edges()).ToList();
-        return Failures.Try(() => OneD.EdgesToWires(edges, tolerance));
+        return Failures.Try(() => OneD.EdgesToWires(edges, tolerance ?? ToleranceSizes.Query([.. edges.Select(e => (Shape)e)])));
     }
 
-    /// <inheritdoc cref="ConnectEdges(IEnumerable{IShape1D}, double)"/>
+    /// <inheritdoc cref="ConnectEdges(IEnumerable{IShape1D}, double?)"/>
     /// <param name="edges">The edges; empty ones are left out.</param>
     /// <param name="tolerance">How far apart two ends may be and still join.</param>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
-    public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance = 1e-9)
+    public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<Edge> edges, double? tolerance = null)
     {
         LayerArgumentNullException.ThrowIfNull(edges);
         return ConnectEdges(edges.Select(e => (IShape1D)e), tolerance);

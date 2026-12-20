@@ -237,7 +237,7 @@ public class FilletLimitSweepTests
                 Assert.Contains(Most, message, StringComparison.Ordinal);
 
                 // Refused from the geometry: nothing of ChFi3d's in what it says
-                Assert.DoesNotContain(failed.Diagnostics, d => d.Code != FilletDiagnostics.TooLarge && d.Code != ModelingDiagnostics.FilletFailed);
+                Assert.DoesNotContain(failed.Diagnostics, d => d.Code != FilletDiagnostics.TooLarge && d.Code != ModelingDiagnostics.FilletFailed && d.Code != ModelingDiagnostics.ToleranceApplied && d.Code != ModelingDiagnostics.ToleranceLarge);
 
                 // And what it says fits is the limit, to tolerance: asked for, it does what the limit does
                 int start = message.IndexOf(Most, StringComparison.Ordinal) + Most.Length;

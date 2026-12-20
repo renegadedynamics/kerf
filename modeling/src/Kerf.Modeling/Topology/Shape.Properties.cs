@@ -225,16 +225,21 @@ public static partial class ShapeExtensions
             }
         }
 
-        /// <summary>The faces of this shape an axis passes through, nearest the axis's position first.</summary>
-        public ShapeList<Face> FacesIntersectedByAxis(Axis3D axis, double tolerance = 1e-4)
+        /// <summary>
+        /// The faces of this shape an axis passes through, nearest the axis's position first, within
+        /// <paramref name="tolerance"/>; null, the default, for 1e-4 or the query rule's for the shape and the axis's
+        /// position if that is more (decision 97807: 1e-9 of their size, more than 1e-4 past 100 m).
+        /// </summary>
+        public ShapeList<Face> FacesIntersectedByAxis(Axis3D axis, double? tolerance = null)
         {
             if (self.IsEmpty)
                 return [];
+            double reach = tolerance ?? Math.Max(1e-4, ToleranceSizes.Query(self.AsShape(), axis.Origin));
             var ax1 = axis;
             var line = new Line3D(ax1);
             var origin = axis.Origin;
             var found = new List<(Face Face, double Distance)>();
-            foreach (var hit in MeasureOperations.Intersect(self.AsShape(), in line, tolerance).ValueOrFailure())
+            foreach (var hit in MeasureOperations.Intersect(self.AsShape(), in line, reach).ValueOrFailure())
                 found.Add((hit.Face, Math.Abs(origin.DistanceSquaredTo(hit.Point))));
             return new ShapeList<Face>(found.OrderBy(f => f.Distance).Select(f => (Face)(f.Face)));
         }

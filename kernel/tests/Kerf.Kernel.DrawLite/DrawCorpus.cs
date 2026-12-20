@@ -504,6 +504,20 @@ public sealed class DrawCorpus(string theTestsDirectory)
             // refused it: cut at the inflections of decision 2423 it is valid and passes the script, so the TODO isn't met
             ["offset/wire_closed_outside_0_025/C6"] = ("right where OCCT's crosses itself (TODO OCC23068): the script passes (decision 2423)", PassesItsScript),
             ["offset/wire_closed_outside_0_075/C6"] = ("right where OCCT's crosses itself (TODO OCC23068): the script passes (decision 2423)", PassesItsScript),
+            // OCCT's script holds the volume of the shape restored, 2.80312e7: OCCT's offsetshape, "performed successfully",
+            // returned the solid unchanged (9 faces), as the port's did while the arc join's pipes were fitted to 1e-4. Fitted
+            // to the offset's tolerance (the shape's own 1.73e-6, lane TOL's pipe fit) the thick solid is built: 20 faces,
+            // valid, 2.12816e6, all of it inside the solid (their common is the same volume; the solid less it 2.59031e7,
+            // the two adding to the solid's), between 5 times the cavity's area and 5 times the outer faces' (437,095
+            // less the removed face's 140,165: 2.185e6). Only the volume differs, and nothing is faulty
+            ["offset/shape/A1"] = ("the thick solid is built where OCCT's offsetshape returned the solid unchanged: the script's 2.80312e7 is the solid's own volume, the 5 mm wall 2.12816e6",
+                                   theLog =>
+                                   {
+                                       string[] anErrors = [.. theLog.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("Error", StringComparison.Ordinal))];
+                                       return anErrors.Length == 1 && anErrors[0] == "Error : The volume of result shape is 2.12816e+06, expected 2.80312e+07"
+                                              && theLog.Contains("This shape seems to be valid", StringComparison.Ordinal)
+                                              && !theLog.Split('\n').Any(l => l.StartsWith("Faulty", StringComparison.Ordinal));
+                                   }),
             // OCCT 8.0.1 returned an inward offset with a wire that stops at a vertex with one edge, marked closed (its TODOs
             // OCC23068 and OCC23748), as the port did, a success through the public offset: since upstream's 8f817f5da5 such
             // a wire is left open, so the offset isn't done, and upstream's scripts expect just that (decision 2442)

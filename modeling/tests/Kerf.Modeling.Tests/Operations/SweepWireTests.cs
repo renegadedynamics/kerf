@@ -425,7 +425,11 @@ public class SweepWireTests
         var swept = Sweep(section, path);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         if (scale >= 1e-2)
-            Assert.Empty(swept.Value.Shape.Warnings);
+        {
+            // At ×1000 (45 m) the default is 4.5e-3, over the threshold, and said (decision 97801); nothing else
+            Assert.Equal(scale >= 1e3, swept.Value.Shape.Warnings.Any(w => w.Code == ModelingDiagnostics.ToleranceLarge));
+            Assert.Empty(swept.Value.Shape.Warnings.Where(w => w.Code != ModelingDiagnostics.ToleranceLarge));
+        }
         else
             Assert.Equal("geometry.conversion-inexact", Assert.Single(swept.Value.Shape.Warnings).Code.Value);
         double expected = area * LengthOf(path);
@@ -626,6 +630,17 @@ public class SweepWireTests
         }
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed.TotalSeconds:F1} s");
+    }
+
+    // The tolerance policy's default (lane TOL2; the review of TOL, F4) landed on a false refusal of the crossing check, which
+    // lane SWX fixed (kernel decision 98401, placeholder): the 0.6 square builds at the default, 4.636855
+    [Fact]
+    public void The_offset_square_along_the_loop_spline_builds_at_the_default()
+    {
+        var loop = Path("loop");
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(0.6, 0) * new Rectangle(0.2, 0.2)), loop);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(4.636855, swept.Value.Shape.Volume, 1e-5);
     }
 
     // Review 1, S3: round the closed 3D pentagon the frame comes back turned by 5.3864°, and its corners can't be cut where

@@ -111,7 +111,9 @@ public class LoftOneFaceTests
         "circle in two arcs" => (() => [TwoArcs(10, 0), Ellipse(8, 5, 20)], new()),
         "far from the origin" => (() => [Circle(10, 0, 1e4), Circle(6, 20, 1e4 + 5)], new()),
         "far, 1e6" => (() => [Ellipse(12, 4, 0, 0, 1e6), Circle(8, 20, 1e6 + 3)], new()),
-        "far, 1e7" => (() => [Ellipse(12, 4, 0, 0, 1e7), Circle(8, 20, 1e7 + 3)], new()),
+        // given the old default, 1e-7: the rule's numeric floor gives 1.11e-7 this far out, at which the faces' closure
+        // isn't integrated to the 1e-11 the comparison asks (A_loft_1e7_from_the_origin_takes_the_numeric_floor…)
+        "far, 1e7" => (() => [Ellipse(12, 4, 0, 0, 1e7), Circle(8, 20, 1e7 + 3)], new() { Tolerance = 1e-7 }),
         "a hundred-thousandth" => (() => [Ellipse(12e-5, 4e-5, 0), Circle(8e-5, 20e-5)], new()),
         "a thousandth" => (() => [Ellipse(12e-3, 4e-3, 0), Circle(8e-3, 20e-3)], new()),
         "square ends" => (() => [Ellipse(12, 4, 0), Circle(8, 20), Ellipse(9, 6, 35)], new() { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() }),
@@ -204,6 +206,26 @@ public class LoftOneFaceTests
         Assert.Equal(split.Part.History is null, made.Part.History is null);
         if (made.Part.History is not null)
             Assert.Equal(loops * bands, made.Part.Faces(Select.New).Value.Count(f => f.GeometryKind != GeometryKind.Plane));
+    }
+
+    // The tolerance policy: 1e7 from the origin the loft's inner fits take the numeric floor, 50 ε of the largest coordinate
+    // (1.11e-7, over the 1e-7 floor), and state it; the loft is the same as one given 1e-7, to 1e-9 of its volume and area.
+    // (At the rule's 1.11e-7 its faces' closure across their edges' tolerances is integrated to 1.1e-7 mm³, too coarse for
+    // the 1e-11 the theory above asks, so that case is given 1e-7.)
+    [Fact]
+    public void A_loft_1e7_from_the_origin_takes_the_numeric_floor_and_is_the_loft_given_1e_7()
+    {
+        var (sections, _) = Case("far, 1e7");
+        var byRule = Made(sections());
+        var given = Made(sections(), new ModelLoftOptions { Tolerance = 1e-7 });
+        Assert.Equal(ToleranceTerm.NumericFloor, byRule.Report.AppliedTolerance.Term);
+        Assert.InRange(byRule.Report.AppliedTolerance.Value, ToleranceRule.NumericFactor * 1e7, ToleranceRule.NumericFactor * (1e7 + 100));
+        Assert.Equal(new AppliedTolerance(1e-7, ToleranceTerm.Given), given.Report.AppliedTolerance);
+        Assert.Equal(1, byRule.Report.LateralFaceCount);
+        var (a, b) = (SolidOf(byRule), SolidOf(given));
+        var fine = new MassOptions { Tolerance = 1e-10 };
+        Assert.Equal(b.IntegrateVolume(fine).Value, a.IntegrateVolume(fine).Value, 1e-9 * b.Volume);
+        Assert.Equal(b.IntegrateArea(fine).Value, a.IntegrateArea(fine).Value, 1e-9 * b.Area);
     }
 
     [Fact]

@@ -48,40 +48,38 @@ internal static class SweepChecks
         && path.Edges().All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle)
         && sections.All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle);
 
-    // The kernel's fit tolerance, absolute, and the least a sweep is fitted to: ten times the least tolerance a shape keeps
-    // (decision 93201, placeholder: 1e-5, from 1e-4)
-    private const double Fit = 1e-5;
-    private const double LeastFit = 10 * Tolerances.Linear;
-
     // The coarsest fit, for the sections' reach, that a sweep is fitted to without saying so: the 1e-4 of it a sweep was
     // fitted to before 0.13, so a sweep is said as inexact for the same reaches as then, below 1e-2
     private const double Said = 1e-4;
 
     /// <summary>
     /// The kernel's options with the swept surfaces' fit tolerance: <see cref="ModelSweepOptions.Tolerance"/> as given,
-    /// where it is; otherwise scaled to the sections (review 1, M1), 1e-5 of their reach <paramref name="reach"/> up to a
-    /// reach of 1, and 1e-5 beyond, so a small sweep is fitted as closely, for its size, as one of size 1; but never below ten
-    /// times <see cref="Tolerances.Linear"/>, and where that floor makes the fit coarser than 1e-4 of the reach (a reach
-    /// below 1e-2) that is said as an inexact fit, unless the sweep's surfaces are <paramref name="exact"/> (review 2: planes,
-    /// cylinders and tori from lines and arcs, whose fit has no error).
+    /// where it is; otherwise the sweep rule's (<see cref="ModelingTolerances.Sweep"/>, decision 97805; review 1's M1 before):
+    /// 1e-5 of the sections' reach <paramref name="reach"/> or 1e-7 of the part's size <paramref name="part"/> (the path's and
+    /// sections' box diagonal), whichever is smaller, at least 1e-6 and the numeric floor, so a small sweep is fitted as
+    /// closely, for its size, as a larger one; where the floor makes the fit coarser than 1e-4 of the reach (a reach below
+    /// 1e-2) that is said as an inexact fit, unless the sweep's surfaces are <paramref name="exact"/> (review 2: planes,
+    /// cylinders and tori from lines and arcs, whose fit has no error). With the tolerance applied, for the report.
     /// </summary>
-    public static SweepOptions Fitted(SweepOptions kernel, double reach, bool exact = false, double? given = null)
+    public static (SweepOptions Options, AppliedTolerance Applied) Fitted(SweepOptions kernel, double reach, double part, double extent, bool exact = false, double? given = null)
     {
         if (given is { } asked)
-            return kernel with { Tolerance = asked };
-        double wanted = Fit * Math.Min(1, reach);
-        if (!(reach > 0) || !double.IsFinite(reach))
-            return kernel;
-        double tolerance = Math.Clamp(wanted, LeastFit, Fit);
-        if (tolerance > Said * reach && !exact)
+            return (kernel with { Tolerance = asked }, AppliedTolerance.Given(asked));
+        var applied = ToleranceSizes.Applied(null, ModelingTolerances.Current.Sweep, "sweep", reach, part, extent, state: false);
+        double tolerance = applied.Value, wanted = ModelingTolerances.Current.Sweep.FeatureFactor * reach;
+        if (reach > 0 && double.IsFinite(reach) && tolerance > Said * reach && !exact)
             WarningLog.Raise(Diagnostic.Warning(GeometryDiagnostics.ConversionInexact, Text($"The sections reach only {reach:G6} from the path, so the sweep's surfaces are fitted to {tolerance:G3}, the least a sweep is fitted to, which is {tolerance / reach:G3} of the reach, coarser than the 1e-5 of it a larger sweep is fitted to: its volume may be off by about {2 * tolerance / reach:G3} of itself. Give ModelSweepOptions.Tolerance to fit it more closely."))
                 .WithValue("largest", tolerance).WithValue("tolerance", wanted));
-        return kernel with { Tolerance = tolerance };
+        return (kernel with { Tolerance = tolerance }, applied);
     }
 
-    /// <summary>The report of a sweep of nothing.</summary>
+    /// <summary>The report of a sweep of nothing: its tolerance the one given, or the rule's floor (nothing was fitted, so
+    /// nothing sized it; review of TOL, F5), never a tolerance of 0.</summary>
     public static SweepReport Nothing(ModelSweepOptions options) =>
-        new(options.Frame, Angle.FromRadians(0), null, 0, double.PositiveInfinity, 0, 0, Point3D.Origin, [], Angle.FromRadians(0), Point3D.Origin);
+        new(options.Frame, Angle.FromRadians(0), null, 0, double.PositiveInfinity, 0, 0, Point3D.Origin, [], Angle.FromRadians(0), Point3D.Origin)
+        {
+            AppliedTolerance = options.Tolerance is { } given ? AppliedTolerance.Given(given) : ModelingTolerances.Current.Sweep.Apply(0),
+        };
 
     /// <summary>
     /// What a sweep of <paramref name="profiles"/> along <paramref name="path"/> will meet, or the layer's refusal where it

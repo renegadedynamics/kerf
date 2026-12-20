@@ -79,7 +79,9 @@ public class SewingTests(ITestOutputHelper output)
         var closed = Enclose([.. Shapes(faces.Skip(1)), lid]);
         Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
         Assert.Equal(4000, closed.Value.Volume, 9);
-        Assert.Empty(closed.Diagnostics);
+        // Only the info stating the sewing tolerance applied (decision 97803): 1e-6, the floor
+        Assert.Equal(new AppliedTolerance(1e-6, ToleranceTerm.Floor), AppliedTolerance.From(Assert.Single(closed.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceApplied)));
+        Assert.Empty(closed.Diagnostics.Where(d => d.Severity != Severity.Info));
         // An edge picked on the faces given finds its opening
         var picked = faces[1].Edges().MaxBy(e => e.Center().Z);
         Assert.Contains(found, o => o.Contains(picked));
