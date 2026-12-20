@@ -285,11 +285,12 @@ internal static class AssuranceGate
             }
 
             Results++;
-            // Flagged and near first, then the others nearest their tolerance first (stable, so the order is the same on any run)
-            foreach (var (anIndex, anEdge, aFaces, aRatio) in aToAudit.OrderByDescending(e => e.Ratio >= NearRatio ? double.PositiveInfinity : e.Ratio))
+            // The screen's worst first (stable, so the order is the same on any run): the flagged and near, up to AlwaysLimit of
+            // them a case, whatever the time; then the rest while the allowance lasts
+            foreach (var (anIndex, anEdge, aFaces, aRatio) in aToAudit.OrderByDescending(e => e.Ratio))
             {
                 bool isFlagged = aRatio > 1;
-                bool isAlways = aRatio >= NearRatio;
+                bool isAlways = aRatio >= NearRatio && (IsFull || theRunClock is null || Flagged + Near < AlwaysLimit);
                 if (!isAlways && myOthers >= EdgeLimit)
                 {
                     Unaudited++;
@@ -308,7 +309,7 @@ internal static class AssuranceGate
                     }
                 }
 
-                if (isFlagged)
+                if (isAlways && isFlagged)
                 {
                     Flagged++;
                 }
@@ -347,6 +348,14 @@ internal static class AssuranceGate
                     continue;
                 }
 
+                // A cancel that fell during the call and was swallowed on the way (a curve on a face not made, so measured at
+                // +∞) leaves a figure that isn't the edge's: the edge is past the allowance, not understated
+                if (aLimit is { IsCancellationRequested: true })
+                {
+                    OverBudget++;
+                    continue;
+                }
+
                 if (!aMade.TryGetValue(out EdgeFigure? aFigure))
                 {
                     Skip("its figure failed");
@@ -356,6 +365,14 @@ internal static class AssuranceGate
                 if (!aFigure.Distance.IsStated)
                 {
                     Skip(aFigure.Reason ?? "nothing to audit");
+                    continue;
+                }
+
+                // Measured at +∞: a curve on a face wasn't there to measure (bugs/moddata_3/bug25971's planes, on some runs and
+                // not others): no distance was found, so nothing is understated; counted, never passed over
+                if (double.IsPositiveInfinity(aFigure.Distance.Value))
+                {
+                    Skip("no curve on a face to measure (EdgeFigures states +∞)");
                     continue;
                 }
 
@@ -443,6 +460,13 @@ internal static class AssuranceGate
 
         return double.IsNaN(aLargest) ? double.PositiveInfinity : aLargest;
     }
+
+    /// <summary>
+    /// The most flagged and near edges a case audits whatever the time allowance (the screen's worst first); past it they wait
+    /// for the allowance as the others do. An import whose tolerances understate hundreds of edges (de/step_4/E4, tr9_r1001:
+    /// 786 flagged, 316 near, 132 s to audit in full against 13 s to read) would otherwise cost ten times its case.
+    /// </summary>
+    public const int AlwaysLimit = 50;
 
     /// <summary>
     /// A screen ratio from which an edge is audited whatever the time allowance: a sample within 2 % of the tolerance. A

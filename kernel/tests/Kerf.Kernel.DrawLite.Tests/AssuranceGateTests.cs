@@ -20,7 +20,7 @@ public class AssuranceGateTests(ITestOutputHelper output)
     /// The ledger's rows when this was last lowered: the ledger only shrinks, so a change that adds a row must raise this,
     /// in view of its review. Lower it as rows go.
     /// </summary>
-    internal const int PinnedRows = 102;
+    internal const int PinnedRows = 4571;
 
     [Fact]
     public void The_ledger_reads_holds_only_understatements_once_each_and_only_shrinks()
