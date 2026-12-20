@@ -1980,6 +1980,14 @@ if (off.IsBound && off.Value <= 1e-6) { /* a promise */ }
 else if (off.Basis is FigureBasis.Measured && off.Value <= 1e-6) { /* checked densely, not proved */ }
 ```
 
+An edge's tolerance (how far its 3D curve may be from each of its faces) is checked by a proof where the kernel can
+model the edge's curves and its faces' surfaces, so the assurance layer can state it `Proved` (or, where a point lies
+beyond it, `AtLeast` that distance: the tolerance understates). Modelled: lines, circles, ellipses, hyperbolas,
+parabolas, B-spline and Bézier curves (rational or not, periodic or not) and offset curves; planes, cylinders, cones,
+spheres, tori, B-spline and Bézier surfaces (periodic or not), surfaces of extrusion and of revolution, and offset
+surfaces. An edge on any other kind, or one the proof can't settle within its budget (a tolerance whose margin is under the
+rounding, the neighborhood of a cusp of an offset), keeps the tolerance as `Measured`.
+
 Diagnostic values stay plain numbers (`deviation`, `gap`, `largest`) and carry no basis: where a report states the same
 figure, read its basis there. A figure evaluated at a point, or at a few named points (a bridge's `Gap` at its end, a
 patch's `PointDeviations`), stays a `double`: there is nothing to sample, and its basis would always say exact. A
@@ -1999,7 +2007,21 @@ thickness. The **part** is what it is made on: the solid filleted, its box's dia
 the feature's, an ordinary 100 mm part is fitted to 1e-5 mm by the part term, and only a feature under a hundredth of the
 part tightens that. The **floor** keeps small parts above what the kernel resolves; the **numeric floor** (50 ε, about
 1.1e-14 of the largest coordinate) keeps parts far from the origin above what doubles resolve. There is **no ceiling**: a
-10 m part's default is large, and a default over 1e-3 mm comes with the warning `modeling.tolerance-large`.
+10 m part's default is large, and a default over 1e-3 mm comes with the warning `modeling.tolerance-large`
+(`ModelingTolerances.WarningThreshold`), unless the result shows it didn't need it (decision 99101). A patch states a
+`Measured` deviation, so a large patch is warned of only where its deviation is past 1e-3 mm too: a 200 mm plane patch,
+given 2.8e-3 mm, reaches 2.8e-14 and says nothing. A network, projected or section curve states an `AtLeast` figure,
+which can't show the result held closer than its tolerance, so it is warned of past the threshold as before; so is every
+operation that states no deviation (fillet, chamfer, sweep, loft, offset, sewing) and any failure. A tolerance given is
+never warned of. The warning names the deviation reached, and carries it as the value `deviation`.
+
+```csharp
+var large = Patch.Make(square200);                       // a plane, 200 mm across
+// large.Value.Report.AppliedTolerance: 2.83e-3 mm (the feature term), over the threshold
+// large.Value.Report.Deviation: 2.8e-14 (Measured): no modeling.tolerance-large
+var curve = SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = near });   // faces over 100 mm
+// curve.Diagnostics: modeling.tolerance-large, "... its result's deviation is at least 5.37e-08 mm (AtLeast), ..."
+```
 
 | Rule (`ModelingTolerances.…`) | Used by | Feature / part | Factors (feature, part), floor |
 |---|---|---|---|
@@ -2051,6 +2073,74 @@ var made = Operations.Fillet(box, edges, 1);
 if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.ToleranceApplied) is { } info)
     Console.WriteLine(AppliedTolerance.From(info));   // "1.73E-06 mm (the part term)" for a 10 mm box
 ```
+
+### How sure is a result: assurance and Verify
+
+Every object carries how sure it is, `shape.Assurance` (a `ShapeAssurance`), the way it carries its warnings: the
+class of the step that made it, from what that step already worked out, and its inputs' (decisions 98601 to 98603).
+Reading it costs nothing.
+
+| Class | Means | Made by |
+|---|---|---|
+| `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an untapered, unfused extrusion along a line (a tapered one, one up to a shape, or two halves fused, state nothing: Unverified); a revolution; rigid moves and a uniform scale (its figures scaled) |
+| `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean or an import whose edges it proves |
+| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches |
+| `Unverified` | a figure coarser than that, or none stated | Gordon networks and most lofts (their figures are "at least"), imports until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
+
+The class is the weakest of the step's own (`StepClass`, with its `Reason`) and its inputs' (`Inputs`): a Boolean of an
+imported part reads `Unverified`. A step's figures are in `Faces` (a `FaceFigure` per face that isn't exact: its
+`Deviation`, a `Figure` with its basis, and what it is measured `Against`), its tolerances in `Tolerances` (each an
+`AppliedTolerance` naming the term of its rule that set it) and the checks it passed in `Checks` (each an
+`AssuranceCheck`: the code it refuses with and whether it is `Proved`, `Measured`, `Sampled` or a `Refutation`, a check
+that can only find the result wrong). A kernel shape passed where an object goes (a face selected from a part, an imported
+face) carries no class, so the result reads `Unverified` however exact the operation: pass the object itself (the
+`Rectangle`, the `Line`, the `Part`) to carry its class on. Nothing reads surer than its weakest input: copies, moves,
+labels and colours keep the class; a matrix or spline transformation states nothing and reads `Unverified`.
+
+```csharp
+var drilled = new Box(20, 20, 10).Subtract(new Cylinder(4, 30)).Value;
+Console.WriteLine(drilled.Assurance.Class);          // Measured: the Boolean's section edges as it measured them
+var audit = drilled.Verify();                        // the independent audit, only when asked; cached
+Console.WriteLine(audit.Value.Class);                // Proved: every edge's distance from its faces proved
+foreach (var edge in audit.Value.Edges)
+    Console.WriteLine(edge.Distance);                // "1.0E-07 (Proved)" ...
+```
+
+**`Verify()`** proves every edge's distance from its faces (Taylor models, decision 98301) where it models the curves
+and surfaces (the kinds listed under "How sure a stated figure is" above), measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
+weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It covers every edge of the shape that bounds a face with a surface and has a 3D curve; an edge on no face (a wire),
+one with no 3D curve or whose faces have no surface (an STL mesh's) can't be audited, and then a Boolean or an import keeps
+its class as made, saying why; a degenerated edge (a pole) is audited at its vertex. Every edge end (of its 3D curve and of
+its curves on faces, a seam's both) and a degenerated edge along its length are checked against their vertex's tolerance.
+An edge or vertex past its tolerance by more than rounding (a millionth of it and 50 ε of the largest coordinate) is
+understated; past it by less, it reads `Measured`, not `Proved`. A figure measured again by other code (a face's) is
+allowed 1e-9 of the part's size besides, as two measures differ; and a shape the kernel's check finds invalid reads
+`Unverified` (`modeling.assurance-invalid`). It upgrades what
+it settles (a Boolean or an import with every edge proved: `Proved`; a figure stated "at least" and now measured
+densely: `Measured`) and is loud about what it refutes: a figure found understated, or an edge proved further from a face
+than its tolerance, is the warning `modeling.assurance-understated` and makes the class `Unverified`. An operation that
+states no figures stays `Unverified`: its edges being right doesn't show its faces are. It costs about the operations
+that made the shape again, hears `Cancellation.Use`, and is cached on the object; `Assurance` itself never changes.
+
+**Requiring a class.** In an `AssuranceOptions.Use` scope, an operation whose result is weaker than `Require` is refused
+with `modeling.assurance-below-required` (values `class` and `required`) instead of returned; only the outermost
+operation is judged, and a result holding kernel shapes (a list of wires, a record of edges) is judged Unverified. **A bare constructor isn't judged** (`new Patch(…)`, `new Box(…)`: its object isn't complete when
+its step ends); its `Make` form is (`Patch.Make(…)`, a `Result` refused as any operation's), so under a requirement use
+`Make`:
+
+```csharp
+using (AssuranceOptions.Use(new AssuranceOptions { Require = AssuranceClass.Measured }))
+{
+    var cut = box.Subtract(hole);                    // Measured: returned
+    var rounded = Operations.Fillet(box, edges, 1);  // Unverified: a failure, modeling.assurance-below-required
+}
+```
+
+**For an application (Swarf).** Show the class beside each result (none for `Exact`, a check for `Proved`, "≈" for
+`Measured`, an amber "?" for `Unverified`), and the figures with their basis in words: "≤ 1.2e-6 mm, proved", "1.2e-6 mm,
+largest measured", "≥ 3e-4 mm, at least", "about 2e-5 mm, estimate". Never word `Measured` as guaranteed. A verified
+assurance is the application's to keep: Kerf doesn't persist it (BRep and STEP carry no assurance), so an imported shape
+reads `Unverified` again when read again, until verified.
 
 ## 7. Meshing
 
@@ -2168,6 +2258,32 @@ about a fifth of a read, read the shape's `IsValid`:
 Result<ModelShape> step = Importers.ImportStep("part.step");
 if (step.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace))
     throw new InvalidDataException(step.Diagnostics.First(d => d.Code == ExchangeDiagnostics.InvalidFace).Message);
+```
+
+A STEP import states honest edge tolerances (since 0.13). Each edge's tolerance says how far its curves on faces may
+lie from its 3D curve; files and the healing often state less than that. The import measures every edge on every knot
+span of its curves and says what it found, in its `Diagnostics`:
+- `exchange.tolerance-raised`: edges stated less than they lie off, and were raised to 5% over the measure (`count`,
+  `ratio`, the worst measure over the tolerance stated, and `largest`, in mm). The model is right; the file wasn't.
+- `exchange.tolerance-understated`: the same, past the read's largest tolerance (`limit`), so left as read. Measures,
+  Booleans and fillets near those edges may be wrong by as much.
+- `exchange.tolerance-grown`: tolerances past the read's largest came out of the read (`largest`, `limit`).
+- `exchange.curve-off-edge`: edges whose curves on faces aren't held to their 3D curves at all (not SameParameter), so
+  their tolerance says nothing (`count`, `faces`, and `largest`, the furthest at the same parameter). `ImportStep`
+  heals what it reads, which leaves only curves further off than ten times their edge's size and 1 mm, rather than
+  state such a tolerance; the kernel's `Step.Read` with `StepReadOptions { Heal = false }` leaves every curve the file
+  gives so. The shape checks invalid.
+- `exchange.curve-on-face-missing`: edges with no curve on a face they bound that isn't a plane (`count`, `faces`):
+  files that give only 3D curves, read by `Step.Read` with `Heal = false`. The shape checks invalid.
+
+```csharp
+Result<ModelShape> read = Importers.ImportStep("part.step");
+foreach (Diagnostic d in read.Diagnostics.Where(d => d.Code == ExchangeDiagnostics.ToleranceRaised))
+    if (d.TryGetValue("largest", out double largest) && largest > 0.01)
+        Console.WriteLine($"edges up to {largest} mm off their faces: {d.Message}");
+bool trusted = !read.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.ToleranceUnderstated
+                                       || d.Code == ExchangeDiagnostics.CurveOffEdge
+                                       || d.Code == ExchangeDiagnostics.CurveOnFaceMissing);
 ```
 
 **Async forms.** Every importer and exporter, and `ExportDxf.Write`, has an async form named `…Async`, taking a

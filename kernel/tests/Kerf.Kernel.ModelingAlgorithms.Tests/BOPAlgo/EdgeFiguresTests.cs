@@ -1,0 +1,193 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Approximation;
+using Kerf.Engine.Geometry.Adaptors;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+using Xunit.Abstractions;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests;
+
+/// <summary>
+/// Decision 98601: the public figure of an edge's distance from its faces. Both sides: a Boolean's fitted section edges are
+/// proved within their tolerances (never under an independent dense measure); an edge whose tolerance is lowered under its
+/// distance is refuted (at least, the tolerance understated); a surface of revolution's edges are proved (lane BPE2); an
+/// edge the proof doesn't model is measured densely; a
+/// degenerated edge and an edge with no face give none.
+/// </summary>
+public class EdgeFiguresTests(ITestOutputHelper output)
+{
+    private static Frame3D At(double x, double y, double z, double dx, double dy, double dz) =>
+        new(new Point3D(x, y, z), new Direction3D(dx, dy, dz));
+
+    private static Shape Crossed()
+    {
+        Shape a = Solid.Cylinder(5, 20, At(0, 0, -10, 0, 0, 1)).Value.Shape;
+        Shape b = Solid.Cylinder(3, 20, At(1.3, -10, 0.4, 0, 1, 0)).Value.Shape;
+        return BooleanOperations.Fuse([a], [b]).Value.Shape;
+    }
+
+    private static List<(Edge Edge, List<Face> Faces)> EdgesAndFaces(Shape shape)
+    {
+        var all = new List<(Edge, List<Face>)>();
+        foreach (Edge edge in shape.SubShapes<Edge>())
+        {
+            if (all.Any(x => x.Item1.IsSame(edge)))
+            {
+                continue;
+            }
+
+            all.Add((edge, shape.SubShapes<Face>().Where(f => f.SubShapes<Edge>().Any(e => e.IsSame(edge))).ToList()));
+        }
+
+        return all;
+    }
+
+    // The independent dense measure of the largest |C(t) − S(c(t))|, every knot span, peaks refined (decision 97001)
+    private static double Dense(Edge edge, Face face)
+    {
+        Curve3D curve = Tool.Curve(edge, out double first, out double last)!;
+        Curve2D onFace = Tool.CurveOnSurface(edge, face, out double f2, out double l2)!;
+        return SameParameterDeviation.Of(new CurveAdaptor(curve, first, last), new CurveAdaptor2D(onFace, f2, l2),
+                                         new SurfaceAdaptor(Tool.Surface(face)!), first, last);
+    }
+
+    [Fact]
+    public void A_Booleans_edges_are_proved_within_their_tolerances_and_never_under_a_dense_measure()
+    {
+        int proved = 0;
+        foreach (var (edge, faces) in EdgesAndFaces(Crossed()))
+        {
+            EdgeFigure figure = EdgeFigures.Of(edge, faces).Value;
+            if (Tool.Degenerated(edge))
+            {
+                Assert.False(figure.Distance.IsStated);
+                Assert.NotNull(figure.Reason);
+                continue;
+            }
+
+            output.WriteLine($"{figure.Distance} tol {figure.Tolerance:G6} {figure.Reason}");
+            Assert.False(figure.IsUnderstated);
+            if (figure.Distance.Basis != FigureBasis.Proved)
+            {
+                continue;
+            }
+
+            proved++;
+            Assert.True(figure.Distance.Value <= figure.Tolerance);
+            foreach (Face face in faces)
+            {
+                Assert.True(Dense(edge, face) <= figure.Distance.Value);
+            }
+        }
+
+        Assert.True(proved > 0);
+    }
+
+    [Fact]
+    public void An_edge_whose_tolerance_is_lowered_under_its_distance_is_refuted_loudly_and_one_left_alone_is_not()
+    {
+        Shape shape = Crossed();
+        var (edge, faces) = EdgesAndFaces(shape)
+            .Where(x => Tool.Curve(x.Edge, out _, out _) is BSplineCurve3D)
+            .MaxBy(x => x.Faces.Max(f => Dense(x.Edge, f)));
+        double measured = faces.Max(f => Dense(edge, f));
+        Assert.True(measured > 1e-10, $"a fitted section edge lies {measured:G3} from its faces");
+        Assert.False(EdgeFigures.Of(edge, faces).Value.IsUnderstated);
+        // The same curves made again into a new edge whose stated tolerance is a thousandth of its distance, as a producer
+        // that understated would leave it (the public factory refuses that: construction.curves-apart)
+        Curve3D curve = Tool.Curve(edge, out double first, out double last)!;
+        var builder = new BrepBuilder();
+        Edge lying = default;
+        builder.MakeEdge(ref lying, curve, measured / 1000);
+        foreach (Face face in faces)
+        {
+            builder.UpdateEdge(lying, Tool.CurveOnSurface(edge, face, out _, out _), face, measured / 1000);
+        }
+
+        builder.Range(lying, first, last);
+        builder.SameParameter(lying, true);
+        builder.SameRange(lying, true);
+        edge = lying;
+        EdgeFigure refuted = EdgeFigures.Of(edge, faces).Value;
+        output.WriteLine($"{refuted.Distance} tol {refuted.Tolerance:G6}");
+        Assert.True(refuted.IsUnderstated);
+        Assert.Equal(FigureBasis.AtLeast, refuted.Distance.Basis);
+        // The witness is a distance proved reached: never more than the true largest
+        Assert.True(refuted.Distance.Value <= measured * (1 + 1e-6));
+    }
+
+    [Fact]
+    public void A_surface_of_revolutions_edges_are_proved()
+    {
+        // A surface of revolution (a revolved Bézier), Unsupported before lane BPE2 (decision 98901), now modelled: every
+        // edge with a stated figure is Proved within its tolerance, or Unproved at rounding (Measured, its reason saying so)
+        Edge bow = ShapeFactory.FromCurve(new BezierCurve3D([new Point3D(5, 0, 0), new Point3D(7, 0, 2), new Point3D(5, 0, 4)])).Value;
+        Shape revolved = bow.Revolve(new Axis3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
+        int proved = 0;
+        foreach (var (edge, faces) in EdgesAndFaces(revolved))
+        {
+            EdgeFigure figure = EdgeFigures.Of(edge, faces).Value;
+            if (!figure.Distance.IsStated)
+            {
+                continue;
+            }
+
+            output.WriteLine($"{figure.Distance} tol {figure.Tolerance:G6} {figure.Reason}");
+            Assert.False(figure.IsUnderstated);
+            Assert.DoesNotContain("not modelled", figure.Reason ?? "", StringComparison.Ordinal);
+            if (figure.Distance.Basis == FigureBasis.Proved)
+            {
+                proved++;
+                Assert.True(figure.Distance.Value <= figure.Tolerance);
+            }
+            else
+            {
+                Assert.Equal(FigureBasis.Measured, figure.Distance.Basis);
+                Assert.Contains("rounding", figure.Reason ?? "", StringComparison.Ordinal);
+            }
+        }
+
+        Assert.True(proved > 0);
+    }
+
+    [Fact]
+    public void An_edge_the_proof_doesnt_model_is_measured_densely_and_no_face_gives_none()
+    {
+        // An offset of an extrusion of an offset curve would need the curve's second derivative: not modelled (decision
+        // 98903), so its edges are measured densely, with the reason
+        var profile = new OffsetCurve3D(new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, -1, 0), new Point3D(6, 0, 0)]),
+                                        0.3, Direction3D.UnitZ);
+        var surface = new OffsetSurface(new ExtrusionSurface(profile, Direction3D.UnitZ), 0.2);
+        Shape face = new Kerf.Engine.Construction.Api.MakeFace(surface, 0.1, 0.9, 0, 3, 1e-7).Face();
+        int measured = 0;
+        foreach (var (edge, faces) in EdgesAndFaces(face))
+        {
+            EdgeFigure figure = EdgeFigures.Of(edge, faces).Value;
+            if (!figure.Distance.IsStated)
+            {
+                continue;
+            }
+
+            output.WriteLine($"{figure.Distance} tol {figure.Tolerance:G6} {figure.Reason}");
+            Assert.False(figure.IsUnderstated);
+            if (figure.Distance.Basis == FigureBasis.Measured)
+            {
+                measured++;
+                Assert.NotNull(figure.Reason);
+            }
+        }
+
+        Assert.True(measured > 0);
+        Edge line = ShapeFactory.Line(Point3D.Origin, new Point3D(1, 0, 0)).Value;
+        EdgeFigure none = EdgeFigures.Of(line, []).Value;
+        Assert.False(none.Distance.IsStated);
+        Assert.False(none.IsUnderstated);
+        Assert.Equal("no face", none.Reason);
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => EdgeFigures.Of(line, [], 0));
+    }
+}
