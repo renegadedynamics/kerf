@@ -35,7 +35,7 @@ internal readonly struct Taylor
 /// is an <see cref="Enclosure"/>, its ends rounded outward, so a model holds its function exactly.
 /// </summary>
 /// <remarks>
-/// <see cref="Math.Cos"/> and <see cref="Math.Sin"/> are taken within 8 ulps of the exact value, as decision 97702 takes
+/// <see cref="Math.Cos"/>, <see cref="Math.Sin"/>, <see cref="Math.Cosh"/> and <see cref="Math.Sinh"/> are taken within 8 ulps of the exact value, as decision 97702 takes
 /// Atan and Asin; a platform outside that voids the bounds that use them.
 /// </remarks>
 internal sealed class TaylorSpace
@@ -308,6 +308,53 @@ internal sealed class TaylorSpace
         var tail = new Enclosure(-lagrange, lagrange);
         cos = new Taylor(cosSum.Terms, cosSum.Rest + tail);
         sin = new Taylor(sinSum.Terms, sinSum.Rest + tail);
+        return true;
+    }
+
+    /// <summary>
+    /// cosh f and sinh f, as the series of each about f's constant's middle c to the order, with Lagrange's remainder
+    /// cosh(|c| + reach)·reach^(n+1)/(n+1)! (every derivative of either is at most that in size); false where that can't
+    /// be bounded (decision 98301: hyperbolas).
+    /// </summary>
+    public bool TryCoshSinh(in Taylor f, out Taylor cosh, out Taylor sinh)
+    {
+        cosh = sinh = default;
+        double c = Middle(f.Terms[0]);
+        if (!double.IsFinite(c))
+        {
+            return false;
+        }
+
+        Taylor delta = Add(f, Enclosure.Of(-c));
+        double reach = Range(delta).Magnitude;
+        double most = Library(Math.Cosh(ProofRounding.AddUp(Math.Abs(c), reach))).High;
+        if (!double.IsFinite(reach) || !double.IsFinite(most))
+        {
+            return false;
+        }
+
+        Enclosure coshC = Library(Math.Cosh(c)), sinhC = Library(Math.Sinh(c));
+        Taylor coshSum = Constant(coshC), sinhSum = Constant(sinhC);
+        Taylor power = Constant(1);
+        Enclosure factorial = Enclosure.Of(1);
+        for (int k = 1; k <= Order; k++)
+        {
+            power = Multiply(power, delta);
+            factorial = factorial / Enclosure.Of(k);
+            bool odd = k % 2 == 1;
+            coshSum = Add(coshSum, Scale(power, (odd ? sinhC : coshC) * factorial));
+            sinhSum = Add(sinhSum, Scale(power, (odd ? coshC : sinhC) * factorial));
+        }
+
+        double lagrange = ProofRounding.MulUp(most, PowerUp(reach, Order + 1));
+        for (int k = 2; k <= Order + 1; k++)
+        {
+            lagrange = ProofRounding.DivUp(lagrange, k);
+        }
+
+        var tail = new Enclosure(-lagrange, lagrange);
+        cosh = new Taylor(coshSum.Terms, coshSum.Rest + tail);
+        sinh = new Taylor(sinhSum.Terms, sinhSum.Rest + tail);
         return true;
     }
 

@@ -82,4 +82,26 @@ public class SectionEdgeDistancesTests(ITestOutputHelper output)
         Assert.True(fitted > 0, "no fitted section edge: the case doesn't test what it says");
         Assert.Equal(fitted, fittedProved);
     }
+    // A plane parallel to a cone's axis cuts it in a hyperbola (decision 98301: modelled by cosh and sinh)
+    [Fact]
+    public void A_hyperbola_section_is_proved()
+    {
+        Shape cone = Of(Solid.Cone(6, 1, 10, At(0, 0, 0, 0, 0, 1)));
+        Shape box = Of(Solid.Box(new Point3D(1.5, -10, -1), new Point3D(10, 10, 12)));
+        Shape result = BooleanOperations.Cut([cone], [box]).Value.Shape;
+        IReadOnlyList<EdgeDistance> distances = SectionEdgeDistances.Of(result, [cone, box]);
+        int hyperbolas = 0;
+        foreach (EdgeDistance distance in distances)
+        {
+            Curve3D curve = Tool.Curve(distance.Edge, out _, out _)!;
+            output.WriteLine($"{curve.GetType().Name} {(curve as TrimmedCurve3D)?.BasisCurve.GetType().Name}: {distance.Distance} {distance.Verdict} {distance.Reason}");
+            if (curve is HyperbolaCurve3D || (curve is TrimmedCurve3D t && t.BasisCurve is HyperbolaCurve3D))
+            {
+                hyperbolas++;
+                Assert.Equal(FigureBasis.Proved, distance.Distance.Basis);
+            }
+        }
+
+        Assert.True(hyperbolas > 0, "no hyperbola: the case doesn't test what it says");
+    }
 }

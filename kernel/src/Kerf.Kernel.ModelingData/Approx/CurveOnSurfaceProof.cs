@@ -51,7 +51,7 @@ internal readonly record struct CurveOnSurfaceBound(CurveOnSurfaceVerdict Verdic
 /// <remarks>
 /// The curves and surfaces are the mathematical objects their stored doubles define (poles, weights, knots, frames,
 /// radii), evaluated exactly: the bound covers the evaluators' rounding as well. Modelled: lines, circles, ellipses,
-/// non-periodic B-spline and Bézier curves (rational or not), trimmed curves, in 3D and 2D; planes, cylinders, cones,
+/// hyperbolas, non-periodic B-spline and Bézier curves (rational or not), trimmed curves, in 3D and 2D; planes, cylinders, cones,
 /// spheres, tori, non-periodic B-spline and Bézier surfaces, rectangular trimmed surfaces; any placement. Math.Cos and
 /// Math.Sin are taken within 8 ulps (<see cref="TaylorSpace"/>).
 /// </remarks>
@@ -61,7 +61,7 @@ internal static class CurveOnSurfaceProof
     public const int Order = 10;
 
     /// <summary>The most pieces one curve on a surface is cut into before the proof gives up as unproved.</summary>
-    public const int DefaultBudget = 4000;
+    public const int DefaultBudget = 1500;
 
     /// <summary>
     /// Proves |C(t) − S(c(t))| ≤ <paramref name="target"/> for t over [<paramref name="first"/>, <paramref name="last"/>],
@@ -336,6 +336,8 @@ internal static class CurveOnSurfaceProof
                     return Conic3(circle.Frame, circle.Radius, circle.Radius, origin);
                 case EllipseCurve3D ellipse:
                     return Conic3(ellipse.Frame, ellipse.MajorRadius, ellipse.MinorRadius, origin);
+                case HyperbolaCurve3D hyperbola:
+                    return Conic3(hyperbola.Frame, hyperbola.MajorRadius, hyperbola.MinorRadius, origin, hyperbolic: true);
                 case BSplineCurve3D spline when !spline.IsPeriodic:
                     {
                         NCollection_Array1<Point3D> stored = spline.InternalPoles();
@@ -388,6 +390,8 @@ internal static class CurveOnSurfaceProof
                     return Conic2(circle.Frame, circle.Radius, circle.Radius);
                 case EllipseCurve2D ellipse:
                     return Conic2(ellipse.Frame, ellipse.MajorRadius, ellipse.MinorRadius);
+                case HyperbolaCurve2D hyperbola:
+                    return Conic2(hyperbola.Frame, hyperbola.MajorRadius, hyperbola.MinorRadius, hyperbolic: true);
                 case BSplineCurve2D spline when !spline.IsPeriodic:
                     {
                         NCollection_Array1<Point2D> stored = spline.InternalPoles();
@@ -421,14 +425,14 @@ internal static class CurveOnSurfaceProof
             }
         }
 
-        private static ConicModel Conic3(in Frame3D frame, double a, double b, double[] origin) =>
+        private static ConicModel Conic3(in Frame3D frame, double a, double b, double[] origin, bool hyperbolic = false) =>
             new([Less(frame.Origin.X, origin[0]), Less(frame.Origin.Y, origin[1]), Less(frame.Origin.Z, origin[2])],
                 [frame.XDirection.X, frame.XDirection.Y, frame.XDirection.Z],
-                [frame.YDirection.X, frame.YDirection.Y, frame.YDirection.Z], a, b);
+                [frame.YDirection.X, frame.YDirection.Y, frame.YDirection.Z], a, b, hyperbolic);
 
-        private static ConicModel Conic2(in Frame2D frame, double a, double b) =>
+        private static ConicModel Conic2(in Frame2D frame, double a, double b, bool hyperbolic = false) =>
             new([Enclosure.Of(frame.Origin.X), Enclosure.Of(frame.Origin.Y)], [frame.XDirection.X, frame.XDirection.Y],
-                [frame.YDirection.X, frame.YDirection.Y], a, b);
+                [frame.YDirection.X, frame.YDirection.Y], a, b, hyperbolic);
 
         internal static double[] BezierKnots(int degree)
         {
@@ -475,11 +479,14 @@ internal static class CurveOnSurfaceProof
         }
     }
 
-    private sealed class ConicModel(Enclosure[] origin, double[] x, double[] y, double a, double b) : CurveModel
+    // O + a·cos t·X + b·sin t·Y, or with cosh and sinh for a hyperbola (ElCLib's formulas)
+    private sealed class ConicModel(Enclosure[] origin, double[] x, double[] y, double a, double b, bool hyperbolic) : CurveModel
     {
         public override bool Model(TaylorSpace space, double middle, double first, double last, Taylor[] result)
         {
-            if (!space.TryCosSin(space.Affine(Enclosure.Of(middle), Enclosure.Of(1)), out Taylor cos, out Taylor sin))
+            Taylor t = space.Affine(Enclosure.Of(middle), Enclosure.Of(1));
+            Taylor cos, sin;
+            if (hyperbolic ? !space.TryCoshSinh(t, out cos, out sin) : !space.TryCosSin(t, out cos, out sin))
             {
                 return false;
             }
