@@ -524,6 +524,8 @@ public class SweepWireTests
     [InlineData("hexagon", 0.6, 1.0, 1e-4, 4.336885)]
     [InlineData("square", 0.5, 1e-3, null, 4.663197)]
     [InlineData("square", 0.55, 1e-3, null, 4.650026)]
+    [InlineData("24-gon", 0.5, 1.0, 1e-4, 5.213913)]
+    [InlineData("24-gon", 0.6, 1.0, 1e-4, 5.184460)]
     public void A_thin_offset_section_along_the_loop_spline_builds(string section, double offset, double scale, double? tolerance, double volume)
     {
         var loop = new Spline([P(20 * scale, 0, 0), P(0, 10 * scale, 8 * scale), P(-20 * scale, 0, 3 * scale), P(0, -10 * scale, -6 * scale), P(5 * scale, -3 * scale, 10 * scale)], periodic: true);
@@ -531,6 +533,7 @@ public class SweepWireTests
         {
             "tall" => new Rectangle(0.1 * scale, 0.3 * scale),
             "hexagon" => new RegularPolygon(0.12 * scale, 6),
+            "24-gon" => new RegularPolygon(0.12 * scale, 24),
             _ => new Rectangle(0.2 * scale, 0.2 * scale),
         };
         var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset * scale, 0) * profile), loop, new ModelSweepOptions { Tolerance = tolerance * scale });
@@ -562,6 +565,67 @@ public class SweepWireTests
             double expected = Math.PI * radius * radius * LengthOf(helix);
             Assert.Equal(expected, swept.Value.Shape.Volume, 1e-6 * expected);
         }
+    }
+
+    // Lane SWX, review 2 (kernel decision 98401, placeholder): a tube reaching just into its next coil, 2·(r − 2.48772)
+    // deep (6e-5 at 2.48775), is found crossing on its own surface, not only by the path's clearance (SweepCrossing): the
+    // projections between the coils stall halfway across the overlap, and the surface is followed to where it passes to
+    // the other side
+    [Theory]
+    [InlineData(2.48775)]
+    [InlineData(2.4878)]
+    [InlineData(2.4885)]
+    public void A_tube_just_reaching_its_next_coil_is_found_crossing_its_own_surface(double radius)
+    {
+        var helix = new Helix(5, 20, 8);
+        foreach (double? tolerance in new double?[] { null, 1e-6, 1e-4 })
+        {
+            var swept = Sweep(helix.PlacementAt(0) * new Circle(radius), helix, new ModelSweepOptions { Tolerance = tolerance });
+            Assert.Equal("construction.sweep-folds", swept.Error?.Code.Value);
+            Assert.Contains("face 1 crosses itself", swept.Error!.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // ...and the kernel's loft through circles along the helix, which has no path to prove clear: 1.9e-3 into the next
+    // coil is refused, as before the confirmation on the surfaces, while 2.45, clear by 0.075, builds
+    [Theory]
+    [InlineData(2.4885, true)]
+    [InlineData(2.45, false)]
+    public void A_loft_through_circles_along_a_helix_reaching_its_next_coil_is_refused(double radius, bool crosses)
+    {
+        var helix = new Helix(5, 20, 8);
+        var sections = Enumerable.Range(0, 33).Select(k =>
+        {
+            Frame3D frame = helix.PlacementAt(k / 32.0) * Frame3D.XY;
+            return global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(frame, radius)).Value]).Value;
+        }).ToList();
+        var lofted = global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions());
+        if (crosses)
+        {
+            Assert.Equal("construction.loft-folds", lofted.Error?.Code.Value);
+            return;
+        }
+
+        Assert.True(lofted.IsSuccess, lofted.Error?.Message);
+        var solid = (Solid)lofted.Value.Shape;
+        Assert.True(solid.IsValid);
+        double tube = Math.PI * radius * radius * LengthOf(helix);
+        Assert.Equal(tube, solid.Volume, 5e-4 * tube);
+    }
+
+    // A thin many-sided section along the loop takes minutes to check for crossings; a limit stops it there, promptly
+    [Fact]
+    public void A_long_crossing_check_stops_at_a_time_limit()
+    {
+        var loop = Path("loop");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using (Kerf.Cancellation.Within(TimeSpan.FromSeconds(2)))
+        {
+            Assert.Throws<TimeLimitExceededException>(() =>
+                Sweep(loop.PlacementAt(0) * (Placement.Translation(0.6, 0) * new RegularPolygon(0.05, 64)), loop));
+        }
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed.TotalSeconds:F1} s");
     }
 
     // Review 1, S3: round the closed 3D pentagon the frame comes back turned by 5.3864°, and its corners can't be cut where
