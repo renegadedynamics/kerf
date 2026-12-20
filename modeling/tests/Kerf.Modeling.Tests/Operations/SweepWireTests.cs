@@ -591,9 +591,16 @@ public class SweepWireTests
     }
 
     // ...and the kernel's loft through circles along the helix, which has no path to prove clear: 1.9e-3 into the next
-    // coil is refused, as before the confirmation on the surfaces, while 2.45, clear by 0.075, builds
+    // coil is refused, as before the confirmation on the surfaces, while 2.45, clear by 0.075, builds. Review 3: between its
+    // sections the loft bulges 2.4e-4 towards the next coil, so circles of 2.48762 and 2.4877, clear of it on the ideal
+    // tube, overlap it by 3.9e-5 and 2.0e-4 (measured densely), where no grid triangles cross: found by following the band
+    // of near contact from where they did; 2.4872 and 2.48758, clear by 8.0e-4 and 4.1e-5 (measured), build
     [Theory]
     [InlineData(2.4885, true)]
+    [InlineData(2.4877, true)]
+    [InlineData(2.48762, true)]
+    [InlineData(2.48758, false)]
+    [InlineData(2.4872, false)]
     [InlineData(2.45, false)]
     public void A_loft_through_circles_along_a_helix_reaching_its_next_coil_is_refused(double radius, bool crosses)
     {
