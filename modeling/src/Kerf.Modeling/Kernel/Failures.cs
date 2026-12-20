@@ -439,8 +439,15 @@ internal static class Failures
             return result.TryGetInvalid(out var invalid) ? Result<T>.Invalid(invalid, diagnostics) : Result<T>.Failure(diagnostics);
         }
         value = Carried(value, log);
+        // A result weaker than the assurance required is refused (decision 98601)
+        if (WarningLog.RequiredRefusal(value) is { } refused)
+            return Refused(value, raised, refused);
         return raised.Count == 0 ? (ReferenceEquals(value, result.Value) ? result : Result<T>.Success(value)) : Result<T>.Success(value, [.. raised]);
     }
+
+    // The refusal of a result weaker than required: its warnings, then the error
+    private static Result<T> Refused<T>(T value, IReadOnlyList<Diagnostic> raised, Diagnostic refused) =>
+        Result<T>.Failure(WithWarnings(raised, [refused]));
 
     /// <summary>
     /// An operation that builds its own result as a step (decision 3032): the warnings it raises and those its result
@@ -464,7 +471,12 @@ internal static class Failures
         if (!tried.TryGetValue(out var result))
             return Result<T>.Failure(WithWarnings(raised, tried.Diagnostics));
         if (result.TryGetValue(out var value))
-            return Result<T>.Success(Carried(value, log), [.. raised]);
+        {
+            value = Carried(value, log);
+            if (WarningLog.RequiredRefusal(value) is { } refused)
+                return Refused(value, raised, refused);
+            return Result<T>.Success(value, [.. raised]);
+        }
         var diagnostics = WithWarnings(raised, [.. result.Diagnostics.Where(d => d.IsError)]);
         return result.TryGetInvalid(out var invalid) ? Result<T>.Invalid(invalid, diagnostics) : Result<T>.Failure(diagnostics);
     }
@@ -486,8 +498,10 @@ internal static class Failures
             return value;
         // What the object already carries came from the step too (a copy of an input, an object made inside it)
         var history = WarningHistory.Of(log.Raised, [.. log.Inputs, made.WarningsHeld], log.Met);
+        // How sure it is: what the step stated, above what it took in (decision 98601)
+        var assurance = ShapeAssurance.AfterStep(log, made.AssuranceHeld);
         // Its tags as the step leaves them: carried only where it is what it was given, placed or not (decision 3402)
-        return (T)(object)made.WithWarnings(history).TagsAfterStep(log.Tagged);
+        return (T)(object)made.WithWarnings(history).WithAssurance(assurance).TagsAfterStep(log.Tagged);
     }
 
     // Warnings, then a failure's diagnostics, each once
@@ -534,7 +548,11 @@ internal static class Failures
             made = WarningsOnFailure(log, operation);
         if (made is not ModelShape && !outer && WarningLog.NeedAttention(log.Raised))
             throw WarningLog.NotCarried(log.Raised);
-        return Carried(made, log);
+        var carried = Carried(made, log);
+        // A shorthand's result weaker than the assurance required is refused, thrown (decision 98601)
+        if (WarningLog.RequiredRefusal(carried) is { } refused)
+            throw Failed(WithWarnings(log.Raised, [refused]));
+        return carried;
     }
 
     /// <summary>

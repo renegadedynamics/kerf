@@ -660,8 +660,17 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
-            return Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
+            return Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what)
+                                        ?? StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
+
+    // Decision 98501: a thick solid refused for having come out as its input, said so, where OCCT's status says only an unknown
+    // error (offset.failed, as any build that made nothing usable)
+    private static Diagnostic? GaveItsInput(MakeOffset offset, string what) =>
+        offset.GaveItsInput
+            ? Diagnostic.Error(OffsetDiagnostics.Failed,
+                $"{what} couldn't be built: the offset of its faces was left out, and what was made was the input itself (as many faces and the same volume), not a wall.")
+            : null;
 
     // Decision 2969: a thick solid whose walls and kept faces were glued into a shell that isn't closed, said with its free
     // edges, where OCCT's status says only an unknown error

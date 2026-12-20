@@ -190,10 +190,31 @@ public static partial class Operations
     public static Result<ModelShape> Project(IShape shape, Frame3D workplane) => Project(Single(shape), workplane);
 
     /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
-    public static ModelShape Scale(IEnumerable<IShape> shapes, double by, Point3D? center = null) => Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
+    public static ModelShape Scale(IEnumerable<IShape> shapes, double by, Point3D? center = null)
+    {
+        LayerArgumentNullException.ThrowIfNull(shapes);
+        var list = shapes as IReadOnlyList<IShape> ?? [.. shapes];
+        return Failures.Step(() => ScaledKeeping(list, by, center, ScaleOf(Shapes(list), by, center)));
+    }
+
+    // One object scaled uniformly keeps its class, its figures and tolerances scaled with it, as Scaled(k) does (decision
+    // 98601, round 4); several, or kernel shapes, state nothing
+    private static ModelShape ScaledKeeping(IReadOnlyList<IShape> given, double by, Point3D? center, ModelShape made)
+    {
+        if (given is not [ModelShape model])
+            return made;
+        Assured.Keeps();
+        return made.WithAssurance(model.AssuranceHeld?.Scaled(Math.Abs(by), ShapeTransforms.ScaleAbout(center ?? model.Placement.Origin, by)));
+    }
 
     /// <inheritdoc cref="Scale{T}(IEnumerable{T}, Vector3D, Point3D?)"/>
-    public static ModelShape Scale(IEnumerable<IShape> shapes, Vector3D by, Point3D? center = null) => Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
+    public static ModelShape Scale(IEnumerable<IShape> shapes, Vector3D by, Point3D? center = null)
+    {
+        // The same factor along every axis is a uniform scale (round 4)
+        if (by.X == by.Y && by.Y == by.Z)
+            return Scale(shapes, by.X, center);
+        return Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
+    }
 
     /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
     public static ModelShape Scale(IShape shape, double by, Point3D? center = null) => Scale(Single(shape), by, center);
