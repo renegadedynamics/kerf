@@ -495,6 +495,75 @@ public class SweepWireTests
         Assert.Equal(volume, swept.Value.Shape.Volume, 1e-3);
     }
 
+    // Lane SWX (kernel decision 98401, placeholder): at the tolerances whose knots made long cells, the square at 0.6 was
+    // refused as its sides crossing, which nowhere happens: it builds, the same solid at every tolerance
+    [Theory]
+    [InlineData(1e-5)]
+    [InlineData(7e-6)]
+    [InlineData(5e-6)]
+    [InlineData(3e-6)]
+    [InlineData(2.5e-6)]
+    [InlineData(2e-6)]
+    [InlineData(1.5e-6)]
+    [InlineData(1e-6)]
+    [InlineData(1e-7)]
+    public void An_offset_square_along_the_loop_spline_builds_at_any_tolerance(double tolerance)
+    {
+        var loop = Path("loop");
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(0.6, 0) * new Rectangle(0.2, 0.2)), loop, new ModelSweepOptions { Tolerance = tolerance });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Equal(4.636855, swept.Value.Shape.Volume, 1e-5);
+    }
+
+    // ...and faces that don't meet, whose coarse cells crossed (a tall rectangle's opposite sides 0.1 apart, a hexagon's
+    // sides two apart), and a square at a thousandth of the size whose fitted sides cross 7e-8 beside their shared edge,
+    // within its tolerance, which is their join
+    [Theory]
+    [InlineData("tall", 0.5, 1.0, 1e-4, 3.497397)]
+    [InlineData("hexagon", 0.6, 1.0, 1e-4, 4.336885)]
+    [InlineData("square", 0.5, 1e-3, null, 4.663197)]
+    [InlineData("square", 0.55, 1e-3, null, 4.650026)]
+    public void A_thin_offset_section_along_the_loop_spline_builds(string section, double offset, double scale, double? tolerance, double volume)
+    {
+        var loop = new Spline([P(20 * scale, 0, 0), P(0, 10 * scale, 8 * scale), P(-20 * scale, 0, 3 * scale), P(0, -10 * scale, -6 * scale), P(5 * scale, -3 * scale, 10 * scale)], periodic: true);
+        Sketch profile = section switch
+        {
+            "tall" => new Rectangle(0.1 * scale, 0.3 * scale),
+            "hexagon" => new RegularPolygon(0.12 * scale, 6),
+            _ => new Rectangle(0.2 * scale, 0.2 * scale),
+        };
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset * scale, 0) * profile), loop, new ModelSweepOptions { Tolerance = tolerance * scale });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Equal(volume, swept.Value.Shape.Volume / (scale * scale * scale), 2e-4 * volume);
+    }
+
+    // ...while a tube along a helix whose coils (4.975 apart square to it) it reaches across still crosses itself, refused,
+    // and one just clear of them builds, its area times its length
+    [Theory]
+    [InlineData(2.45, false)]
+    [InlineData(2.55, true)]
+    [InlineData(2.6, true)]
+    public void A_tube_along_a_helix_crosses_its_coils_only_where_it_reaches_them(double radius, bool crosses)
+    {
+        var helix = new Helix(5, 20, 8);
+        foreach (double? tolerance in new double?[] { null, 1e-6, 1e-4 })
+        {
+            var swept = Sweep(helix.PlacementAt(0) * new Circle(radius), helix, new ModelSweepOptions { Tolerance = tolerance });
+            if (crosses)
+            {
+                Assert.Equal("construction.sweep-folds", swept.Error?.Code.Value);
+                continue;
+            }
+
+            Assert.True(swept.IsSuccess, swept.Error?.Message);
+            Assert.True(swept.Value.Shape.IsValid);
+            double expected = Math.PI * radius * radius * LengthOf(helix);
+            Assert.Equal(expected, swept.Value.Shape.Volume, 1e-6 * expected);
+        }
+    }
+
     // Review 1, S3: round the closed 3D pentagon the frame comes back turned by 5.3864°, and its corners can't be cut where
     // the section turns: refused as that, under either rule (kernel decision 3390)
     [Theory]

@@ -28,7 +28,9 @@ namespace Kerf.Construction;
 /// <item>A crossing: the grids' cells two samples each way as triangles, and the planes' faces as triangles, each tested against the others' for
 /// an edge passing through. A cell's neighbours are left out, and between faces that meet (a face and itself among them, at
 /// a closed face's seam) the cells along their boundaries, where their chords touch without the surfaces crossing. A crossing found is confirmed on both cells sampled six times finer, so a crossing
-/// of chords that the surfaces don't make (two walls closer than a cell's sag) isn't taken.</item>
+/// of chords that the surfaces don't make (two walls closer than a cell's sag) isn't taken, and then on the surfaces
+/// themselves: they must meet near it inside both faces, off the edges the faces share by more than those edges'
+/// tolerances (decision 98401, placeholder).</item>
 /// <item>For a ruled loft, whose planes and ruled patches mesh cheaply, a coarse mesh of it (2% of its size, an angle of 1)
 /// tested for triangles that cross and share no point: a ruled ring of five hexagons crossed itself where no grid saw.</item>
 /// <item>After these and the loft's other checks, for a loft they all pass, its sections as it matched them
@@ -130,16 +132,23 @@ internal static class SurfaceFolds
             sampled.Add(grid);
         }
 
-        // Faces that share an edge: their grids' chords can touch along it without the surfaces crossing
-        var adjacent = new Dictionary<(int, int), List<Point3D>>();
+        // Faces that share an edge: their grids' chords can touch along it without the surfaces crossing; and a face's
+        // seams, along which it meets itself
+        var adjacent = new Dictionary<(int, int), List<Edge>>();
         for (int a = 0; a < edgesOf.Count; a++)
         {
+            var seams = edgesOf[a].Where((e, i) => edgesOf[a].Skip(i + 1).Any(f => f.IsSame(e))).ToList();
+            if (seams.Count > 0)
+            {
+                adjacent[(a + 1, a + 1)] = seams;
+            }
+
             for (int b = a + 1; b < edgesOf.Count; b++)
             {
                 var shared = edgesOf[a].Where(e => edgesOf[b].Any(f => f.IsSame(e))).ToList();
                 if (shared.Count > 0)
                 {
-                    adjacent[(a + 1, b + 1)] = [.. shared.SelectMany(Along)];
+                    adjacent[(a + 1, b + 1)] = shared;
                 }
             }
         }
@@ -703,22 +712,6 @@ internal static class SurfaceFolds
         return true;
     }
 
-    // Points along the edge, 65 of them, placed
-    private static IEnumerable<Point3D> Along(Edge edge)
-    {
-        if (Tool.Degenerated(edge))
-        {
-            yield break;
-        }
-
-        var curve = new EdgeCurveAdaptor(edge);
-        double first = curve.FirstParameter(), last = curve.LastParameter();
-        for (int k = 0; k <= 64; k++)
-        {
-            yield return curve.Value(first + (last - first) * k / 64);
-        }
-    }
-
     // Whether the face's boundary runs round its parameter box, every edge's curve on the face lying along a side of it: a
     // loft's and a sweep's sides; a face trimmed inside its box isn't
     private static bool Natural(in Face face, double u0, double u1, double v0, double v1)
@@ -899,7 +892,7 @@ internal static class SurfaceFolds
 
     // The first crossing of the grids' inner cells, confirmed finer, or null
     private static Finding? Crossing(List<Sampled> grids, List<(int Face, Point3D A, Point3D B, Point3D C)> flat,
-                                     Dictionary<(int, int), List<Point3D>> adjacent)
+                                     Dictionary<(int, int), List<Edge>> adjacent)
     {
         var cells = new List<Cell>();
         double longest = 0;
@@ -970,7 +963,8 @@ internal static class SurfaceFolds
                     // Not a cell and its neighbours, nor along a boundary within a face (a closed face's seam) or between faces
                     // that meet there; not two planes' faces
                     bool sameFace = s.Face == t.Face;
-                    bool meet = sameFace || adjacent.ContainsKey(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face));
+                    adjacent.TryGetValue(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face), out List<Edge>? shared);
+                    bool meet = sameFace || shared is not null;
                     if (s.Grid is null && t.Grid is null
                         || sameFace && Math.Abs(s.I - t.I) <= 1 && Math.Abs(s.J - t.J) <= 1
                         || meet && (s.Edge || t.Edge))
@@ -989,10 +983,11 @@ internal static class SurfaceFolds
                         continue;
                     }
 
-                    // Two faces that meet elsewhere are confirmed on their surfaces themselves (review 1, S2): a thin section
-                    // twisting along a path crossed its neighbour's cells in triangles where the surfaces don't meet
-                    if (Cross(s.A, s.B, s.C, t.A, t.B, t.C) is not null && ConfirmedCrossing(s, t) is { } at
-                        && (!meet || sameFace || OnBoth(s, t, at)))
+                    // Confirmed on the surfaces themselves (review 1, S2): a thin section twisting along a path crossed its
+                    // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 98401, placeholder): every
+                    // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
+                    // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing
+                    if (Cross(s.A, s.B, s.C, t.A, t.B, t.C) is not null && ConfirmedCrossing(s, t) is { } at && OnBoth(s, t, at, shared))
                     {
                         return new Finding(s.Face, at, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
                     }
@@ -1003,10 +998,10 @@ internal static class SurfaceFolds
         return null;
     }
 
-    // Whether the two cells' surfaces meet near the point, inside both faces: points projected onto each in turn, over the
-    // cells and their neighbours, until they meet (within a millionth of the cells' size) or stop closing; true where it
-    // can't be told, as the crossing found stands then
-    private static bool OnBoth(Cell s, Cell t, Point3D at)
+    // Whether the two cells' surfaces meet near the point, inside both faces and off the edges they share (`shared`, or
+    // null): points projected onto each in turn, over the cells and their neighbours, until they meet (within a millionth of
+    // the cells' size) or stop closing; true where it can't be told, as the crossing found stands then
+    private static bool OnBoth(Cell s, Cell t, Point3D at, List<Edge>? shared)
     {
         if (s.Grid is not { } a || t.Grid is not { } b)
         {
@@ -1027,7 +1022,7 @@ internal static class SurfaceFolds
             double gap = pa.Point.DistanceTo(pb.Point);
             if (gap <= meetWithin)
             {
-                return pa.Inside && pb.Inside;
+                return pa.Inside && pb.Inside && !Joined(pa.Point, shared);
             }
 
             if (gap >= previous)
@@ -1043,7 +1038,11 @@ internal static class SurfaceFolds
                 // what meeting allows, else (nearly tangent surfaces meeting) left standing
                 double r = closed / step;
                 double limit = r < 1 ? gap - closed * r / (1 - r) : 0;
-                return !(limit > 10 * meetWithin);
+                // Kerf (decision 98401, placeholder): and, as where they meet, only inside both faces. Closest on a face's
+                // bounds, the surfaces come together off the face: two faces that meet do along their shared edge, apart
+                // there by the grids' inset (an offset square's sides 2.8e-5, square to each other 2e-5 in from their
+                // corner), which ten millionths of a long cell took for a meeting and refused the sweep
+                return !(limit > 10 * meetWithin) && pa.Inside && pb.Inside && !Joined(pa.Point, shared);
             }
 
             (previous, step) = (gap, closed);
@@ -1051,6 +1050,42 @@ internal static class SurfaceFolds
         }
 
         return true;
+    }
+
+    // Kerf (decision 98401, placeholder): whether the point is within an edge's tolerance of one of the edges, where the
+    // faces sharing it are joined by the shape's own measure. Two fitted surfaces square to each other at their shared edge
+    // cross along a line beside it, as far off as their fits' errors: an offset square 2e-4 across, swept along the loop
+    // spline at a thousandth of its size, had its sides meet 7e-8 from their edge, whose tolerance is 1.1e-6
+    private static bool Joined(Point3D point, List<Edge>? edges)
+    {
+        if (edges is null)
+        {
+            return false;
+        }
+
+        foreach (Edge edge in edges)
+        {
+            if (Tool.Curve(edge, out Placement placement, out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+
+            Point3D local = placement.IsIdentity ? point : point.Transformed(placement.Transform.Inverted());
+            double tolerance = Tool.Tolerance(edge);
+            double nearest = Math.Min(local.DistanceTo(curve.Value(first)), local.DistanceTo(curve.Value(last)));
+            var projection = new Kerf.Engine.Geometry.Api.ProjectPointOnCurve(local, curve, first, last);
+            if (projection.NbPoints() > 0)
+            {
+                nearest = Math.Min(nearest, projection.LowerDistance());
+            }
+
+            if (nearest <= tolerance)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The cell's surface's nearest point to x, over the cell and its neighbours, placed, and whether it is inside the face
