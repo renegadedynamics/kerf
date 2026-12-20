@@ -605,4 +605,237 @@ public class CurveOnSurfaceProofTests(ITestOutputHelper output)
         Assert.True(value.High - value.Low < 1e-4, $"model too wide: {value.High - value.Low}");
         _ = space;
     }
+
+    // ---------------- Review attacks (BPE review) ----------------
+
+    private static BSplineSurface SplineOf(double far, int[] uMults, Func<int, int, double>? weight)
+    {
+        int nu = uMults.Sum() - 4, nv = 8;
+        var poles = new Point3D[nu * nv];
+        var weights = new double[nu * nv];
+        for (int i = 0; i < nu; i++)
+        {
+            for (int j = 0; j < nv; j++)
+            {
+                poles[(i * nv) + j] = new Point3D(far + 6.0 * i / (nu - 1), -0.7 * far + j, 0.3 * far + Math.Sin(i + (0.7 * j)));
+                weights[(i * nv) + j] = weight?.Invoke(i, j) ?? 1;
+            }
+        }
+
+        return new BSplineSurface(new Grid<Point3D>(poles, nu, nv), [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5], uMults,
+                                  [4, 1, 1, 1, 1, 4], 3, 3, weights: weight is null ? default : new Grid<double>(weights, nu, nv));
+    }
+
+    public static TheoryData<string> Attacks() =>
+        ["multiknot2", "multiknot3", "surfweights", "far1e6-cylinder", "far1e6-sphere", "far1e6-torus", "far1e6-spline",
+         "far1e6-cone", "sphere-pole", "cone-apex", "degree20", "degree12-rational-surface"];
+
+    [Theory]
+    [MemberData(nameof(Attacks))]
+    public void Review_attack(string name)
+    {
+        Surface surface;
+        (double u0, double u1, double v0, double v1) box;
+        int degree = 3, spans = 12;
+        bool weighted = false;
+        double scale = 1;
+        switch (name)
+        {
+            case "multiknot2": surface = SplineOf(0, [4, 1, 1, 2, 1, 1, 4], null); box = Box("spline", 1); break;
+            case "multiknot3": surface = SplineOf(0, [4, 1, 3, 1, 3, 1, 4], (i, j) => 1 + 0.3 * Math.Sin(i + j)); box = Box("spline", 1); break;
+            case "surfweights": surface = SplineOf(0, [4, 1, 1, 1, 1, 1, 4], (i, j) => Math.Pow(10, 3 * Math.Cos(i * 1.3 + j))); box = Box("spline", 1); break;
+            case "degree12-rational-surface": surface = SplineOf(0, [4, 1, 1, 1, 1, 1, 4], (i, j) => Math.Pow(10, 3 * Math.Cos(i * 1.3 + j))); box = Box("spline", 1); degree = 12; weighted = true; spans = 3; break;
+            case "sphere-pole": surface = Make("sphere", 1, 0); box = (0.1, 6.0, 1.3, 1.85); break;
+            case "cone-apex": surface = Make("cone", 1, 0); box = (0.3, 5.9, -9.5, -6.0); break;
+            case "degree20": surface = Make("cylinder", 1, 0); box = Box("cylinder", 1); degree = 20; weighted = true; spans = 4; break;
+            default:
+                {
+                    string kind = name.Split('-')[1];
+                    surface = kind == "spline" ? SplineOf(1e6, [4, 1, 1, 1, 1, 1, 4], null) : Make(kind, 1, 1e6);
+                    box = Box(kind, 1);
+                    break;
+                }
+        }
+
+        bool soundFailure = false;
+        foreach (double noise in new[] { 1e-3 * scale, 1e-7 * scale })
+        {
+            var random = new Random(name.Length * 31 + (noise > 1e-5 ? 1 : 2));
+            (BSplineCurve3D curve, BSplineCurve2D onSurface) = Near(surface, random, box.u0, box.u1, box.v0, box.v1, spans, degree, noise, weighted);
+            (double largest, double at) = Measure(curve, onSurface, surface);
+            double first = curve.FirstParameter, last = curve.LastParameter;
+            double dense = 0;
+            for (int i = 0; i <= 20000; i++)
+            {
+                double t = first + ((last - first) * i / 20000);
+                Point2D uv = onSurface.Value(t);
+                dense = Math.Max(dense, curve.Value(t).DistanceTo(surface.Value(uv.X, uv.Y)));
+            }
+
+            CurveOnSurfaceBound above = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, first, last, largest * (1 + 1e-3));
+            CurveOnSurfaceBound below = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, first, last, largest * (1 - 1e-3));
+            CurveOnSurfaceBound loose = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, first, last, largest * 2);
+            output.WriteLine($"{name} noise {noise:G2}: largest {largest:G9} at {at:G6} dense(double) {dense:G9}; +1e-3 {above.Verdict} {above.Bound:G9} ({above.Pieces}) {above.Reason}; " +
+                             $"-1e-3 {below.Verdict} ({below.Pieces}) w {below.Witness:G9} {below.Reason}; x2 {loose.Verdict} {loose.Bound:G9} ({loose.Pieces}) {loose.Reason}");
+            if (above.Verdict == CurveOnSurfaceVerdict.Proved && above.Bound < largest)
+            {
+                soundFailure = true;
+            }
+
+            if (below.Verdict == CurveOnSurfaceVerdict.Proved || loose.Bound < largest)
+            {
+                soundFailure = true;
+            }
+
+            // No false refusal where the curve crosses a knot line of multiplicity 2 or 3 (review of BPE: the zero-length
+            // span at a block's first index left these Unproved even at twice the largest)
+            if (name.StartsWith("multiknot", StringComparison.Ordinal))
+            {
+                Assert.Equal(CurveOnSurfaceVerdict.Proved, loose.Verdict);
+                Assert.Equal(CurveOnSurfaceVerdict.Proved, above.Verdict);
+                Assert.NotEqual(CurveOnSurfaceVerdict.Proved, below.Verdict);
+            }
+        }
+
+        Assert.False(soundFailure, "a Proved bound under the exact largest");
+    }
+
+    // Unclamped (non-periodic, all knots simple) curves on a cylinder
+    [Fact]
+    public void Review_unclamped_knots()
+    {
+        Surface surface = Make("cylinder", 1, 0);
+        var random = new Random(3);
+        int n = 14, deg = 3;
+        var knots = Enumerable.Range(0, n + deg + 1).Select(i => (double)i + (i % 3 == 1 ? 0.3 : 0)).ToArray();
+        var mults = Enumerable.Repeat(1, knots.Length).ToArray();
+        var uv = new Point2D[n];
+        var poles = new Point3D[n];
+        for (int i = 0; i < n; i++)
+        {
+            double u = 0.3 + 5.5 * i / (n - 1), v = -2 + 5 * (0.5 + 0.45 * Math.Sin(i));
+            uv[i] = new Point2D(u, v);
+            Point3D p = surface.Value(u, v);
+            poles[i] = new Point3D(p.X + 1e-4 * (random.NextDouble() - 0.5), p.Y, p.Z);
+        }
+
+        var onSurface = new BSplineCurve2D(uv, knots, mults, deg);
+        var curve = new BSplineCurve3D(poles, knots, mults, deg);
+        (double largest, _) = Measure(curve, onSurface, surface);
+        double first = curve.FirstParameter, last = curve.LastParameter;
+        double dense = 0;
+        for (int i = 0; i <= 20000; i++)
+        {
+            double t = first + ((last - first) * i / 20000);
+            Point2D q = onSurface.Value(t);
+            dense = Math.Max(dense, curve.Value(t).DistanceTo(surface.Value(q.X, q.Y)));
+        }
+
+        CurveOnSurfaceBound above = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, first, last, largest * (1 + 1e-3));
+        CurveOnSurfaceBound below = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, first, last, largest * (1 - 1e-3));
+        output.WriteLine($"unclamped [{first}, {last}] largest {largest:G9} dense {dense:G9}: above {above.Verdict} {above.Bound:G9}; below {below.Verdict} {below.Witness:G9}");
+        Assert.True(dense <= largest * (1 + 1e-9));
+        Assert.NotEqual(CurveOnSurfaceVerdict.Proved, below.Verdict);
+    }
+
+    // cosh/sinh models against the library at points, including a far constant
+    [Theory]
+    [InlineData(0.0, 0.3)]
+    [InlineData(5.0, 0.3)]
+    [InlineData(-7.0, 1.0)]
+    [InlineData(20.0, 0.01)]
+    public void Review_cosh_sinh_models_hold(double c, double r)
+    {
+        var space = new TaylorSpace(10, r);
+        Assert.True(space.TryCoshSinh(space.Affine(Enclosure.Of(c), Enclosure.Of(1)), out Taylor cosh, out Taylor sinh));
+        for (int i = 0; i <= 400; i++)
+        {
+            double tau = -r + (2 * r * i / 400);
+            CheckLoose(cosh, tau, Math.Cosh(c + tau));
+            CheckLoose(sinh, tau, Math.Sinh(c + tau));
+        }
+    }
+
+    private static void CheckLoose(Taylor f, double tau, double expected)
+    {
+        Enclosure value = f.Rest;
+        Enclosure power = Enclosure.Of(1);
+        for (int k = 0; k < f.Terms.Length; k++)
+        {
+            value = value + (f.Terms[k] * power);
+            power = power * Enclosure.Of(tau);
+        }
+
+        double slack = 4e-15 * Math.Abs(expected);
+        Assert.True(value.Low - slack <= expected && expected <= value.High + slack, $"{expected:R} outside [{value.Low:R}, {value.High:R}] at {tau}");
+    }
+
+    // The tight regime: a circle δ off a circle of the surface (v = v0), 1e4 from the origin; the exact largest by fixed
+    // point at 4096 points; a target 1e-4 under it must never be proved
+    [Theory]
+    [InlineData("sphere", 1e-7)]
+    [InlineData("sphere", 1e-10)]
+    [InlineData("torus", 1e-7)]
+    [InlineData("torus", 1e-10)]
+    [InlineData("cone", 1e-7)]
+    [InlineData("cylinder", 1e-9)]
+    public void Review_tight_circle(string kind, double delta)
+    {
+        Surface surface = Make(kind, 1, 1e4);
+        var cs = ((ElementarySurface)surface).CoordinateSystem;
+        double v0 = kind switch { "sphere" => 0.7, "torus" => 2.1, _ => 1.3 };
+        (double radius, double height) = surface switch
+        {
+            SphericalSurface s => (s.Radius * Math.Cos(v0), s.Radius * Math.Sin(v0)),
+            ToroidalSurface t => (t.MajorRadius + t.MinorRadius * Math.Cos(v0), t.MinorRadius * Math.Sin(v0)),
+            ConicalSurface k => (k.ReferenceRadius + v0 * Math.Sin(k.SemiAngle.Radians), v0 * Math.Cos(k.SemiAngle.Radians)),
+            CylindricalSurface c => (c.Radius, v0),
+            _ => throw new InvalidOperationException(),
+        };
+        Point3D center = cs.Origin.Translated(new Vector3D(cs.ZDirection.X * height, cs.ZDirection.Y * height, cs.ZDirection.Z * height));
+        var circle = new CircleCurve3D(new Frame3D(center, cs.ZDirection, cs.XDirection), radius + delta);
+        var line = new LineCurve2D(new Point2D(0, v0), new Direction2D(1, 0));
+        Frame3D f = circle.Frame;
+        Fx[] o = [Fx.Of(f.Origin.X), Fx.Of(f.Origin.Y), Fx.Of(f.Origin.Z)];
+        Fx[] x = [Fx.Of(f.XDirection.X), Fx.Of(f.XDirection.Y), Fx.Of(f.XDirection.Z)];
+        Fx[] y = [Fx.Of(f.YDirection.X), Fx.Of(f.YDirection.Y), Fx.Of(f.YDirection.Z)];
+        Fx r = Fx.Of(circle.Radius);
+        double largest = 0;
+        for (int i = 0; i < 4096; i++)
+        {
+            double t = 2 * Math.PI * i / 4096;
+            (Fx ct, Fx st) = Fx.CosSin(Fx.Of(t));
+            Fx[] s = SurfaceAt(surface, Fx.Of(t), Fx.Of(v0));
+            Fx sum = Fx.Of(0);
+            for (int k = 0; k < 3; k++)
+            {
+                Fx d = o[k] + r * ct * x[k] + r * st * y[k] - s[k];
+                sum += d * d;
+            }
+
+            largest = Math.Max(largest, Math.Sqrt(sum.ToDouble()));
+        }
+
+        CurveOnSurfaceBound under = CurveOnSurfaceProof.Of(circle, Placement.Identity, line, surface, Placement.Identity, 0, 2 * Math.PI, largest * (1 - 1e-4));
+        CurveOnSurfaceBound over3 = CurveOnSurfaceProof.Of(circle, Placement.Identity, line, surface, Placement.Identity, 0, 2 * Math.PI, largest * (1 + 1e-3));
+        CurveOnSurfaceBound over5 = CurveOnSurfaceProof.Of(circle, Placement.Identity, line, surface, Placement.Identity, 0, 2 * Math.PI, largest * (1 + 1e-5));
+        output.WriteLine($"{kind} δ {delta:G3}: largest {largest:R}; −1e-4 {under.Verdict} w {under.Witness:R} ({under.Pieces}); +1e-3 {over3.Verdict} {over3.Bound:R} ({over3.Pieces}) {over3.Reason}; +1e-5 {over5.Verdict} ({over5.Pieces}) {over5.Reason}");
+        Assert.NotEqual(CurveOnSurfaceVerdict.Proved, under.Verdict);
+    }
+
+    // Division
+    [Fact]
+    public void Review_division()
+    {
+        Enclosure q = Enclosure.Of(1) / new Enclosure(-1e-300, 1);
+        Assert.True(double.IsNegativeInfinity(q.Low) && double.IsPositiveInfinity(q.High));
+        q = Enclosure.Of(1) / new Enclosure(0, 1);
+        Assert.True(double.IsNegativeInfinity(q.Low) && double.IsPositiveInfinity(q.High));
+        q = Enclosure.Of(1) / new Enclosure(-0.0, 1);
+        Assert.True(double.IsNegativeInfinity(q.Low));
+        q = new Enclosure(-2, 3) / new Enclosure(-5, -4);
+        Assert.True(q.Low <= -0.75 && q.High >= 0.5 && q.Low > -0.76 && q.High < 0.51);
+        q = Enclosure.Of(1) / Enclosure.Of(3);
+        Assert.True(q.Low < 1.0 / 3 && q.High > 1.0 / 3);
+    }
 }

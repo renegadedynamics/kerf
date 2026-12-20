@@ -59,6 +59,7 @@ internal static class EdgeDistances
         string? reason = null;
         foreach (Face face in faces)
         {
+            Cancellation.ThrowIfRequested();
             Surface? surface = Tool.Surface(face, out Placement surfacePlacement);
             if (surface is null)
             {

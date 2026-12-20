@@ -155,21 +155,15 @@ internal static class CurveOnSurfaceProof
                                                    $"budget of {budget} pieces spent");
                 }
 
-                if ((pieces & 255) == 0)
-                {
-                    Cancellation.ThrowIfRequested();
-                }
+                Cancellation.ThrowIfRequested();
 
                 double middle = a + (0.5 * (b - a));
                 middle = Math.Clamp(middle, a, b);
                 double radius = ProofRounding.Up(Math.Max(middle - a, b - middle));
                 Outcome outcome = SquaredRange(middle, radius, a, b, out double upper, out _);
+                // A piece that can't be modelled (a range not finite, a series not converging) is halved like one whose
+                // bound passes the target, down to rounding at worst: it never ends the whole curve
                 upper = outcome == Outcome.Ok ? upper : double.PositiveInfinity;
-                if (outcome == Outcome.Fail)
-                {
-                    return new CurveOnSurfaceBound(CurveOnSurfaceVerdict.Unproved, double.PositiveInfinity, witness, at, pieces,
-                                                   "a piece could not be modelled");
-                }
 
                 if (outcome == Outcome.Ok && upper <= squaredTarget)
                 {
@@ -853,26 +847,18 @@ internal static class CurveOnSurfaceProof
             return Outcome.Ok;
         }
 
-        private static int DistinctSpans(double[] knots, int low, int high)
-        {
-            int count = 1;
-            for (int i = low + 1; i <= high; i++)
-            {
-                if (knots[i] > knots[i - 1])
-                {
-                    count++;
-                }
-            }
+        private static int DistinctSpans(double[] knots, int low, int high) => SpansBetween(knots, low, high).Count();
 
-            return count;
-        }
-
+        // The spans from low (the span of the range's low end, the last index of its knot's block) to high: each later
+        // span by the last index of its knot's block (knots[i] < knots[i + 1]), never a block's first index, whose span
+        // has no length (review of BPE: a surface with an interior knot of multiplicity 2 or more was never proved where
+        // the curve crossed that knot line)
         private static IEnumerable<int> SpansBetween(double[] knots, int low, int high)
         {
             yield return low;
             for (int i = low + 1; i <= high; i++)
             {
-                if (knots[i] > knots[i - 1])
+                if (knots[i] < knots[i + 1])
                 {
                     yield return i;
                 }
@@ -970,16 +956,40 @@ internal static class CurveOnSurfaceProof
             return [space.Multiply(point[0], inverse), space.Multiply(point[1], inverse), space.Multiply(point[2], inverse)];
         }
 
+        // A model with no remainder and no term past τ¹
+        private static bool IsAffine(in Taylor f)
+        {
+            if (f.Rest.Low != 0 || f.Rest.High != 0)
+            {
+                return false;
+            }
+
+            for (int k = 2; k < f.Terms.Length; k++)
+            {
+                if (f.Terms[k].Low != 0 || f.Terms[k].High != 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private static void DeBoor(TaylorSpace space, Taylor[][] d, Taylor[][] alphas, int degree, int components)
         {
             for (int r = 1; r <= degree; r++)
             {
                 for (int i = degree; i >= r; i--)
                 {
-                    // (1 − α)·d[i − 1] + α·d[i]: see SplineModel
+                    // (1 − α)·d[i − 1] + α·d[i]: see SplineModel. Where the parameter is affine in τ (a line on the
+                    // surface), so are α and 1 − α, and the cheaper product serves
+                    Taylor alpha = alphas[r][i], beta = alphas[r][degree + 1 + i];
+                    bool affine = IsAffine(alpha) && IsAffine(beta);
                     for (int c = 0; c < components; c++)
                     {
-                        d[i][c] = space.Add(space.Multiply(alphas[r][degree + 1 + i], d[i - 1][c]), space.Multiply(alphas[r][i], d[i][c]));
+                        d[i][c] = affine
+                            ? space.Add(space.MultiplyAffine(d[i - 1][c], beta.Terms[0], beta.Terms[1]), space.MultiplyAffine(d[i][c], alpha.Terms[0], alpha.Terms[1]))
+                            : space.Add(space.Multiply(beta, d[i - 1][c]), space.Multiply(alpha, d[i][c]));
                     }
                 }
             }

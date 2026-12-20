@@ -20,7 +20,8 @@ internal static class SectionEdgeDistances
     /// The new edges of <paramref name="result"/> (none of <paramref name="inputs"/>' edges), each with its distance from
     /// its faces: proved within its tolerance where the proof succeeds, the tolerance as measured where not, at least the
     /// proved distance where a point is proved beyond it. Degenerated edges are left out. Never fails the Boolean: a
-    /// curve or surface the proof doesn't model leaves its edge measured.
+    /// curve or surface the proof doesn't model leaves its edge measured. Hears the cancellation in force at every edge, face
+    /// and piece.
     /// </summary>
     public static IReadOnlyList<EdgeDistance> Of(in Shape result, IEnumerable<Shape> inputs,
                                                  int budget = CurveOnSurfaceProof.DefaultBudget)
@@ -42,6 +43,7 @@ internal static class SectionEdgeDistances
         var distances = new List<EdgeDistance>();
         for (int i = 0; i < faces.Count; i++)
         {
+            Cancellation.ThrowIfRequested();
             Shape shape = faces.KeyAt(i);
             if (shape.TShape() is { } tshape && old.Contains(tshape))
             {
