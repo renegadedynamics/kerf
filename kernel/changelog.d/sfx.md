@@ -3,8 +3,8 @@
 - **The healing's edge fix no longer states curves closer than they are** (decision 98101): ShapeFix_Edge's
   FixSameParameter kept the edge's curves on faces at ShapeAnalysis's 23-even-point deviation, so a feature between the
   points (a tooth, a kink, a curve the healing itself had moved) was flagged SameParameter at the edge's old tolerance.
-  It now measures both candidates on every knot span with every peak refined, keeps the closer, and states it; a curve
-  straying further than ten times the edge's size is left not SameParameter instead of stated at that distance. In the
+  It keeps the curves OCCT keeps and states them by their distance measured on every knot span with every peak
+  refined; curves straying further than ten times the edge's size and than 1 are left not SameParameter instead. In the
   STEP corpus read with its healing, 10,848 edges in 161 of 319 files stated less than their curves lie apart (by up to
   3.15e6 times, 0.315 mm stated 1e-7); now none does. Tolerances grow accordingly (an edge's, by up to 0.3 mm), and in
   a few files past the read's largest, said by `exchange.tolerance-grown`.
