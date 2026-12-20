@@ -1104,7 +1104,7 @@ internal static class CurveTracer
                 At(worst, ("deviation", deviation), ("tolerance", tolerance)), given);
         if (deviation > tolerance)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.CurveToleranceUnmet, string.Create(CultureInfo.InvariantCulture,
-                    $"The section was asked within {tolerance:G3} but is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}: the section's accuracy is the intersector's, and can't be raised; it is within the default {policy:G3}, so it is given, as close as it reaches.")).WithValue("deviation", deviation).WithValue("tolerance", tolerance).WithValue("default", policy)
+                    $"The section was asked within {tolerance:G3} but is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}: the section's accuracy is the intersector's, and can't be raised{(tolerance < floor ? $", and no point of it can be placed finer than {floor:G3} there, the coordinates' rounding: 50 times the double precision of their largest, {RoundingFloorReach(boxA.Union(boxB)):G3}" : "")}; it is within the default {policy:G3}, so it is given, as close as it reaches.")).WithValue("deviation", deviation).WithValue("tolerance", tolerance).WithValue("default", policy)
                 .WithShapes(given));
         bool exact = deviation <= exactWithin;
         if (!exact && deviation <= tolerance)

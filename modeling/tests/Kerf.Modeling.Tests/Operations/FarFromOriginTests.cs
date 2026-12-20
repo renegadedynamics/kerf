@@ -129,10 +129,12 @@ public class FarFromOriginTests
         var made = SectionCurve.Make(cylinder, hemisphere, new SectionCurveOptions { Tolerance = 1e-6 });
         if (Floor(o) > 1e-6)
         {
-            // 1e8 away no point is placed finer than 1.1e-6: refused, naming the floor
-            Assert.False(made.IsSuccess);
-            Assert.Equal(ModelingDiagnostics.CurveInexact, made.Error!.Code);
-            Assert.Contains("coordinates' rounding", made.Error.Message);
+            // 1e8 away no point is placed finer than 1.1e-6: asked finer, it is given as close as it reaches, within the rule's
+            // default, with a warning naming the floor (MEA Q6: state, don't refuse; decision 97804)
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            var unmet = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.CurveToleranceUnmet);
+            Assert.Contains("coordinates' rounding", unmet.Message);
+            Assert.True(made.Value.Report.Deviation.Value >= Floor(o) * 0.9);
             var loose = SectionCurve.Make(cylinder, hemisphere, new SectionCurveOptions { Tolerance = 1e-5 });
             Assert.True(loose.IsSuccess, loose.Error?.Message);
             Assert.True(loose.Value.Report.Deviation.Value >= Floor(o) * 0.9);
@@ -300,13 +302,14 @@ public class FarFromOriginTests
             Assert.True(made.Value.Report.Exact);
             Assert.True(made.Value.Report.Deviation.Value <= Math.Max(1e-9, Floor(o)));
         }
-        // Asked finer than the floor: refused, the message naming it
+        // Asked finer than the floor: given as close as it reaches (within the rule's default), with a warning naming the
+        // floor (MEA Q6: state, don't refuse; decision 97804)
         if (Floor(o) > 1e-8)
         {
             var fine = SectionCurve.Make(cylinder, oblique, new SectionCurveOptions { Tolerance = 0.5 * Floor(o) });
-            Assert.False(fine.IsSuccess);
-            Assert.Equal(ModelingDiagnostics.CurveInexact, fine.Error!.Code);
-            Assert.Contains("coordinates' rounding", fine.Error.Message);
+            Assert.True(fine.IsSuccess, fine.Error?.Message);
+            var unmet = Assert.Single(fine.Diagnostics, d => d.Code == ModelingDiagnostics.CurveToleranceUnmet);
+            Assert.Contains("coordinates' rounding", unmet.Message);
         }
     }
 }
