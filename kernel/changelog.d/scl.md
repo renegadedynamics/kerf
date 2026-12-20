@@ -8,5 +8,5 @@
   origin failed on every edge at every tolerance; it now builds, the origin's result moved. The history and the
   diagnostics' shapes refer to the given shape; a diagnostic's message says where it was worked out and what to add to a
   point in it.
-- **Changed: a sweep whose stored tolerances grew past the tolerance asked says so** (`geometry.conversion-inexact`,
+- **Changed: a swept face whose stored tolerance grew past the tolerance asked says so** (`geometry.conversion-inexact`,
   decision 97904), not only past ten times it: 1e8 from the origin a sweep asked for 1e-7 stored 4.8e-7 silently.

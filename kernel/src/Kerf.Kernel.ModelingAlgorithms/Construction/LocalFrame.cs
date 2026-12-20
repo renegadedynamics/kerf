@@ -17,7 +17,8 @@ namespace Kerf.Construction;
 /// it is translated by a vector rounded to a power of two no smaller than its size, so that every coordinate's
 /// difference from it is exact (Sterbenz's lemma: within a factor of two, or the grid's alignment) and adding it back
 /// restores what the operation left as it was bit for bit (B-spline poles and analytic surfaces' placements alike: a
-/// translation adds to points only, weights, knots, directions and parameters unchanged).
+/// translation adds to points only, weights, knots, directions and parameters unchanged). Where the copy's operation
+/// fails and the shape's own succeeds, the shape's own is taken.
 /// </summary>
 /// <remarks>
 /// The history runs from the given shape's sub-shapes to the result's; the diagnostics name the given shape's sub-shapes
@@ -63,14 +64,16 @@ internal static class LocalFrame
 
     /// <summary>
     /// <paramref name="operation"/> run on <paramref name="input"/> moved by <paramref name="shift"/>, given a map from the
-    /// input's sub-shapes to the copy's, and its result moved back; run on the input itself where the copy can't be made.
+    /// input's sub-shapes to the copy's, and its result moved back; <paramref name="inPlace"/> (the operation where the
+    /// input is, not moved again) where the copy can't be made, or where the copy's fails and that succeeds.
     /// </summary>
     internal static Result<ShapeWithHistory<Shape>> Run(Shape input, Vector3D shift,
-                                                       Func<Shape, Func<Shape, Shape>, Result<ShapeWithHistory<Shape>>> operation)
+                                                       Func<Shape, Func<Shape, Shape>, Result<ShapeWithHistory<Shape>>> operation,
+                                                       Func<Result<ShapeWithHistory<Shape>>> inPlace)
     {
         if (!input.Transformed(Transform3D.Translation(shift), copyGeometry: true).TryGetValue(out ShapeWithHistory<Shape>? there))
         {
-            return operation(input, static s => s);
+            return inPlace();
         }
         var copyOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
         var givenOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
@@ -86,6 +89,13 @@ internal static class LocalFrame
             copyOf.TryGetValue(given, out Shape copy) ? copy.Oriented(given.Orientation) : given;
 
         Result<ShapeWithHistory<Shape>> made = operation(there.Shape, ToCopy);
+        if (!made.IsSuccess && inPlace() is { IsSuccess: true } here)
+        {
+            // Where the copy fails and the shape itself doesn't, the shape's result is taken: moving it never loses a result
+            // (a sweep 1e8 away asked for 1e-7, whose path's poles the copy rounded by 7e-9, came out not valid near the
+            // origin and valid, its faces' tolerance said, where it is)
+            return here;
+        }
         var back = new Vector3D(-shift.X, -shift.Y, -shift.Z);
         string note = string.Create(CultureInfo.InvariantCulture,
             $" (It was worked out with the shape moved by ({shift.X:G17}, {shift.Y:G17}, {shift.Z:G17}), near the origin, where its coordinates keep their digits: a point in this message is in that place; add ({back.X:G17}, {back.Y:G17}, {back.Z:G17}) for the shape's own.)");
@@ -105,7 +115,39 @@ internal static class LocalFrame
                     resultOf[sub] = moved;
                 }
             }
-            return new ShapeWithHistory<Shape>(home.Shape, ShapeHistory.Compose(there.History, local.History, home.History));
+            return new ShapeWithHistory<Shape>(home.Shape, Carried(local.History));
+        }
+
+        // What the operation says of each copy, said of the given sub-shape it copies, its images moved back. Written out
+        // rather than composed (ShapeHistory.Then), which lost what a copy generated: a fillet's faces from its edges. A
+        // copy the operation says nothing of is in the result as it was where it is a sub-shape of it
+        ShapeHistory Carried(ShapeHistory history)
+        {
+            var entries = new List<ShapeHistoryEntry>();
+            ImmutableArray<Shape> Moved(IEnumerable<Shape> images) =>
+                [.. images.Select(i => resultOf.TryGetValue(i, out Shape m) ? m.Oriented(i.Orientation) : i)];
+            foreach (var (given, copy) in copyOf)
+            {
+                IReadOnlyList<Shape> modified = history.Modified(copy);
+                if (modified.Count > 0)
+                {
+                    entries.Add(new ShapeHistoryEntry(given, ShapeHistoryKind.Modified, Moved(modified)));
+                }
+                else if (resultOf.TryGetValue(copy, out Shape kept))
+                {
+                    entries.Add(new ShapeHistoryEntry(given, ShapeHistoryKind.Modified, [kept]));
+                }
+                IReadOnlyList<Shape> generated = history.Generated(copy);
+                if (generated.Count > 0)
+                {
+                    entries.Add(new ShapeHistoryEntry(given, ShapeHistoryKind.Generated, Moved(generated)));
+                }
+                if (history.IsRemoved(copy))
+                {
+                    entries.Add(new ShapeHistoryEntry(given, ShapeHistoryKind.Removed, []));
+                }
+            }
+            return ShapeHistory.Create(entries);
         }
 
         ShapeWithHistory<Shape>? built = made.TryGetValue(out ShapeWithHistory<Shape>? value) ? Back(value)

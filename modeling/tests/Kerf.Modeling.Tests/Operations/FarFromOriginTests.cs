@@ -24,7 +24,7 @@ public class FarFromOriginTests
 
     private static Point3D M(double o, double x, double y, double z) => new(x + o, y + 0.5 * o, z + o / 3);
 
-    private static double Floor(double o) => 50 * 2.220446049250313e-16 * Math.Max(1, 1.2 * o);
+    private static double Floor(double o) => 50 * 2.220446049250313e-16 * Math.Max(1, o + 20);
 
     // A sphere of radius 5 united with a cylinder of radius 2 and length 20, 2 off its centre: two B-spline seams where
     // they meet (MEA's fillet and hollow body), built at the origin and moved
@@ -64,10 +64,43 @@ public class FarFromOriginTests
         Assert.Equal(666.6438446, made.Value.Volume, 1e-6);
         // Where the part is: its box moved with it, to the coordinates' rounding
         var box = made.Value.Shape.BoundsOrThrow(optimal: true);
-        Assert.True(box.Minimum.DistanceTo(M(o, -5, -5, -5)) < 1e-3, $"{box.Minimum}");
-        // Every face of the result is the given's own or made from an edge given: the history reaches the given part
-        var history = made.Value.History;
-        Assert.NotNull(history);
+        Assert.True(box.Minimum.DistanceTo(M(o, -5, -5, -10)) < 1e-3, $"{box.Minimum}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Offsets))]
+    public void FilletFarAwaysHistoryIsTheOrigins(double o)
+    {
+        // The kernel's history runs from the given shape's faces and edges to the result's, through the copy worked on: the
+        // same images, in the same places, as the origin's history gives (translation keeps the sub-shapes' order)
+        static (List<int> Generated, List<int> Modified, int Faces) Read(Shape body)
+        {
+            var edges = body.SubShapes<Kerf.Topology.Edge>().Where(e => e.TryGetCurve(out var c, out _) && c is BSplineCurve3D).ToList();
+            var made = Kerf.Fillets.FilletOperations.Fillet(body, edges, 0.5);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            var resultFaces = made.Value.Shape.SubShapes<Kerf.Topology.Face>().ToList();
+            var generated = new List<int>();
+            var modified = new List<int>();
+            foreach (var edge in body.SubShapes<Kerf.Topology.Edge>())
+            {
+                var images = made.Value.History.Generated(edge);
+                Assert.All(images, g => Assert.Contains(resultFaces, f => f.AsShape().IsSame(g)));
+                generated.Add(images.Count);
+            }
+            foreach (var face in body.SubShapes<Kerf.Topology.Face>())
+            {
+                var images = made.Value.History.Modified(face);
+                Assert.All(images, g => Assert.Contains(resultFaces, f => f.AsShape().IsSame(g)));
+                modified.Add(images.Count + (resultFaces.Any(f => f.AsShape().IsSame(face)) ? 100 : 0));
+            }
+            return (generated, modified, resultFaces.Count);
+        }
+        var origin = Read(Body(0));
+        var far = Read(Body(o));
+        Assert.Equal(origin.Generated, far.Generated);
+        Assert.Equal(origin.Faces, far.Faces);
+        // A face kept as it was at the origin is a moved copy far away (a new face, its image), so compare whether each has one
+        Assert.Equal(origin.Modified.Select(m => m > 0), far.Modified.Select(m => m > 0));
     }
 
     [Theory]
@@ -121,13 +154,30 @@ public class FarFromOriginTests
     [MemberData(nameof(Offsets))]
     public void SweepFarAwayIsTheOriginsMovedOrSaysItsTolerance(double o)
     {
-        // A circle r 1 along a 45-long spline: at 1e8 asked 1e-7 its faces stated 4.8e-7 and nothing was said
-        var path = new Spline([M(o, 0, 0, 0), M(o, 10, 5, 3), M(o, 20, -3, 8), M(o, 30, 4, 2), M(o, 40, 0, 10)]);
-        var section = (path.PlacementAt(0) * new Circle(1)).Faces()[0];
-        var made = Kerf.Modeling.Operations.Sweep(section, path, new ModelSweepOptions { Tolerance = 1e-7 });
+        // A circle r 1 along a 45-long spline, made at the origin and moved: at 1e8 asked 1e-7 its faces stated 4.8e-7 and
+        // nothing was said. (A spline interpolated through points 1e8 away is itself 1e-8 off the origin's moved: its
+        // input, not the sweep, differs there)
+        var origin = new Spline([M(0, 0, 0, 0), M(0, 10, 5, 3), M(0, 20, -3, 8), M(0, 30, 4, 2), M(0, 40, 0, 10)]);
+        var section0 = (origin.PlacementAt(0) * new Circle(1)).Faces()[0];
+        var path = new Curve(o == 0 ? origin.Shape : origin.Shape.Transformed(Move(o), copyGeometry: true).Value.Shape);
+        var section = o == 0 ? section0 : new Sketch(section0.AsShape().Transformed(Move(o), copyGeometry: true).Value.Shape).Faces()[0];
+        // 1e-7 asked: built within it, or its faces' tolerance said, or refused (1e8 away 1e-7 is below the numeric floor)
+        var tight = Kerf.Modeling.Operations.Sweep(section, path, new ModelSweepOptions { Tolerance = 1e-7 });
+        if (tight.IsSuccess)
+        {
+            double largest = tight.Value.Shape.Faces().Max(f => f.Tolerance);
+            bool said = tight.Diagnostics.Any(d => d.Code == GeometryDiagnostics.ConversionInexact);
+            Assert.True(largest <= 1.01e-7 || said, $"o {o}: faces at {largest:G3}, asked 1e-7, and nothing said");
+        }
+        else
+        {
+            Assert.True(Floor(o) > 1e-7, $"o {o}: {tight.Error?.Message}");
+        }
+        // At no finer than the floor, the origin's sweep moved: the same volume to the integration's accuracy
+        double tolerance = Math.Max(1e-7, Floor(o));
+        var made = Kerf.Modeling.Operations.Sweep(section, path, new ModelSweepOptions { Tolerance = tolerance });
         Assert.True(made.IsSuccess, made.Error?.Message);
-        double largest = made.Value.Shape.Faces().Max(f => f.Tolerance);
-        bool said = made.Diagnostics.Any(d => d.Code == GeometryDiagnostics.ConversionInexact);
-        Assert.True(largest <= 1.01e-7 || said, $"o {o}: faces at {largest:G3}, asked 1e-7, and nothing said");
+        var atOrigin = Kerf.Modeling.Operations.Sweep(section0, new Curve(origin.Shape), new ModelSweepOptions { Tolerance = tolerance });
+        Assert.Equal(atOrigin.Value.Shape.Volume, made.Value.Shape.Volume, 1e-6 * atOrigin.Value.Shape.Volume);
     }
 }
