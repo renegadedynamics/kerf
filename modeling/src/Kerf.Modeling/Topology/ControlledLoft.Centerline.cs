@@ -127,6 +127,8 @@ internal static partial class ControlledLoft
         public double BlendTilt { get; set; }
         // What building along it found
         public double Deviation { get; set; }
+        // The largest coordinate magnitude of the loft's points along it: what its deviation rounds with (decision 98701)
+        public double Scale { get; set; }
         public double SurfaceTilt { get; set; }
         public bool Fitted { get; set; }
         public double TightestRatio { get; set; }
@@ -1635,25 +1637,54 @@ internal static partial class ControlledLoft
                 var spent = band.Piece.Evaluations - evaluated;
                 work += weight * spent;
                 var largest = 0.0;
-                for (int n = 0; n < samples.Count; n++)
+                // The bound at one place: the poles' homogeneous misses about the frame's origin, over the smallest weight
+                double BoundAt(H4[] targets, Point3D origin, double x)
                 {
-                    var origin = sampleFrames[n].Origin;
                     double miss = 0, missW = 0, reach = 0, least = double.MaxValue;
                     for (int r = 0; r < rows.Count; r++)
                     {
-                        var target = sampleTargets[n][r];
-                        var made = basis.Evaluate(poles[r], samples[n]);
+                        var target = targets[r];
+                        var made = basis.Evaluate(poles[r], x);
                         var d = made - target;
                         miss = Math.Max(miss, new Vector3D(d.X - origin.X * d.W, d.Y - origin.Y * d.W, d.Z - origin.Z * d.W).Magnitude);
                         missW = Math.Max(missW, Math.Abs(d.W));
                         reach = Math.Max(reach, target.Point.DistanceTo(origin));
                         least = Math.Min(least, made.W);
                     }
-                    var bound = least > 0 ? (miss + reach * missW) / least : double.PositiveInfinity;
+                    return least > 0 ? (miss + reach * missW) / least : double.PositiveInfinity;
+                }
+                var bounds = new double[samples.Count];
+                // What the measure rounds with (decision 98701): the loft's points' magnitude, its targets' here
+                foreach (var row in sampleTargets)
+                    foreach (var target in row)
+                        if (target.W != 0)
+                            path.Scale = Math.Max(path.Scale, Math.Max(Math.Abs(target.Point.X), Math.Max(Math.Abs(target.Point.Y), Math.Abs(target.Point.Z))));
+                for (int n = 0; n < samples.Count; n++)
+                {
+                    var bound = BoundAt(sampleTargets[n], sampleFrames[n].Origin, samples[n]);
+                    bounds[n] = bound;
                     var a = Math.Min(n / (degree + 3), worst.Length - 1);
                     worst[a] = Math.Max(worst[a], bound);
                     largest = Math.Max(largest, bound);
                 }
+                // Within at the samples: every local largest above rounding's level refined by Brent's method between its
+                // neighbors (decision 98702), so the figure is measured, not only sampled; a peak refined past the tolerance
+                // fails its span as a sample would
+                if (largest <= tolerance)
+                    for (int n = 0; n < samples.Count; n++)
+                    {
+                        var (left, right) = (n > 0 ? bounds[n - 1] : double.NegativeInfinity, n + 1 < samples.Count ? bounds[n + 1] : double.NegativeInfinity);
+                        if (bounds[n] < left || bounds[n] < right || (bounds[n] == left && bounds[n] == right) || !(bounds[n] >= Figure.RoundingAllowance(0, path.Scale)))
+                            continue;
+                        Cancellation.ThrowIfRequested();
+                        var a = Math.Min(n / (degree + 3), worst.Length - 1);
+                        double lo = n > 0 ? samples[n - 1] : distinct[a], hi = n + 1 < samples.Count ? samples[n + 1] : distinct[a + 1];
+                        double Bound(double x) => BoundAt(Targets(path, band, rows, local, [x], [0])[0], FramesAt(band, [band.LambdaAt(x)])[0].Origin, x);
+                        var (peak, at) = DenseMeasure.BrentLargestAt(Bound, lo, hi, samples[n], bounds[n]);
+                        var span = Math.Clamp(Array.FindLastIndex(distinct, k => k <= at), 0, worst.Length - 1);
+                        worst[span] = Math.Max(worst[span], peak);
+                        largest = Math.Max(largest, peak);
+                    }
                 if (largest <= tolerance)
                 {
                     deviation = Math.Max(deviation, largest);
@@ -1910,8 +1941,8 @@ internal static partial class ControlledLoft
         LargestTilt = Kerf.Geometry.Angle.FromRadians(Math.Max(path.SectionTilt, path.SurfaceTilt)),
         Tilts = [.. path.Tilts.Select(Kerf.Geometry.Angle.FromRadians)],
         LargestBlendTilt = Kerf.Geometry.Angle.FromRadians(path.BlendTilt),
-        // At least (decision 97601): degree + 3 points a span, its peaks not refined
-        Deviation = new Figure(path.Deviation, FigureBasis.AtLeast),
+        // Measured (decision 98702): degree + 3 points a span, every local largest refined; raised by its rounding (decision 98701)
+        Deviation = Figure.Measured(path.Deviation, path.Scale),
         Fitted = path.Fitted,
         TightestRatio = path.TightestRatio,
         TightestRadius = path.TightestRatio > 0 ? path.TightestRadius : double.PositiveInfinity,

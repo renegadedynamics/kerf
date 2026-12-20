@@ -1,0 +1,467 @@
+// Figures raised from AtLeast to Measured (decision 98702), each against an independent dense measure written here, knowing
+// nothing of how the producer samples: evenly at tens of thousands of places, every local largest then refined by golden
+// section between its neighbors. The figure must not be below it. The cases are the attack ledger's: a narrow tooth of
+// short spans between even samples, far from the origin (1e6), tiny (1e-3) and huge (1e5) parts, and tolerances at the edge
+// of what the result reaches.
+using Kerf.Construction;
+using Kerf.Geometry;
+using Xunit.Abstractions;
+
+namespace Kerf.Modeling.Tests.Objects;
+
+using Kerf.Modeling;
+
+public class MeasuredFiguresTests(ITestOutputHelper output)
+{
+    private static Point3D P(double x, double y, double z) => new(x, y, z);
+    private static readonly Direction3D DZ = new(0, 0, 1), DX = new(1, 0, 0);
+
+    // ---- The independent measure ----
+
+    /// <summary>The largest of f over [a, b]: n + 1 even places, every local largest within half the largest sampled
+    /// refined by 80 golden-section steps between its neighbors.</summary>
+    internal static (double Value, double At) Dense(Func<double, double> f, double a, double b, int n = 20000)
+    {
+        var x = new double[n + 1];
+        var y = new double[n + 1];
+        for (int i = 0; i <= n; i++)
+        {
+            x[i] = a + (b - a) * i / n;
+            y[i] = f(x[i]);
+        }
+        (double Value, double At) best = (double.NegativeInfinity, a);
+        double sampled = y.Max();
+        for (int i = 0; i <= n; i++)
+        {
+            if (y[i] > best.Value)
+                best = (y[i], x[i]);
+            // Every local largest within half the largest sampled (so dense a sampling can't rise twofold between places)
+            if ((i > 0 && y[i] < y[i - 1]) || (i < n && y[i] < y[i + 1]) || y[i] < 0.5 * sampled)
+                continue;
+            double lo = x[Math.Max(0, i - 1)], hi = x[Math.Min(n, i + 1)];
+            const double g = 0.6180339887498949;
+            double c = hi - g * (hi - lo), d = lo + g * (hi - lo), fc = f(c), fd = f(d);
+            for (int k = 0; k < 80; k++)
+            {
+                if (fc > best.Value)
+                    best = (fc, c);
+                if (fd > best.Value)
+                    best = (fd, d);
+                if (fc >= fd)
+                {
+                    (hi, d, fd) = (d, c, fc);
+                    c = hi - g * (hi - lo);
+                    fc = f(c);
+                }
+                else
+                {
+                    (lo, c, fc) = (c, d, fd);
+                    d = lo + g * (hi - lo);
+                    fd = f(d);
+                }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>The nearest distance from p to a curve, by golden section about the nearest of its points at the parameters given.</summary>
+    private static double Nearest(Func<double, Point3D> curve, double[] ts, Point3D p)
+    {
+        int k = 0;
+        for (int i = 1; i < ts.Length; i++)
+            if (curve(ts[i]).DistanceTo(p) < curve(ts[k]).DistanceTo(p))
+                k = i;
+        double lo = ts[Math.Max(0, k - 1)], hi = ts[Math.Min(ts.Length - 1, k + 1)];
+        const double g = 0.6180339887498949;
+        for (int i = 0; i < 60; i++)
+        {
+            double c = hi - g * (hi - lo), d = lo + g * (hi - lo);
+            if (curve(c).DistanceTo(p) <= curve(d).DistanceTo(p))
+                hi = d;
+            else
+                lo = c;
+        }
+        return Math.Min(curve(0.5 * (lo + hi)).DistanceTo(p), curve(ts[k]).DistanceTo(p));
+    }
+
+    // ---- A curve with a tooth: four short spans a 2e-3 of its length wide, its tip 0.3 high ----
+
+    private static BSplineCurve3D Tooth(double scale, Point3D at, double z)
+    {
+        var knots = new List<double> { 0, 0.2, 0.4, 0.499, 0.4995, 0.5, 0.5005, 0.501, 0.6, 0.8, 1 };
+        int degree = 3, n = knots.Count + degree - 1;
+        var poles = new Point3D[n];
+        for (int i = 0; i < n; i++)
+        {
+            // Greville abscissae: x runs evenly with the parameter, y rises to the tooth at its middle pole
+            double g = 0;
+            var full = Enumerable.Repeat(0.0, degree).Concat(knots).Concat(Enumerable.Repeat(1.0, degree)).ToList();
+            for (int j = 1; j <= degree; j++)
+                g += full[i + j];
+            g /= degree;
+            double y = Math.Abs(g - 0.5) < 1e-3 ? 0.3 : 0.05 * Math.Sin(6 * g);
+            poles[i] = P(at.X + scale * 10 * g, at.Y + scale * y, at.Z + scale * z);
+        }
+        var mults = knots.Select((_, i) => i == 0 || i == knots.Count - 1 ? degree + 1 : 1).ToArray();
+        return new BSplineCurve3D(poles, [.. knots], mults, degree);
+    }
+
+    // ---- ProjectedCurve ----
+
+    public static TheoryData<double, double> Places() => new()
+    {
+        { 1, 0 },
+        { 1, 1e6 },
+        { 1e-3, 0 },
+        { 1e5, 0 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Places))]
+    public void A_projected_curve_s_deviation_is_not_below_a_dense_measure(double scale, double far)
+    {
+        var at = P(far, -far, 0);
+        var given = Tooth(scale, at, 5);
+        // Onto the plane z = at.Z along -z: the true projection at t is the given point dropped onto it
+        var plane = Face.FromSurface(new PlaneSurface(new CoordinateSystem(at, DZ, DX)),
+                                     (new Interval(-scale, 12 * scale), new Interval(-2 * scale, 2 * scale))).Value;
+        var made = ProjectedCurve.Make(EdgeExtensions.FromCurve(given), [plane], new ProjectionOptions { Direction = new Vector3D(0, 0, -1) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var r = made.Value.Report;
+        Assert.Equal(1, r.Pieces);
+        Assert.True(made.Value.Edge.TryGetCurve(out var fit, out var range));
+        // The fit runs on the given curve's parameter (one edge: 0 to 1): matched there, as the report measures it
+        double Off(double t)
+        {
+            var p = given.Evaluate(t);
+            return fit!.Evaluate(range.Minimum + t * (range.Maximum - range.Minimum)).DistanceTo(P(p.X, p.Y, at.Z));
+        }
+        var (dense, where) = Dense(Off, 0, 1, 40000);
+        output.WriteLine($"scale {scale}, far {far}: stated {r.Deviation}, dense {dense:G6} at t = {where:G6}, tolerance {r.AppliedTolerance.Value:G3}");
+        Assert.Equal(FigureBasis.Measured, r.Deviation.Basis);
+        Assert.True(r.Deviation.Value >= dense, $"stated {r.Deviation.Value:G17} below the dense measure {dense:G17}");
+        Assert.True(r.Deviation.Value <= r.AppliedTolerance.Value);
+    }
+
+    [Theory]
+    [InlineData(1e-7)]
+    [InlineData(3e-8)]
+    [InlineData(1e-9)]
+    public void A_projected_curve_at_a_tight_tolerance_is_within_it_or_refused(double tolerance)
+    {
+        var given = Tooth(1, P(0, 0, 0), 5);
+        var plane = Face.FromSurface(new PlaneSurface(new CoordinateSystem(Point3D.Origin, DZ, DX)),
+                                     (new Interval(-1, 12), new Interval(-2, 2))).Value;
+        var made = ProjectedCurve.Make(EdgeExtensions.FromCurve(given), [plane], new ProjectionOptions { Direction = new Vector3D(0, 0, -1), Tolerance = tolerance });
+        if (!made.IsSuccess)
+        {
+            output.WriteLine($"{tolerance:G3}: refused, {made.Error!.Code}");
+            Assert.Equal(ModelingDiagnostics.CurveInexact, made.Error!.Code);
+            return;
+        }
+        var r = made.Value.Report;
+        Assert.True(made.Value.Edge.TryGetCurve(out var fit, out var range));
+        double Off(double t)
+        {
+            var p = given.Evaluate(t);
+            return fit!.Evaluate(range.Minimum + t * (range.Maximum - range.Minimum)).DistanceTo(P(p.X, p.Y, 0));
+        }
+        var (dense, _) = Dense(Off, 0, 1, 40000);
+        output.WriteLine($"{tolerance:G3}: stated {r.Deviation}, dense {dense:G6}");
+        Assert.True(r.Deviation.Value <= tolerance, $"{r.Deviation.Value} past {tolerance}");
+        Assert.True(r.Deviation.Value >= dense, $"stated {r.Deviation.Value:G17} below the dense measure {dense:G17}");
+    }
+
+    // ---- SectionCurve ----
+
+    // A B-spline surface over [0, 10]² (its x and y its parameters) with a narrow ridge along x = 5 + y / 20 a fiftieth wide
+    private static Face Ridged(double scale, Point3D at, out Func<double, double, Point3D> surface)
+    {
+        int degree = 3;
+        var uKnots = new List<double> { 0, 2, 4, 4.9, 4.95, 5, 5.05, 5.1, 6, 8, 10 };
+        var vKnots = new List<double> { 0, 2.5, 5, 7.5, 10 };
+        double[] Greville(List<double> knots)
+        {
+            var full = Enumerable.Repeat(knots[0], degree).Concat(knots).Concat(Enumerable.Repeat(knots[^1], degree)).ToList();
+            return [.. Enumerable.Range(0, knots.Count + degree - 1).Select(i => Enumerable.Range(1, degree).Sum(j => full[i + j]) / degree)];
+        }
+        var gu = Greville(uKnots);
+        var gv = Greville(vKnots);
+        var poles = new Point3D[gu.Length * gv.Length];
+        for (int i = 0; i < gu.Length; i++)
+            for (int j = 0; j < gv.Length; j++)
+            {
+                double h = Math.Abs(gu[i] - 5) < 1e-9 ? 0.5 : 0.1 * Math.Sin(gu[i] / 3) * Math.Cos(gv[j] / 4);
+                poles[i * gv.Length + j] = P(at.X + scale * gu[i], at.Y + scale * gv[j], at.Z + scale * h);
+            }
+        int[] Mults(List<double> k) => [.. k.Select((_, i) => i == 0 || i == k.Count - 1 ? degree + 1 : 1)];
+        var bspline = new BSplineSurface(new Grid<Point3D>(poles, gu.Length, gv.Length), [.. uKnots], [.. vKnots], Mults(uKnots), Mults(vKnots), degree, degree);
+        surface = bspline.Evaluate;
+        return Face.FromSurface(bspline).Value;
+    }
+
+    [Theory]
+    [MemberData(nameof(Places))]
+    public void A_section_curve_s_deviation_is_not_below_a_dense_measure(double scale, double far)
+    {
+        var at = P(far, far, -far);
+        var ridged = Ridged(scale, at, out var s);
+        // The plane through the ridge's crest, slanted: x = 5 + y / 20 (in the surface's own units)
+        var normal = new Vector3D(1, -1.0 / 20, 0).Normalized();
+        var plane = Face.FromSurface(new PlaneSurface(new CoordinateSystem(P(at.X + 5 * scale, at.Y, at.Z), new Direction3D(normal.X, normal.Y, normal.Z), DZ)),
+                                     (new Interval(-2 * scale, 2 * scale), new Interval(-2 * scale, 12 * scale))).Value;
+        var made = SectionCurve.Make(ridged, plane);
+        if (scale < 1 && !made.IsSuccess)
+        {
+            // The kernel's section of a ridge a hundredth of a mm across is off by 2e-4 at the ridge, past the 1e-6 floor:
+            // refused loudly, as on the base, which the measure finds (not a figure to state)
+            output.WriteLine($"scale {scale}: refused, {made.Error!.Message}");
+            Assert.Equal(ModelingDiagnostics.CurveInexact, made.Error!.Code);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var r = made.Value.Report;
+        Assert.True(made.Value.Edge.TryGetCurve(out var curve, out var range));
+        // The true section: for each v, the u where the surface meets the plane (by bisection), its point; the section's
+        // points' distance from it the nearest by golden section
+        Point3D True(double v)
+        {
+            double Side(double u) => (s(u, v) - P(at.X + 5 * scale, at.Y, at.Z)).Dot(normal);
+            double lo = 4.5, hi = 5.6;
+            for (int i = 0; i < 64; i++)
+            {
+                double m = 0.5 * (lo + hi);
+                if (Side(m) * Side(lo) > 0)
+                    lo = m;
+                else
+                    hi = m;
+            }
+            return s(0.5 * (lo + hi), v);
+        }
+        var vs = Enumerable.Range(0, 2001).Select(i => 10.0 * i / 2000).ToArray();
+        var truth = vs.Select(True).ToArray();
+        double Off(double t)
+        {
+            var q = curve!.Evaluate(range.Minimum + t * (range.Maximum - range.Minimum));
+            int k = 0;
+            for (int i = 1; i < truth.Length; i++)
+                if (truth[i].DistanceTo(q) < truth[k].DistanceTo(q))
+                    k = i;
+            return Nearest(True, [.. new[] { vs[Math.Max(0, k - 1)], vs[k], vs[Math.Min(vs.Length - 1, k + 1)] }.Distinct()], q);
+        }
+        var (dense, where) = Dense(Off, 0, 1, 2000);
+        output.WriteLine($"scale {scale}, far {far}: stated {r.Deviation}, dense {dense:G6} at {where:G6}, tolerance {r.AppliedTolerance.Value:G3}, exact {r.Exact}");
+        Assert.Equal(FigureBasis.Measured, r.Deviation.Basis);
+        Assert.True(r.Deviation.Value >= dense, $"stated {r.Deviation.Value:G17} below the dense measure {dense:G17}");
+    }
+
+    // ---- BridgeCurve ----
+
+    [Theory]
+    [MemberData(nameof(Places))]
+    public void A_bridge_s_largest_curvature_is_not_below_a_dense_measure(double scale, double far)
+    {
+        // Two arcs bridged G3 to G3 with long weights: a degree-7 Bézier bending sharply near its ends
+        var o = P(far, far, far);
+        Edge Arc(double cx, double from, double to) =>
+            ShapeFactory.Arc(new Circle3D(new Frame3D(P(o.X + scale * cx, o.Y, o.Z), new Direction3D(0, 0, 1)), scale), Angle.FromDegrees(from), Angle.FromDegrees(to)).Value;
+        var made = BridgeCurve.Make(new BridgeEnd(Arc(0, 0, 90), 1.0) { Continuity = GeometricContinuity.G3, Weight = 2.5 },
+                                    new BridgeEnd(Arc(4, 90, 180), 0.0) { Continuity = GeometricContinuity.G3, Weight = 2.5 });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var r = made.Value.Report;
+        Assert.True(made.Value.Edge.TryGetCurve(out var c, out var range));
+        double K(double t)
+        {
+            var d1 = c!.Derivative(t, 1);
+            var d2 = c.Derivative(t, 2);
+            double v = d1.Magnitude;
+            return d1.Cross(d2).Magnitude / (v * v * v);
+        }
+        var (dense, _) = Dense(K, range.Minimum, range.Maximum, 40000);
+        output.WriteLine($"scale {scale}, far {far}: stated {r.MaxCurvature}, dense {dense:G9}");
+        Assert.Equal(FigureBasis.Measured, r.MaxCurvature.Basis);
+        Assert.True(r.MaxCurvature.Value >= dense, $"stated {r.MaxCurvature.Value:G17} below the dense measure {dense:G17}");
+        Assert.True(r.MaxCurvature.Value <= dense * (1 + 1e-6), "and found, not overstated past its rounding");
+    }
+
+    // ---- NetworkSurface ----
+
+    // A 3 x 3 network over [0, 10]²: the middle section a B-spline with a narrow bump (short spans), the others gentle
+    private static (List<IShape> Sections, List<IShape> Rails) Bumped(double scale, Point3D at)
+    {
+        Point3D Q(double x, double y, double z) => P(at.X + scale * x, at.Y + scale * y, at.Z + scale * z);
+        IShape Through(params Point3D[] points) => new Spline(points);
+        double Height(double x, double y) => 0.3 * Math.Sin(x / 4) * Math.Cos(y / 5);
+        var sections = new List<IShape>();
+        foreach (double y in new[] { 0.0, 5, 10 })
+        {
+            var xs = y == 5 ? new[] { 0, 2, 4, 4.8, 4.9, 5, 5.1, 5.2, 6, 8, 10 } : [0, 2.5, 5, 7.5, 10];
+            sections.Add(Through([.. xs.Select(x => Q(x, y, Height(x, y) + (y == 5 && Math.Abs(x - 5) < 0.15 ? 0.2 * (1 - Math.Abs(x - 5) / 0.15) : 0)))]));
+        }
+        var rails = new List<IShape>();
+        foreach (double x in new[] { 0.0, 5, 10 })
+            rails.Add(Through([.. new[] { 0.0, 2.5, 5, 7.5, 10 }.Select(y => Q(x, y, Height(x, y) + (x == 5 && y == 5 ? 0.2 : 0)))]));
+        return (sections, rails);
+    }
+
+    // A point's distance from a face's surface: Gauss-Newton on its first derivatives from the nearest of a grid
+    // (the kernel's extrema converge to an absolute 1e-12 or so, too coarse for a 1e-3 part's rounding-level figures)
+    private static double Foot(Face face, Point3D p)
+    {
+        var surface = face.ToSurface().Value;
+        var (ub, vb) = face.UVBounds().Value;
+        // Seeded from the nearest of a 40 x 40 grid of the face's parameters
+        double u = ub.Minimum, v = vb.Minimum, best = double.PositiveInfinity;
+        for (int i = 0; i <= 40; i++)
+            for (int j = 0; j <= 40; j++)
+            {
+                double gu = ub.Minimum + ub.Length * i / 40, gv = vb.Minimum + vb.Length * j / 40, d = surface.Evaluate(gu, gv).DistanceTo(p);
+                if (d < best)
+                    (best, u, v) = (d, gu, gv);
+            }
+        var q = surface.Evaluate(u, v);
+        for (int i = 0; i < 40; i++)
+        {
+            var d = surface.Derivatives(u, v, 1);
+            var (su, sv, r) = (d.DerivativeU, d.DerivativeV, p - q);
+            double a = su.Dot(su), b = su.Dot(sv), c = sv.Dot(sv), det = a * c - b * b;
+            if (!(det > 0))
+                break;
+            double du = (c * su.Dot(r) - b * sv.Dot(r)) / det, dv = (a * sv.Dot(r) - b * su.Dot(r)) / det;
+            var next = surface.Evaluate(u + du, v + dv);
+            if (!(next.DistanceTo(p) < q.DistanceTo(p)))
+                break;
+            (u, v, q) = (u + du, v + dv, next);
+        }
+        return q.DistanceTo(p);
+    }
+
+    public static TheoryData<double, double> NetworkPlaces() => new()
+    {
+        { 1, 0 },
+        { 1, 1e4 },
+        { 1e-3, 0 },
+        { 1e5, 0 },
+    };
+
+    [Theory]
+    [MemberData(nameof(NetworkPlaces))]
+    public void A_network_surface_s_deviations_are_not_below_a_dense_measure(double scale, double far)
+    {
+        var (sections, rails) = Bumped(scale, P(far, 0, -far));
+        var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.ExactElseApproximate });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var r = made.Value.Report;
+        var face = made.Value.Faces().Single();
+        // Each curve's points from the face: the distance from the face itself (the kernel's projection), every curve
+        // densely; a lower figure than the report's both ways, which it must not be below
+        foreach (var (shape, report) in sections.Zip(r.Sections).Concat(rails.Zip(r.Rails)))
+        {
+            var edge = ((IShape)shape).AsShape().SubShapes<Edge>().Single();
+            Assert.True(edge.TryGetCurve(out var curve, out var range));
+            double Off(double t) => Foot(face, curve!.Evaluate(range.Minimum + t * (range.Maximum - range.Minimum)));
+            var (dense, _) = Dense(Off, 0, 1, 1000);
+            output.WriteLine($"curve {report.Given}: stated {report.Deviation}, dense {dense:G6}");
+            Assert.Equal(FigureBasis.Measured, report.Deviation.Basis);
+            Assert.True(report.Deviation.Value >= dense, $"curve {report.Given}: stated {report.Deviation.Value:G17} below {dense:G17}");
+        }
+        Assert.True(r.Deviation.Value >= r.Sections.Concat(r.Rails).Max(c => c.Deviation.Value));
+        output.WriteLine($"scale {scale}, far {far}: exact {r.Exact}, stated {r.Deviation}, tolerance {r.AppliedTolerance.Value:G3}, ripple {r.Ripple}");
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 1e4)]
+    public void A_network_surface_s_ripple_is_not_below_a_dense_measure(double scale, double far)
+    {
+        var (sections, rails) = Bumped(scale, P(far, far, 0));
+        var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.ExactElseApproximate });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var r = made.Value.Report;
+        Assert.True(r.Exact, "the exact network, whose cells are the kernel's isos");
+        // The cells: the kernel's isos of the same curves (the surface built exactly is the kernel's Gordon surface)
+        Curve3D C(IShape s) { var e = s.AsShape().SubShapes<Edge>().Single(); e.TryGetCurve(out var c, out var range); return new TrimmedCurve3D(c!, range.Minimum, range.Maximum); }
+        var gordon = Surfaces.Gordon([.. sections.Select(C)], [.. rails.Select(C)], r.AppliedTolerance.Value).Value;
+        var surface = gordon.Surface;
+        var (ub, vb) = surface.Bounds;
+        double[] us = [.. gordon.GuideParameters.Append(ub.Minimum).Append(ub.Maximum).Distinct().Order()];
+        double[] vs = [.. gordon.ProfileParameters.Append(vb.Minimum).Append(vb.Maximum).Distinct().Order()];
+        double worst = 0;
+        for (int a = 0; a + 1 < us.Length; a++)
+            for (int b = 0; b + 1 < vs.Length; b++)
+            {
+                if (us[a + 1] - us[a] < 1e-9 || vs[b + 1] - vs[b] < 1e-9)
+                    continue;
+                Point3D p00 = surface.Evaluate(us[a], vs[b]), p10 = surface.Evaluate(us[a + 1], vs[b]), p01 = surface.Evaluate(us[a], vs[b + 1]), p11 = surface.Evaluate(us[a + 1], vs[b + 1]);
+                double diagonal = Math.Max(p00.DistanceTo(p11), p10.DistanceTo(p01));
+                Vector3D V(Point3D p) => new(p.X, p.Y, p.Z);
+                double Bulge(double s, double t)
+                {
+                    double uu = us[a] + s * (us[a + 1] - us[a]), vv = vs[b] + t * (vs[b + 1] - vs[b]);
+                    var c = (1 - t) * V(surface.Evaluate(uu, vs[b])) + t * V(surface.Evaluate(uu, vs[b + 1])) + (1 - s) * V(surface.Evaluate(us[a], vv)) + s * V(surface.Evaluate(us[a + 1], vv))
+                            - ((1 - s) * (1 - t) * V(p00) + s * (1 - t) * V(p10) + (1 - s) * t * V(p01) + s * t * V(p11));
+                    return (V(surface.Evaluate(uu, vv)) - c).Magnitude / diagonal;
+                }
+                // 60 rows, each row's largest by the dense measure across
+                for (int i = 1; i < 60; i++)
+                    worst = Math.Max(worst, Dense(t => Bulge(i / 60.0, t), 0, 1, 60).Value);
+            }
+        output.WriteLine($"scale {scale}, far {far}: stated ripple {r.Ripple}, dense {worst:G6}");
+        Assert.Equal(FigureBasis.Measured, r.Ripple!.Value.Basis);
+        Assert.True(r.Ripple.Value.Value >= worst * (1 - 1e-9), $"stated {r.Ripple.Value.Value:G17} below the dense measure {worst:G17}");
+    }
+
+    [Theory]
+    [InlineData(1e-4)]
+    [InlineData(1e-6)]
+    [InlineData(1e-8)]
+    public void A_network_surface_at_a_tight_tolerance_is_within_it_or_refused(double tolerance)
+    {
+        var (sections, rails) = Bumped(1, P(0, 0, 0));
+        var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.ExactElseApproximate, Tolerance = tolerance });
+        if (!made.IsSuccess)
+        {
+            output.WriteLine($"{tolerance:G3}: refused, {made.Error!.Code}");
+            Assert.Equal(ModelingDiagnostics.NetworkInexact, made.Error!.Code);
+            return;
+        }
+        var r = made.Value.Report;
+        output.WriteLine($"{tolerance:G3}: exact {r.Exact}, stated {r.Deviation}");
+        Assert.True(r.Deviation.Value <= tolerance, $"{r.Deviation.Value} past {tolerance}");
+    }
+
+    // ---- The allowance: every measured figure through Figure.Measured ----
+
+    [Fact]
+    public void Every_measured_figure_in_the_source_is_stated_through_the_shared_allowance()
+    {
+        // From the test's folder up to the repository (Kerf.slnx), then every C# file of the kernel's and Kerf.Modeling's
+        // sources: a measured basis is only ever compared, never stated, outside Figure.Measured itself
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Kerf.slnx")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var offenders = new List<string>();
+        int files = 0;
+        foreach (var root in new[] { Path.Combine(dir!.FullName, "kernel", "src"), Path.Combine(dir.FullName, "modeling", "src") })
+            foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+            {
+                if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || Path.GetFileName(file) == "Figure.cs")
+                    continue;
+                files++;
+                var lines = File.ReadAllLines(file);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    var line = lines[i].Trim();
+                    if (line.StartsWith("//", StringComparison.Ordinal) || !line.Contains("FigureBasis.Measured", StringComparison.Ordinal))
+                        continue;
+                    var code = line.Split("//")[0];
+                    var stripped = code.Replace("== FigureBasis.Measured", "").Replace("!= FigureBasis.Measured", "").Replace("is FigureBasis.Measured", "");
+                    if (stripped.Contains("FigureBasis.Measured", StringComparison.Ordinal))
+                        offenders.Add($"{Path.GetRelativePath(dir.FullName, file)}:{i + 1}: {line}");
+                }
+            }
+        Assert.True(files > 1000, $"only {files} files read");
+        Assert.True(offenders.Count == 0, "Measured stated without Figure.Measured:\n" + string.Join("\n", offenders));
+    }
+}

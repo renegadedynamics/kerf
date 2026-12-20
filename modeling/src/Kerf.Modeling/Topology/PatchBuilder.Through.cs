@@ -1,4 +1,5 @@
 using System.Globalization;
+using static Kerf.Modeling.DenseMeasure;
 
 namespace Kerf.Modeling;
 

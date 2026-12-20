@@ -193,8 +193,8 @@ public class BridgeCurveTests(ITestOutputHelper output)
                                 new BridgeEnd(new Line(P(4, 0), P(6, 0)).Edge, 0.0) { Continuity = GeometricContinuity.G3 });
         Assert.All(Poles(b), q => Assert.Equal(0, q.Y, 15));
         Assert.Equal(0, b.Report.MaxCurvature.Value, 12);
-        // Sampled, its peaks not refined: at least, even where it reads 0 (decision 97601)
-        Assert.Equal(FigureBasis.AtLeast, b.Report.MaxCurvature.Basis);
+        // Measured on its one span, every peak refined (decision 98702), even where it reads 0
+        Assert.Equal(FigureBasis.Measured, b.Report.MaxCurvature.Basis);
         Assert.Equal(0, b.Report.Inflections);
         Joins(Straight(P(1, 0), V(1, 0)), BridgeStart(b), GeometricContinuity.G3);
         Joins(Straight(P(4, 0), V(-1, 0)), BridgeEndOut(b), GeometricContinuity.G3);
@@ -218,7 +218,7 @@ public class BridgeCurveTests(ITestOutputHelper output)
         Joins(Straight(P(4, 1), V(-1, 0)), BridgeEndOut(b), GeometricContinuity.G2);
         Assert.Equal(1, b.Report.Inflections);
         Assert.True(b.Report.MaxCurvature.Value > 0);
-        Assert.Equal(FigureBasis.AtLeast, b.Report.MaxCurvature.Basis);
+        Assert.Equal(FigureBasis.Measured, b.Report.MaxCurvature.Basis);
     }
 
     [Theory]

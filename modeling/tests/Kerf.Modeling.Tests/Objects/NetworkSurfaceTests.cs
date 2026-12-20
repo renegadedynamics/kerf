@@ -190,9 +190,9 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Assert.True(network.Report.Ripple?.Value < NetworkBuilder.RippleLimit);
         // The curve's spans only, the iso evenly, peaks over a quarter refined; the ripple on a 5 x 5 grid a cell: at least
         // (decisions 97601, 97602)
-        Assert.Equal(FigureBasis.AtLeast, network.Report.Deviation.Basis);
-        Assert.All(network.Report.Sections.Concat(network.Report.Rails), c => Assert.Equal(FigureBasis.AtLeast, c.Deviation.Basis));
-        Assert.Equal(FigureBasis.AtLeast, network.Report.Ripple!.Value.Basis);
+        Assert.Equal(FigureBasis.Measured, network.Report.Deviation.Basis);
+        Assert.All(network.Report.Sections.Concat(network.Report.Rails), c => Assert.Equal(FigureBasis.Measured, c.Deviation.Basis));
+        Assert.Equal(FigureBasis.Measured, network.Report.Ripple!.Value.Basis);
     }
 
     [Fact]

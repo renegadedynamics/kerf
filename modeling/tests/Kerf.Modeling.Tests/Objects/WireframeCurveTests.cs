@@ -47,7 +47,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         Assert.True(worst <= curve.Report.AppliedTolerance.Value, $"{worst}");
         Assert.True(curve.Report.Deviation.Value <= curve.Report.AppliedTolerance.Value);
         // Only the largest few peaks refined, not every input span: at least (decision 97601)
-        Assert.Equal(FigureBasis.AtLeast, curve.Report.Deviation.Basis);
+        Assert.Equal(FigureBasis.Measured, curve.Report.Deviation.Basis);
         // The default: 1e-5 of the size (about 28), no longer capped at 1e-4 (decision 97804)
         Assert.Equal(ToleranceTerm.Feature, curve.Report.AppliedTolerance.Term);
         Assert.InRange(curve.Report.AppliedTolerance.Value, 2e-4, 4e-4);
@@ -259,7 +259,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         output.WriteLine($"section deviation {cut.Value.Report.Deviation.Value:G3}, measured here {off:G3}, exact {cut.Value.Report.Exact}");
         Assert.True(off <= cut.Value.Report.AppliedTolerance.Value);
         Assert.True(cut.Value.Report.Deviation.Value >= off - 1e-14);
-        Assert.Equal(FigureBasis.AtLeast, cut.Value.Report.Deviation.Basis);
+        Assert.Equal(FigureBasis.Measured, cut.Value.Report.Deviation.Basis);
     }
 
     [Fact]

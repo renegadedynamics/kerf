@@ -95,6 +95,7 @@ internal static partial class NetworkBuilder
         public required double[] MT { get; init; }
         public required Point3D[] MP { get; init; }
         public required double[] Knots { get; init; }    // where it parts into smooth stretches (Stretches)
+        public int Each { get; init; } = 4;              // the points a stretch takes (Stretches)
         public string Name => IsSection ? "section" : "rail";
         // Closed within the tolerance the kernel's Gordon is given, so the report says what the engine built (review 1)
         public bool ClosedWithin(double tolerance) => P[0].DistanceTo(P[^1]) <= tolerance;
@@ -129,7 +130,7 @@ internal static partial class NetworkBuilder
                 mt.Add(ends[k] + (ends[k + 1] - ends[k]) * g / each);
         double[] measured = [.. mt];
         return new Strand { Index = index, IsSection = isSection, Edge = edge, Curve = trimmed, Range = range, T = t, P = p, Sag = sag, Poles = poles,
-                            MT = measured, MP = [.. measured.Select(curve.Evaluate)], Knots = knots };
+                            MT = measured, MP = [.. measured.Select(curve.Evaluate)], Knots = knots, Each = each };
     }
 
     /// <summary>
@@ -295,18 +296,18 @@ internal static partial class NetworkBuilder
         {
             CheckPoles(exact.Surface, shapes);
             var measured = Measure(exact.Surface, sections, rails, exact, tolerance, token);
-            if (measured.Deviation <= tolerance)
+            if (measured.Stated <= tolerance)
                 (gordon, measure) = (exact, measured);
             else
             {
-                (worst, exactDeviation) = (measured.Worst, measured.Deviation);
+                (worst, exactDeviation) = (measured.Worst, measured.Stated);
                 // Rational curves are named as the cause only where there are some (review 2, finding 4)
                 var rational = all.Where(c => c.Curve.ToBSpline().TryGetValue(out var b) && b.IsRational).ToList();
                 string why = rational.Count > 0
                     ? string.Create(CultureInfo.InvariantCulture, $"{Named(rational)} {(rational.Count == 1 ? "is" : "are")} rational, and rational curves of mixed weights (circular arcs of different spans, say) are more than the exact construction can hold together")
                     : "the exact construction doesn't hold its curves together within it";
                 inexact = string.Create(CultureInfo.InvariantCulture,
-                    $"The network surface built exactly through its curves is {measured.Deviation:G3} mm from {measured.Worst.Strand.Name} {measured.Worst.Strand.Index + 1} at {Formatting.Point(measured.Worst.At)}, more than its tolerance of {tolerance:G3} mm: {why}.");
+                    $"The network surface built exactly through its curves is {measured.Stated:G3} mm from {measured.Worst.Strand.Name} {measured.Worst.Strand.Index + 1} at {Formatting.Point(measured.Worst.At)}, more than its tolerance of {tolerance:G3} mm: {why}.");
             }
         }
         else
@@ -341,14 +342,14 @@ internal static partial class NetworkBuilder
                         .WithShapes([.. tip.Curves.Select(c => (Shape)c.Edge)]);
                     throw kernel is null ? Failures.Failed([failed]) : Failures.Failed([failed, kernel]);
                 }
-            if (fitted is { } within && within.Measure.Deviation <= tolerance && (request.Options.Fit == NetworkFit.ExactElseApproximate))
+            if (fitted is { } within && within.Measure.Stated <= tolerance && (request.Options.Fit == NetworkFit.ExactElseApproximate))
                 (gordon, measure) = (within.Surface with { IsApproximate = true }, within.Measure);
             else
             {
                 string would = fitted is not { } g ? " It couldn't be fitted approximately either."
-                    : g.Measure.Deviation <= tolerance
-                        ? string.Create(CultureInfo.InvariantCulture, $" Fitted approximately (NetworkFit.ExactElseApproximate) it is {g.Measure.Deviation:G3} mm from its curves at its farthest (the largest found), within its tolerance.")
-                        : string.Create(CultureInfo.InvariantCulture, $" Fitted approximately it is {g.Measure.Deviation:G3} mm from its curves, more than its tolerance, so it is refused too.");
+                    : g.Measure.Stated <= tolerance
+                        ? string.Create(CultureInfo.InvariantCulture, $" Fitted approximately (NetworkFit.ExactElseApproximate) it is {g.Measure.Stated:G3} mm from its curves at its farthest (the largest found), within its tolerance.")
+                        : string.Create(CultureInfo.InvariantCulture, $" Fitted approximately it is {g.Measure.Stated:G3} mm from its curves, more than its tolerance, so it is refused too.");
                 var error = Diagnostic.Error(ModelingDiagnostics.NetworkInexact, inexact + would).WithValue("tolerance", tolerance);
                 if (!(request.Options.Fit == NetworkFit.ExactElseApproximate))
                     error = error.WithValue("approximate", 1);
@@ -357,7 +358,7 @@ internal static partial class NetworkBuilder
                 else
                     error = error.WithShapes(shapes);
                 if (fitted is { } h)
-                    error = error.WithValue("fitted", h.Measure.Deviation);
+                    error = error.WithValue("fitted", h.Measure.Stated);
                 throw kernel is null ? Failures.Failed([error]) : Failures.Failed([error, kernel]);
             }
         }
@@ -368,14 +369,14 @@ internal static partial class NetworkBuilder
         // Folds, then ripples
         CheckFolds(surface, final);
         var ripple = Ripples(surface, final, token);
-        if (ripple.Ratio > RippleLimit)
+        if (ripple.Figure.Value > RippleLimit)
             WarningLog.Raise(Located(Diagnostic.Warning(ModelingDiagnostics.NetworkRipples, string.Create(CultureInfo.InvariantCulture,
-                    $"The network surface bulges {ripple.Bulge:G3} mm from the Coons patch of a cell's own four curves near {Formatting.Point(ripple.At)}, {ripple.Ratio:P0} of the cell's diagonal, more than {RippleLimit:P0}: it waves between its curves while meeting them. Uneven spacing along the curves does this; space their crossings more evenly, or add curves."))
-                .WithValue("section", ripple.Section).WithValue("rail", ripple.Rail).WithValue("ripple", ripple.Ratio).WithValue("bulge", ripple.Bulge), ripple.At));
+                    $"The network surface bulges {ripple.Bulge:G3} mm from the Coons patch of a cell's own four curves near {Formatting.Point(ripple.At)}, {ripple.Figure.Value:P0} of the cell's diagonal, more than {RippleLimit:P0}: it waves between its curves while meeting them. Uneven spacing along the curves does this; space their crossings more evenly, or add curves."))
+                .WithValue("section", ripple.Section).WithValue("rail", ripple.Rail).WithValue("ripple", ripple.Figure.Value).WithValue("bulge", ripple.Bulge), ripple.At));
         if (gordon.IsApproximate)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NetworkApproximate, string.Create(CultureInfo.InvariantCulture,
-                    $"The network surface was fitted {(compact is null ? "approximately" : "within its tolerance, as asked (NetworkSurfaceOptions.Fit)")}, not built exactly through its curves: it is {final.Deviation:G3} mm from them at its farthest (the largest found), within its tolerance of {tolerance:G3} mm."))
-                .WithValue("deviation", final.Deviation).WithValue("tolerance", tolerance).WithValue("fit", compact is null ? 0 : 1));
+                    $"The network surface was fitted {(compact is null ? "approximately" : "within its tolerance, as asked (NetworkSurfaceOptions.Fit)")}, not built exactly through its curves: it is {final.Stated:G3} mm from them at its farthest (the largest found), within its tolerance of {tolerance:G3} mm."))
+                .WithValue("deviation", final.Stated).WithValue("tolerance", tolerance).WithValue("fit", compact is null ? 0 : 1));
 
         // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 93001). A
         // sheet can pass through another with no normal turning over and no two curves meeting, beside a boundary curve
@@ -389,11 +390,10 @@ internal static partial class NetworkBuilder
         if (!validation.IsValid)
             throw Failures.Invalid(face, validation, "The network surface");
 
-        // At least (decisions 97601, 97602): the curve's points from the surface on the curve's spans only, not the surface's;
-        // the iso from the curve evenly in the surface's parameter, unrefined; peaks refined only above a quarter of the
-        // largest. The ripple on a 5 x 5 grid a cell, at least too
-        var report = new NetworkSurfaceReport(!gordon.IsApproximate, applied, new Figure(final.Deviation, FigureBasis.AtLeast), cornerGap,
-            sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, new Figure(ripple.Ratio, FigureBasis.AtLeast),
+        // Measured (decisions 98701, 98702): every curve against the surface both ways, on every span of the curve and the
+        // surface, every peak refined, raised by its rounding; the ripple on every span of every cell, every peak refined
+        var report = new NetworkSurfaceReport(!gordon.IsApproximate, applied, final.Figure, cornerGap,
+            sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, ripple.Figure,
             [.. sections.Select(c => final.Curves[c])], [.. rails.Select(c => final.Curves[c])]);
         return (face, report);
     }
@@ -445,18 +445,19 @@ internal static partial class NetworkBuilder
         foreach (var (strand, report) in measured.Curves)
         {
             double fitted = (strand.IsSection ? fit.SectionDeviation : fit.RailDeviation)[strand.Index];
-            curves[strand] = report with { Deviation = new Figure(Math.Max(report.Deviation.Value, fitted), FigureBasis.AtLeast) };
+            // Both measured on every span, every peak refined (decision 98702), each raised by its rounding (decision 98701)
+            curves[strand] = report with { Deviation = report.Deviation.Max(Figure.Measured(fitted, measured.Scale)) };
             largest = Math.Max(largest, fitted);
         }
         measured = measured with { Deviation = largest, Curves = curves };
-        gordon = gordon with { Deviation = new Figure(largest, FigureBasis.AtLeast) };
-        if (measured.Deviation <= tolerance)
+        gordon = gordon with { Deviation = measured.Figure };
+        if (measured.Stated <= tolerance)
             return (gordon, measured);
         if (!refuse)
             return null;
         throw Failures.Failed([Located(Diagnostic.Error(ModelingDiagnostics.NetworkInexact, string.Create(CultureInfo.InvariantCulture,
-                $"The network surface fitted within its tolerance (NetworkSurfaceOptions.Fit) is {measured.Deviation:G3} mm from {worst.Strand.Name} {worst.Strand.Index + 1} at {Formatting.Point(worst.At)}, more than its tolerance of {tolerance:G3} mm. Give a looser Tolerance, or build it exactly (NetworkFit.Exact)."))
-            .WithValue(worst.Strand.Name, worst.Strand.Index).WithValue("deviation", measured.Deviation).WithValue("tolerance", tolerance).WithValue("fit", 1), worst.At)
+                $"The network surface fitted within its tolerance (NetworkSurfaceOptions.Fit) is {measured.Stated:G3} mm from {worst.Strand.Name} {worst.Strand.Index + 1} at {Formatting.Point(worst.At)}, more than its tolerance of {tolerance:G3} mm. Give a looser Tolerance, or build it exactly (NetworkFit.Exact)."))
+            .WithValue(worst.Strand.Name, worst.Strand.Index).WithValue("deviation", measured.Stated).WithValue("tolerance", tolerance).WithValue("fit", 1), worst.At)
             .WithShapes([worst.Strand.Edge])]);
     }
 
@@ -833,7 +834,30 @@ internal static partial class NetworkBuilder
     // ---- The surface measured against its curves ----
 
     private sealed record Measured(double Deviation, (Strand Strand, Point3D At) Worst, Dictionary<Strand, NetworkCurveReport> Curves,
-                                   double[] U, double[] V, int[] RailAtU, int[] SectionAtV);
+                                   double[] U, double[] V, int[] RailAtU, int[] SectionAtV, double Scale)
+    {
+        /// <summary>The deviation as stated: what was found raised by its rounding (decision 98701), which every judgment
+        /// against the tolerance uses, so a result is never said within a tolerance its figure exceeds.</summary>
+        public double Stated => Figure.Measured(Deviation, Scale).Value;
+
+        /// <summary>The deviation's figure: measured on every span of the curves and the surface, every peak refined (decision 98702).</summary>
+        public Figure Figure => Figure.Measured(Deviation, Scale);
+    }
+
+    /// <summary>The largest coordinate magnitude of a surface's poles and its curves' points: what a measure of it rounds
+    /// with (decision 98701).</summary>
+    private static double ScaleOf(BSplineSurface surface, IEnumerable<Strand> strands)
+    {
+        double most = 0;
+        static double Of(Point3D p) => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)));
+        var poles = surface.ControlPoints;
+        for (int i = 0; i < poles.RowCount; i++)
+            for (int j = 0; j < poles.ColumnCount; j++)
+                most = Math.Max(most, Of(poles[i, j]));
+        foreach (var strand in strands)
+            most = Math.Max(most, DenseMeasure.ScaleOf(strand.Curve, strand.MP));
+        return most;
+    }
 
     /// <summary>
     /// The surface against every curve, both ways: the curve's points from the surface (Gauss-Newton from the nearest of a
@@ -851,85 +875,134 @@ internal static partial class NetworkBuilder
         var us = gordon.GuideParameters;
         var sectionAtV = Enumerable.Repeat(-1, vs.Length).ToArray();
         var railAtU = Enumerable.Repeat(-1, us.Length).ToArray();
+        // What the measure rounds with, and the level below which a sampled peak is rounding's and isn't refined (decision 98701)
+        double scale = ScaleOf(surface, sections.Concat(rails));
+        double floor = Figure.RoundingAllowance(0, scale);
+        double[] uKnots = [.. surface.UKnots.Distinct().Order()], vKnots = [.. surface.VKnots.Distinct().Order()];
+        int surfaceEach = (surface.IsURational || surface.IsVRational ? 2 : 1) * (Math.Max(surface.UDegree, surface.VDegree) + 2);
         foreach (var strand in sections.Concat(rails))
         {
             Cancellation.ThrowIfRequested(token);
-            // The curve's points from the surface, marching
+            // The curve's points from the surface, marching: on every span of the curve (its measure's points, MT), and
+            // where the path of its feet crosses a knot line of the surface (found by bisection between them), every
+            // local largest above the rounding allowance refined by Brent's method (decision 98702)
             double off = 0;
-            double[] ts = strand.MT;
-            Point3D[] ps = strand.MP;
-            Point3D offAt = ps[0];
-            var (u, v) = Seed(seeds, ps[0]);
-            var uvs = new (double U, double V)[ps.Length];
-            var ds = new double[ps.Length];
-            for (int k = 0; k < ps.Length; k++)
+            Point3D offAt = strand.MP[0];
+            var (u, v) = Seed(seeds, strand.MP[0]);
+            (double Distance, double U, double V) Foot(Point3D p, double u0, double v0)
             {
-                if ((k & 255) == 255)
-                    Cancellation.ThrowIfRequested(token);
-                var p = ps[k];
-                var (q, nu, nv) = NearestOn(surface, p, u, v);
+                var (q, nu, nv) = NearestOn(surface, p, u0, v0);
                 double d = q.DistanceTo(p);
                 if (d > 1e-9 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z)) && Seed(seeds, p) is var again && NearestOn(surface, p, again.U, again.V) is var other
                     && other.At.DistanceTo(p) < d)
-                    (q, nu, nv, d) = (other.At, other.U, other.V, other.At.DistanceTo(p));
-                (u, v) = (nu, nv);
-                uvs[k] = (u, v);
-                ds[k] = d;
-                if (d > off)
-                    (off, offAt) = (d, p);
+                    (nu, nv, d) = (other.U, other.V, other.At.DistanceTo(p));
+                return (d, nu, nv);
             }
-            // Refined between samples about the largest, and about every other local peak that counts (a thousandth of the
-            // tolerance and a quarter of the largest: rounding's peaks on an exact surface are left)
-            double sampled = off;
-            for (int at = 0; at < ps.Length; at++)
+            var ts = new List<double>(strand.MT);
+            var uvs = new List<(double U, double V)>(ts.Count);
+            for (int k = 0; k < ts.Count; k++)
             {
-                bool peak = (at == 0 || ds[at] >= ds[at - 1]) && (at == ps.Length - 1 || ds[at] >= ds[at + 1]);
-                if (!peak || !(ds[at] == sampled || ds[at] >= Math.Max(0.25 * sampled, 1e-3 * tolerance)))
-                    continue;
-                for (int side = -1; side <= 1; side += 2)
+                if ((k & 255) == 255)
+                    Cancellation.ThrowIfRequested(token);
+                var f = Foot(strand.Curve.Evaluate(ts[k]), u, v);
+                (u, v) = (f.U, f.V);
+                uvs.Add((u, v));
+            }
+            var breaks = new List<double>();
+            for (int k = 0; k + 1 < ts.Count; k++)
+                for (int axis = 0; axis < 2; axis++)
                 {
-                    int other = at + side;
-                    if (other < 0 || other >= ps.Length)
-                        continue;
-                    for (int g = 1; g <= 7; g++)
+                    double x0 = axis == 0 ? uvs[k].U : uvs[k].V, x1 = axis == 0 ? uvs[k + 1].U : uvs[k + 1].V;
+                    foreach (double knot in (axis == 0 ? uKnots : vKnots).Where(x => x > Math.Min(x0, x1) && x < Math.Max(x0, x1)))
                     {
-                        double t = ts[at] + (ts[other] - ts[at]) * g / 8.0;
-                        var p = strand.Curve.Evaluate(t);
-                        var (q, _, _) = NearestOn(surface, p, uvs[at].U, uvs[at].V);
-                        if (q.DistanceTo(p) > off)
-                            (off, offAt) = (q.DistanceTo(p), p);
+                        double lo = ts[k], hi = ts[k + 1];
+                        bool rising = x1 > x0;
+                        for (int i = 0; i < 50 && hi - lo > 1e-13 * Math.Max(1, Math.Abs(lo)); i++)
+                        {
+                            double m = 0.5 * (lo + hi);
+                            var f = Foot(strand.Curve.Evaluate(m), uvs[k].U, uvs[k].V);
+                            if (((axis == 0 ? f.U : f.V) < knot) == rising)
+                                lo = m;
+                            else
+                                hi = m;
+                        }
+                        breaks.Add(0.5 * (lo + hi));
                     }
                 }
+            double[] sites = [.. ts];
+            if (breaks.Count > 0)
+            {
+                // The crossings' parts take the surface's points a span too
+                sites = DenseMeasure.Sites(ts[0], ts[^1], ts.Concat(breaks), 1);
+                var more = new List<double>();
+                foreach (double x in breaks)
+                {
+                    int i = Array.BinarySearch(sites, x);
+                    if (i < 0)
+                        continue;
+                    double lo = sites[Math.Max(0, i - 1)], hi = sites[Math.Min(sites.Length - 1, i + 1)];
+                    for (int g = 1; g < surfaceEach; g++)
+                    {
+                        more.Add(lo + (x - lo) * g / surfaceEach);
+                        more.Add(x + (hi - x) * g / surfaceEach);
+                    }
+                }
+                sites = DenseMeasure.Sites(ts[0], ts[^1], sites.Concat(more), 1);
+                uvs.Clear();
+                (u, v) = Seed(seeds, strand.Curve.Evaluate(sites[0]));
+                foreach (double t in sites)
+                {
+                    var f = Foot(strand.Curve.Evaluate(t), u, v);
+                    (u, v) = (f.U, f.V);
+                    uvs.Add((u, v));
+                }
             }
+            double FromSurface(double t)
+            {
+                int i = Array.BinarySearch(sites, t);
+                if (i < 0)
+                    i = Math.Clamp(~i, 0, sites.Length - 1);
+                return Foot(strand.Curve.Evaluate(t), uvs[i].U, uvs[i].V).Distance;
+            }
+            var (most, mostAt) = DenseMeasure.LargestAt(FromSurface, sites, floor);
+            if (most > off)
+                (off, offAt) = (most, strand.Curve.Evaluate(mostAt));
             // Its place: the nearest of the kernel's isos to its middle's, and its direction against the surface's
-            var mid = uvs[uvs.Length / 2];
+            var mid = uvs[uvs.Count / 2];
             var iso = strand.IsSection ? vs : us;
             double at0 = strand.IsSection ? mid.V : mid.U;
             int order = Enumerable.Range(0, iso.Length).MinBy(k => Math.Abs(iso[k] - at0));
             var dd = surface.Derivatives(mid.U, mid.V, 1);
-            var tangent = strand.Curve.Derivative(ts[ts.Length / 2], 1);
+            var tangent = strand.Curve.Derivative(sites[sites.Length / 2], 1);
             bool reversed = tangent.Dot(strand.IsSection ? dd.DerivativeU : dd.DerivativeV) < 0;
             if (strand.IsSection)
                 sectionAtV[order] = strand.Index;
             else
                 railAtU[order] = strand.Index;
-            // The surface's iso there from the curve
+            // The surface's iso there from the curve: on every span of the surface along it, and where the curve's knots
+            // fall on it (its feet's parameters), each part at the surface's points a span and the curve's, every local
+            // largest refined (decision 98702)
             double isoValue = iso[order];
             var along = strand.IsSection ? ub : vb;
-            int n = ps.Length - 1;
-            for (int k = 0; k <= n; k++)
+            var isoBreaks = new List<double>(strand.IsSection ? uKnots : vKnots);
+            foreach (double knot in strand.Knots)
             {
-                double w = along.Minimum + (along.Maximum - along.Minimum) * k / n;
-                var q = strand.IsSection ? surface.Evaluate(w, isoValue) : surface.Evaluate(isoValue, w);
-                double d = DistanceToCurve(strand, q);
-                if (d > off)
-                    (off, offAt) = (d, q);
+                int i = Array.BinarySearch(sites, knot);
+                if (i < 0)
+                    i = Math.Clamp(~i, 0, sites.Length - 1);
+                isoBreaks.Add(strand.IsSection ? uvs[i].U : uvs[i].V);
             }
-            curves[strand] = new NetworkCurveReport(strand.Index, order, reversed, new Figure(off, FigureBasis.AtLeast));
+            var isoSites = DenseMeasure.Sites(along.Minimum, along.Maximum, isoBreaks, Math.Max(surfaceEach, strand.Each));
+            var (fromCurve, fromCurveAt) = DenseMeasure.LargestAt(w => MeasuredDistanceToCurve(strand, strand.IsSection ? surface.Evaluate(w, isoValue) : surface.Evaluate(isoValue, w)),
+                                                                  isoSites, floor);
+            if (fromCurve > off)
+                (off, offAt) = (fromCurve, strand.IsSection ? surface.Evaluate(fromCurveAt, isoValue) : surface.Evaluate(isoValue, fromCurveAt));
+            // Measured (decisions 98701, 98702), raised by its rounding
+            curves[strand] = new NetworkCurveReport(strand.Index, order, reversed, Figure.Measured(off, scale));
             if (off > largest)
                 (largest, worst) = (off, (strand, offAt));
         }
-        return new Measured(largest, worst, curves, [.. us], [.. vs], railAtU, sectionAtV);
+        return new Measured(largest, worst, curves, [.. us], [.. vs], railAtU, sectionAtV, scale);
     }
 
     // The surface's points on a grid, from which projections start
@@ -991,18 +1064,26 @@ internal static partial class NetworkBuilder
         return (q, u, v);
     }
 
-    // The distance from p to the curve: Newton from the nearest sample, kept in its range
-    private static double DistanceToCurve(Strand strand, Point3D p)
+    // The distance from p to the curve: Newton from the nearest of its samples and, apart, from the nearest of its measure's
+    // points (every span, so a narrow tooth's too), kept in its range; the nearer foot. A foot is a point of the curve, so
+    // the distance never understates; seeded on every span, it doesn't overstate by settling on a far local nearest
+    private static double MeasuredDistanceToCurve(Strand strand, Point3D p) =>
+        Math.Min(DistanceToCurve(strand, p), DistanceFrom(strand, p, strand.MP, strand.MT));
+
+    // The distance from p to the curve: Newton from the nearest of its samples, kept in its range
+    private static double DistanceToCurve(Strand strand, Point3D p) => DistanceFrom(strand, p, strand.P, strand.T);
+
+    private static double DistanceFrom(Strand strand, Point3D p, Point3D[] points, double[] parameters)
     {
         int k0 = 0;
         double best = double.PositiveInfinity;
-        for (int k = 0; k < strand.P.Length; k++)
+        for (int k = 0; k < points.Length; k++)
         {
-            double d = strand.P[k].DistanceTo(p);
+            double d = points[k].DistanceTo(p);
             if (d < best)
                 (best, k0) = (d, k);
         }
-        double t = strand.T[k0];
+        double t = parameters[k0];
         for (int iteration = 0; iteration < 30; iteration++)
         {
             var d = strand.Curve.Derivatives(t, 2);
@@ -1038,18 +1119,28 @@ internal static partial class NetworkBuilder
         return ([.. lines.Select(l => l.At)], [.. lines.Select(l => l.Given)]);
     }
 
-    private readonly record struct Ripple(double Ratio, double Bulge, Point3D At, int Section, int Rail);
+    private readonly record struct Ripple(double Ratio, double Bulge, Point3D At, int Section, int Rail, double Scale)
+    {
+        /// <summary>The ratio's figure (decisions 98701, 98702): measured on every span of every cell, every peak refined,
+        /// raised by its rounding.</summary>
+        public Figure Figure => Figure.Measured(Ratio, Scale);
+    }
 
     /// <summary>
     /// Each cell's largest distance from the Coons patch of its own four sides (the surface's isos along its curves), over
-    /// the cell's diagonal, on a 5 x 5 grid inside it.
+    /// the cell's diagonal (decision 98702): sampled on every knot span of the surface inside the cell, at its degree plus
+    /// two points a span each way (six at least), and every local largest refined by Brent's method in each parameter in
+    /// turn. A bulge is a combination of nine of the surface's points, so it rounds by about four of a point's distances:
+    /// its rounding scale is four times the poles' magnitude, over the diagonal (decision 98701).
     /// </summary>
     private static Ripple Ripples(BSplineSurface surface, Measured measure, CancellationToken token)
     {
         var (ub, vb) = surface.Bounds;
         var (u, railAt) = Lines(measure.U, measure.RailAtU, ub);
         var (v, sectionAt) = Lines(measure.V, measure.SectionAtV, vb);
-        Ripple worst = new(0, 0, Point3D.Origin, -1, -1);
+        double[] uKnots = [.. surface.UKnots.Distinct()], vKnots = [.. surface.VKnots.Distinct()];
+        int uEach = Math.Max(6, surface.UDegree + 2) * (surface.IsURational ? 2 : 1), vEach = Math.Max(6, surface.VDegree + 2) * (surface.IsVRational ? 2 : 1);
+        Ripple worst = new(0, 0, Point3D.Origin, -1, -1, 0);
         for (int a = 0; a + 1 < u.Length; a++)
             for (int b = 0; b + 1 < v.Length; b++)
             {
@@ -1059,23 +1150,37 @@ internal static partial class NetworkBuilder
                 double diagonal = Math.Max(p00.DistanceTo(p11), p10.DistanceTo(p01));
                 if (!(diagonal > 0))
                     continue;
-                for (int i = 1; i <= 5; i++)
-                    for (int j = 1; j <= 5; j++)
-                    {
-                        double s = i / 6.0, t = j / 6.0;
-                        double uu = u[a] + s * (u[a + 1] - u[a]), vv = v[b] + t * (v[b + 1] - v[b]);
-                        Vector3D c = (1 - t) * V(surface.Evaluate(uu, v[b])) + t * V(surface.Evaluate(uu, v[b + 1]))
-                                   + (1 - s) * V(surface.Evaluate(u[a], vv)) + s * V(surface.Evaluate(u[a + 1], vv))
-                                   - ((1 - s) * (1 - t) * V(p00) + s * (1 - t) * V(p10) + (1 - s) * t * V(p01) + s * t * V(p11));
-                        var q = surface.Evaluate(uu, vv);
-                        double bulge = (V(q) - c).Magnitude;
-                        if (bulge / diagonal > worst.Ratio)
-                            worst = new Ripple(bulge / diagonal, bulge, q, sectionAt[b], railAt[a]);
-                    }
+                double Bulge(double uu, double vv)
+                {
+                    double s = (uu - u[a]) / (u[a + 1] - u[a]), t = (vv - v[b]) / (v[b + 1] - v[b]);
+                    Vector3D c = (1 - t) * V(surface.Evaluate(uu, v[b])) + t * V(surface.Evaluate(uu, v[b + 1]))
+                               + (1 - s) * V(surface.Evaluate(u[a], vv)) + s * V(surface.Evaluate(u[a + 1], vv))
+                               - ((1 - s) * (1 - t) * V(p00) + s * (1 - t) * V(p10) + (1 - s) * t * V(p01) + s * t * V(p11));
+                    return (V(surface.Evaluate(uu, vv)) - c).Magnitude;
+                }
+                double scale = 4 * CellScale(surface, p00, p10, p01, p11) / diagonal;
+                var us = DenseMeasure.Sites(u[a], u[a + 1], uKnots, uEach);
+                var vs = DenseMeasure.Sites(v[b], v[b + 1], vKnots, vEach);
+                var (ratio, uu, vv) = DenseMeasure.LargestAt((x, y) => Bulge(x, y) / diagonal, us, vs, Figure.RoundingAllowance(0, scale));
+                if (ratio > worst.Ratio)
+                    worst = new Ripple(ratio, ratio * diagonal, surface.Evaluate(uu, vv), sectionAt[b], railAt[a], scale);
             }
         return worst;
 
         static Vector3D V(Point3D p) => new(p.X, p.Y, p.Z);
+    }
+
+    // The magnitude a cell's points round with: its corners', or the surface's poles' where larger (a cell's own poles
+    // aren't picked out; the whole surface's is the safe side)
+    private static double CellScale(BSplineSurface surface, params Point3D[] corners)
+    {
+        static double Of(Point3D p) => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)));
+        double most = corners.Max(Of);
+        var poles = surface.ControlPoints;
+        for (int i = 0; i < poles.RowCount; i++)
+            for (int j = 0; j < poles.ColumnCount; j++)
+                most = Math.Max(most, Of(poles[i, j]));
+        return most;
     }
 
     /// <summary>

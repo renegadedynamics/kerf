@@ -366,7 +366,8 @@ public class LoftEndsTests
         Assert.Equal(0.5, weight, 12);
         var proved = Built([rim, Scaled(4, 20, s)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome, weight) });
         Assert.True(proved.Report.Overshoot.Proved);
-        Assert.Equal(0, proved.Report.Overshoot.Largest.Value);
+        // Proved none: 0, raised by its rounding allowance (decision 98701)
+        Assert.InRange(proved.Report.Overshoot.Largest.Value, 0, 1e-12);
         // A loft that is proved doesn't warn, so nothing is built again for it
         var three = Loft([rim, Scaled(6, 14, s), Scaled(4, 20, s)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome, 0.5) });
         Assert.True(three.Value.Report.Overshoot.Proved);

@@ -3,6 +3,7 @@ using System.Globalization;
 using Kerf.Construction;
 using Kerf.Healing;
 using Kerf.Measurement;
+using static Kerf.Modeling.DenseMeasure;
 
 namespace Kerf.Modeling;
 
@@ -20,8 +21,6 @@ internal static partial class PatchBuilder
     private const double MatchTolerance = 1e-6;
     // Samples along each edge for the loop's checks
     private const int Samples = 64;
-    // Samples along each edge for the measures, each local largest then refined (decision 3318)
-    private const int MeasureSamples = 128;
     // A Coons patch's surface is checked for folds on this grid
     private const int FoldGrid = 33;
     // The plate's inside is compared and checked for folds on this grid of its parameters, the points inside the face kept
@@ -724,27 +723,6 @@ internal static partial class PatchBuilder
         var d = surface.Derivatives(uv.X, uv.Y, 1);
         var normal = d.DerivativeU.Cross(d.DerivativeV);
         return normal.Magnitude > 1e-14 * Math.Max(1, d.DerivativeU.Magnitude * d.DerivativeV.Magnitude) ? normal.Normalized() : null;
-    }
-
-    private static double ParameterNear(Curve3D curve, Interval range, Point3D p)
-    {
-        double best = range.Minimum, bestDistance = curve.Evaluate(range.Minimum).DistanceTo(p);
-        if (curve.Evaluate(range.Maximum).DistanceTo(p) < bestDistance)
-            (best, bestDistance) = (range.Maximum, curve.Evaluate(range.Maximum).DistanceTo(p));
-        foreach (var foot in curve.Project(p))
-        {
-            var t = foot.Parameter;
-            if (curve.IsPeriodic && curve.Period > 0)
-            {
-                while (t < range.Minimum - 1e-12)
-                    t += curve.Period;
-                while (t > range.Maximum + 1e-12)
-                    t -= curve.Period;
-            }
-            if (t >= range.Minimum - 1e-12 && t <= range.Maximum + 1e-12 && foot.Distance < bestDistance)
-                (best, bestDistance) = (Math.Clamp(t, range.Minimum, range.Maximum), foot.Distance);
-        }
-        return best;
     }
 
     // The angle between two lines, 0 to 90°
@@ -1509,102 +1487,6 @@ internal static partial class PatchBuilder
         public double Off => double.IsNaN(Approximation) ? double.PositiveInfinity : Math.Max(Report.Deviation.Value, Approximation);
     }
 
-    // The largest value of f over [0, 1]: sampled at the sites given (every span of what it runs along, decision 96601;
-    // 0 and 1 among them, in order), each local largest then refined by Brent's method between its neighbors (decision
-    // 3318). Infinite if f is NaN anywhere it is taken (Max skips NaN, which would hide a point that can't be measured), so
-    // the measure refuses it. The largest found, not a bound
-    private static double Largest(Func<double, double> given, double[] sites)
-    {
-        bool unmeasured = false;
-        double F(double s)
-        {
-            double value = given(s);
-            unmeasured |= double.IsNaN(value);
-            return value;
-        }
-        // A measure of many spans takes long: the caller's cancellation (and any time limit set with Cancellation.Within) is honored between points
-        var cancel = Cancellation.Current;
-        int n = sites.Length - 1;
-        var values = new double[n + 1];
-        for (int k = 0; k <= n; k++)
-        {
-            if ((k & 63) == 63)
-                Cancellation.ThrowIfRequested(cancel);
-            values[k] = F(sites[k]);
-        }
-        if (unmeasured)
-            return double.PositiveInfinity;
-        double best = values.Max();
-        for (int k = 0; k <= n; k++)
-        {
-            double left = k > 0 ? values[k - 1] : double.NegativeInfinity, right = k < n ? values[k + 1] : double.NegativeInfinity;
-            if (values[k] < left || values[k] < right || (values[k] == left && values[k] == right))
-                continue;
-            best = Math.Max(best, BrentLargest(F, sites[Math.Max(0, k - 1)], sites[Math.Min(n, k + 1)], sites[k], values[k]));
-        }
-        return unmeasured ? double.PositiveInfinity : best;
-    }
-
-    // Brent's minimization of -f on [a, b] from x (golden sections and parabolic steps), returning the largest f seen
-    private static double BrentLargest(Func<double, double> f, double a, double b, double x, double fx)
-    {
-        const double golden = 0.3819660112501051, relative = 1e-10;
-        double w = x, v = x, fw = -fx, fv = -fx, fxm = -fx, d = 0, e = 0, largest = fx;
-        for (int iteration = 0; iteration < 60; iteration++)
-        {
-            double m = 0.5 * (a + b), tol1 = relative * Math.Abs(x) + 1e-12, tol2 = 2 * tol1;
-            if (Math.Abs(x - m) <= tol2 - 0.5 * (b - a))
-                break;
-            bool goldenStep = true;
-            if (Math.Abs(e) > tol1)
-            {
-                double r = (x - w) * (fxm - fv), q = (x - v) * (fxm - fw), p = (x - v) * q - (x - w) * r;
-                q = 2 * (q - r);
-                if (q > 0)
-                    p = -p;
-                q = Math.Abs(q);
-                double previous = e;
-                e = d;
-                if (Math.Abs(p) < Math.Abs(0.5 * q * previous) && p > q * (a - x) && p < q * (b - x))
-                {
-                    d = p / q;
-                    double u0 = x + d;
-                    if (u0 - a < tol2 || b - u0 < tol2)
-                        d = x < m ? tol1 : -tol1;
-                    goldenStep = false;
-                }
-            }
-            if (goldenStep)
-            {
-                e = (x < m ? b : a) - x;
-                d = golden * e;
-            }
-            double u = Math.Abs(d) >= tol1 ? x + d : x + (d > 0 ? tol1 : -tol1);
-            double fu = -f(u);
-            largest = Math.Max(largest, -fu);
-            if (fu <= fxm)
-            {
-                if (u < x)
-                    b = x;
-                else
-                    a = x;
-                (v, fv, w, fw, x, fxm) = (w, fw, x, fxm, u, fu);
-            }
-            else
-            {
-                if (u < x)
-                    a = u;
-                else
-                    b = u;
-                if (fu <= fw || w == x)
-                    (v, fv, w, fw) = (w, fw, u, fu);
-                else if (fu <= fv || v == x || v == w)
-                    (v, fv) = (u, fu);
-            }
-        }
-        return largest;
-    }
-
     // The patch measured against the loop: each edge's deviation both ways, the angle to each face asked tangent, and each
     // point's distance from the face
     private static Measure? Measured(PatchConstruction construction, Face face, Loop loop)
@@ -1686,6 +1568,8 @@ internal static partial class PatchBuilder
         }
         var reports = new PatchEdgeReport[runs.Count];
         double? largestAngle = null;
+        // What the measures round with (decision 98701): the largest coordinate of the face's and the loop's boxes (poles)
+        double scale = ToleranceSizes.Of([face, .. runs.Select(r => (Shape)r.Given)]).Extent;
         var curvatures = ImmutableArray.CreateBuilder<(int, double, Point3D, double, double)>();
         for (int i = 0; i < runs.Count; i++)
         {
@@ -1713,9 +1597,11 @@ internal static partial class PatchBuilder
                 (bent, bentAt) = (error, at);
                 curvatures.Add((run.Index, error, at, kp, kf));
             }
-            // Measured (decision 97601): every knot span along the measure, every local peak refined (decision 96601)
-            reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, new Figure(deviation, FigureBasis.Measured), run.Support, run.Match, angle,
-                                                     bent is { } b ? new Figure(b, FigureBasis.Measured) : null, bentAt);
+            // Measured (decisions 97601, 98702): every knot span along the measure, every local peak refined (decision 96601);
+            // raised by its rounding (decision 98701): a distance by its points', a relative curvature error by theirs over
+            // the loop's size (a curvature's relative rounding grows as the coordinates' magnitude over the size)
+            reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, Figure.Measured(deviation, scale), run.Support, run.Match, angle,
+                                                     bent is { } b ? Figure.Measured(b, CurvatureScale(scale, loop.Diagonal)) : null, bentAt);
         }
         // Each point's distance from the face, within its boundary: a point the surface passes through only beyond the
         // boundary is outside the loop
@@ -1737,9 +1623,15 @@ internal static partial class PatchBuilder
         }
         var report = new PatchReport(construction, loop.Sides, new AppliedTolerance(loop.Tolerance, loop.Term), reports.Aggregate(default(Figure), (most, r) => most.Max(r.Deviation)),
                                      largestAngle is { } a ? Angle.FromDegrees(a) : null, [.. reports], [.. deviations],
-                                     curvatures.Count == 0 ? null : new Figure(curvatures.Max(c => c.Item2), FigureBasis.Measured));
+                                     curvatures.Count == 0 ? null : Figure.Measured(curvatures.Max(c => c.Item2), CurvatureScale(scale, loop.Diagonal)));
         return new Measure(report, [.. outside], [.. gaps]) { Curvatures = curvatures.ToImmutable() };
     }
+
+    // The rounding scale of a curvature error relative to a part of this size (decision 98701): a curvature from second
+    // derivatives rounds relative to itself as the coordinates' magnitude over the size grows; four times that, so the
+    // allowance (32 eps of it) is about twice the largest the loft's far curvature ends were seen to read from rounding
+    // (decision 3271: about 60 eps of magnitude over size, 2.5e-7 at 2e7)
+    internal static double CurvatureScale(double scale, double size) => size > 0 ? 4 * scale / size : 0;
 
     // One of the patch's edges, with its 3D curve and its curve on the patch's surface
     private readonly record struct PatchEdge(Edge Edge, Curve3D Curve, Interval Range, Curve2D OnFace, Interval OnRange);

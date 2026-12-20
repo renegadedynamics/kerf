@@ -71,9 +71,9 @@ public sealed record BridgeEndReport(GeometricContinuity Continuity, bool AtCurv
 /// to G2; 7 for G3 to G3).</param>
 /// <param name="Start">How it meets the start's curve.</param>
 /// <param name="End">How it meets the end's curve.</param>
-/// <param name="MaxCurvature">Its largest curvature, per mm, found by sampling and refining where it turns sharply, its
-/// peaks not refined: <see cref="FigureBasis.AtLeast"/>, the truth may be larger; an <see cref="FigureBasis.Exact"/> 0
-/// for a line (decision 97601).</param>
+/// <param name="MaxCurvature">Its largest curvature, per mm, found by sampling more finely where it turns sharply and
+/// refining every local largest: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702); an
+/// <see cref="FigureBasis.Exact"/> 0 for a line (decision 97601).</param>
 /// <param name="Inflections">How many times it changes the way it bends (its binormal turning over).</param>
 public sealed record BridgeReport(int Degree, BridgeEndReport Start, BridgeEndReport End, Figure MaxCurvature, int Inflections);
 
@@ -245,8 +245,12 @@ internal static class Bridges
         var startReport = Measured(start.End, a, MeasuredFrame(curve, range.Minimum, 1), chord, 0);
         var endReport = Measured(end.End, b, MeasuredFrame(curve, range.Maximum, -1), chord, 1);
         var (most, inflections) = n == 1 ? (0.0, 0) : Shape(curve, chord);
-        // A line's is an exact 0; else sampled, not every peak refined: at least (decision 97601)
-        return (edge, new BridgeReport(n, startReport, endReport, new Figure(most, n == 1 ? FigureBasis.Exact : FigureBasis.AtLeast), inflections));
+        // A line's is an exact 0; else measured (decision 98702), raised by its rounding (decision 98701): a curvature from
+        // the first and second derivatives of a Bézier of degree n on [0, 1] whose poles reach M rounds by about
+        // eps M (n² / chord² + 3 n k / chord), its derivatives' rounding (n eps M and n² eps M) over their sizes (about the
+        // chord, and k chord²)
+        double scale = poles.Max(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)))) * n * (n + 3 * most * chord) / (chord * chord);
+        return (edge, new BridgeReport(n, startReport, endReport, n == 1 ? new Figure(0, FigureBasis.Exact) : Figure.Measured(most, scale), inflections));
     }
 
     /// <summary>
@@ -549,7 +553,9 @@ internal static class Bridges
             var p = curve.Evaluate(slowestAt);
             throw Loops(p, (slowestAt - range.Minimum) / (range.Maximum - range.Minimum), "stops and turns back there (a cusp)");
         }
-        var (kt, kv) = Golden(Curvature, mostAt, step * 16, range, minimize: false);
+        // Every local largest of the samples refined by Brent's method between its neighbors (decision 98702): one span (a
+        // Bézier) at 96 points and more where it turns sharply, every peak, not only the largest
+        var (kv, _) = DenseMeasure.LargestAt(Curvature, [.. ts]);
         most = Math.Max(most, kv);
 
         // Crossing or touching itself: segments not next to each other within their sampling error of each other

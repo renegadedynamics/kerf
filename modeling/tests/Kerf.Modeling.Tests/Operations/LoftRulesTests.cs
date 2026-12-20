@@ -124,7 +124,7 @@ public class LoftRulesTests
             Assert.InRange(figures.SectionDeviation.Max(), 0, 1e-7);
             var overshoot = made.Report.Overshoot;
             if (rule == LoftInterpolation.Straight)
-                Assert.True(overshoot.Proved && overshoot.Largest.Value == 0, $"{name}: Straight {overshoot}");
+                Assert.True(overshoot.Proved && overshoot.Largest.Value <= 1e-12, $"{name}: Straight {overshoot}");
             if (rule == LoftInterpolation.NoOvershoot)
             {
                 Assert.Equal(proved, overshoot.Proved);
@@ -167,7 +167,8 @@ public class LoftRulesTests
         foreach (var rule in new[] { LoftInterpolation.Straight, LoftInterpolation.NoOvershoot })
             Assert.Equal(ControlledLoftTests.PolesHash(smooth.Part.Solids().Single()), ControlledLoftTests.PolesHash(Built([Circle(10, 0), Rectangle(16, 16, Level(20))], Rule(rule)).Part.Solids().Single()));
         Assert.True(smooth.Report.Overshoot.Proved);
-        Assert.Equal(0, smooth.Report.Overshoot.Largest.Value);
+        // Proved none: 0, raised by its rounding allowance (decision 98701)
+        Assert.InRange(smooth.Report.Overshoot.Largest.Value, 0, 1e-12);
     }
 
     // ---- NoOvershoot's frame and guarantee ----
@@ -509,6 +510,10 @@ public class LoftRulesTests
         var measured = made.Report.Overshoot.Largest.Value;
         Assert.True(dense > 1e-6, $"{dense}");
         Assert.InRange(measured, 0.95 * dense, 1.05 * dense);
+        // Measured on every span with every peak refined (decision 98702): never below the dense grid, which is the same
+        // figure taken knowing nothing of the loft's cells
+        Assert.Equal(FigureBasis.Measured, made.Report.Overshoot.Largest.Basis);
+        Assert.True(measured >= dense * (1 - 1e-9), $"measured {measured:G17} below the dense grid's {dense:G17}");
     }
 
     // The sections' centres (by arc length) and normals, the size of the largest (its furthest point from its centre)
