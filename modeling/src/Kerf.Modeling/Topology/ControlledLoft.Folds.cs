@@ -528,6 +528,8 @@ internal static partial class ControlledLoft
         {
             // The cap's outline, from the rows of the surface's own patches on it, made only where a piece needs it
             var outline = new Lazy<CapOutline>(() => CapOutline.Of(patches, cap, size));
+            // Decision 99001: the box that holds the cap, from its rows' exact poles (the section's sampled box, 0.12.1's, held it only between its samples)
+            var capBox = CapBox(patches, cap);
             foreach (var (patch, pmin, pmax) in leaves)
             {
                 // The caps' proof too is checked for cancellation and charged to the loft's budget (decisions 95602, 97503)
@@ -543,9 +545,9 @@ internal static partial class ControlledLoft
                     }
                     continue;
                 }
-                if (!Overlap(pmin, pmax, cap.Min, cap.Max, margin))
+                if (!Overlap(pmin, pmax, capBox.Min, capBox.Max, Math.Max(margin, patch.Reach)))
                     continue;
-                if (Crosses(patch, cap, outline, margin) is { } meet)
+                if (Crosses(patch, cap, capBox, outline, margin) is { } meet)
                 {
                     if (!meet.Unproved)
                         return meet;
@@ -572,6 +574,16 @@ internal static partial class ControlledLoft
     /// it for sure. The chords are kept in a grid of cells, so a point is placed by the few chords near it, and the
     /// crossings of a ray from it along x by one row of cells.
     /// </summary>
+    /// <remarks>
+    /// Decision 99001: "seen in the plane" is the map L(p) = ((p − O)·e1, (p − O)·e2) with e1 and e2 as stored (linear, so
+    /// the hull of a patch's poles maps into the hull of their images, whether or not e1 and e2 are square to rounding); each
+    /// pole's image is bounded (<see cref="SeenBounded(Point3D, double)"/>) from its point's bound (the row's ρ through its cuts), each
+    /// chord's stray is the most any exact pole's image lies from it (<see cref="ChordDistance"/>, upward) and covers the
+    /// rounding of the crossing a ray from a clear point counts; a point is clear only where its distance from every chord,
+    /// bounded below, passes the clearance and the stray. The chords must close (each end met by another's, to the bit or
+    /// within 1e-12 of the size, the faces' common vertex as the topology has it, a bridge then joining the two): an outline
+    /// left open places no point.
+    /// </remarks>
     private sealed class CapOutline
     {
         private const int MostCuts = 24;
@@ -582,11 +594,12 @@ internal static partial class ControlledLoft
         private readonly Vector3D _e1, _e2;
         private readonly Point3D _origin;
         private readonly int[] _seen;
+        private readonly bool _closed;
         private int _stamp;
 
-        private CapOutline(List<(double, double, double, double, double)> chords, Point3D origin, Vector3D e1, Vector3D e2)
+        private CapOutline(List<(double, double, double, double, double)> chords, Point3D origin, Vector3D e1, Vector3D e2, bool closed)
         {
-            (_chords, _origin, _e1, _e2) = ([.. chords], origin, e1, e2);
+            (_chords, _origin, _e1, _e2, _closed) = ([.. chords], origin, e1, e2, closed);
             double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
             // Each chord's box widened by its stray, which holds its piece of the outline
             foreach (var c in _chords)
@@ -623,18 +636,26 @@ internal static partial class ControlledLoft
                 if (!(cap.V == 0 ? patch.V0 <= 1e-12 : patch.V1 >= 1 - 1e-12))
                     continue;
                 int row = cap.V == 0 ? 0 : patch.Q;
-                var stack = new Stack<(H4[] Poles, int Cuts)>();
-                stack.Push(([.. Enumerable.Range(0, patch.P + 1).Select(i => patch.Poles[i, row])], 0));
+                var stack = new Stack<(H4[] Poles, int Cuts, double Error)>();
+                stack.Push(([.. Enumerable.Range(0, patch.P + 1).Select(i => patch.Poles[i, row])], 0, patch.Error));
                 while (stack.Count > 0)
                 {
-                    var (poles, cuts) = stack.Pop();
+                    var (poles, cuts, error) = stack.Pop();
                     var (a, b) = (Seen(poles[0].Point), Seen(poles[^1].Point));
                     double stray = 0;
                     for (int i = 1; i < poles.Length - 1; i++)
                         stray = Math.Max(stray, ToChord(Seen(poles[i].Point), a.X, a.Y, b.X, b.Y));
                     if (stray <= target || cuts >= MostCuts)
                     {
-                        chords.Add((a.X, a.Y, b.X, b.Y, stray));
+                        // Decision 99001: the stray every exact pole's image keeps from the chord, and the crossing's rounding
+                        var reach = ProofRounding.PointError(error, patch.Scale, ProofRounding.MulUp(2, patch.Scale));
+                        double bounded = 0;
+                        foreach (var h in poles)
+                        {
+                            var (x, y, off) = SeenBounded(h.Point, reach, cap.Origin, e1, e2);
+                            bounded = Math.Max(bounded, ProofRounding.AddUp(ChordDistance((x, y), a.X, a.Y, b.X, b.Y).High, ProofRounding.MulUp(Root2, off)));
+                        }
+                        chords.Add((a.X, a.Y, b.X, b.Y, ProofRounding.AddUp(Math.Max(stray, bounded), CrossingRounding(a.X, b.X))));
                         continue;
                     }
                     // de Casteljau at a half
@@ -648,11 +669,43 @@ internal static partial class ControlledLoft
                             line[i] = 0.5 * (line[i] + line[i + 1]);
                         (low[level], high[degree - level]) = (line[0], line[degree - level]);
                     }
-                    stack.Push((high, cuts + 1));
-                    stack.Push((low, cuts + 1));
+                    var cut = ProofRounding.CutRelative(error, degree);
+                    stack.Push((high, cuts + 1, cut));
+                    stack.Push((low, cuts + 1, cut));
                 }
             }
-            return new CapOutline(chords, cap.Origin, e1, e2);
+            var closed = Close(chords, 1e-12 * Math.Max(size, double.Epsilon));
+            return new CapOutline(chords, cap.Origin, e1, e2, closed);
+        }
+
+        // Decision 99001: whether the chords close, each end met by another chord's, to the bit or, the faces' common
+        // vertex as the topology has it, within the tolerance of one (each such pair joined by a bridge chord)
+        private static bool Close(List<(double AX, double AY, double BX, double BY, double Stray)> chords, double tolerance)
+        {
+            var ends = new Dictionary<(double, double), int>();
+            foreach (var c in chords)
+                foreach (var e in new[] { (c.AX, c.AY), (c.BX, c.BY) })
+                    ends[e] = ends.GetValueOrDefault(e) + 1;
+            var open = ends.Where(x => x.Value % 2 == 1).Select(x => x.Key).ToList();
+            while (open.Count > 0)
+            {
+                var a = open[^1];
+                open.RemoveAt(open.Count - 1);
+                int nearest = -1;
+                double best = double.PositiveInfinity;
+                for (int i = 0; i < open.Count; i++)
+                {
+                    var d = Math.Sqrt(((open[i].Item1 - a.Item1) * (open[i].Item1 - a.Item1)) + ((open[i].Item2 - a.Item2) * (open[i].Item2 - a.Item2)));
+                    if (d < best)
+                        (best, nearest) = (d, i);
+                }
+                if (nearest < 0 || !(best <= tolerance))
+                    return false;
+                var b = open[nearest];
+                open.RemoveAt(nearest);
+                chords.Add((a.Item1, a.Item2, b.Item1, b.Item2, CrossingRounding(a.Item1, b.Item1)));
+            }
+            return true;
         }
 
         private static double ToChord((double X, double Y) p, double ax, double ay, double bx, double by)
@@ -663,10 +716,52 @@ internal static partial class ControlledLoft
             return Math.Sqrt(cx * cx + cy * cy);
         }
 
+        /// <summary>
+        /// Decision 99001: bounds below and above on the exact distance from the point p to the segment from a to b (all as
+        /// stored), around <see cref="ToChord"/>'s. Its t is clamped to [0, 1], so Q = a + t·(b − a) lies on the segment, and
+        /// the computed c is within γ_5·(|a| + |b − a| + |p|) of Q − p each coordinate: above, |c| and that; below, the
+        /// computed t within γ_10·|p − a| / |b − a| of the nearest point's (or within 1), so |Q − p| exceeds the distance by
+        /// at most |b − a| times that.
+        /// </summary>
+        internal static (double Low, double High) ChordDistance((double X, double Y) p, double ax, double ay, double bx, double by)
+        {
+            var (gx, gy) = (bx - ax, by - ay);
+            var gg = (gx * gx) + (gy * gy);
+            var t = Math.Clamp(((p.X - ax) * gx + (p.Y - ay) * gy) / Math.Max(gg, double.Epsilon), 0, 1);
+            var (cx, cy) = (ax + t * gx - p.X, ay + t * gy - p.Y);
+            var d = Math.Sqrt(cx * cx + cy * cy);
+            var off = ProofRounding.MulUp(ProofRounding.Gamma(5), Math.Max(
+                ProofRounding.AddUp(ProofRounding.AddUp(Math.Abs(ax), Math.Abs(gx)), Math.Abs(p.X)),
+                ProofRounding.AddUp(ProofRounding.AddUp(Math.Abs(ay), Math.Abs(gy)), Math.Abs(p.Y))));
+            var high = ProofRounding.AddUp(ProofRounding.MulUp(d, 1 + ProofRounding.Gamma(3)), ProofRounding.MulUp(Root2, off));
+            var length = ProofRounding.MulUp(Math.Sqrt(gg), 1 + ProofRounding.Gamma(3));
+            var fromA = ProofRounding.MulUp(Math.Sqrt(((p.X - ax) * (p.X - ax)) + ((p.Y - ay) * (p.Y - ay))), 1 + ProofRounding.Gamma(4));
+            var moved = gg > 1e-280 ? Math.Min(length, ProofRounding.MulUp(ProofRounding.MulUp(2, ProofRounding.Gamma(10)), fromA)) : length;
+            var low = ProofRounding.Down(ProofRounding.Down(ProofRounding.Down(d * (1 - ProofRounding.Gamma(3))) - ProofRounding.MulUp(Root2, off)) - moved);
+            return (Math.Max(0, low), high);
+        }
+
+        // Decision 99001: the most a ray's crossing of a chord, a.x + (p.y − a.y)·(b.x − a.x)/(b.y − a.y) with the ratio in
+        // [0, 1], can be off as computed: γ_6·(|a.x| + 2·|b.x − a.x|), taken as γ_6·3·(|a.x| + |b.x|)
+        private static double CrossingRounding(double ax, double bx) =>
+            ProofRounding.MulUp(ProofRounding.Gamma(6), ProofRounding.MulUp(3, ProofRounding.AddUp(Math.Abs(ax), Math.Abs(bx))));
+
         public (double X, double Y) Seen(Point3D p)
         {
             var d = p - _origin;
             return (d.Dot(_e1), d.Dot(_e2));
+        }
+
+        /// <summary>Decision 99001: a point's image and a bound, each coordinate, on every exact point's within <paramref name="reach"/> of it.</summary>
+        public (double X, double Y, double Error) SeenBounded(Point3D p, double reach) => SeenBounded(p, reach, _origin, _e1, _e2);
+
+        private static (double X, double Y, double Error) SeenBounded(Point3D p, double reach, Point3D origin, Vector3D e1, Vector3D e2)
+        {
+            var (x0, x1) = Offset(p, origin, e1, reach);
+            var (y0, y1) = Offset(p, origin, e2, reach);
+            var d = p - origin;
+            var (x, y) = (d.Dot(e1), d.Dot(e2));
+            return (x, y, Math.Max(Math.Max(ProofRounding.Up(x1 - x), ProofRounding.Up(x - x0)), Math.Max(ProofRounding.Up(y1 - y), ProofRounding.Up(y - y0))));
         }
 
         /// <summary>
@@ -675,6 +770,8 @@ internal static partial class ControlledLoft
         /// </summary>
         public (bool Clear, bool Inside) Where((double X, double Y) p, double clearance)
         {
+            if (!_closed)
+                return (false, false);
             // Clear of the chords near it: a chord within the clearance and its stray has its widened box within the
             // clearance, so in the cells the clearance reaches
             _stamp++;
@@ -691,7 +788,8 @@ internal static partial class ControlledLoft
                                     continue;
                                 _seen[k] = _stamp;
                                 var c = _chords[k];
-                                if (ToChord(p, c.AX, c.AY, c.BX, c.BY) <= clearance + c.Stray)
+                                // Decision 99001: the distance bounded below (ToChord's own value the old test's)
+                                if (ChordDistance(p, c.AX, c.AY, c.BX, c.BY).Low <= ProofRounding.AddUp(clearance, c.Stray))
                                     return (false, false);
                             }
             // Within the cap: the crossings of the ray along +x, by the row of cells it runs through
@@ -749,16 +847,8 @@ internal static partial class ControlledLoft
                 return unsettled ?? new FoldFinding(p.Derivatives(0.5, 0.5).S, true, true);
             bool onRow = atEnd ? p.V1 >= 1 - 1e-12 : p.V0 <= 1e-12;
             int row = atEnd ? p.Q : 0;
-            double low = double.MaxValue, high = double.MinValue, rowOff = 0;
-            for (int i = 0; i <= p.P; i++)
-                for (int j = 0; j <= p.Q; j++)
-                {
-                    var d = (p.Poles[i, j].Point - cap.Origin).Dot(cap.Normal);
-                    if (onRow && j == row)
-                        rowOff = Math.Max(rowOff, Math.Abs(d));
-                    else
-                        (low, high) = (Math.Min(low, d), Math.Max(high, d));
-                }
+            // Decision 99001: each pole's distance from the plane bounded for the exact pole (Offset, the pole within Reach)
+            var (low, high) = CapSides(p, cap, onRow ? row : -1, out var rowOff);
             if (onRow)
             {
                 if (low >= -(margin + rowOff))
@@ -785,8 +875,8 @@ internal static partial class ControlledLoft
                 (x0, y0, x1, y1) = (Math.Min(x0, q.X), Math.Min(y0, q.Y), Math.Max(x1, q.X), Math.Max(y1, q.Y));
             }
             var middle = ((x0 + x1) / 2, (y0 + y1) / 2);
-            var radius = 0.5 * Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-            var (clear, inside) = outline.Where(middle, radius + margin);
+            var radius = Math.Max(0.5 * Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)), DiskRadius(p, outline, middle));
+            var (clear, inside) = outline.Where(middle, ProofRounding.AddUp(radius, margin));
             if (clear)
             {
                 if (!inside)
@@ -820,6 +910,99 @@ internal static partial class ControlledLoft
             stack.Push((highHalf, depth + 1));
         }
         return unsettled;
+    }
+
+    /// <summary>
+    /// Decision 99001: the least and greatest distance from a cap's plane, (P − O)·N, of the exact poles of a patch (the
+    /// row <paramref name="row"/> left out, and its largest distance either way, as computed, given), each pole within the
+    /// patch's Reach of its computed point (<see cref="Offset"/>); 0.12.1's computed values bound them too (floors).
+    /// </summary>
+    private static (double Low, double High) CapSides(Patch p, Cap cap, int row, out double rowOff)
+    {
+        double low = double.MaxValue, high = double.MinValue;
+        rowOff = 0;
+        var reach = p.Reach;
+        for (int i = 0; i <= p.P; i++)
+            for (int j = 0; j <= p.Q; j++)
+            {
+                var point = p.Poles[i, j].Point;
+                if (j == row)
+                {
+                    rowOff = Math.Max(rowOff, Math.Abs((point - cap.Origin).Dot(cap.Normal)));
+                    continue;
+                }
+                var (l, h) = Offset(point, cap.Origin, cap.Normal, reach);
+                var d = (point - cap.Origin).Dot(cap.Normal);
+                (low, high) = (Math.Min(low, Math.Min(l, d)), Math.Max(high, Math.Max(h, d)));
+            }
+        return (low, high);
+    }
+
+    /// <summary>
+    /// Decision 99001: a box that holds a cap, the points x of its plane, (x − O)·N = 0, seen within its outline
+    /// (L(x) = L(q) for q in the hull of its rows' exact poles, L as <see cref="CapOutline"/> sees the plane, its kernel
+    /// k = e1 × e2): x = q + s·k with |s|·|k·N| = |(q − O)·N|, so x lies within the rows' poles' box (each within its
+    /// patch's Reach) widened by the rows' largest distance from the plane times |k| / (k·N), all bounded upward. 0.12.1's
+    /// box (the section sampled 33 times a piece, with 5 % room: a narrow tooth between samples could pass it) is kept
+    /// within it, so no patch is passed over that it didn't pass over. Unbounded where the rows can't be read.
+    /// </summary>
+    private static (Point3D Min, Point3D Max) CapBox(IEnumerable<Patch> patches, Cap cap)
+    {
+        var unbounded = (new Point3D(double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity),
+                         new Point3D(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity));
+        var normal = cap.Normal.Normalized();
+        var e1 = (Math.Abs(normal.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Cross(normal).Normalized();
+        var e2 = normal.Cross(e1);
+        var k = e1.Cross(e2);
+        // k's coordinates each within γ_2 of the sum of their two products' sizes
+        var kErr = ProofRounding.MulUp(ProofRounding.Gamma(2), ProofRounding.MulUp(2, ProofRounding.MulUp(
+            Math.Max(Math.Abs(e1.X), Math.Max(Math.Abs(e1.Y), Math.Abs(e1.Z))), Math.Max(Math.Abs(e2.X), Math.Max(Math.Abs(e2.Y), Math.Abs(e2.Z))))));
+        var across = DotLow(cap.Normal, k, kErr);
+        if (!(across > 0))
+            return unbounded;
+        var kSize = ProofRounding.AddUp(ProofRounding.MulUp(k.Magnitude, 1 + ProofRounding.Gamma(3)), ProofRounding.MulUp(Root3, kErr));
+        var factor = ProofRounding.DivUp(kSize, across);
+        double x0 = double.MaxValue, y0 = double.MaxValue, z0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue, z1 = double.MinValue;
+        double off = 0;
+        var any = false;
+        foreach (var patch in patches)
+        {
+            if (!(cap.V == 0 ? patch.V0 <= 1e-12 : patch.V1 >= 1 - 1e-12))
+                continue;
+            int row = cap.V == 0 ? 0 : patch.Q;
+            var reach = patch.Reach;
+            if (!double.IsFinite(reach))
+                return unbounded;
+            for (int i = 0; i <= patch.P; i++)
+            {
+                var p = patch.Poles[i, row].Point;
+                (x0, y0, z0) = (Math.Min(x0, ProofRounding.Down(p.X - reach)), Math.Min(y0, ProofRounding.Down(p.Y - reach)), Math.Min(z0, ProofRounding.Down(p.Z - reach)));
+                (x1, y1, z1) = (Math.Max(x1, ProofRounding.AddUp(p.X, reach)), Math.Max(y1, ProofRounding.AddUp(p.Y, reach)), Math.Max(z1, ProofRounding.AddUp(p.Z, reach)));
+                var (l, h) = Offset(p, cap.Origin, cap.Normal, reach);
+                off = Math.Max(off, Math.Max(-l, h));
+                any = true;
+            }
+        }
+        if (!any)
+            return unbounded;
+        var widen = ProofRounding.MulUp(off, factor);
+        return (new Point3D(Math.Min(cap.Min.X, ProofRounding.Down(x0 - widen)), Math.Min(cap.Min.Y, ProofRounding.Down(y0 - widen)), Math.Min(cap.Min.Z, ProofRounding.Down(z0 - widen))),
+                new Point3D(Math.Max(cap.Max.X, ProofRounding.AddUp(x1, widen)), Math.Max(cap.Max.Y, ProofRounding.AddUp(y1, widen)), Math.Max(cap.Max.Z, ProofRounding.AddUp(z1, widen))));
+    }
+
+    // Decision 99001: the radius about `middle` that holds every exact pole's image in the cap's plane: each computed
+    // image's distance (its two differences and root, γ_4 over) and its bound's √2
+    private static double DiskRadius(Patch p, CapOutline outline, (double X, double Y) middle)
+    {
+        double radius = 0;
+        var reach = p.Reach;
+        foreach (var h in p.Poles)
+        {
+            var (x, y, off) = outline.SeenBounded(h.Point, reach);
+            var d = Math.Sqrt(((x - middle.X) * (x - middle.X)) + ((y - middle.Y) * (y - middle.Y)));
+            radius = Math.Max(radius, ProofRounding.AddUp(ProofRounding.MulUp(d, 1 + ProofRounding.Gamma(4)), ProofRounding.MulUp(Root2, off)));
+        }
+        return radius;
     }
 
     // How deep a crease's windows are halved to prove its two sides meet only along it, and how many windows may be tried
@@ -982,23 +1165,38 @@ internal static partial class ControlledLoft
             }
         return unsettled;
     }
-
     /// <summary>Whether the lemma (see <see cref="Creases"/>) holds for a run of a crease's pieces, with m the section's normal or the faces' bisector.</summary>
+    /// <remarks>
+    /// Decision 99001: 0.12.1's test, reasoned (E "square to m to rounding" within a 1e-9 share, the differences under
+    /// 1e-15 of the scale left out), is kept as a floor, and the lemma is then put again with every pole within its
+    /// patch's Reach of the exact (<see cref="LemmaBounded"/>).
+    /// </remarks>
     private static bool Lemma(List<(Patch A, Patch B)> window, Vector3D normal)
     {
         var edge = new List<Point3D>();
         var (farA, farB) = (new List<Point3D>(), new List<Point3D>());
+        var joins = new HashSet<int>();
+        var (edgeReach, farAReach, farBReach) = (new List<double>(), new List<double>(), new List<double>());
         foreach (var (a, b) in window)
         {
+            if (edge.Count > 0)
+                joins.Add(edge.Count - 1);
             for (int i = 0; i <= a.P; i++)
             {
                 edge.Add(a.Poles[i, a.Q].Point);
+                edgeReach.Add(a.Reach);
                 for (int j = 0; j < a.Q; j++)
+                {
                     farA.Add(a.Poles[i, j].Point);
+                    farAReach.Add(a.Reach);
+                }
             }
             for (int i = 0; i <= b.P; i++)
                 for (int j = 1; j <= b.Q; j++)
+                {
                     farB.Add(b.Poles[i, j].Point);
+                    farBReach.Add(b.Reach);
+                }
         }
         var differences = new List<Vector3D>();
         double scale = 0;
@@ -1023,7 +1221,7 @@ internal static partial class ControlledLoft
         }
         var bisector = intoB - intoA;
         foreach (var m in new[] { normal, bisector.Magnitude > 1e-12 ? bisector.Normalized() : normal })
-            if (Holds(m))
+            if (Holds(m) && LemmaBounded(m, edge, edgeReach, farA, farAReach, farB, farBReach, differences, joins) <= 1e-9)
                 return true;
         return false;
 
@@ -1062,6 +1260,87 @@ internal static partial class ControlledLoft
             }
             return least > kappa * scale * (1 + 1e-9);
         }
+    }
+
+    /// <summary>
+    /// Decision 99001: the lemma of <see cref="Creases"/> with its rounding bounded: the share of the rulings within which
+    /// a common point of the two sides must lie (λ + μ, at most), or infinity where it isn't shown. Every pole is taken
+    /// within its patch's Reach of the exact, each m·p bounded (<see cref="Offset"/>), so α and β downward and M, the
+    /// furthest far pole from an edge pole, upward. E(u) − E(u′) is Σ c_i·g_i over the edge poles' differences g_i, all c_i
+    /// of one sign and at most 1 (a rational Bézier's tail sums rise with u, and the pieces' run telescopes, a gap
+    /// between two faces' poles a difference too); with t the differences' mean direction, as stored, each g_i whose exact
+    /// t·g is shown positive is "big" (κ bounds |m·g|/t·g over them), the rest "small" (σ bounds Σ|g|, τ Σ|m·g|).
+    /// Two pieces' poles where they join, equal to the bit, are one point (one pole of the two, or two faces' poles their
+    /// common vertex joins: stated). Then λα + μβ ≤ |m·d| ≤ κ·|t|·(λ + μ)·M + κ·|t|·σ + τ, so λ + μ ≤ (κ·|t|·σ + τ) / (min(α, β) − κ·|t|·M).
+    /// 0.12.1's two cases are its two ends: no small difference (a share of 0: the point is on E), or none big (τ over
+    /// the least, its "square to rounding").
+    /// </summary>
+    private static double LemmaBounded(Vector3D m, List<Point3D> edge, List<double> edgeReach, List<Point3D> farA, List<double> farAReach,
+                                       List<Point3D> farB, List<double> farBReach, List<Vector3D> directions, HashSet<int> joins)
+    {
+        var origin = new Point3D(0, 0, 0);
+        double edgeLow = double.MaxValue, edgeHigh = double.MinValue, aHigh = double.MinValue, bLow = double.MaxValue;
+        for (int i = 0; i < edge.Count; i++)
+        {
+            var (l, h) = Offset(edge[i], origin, m, edgeReach[i]);
+            (edgeLow, edgeHigh) = (Math.Min(edgeLow, l), Math.Max(edgeHigh, h));
+        }
+        for (int i = 0; i < farA.Count; i++)
+            aHigh = Math.Max(aHigh, Offset(farA[i], origin, m, farAReach[i]).High);
+        for (int i = 0; i < farB.Count; i++)
+            bLow = Math.Min(bLow, Offset(farB[i], origin, m, farBReach[i]).Low);
+        var (alpha, beta) = (ProofRounding.Down(edgeLow - aHigh), ProofRounding.Down(bLow - edgeHigh));
+        if (!(alpha > 0 && beta > 0))
+            return double.PositiveInfinity;
+        var least = Math.Min(alpha, beta);
+        // M: each computed distance (three differences, squares, sums and root: γ_4 over) and the two poles' bounds (√3 each)
+        double scale = 0;
+        for (int i = 0; i < edge.Count; i++)
+            foreach (var (x, r) in farA.Zip(farAReach).Concat(farB.Zip(farBReach)))
+                scale = Math.Max(scale, ProofRounding.AddUp(ProofRounding.MulUp(edge[i].DistanceTo(x), 1 + ProofRounding.Gamma(4)),
+                                                            ProofRounding.MulUp(Root3, ProofRounding.AddUp(edgeReach[i], r))));
+        // t: the mean of the differences' directions 0.12.1 took (any vector serves; m where there is none)
+        var t = new Vector3D(0, 0, 0);
+        foreach (var g in directions)
+            t += g / g.Magnitude;
+        if (!(t.Magnitude > 0))
+            t = m;
+        t /= t.Magnitude;
+        // Each difference's ratio |m·g|/t·g (infinite where t·g isn't shown positive), its size |g| and |m·g|, bounded
+        var ratio = new List<(double Ratio, double Size, double Across)>();
+        for (int i = 0; i + 1 < edge.Count; i++)
+        {
+            var g = edge[i + 1] - edge[i];
+            // Two pieces' poles where they join, the same to the bit, are one point: one pole of the two (halves of one
+            // patch, or two patches of one face), or two faces' poles their common vertex joins as the topology has it (stated)
+            if (joins.Contains(i) && g.X == 0 && g.Y == 0 && g.Z == 0)
+                continue;
+            var each = ProofRounding.AddUp(ProofRounding.AddUp(edgeReach[i], edgeReach[i + 1]),
+                                           ProofRounding.MulUp(ProofRounding.U, Math.Max(Math.Abs(g.X), Math.Max(Math.Abs(g.Y), Math.Abs(g.Z)))));
+            var along = DotLow(t, g, each);
+            var across = Math.Max(Math.Abs(DotLow(m, g, each)), Math.Abs(DotHigh(m, g, each)));
+            var size = ProofRounding.AddUp(ProofRounding.MulUp(g.Magnitude, 1 + ProofRounding.Gamma(3)), ProofRounding.MulUp(Root3, each));
+            ratio.Add((along > 0 ? ProofRounding.DivUp(across, along) : double.PositiveInfinity, size, across));
+        }
+        // Any split serves: the differences of the least ratios big (κ their largest), the rest small; each split by the
+        // ratios in turn tried, the least share kept (a difference nearly square to t is better small than big)
+        ratio.Sort((a, b) => a.Ratio.CompareTo(b.Ratio));
+        var tLength = ProofRounding.MulUp(t.Magnitude, 1 + ProofRounding.Gamma(3));
+        // The small ones' sums from each k on (σ and τ when the k least ratios are big), upward
+        var (suffixSigma, suffixTau) = (new double[ratio.Count + 1], new double[ratio.Count + 1]);
+        for (int k = ratio.Count - 1; k >= 0; k--)
+            (suffixSigma[k], suffixTau[k]) = (ProofRounding.AddUp(suffixSigma[k + 1], ratio[k].Size), ProofRounding.AddUp(suffixTau[k + 1], ratio[k].Across));
+        // None big: τ over the least
+        var best = ProofRounding.DivUp(suffixTau[0], least);
+        for (int k = 0; k < ratio.Count && double.IsFinite(ratio[k].Ratio); k++)
+        {
+            var kt = ProofRounding.MulUp(ratio[k].Ratio, tLength);
+            var room = ProofRounding.Down(least - ProofRounding.MulUp(kt, scale));
+            if (!(room > 0))
+                break;
+            best = Math.Min(best, ProofRounding.DivUp(ProofRounding.AddUp(ProofRounding.MulUp(kt, suffixSigma[k + 1]), suffixTau[k + 1]), room));
+        }
+        return best;
     }
 
     private static double Dot(Vector3D m, Point3D p) => m.X * p.X + m.Y * p.Y + m.Z * p.Z;
@@ -1289,23 +1568,19 @@ internal static partial class ControlledLoft
     /// plane it lies within the disk about their mean that holds them all. At the depth, a patch well either side of the
     /// plane within a disk clear inside the cap crosses it; one not so placed is not proved.
     /// </summary>
-    private static FoldFinding? Crosses(Patch patch, Cap cap, Lazy<CapOutline> outline, double margin)
+    private static FoldFinding? Crosses(Patch patch, Cap cap, (Point3D Min, Point3D Max) capBox, Lazy<CapOutline> outline, double margin)
     {
-        var (origin, normal, min, max) = (cap.Origin, cap.Normal, cap.Min, cap.Max);
+        var (origin, normal, min, max) = (cap.Origin, cap.Normal, capBox.Min, capBox.Max);
         var stack = new Stack<(Patch Patch, int Depth)>();
         stack.Push((patch, 0));
         while (stack.Count > 0)
         {
             var (p, depth) = stack.Pop();
             var (p0, p1) = p.Box();
-            if (!Overlap(p0, p1, min, max, margin))
+            if (!Overlap(p0, p1, min, max, Math.Max(margin, p.Reach)))
                 continue;
-            double low = double.MaxValue, high = double.MinValue;
-            foreach (var h in p.Poles)
-            {
-                var d = (h.Point - origin).Dot(normal);
-                (low, high) = (Math.Min(low, d), Math.Max(high, d));
-            }
+            // Decision 99001: the exact poles' distances from the plane, bounded (0.12.1's computed ones floors)
+            var (low, high) = CapSides(p, cap, -1, out _);
             if (low > margin || high < -margin)
                 continue;
             // Seen in the plane, the disk that holds the poles: clear of the outline and outside it, the patch misses the cap
@@ -1323,7 +1598,9 @@ internal static partial class ControlledLoft
                 var (x, y) = seen.Seen(h.Point);
                 radius = Math.Max(radius, Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)));
             }
-            var (clear, inside) = seen.Where((cx, cy), radius + margin);
+            // Decision 99001: the disk holds every exact pole's image
+            radius = Math.Max(radius, DiskRadius(p, seen, (cx, cy)));
+            var (clear, inside) = seen.Where((cx, cy), ProofRounding.AddUp(radius, margin));
             if (clear && !inside)
                 continue;
             // Points of the patch well either side of the cap's plane, within the cap: it passes through it

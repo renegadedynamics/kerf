@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kerf.Engine.Numerics;
 
 namespace Kerf.Modeling;
 
@@ -54,6 +55,8 @@ internal static partial class ControlledLoft
         var bends = Bends(sections, closed, loftFrame, size);
 
         var proved = true;
+        // Decision 99004: the most any proved cell may stray past its sections, its rounding bounded (CellBound)
+        double provedBound = 0;
         // Every unproved cell's samples and crossings; the largest of all are refined after
         var candidates = new List<(double Excess, double U, double V, int Span, double U0, double U1, CellMeasure Measure)>();
         LoftBasis? lastBasis = null;
@@ -75,6 +78,10 @@ internal static partial class ControlledLoft
             var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
             // Each u-pole's way along the loft, cut at the sections, and its first pole at each section
             var ways = new H4[nu][];
+            // Decision 99004: each way's poles' rounding bound carried through the insertions (decision 98205), the grid's
+            // poles as the face stores them within 4u, and S bounding the grid's points (every way's poles in their hull)
+            var wayBounds = new double[nu][];
+            var poleScale = PatchScale(grid, []);
             int[] first = new int[spans + 1];
             for (int i = 0; i < nu; i++)
             {
@@ -82,8 +89,10 @@ internal static partial class ControlledLoft
                 for (int m = 0; m < nv; m++)
                     poles[m] = grid[i, m];
                 var way = new HCurve(q, [.. vBasis.Knots], poles);
-                way.InsertKnots(inner);
+                double[]? carried = Enumerable.Repeat(4 * ProofRounding.U, nv).ToArray();
+                way.InsertKnots(inner, ref carried);
                 ways[i] = way.Poles;
+                wayBounds[i] = carried!;
                 if (i == 0)
                 {
                     first[spans] = way.Poles.Length - 1;
@@ -109,6 +118,8 @@ internal static partial class ControlledLoft
                 for (int s = 0; s < spans; s++)
                     if (!CellProved(ways, top - uBasis.Degree, top, first[s], first[s + 1], BoxFrame(s), spanFrames[s], tolerance))
                         open.Add(s);
+                    else
+                        provedBound = Math.Max(provedBound, CellBound(ways, wayBounds, top - uBasis.Degree, top, first[s], first[s + 1], BoxFrame(s), spanFrames[s], tolerance, poleScale));
                 if (open.Count == 0)
                     continue;
                 proved = false;
@@ -141,6 +152,9 @@ internal static partial class ControlledLoft
         foreach (var candidate in candidates)
             if (candidate.Excess > candidate.Measure.Floor)
                 each[candidate.Span] = Math.Max(each[candidate.Span], candidate.Excess / scale);
+        // Decision 99004: every cell proved, its rounding bounded: the loft strays no further than the bound, Proved
+        if (proved && double.IsFinite(provedBound))
+            return new LoftReport.OvershootReport { Largest = new Figure(provedBound == 0 ? 0 : ProofRounding.DivUp(provedBound, ProofRounding.Down(scale)), FigureBasis.Proved), Span = 0, At = points[0, 0], Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
         if (best.Measure is not { } worst)
             // Proved there is none: Measured until the cell proof's rounding is audited (decision 97601); else nothing found
             // past the floor by sampling, at least
@@ -179,6 +193,54 @@ internal static partial class ControlledLoft
             if (!OneWay(ordinates, c, count, n, tolerance) && !Affine(ordinates, c, count, n, tolerance))
                 return false;
         return JointAffine(lateral, count, n, tolerance);
+    }
+
+    /// <summary>
+    /// Decision 99004: the most a cell <see cref="CellProved"/> proves may stray past its sections, in the frames' own
+    /// coordinates (each frame's axes as stored), with the proof's tolerance and every rounding it rests on. A span of
+    /// degree 1 is the segment between its sections' points, exactly: 0. Otherwise each way's pole is within δ of the
+    /// exact one in every frame coordinate (its point within Reach, from the carried ρ and S, then <see cref="Offset"/>),
+    /// so each of the proof's three tests holds of the exact poles with the tolerance τ widened by 2δ, and of the exact
+    /// points, as its comment derives, within 2τ + 8δ along a coordinate (one way: 2(τ + 2δ); one affine family: τ, the
+    /// slack's share of 2δ, and each pole's own residue τ + 2δ(1 + |g|) and its rounding, under 6γ_4·M) and
+    /// τ(1 + √2) + 12δ about the axis (the family's residue in both coordinates, √2 of it), M the largest frame coordinate.
+    /// The ways' weights equal only within η relatively (the computed spread, under 1e-12, and the poles' bound 3ρ), each
+    /// point's coefficients and each way's own blend move by under 2.1η of themselves, adding at most 16η·M; so
+    /// 3τ + 16δ + (12γ_4 + 32η)·M bounds every case. Infinite where the poles' bound can't be read.
+    /// </summary>
+    private static double CellBound(H4[][] ways, double[][] bounds, int i0, int i1, int m0, int m1, Frame box, Frame span, double tolerance, double scale)
+    {
+        if (m1 - m0 + 1 == 2)
+            return 0;
+        double rho = 0, eta = 0;
+        for (int i = i0; i <= i1; i++)
+        {
+            var w0 = ways[i][m0].W;
+            for (int m = m0; m <= m1; m++)
+            {
+                rho = Math.Max(rho, bounds[i][m]);
+                eta = Math.Max(eta, ProofRounding.DivUp(Math.Abs(ways[i][m].W - w0), ProofRounding.Down(w0)));
+            }
+        }
+        if (!(rho < 0.25) || !double.IsFinite(scale))
+            return double.PositiveInfinity;
+        eta = ProofRounding.AddUp(ProofRounding.Up(eta), ProofRounding.MulUp(3, rho));
+        var reach = ProofRounding.PointError(rho, scale, ProofRounding.MulUp(2, scale));
+        double delta = 0, most = 0;
+        for (int i = i0; i <= i1; i++)
+            for (int m = m0; m <= m1; m++)
+            {
+                var p = ways[i][m].Point;
+                foreach (var (origin, axis) in (ReadOnlySpan<(Point3D, Vector3D)>)[(box.Origin, box.E1), (box.Origin, box.E2), (box.Origin, box.E3), (span.Origin, span.E1), (span.Origin, span.E2)])
+                {
+                    var (low, high) = Offset(p, origin, axis, reach);
+                    var c = (p - origin).Dot(axis);
+                    delta = Math.Max(delta, Math.Max(ProofRounding.Up(high - c), ProofRounding.Up(c - low)));
+                    most = Math.Max(most, Math.Max(Math.Abs(low), Math.Abs(high)));
+                }
+            }
+        var share = ProofRounding.AddUp(ProofRounding.MulUp(12, ProofRounding.Gamma(4)), ProofRounding.MulUp(32, eta));
+        return ProofRounding.AddUp(ProofRounding.AddUp(ProofRounding.MulUp(3, tolerance), ProofRounding.MulUp(16, delta)), ProofRounding.MulUp(share, most));
     }
 
     // Every way keeps between its own ends, and all run the same way (or stay put)

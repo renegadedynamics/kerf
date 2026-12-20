@@ -308,6 +308,8 @@ public class FoldProofRoundingTests(ITestOutputHelper output)
     [InlineData(3, true, 22, false)]
     [InlineData(5, true, 23, false)]
     [InlineData(3, true, 24, true)]
+    [InlineData(5, true, 25, true)]
+    [InlineData(2, false, 26, true)]
     public void The_proofs_patches_are_within_their_bound_of_the_exact_patches(int degree, bool extremeWeights, int seed, bool nearKnots)
     {
         var random = new Random(seed);
