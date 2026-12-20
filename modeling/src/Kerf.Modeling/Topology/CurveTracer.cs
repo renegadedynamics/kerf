@@ -41,12 +41,10 @@ internal static class CurveTracer
     // A projection line's point within this of a face's boundary is on it: finer than the kernel's 1e-7, since a point taken
     // on a face's surface extended past its edge by that much is off the true projection by as much times the slope
     private const double OnFace = 1e-9;
-    // The longest time limit a CancellationTokenSource takes, about 49.7 days
-    private static readonly TimeSpan LongestTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
 
     /// <summary>A projection asked for, checked as a caller could check it.</summary>
     internal sealed record ProjectionRequest(Edge[] Curve, Face[] Onto, Vector3D? Direction, Point3D? Near, double? Tolerance,
-                                             TimeSpan Timeout, ProjectionOptions Options, Shape[] Given);
+                                             ProjectionOptions Options, Shape[] Given);
 
     /// <summary>A section asked for: two faces, or two views (<see cref="Views"/> set).</summary>
     internal sealed record SectionRequest(Face A, Face B, ProjectionRequest? Views, SectionCurveOptions Options);
@@ -69,8 +67,8 @@ internal static class CurveTracer
             throw new LayerArgumentException("No face was given to project onto.", nameof(onto));
         if (options.Direction is { } d && (!double.IsFinite(d.X) || !double.IsFinite(d.Y) || !double.IsFinite(d.Z) || !(d.Magnitude > 0)))
             throw new LayerArgumentException("The direction to project along must be finite and have a length.", nameof(options));
-        CheckCommon(options.Near, options.Tolerance, options.Timeout, nameof(options));
-        return new ProjectionRequest(edges, [.. faces], options.Direction, options.Near, options.Tolerance, options.Timeout, options,
+        CheckCommon(options.Near, options.Tolerance, nameof(options));
+        return new ProjectionRequest(edges, [.. faces], options.Direction, options.Near, options.Tolerance, options,
                                      [curve.AsShape(), .. faces.Select(f => (Shape)f)]);
     }
 
@@ -81,7 +79,7 @@ internal static class CurveTracer
             throw new LayerArgumentException("The first face is empty.", nameof(a));
         if (b.IsDefault || b.IsEmpty)
             throw new LayerArgumentException("The second face is empty.", nameof(b));
-        CheckCommon(options.Near, options.Tolerance, options.Timeout, nameof(options));
+        CheckCommon(options.Near, options.Tolerance, nameof(options));
         return new SectionRequest(a, b, null, options);
     }
 
@@ -94,7 +92,7 @@ internal static class CurveTracer
         var db = Unit(directionB, nameof(directionB));
         if (!(da.Cross(db).Magnitude > 1e-9))
             throw new LayerArgumentException("The two views' directions lie along each other, so the curves seen along them don't fix a curve between them.", nameof(directionB));
-        CheckCommon(options.Near, options.Tolerance, options.Timeout, nameof(options));
+        CheckCommon(options.Near, options.Tolerance, nameof(options));
         // The second curve swept both ways along its direction, far enough to take in both curves seen from any side
         var points = a.Concat(b).SelectMany(e => Samples(e, 8)).ToList();
         double reach = 2 * Diagonal(points) + 1;
@@ -125,7 +123,7 @@ internal static class CurveTracer
             var swept = new ExtrusionSurface(Trimmed(b[i]), new Direction3D(db.X, db.Y, db.Z));
             faces[i] = Failures.Get(Face.FromSurface(swept, (c.Range, new Interval(-reach, reach))), () => "the second view's curve swept along its direction");
         }
-        var projection = new ProjectionRequest(a, faces, da, options.Near, options.Tolerance, options.Timeout, ProjectionOptions.Default,
+        var projection = new ProjectionRequest(a, faces, da, options.Near, options.Tolerance, ProjectionOptions.Default,
                                                [curveA.AsShape(), curveB.AsShape()]);
         return new SectionRequest(default, default, projection, options);
     }
@@ -144,15 +142,12 @@ internal static class CurveTracer
         return d * (1 / d.Magnitude);
     }
 
-    private static void CheckCommon(Point3D? near, double? tolerance, TimeSpan timeout, string name)
+    private static void CheckCommon(Point3D? near, double? tolerance, string name)
     {
         if (near is { } p && (!double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)))
             throw new LayerArgumentException("The near point must be finite.", name);
         if (tolerance is { } t && (!(t > 0) || !double.IsFinite(t)))
             throw new LayerArgumentException(string.Create(CultureInfo.InvariantCulture, $"The tolerance must be positive and finite, not {t}."), name);
-        if (timeout != Timeout.InfiniteTimeSpan && (timeout <= TimeSpan.Zero || timeout > LongestTimeout))
-            throw new LayerArgumentOutOfRangeException(name, timeout, string.Create(CultureInfo.InvariantCulture,
-                $"The time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {timeout}."));
     }
 
     // A curve given: its edges in order, each as it runs along the curve
@@ -203,35 +198,6 @@ internal static class CurveTracer
     }
 
     private static double Applied(double? asked, double size) => asked ?? Math.Min(ProjectionOptions.DefaultTolerance, 1e-5 * size);
-
-    // ---- Time limits ----
-
-    private static T Limited<T>(TimeSpan timeout, Shape[] shapes, Func<T> work)
-    {
-        if (timeout == Timeout.InfiniteTimeSpan)
-            return work();
-        ModelingException TimedOut() => Refusal(ModelingDiagnostics.CurveTimedOut, string.Create(CultureInfo.InvariantCulture,
-                $"The curve couldn't be made within its time limit of {timeout.TotalSeconds:G3} s (the options' Timeout; Timeout.InfiniteTimeSpan for none)."),
-            [("limit", timeout.TotalSeconds)], shapes);
-        var outer = Cancellation.Current;
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(outer);
-        limit.CancelAfter(timeout);
-        T made;
-        try
-        {
-            using (Cancellation.Use(limit.Token))
-                made = work();
-        }
-        catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.IsCancellationRequested)
-        {
-            throw TimedOut();
-        }
-        // Finished past the limit before the timer fired (a limit under the timer's resolution): past it all the same
-        if (watch.Elapsed > timeout)
-            throw TimedOut();
-        return made;
-    }
 
     private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)
     {
@@ -343,7 +309,7 @@ internal static class CurveTracer
 
         public Sample At(double t)
         {
-            Cancellation.Current.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested();
             if (++Evaluations > MostSamples)
                 throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The projection couldn't be traced within {MostSamples} points: it changes too often along the curve (faces crossed at grazing angles, or many gaps)."),
@@ -539,7 +505,7 @@ internal static class CurveTracer
     }
 
     internal static (Edge, ProjectionReport) Project(ProjectionRequest request) =>
-        Limited(request.Timeout, request.Given, () => Projected(request));
+        Projected(request);
 
     private static (Edge, ProjectionReport) Projected(ProjectionRequest request)
     {
@@ -556,7 +522,7 @@ internal static class CurveTracer
         var samples = new List<Sample> { projector.At(0) };
         for (int i = 1; i < start.Count; i++)
         {
-            token.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(token);
             var b = projector.At(start[i]);
             Walk(projector, samples[^1], b, FinestShare, tolerance, samples);
         }
@@ -891,7 +857,7 @@ internal static class CurveTracer
             nodes = [(given[0].T, given[0].P), (given[^1].T, given[^1].P)];
         while (true)
         {
-            token.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(token);
             var curve = Interpolated(nodes);
             var add = new List<(int After, double T, Point3D P)>();
             for (int i = 1; i < nodes.Count; i++)
@@ -999,14 +965,11 @@ internal static class CurveTracer
     {
         if (request.Views is { } views)
         {
-            return Limited(request.Options.Timeout, views.Given, () =>
-            {
-                var (edge, report) = Projected(views);
-                return (edge, new SectionCurveReport(report.Deviation, report.AppliedTolerance, report.Exact, report.Branches, report.Pieces, report.Start, report.End));
-            });
+            var (edge, report) = Projected(views);
+            return (edge, new SectionCurveReport(report.Deviation, report.AppliedTolerance, report.Exact, report.Branches, report.Pieces, report.Start, report.End));
         }
         Shape[] given = [request.A, request.B];
-        return Limited(request.Options.Timeout, given, () => Sectioned(request, given));
+        return Sectioned(request, given);
     }
 
     private static (Edge, SectionCurveReport) Sectioned(SectionRequest request, Shape[] given)
@@ -1069,7 +1032,7 @@ internal static class CurveTracer
         }
         foreach (double t in parameters)
         {
-            Cancellation.Current.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested();
             var (d, s) = Off(t);
             var q = curve.Evaluate(t);
             measured.Add((d, t));

@@ -135,7 +135,7 @@ internal sealed class SectionPieces
             {
                 if ((k & 255) == 255)
                 {
-                    Cancellation.Current.ThrowIfCancellationRequested();
+                    Cancellation.ThrowIfRequested();
                 }
                 SplinePatches.Patch patch = spline.Patches[k];
                 roots[k] = new Node(Cone(patch, out bool alongU), patch, alongU);
@@ -575,7 +575,7 @@ internal sealed class SectionPieces
                     }
                     if ((visits & 255) == 0)
                     {
-                        Cancellation.Current.ThrowIfCancellationRequested();
+                        Cancellation.ThrowIfRequested();
                     }
                     if (!MayTouch(p.Piece, q.Piece, touching))
                     {

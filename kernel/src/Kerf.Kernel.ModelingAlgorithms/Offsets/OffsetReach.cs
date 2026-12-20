@@ -208,7 +208,7 @@ internal static class OffsetReach
         var untried = new List<Face>();
         foreach (Face face in input.AllFaces())
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             if (face.Orientation is not (Orientation.Forward or Orientation.Reversed) || open.Contains(face))
             {
                 continue;
@@ -231,7 +231,7 @@ internal static class OffsetReach
         // normals together. A wall's ends at its openings, and a thickening's free edges, aren't the distance from anything
         foreach (var edge in edges)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             // An edge's tolerance can be far larger than its faces': it starts that much further behind, or isn't tried
             double edgeStart = 10 * Math.Max(tolerance, edge.Tolerance), edgeLength = asked - Math.Max(margin, 100 * edge.Tolerance);
             if (edgeLength <= 2 * edgeStart || !edge.Sampled)

@@ -261,7 +261,7 @@ public sealed class Font
             var fonts = ImmutableArray.CreateBuilder<Font>(offsets.Length);
             for (int i = 0; i < offsets.Length; i++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellationToken);
                 fonts.Add(new Font(data, i, SfntFile.Read(data, offsets[i]), limits));
             }
 
@@ -416,7 +416,7 @@ public sealed class Font
         int read;
         while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             if (memory.Length + read > maxBytes)
             {
                 return TooLarge(maxBytes);

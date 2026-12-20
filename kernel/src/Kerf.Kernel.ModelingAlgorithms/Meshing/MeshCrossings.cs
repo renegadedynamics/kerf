@@ -52,7 +52,7 @@ internal static class MeshCrossings
         {
             if ((++visited & 0xFFFF) == 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellationToken);
             }
 
             var (i, j) = stack.Pop();

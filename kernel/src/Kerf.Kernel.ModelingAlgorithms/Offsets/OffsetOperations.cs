@@ -342,7 +342,7 @@ public static partial class OffsetOperations
         // Decision 2900: the checks after the build (the crossing check's walks above all) hear the operation's Cancel too
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         Diagnostic? wrong = null, unverified = null;
         if (made.TryGetValue(out ShapeWithHistory<T>? built) && (wrong = Wrong(built, options.Join, out unverified)) is null)
         {

@@ -78,7 +78,7 @@ public static class Brep
         limits ??= ReadLimits.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         if (budget is null)
         {
             using OperationContext.Scope own = BrepReadBudget.Enter(limits.MaxPlacementItems, limits.MaxTraversalSteps, limits.MaxSubShapes);
@@ -139,7 +139,7 @@ public static class Brep
                 BrepTools.Read(out shape, reader, range);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             if (shape.IsDefault)
             {
                 return Result<Shape>.Failure(Diagnostic.Error(ExchangeDiagnostics.Malformed, "The BREP data holds no shape." + Said(budget)));
@@ -214,7 +214,7 @@ public static class Brep
                 catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
                 {
                     // A scale so large or small that the geometry can't take it, which threw (decision 2697)
-                    cancellationToken.ThrowIfCancellationRequested();
+                    Cancellation.ThrowIfRequested(cancellationToken);
                     return Result<Shape>.Failure(Diagnostic.Error(ExchangeDiagnostics.Malformed, FormattableString.Invariant(
                         $"The BREP data places its shape with a scale of {scale:G}, which Kerf couldn't make part of its geometry: its numbers would pass what the geometry can hold. A scale this far from one is likely damaged data.")));
                 }
@@ -224,13 +224,13 @@ public static class Brep
         }
         catch (ReadLimitExceededException e)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<Shape>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, e.Message)
                 .WithValue("count", e.Count).WithValue(DiagnosticValue.Limit, e.Limit));
         }
         catch (BrepDataRefusedException e)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             Diagnostic refused = Diagnostic.Error(ExchangeDiagnostics.Malformed, e.Message).WithValue("placement", e.Placement);
             if (e.Departure is { } departure && double.IsFinite(departure))
             {
@@ -247,21 +247,21 @@ public static class Brep
         catch (Exception e) when (e is not OperationCanceledException && Overflowed(e) is { } overflow)
         {
             // An item composed in the read's walks, its own or the engine's, to a power past what it holds (decision 2699)
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<Shape>.Failure(Diagnostic.Error(ExchangeDiagnostics.Malformed, FormattableString.Invariant(
                     $"The BREP data's placements compose an item to the power {overflow.Power}, past the {int.MaxValue} either way that an item holds (as in OCCT, 32 bits): a datum meets itself, from one level of the shape to the next, so many times over that the power can't be held. OCCT would wrap it without a word, placing the shapes as the data doesn't say; no writer writes such data, so it is refused as malformed."))
                 .WithValue("power", overflow.Power));
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<Shape>.Failure(ExchangeTree.BadData(e, "BREP"));
         }
         catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e))
         {
             // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
             // (decisions 2889, 2697)
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<Shape>.Failure(ExchangeTree.ReaderFault(e, "BREP"));
         }
     }

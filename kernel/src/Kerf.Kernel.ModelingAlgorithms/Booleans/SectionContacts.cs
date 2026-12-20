@@ -134,7 +134,7 @@ internal static class SectionContacts
         {
             foreach (Face f2 in others)
             {
-                Cancellation.Current.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested();
                 if (!walking.Contains(f1) && !walking.Contains(f2))
                 {
                     continue;
@@ -274,7 +274,7 @@ internal static class SectionContacts
             {
                 yield break;
             }
-            Cancellation.Current.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested();
             var (u1, v1) = g1.Uv(i);
             var (u2, v2) = g2.Uv(partner[i]);
             bool done = Refine(g1, g2, ref u1, ref v1, ref u2, ref v2, touching, out Point3D p, out double sine, out bool onEnd);

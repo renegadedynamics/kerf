@@ -227,32 +227,21 @@ public class ChamferRollingBallTests(ITestOutputHelper output)
         Assert.Equal(Volume(box.Chamfer(loop.Select(s => s.Edge), 2).Value.Shape), Volume(Built(box.Chamfer(loop.Select(s => s.Edge), 2, Ball))), 1e-9);
     }
 
-    // Its construction from the fillet is Kerf's own, so ChamferOptions.Timeout bounds it (review 1, S2): on a clock whose limit has
-    // passed at the first look, it stops there with the timeout's code; on one whose time stands still, it's built
+    // Its construction from the fillet is Kerf's own, so the chamfer's work budget bounds it (review 1, S2; decision 97504):
+    // under 2e-5 of it (two steps) it stops at the third look with the budget's code, alike on every machine; under
+    // the default it's built
     [Fact]
-    public void From_the_fillet_it_stops_at_its_time_limit_and_says_so()
+    public void From_the_fillet_it_stops_at_its_work_budget_and_says_so()
     {
         Shape slanted = Slanted();
         Edge ellipse = slanted.AllEdges().Single(e => new EdgeCurveAdaptor(e).GetType() is not (CurveKind.Line or CurveKind.Circle)
                                                       && e.AllVertices().All(v => v.Point.Z > 5));
-        ChamferOptions limited = Ball with { Timeout = TimeSpan.FromSeconds(1) };
-        var past = Kerf.Tests.Shared.LimitClock.PastAtFirstLook();
-        Result<ShapeWithHistory<Shape>> late;
-        using (ChamferMeet.ClockScope(past))
-        {
-            late = slanted.Chamfer([ellipse], 2, limited);
-        }
-        Assert.False(late.IsSuccess);
-        Assert.Equal(FilletDiagnostics.TimedOut, late.Error!.Code);
-        Assert.Contains("limit of 1 s (ChamferOptions.Timeout", late.Error.Message, StringComparison.Ordinal);
-        Assert.Equal(2, past.Readings);
-
-        var still = Kerf.Tests.Shared.LimitClock.Still();
-        using (ChamferMeet.ClockScope(still))
-        {
-            Built(slanted.Chamfer([ellipse], 2, limited));
-        }
-        Assert.True(still.Readings > 2);
+        Result<ShapeWithHistory<Shape>> spent = slanted.Chamfer([ellipse], 2, Ball with { WorkLimitScale = 2e-5 });
+        Assert.False(spent.IsSuccess);
+        Assert.Equal(FilletDiagnostics.WorkLimitReached, spent.Error!.Code);
+        Assert.Contains("the rolling-ball chamfer with a radius of 2, built from the fillet of that radius, spent the whole of its work budget, 2 steps", spent.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(2, spent.Error.Values.Single(v => v.Name == "work-limit").Value);
+        Built(slanted.Chamfer([ellipse], 2, Ball));
     }
 
     // Past a face's width, the limit the chamfer by the contacts' distances gives is said as the ball's radius (review 1, S5): on a

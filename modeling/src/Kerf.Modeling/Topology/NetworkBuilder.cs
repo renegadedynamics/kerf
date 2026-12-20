@@ -22,8 +22,6 @@ internal static partial class NetworkBuilder
     private const int MinSamples = 48, MaxSamples = 400;
     // The surface's normals are compared on this grid per cell for folds
     private const int FoldGridPerCell = 8;
-    // The longest time limit a CancellationTokenSource takes, about 49.7 days
-    private static readonly TimeSpan LongestTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
 
     /// <summary>What was asked, checked on its own.</summary>
     internal sealed record Request(ImmutableArray<Edge> Sections, ImmutableArray<Edge> Rails, NetworkSurfaceOptions Options);
@@ -38,9 +36,6 @@ internal static partial class NetworkBuilder
         var r = Curves(rails, "rail", nameof(rails));
         if (options.Tolerance is { } asked && (!(asked > 0) || !double.IsFinite(asked)))
             throw new LayerArgumentException($"A network surface's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
-        if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
-            throw new LayerArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture,
-                $"A network surface's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
         if (!Enum.IsDefined(options.Fit))
             throw new LayerArgumentException($"A network surface's Fit must be NetworkFit.Exact or NetworkFit.WithinTolerance, not {(int)options.Fit}.", nameof(options));
         // As a patch's (decision 93401)
@@ -77,27 +72,11 @@ internal static partial class NetworkBuilder
         return edges.ToImmutable();
     }
 
-    /// <summary>The surface: its face and its report. Failures are thrown as the layer's.</summary>
-    internal static (Face Face, NetworkSurfaceReport Report) Build(Request request)
-    {
-        var timeout = request.Options.Timeout;
-        if (timeout == Timeout.InfiniteTimeSpan)
-            return Built(request);
-        var outer = Cancellation.Current;
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(outer);
-        limit.CancelAfter(timeout);
-        try
-        {
-            using (Cancellation.Use(limit.Token))
-                return Built(request);
-        }
-        catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.IsCancellationRequested)
-        {
-            throw Refusal(ModelingDiagnostics.NetworkTimedOut, string.Create(CultureInfo.InvariantCulture,
-                $"The network surface couldn't be made within its time limit of {timeout.TotalSeconds:G3} s (NetworkSurfaceOptions.Timeout; Timeout.InfiniteTimeSpan for none)."),
-                [("limit", timeout.TotalSeconds)], [.. request.Sections.Concat(request.Rails).Select(e => (Shape)e)]);
-        }
-    }
+    /// <summary>
+    /// The surface: its face and its report. Failures are thrown as the layer's. There is no time limit (decision 97502):
+    /// the caller's cancellation, or <c>Cancellation.Within</c>, is the bound, and stops it as a cancellation.
+    /// </summary>
+    internal static (Face Face, NetworkSurfaceReport Report) Build(Request request) => Built(request);
 
     /// <summary>One curve of the network, sampled.</summary>
     private sealed class Strand
@@ -236,7 +215,7 @@ internal static partial class NetworkBuilder
         foreach (var s in sections)
             foreach (var r in rails)
             {
-                token.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(token);
                 var (contacts, nearest) = Contacts(s, r, tolerance, size);
                 if (contacts.Count > 1)
                 {
@@ -398,7 +377,7 @@ internal static partial class NetworkBuilder
         // The guarantee: the kernel's proof that the surface neither folds nor passes through itself (decision 93001). A
         // sheet can pass through another with no normal turning over and no two curves meeting, beside a boundary curve
         // too; the 8 x 8 check above is only an early, located refusal
-        token.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(token);
         ProveUnfolded(Surfaces.Folds(surface, surface.Bounds, token), shapes, token);
 
         if (!ShapeFactory.FromSurface(surface, checkResult: false).TryGetValue(out var face))
@@ -499,7 +478,7 @@ internal static partial class NetworkBuilder
             var curves = new List<Curve3D>();
             foreach (var strand in strands)
             {
-                token.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(token);
                 if (strand.Curve.ToBSpline().TryGetValue(out var b) && !b.IsRational)
                 {
                     curves.Add(b);
@@ -632,7 +611,7 @@ internal static partial class NetworkBuilder
         for (int a = 0; a < family.Count; a++)
             for (int b = a + 1; b < family.Count; b++)
             {
-                token.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(token);
                 Strand x = family[a], y = family[b];
                 var (contacts, _) = Contacts(x, y, tolerance, size);
                 var inside = contacts.Where(c => !(AtEnd(x, c.At, tolerance) && AtEnd(y, c.At, tolerance))).OrderBy(c => c.S).ToList();
@@ -871,7 +850,7 @@ internal static partial class NetworkBuilder
         var railAtU = Enumerable.Repeat(-1, us.Length).ToArray();
         foreach (var strand in sections.Concat(rails))
         {
-            token.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(token);
             // The curve's points from the surface, marching
             double off = 0;
             double[] ts = strand.MT;
@@ -883,7 +862,7 @@ internal static partial class NetworkBuilder
             for (int k = 0; k < ps.Length; k++)
             {
                 if ((k & 255) == 255)
-                    token.ThrowIfCancellationRequested();
+                    Cancellation.ThrowIfRequested(token);
                 var p = ps[k];
                 var (q, nu, nv) = NearestOn(surface, p, u, v);
                 double d = q.DistanceTo(p);
@@ -1071,7 +1050,7 @@ internal static partial class NetworkBuilder
         for (int a = 0; a + 1 < u.Length; a++)
             for (int b = 0; b + 1 < v.Length; b++)
             {
-                token.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(token);
                 Point3D p00 = surface.Evaluate(u[a], v[b]), p10 = surface.Evaluate(u[a + 1], v[b]),
                         p01 = surface.Evaluate(u[a], v[b + 1]), p11 = surface.Evaluate(u[a + 1], v[b + 1]);
                 double diagonal = Math.Max(p00.DistanceTo(p11), p10.DistanceTo(p01));
@@ -1197,19 +1176,19 @@ internal static partial class NetworkBuilder
     /// <summary>
     /// The kernel's proof over the whole surface (decisions 93001, 92911): refused <c>network-folds</c> where it folds or
     /// crosses itself (at the point the proof confirmed), <c>network-not-proved</c> where it couldn't be proved either way;
-    /// a proof stopped by the time limit is the time limit's refusal.
+    /// a proof stopped by a cancel (or a time limit, decision 97501) throws as a cancellation.
     /// </summary>
     internal static void ProveUnfolded(BSplineSurface surface, Shape[] shapes, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(token);
         ProveUnfolded(Surfaces.Folds(surface, surface.Bounds, token), shapes, token);
     }
 
     /// <summary>The proof given, as <see cref="ProveUnfolded(BSplineSurface, Shape[], CancellationToken)"/>.</summary>
     internal static void ProveUnfolded(Result<SurfaceFoldProof> proved, Shape[] shapes, CancellationToken token)
     {
-        // Stopped by the time limit (or the caller): a cancelled proof is NotProved, but it is the limit that refuses it
-        token.ThrowIfCancellationRequested();
+        // Stopped by the caller's cancel or time limit: a cancellation, never a refusal (decision 97501)
+        Cancellation.ThrowIfRequested(token);
         if (!proved.TryGetValue(out var proof))
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.NetworkNotProved, "The network surface couldn't be proved free of folds and crossings: the proof failed.").WithShapes(shapes), .. proved.Diagnostics]);
         foreach (var warning in proved.Diagnostics.Where(d => !d.IsError))

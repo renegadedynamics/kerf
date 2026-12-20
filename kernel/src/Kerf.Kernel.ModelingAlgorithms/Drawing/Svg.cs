@@ -177,7 +177,7 @@ public static class Svg
         async Task<Result> WriteText()
         {
             CancellationToken effective = Cancellation.Effective(cancellationToken);
-            effective.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(effective);
             byte[] bytes = new UTF8Encoding(false).GetBytes(WriteToString(drawing, options, cancellationToken));
             try
             {
@@ -260,7 +260,7 @@ public static class Svg
         svg.Append(" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n");
         foreach (DrawnEdge edge in edges)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             svg.Append("    <path class=\"").Append(ClassOf(edge.Kind)).Append("\" d=\"");
             paths.Append(svg, edge.Curve);
             svg.Append("\"/>\n");
@@ -283,7 +283,7 @@ public static class Svg
         svg.Append(" stroke=\"none\">\n");
         foreach (DrawingNote note in notes)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             if (options.TextOutput == TextOutput.Text)
             {
                 TextOf(svg, note, page, format);

@@ -68,7 +68,9 @@ PublishAot=false` avoids an unneeded package and its NuGet warning. Needs the .N
    with the most that fits; `part.FindMaximumChamferDistance(edges)` (and `FindMaximumFilletRadius`) finds it
    beforehand. To go past tight arcs anyway, `Chamfer(part, edges, length, options: new ChamferOptions { TightCorners
    = TightCorners.Collapse })` collapses them to a point. Where OCCT's chamfer fails, Kerf's own construction runs
-   with no time limit; set one with `new ChamferOptions { Timeout = TimeSpan.FromSeconds(20) }`. `ChamferOptions` and
+   under a counted work budget (raise it with `new ChamferOptions { WorkLimitScale = 4 }`); Kerf has no time limits, so
+   bound the time with `using (Cancellation.Within(TimeSpan.FromSeconds(20))) { … }`, which throws
+   `TimeLimitExceededException` past it. `ChamferOptions` and
    `TightCorners` need `using Kerf.Fillets;`.
 6. **Options are records:** `new ModelExtrudeOptions { BothDirections = true, Taper = Angle.FromDegrees(5) }`,
    `new ModelSweepOptions { … }`, `new ModelTextOptions { … }`.

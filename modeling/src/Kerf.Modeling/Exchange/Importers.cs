@@ -182,7 +182,7 @@ public static class Importers
 
     private static ModelShape FromModel(ModelNode node, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var label = node.Name ?? "";
         Color? color = node.Color;
         if (node.Shape is { } shape)
@@ -323,7 +323,7 @@ public static class Importers
         int n;
         while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             total += n;
             if (total > maxBytes)
                 return null;
