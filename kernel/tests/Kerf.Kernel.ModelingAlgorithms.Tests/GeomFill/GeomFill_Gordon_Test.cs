@@ -1454,6 +1454,14 @@ public class GeomFill_Gordon_Test
         Assert.True(aGordon.Report().IsApproximate);
         Assert.Equal(Gordon.BuildStage.NotStarted, aGordon.Report().FailedStage);
         Assert.True(aGordon.Report().MaxApproximationDeviation <= 0.001);
+        // The figure reported is no smaller than an independent measure: each curve's points on every span to the
+        // nearest iso line where the engine puts its family (to that measure's own rounding)
+        double anIndependent = GordonMixedNetworkTests.Independent(
+            aGordon.Surface(), aGordon.ProfileParameters(), aGordon.GuideParameters(),
+            Enumerable.Range(1, aProfiles.Length()).Select(i => (BSplineCurve3D)aProfiles[i]),
+            Enumerable.Range(1, aGuides.Length()).Select(j => (BSplineCurve3D)aGuides[j]));
+        Assert.True(aGordon.Report().MaxApproximationDeviation >= anIndependent * (1 - 1e-6) - 1e-12,
+                    $"{aGordon.Report().MaxApproximationDeviation} reported, {anIndependent} found");
 
         const int THE_NB_QUALITY_SAMPLES = 48;
         BSplineSurface aSurface = aGordon.Surface();

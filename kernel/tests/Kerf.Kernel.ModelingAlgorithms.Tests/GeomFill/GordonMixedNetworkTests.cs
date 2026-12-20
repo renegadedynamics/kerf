@@ -226,9 +226,13 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
 
     // The facade's surface measured independently: each curve given, 6 points on every knot span, to the nearest iso line
     // where the facade says its family lies (geometric, no parameters shared with the engine)
-    internal static double Independent(GordonSurface g, IEnumerable<BSplineCurve3D> profiles, IEnumerable<BSplineCurve3D> guides)
+    internal static double Independent(GordonSurface g, IEnumerable<BSplineCurve3D> profiles, IEnumerable<BSplineCurve3D> guides) =>
+        Independent(g.Surface, g.ProfileParameters, g.GuideParameters, profiles, guides);
+
+    // The same, for a surface and where its profiles (v) and guides (u) lie on it
+    internal static double Independent(BSplineSurface s, IReadOnlyList<double> profileParameters, IReadOnlyList<double> guideParameters,
+                                       IEnumerable<BSplineCurve3D> profiles, IEnumerable<BSplineCurve3D> guides)
     {
-        var s = g.Surface;
         double u0 = s.UKnots[0], u1 = s.UKnots[^1], v0 = s.VKnots[0], v1 = s.VKnots[^1];
         var ub = s.UKnots.Select(k => (k - u0) / (u1 - u0)).ToList();
         var vb = s.VKnots.Select(k => (k - v0) / (v1 - v0)).ToList();
@@ -242,8 +246,8 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
                     {
                         var q = c.Value(ks[k] + (ks[k + 1] - ks[k]) * (m + 0.37) / 6);
                         d = Math.Max(d, isProfile
-                            ? g.ProfileParameters.Min(vp => IsoDistance(t => s.Value(u0 + (u1 - u0) * t, vp), ub, q))
-                            : g.GuideParameters.Min(up => IsoDistance(t => s.Value(up, v0 + (v1 - v0) * t), vb, q)));
+                            ? profileParameters.Min(vp => IsoDistance(t => s.Value(u0 + (u1 - u0) * t, vp), ub, q))
+                            : guideParameters.Min(up => IsoDistance(t => s.Value(up, v0 + (v1 - v0) * t), vb, q)));
                     }
             }
         return d;
