@@ -876,14 +876,19 @@ internal partial class EdgeFixer : Transient
 
     // Kerf (decision 98101): the figure to state for curves whose sampled figure is the first and whose measure on every
     // knot span is the second: the sampled one where it covers the measure, the measure where the edge's tolerance covers
-    // it by a part in a thousand (TrustMargin), else 5% over the measure; +∞ where it couldn't be measured
+    // it by a part in a thousand (TrustMargin), the measure and that margin where the tolerance covers it by less (a
+    // tolerance already at the measure isn't moved 5% for it: UnifyExactGlueTests), else 5% over the measure; +∞ where it
+    // couldn't be measured
     private static double Honest(double sampled, double measured, double tolerance)
     {
         if (!(measured < global::Kerf.Engine.Foundation.Precision.Infinite()))
         {
             return global::Kerf.Engine.Foundation.Precision.Infinite();
         }
-        return measured <= sampled ? sampled : measured * TrustMargin <= tolerance ? measured : 1.05 * measured;
+        return measured <= sampled ? sampled
+             : measured * TrustMargin <= tolerance ? measured
+             : measured <= tolerance ? TrustMargin * measured
+             : 1.05 * measured;
     }
 
     // The diagonal of the box of the edge's 3D curve over its range (0 without one)

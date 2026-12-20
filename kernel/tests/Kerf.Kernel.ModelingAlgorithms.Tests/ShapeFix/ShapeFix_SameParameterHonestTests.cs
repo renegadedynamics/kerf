@@ -181,10 +181,12 @@ public class ShapeFix_SameParameterHonestTests(ITestOutputHelper output)
 
     // Review of SFX (finding 5): the edge's own tolerance is the figure only where it covers the measure by a part in a
     // thousand (the measure's peaks can fall a few parts in 1e5 short of a denser check); a tooth of h under a tolerance
-    // of 1.0005 h is raised to 5% over it, under 1.002 h it keeps its tolerance
+    // of 1.0005 h is raised to that margin over it (not 5%: the tolerance did cover the measure), under 1.002 h it keeps
+    // its tolerance; over the tolerance (0.9 h) it is 5% over the measure as before
     [Theory]
     [InlineData(1.0005, true)]
     [InlineData(1.002, false)]
+    [InlineData(0.9, true)]
     public void The_edge_tolerance_is_kept_only_with_a_margin(double over, bool raised)
     {
         const double h = 0.01;
@@ -196,7 +198,8 @@ public class ShapeFix_SameParameterHonestTests(ITestOutputHelper output)
         Assert.True(Tool.Tolerance(edge) >= dense);
         if (raised)
         {
-            Assert.InRange(Tool.Tolerance(edge), 1.05 * dense * (1 - 1e-6), 1.05 * dense * (1 + 1e-6));
+            double factor = over >= 1 ? 1.001 : 1.05;
+            Assert.InRange(Tool.Tolerance(edge), factor * dense * (1 - 1e-6), factor * dense * (1 + 1e-6));
         }
         else
         {

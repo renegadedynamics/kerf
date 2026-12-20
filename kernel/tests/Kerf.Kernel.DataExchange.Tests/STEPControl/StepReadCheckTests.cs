@@ -178,7 +178,11 @@ public class StepReadCheckTests
         // and the tolerances its healing grew to reach its slivers' edges, 479.553 at most (decision 3380; 479.709 before
         // decision 98101 left the straying curves not SameParameter)
         Diagnostic grown = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.ToleranceGrown);
-        Assert.Equal(2, read.Diagnostics.Length);
+        // and the 142 edges the healing left not SameParameter, said in their own right (decision 98104)
+        Diagnostic off = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.CurveOffEdge);
+        Assert.True(off.TryGetValue("count", out double offEdges) && offEdges == 142, off.Message);
+        Assert.True(off.TryGetValue("largest", out double offLargest) && offLargest > 479 && offLargest < 481, off.Message);
+        Assert.Equal(3, read.Diagnostics.Length);
         Assert.True(grown.TryGetValue("largest", out double largest) && largest > 400, grown.Message);
         var invalid = read.Value.ToShape().Value.AllFaces().Where(face => !face.Validate().IsValid).ToList();
         // Decision 98101: 142 faces whose wires run four edges, about 480 long, each with a short edge (0.57) whose curve

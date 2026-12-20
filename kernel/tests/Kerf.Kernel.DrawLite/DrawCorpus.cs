@@ -407,14 +407,16 @@ public sealed class DrawCorpus(string theTestsDirectory)
             // read users make, gives 8 solids of 104 faces with either statement, the same shapes
             ["de/step_1/E6"] = ("10 solids, 108 faces for the reference's 8, 104 on the DrawLite session's first read only (Step.Read gives 8, 104); volume, area and checks the reference's (decision 98101)",
                                 "Current data   - NBSHAPES    : Solid    = 10  ( 8 )  Shell    = 10  ( 8 )  Face     = 108  ( 104 )"),
-            // trj7_b1-ec-214 and trj8_b1-ec-214: the faces whose curves the healing's projection fitted past the surface's
-            // range (6.6e6 off for trj7) are left with those edges not SameParameter and check faulty (2 wires and 3 faces,
-            // 2 faces), where the reference states them valid at OCCT's 23-point figures; and the first reads with the honest
-            // statement have upstream's newer face counts (414) or one face fewer than them (decision 98101)
+            // trj7_b1-ec-214: the faces whose curves the healing's projection fitted past the surface's range (6.6e6 off)
+            // are left with those edges not SameParameter and check faulty (2 wires and 3 faces), where the reference states
+            // them valid at OCCT's 23-point figures; and the first read with the honest statement has upstream's newer face
+            // count, 414 (decision 98101). trj8_b1-ec-214 checks valid since the reader's CheckPCurve no longer takes a
+            // straying projection, its tolerance read as about 1e-7, over a curve merely loose (decision 98103; it had 2
+            // faces faulty before): only its first read's 414 faces for the reference's 415 remain
             ["de/step_2/T9"] = ("faces with the healing's straying curves faulty, 414 faces (decision 98101)",
                                 "Current data   - CHECKSHAPE  : Wires    = 2  ( 2 )  Faces    = 3  ( 3 )"),
-            ["de/step_2/U8"] = ("faces with the healing's straying curves faulty (decision 98101)",
-                                "Current data   - CHECKSHAPE  : Wires    = 0  ( 0 )  Faces    = 2  ( 0 )"),
+            ["de/step_2/U8"] = ("414 faces for the reference's 415 on the first read, every face valid (decisions 98101, 98103)",
+                                "Current data   - NBSHAPES    : Solid    = 1  ( 1 )  Shell    = 1  ( 1 )  Face     = 414  ( 414 )"),
             ["offset/wire_unclosed_outside_0_025/A9"] = ("refused: the offset crosses itself (OCCT's TODO OCC23068; decision 2422)",
                                                          " offset.crosses-itself: The offset in the plane crosses itself, at (11289.3, 4531.8, -19500)."),
         };

@@ -290,10 +290,12 @@ public class UnifyExactGlueTests
         Shape clean = unify.Shape();
         Assert.True(new Analyzer(clean).IsValid());
         double after = Edges(clean).Max(e => Tool.Tolerance(e));
-        Assert.True(after <= before, $"the clean's largest edge tolerance {after}, the cut's {before}");
+        // At most the healing's margin over a measure the cut's tolerance only just covered (decision 98103: a part in a
+        // thousand, where the measure's peaks may fall a few parts in 1e5 short), never a raise like 2654's
+        Assert.True(after <= 1.001 * before, $"the clean's largest edge tolerance {after}, the cut's {before}");
         double verticesBefore = All(cut, ShapeKind.Vertex).Max(v => Tool.Tolerance(ShapeCasts.Vertex(v)));
         double verticesAfter = All(clean, ShapeKind.Vertex).Max(v => Tool.Tolerance(ShapeCasts.Vertex(v)));
-        Assert.True(verticesAfter <= verticesBefore, $"the clean's largest vertex tolerance {verticesAfter}, the cut's {verticesBefore}");
+        Assert.True(verticesAfter <= 1.001 * verticesBefore, $"the clean's largest vertex tolerance {verticesAfter}, the cut's {verticesBefore}");
         // the clean changes no area: the cut's, unsimplified, and the clean's agree
         double Area(Shape s)
         {
