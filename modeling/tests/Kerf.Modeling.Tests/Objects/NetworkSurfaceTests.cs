@@ -635,18 +635,21 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_time_limit_passed_is_refused_as_timed_out()
+    public void A_time_limit_passed_throws_it()
     {
-        // The exact 6 x 6 spline network takes about 0.15 s; a limit of 1 ms runs out inside it, and the kernel's Gordon or
-        // the checks after it see the cancellation
+        // The exact 6 x 6 spline network takes about 0.15 s; a limit of a tick set with Cancellation.Within has passed before
+        // it starts (a timer's thread may come late under load; this can't), and its first check sees the cancellation:
+        // the limit reached is thrown (decision 97501)
         static Point3D H(double x, double y) => P(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
         double[] at = [0, 2, 4, 6, 8, 10];
         var sections = at.Select(y => Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))])).ToList();
         var rails = at.Select(x => Spline([.. Enumerable.Range(0, 11).Select(k => H(x, k))])).ToList();
-        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Timeout = TimeSpan.FromMilliseconds(1) });
-        var error = Refused(made, ModelingDiagnostics.NetworkTimedOut);
-        Assert.True(error.TryGetValue("limit", out var limit) && limit == 0.001);
-        output.WriteLine(error.Message);
+        using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
+        {
+            var stopped = Assert.Throws<TimeLimitExceededException>(() => NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions()));
+            Assert.Equal(TimeSpan.FromTicks(1), stopped.Limit);
+            output.WriteLine(stopped.Message);
+        }
     }
 
     [Fact]

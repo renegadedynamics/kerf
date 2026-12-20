@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 /// <summary>How a <see cref="ProjectedCurve"/> is made.</summary>
 public sealed record ProjectionOptions
 {
-    /// <summary>The default options: square to the faces, the default tolerance, no time limit.</summary>
+    /// <summary>The default options: square to the faces, the default tolerance.</summary>
     public static ProjectionOptions Default { get; } = new();
 
     /// <summary>
@@ -28,13 +28,6 @@ public sealed record ProjectionOptions
     /// what was applied, and which term set it.
     /// </summary>
     public double? Tolerance { get; init; }
-
-    /// <summary>
-    /// How long the projection may take: no limit by default; any positive time up to 4294967294 ms to set one. Past it the
-    /// projection fails with <see cref="ModelingDiagnostics.CurveTimedOut"/>. It is observed between points, so it may run
-    /// over by one point's work.
-    /// </summary>
-    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 }
 
 /// <summary>What a <see cref="ProjectedCurve"/> is, measured after it was made.</summary>
@@ -87,15 +80,14 @@ public sealed class ProjectedCurve : BaseEdgeObject
     /// <summary><paramref name="curve"/> projected onto <paramref name="onto"/>.</summary>
     /// <param name="curve">The curve: an edge, a wire, or a curve object holding one.</param>
     /// <param name="onto">The faces to project it onto.</param>
-    /// <param name="options">The direction, the choice among several curves, the tolerance and the time limit.</param>
+    /// <param name="options">The direction, the choice among several curves, and the tolerance.</param>
     /// <exception cref="ArgumentNullException">The curve, the faces or the options are null.</exception>
     /// <exception cref="ArgumentException">The curve isn't an edge, a wire or a curve object holding one; no face is given, or
     /// one is empty; the direction has no length or isn't finite; the near point isn't finite; the tolerance isn't positive
-    /// and finite; or the time limit isn't positive and at most 4294967294 ms.</exception>
+    /// and finite.</exception>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.ProjectionMisses"/>, <see cref="ModelingDiagnostics.IntersectionCount"/>,
-    /// <see cref="ModelingDiagnostics.CurveInexact"/> or <see cref="ModelingDiagnostics.CurveTimedOut"/>
-    /// (<see cref="Make"/> gives the same as a result).
+    /// or <see cref="ModelingDiagnostics.CurveInexact"/> (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public ProjectedCurve(IShape curve, IEnumerable<Face> onto, ProjectionOptions? options = null)
         : this(CurveTracer.Projection(curve, onto, options ?? ProjectionOptions.Default), new Holder())
@@ -133,7 +125,7 @@ public sealed class ProjectedCurve : BaseEdgeObject
 /// <summary>How a <see cref="SectionCurve"/> is made.</summary>
 public sealed record SectionCurveOptions
 {
-    /// <summary>The default options: the default tolerance, no choice among several curves, no time limit.</summary>
+    /// <summary>The default options: the default tolerance, no choice among several curves.</summary>
     public static SectionCurveOptions Default { get; } = new();
 
     /// <summary>
@@ -152,13 +144,6 @@ public sealed record SectionCurveOptions
     /// <see cref="ModelingDiagnostics.CurveToleranceUnmet"/>, not refused.
     /// </summary>
     public double? Tolerance { get; init; }
-
-    /// <summary>
-    /// How long it may take: no limit by default; any positive time up to 4294967294 ms to set one. Past it the curve fails
-    /// with <see cref="ModelingDiagnostics.CurveTimedOut"/>, observed between steps (the kernel's section of the two faces is
-    /// one step, which observes it within).
-    /// </summary>
-    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 }
 
 /// <summary>What a <see cref="SectionCurve"/> is, measured after it was made.</summary>
@@ -220,10 +205,9 @@ public sealed class SectionCurve : BaseEdgeObject
     /// <param name="directionA">The direction it is seen along.</param>
     /// <param name="curveB">The second view's curve.</param>
     /// <param name="directionB">The direction it is seen along: not along <paramref name="directionA"/>.</param>
-    /// <param name="options">The choice among several curves, the tolerance and the time limit.</param>
+    /// <param name="options">The choice among several curves, and the tolerance.</param>
     /// <returns>The curve, or <see cref="ModelingDiagnostics.ProjectionMisses"/> where the views don't overlap,
-    /// <see cref="ModelingDiagnostics.IntersectionCount"/>, <see cref="ModelingDiagnostics.CurveInexact"/> or
-    /// <see cref="ModelingDiagnostics.CurveTimedOut"/>.</returns>
+    /// <see cref="ModelingDiagnostics.IntersectionCount"/> or <see cref="ModelingDiagnostics.CurveInexact"/>.</returns>
     /// <exception cref="ArgumentNullException">A curve is null.</exception>
     /// <exception cref="ArgumentException">A curve isn't an edge, a wire or a curve object holding one; a direction has no
     /// length or isn't finite, or the two lie along each other (within 1e-9 rad); an edge of the second curve is seen end on
@@ -238,7 +222,7 @@ public sealed class SectionCurve : BaseEdgeObject
     /// <exception cref="ArgumentException">A face is empty, or an option is out of its range.</exception>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.IntersectionCount"/>, <see cref="ModelingDiagnostics.IntersectionTangent"/>,
-    /// <see cref="ModelingDiagnostics.CurveInexact"/>, <see cref="ModelingDiagnostics.CurveTimedOut"/>, or the kernel's
+    /// <see cref="ModelingDiagnostics.CurveInexact"/>, or the kernel's
     /// section's own failure (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public SectionCurve(Face a, Face b, SectionCurveOptions? options = null)

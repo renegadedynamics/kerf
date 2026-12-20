@@ -43,8 +43,6 @@ internal static partial class PatchBuilder
     // The ladder stops once a rung past the first is this many times the tolerance off: no finer rung has been seen to
     // close such a gap, and each costs more than the last (review 2, S1)
     private const double HopelessFactor = 100;
-    // The longest time limit a CancellationTokenSource takes, about 49.7 days
-    private static readonly TimeSpan LongestTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
 
     /// <summary>What was asked, checked on its own.</summary>
     internal sealed record Request(ImmutableArray<Edge> Edges, PatchOptions Options)
@@ -87,8 +85,6 @@ internal static partial class PatchBuilder
             throw new LayerArgumentException($"A patch's highest degree must be at least 3, not {options.MaxDegree}.", nameof(options));
         if (options.MaxSegments < 1)
             throw new LayerArgumentException($"A patch's most segments must be at least 1, not {options.MaxSegments}.", nameof(options));
-        if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
-            throw new LayerArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture, $"A patch's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
         if (options.TangentTo.IsDefault || options.CurvatureTo.IsDefault || options.Points.IsDefault)
             throw new LayerArgumentException("A patch's TangentTo, CurvatureTo and Points must be arrays, empty for none.", nameof(options));
         if (options.TangentTo.Any(f => f.IsDefault))
@@ -797,43 +793,15 @@ internal static partial class PatchBuilder
     /// doesn't meet it: never another construction, which couldn't pass through the curves.
     /// </summary>
     internal static (Face Face, PatchReport Report) BuildThrough(Request request, FillThrough through) =>
-        Built(request with { Through = through }, null);
+        Built(request with { Through = through });
 
-    /// <summary>The patch: its face and its report. Failures are thrown as the layer's.</summary>
-    internal static (Face Face, PatchReport Report) Build(Request request)
-    {
-        var timeout = request.Options.Timeout;
-        if (timeout == Timeout.InfiniteTimeSpan)
-            return Built(request, null);
-        // The time limit as a token joined to the caller's, in force over every kernel call the patch makes (review 2, S1)
-        var outer = Cancellation.Current;
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(outer);
-        var time = new TimeLimit(timeout, System.Diagnostics.Stopwatch.GetTimestamp() + (long)(timeout.TotalSeconds * System.Diagnostics.Stopwatch.Frequency), outer);
-        limit.CancelAfter(timeout);
-        try
-        {
-            using (Cancellation.Use(limit.Token))
-                return Built(request, time);
-        }
-        catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.IsCancellationRequested)
-        {
-            throw Refusal(ModelingDiagnostics.PatchTimedOut, string.Create(CultureInfo.InvariantCulture,
-                $"The patch couldn't be made within its time limit of {timeout.TotalSeconds:G3} s (PatchOptions.Timeout; Timeout.InfiniteTimeSpan for none)."),
-                [("limit", timeout.TotalSeconds)], [.. request.Edges.Select(e => (Shape)e)]);
-        }
-    }
+    /// <summary>
+    /// The patch: its face and its report. Failures are thrown as the layer's. There is no time limit (decision 97502):
+    /// the caller's cancellation, or <c>Cancellation.Within</c>, is the bound, and stops it as a cancellation.
+    /// </summary>
+    internal static (Face Face, PatchReport Report) Build(Request request) => Built(request);
 
-    /// <summary>A patch's time limit in force: how long, when it ends (a <see cref="System.Diagnostics.Stopwatch"/> timestamp),
-    /// and the caller's own token, to tell the caller's cancellation from the limit's.</summary>
-    private sealed record TimeLimit(TimeSpan Timeout, long Ends, CancellationToken Caller)
-    {
-        public TimeSpan Left => TimeSpan.FromSeconds(Math.Max(0, Ends - System.Diagnostics.Stopwatch.GetTimestamp()) / (double)System.Diagnostics.Stopwatch.Frequency);
-    }
-
-    // The least time worth giving the plate after the fill ran out of its share; less is said as none left
-    private static readonly TimeSpan PlateLeastTime = TimeSpan.FromMilliseconds(1);
-
-    private static (Face Face, PatchReport Report) Built(Request request, TimeLimit? time)
+    private static (Face Face, PatchReport Report) Built(Request request)
     {
         var options = request.Options;
         var (applied, join, diagonal) = Tolerances(request.Edges, options);
@@ -911,14 +879,11 @@ internal static partial class PatchBuilder
         }
         if (VariationalFor(sides.Count, options, tangent))
         {
-            // Under a time limit, a loop of four sides asked tangent (the plate's before decision 93102 gave it to the fill)
-            // gives the fill a share of what is left and the plate the rest; any other loop gives the fill all of it. A fill
-            // stopped by the limit falls to the plate with what is left, or is refused naming both (decision 93105)
-            var (made, refused, ranOut) = FillWithin(loop, sides, time, sides.Count == 4 && tangent ? options.FillTimeShare : 1);
+            // The fill, to the end of its own bounds (its grids' poles), and the plate only where it refuses, carrying its
+            // reason if the plate refuses too: never chosen by the clock (decision 97505, in place of 93105's time split)
+            var made = Variational(loop, sides, out var refused);
             if (made is { } filled)
                 return filled;
-            if (ranOut is { } fillTook)
-                return PlateAfterFill(loop, time!, fillTook);
             if (refused is not null)
             {
                 try
@@ -933,55 +898,6 @@ internal static partial class PatchBuilder
         }
 
         return Plate(loop);
-    }
-
-    // The variational fill, under its share of the time limit if there is one: what it made, or why it refused, or how long
-    // it ran before the limit (its share, or the whole) stopped it. The caller's own cancellation passes through
-    private static ((Face Face, PatchReport Report)? Made, Diagnostic? Refused, TimeSpan? RanOut) FillWithin(Loop loop, List<List<Run>> sides, TimeLimit? time, double share)
-    {
-        if (time is null)
-            return (Variational(loop, sides, out var refused), refused, null);
-        long begun = System.Diagnostics.Stopwatch.GetTimestamp();
-        using var mine = CancellationTokenSource.CreateLinkedTokenSource(Cancellation.Current);
-        if (share < 1)
-            mine.CancelAfter(TimeSpan.FromTicks(Math.Max(PlateLeastTime.Ticks, (long)(time.Left.Ticks * share))));
-        try
-        {
-            using (Cancellation.Use(mine.Token))
-                return (Variational(loop, sides, out var refused), refused, null);
-        }
-        catch (OperationCanceledException) when (!time.Caller.IsCancellationRequested && mine.IsCancellationRequested)
-        {
-            return (null, null, System.Diagnostics.Stopwatch.GetElapsedTime(begun));
-        }
-    }
-
-    // The plate, after the fill ran out of its time: with what is left of the limit, refused naming both if none is or the
-    // plate runs out too; the plate's own refusal carries the fill's running out
-    private static (Face Face, PatchReport Report) PlateAfterFill(Loop loop, TimeLimit time, TimeSpan fillTook)
-    {
-        var shapes = loop.Runs.Select(r => (Shape)r.Given).ToArray();
-        ModelingException Both(TimeSpan left) => Refusal(ModelingDiagnostics.PatchTimedOut, string.Create(CultureInfo.InvariantCulture,
-            $"The patch couldn't be made within its time limit of {time.Timeout.TotalSeconds:G3} s (PatchOptions.Timeout; Timeout.InfiniteTimeSpan for none): the variational fill ran {fillTook.TotalSeconds:G3} s without finishing, and the plate, tried after it, {(left > TimeSpan.Zero ? $"didn't finish in the {left.TotalSeconds:G3} s left" : "had no time left")}."),
-            [("limit", time.Timeout.TotalSeconds)], shapes);
-        var left = time.Left;
-        if (left < PlateLeastTime || Cancellation.Current.IsCancellationRequested)
-            throw Both(TimeSpan.Zero);
-        try
-        {
-            return Plate(loop);
-        }
-        catch (OperationCanceledException) when (!time.Caller.IsCancellationRequested)
-        {
-            throw Both(left);
-        }
-        catch (ModelingException plate) when (plate.Diagnostics.All(d => d.Code != ModelingDiagnostics.PatchTimedOut))
-        {
-            var ranOut = Diagnostic.Error(ModelingDiagnostics.PatchTimedOut, string.Create(CultureInfo.InvariantCulture,
-                    $"The variational fill, tried first, ran {fillTook.TotalSeconds:G3} s without finishing, its share of the patch's time limit of {time.Timeout.TotalSeconds:G3} s."))
-                .WithValue("limit", time.Timeout.TotalSeconds).WithShapes(shapes);
-            throw Failures.Failed([.. plate.Diagnostics, ranOut], plate);
-        }
     }
 
     // Whether a loop of this many sides is made a Coons patch. Ruling 3 (decision 3314): four sides only; two- and
@@ -1606,14 +1522,14 @@ internal static partial class PatchBuilder
             unmeasured |= double.IsNaN(value);
             return value;
         }
-        // A measure of many spans takes long: the caller's cancellation and the patch's time limit are honored between points
+        // A measure of many spans takes long: the caller's cancellation (and any time limit set with Cancellation.Within) is honored between points
         var cancel = Cancellation.Current;
         int n = sites.Length - 1;
         var values = new double[n + 1];
         for (int k = 0; k <= n; k++)
         {
             if ((k & 63) == 63)
-                cancel.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancel);
             values[k] = F(sites[k]);
         }
         if (unmeasured)

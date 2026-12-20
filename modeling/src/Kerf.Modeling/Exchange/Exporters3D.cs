@@ -320,7 +320,7 @@ public static class Exporters3D
         async Task<Result> WriteFiles()
         {
             var token = AsyncIo.Effective(cancellationToken);
-            token.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(token);
             using var json = new MemoryStream();
             using var bin = new MemoryStream();
             var done = Export(shape, () => Gltf.Write(MeshTree(shape), json, bin, Path.GetFileName(binPath), writeOptions, cancellationToken));

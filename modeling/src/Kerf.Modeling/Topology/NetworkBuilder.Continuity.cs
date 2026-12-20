@@ -95,7 +95,7 @@ internal static partial class NetworkBuilder
         var curves = new List<PatchBuilder.ThroughCurve>();
         foreach (var strand in inner)
         {
-            token.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(token);
             var t = new double[ThroughPoints + 1];
             var uv = new (double U, double V)[ThroughPoints + 1];
             var (u, v) = Seed(seeds, strand.P[0]);

@@ -18,7 +18,7 @@ internal static class AsyncIo
         int n;
         while ((n = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             total += n;
             if (total > maxBytes)
                 return null;
@@ -64,7 +64,7 @@ internal static class AsyncIo
     internal static async Task<Result> ToStreamAsync(Stream stream, Func<Stream, Result> write, CancellationToken cancellationToken)
     {
         cancellationToken = Effective(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         using var buffer = new MemoryStream();
         var written = write(buffer);
         if (written.IsFailure)
@@ -105,7 +105,7 @@ internal static class AsyncIo
         async Task<Result> WriteFile()
         {
             var token = Effective(cancellationToken);
-            token.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(token);
             using var buffer = new MemoryStream();
             var written = write(buffer);
             if (written.IsFailure)

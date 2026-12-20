@@ -22,9 +22,9 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// </summary>
 public class ChamferMeetTests
 {
-    // The tests of what the path builds run without the wall-clock limit, so a loaded machine (the gate's suites side by
-    // side) can't turn a build into fillet.timed-out; the limit's own tests set theirs
-    private static readonly ChamferOptions NoLimit = new() { Timeout = Timeout.InfiniteTimeSpan };
+    // The tests of what the path builds run under the default options: there is no wall-clock limit (decision 97502), and
+    // the work budget is counted, so a loaded machine (the gate's suites side by side) can't refuse a build
+    private static readonly ChamferOptions NoLimit = ChamferOptions.Default;
 
     private static Shape Read(string name)
     {
@@ -410,7 +410,7 @@ public class ChamferMeetTests
         native.Build();
         Assert.True(!native.IsDone || !native.Shape().Validate().IsValid);
 
-        Result<ShapeWithHistory<Shape>> chamfered = loft.Chamfer(edges, length, new ChamferOptions { Timeout = TimeSpan.FromMinutes(10) });
+        Result<ShapeWithHistory<Shape>> chamfered = loft.Chamfer(edges, length);
         Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
         Shape made = chamfered.Value.Shape;
         Assert.Equal(ShapeKind.Solid, made.Type);
@@ -436,7 +436,7 @@ public class ChamferMeetTests
         Assert.True(native.IsDone);
         Assert.True(native.Shape().Validate().IsValid);
 
-        Result<ShapeWithHistory<Shape>> chamfered = loft.Chamfer(edges, length, new ChamferOptions { Timeout = TimeSpan.FromMinutes(10) });
+        Result<ShapeWithHistory<Shape>> chamfered = loft.Chamfer(edges, length);
         Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
         Shape made = chamfered.Value.Shape;
         Assert.Single(made.AllSolids()); // ChFi3d's compound of the one solid
@@ -479,7 +479,7 @@ public class ChamferMeetTests
     // carried on across by a length, their parameter across running 0 to 10 over a width of 0.02: the fuse's curves on them were
     // up to 0.5 off their surfaces. With that parameter by the band's width they're within 1e-5, and the loft builds as at
     // 0.05; at 0.01, where ChFi3d can't walk one stripe, that stripe takes a band of Kerf's own. Asked of the construction
-    // itself with no limit (Timeout.InfiniteTimeSpan), so that a loaded machine can't fail it
+    // itself under its default work budget (decision 97504), counted, so that a loaded machine can't fail it
     [Theory]
     [InlineData(0.01, 17, 740.964618)]
     [InlineData(0.0122, 18, 740.962334)]
@@ -493,8 +493,8 @@ public class ChamferMeetTests
         native.Build();
         Assert.True(!native.IsDone || !native.Shape().Validate().IsValid);
 
-        EngineOutcome? met = ChamferMeet.Build(loft, native, specs, references, new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan }, out bool late, out _);
-        Assert.False(late);
+        EngineOutcome? met = ChamferMeet.Build(loft, native, specs, references, ChamferOptions.Default, out ChamferMeet.Budget? spent, out _);
+        Assert.Null(spent);
         Assert.NotNull(met);
         Shape made = met.Value.Shape();
         Assert.Equal(ShapeKind.Solid, made.Type);
@@ -520,7 +520,7 @@ public class ChamferMeetTests
         MakeChamfer native = Native(loft, specs);
         native.Build();
 
-        Result<ShapeWithHistory<Shape>> chamfered = loft.Chamfer(specs, new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan });
+        Result<ShapeWithHistory<Shape>> chamfered = loft.Chamfer(specs);
         Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
         Shape made = chamfered.Value.Shape;
         Assert.Equal(ShapeKind.Solid, made.Type);
@@ -543,8 +543,8 @@ public class ChamferMeetTests
         MakeChamfer native = Native(loft, specs);
         native.Build();
 
-        EngineOutcome? met = ChamferMeet.Build(loft, native, specs, references, NoLimit, out bool late, out ChamferMeet.Unproved? unproved, share: 1e-4);
-        Assert.False(late);
+        EngineOutcome? met = ChamferMeet.Build(loft, native, specs, references, NoLimit, out ChamferMeet.Budget? spent, out ChamferMeet.Unproved? unproved, share: 1e-4);
+        Assert.Null(spent);
         Assert.Null(met);
         ChamferMeet.Unproved refused = Assert.NotNull(unproved);
         Assert.Equal(0.1167, refused.Removed, 1e-3); // the sections' 0.1171 less the corners' 4e-4
@@ -555,127 +555,103 @@ public class ChamferMeetTests
         Assert.Contains("more than a twentieth of the 0.117 the chamfer takes off", failure.Message, StringComparison.Ordinal);
     }
 
-    // A chamfer whose construction runs past the caller's limit stops there: the operation fails with fillet.timed-out, whose
-    // message names the limit and how to change it, and ChFi3d's own failure after it (decisions 2180, 2185). No chamfer
-    // known takes the default 20 s any more (the loft's near 0.01 did, before unit 15Y), so the limit is set short here. The
-    // limit is read on a clock that says it has passed at the construction's first look and whose timers never fire, as where
-    // every thread-pool thread is busy: there the limit's timer once came seconds late or not at all, and the loft's chamfer
-    // was built past it, or stopped seconds after it, as the machine allowed. Now the construction reads the clock at each
-    // look, so it stops at the first, whatever the machine
+    // A chamfer whose construction spends its work budget stops there: the operation fails with fillet.work-limit-reached,
+    // whose message names the budget and how to raise it, its values the steps taken and the budget, and ChFi3d's own
+    // failure after it (decision 97504, in place of the time limit of decisions 2180, 2185 and 3116). 2e-5 of the
+    // budget is two steps: counted, not timed, so it stops at the same step on any machine, however busy
     [Fact]
-    public void A_chamfer_past_its_time_limit_stops_there_and_says_so()
+    public void A_chamfer_past_its_work_budget_stops_there_and_says_so()
     {
         Shape loft = Loft();
-        var clock = LimitClock.PastAtFirstLook();
-        Result<ShapeWithHistory<Shape>> chamfered;
-        using (ChamferMeet.ClockScope(clock))
-        {
-            chamfered = loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { Timeout = TimeSpan.FromSeconds(1) });
-        }
+        Result<ShapeWithHistory<Shape>> Spent() => loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { WorkLimitScale = 2e-5 });
+        Result<ShapeWithHistory<Shape>> chamfered = Spent();
         Assert.False(chamfered.IsSuccess);
-        Assert.Equal(FilletDiagnostics.TimedOut, chamfered.Error!.Code);
-        Assert.Contains("limit of 1 s (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none)", chamfered.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(FilletDiagnostics.WorkLimitReached, chamfered.Error!.Code);
+        Assert.Contains("its work budget, 2 steps (100,000 times ChamferOptions.WorkLimitScale, 2E-05)", chamfered.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("Raise WorkLimitScale", chamfered.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(2, chamfered.Error.Values.Single(v => v.Name == "work-limit").Value);
+        double steps = chamfered.Error.Values.Single(v => v.Name == "steps").Value;
+        Assert.True(steps > 2, $"{steps}");
         Assert.True(chamfered.Diagnostics.Length > 1); // ChFi3d's own failure, or its invalid result's, after it
-
-        // Read as the construction started and at its first look, where it stopped: it went no further
-        Assert.Equal(2, clock.Readings);
+        Assert.Equal(steps, Spent().Error!.Values.Single(v => v.Name == "steps").Value);
     }
 
-    // Where the limit hasn't passed by the clock, it doesn't stop the construction, though its timer never fires: the loft's
-    // chamfer is built as without a limit
+    // Within its budget it isn't stopped: the loft's chamfer is built under the default, and under a budget just big enough
     [Fact]
-    public void A_chamfer_within_its_time_limit_is_built()
+    public void A_chamfer_within_its_work_budget_is_built()
     {
         Shape loft = Loft();
-        var clock = LimitClock.Still();
-        Result<ShapeWithHistory<Shape>> chamfered;
-        using (ChamferMeet.ClockScope(clock))
+        Assert.True(loft.Chamfer(loft.AllEdges(), 0.2).IsSuccess);
+        long most = 0;
+        ChamferMeet.LookForTests.Value = b => most = Math.Max(most, b.Steps);
+        try
         {
-            chamfered = loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { Timeout = TimeSpan.FromSeconds(1) });
+            Assert.True(loft.Chamfer(loft.AllEdges(), 0.2).IsSuccess);
         }
-        Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
-        Assert.True(clock.Readings > 2);
+        finally
+        {
+            ChamferMeet.LookForTests.Value = null;
+        }
+        Assert.InRange(most, 1, ChamferMeet.MostSteps);
+        double scale = (double)most / ChamferMeet.MostSteps;
+        Assert.True(loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { WorkLimitScale = scale }).IsSuccess);
     }
 
-    // There is no limit by default, so a result doesn't depend on the machine's load (decision 3116, which replaced 2179's
-    // 20 s); a limit given is named in the message, a short one to the millisecond
+    // There is no time limit (decision 97502); the budget is 100,000 steps by default, scaled by WorkLimitScale
     [Fact]
-    public void There_is_no_time_limit_by_default_and_one_given_is_named_in_its_failure()
+    public void There_is_no_time_limit_and_the_budget_scales()
     {
-        Assert.Equal(Timeout.InfiniteTimeSpan, ChamferOptions.Default.Timeout);
-        Assert.Equal(Timeout.InfiniteTimeSpan, new ChamferOptions().Timeout);
-        Assert.Contains("limit of 20 s ", FilletOperations.LateFailure(TimeSpan.FromSeconds(20)).Message, StringComparison.Ordinal);
-        Assert.Contains("limit of 0.25 s ", FilletOperations.LateFailure(TimeSpan.FromMilliseconds(250)).Message, StringComparison.Ordinal);
+        Assert.Equal(1.0, ChamferOptions.Default.WorkLimitScale);
+        Assert.Equal(100_000, ChamferMeet.Limit(ChamferOptions.Default));
+        Assert.Equal(400_000, ChamferMeet.Limit(new ChamferOptions { WorkLimitScale = 4 }));
+        Assert.Equal(1, ChamferMeet.Limit(new ChamferOptions { WorkLimitScale = 1e-12 }));
     }
 
-    // A limit that isn't positive, other than Timeout.InfiniteTimeSpan, or that a deadline can't hold, is refused as an argument
-    public static TheoryData<TimeSpan> BadLimits => new()
-    {
-        TimeSpan.Zero,
-        TimeSpan.FromMilliseconds(-2),
-        TimeSpan.FromSeconds(-1),
-        TimeSpan.MinValue,
-        TimeSpan.FromDays(50),
-        TimeSpan.MaxValue,
-    };
+    public static TheoryData<double> BadScales => [0.0, -1.0, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
 
     [Theory]
-    [MemberData(nameof(BadLimits))]
-    public void A_time_limit_that_isnt_positive_or_off_is_refused(TimeSpan limit)
+    [MemberData(nameof(BadScales))]
+    public void A_work_limit_scale_that_isnt_positive_and_finite_is_refused(double scale)
     {
-        Shape box = new MakeBox(10.0, 10.0, 10.0).Shape();
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(box.AllEdges(), 1, new ChamferOptions { Timeout = limit }));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => new ChamferOptions { WorkLimitScale = scale });
     }
 
-    // The caller's own cancellation still stops the construction, and as a cancellation, not the limit (a limit is set, as
-    // there is none by default: decision 3116). The caller cancels
-    // as the construction first looks at its limit, so the construction has started and is stopped on any machine (a timer
-    // of 3 s asked the construction to take longer than that, and the timer to fire on time)
+    // The caller's own cancellation stops the construction, and as a cancellation, not the budget: the caller cancels as the
+    // construction first looks, so the construction has started and is stopped on any machine
     [Fact]
-    public void A_callers_cancellation_stops_the_construction_before_its_limit()
+    public void A_callers_cancellation_stops_the_construction()
     {
         Shape loft = Loft();
         using var cancel = new CancellationTokenSource();
-        var clock = new CancellingClock(cancel);
-        using (ChamferMeet.ClockScope(clock))
+        long looked = 0;
+        ChamferMeet.LookForTests.Value = b =>
         {
-            Assert.ThrowsAny<OperationCanceledException>(() => loft.Chamfer(loft.AllEdges(), 0.0105,
-                new ChamferOptions { Timeout = TimeSpan.FromSeconds(20) }, cancellationToken: cancel.Token));
+            looked = b.Steps;
+            cancel.Cancel();
+        };
+        try
+        {
+            var thrown = Assert.ThrowsAny<OperationCanceledException>(() => loft.Chamfer(loft.AllEdges(), 0.0105, cancellationToken: cancel.Token));
+            Assert.IsNotType<TimeLimitExceededException>(thrown);
         }
-        Assert.Equal(2, clock.Readings);
+        finally
+        {
+            ChamferMeet.LookForTests.Value = null;
+        }
+        Assert.Equal(1, looked);
     }
 
-    // A clock that stands still, and cancels the caller's token when it's read the second time: at the construction's first look
-    private sealed class CancellingClock(CancellationTokenSource caller) : TimeProvider
+    // A time limit set with Cancellation.Within stops a chamfer too, as the limit reached (decision 97501), never as a
+    // refusal: a limit of a tick has passed before it starts
+    [Fact]
+    public void A_time_limit_reached_in_a_chamfer_throws_it()
     {
-        private int _readings;
-
-        public int Readings => Volatile.Read(ref _readings);
-
-        public override long GetTimestamp()
+        Shape loft = Loft();
+        using (Cancellation.Within(TimeSpan.FromTicks(1)))
         {
-            if (Interlocked.Increment(ref _readings) == 2)
-            {
-                caller.Cancel();
-            }
-            return 0;
+            var thrown = Assert.Throws<TimeLimitExceededException>(() => loft.Chamfer(loft.AllEdges(), 0.0105));
+            Assert.Equal(TimeSpan.FromTicks(1), thrown.Limit);
         }
-    }
-
-    // The volume proof's sections along an edge (unit 15V) against Pappus: a cylinder's top rim chamfered by d takes off a
-    // triangle of d squared over two whose centroid turns at the radius less d over three
-    [Theory]
-    [InlineData(0.05)]
-    [InlineData(0.3)]
-    [InlineData(0.8)]
-    public void The_sections_along_an_edge_give_pappus_on_a_cylinders_rim(double length)
-    {
-        Shape cylinder = new ApiMakeCylinder(4.0, 10.0).Shape();
-        Face[] faces = [.. cylinder.AllFaces()];
-        Edge rim = cylinder.AllEdges().Single(e => !Tool.Degenerated(e) && faces.Count(f => f.AllEdges().Any(x => x.IsSame(e))) == 2
-                                                   && e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
-        double exact = 2 * Math.PI * (4 - (length / 3)) * length * length / 2;
-        Assert.Equal(exact, ChamferMeet.SweptVolume(faces, rim, length)!.Value, 1e-7 * exact);
     }
 
     private static Shape Loft()
@@ -733,8 +709,8 @@ public class ChamferMeetTests
         native.Build();
         Assert.False(native.IsDone);
         Assert.Null(ChamferMeet.Build(box, native, vertical, [.. vertical.Select(s => box.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(s.Edge))))], NoLimit,
-                                      out bool late, out _));
-        Assert.False(late);
+                                      out ChamferMeet.Budget? spent, out _));
+        Assert.Null(spent);
     }
 
     // At 0.5 and 0.6 the contacts happen to end clear of the seams, and Kerf builds what native OCCT does: unchanged

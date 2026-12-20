@@ -46,7 +46,7 @@ public sealed class Patch : BaseSketchObject
     /// <exception cref="ArgumentNullException"><paramref name="boundary"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// No edges were given, a shape given isn't an edge, wire or curve, or an option is out of its range (a tolerance not
-    /// positive and finite, a degree under 3, segments under 1, a time limit not positive or over 4294967294 ms, about 49.7 days).
+    /// positive and finite, a degree under 3, segments under 1).
     /// </exception>
     public Patch(IEnumerable<IShape> boundary, PatchOptions? options = null)
         : this(PatchBuilder.Given(boundary, options ?? PatchOptions.Default), new Holder())
@@ -171,27 +171,11 @@ public sealed record PatchOptions
     /// <summary>The most segments a plate surface may take, at its finest.</summary>
     public int MaxSegments { get; init; } = 30;
 
-    /// <summary>
-    /// How long the patch may take: no limit by default (<see cref="System.Threading.Timeout.InfiniteTimeSpan"/>), as
-    /// <c>ChamferOptions.Timeout</c> (decision 3116), so a result never depends on how busy the machine is and the caller's
-    /// cancellation (a <c>Kerf.Cancellation.Use</c> scope) is the bound; any positive time up to 4294967294 ms (about 49.7 days) to set one. Past it
-    /// the patch fails with <see cref="ModelingDiagnostics.PatchTimedOut"/>. It's wall-clock time, so a patch close to it can
-    /// build on a quiet machine and fail on a busy one. The caller's own cancellation stops it first, as a cancellation.
-    /// On a loop of four sides asked tangent, the variational fill has half the time left and the plate, if the fill runs
-    /// out, the rest; on any other loop the fill has it all. Asked curvature, the fill running out is refused, never left
-    /// to the plate (decision 93105).
-    /// </summary>
-    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
-
     /// <summary>Whether a loop of three or of five to eight sides, or of four asked tangent or curved, tries the variational fill
     /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decisions 3327, 93102). Internal, a test
     /// hook: false pins the plate, which still fills every loop the fill declines, so tests can hold it apart.</summary>
     internal bool VariationalFirst { get; init; } = true;
 
-    /// <summary>Under a <see cref="Timeout"/>, the share of the time left that the variational fill has on a loop of four
-    /// sides asked tangent, the plate having the rest if the fill runs out (decision 93105): a half. Internal, a test hook:
-    /// a tiny share makes the fill run out at once, so tests can see the plate after it.</summary>
-    internal double FillTimeShare { get; init; } = 0.5;
 }
 
 /// <summary>Which surface a <see cref="Patch"/> is.</summary>
