@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Numerics;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -71,9 +72,13 @@ internal static class CurveOnSurfaceProof
                                          in Placement surfacePlacement, double first, double last, double target,
                                          int budget = DefaultBudget)
     {
-        CurveModel? c3 = CurveModel.Of(curve);
+        // The models are made about a point near the curve (decision 98301): every coordinate less it, so far from the
+        // origin their rounding is that of the geometry's size, not of its distance from the origin
+        double[] origin = Origin(curve, curvePlacement, first, last);
+        double[] none = [0, 0, 0];
+        CurveModel? c3 = CurveModel.Of(curve, curvePlacement.IsIdentity ? origin : none);
         CurveModel? c2 = CurveModel.Of(onSurface);
-        SurfaceModel? s = SurfaceModel.Of(surface);
+        SurfaceModel? s = SurfaceModel.Of(surface, surfacePlacement.IsIdentity ? origin : none);
         if (c3 is null || c2 is null || s is null)
         {
             string what = c3 is null ? curve.GetType().Name : c2 is null ? onSurface.GetType().Name : surface.GetType().Name;
@@ -85,9 +90,32 @@ internal static class CurveOnSurfaceProof
             return new CurveOnSurfaceBound(CurveOnSurfaceVerdict.Unproved, double.PositiveInfinity, 0, first, 0, "no range");
         }
 
-        var job = new Job(c3, c2, s, AffineMap.Of(curvePlacement), AffineMap.Of(surfacePlacement));
+        var job = new Job(c3, c2, s, AffineMap.Of(curvePlacement, origin), AffineMap.Of(surfacePlacement, origin));
         return job.Run(first, last, target, budget);
     }
+
+    // The curve's placed point at the middle of the range, in doubles (any point near it serves); the origin if it can't
+    // be evaluated
+    private static double[] Origin(Curve3D curve, in Placement placement, double first, double last)
+    {
+        try
+        {
+            Point3D p = curve.Value(first + (0.5 * (last - first)));
+            if (!placement.IsIdentity)
+            {
+                p = p.Transformed(placement.Transform);
+            }
+
+            return double.IsFinite(p.X) && double.IsFinite(p.Y) && double.IsFinite(p.Z) ? [p.X, p.Y, p.Z] : [0, 0, 0];
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return [0, 0, 0];
+        }
+    }
+
+    // A stored coordinate less the origin's, as an interval holding the exact difference
+    private static Enclosure Less(double value, double origin) => Enclosure.Of(value) - Enclosure.Of(origin);
 
     private sealed class Job(CurveModel curve, CurveModel onSurface, SurfaceModel surface, AffineMap? curveMap, AffineMap? surfaceMap)
     {
@@ -136,6 +164,7 @@ internal static class CurveOnSurfaceProof
                 middle = Math.Clamp(middle, a, b);
                 double radius = ProofRounding.Up(Math.Max(middle - a, b - middle));
                 Outcome outcome = SquaredRange(middle, radius, a, b, out double upper, out _);
+                upper = outcome == Outcome.Ok ? upper : double.PositiveInfinity;
                 if (outcome == Outcome.Fail)
                 {
                     return new CurveOnSurfaceBound(CurveOnSurfaceVerdict.Unproved, double.PositiveInfinity, witness, at, pieces,
@@ -168,7 +197,8 @@ internal static class CurveOnSurfaceProof
                 if (!(middle > a && middle < b))
                 {
                     return new CurveOnSurfaceBound(CurveOnSurfaceVerdict.Unproved, double.PositiveInfinity, witness, at, pieces,
-                                                   "a piece came down to rounding without a proof");
+                                                   string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                                       $"a piece came down to rounding without a proof at t = {middle:R}: bound {Math.Sqrt(upper):G6} against {target:G6}"));
                 }
 
                 stack.Push((middle, b));
@@ -244,7 +274,8 @@ internal static class CurveOnSurfaceProof
         private readonly Enclosure[,] _m = new Enclosure[3, 3];
         private readonly Enclosure[] _t = new Enclosure[3];
 
-        public static AffineMap? Of(in Placement placement)
+        // x ↦ s·M·x + t − origin: the placed point less the origin the models are made about
+        public static AffineMap? Of(in Placement placement, double[] origin)
         {
             if (placement.IsIdentity)
             {
@@ -262,9 +293,9 @@ internal static class CurveOnSurfaceProof
                 }
             }
 
-            map._t[0] = Enclosure.Of(transform._loc.X());
-            map._t[1] = Enclosure.Of(transform._loc.Y());
-            map._t[2] = Enclosure.Of(transform._loc.Z());
+            map._t[0] = Less(transform._loc.X(), origin[0]);
+            map._t[1] = Less(transform._loc.Y(), origin[1]);
+            map._t[2] = Less(transform._loc.Z(), origin[2]);
             return map;
         }
 
@@ -285,7 +316,7 @@ internal static class CurveOnSurfaceProof
     /// <summary>A curve (3D or 2D) modelled about a parameter, over a piece within one of its polynomial spans.</summary>
     internal abstract class CurveModel
     {
-        public static CurveModel? Of(Curve3D curve)
+        public static CurveModel? Of(Curve3D curve, double[] origin)
         {
             while (curve is TrimmedCurve3D trimmed)
             {
@@ -297,22 +328,22 @@ internal static class CurveOnSurfaceProof
                 case LineCurve3D line:
                     {
                         Axis3D axis = line.Axis;
-                        return new LineModel([axis.Origin.X, axis.Origin.Y, axis.Origin.Z],
+                        return new LineModel([Less(axis.Origin.X, origin[0]), Less(axis.Origin.Y, origin[1]), Less(axis.Origin.Z, origin[2])],
                                              [axis.Direction.X, axis.Direction.Y, axis.Direction.Z]);
                     }
 
                 case CircleCurve3D circle:
-                    return Conic3(circle.Frame, circle.Radius, circle.Radius);
+                    return Conic3(circle.Frame, circle.Radius, circle.Radius, origin);
                 case EllipseCurve3D ellipse:
-                    return Conic3(ellipse.Frame, ellipse.MajorRadius, ellipse.MinorRadius);
+                    return Conic3(ellipse.Frame, ellipse.MajorRadius, ellipse.MinorRadius, origin);
                 case BSplineCurve3D spline when !spline.IsPeriodic:
                     {
                         NCollection_Array1<Point3D> stored = spline.InternalPoles();
-                        var poles = new double[stored.Length()][];
+                        var poles = new Enclosure[stored.Length()][];
                         for (int i = 0; i < poles.Length; i++)
                         {
                             Point3D p = stored.Value(stored.Lower() + i);
-                            poles[i] = [p.X, p.Y, p.Z];
+                            poles[i] = [Less(p.X, origin[0]), Less(p.Y, origin[1]), Less(p.Z, origin[2])];
                         }
 
                         return new SplineModel(3, spline.Degree, [.. spline.KnotSequence], poles,
@@ -322,11 +353,11 @@ internal static class CurveOnSurfaceProof
                 case BezierCurve3D bezier:
                     {
                         NCollection_Array1<Point3D> stored = bezier.InternalPoles();
-                        var poles = new double[stored.Length()][];
+                        var poles = new Enclosure[stored.Length()][];
                         for (int i = 0; i < poles.Length; i++)
                         {
                             Point3D p = stored.Value(stored.Lower() + i);
-                            poles[i] = [p.X, p.Y, p.Z];
+                            poles[i] = [Less(p.X, origin[0]), Less(p.Y, origin[1]), Less(p.Z, origin[2])];
                         }
 
                         return new SplineModel(3, bezier.Degree, BezierKnots(bezier.Degree), poles,
@@ -350,7 +381,7 @@ internal static class CurveOnSurfaceProof
                 case LineCurve2D line:
                     {
                         Axis2D axis = line.Axis;
-                        return new LineModel([axis.Origin.X, axis.Origin.Y], [axis.Direction.X, axis.Direction.Y]);
+                        return new LineModel([Enclosure.Of(axis.Origin.X), Enclosure.Of(axis.Origin.Y)], [axis.Direction.X, axis.Direction.Y]);
                     }
 
                 case CircleCurve2D circle:
@@ -360,11 +391,11 @@ internal static class CurveOnSurfaceProof
                 case BSplineCurve2D spline when !spline.IsPeriodic:
                     {
                         NCollection_Array1<Point2D> stored = spline.InternalPoles();
-                        var poles = new double[stored.Length()][];
+                        var poles = new Enclosure[stored.Length()][];
                         for (int i = 0; i < poles.Length; i++)
                         {
                             Point2D p = stored.Value(stored.Lower() + i);
-                            poles[i] = [p.X, p.Y];
+                            poles[i] = [Enclosure.Of(p.X), Enclosure.Of(p.Y)];
                         }
 
                         return new SplineModel(2, spline.Degree, [.. spline.KnotSequence], poles,
@@ -374,11 +405,11 @@ internal static class CurveOnSurfaceProof
                 case BezierCurve2D bezier:
                     {
                         NCollection_Array1<Point2D> stored = bezier.InternalPoles();
-                        var poles = new double[stored.Length()][];
+                        var poles = new Enclosure[stored.Length()][];
                         for (int i = 0; i < poles.Length; i++)
                         {
                             Point2D p = stored.Value(stored.Lower() + i);
-                            poles[i] = [p.X, p.Y];
+                            poles[i] = [Enclosure.Of(p.X), Enclosure.Of(p.Y)];
                         }
 
                         return new SplineModel(2, bezier.Degree, BezierKnots(bezier.Degree), poles,
@@ -390,13 +421,13 @@ internal static class CurveOnSurfaceProof
             }
         }
 
-        private static ConicModel Conic3(in Frame3D frame, double a, double b) =>
-            new([frame.Origin.X, frame.Origin.Y, frame.Origin.Z],
+        private static ConicModel Conic3(in Frame3D frame, double a, double b, double[] origin) =>
+            new([Less(frame.Origin.X, origin[0]), Less(frame.Origin.Y, origin[1]), Less(frame.Origin.Z, origin[2])],
                 [frame.XDirection.X, frame.XDirection.Y, frame.XDirection.Z],
                 [frame.YDirection.X, frame.YDirection.Y, frame.YDirection.Z], a, b);
 
         private static ConicModel Conic2(in Frame2D frame, double a, double b) =>
-            new([frame.Origin.X, frame.Origin.Y], [frame.XDirection.X, frame.XDirection.Y],
+            new([Enclosure.Of(frame.Origin.X), Enclosure.Of(frame.Origin.Y)], [frame.XDirection.X, frame.XDirection.Y],
                 [frame.YDirection.X, frame.YDirection.Y], a, b);
 
         internal static double[] BezierKnots(int degree)
@@ -430,21 +461,21 @@ internal static class CurveOnSurfaceProof
         public abstract bool Model(TaylorSpace space, double middle, double a, double b, Taylor[] result);
     }
 
-    private sealed class LineModel(double[] origin, double[] direction) : CurveModel
+    private sealed class LineModel(Enclosure[] origin, double[] direction) : CurveModel
     {
         public override bool Model(TaylorSpace space, double middle, double a, double b, Taylor[] result)
         {
             for (int k = 0; k < origin.Length; k++)
             {
                 Enclosure d = Enclosure.Of(direction[k]);
-                result[k] = space.Affine(Enclosure.Of(origin[k]) + (Enclosure.Of(middle) * d), d);
+                result[k] = space.Affine(origin[k] + (Enclosure.Of(middle) * d), d);
             }
 
             return true;
         }
     }
 
-    private sealed class ConicModel(double[] origin, double[] x, double[] y, double a, double b) : CurveModel
+    private sealed class ConicModel(Enclosure[] origin, double[] x, double[] y, double a, double b) : CurveModel
     {
         public override bool Model(TaylorSpace space, double middle, double first, double last, Taylor[] result)
         {
@@ -456,7 +487,7 @@ internal static class CurveOnSurfaceProof
             for (int k = 0; k < origin.Length; k++)
             {
                 Taylor sum = space.Add(space.Scale(cos, Enclosure.Of(a) * Enclosure.Of(x[k])), space.Scale(sin, Enclosure.Of(b) * Enclosure.Of(y[k])));
-                result[k] = space.Add(sum, Enclosure.Of(origin[k]));
+                result[k] = space.Add(sum, origin[k]);
             }
 
             return true;
@@ -468,10 +499,10 @@ internal static class CurveOnSurfaceProof
     {
         private readonly int _dimension, _degree;
         private readonly double[] _knots;
-        private readonly double[][] _poles;   // homogeneous where rational: (x·w, y·w[, z·w]) and w, as given doubles
+        private readonly Enclosure[][] _poles;   // the stored poles (less the origin, in 3D)
         private readonly double[]? _weights;
 
-        public SplineModel(int dimension, int degree, double[] knots, double[][] poles, double[]? weights)
+        public SplineModel(int dimension, int degree, double[] knots, Enclosure[][] poles, double[]? weights)
         {
             _dimension = dimension;
             _degree = degree;
@@ -529,7 +560,7 @@ internal static class CurveOnSurfaceProof
                 Enclosure w = _weights is null ? Enclosure.Of(1) : Enclosure.Of(_weights[pole]);
                 for (int c = 0; c < _dimension; c++)
                 {
-                    d[i][c] = space.Constant(_weights is null ? Enclosure.Of(_poles[pole][c]) : Enclosure.Of(_poles[pole][c]) * w);
+                    d[i][c] = space.Constant(_weights is null ? _poles[pole][c] : _poles[pole][c] * w);
                 }
 
                 if (_weights is not null)
@@ -550,11 +581,13 @@ internal static class CurveOnSurfaceProof
                         return false;
                     }
 
+                    // (1 − α)·d[i − 1] + α·d[i], not d[i − 1] + α·(d[i] − d[i − 1]): in intervals the latter counts
+                    // d[i − 1]'s width twice a step, which over a degree 7 point's 28 steps grew it a thousandfold
                     Enclosure a0 = (t0 - left) / denominator, a1 = Enclosure.Of(1) / denominator;
+                    Enclosure b0 = (Enclosure.Of(_knots[j + 1 + i - r]) - t0) / denominator, b1 = TaylorSpace.Negate(a1);
                     for (int c = 0; c < components; c++)
                     {
-                        Taylor difference = space.Subtract(d[i][c], d[i - 1][c]);
-                        d[i][c] = space.Add(d[i - 1][c], space.MultiplyAffine(difference, a0, a1));
+                        d[i][c] = space.Add(space.MultiplyAffine(d[i - 1][c], b0, b1), space.MultiplyAffine(d[i][c], a0, a1));
                     }
                 }
             }
@@ -590,7 +623,7 @@ internal static class CurveOnSurfaceProof
     /// <summary>A surface's point S(u, v) as models, u and v models; possibly several (the patches the range meets).</summary>
     internal abstract class SurfaceModel
     {
-        public static SurfaceModel? Of(Surface surface)
+        public static SurfaceModel? Of(Surface surface, double[] origin)
         {
             while (surface is TrimmedSurface trimmed)
             {
@@ -600,22 +633,22 @@ internal static class CurveOnSurfaceProof
             switch (surface)
             {
                 case PlaneSurface plane:
-                    return new ElementaryModel(ElementaryKind.Plane, plane.CoordinateSystem, 0, 0, 0);
+                    return new ElementaryModel(ElementaryKind.Plane, plane.CoordinateSystem, 0, 0, 0, origin);
                 case CylindricalSurface cylinder:
-                    return new ElementaryModel(ElementaryKind.Cylinder, cylinder.CoordinateSystem, cylinder.Radius, 0, 0);
+                    return new ElementaryModel(ElementaryKind.Cylinder, cylinder.CoordinateSystem, cylinder.Radius, 0, 0, origin);
                 case ConicalSurface cone:
-                    return new ElementaryModel(ElementaryKind.Cone, cone.CoordinateSystem, cone.ReferenceRadius, 0, cone.SemiAngle.Radians);
+                    return new ElementaryModel(ElementaryKind.Cone, cone.CoordinateSystem, cone.ReferenceRadius, 0, cone.SemiAngle.Radians, origin);
                 case SphericalSurface sphere:
-                    return new ElementaryModel(ElementaryKind.Sphere, sphere.CoordinateSystem, sphere.Radius, 0, 0);
+                    return new ElementaryModel(ElementaryKind.Sphere, sphere.CoordinateSystem, sphere.Radius, 0, 0, origin);
                 case ToroidalSurface torus:
-                    return new ElementaryModel(ElementaryKind.Torus, torus.CoordinateSystem, torus.MajorRadius, torus.MinorRadius, 0);
+                    return new ElementaryModel(ElementaryKind.Torus, torus.CoordinateSystem, torus.MajorRadius, torus.MinorRadius, 0, origin);
                 case BSplineSurface spline when !spline.IsUPeriodic && !spline.IsVPeriodic:
                     return new SplineSurfaceModel(spline.UDegree, spline.VDegree, [.. spline.UKnotSequence], [.. spline.VKnotSequence],
-                                                  spline.InternalPoles(), spline.IsURational || spline.IsVRational ? spline.InternalWeightsArray() : null);
+                                                  spline.InternalPoles(), spline.IsURational || spline.IsVRational ? spline.InternalWeightsArray() : null, origin);
                 case BezierSurface bezier:
                     return new SplineSurfaceModel(bezier.UDegree, bezier.VDegree, CurveModel.BezierKnots(bezier.UDegree),
                                                   CurveModel.BezierKnots(bezier.VDegree), bezier.InternalPoles(),
-                                                  bezier.IsURational || bezier.IsVRational ? bezier.InternalWeightsArray() : null);
+                                                  bezier.IsURational || bezier.IsVRational ? bezier.InternalWeightsArray() : null, origin);
                 default:
                     return null;
             }
@@ -640,10 +673,10 @@ internal static class CurveOnSurfaceProof
         private readonly Enclosure[] _o, _x, _y, _z;
         private readonly Enclosure _r1, _r2, _sin, _cos;
 
-        public ElementaryModel(ElementaryKind kind, in CoordinateSystem frame, double r1, double r2, double angle)
+        public ElementaryModel(ElementaryKind kind, in CoordinateSystem frame, double r1, double r2, double angle, double[] origin)
         {
             _kind = kind;
-            _o = [Enclosure.Of(frame.Origin.X), Enclosure.Of(frame.Origin.Y), Enclosure.Of(frame.Origin.Z)];
+            _o = [Less(frame.Origin.X, origin[0]), Less(frame.Origin.Y, origin[1]), Less(frame.Origin.Z, origin[2])];
             _x = [Enclosure.Of(frame.XDirection.X), Enclosure.Of(frame.XDirection.Y), Enclosure.Of(frame.XDirection.Z)];
             _y = [Enclosure.Of(frame.YDirection.X), Enclosure.Of(frame.YDirection.Y), Enclosure.Of(frame.YDirection.Z)];
             _z = [Enclosure.Of(frame.ZDirection.X), Enclosure.Of(frame.ZDirection.Y), Enclosure.Of(frame.ZDirection.Z)];
@@ -732,11 +765,11 @@ internal static class CurveOnSurfaceProof
     {
         private readonly int _uDegree, _vDegree;
         private readonly double[] _uKnots, _vKnots;
-        private readonly double[,,] _poles;   // [i, j, c]: homogeneous where rational
+        private readonly Enclosure[,,] _poles;   // [i, j, c]: the poles less the origin, and the weight (c = 3) where rational
         private readonly bool _rational;
 
         public SplineSurfaceModel(int uDegree, int vDegree, double[] uKnots, double[] vKnots, NCollection_Array2<Point3D> poles,
-                                  NCollection_Array2<double>? weights)
+                                  NCollection_Array2<double>? weights, double[] origin)
         {
             _uDegree = uDegree;
             _vDegree = vDegree;
@@ -744,18 +777,18 @@ internal static class CurveOnSurfaceProof
             _vKnots = vKnots;
             _rational = weights is not null;
             int nu = poles.ColLength(), nv = poles.RowLength();
-            _poles = new double[nu, nv, _rational ? 4 : 3];
+            _poles = new Enclosure[nu, nv, _rational ? 4 : 3];
             for (int i = 0; i < nu; i++)
             {
                 for (int j = 0; j < nv; j++)
                 {
                     Point3D p = poles.Value(poles.LowerRow() + i, poles.LowerCol() + j);
-                    _poles[i, j, 0] = p.X;
-                    _poles[i, j, 1] = p.Y;
-                    _poles[i, j, 2] = p.Z;
+                    _poles[i, j, 0] = Less(p.X, origin[0]);
+                    _poles[i, j, 1] = Less(p.Y, origin[1]);
+                    _poles[i, j, 2] = Less(p.Z, origin[2]);
                     if (weights is not null)
                     {
-                        _poles[i, j, 3] = weights.Value(weights.LowerRow() + i, weights.LowerCol() + j);
+                        _poles[i, j, 3] = Enclosure.Of(weights.Value(weights.LowerRow() + i, weights.LowerCol() + j));
                     }
                 }
             }
@@ -839,20 +872,24 @@ internal static class CurveOnSurfaceProof
             }
         }
 
-        // The weights of one de Boor level: α = (x − k_left)/(k_right − k_left) as a model of x
+        // The weights of one de Boor level: α = (x − k_left)/(k_right − k_left) and 1 − α = (k_right − x)/(k_right − k_left),
+        // as models of x, the second at index degree + 1 + i
         private static Taylor[]? Alphas(TaylorSpace space, in Taylor x, double[] knots, int degree, int span, int r)
         {
-            var alphas = new Taylor[degree + 1];
+            var alphas = new Taylor[2 * (degree + 1)];
+            Taylor minusX = space.Scale(x, Enclosure.Of(-1));
             for (int i = degree; i >= r; i--)
             {
-                Enclosure left = Enclosure.Of(knots[span - degree + i]);
-                Enclosure denominator = Enclosure.Of(knots[span + 1 + i - r]) - left;
+                Enclosure left = Enclosure.Of(knots[span - degree + i]), right = Enclosure.Of(knots[span + 1 + i - r]);
+                Enclosure denominator = right - left;
                 if (!denominator.ExcludesZero)
                 {
                     return null;
                 }
 
-                alphas[i] = space.Scale(space.Add(x, TaylorSpace.Negate(left)), Enclosure.Of(1) / denominator);
+                Enclosure inverse = Enclosure.Of(1) / denominator;
+                alphas[i] = space.Scale(space.Add(x, TaylorSpace.Negate(left)), inverse);
+                alphas[degree + 1 + i] = space.Scale(space.Add(minusX, right), inverse);
             }
 
             return alphas;
@@ -883,10 +920,10 @@ internal static class CurveOnSurfaceProof
                 {
                     int j = iv - _vDegree + b;
                     d[b] = new Taylor[components];
-                    Enclosure w = _rational ? Enclosure.Of(_poles[i, j, 3]) : Enclosure.Of(1);
+                    Enclosure w = _rational ? _poles[i, j, 3] : Enclosure.Of(1);
                     for (int c = 0; c < 3; c++)
                     {
-                        d[b][c] = space.Constant(_rational ? Enclosure.Of(_poles[i, j, c]) * w : Enclosure.Of(_poles[i, j, c]));
+                        d[b][c] = space.Constant(_rational ? _poles[i, j, c] * w : _poles[i, j, c]);
                     }
 
                     if (_rational)
@@ -932,10 +969,10 @@ internal static class CurveOnSurfaceProof
             {
                 for (int i = degree; i >= r; i--)
                 {
+                    // (1 − α)·d[i − 1] + α·d[i]: see SplineModel
                     for (int c = 0; c < components; c++)
                     {
-                        Taylor difference = space.Subtract(d[i][c], d[i - 1][c]);
-                        d[i][c] = space.Add(d[i - 1][c], space.Multiply(alphas[r][i], difference));
+                        d[i][c] = space.Add(space.Multiply(alphas[r][degree + 1 + i], d[i - 1][c]), space.Multiply(alphas[r][i], d[i][c]));
                     }
                 }
             }
