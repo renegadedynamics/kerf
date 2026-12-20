@@ -78,6 +78,14 @@ public class DrawCheapGapsCorpusTests(ITestOutputHelper output) : ICorpusTest
                                         ["Relative error of mass computation :     1.14967e-07",
                                          "Error : The area of result shape is 27405.7, expected 28569.4"],
                                         "decision 2917: the sweep blends its sections by length, area 27405.7"),
+        // Correct over OCCT (lane SPM, fix/same-parameter-honest): sewing nearly plane cones at 0.2, SameParameter can't fit
+        // the curves on the cones (the script's own comment: same parameter is reached by raising the tolerance to about
+        // 130 mm, the largest distance between the curves in 3D and 2D), and OCCT states the result at 0.0297 from its even
+        // samples. The port states each edge at its distance measured on every knot span: 110.4 at most, its vertices
+        // 140.6. The result is valid either way; the script's reference is the understated figure
+        ["bugs/modalg_6/bug27015"] = ("FAILED (error)",
+                                      ["Error: Max tolerance = 140.58169896736445 is not equal to expected 0.029697490042886372"],
+                                      "lane SPM: SameParameter states the distance it leaves, 140.6 where OCCT's even samples gave 0.0297"),
     };
 
     /// <summary>
