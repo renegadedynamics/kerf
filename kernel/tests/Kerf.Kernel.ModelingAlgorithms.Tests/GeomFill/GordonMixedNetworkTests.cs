@@ -613,6 +613,10 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         ["cylinder: arcs and lines, 4 x 5"] = (() => CylinderPatch(4, 5), 3, 3),
         ["matched rational cubics, 5 x 5"] = (() => Make(41, 5, 5, _ => 3, _ => 3, 6, Kind.BothMatched, (x, _) => 1.0 + 0.3 * Math.Sin(3 * x)), 3, 3),
         ["matched rational, degrees 2 and 4, 4 x 6"] = (() => Make(42, 4, 6, _ => 2, _ => 4, 5, Kind.BothMatched, (x, _) => 1.0 + 0.5 * Math.Cos(2 * x + 0.3)), 3, 4),
+        // A polynomial family crossing a rational one whose curves share one weight function: consistent, the polynomial
+        // family's scales differ curve to curve, so its skin is rational with each curve's constant
+        ["polynomial profiles, rational guides of one weight function"] = (() => Make(44, 5, 4, _ => 3, _ => 3, 6, Kind.RationalGuides, (x, _) => 1.0 + 0.3 * Math.Sin(3 * x)), 3, 3),
+        ["rational profiles of one weight function, polynomial guides"] = (() => Make(45, 4, 5, _ => 3, _ => 3, 6, Kind.RationalProfiles, (x, _) => 1.0 + 0.3 * Math.Cos(2 * x)), 3, 3),
         ["matched rational, weights 0.1 to 10"] = (() => Make(43, 4, 5, _ => 3, _ => 3, 5, Kind.BothMatched, (x, _) => Math.Pow(10, Math.Sin(3 * x))), 3, 3),
     };
 
