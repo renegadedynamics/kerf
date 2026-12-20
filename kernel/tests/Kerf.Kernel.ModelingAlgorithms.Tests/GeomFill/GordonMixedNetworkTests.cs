@@ -93,7 +93,7 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
     internal sealed record Net(BSplineCurve3D[] Profiles, BSplineCurve3D[] Guides, double[] V, double[] U, Point3D[,] X);
 
     /// <summary>Which family is rational, and the weights' amplitude about 1 (weights 1 + a sin, or a's powers).</summary>
-    internal enum Kind { RationalGuides, RationalProfiles, BothMismatched, Polynomial }
+    internal enum Kind { RationalGuides, RationalProfiles, BothMismatched, Polynomial, BothMatched }
 
     // nP profiles (along u, at v_i) and nG guides (along v, at u_j) of size 10, each through its crossings and
     // `extra` further points; a rational family shares its knots (the engine needs that of a rational family)
@@ -107,8 +107,8 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         for (int j = 0; j < nG; ++j)
             for (int i = 0; i < nP; ++i)
                 X[j, i] = new Point3D(u[j] * Size, v[i] * Size, Math.Sin(3 * u[j]) * Math.Cos(2 * v[i]) + 0.3 * r.NextDouble());
-        bool rationalProfiles = kind is Kind.RationalProfiles or Kind.BothMismatched;
-        bool rationalGuides = kind is Kind.RationalGuides or Kind.BothMismatched;
+        bool rationalProfiles = kind is Kind.RationalProfiles or Kind.BothMismatched or Kind.BothMatched;
+        bool rationalGuides = kind is Kind.RationalGuides or Kind.BothMismatched or Kind.BothMatched;
         var profiles = new BSplineCurve3D[nP];
         var pShared = WithExtra(r, u, extra);
         for (int i = 0; i < nP; ++i)
@@ -482,5 +482,175 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         Assert.False(g.IsApproximate);
         Assert.True(g.Deviation.Value <= allowed, $"{g.Deviation.Value}");
         Assert.True(independent <= allowed, $"{independent}");
+    }
+
+    // ---- Consistently weighted rational networks (decision 98001) ----
+
+    // A circular arc as a rational quadratic of nSpans equal spans on [0, 1]: centre c, in-plane axes e1, e2, radius r,
+    // angles a0 to a1
+    private static BSplineCurve3D Arc(Point3D c, Vector3D e1, Vector3D e2, double r, double a0, double a1, int nSpans)
+    {
+        double d = (a1 - a0) / nSpans, wm = Math.Cos(d / 2);
+        Point3D At(double a, double rr) => new(c.X + rr * (Math.Cos(a) * e1.X + Math.Sin(a) * e2.X),
+                                               c.Y + rr * (Math.Cos(a) * e1.Y + Math.Sin(a) * e2.Y),
+                                               c.Z + rr * (Math.Cos(a) * e1.Z + Math.Sin(a) * e2.Z));
+        var pts = new List<Point3D>();
+        var ws = new List<double>();
+        for (int k = 0; k < nSpans; ++k)
+        {
+            double a = a0 + k * d;
+            pts.Add(At(a, r)); ws.Add(1);
+            pts.Add(At(a + d / 2, r / wm)); ws.Add(wm);
+        }
+        pts.Add(At(a1, r)); ws.Add(1);
+        double[] knots = [.. Enumerable.Range(0, nSpans + 1).Select(k => (double)k / nSpans)];
+        int[] mults = [.. Enumerable.Range(0, nSpans + 1).Select(k => k == 0 || k == nSpans ? 3 : 2)];
+        return new BSplineCurve3D([.. pts], knots, mults, 2, false, [.. ws]);
+    }
+
+    // The angle an arc of nSpans spans from a0 to a1 reaches at parameter t (the same map for every such arc)
+    private static double AngleAt(double a0, double a1, int nSpans, double t)
+    {
+        var unit = Arc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), 1, a0, a1, nSpans);
+        Point3D p = unit.Value(t);
+        double a = Math.Atan2(p.Y, p.X);
+        while (a < a0 - 1e-9) a += 2 * Math.PI;
+        return a;
+    }
+
+    // A torus patch (major radius R, tube r): profiles are tube arcs (theta0 to theta1, pSpans spans) at major angles,
+    // guides major arcs (phi0 to phi1, gSpans spans) at tube angles; they cross at v[i] along the guides and u[j] along
+    // the profiles. Every curve's weights, at each contact, are its arc's: the ratios are a product, consistent
+    private static Net TorusPatch(int nP, int nG, double R, double r, double phi0, double phi1, double th0, double th1,
+                                  int pSpans, int gSpans, double scale = 1, Vector3D? offset = null)
+    {
+        Vector3D o = offset ?? new Vector3D(0, 0, 0);
+        Point3D M(double x, double y, double z) => new(x * scale + o.X, y * scale + o.Y, z * scale + o.Z);
+        double[] v = [.. Enumerable.Range(0, nP).Select(i => (double)i / (nP - 1))];
+        double[] u = [.. Enumerable.Range(0, nG).Select(j => (double)j / (nG - 1))];
+        var profiles = new BSplineCurve3D[nP];
+        for (int i = 0; i < nP; ++i)
+        {
+            double phi = AngleAt(phi0, phi1, gSpans, v[i]);
+            profiles[i] = Arc(M(R * Math.Cos(phi), R * Math.Sin(phi), 0), new Vector3D(Math.Cos(phi), Math.Sin(phi), 0),
+                              new Vector3D(0, 0, 1), r * scale, th0, th1, pSpans);
+        }
+        var guides = new BSplineCurve3D[nG];
+        for (int j = 0; j < nG; ++j)
+        {
+            double th = AngleAt(th0, th1, pSpans, u[j]);
+            guides[j] = Arc(M(0, 0, r * Math.Sin(th)), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0),
+                            (R + r * Math.Cos(th)) * scale, phi0, phi1, gSpans);
+        }
+        var X = new Point3D[nG, nP];
+        for (int j = 0; j < nG; ++j)
+            for (int i = 0; i < nP; ++i)
+                X[j, i] = profiles[i].Value(u[j]);
+        return new Net(profiles, guides, v, u, X);
+    }
+
+    // A sphere patch (radius rho): meridian arcs (lat0 to lat1) at longitudes, crossed by parallels (lon0 to lon1)
+    private static Net SpherePatch(int nP, int nG, double rho, double lon0, double lon1, double lat0, double lat1,
+                                   int pSpans, int gSpans)
+    {
+        double[] v = [.. Enumerable.Range(0, nP).Select(i => (double)i / (nP - 1))];
+        double[] u = [.. Enumerable.Range(0, nG).Select(j => (double)j / (nG - 1))];
+        var profiles = new BSplineCurve3D[nP];
+        for (int i = 0; i < nP; ++i)
+        {
+            double lon = AngleAt(lon0, lon1, gSpans, v[i]);
+            profiles[i] = Arc(new Point3D(0, 0, 0), new Vector3D(Math.Cos(lon), Math.Sin(lon), 0), new Vector3D(0, 0, 1), rho,
+                              lat0, lat1, pSpans);
+        }
+        var guides = new BSplineCurve3D[nG];
+        for (int j = 0; j < nG; ++j)
+        {
+            double lat = AngleAt(lat0, lat1, pSpans, u[j]);
+            guides[j] = Arc(new Point3D(0, 0, rho * Math.Sin(lat)), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0),
+                            rho * Math.Cos(lat), lon0, lon1, gSpans);
+        }
+        var X = new Point3D[nG, nP];
+        for (int j = 0; j < nG; ++j)
+            for (int i = 0; i < nP; ++i)
+                X[j, i] = profiles[i].Value(u[j]);
+        return new Net(profiles, guides, v, u, X);
+    }
+
+    // A cylinder patch: circular arcs (2 spans, half a turn) at heights, crossed by straight lines: rational profiles,
+    // polynomial guides, the weights' ratios a product (every arc's weights are the same)
+    private static Net CylinderPatch(int nP, int nG)
+    {
+        double[] v = [.. Enumerable.Range(0, nP).Select(i => (double)i / (nP - 1))];
+        double[] u = [.. Enumerable.Range(0, nG).Select(j => (double)j / (nG - 1))];
+        var profiles = new BSplineCurve3D[nP];
+        for (int i = 0; i < nP; ++i)
+            profiles[i] = Arc(new Point3D(0, 0, 8 * v[i]), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), 3, 0, Math.PI, 2);
+        var guides = new BSplineCurve3D[nG];
+        for (int j = 0; j < nG; ++j)
+        {
+            Point3D bottom = profiles[0].Value(u[j]), top = profiles[nP - 1].Value(u[j]);
+            guides[j] = new BSplineCurve3D([bottom, top], [0, 1], [2, 2], 1);
+        }
+        var X = new Point3D[nG, nP];
+        for (int j = 0; j < nG; ++j)
+            for (int i = 0; i < nP; ++i)
+                X[j, i] = profiles[i].Value(u[j]);
+        return new Net(profiles, guides, v, u, X);
+    }
+
+    public static TheoryData<string> ConsistentNetworks() => [.. ConsistentCases.Keys];
+
+    // name: the network, and the degrees (u, v) the engine builds it at; summed in 3D as before, each was three times
+    // its skins' degree
+    private static readonly Dictionary<string, (Func<Net> Make, int UDegree, int VDegree)> ConsistentCases = new()
+    {
+        ["torus quarter, single-span arcs, 4 x 4"] = (() => TorusPatch(4, 4, 5, 1.5, 0, Math.PI / 2, 0, Math.PI / 2, 1, 1), 3, 3),
+        ["torus half, two-span arcs, 5 x 6"] = (() => TorusPatch(5, 6, 5, 1.5, 0, Math.PI, -Math.PI / 2, Math.PI / 2, 2, 2), 3, 3),
+        ["torus 270 degrees, 4 by 3 spans, 7 x 5"] = (() => TorusPatch(7, 5, 5, 2, 0, 1.5 * Math.PI, -0.7, 2.4, 4, 3), 3, 3),
+        ["torus two by two"] = (() => TorusPatch(2, 2, 5, 1.5, 0, Math.PI / 2, 0, Math.PI / 2, 1, 1), 2, 2),
+        ["sphere patch, 5 x 5"] = (() => SpherePatch(5, 5, 4, 0, Math.PI / 2, -0.6, 0.8, 1, 1), 3, 3),
+        ["sphere patch, 2 by 3 spans, 6 x 4"] = (() => SpherePatch(6, 4, 4, -1, 2, -1.2, 1.1, 2, 3), 3, 3),
+        ["cylinder: arcs and lines, 4 x 5"] = (() => CylinderPatch(4, 5), 3, 3),
+        ["matched rational cubics, 5 x 5"] = (() => Make(41, 5, 5, _ => 3, _ => 3, 6, Kind.BothMatched, (x, _) => 1.0 + 0.3 * Math.Sin(3 * x)), 3, 3),
+        ["matched rational, degrees 2 and 4, 4 x 6"] = (() => Make(42, 4, 6, _ => 2, _ => 4, 5, Kind.BothMatched, (x, _) => 1.0 + 0.5 * Math.Cos(2 * x + 0.3)), 3, 4),
+        ["matched rational, weights 0.1 to 10"] = (() => Make(43, 4, 5, _ => 3, _ => 3, 5, Kind.BothMatched, (x, _) => Math.Pow(10, Math.Sin(3 * x))), 3, 3),
+    };
+
+    [Theory]
+    [MemberData(nameof(ConsistentNetworks))]
+    public void A_consistently_weighted_network_is_summed_homogeneously_at_its_skins_degree(string name)
+    {
+        var (make, uDegree, vDegree) = ConsistentCases[name];
+        var n = make();
+        var (s, dp, dg) = Engine(n);
+        Say(name, $"engine deg {s.UDegree}x{s.VDegree} poles {s.UControlPointCount}x{s.VControlPointCount}, profiles {dp / Size:E2}, guides {dg / Size:E2} of the size");
+        Assert.Equal((uDegree, vDegree), (s.UDegree, s.VDegree));
+        Assert.True(dp <= 1e-12 * Size, $"profiles {dp}");
+        Assert.True(dg <= 1e-12 * Size, $"guides {dg}");
+
+        var g = Public(n).Value;
+        double independent = Independent(g, n.Profiles, n.Guides);
+        Say(name, $"facade deg {g.Surface.UDegree}x{g.Surface.VDegree} poles {g.Surface.UControlPointCount}x{g.Surface.VControlPointCount} approximate {g.IsApproximate}, deviation {g.Deviation.Value:E2}, independently {independent:E2}");
+        Assert.False(g.IsApproximate);
+        Assert.True(Math.Max(g.Surface.UDegree, g.Surface.VDegree) <= 4, "summed in 3D");
+        Assert.True(g.Deviation.Value <= 1e-12 * Size, $"{g.Deviation.Value}");
+        Assert.Equal(FigureBasis.Measured, g.Deviation.Basis);
+        Assert.True(independent <= 1e-11 * Size, $"{independent}");
+    }
+
+    [Fact]
+    public void A_consistent_network_whose_homogeneous_sum_fails_is_built_as_before()
+    {
+        // Matched rational quadratics with weights 1/3 to 3: consistent, but the scaled skins' or the sum's weights leave
+        // the allowed range, so the network is summed in 3D as before (decision 98001's fallback): degree 6, exact
+        double a = 2 + 104 % 5, b = 104 * 0.37;
+        var n = Make(104, 3, 3, _ => 2, _ => 2, 7, Kind.BothMatched, (x, _) => Math.Pow(3, Math.Sin(a * x + b)));
+        var g = Public(n).Value;
+        double independent = Independent(g, n.Profiles, n.Guides);
+        Say("fallback", $"deg {g.Surface.UDegree}x{g.Surface.VDegree} poles {g.Surface.UControlPointCount}x{g.Surface.VControlPointCount} approximate {g.IsApproximate} deviation {g.Deviation.Value:E2} independently {independent:E2}");
+        Assert.False(g.IsApproximate);
+        Assert.Equal((6, 6), (g.Surface.UDegree, g.Surface.VDegree));
+        Assert.True(g.Deviation.Value <= 1e-12 * Size, $"{g.Deviation.Value}");
+        Assert.True(independent <= 1e-11 * Size, $"{independent}");
     }
 }

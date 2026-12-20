@@ -109,7 +109,8 @@ public class GeomFill_Gordon_Test
         return new BSplineCurve3D(aPoles, aWeights, aKnots, aMults, 1, false, false);
     }
 
-    private static BSplineCurve3D makeRationalLineBSpline(Point3D theP1, Point3D theP2, int theDegree)
+    private static BSplineCurve3D makeRationalLineBSpline(Point3D theP1, Point3D theP2, int theDegree,
+                                                             double theMiddleWeight = 0.5)
     {
         NCollection_Array1<Point3D> aPoles = new(1, theDegree + 1);
         NCollection_Array1<double> aWeights = new(1, theDegree + 1);
@@ -117,7 +118,7 @@ public class GeomFill_Gordon_Test
         {
             double aRatio = (double)(aPoleIdx - 1) / theDegree;
             aPoles[aPoleIdx] = new Point3D(theP1.XYZ() * (1.0 - aRatio) + theP2.XYZ() * aRatio);
-            aWeights[aPoleIdx] = (aPoleIdx == (theDegree + 2) / 2) ? 0.5 : 1.0;
+            aWeights[aPoleIdx] = (aPoleIdx == (theDegree + 2) / 2) ? theMiddleWeight : 1.0;
         }
         NCollection_Array1<double> aKnots = new(1, 2);
         aKnots[1] = 0.0;
@@ -1337,29 +1338,31 @@ public class GeomFill_Gordon_Test
         Assert.Equal(NetworkSurface.ResultStatus.CurveCompatibilityFailed, aNetwork.Status());
     }
 
-    private static (NCollection_Array1<Curve3D> Profiles, NCollection_Array1<Curve3D> Guides) DegreeNineNetwork()
+    // Kerf: a network of rational lines of degree 24 whose middle weights differ from profile to profile, so its contact
+    // weights are inconsistent (decision 96101): lifting either family would pass degree 25. (Native's degree-9 network
+    // of identical rational lines overflowed only in the 3D sum, degree 27; it is consistent, and since decision 98001
+    // built at degree 9.)
+    private static (NCollection_Array1<Curve3D> Profiles, NCollection_Array1<Curve3D> Guides) DegreeOverflowNetwork()
     {
-        const int aDegree = 9;
-        return (Curves(makeRationalLineBSpline(new Point3D(0, 0, 0), new Point3D(1, 0, 0), aDegree),
-                       makeRationalLineBSpline(new Point3D(0, 0.5, 0), new Point3D(1, 0.5, 0), aDegree),
-                       makeRationalLineBSpline(new Point3D(0, 1, 0), new Point3D(1, 1, 0), aDegree)),
+        const int aDegree = 24;
+        return (Curves(makeRationalLineBSpline(new Point3D(0, 0, 0), new Point3D(1, 0, 0), aDegree, 0.5),
+                       makeRationalLineBSpline(new Point3D(0, 0.5, 0), new Point3D(1, 0.5, 0), aDegree, 0.3),
+                       makeRationalLineBSpline(new Point3D(0, 1, 0), new Point3D(1, 1, 0), aDegree, 0.7)),
                 Curves(makeRationalLineBSpline(new Point3D(0, 0, 0), new Point3D(0, 1, 0), aDegree),
                        makeRationalLineBSpline(new Point3D(0.5, 0, 0), new Point3D(0.5, 1, 0), aDegree),
                        makeRationalLineBSpline(new Point3D(1, 0, 0), new Point3D(1, 1, 0), aDegree)));
     }
 
+    private static NCollection_Array1<BSplineCurve3D?> RationalLines(int theDegree, bool isProfiles, params double[] theMiddleWeights) =>
+        BSplines([.. theMiddleWeights.Select((w, k) => isProfiles
+            ? makeRationalLineBSpline(new Point3D(0, 0.5 * k, 0), new Point3D(1, 0.5 * k, 0), theDegree, w)
+            : makeRationalLineBSpline(new Point3D(0.5 * k, 0, 0), new Point3D(0.5 * k, 1, 0), theDegree, w))]);
+
     [Fact]
     public void NetworkSurface_RationalDegreeOverflowReportsStatus()
     {
-        const int aDegree = 9;
-        NCollection_Array1<BSplineCurve3D?> aProfiles =
-          BSplines(makeRationalLineBSpline(new Point3D(0, 0, 0), new Point3D(1, 0, 0), aDegree),
-                   makeRationalLineBSpline(new Point3D(0, 0.5, 0), new Point3D(1, 0.5, 0), aDegree),
-                   makeRationalLineBSpline(new Point3D(0, 1, 0), new Point3D(1, 1, 0), aDegree));
-        NCollection_Array1<BSplineCurve3D?> aGuides =
-          BSplines(makeRationalLineBSpline(new Point3D(0, 0, 0), new Point3D(0, 1, 0), aDegree),
-                   makeRationalLineBSpline(new Point3D(0.5, 0, 0), new Point3D(0.5, 1, 0), aDegree),
-                   makeRationalLineBSpline(new Point3D(1, 0, 0), new Point3D(1, 1, 0), aDegree));
+        NCollection_Array1<BSplineCurve3D?> aProfiles = RationalLines(24, true, 0.5, 0.3, 0.7);
+        NCollection_Array1<BSplineCurve3D?> aGuides = RationalLines(24, false, 0.5, 0.5, 0.5);
         NCollection_Array1<double> aGuideParams = Halves();
         NetworkSurface aNetwork = new();
         aNetwork.Init(aProfiles, aGuides, Halves(), aGuideParams, makeIntersectionGrid(aProfiles, aGuideParams),
@@ -1367,6 +1370,37 @@ public class GeomFill_Gordon_Test
         aNetwork.Perform();
         Assert.False(aNetwork.IsDone);
         Assert.Equal(NetworkSurface.ResultStatus.RationalDegreeOverflow, aNetwork.Status());
+    }
+
+    [Fact]
+    public void NetworkSurface_ConsistentDegreeNineRationalNetworkIsSummedAtItsDegree()
+    {
+        // Kerf (decision 98001): native's overflow case, identical rational lines of degree 9: consistent weights, summed
+        // in homogeneous coordinates at degree 9 (native summed in 3D, degree 27, past 25, and refused). The lines are
+        // placed where the others reach at the network's parameters (their parametrization isn't uniform), so they meet
+        double Reach(double t) => makeRationalLineBSpline(new Point3D(0, 0, 0), new Point3D(1, 0, 0), 9).Value(t).X;
+        NCollection_Array1<BSplineCurve3D?> aProfiles =
+          BSplines([.. Enumerable.Range(0, 3).Select(k => makeRationalLineBSpline(new Point3D(0, Reach(0.5 * k), 0), new Point3D(1, Reach(0.5 * k), 0), 9))]);
+        NCollection_Array1<BSplineCurve3D?> aGuides =
+          BSplines([.. Enumerable.Range(0, 3).Select(k => makeRationalLineBSpline(new Point3D(Reach(0.5 * k), 0, 0), new Point3D(Reach(0.5 * k), 1, 0), 9))]);
+        NCollection_Array1<double> aGuideParams = Halves();
+        NetworkSurface aNetwork = new();
+        aNetwork.Init(aProfiles, aGuides, Halves(), aGuideParams, makeIntersectionGrid(aProfiles, aGuideParams),
+                      makeUnitWeightGrid(aProfiles, aGuideParams), global::Kerf.Engine.Foundation.Precision.Confusion(), false, false);
+        aNetwork.Perform();
+        Assert.True(aNetwork.IsDone, aNetwork.Status().ToString());
+        BSplineSurface aSurface = aNetwork.Surface();
+        Assert.Equal((9, 9), (aSurface.UDegree, aSurface.VDegree));
+        // The unit square at the same parameter as its lines: every curve's span sampled densely, peaks refined
+        double aMax = 0.0;
+        for (int k = 0; k < 3; ++k)
+        {
+            BSplineCurve3D aProfile = aProfiles[k + 1]!;
+            BSplineCurve3D aGuide = aGuides[k + 1]!;
+            aMax = Math.Max(aMax, GordonMixedNetworkTests.MaxOver(t => aSurface.Value(t, 0.5 * k).DistanceTo(aProfile.Value(t)), [0.0, 1.0]));
+            aMax = Math.Max(aMax, GordonMixedNetworkTests.MaxOver(t => aSurface.Value(0.5 * k, t).DistanceTo(aGuide.Value(t)), [0.0, 1.0]));
+        }
+        Assert.True(aMax <= 1e-14, $"{aMax}");
     }
 
     [Fact]
@@ -1408,7 +1442,7 @@ public class GeomFill_Gordon_Test
     [Fact]
     public void ApproximateFallbackCanRecoverRationalDegreeOverflow()
     {
-        (NCollection_Array1<Curve3D> aProfiles, NCollection_Array1<Curve3D> aGuides) = DegreeNineNetwork();
+        (NCollection_Array1<Curve3D> aProfiles, NCollection_Array1<Curve3D> aGuides) = DegreeOverflowNetwork();
         Gordon aGordon = new();
         aGordon.Init(aProfiles, aGuides, global::Kerf.Engine.Foundation.Precision.Confusion());
         aGordon.SetApproximationMode(Gordon.ApproximationMode.AllowApproximateFallback);
@@ -1434,10 +1468,11 @@ public class GeomFill_Gordon_Test
             {
                 double aVParam = (double)aVIdx / THE_NB_QUALITY_SAMPLES;
                 double aV = aVMin + aVParam * (aVMax - aVMin);
-                Point3D aProfilePoint = aProfiles.At(0).Value(aUParam);
-                Point3D aGuidePoint = aGuides.At(0).Value(aVParam);
-                Point3D anExpectedPoint = new(aProfilePoint.X, aGuidePoint.Y, 0.0);
-                aMaxDeviation = Math.Max(aMaxDeviation, aSurface.Value(aU, aV).DistanceTo(anExpectedPoint));
+                // Kerf: the lines' parametrizations differ from profile to profile (decision 98001's overflow network),
+                // so the surface is checked against the unit square itself: in its plane and inside it
+                Point3D aPoint = aSurface.Value(aU, aV);
+                double anOutside = Math.Max(Math.Max(-aPoint.X, aPoint.X - 1.0), Math.Max(-aPoint.Y, aPoint.Y - 1.0));
+                aMaxDeviation = Math.Max(aMaxDeviation, Math.Max(Math.Abs(aPoint.Z), anOutside));
             }
         }
         Assert.True(aMaxDeviation <= 0.002);
@@ -1446,7 +1481,7 @@ public class GeomFill_Gordon_Test
     [Fact]
     public void ExactOnlyReportsRationalDegreeOverflow()
     {
-        (NCollection_Array1<Curve3D> aProfiles, NCollection_Array1<Curve3D> aGuides) = DegreeNineNetwork();
+        (NCollection_Array1<Curve3D> aProfiles, NCollection_Array1<Curve3D> aGuides) = DegreeOverflowNetwork();
         Gordon aGordon = new();
         aGordon.Init(aProfiles, aGuides, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(Gordon.ApproximationMode.ExactOnly, aGordon.GetApproximationMode());

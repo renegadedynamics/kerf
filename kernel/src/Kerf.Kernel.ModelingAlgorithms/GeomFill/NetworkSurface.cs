@@ -384,12 +384,15 @@ internal class NetworkSurface
                                                         NCollection_Array1<double> profileParameters,
                                                         int vDegree, NCollection_Array1<double> vKnots,
                                                         NCollection_Array1<int> vMults,
-                                                        NCollection_Array1<double> vFlatKnots)
+                                                        NCollection_Array1<double> vFlatKnots,
+                                                        double[]? scales = null)
     {
         BSplineCurve3D baseProfile = profiles.At(0)!;
         // Kerf: a family of polynomial curves is skinned polynomially (decision 95901): interpolating its unit weights
-        // gave 1 within rounding, which made the skin rational and the network three times its curves' degree
-        bool isRational = HasRationalCurve(profiles);
+        // gave 1 within rounding, which made the skin rational and the network three times its curves' degree.
+        // Kerf: each curve's weights may be scaled by a constant of its own (decision 98001), the curve unchanged, so
+        // that the two families' homogeneous forms meet at the contacts
+        bool isRational = HasRationalCurve(profiles) || scales is not null;
         NCollection_Array2<Point3D> poles = new(1, baseProfile.ControlPointCount, 1, profiles.Length());
         NCollection_Array2<double> weights = new(1, baseProfile.ControlPointCount, 1, profiles.Length());
         NCollection_Array1<Point3D> column = new(1, profiles.Length());
@@ -404,7 +407,8 @@ internal class NetworkSurface
                 column.ChangeAt(profileIdx) = profiles.At(profileIdx)!.Pole(uPoleIdx);
                 if (columnWeights is not null)
                 {
-                    columnWeights.ChangeAt(profileIdx) = PoleWeight(profiles.At(profileIdx)!, uPoleIdx);
+                    columnWeights.ChangeAt(profileIdx) =
+                        PoleWeight(profiles.At(profileIdx)!, uPoleIdx) * (scales?[profileIdx] ?? 1.0);
                 }
             }
             if (!InterpolatePoles(vDegree, vFlatKnots, profileParameters, contactOrders, column,
@@ -433,11 +437,13 @@ internal class NetworkSurface
                                                       NCollection_Array1<double> guideParameters, int uDegree,
                                                       NCollection_Array1<double> uKnots,
                                                       NCollection_Array1<int> uMults,
-                                                      NCollection_Array1<double> uFlatKnots)
+                                                      NCollection_Array1<double> uFlatKnots,
+                                                      double[]? scales = null)
     {
         BSplineCurve3D baseGuide = guides.At(0)!;
-        // Kerf: polynomial guides are skinned polynomially, as the profiles are (decision 95901)
-        bool isRational = HasRationalCurve(guides);
+        // Kerf: polynomial guides are skinned polynomially, as the profiles are (decision 95901); each guide's weights
+        // may be scaled by a constant of its own (decision 98001)
+        bool isRational = HasRationalCurve(guides) || scales is not null;
         NCollection_Array2<Point3D> poles = new(1, guides.Length(), 1, baseGuide.ControlPointCount);
         NCollection_Array2<double> weights = new(1, guides.Length(), 1, baseGuide.ControlPointCount);
         NCollection_Array1<Point3D> row = new(1, guides.Length());
@@ -452,7 +458,7 @@ internal class NetworkSurface
                 row.ChangeAt(guideIdx) = guides.At(guideIdx)!.Pole(vPoleIdx);
                 if (rowWeights is not null)
                 {
-                    rowWeights.ChangeAt(guideIdx) = PoleWeight(guides.At(guideIdx)!, vPoleIdx);
+                    rowWeights.ChangeAt(guideIdx) = PoleWeight(guides.At(guideIdx)!, vPoleIdx) * (scales?[guideIdx] ?? 1.0);
                 }
             }
             if (!InterpolatePoles(uDegree, uFlatKnots, guideParameters, contactOrders, row, rowWeights))
@@ -939,9 +945,10 @@ internal class NetworkSurface
                                               ref NCollection_Array1<BSplineCurve3D?> guides,
                                               NCollection_Array1<double> guideParameters, SkinningBasis uBasis,
                                               NCollection_Array2<double> referenceWeights, out bool isLifted,
-                                              ref ResultStatus status)
+                                              out HomogeneousForm? homogeneous, ref ResultStatus status)
     {
         isLifted = false;
+        homogeneous = null;
         int nbGuides = guides.Size();
         int nbProfiles = profiles.Size();
         double[,] profileWeights = new double[nbGuides, nbProfiles];
@@ -987,6 +994,7 @@ internal class NetworkSurface
                     referenceWeights.ChangeAt(guideIdx, profileIdx) = profileWeights[guideIdx, profileIdx] * factor;
                 }
             }
+            homogeneous = MakeHomogeneousForm(profiles, guides, profileWeights, guideWeights);
             return true;
         }
 
@@ -1045,6 +1053,104 @@ internal class NetworkSurface
         }
         status = tooHigh ? ResultStatus.RationalDegreeOverflow : ResultStatus.RationalConstructionFailed;
         return false;
+    }
+
+    /// <summary>
+    /// Kerf (decision 98001): constant scales of each curve's weights that make a consistent network's two families
+    /// meet in homogeneous coordinates (profile i's weight at guide j equal to guide j's at profile i), and the
+    /// reference surface's contact weights, those common values.
+    /// </summary>
+    private sealed class HomogeneousForm
+    {
+        public required double[]? ProfileScales;
+        public required double[]? GuideScales;
+        public required NCollection_Array2<double> Weights;
+    }
+
+    // Kerf (decision 98001): how near 1 every scale of a polynomial family must be to be left at exactly 1 (its skin
+    // then polynomial): the same rounding allowance as the ratios' consistency
+    private const double UnitScaleTolerance = 1e-13;
+
+    /// <summary>
+    /// Kerf (decision 98001): for a network whose contact weight ratios R = w_j(v_i) / pi_i(u_j) are a product (checked
+    /// by the caller), the constants s_i (profiles) and t_j (guides) with s_i pi_i(u_j) = t_j w_j(v_i): s_i = R_0i / R_00
+    /// and t_j = 1 / R_j0, up to one common factor, chosen to leave a polynomial family's scales at 1. Multiplying a
+    /// curve's weights by a constant leaves the curve as it is, point for point; only its homogeneous form changes, and
+    /// with these the families agree in 4D at every contact, so the network can be summed there (MakeHomogeneousSum).
+    /// Null where a scale isn't an allowed weight factor.
+    /// </summary>
+    private static HomogeneousForm? MakeHomogeneousForm(NCollection_Array1<BSplineCurve3D?> profiles,
+                                                        NCollection_Array1<BSplineCurve3D?> guides,
+                                                        double[,] profileWeights, double[,] guideWeights)
+    {
+        int nbGuides = guides.Size();
+        int nbProfiles = profiles.Size();
+        double ratio00 = guideWeights[0, 0] / profileWeights[0, 0];
+        double[] profileScales = new double[nbProfiles];
+        double[] guideScales = new double[nbGuides];
+        for (int profileIdx = 0; profileIdx < nbProfiles; ++profileIdx)
+        {
+            profileScales[profileIdx] = guideWeights[0, profileIdx] / profileWeights[0, profileIdx] / ratio00;
+        }
+        for (int guideIdx = 0; guideIdx < nbGuides; ++guideIdx)
+        {
+            guideScales[guideIdx] = profileWeights[guideIdx, 0] / guideWeights[guideIdx, 0];
+        }
+        // One common factor is free: a polynomial family's first scale is made 1, so that where all its scales are 1
+        // (within rounding) its skin stays polynomial; profiles' first scale is 1 already
+        bool profilesPolynomial = !HasRationalCurve(profiles);
+        bool guidesPolynomial = !HasRationalCurve(guides);
+        if (guidesPolynomial && !profilesPolynomial)
+        {
+            double common = 1.0 / guideScales[0];
+            for (int profileIdx = 0; profileIdx < nbProfiles; ++profileIdx)
+            {
+                profileScales[profileIdx] *= common;
+            }
+            for (int guideIdx = 0; guideIdx < nbGuides; ++guideIdx)
+            {
+                guideScales[guideIdx] *= common;
+            }
+        }
+        foreach (double scale in profileScales)
+        {
+            if (!RationalWeights.IsAllowed(scale))
+            {
+                return null;
+            }
+        }
+        foreach (double scale in guideScales)
+        {
+            if (!RationalWeights.IsAllowed(scale))
+            {
+                return null;
+            }
+        }
+        double[]? keptProfileScales = profilesPolynomial && AllNearOne(profileScales) ? null : profileScales;
+        double[]? keptGuideScales = guidesPolynomial && AllNearOne(guideScales) ? null : guideScales;
+        NCollection_Array2<double> weights = new(1, nbGuides, 1, nbProfiles);
+        for (int guideIdx = 0; guideIdx < nbGuides; ++guideIdx)
+        {
+            for (int profileIdx = 0; profileIdx < nbProfiles; ++profileIdx)
+            {
+                // The profile's scaled weight; the guide's, t_j w_j(v_i), is the same within the consistency's rounding
+                weights.ChangeAt(guideIdx, profileIdx) =
+                    profileWeights[guideIdx, profileIdx] * (keptProfileScales?[profileIdx] ?? 1.0);
+            }
+        }
+        return new HomogeneousForm { ProfileScales = keptProfileScales, GuideScales = keptGuideScales, Weights = weights };
+    }
+
+    private static bool AllNearOne(double[] values)
+    {
+        foreach (double value in values)
+        {
+            if (!(Math.Abs(value - 1.0) <= UnitScaleTolerance))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>One-dimensional B-spline function, the lift's factor (decision 96101).</summary>
@@ -1259,6 +1365,94 @@ internal class NetworkSurface
                                   vBasis.Mults, uBasis.Degree, vBasis.Degree);
     }
 
+    /// <summary>
+    /// The three surfaces of the Gordon sum, aligned to common knots: the profile skin, the guide skin (each curve's
+    /// weights scaled by <paramref name="profileScales"/> / <paramref name="guideScales"/> where given, decision 98001)
+    /// and the reference surface through the contacts, with <paramref name="referenceWeights"/>, or without weights
+    /// where null (a polynomial network, decision 95901). Null, with the status, where a stage fails.
+    /// </summary>
+    private static (BSplineSurface Profile, BSplineSurface Guide, BSplineSurface Reference)? MakeSkinsAndReference(
+        NCollection_Array1<BSplineCurve3D?> profiles, NCollection_Array1<double> profileParameters, SkinningBasis vBasis,
+        NCollection_Array1<BSplineCurve3D?> guides, NCollection_Array1<double> guideParameters, SkinningBasis uBasis,
+        NCollection_Array2<Point3D> intersectionPoints, NCollection_Array2<double>? referenceWeights,
+        double[]? profileScales, double[]? guideScales, out ResultStatus status)
+    {
+        BSplineSurface? profileSurface = MakeProfileSkin(profiles, profileParameters, vBasis.Degree,
+                                                         vBasis.Knots, vBasis.Mults, vBasis.FlatKnots, profileScales);
+        if (profileSurface is null)
+        {
+            status = ResultStatus.SkinningFailed;
+            return null;
+        }
+
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+        Cancellation.ThrowIfRequested();
+        BSplineSurface? guideSurface = MakeGuideSkin(guides, guideParameters, uBasis.Degree, uBasis.Knots,
+                                                     uBasis.Mults, uBasis.FlatKnots, guideScales);
+        if (guideSurface is null)
+        {
+            status = ResultStatus.SkinningFailed;
+            return null;
+        }
+
+        // The reference surface starts from the same contact grid validated during preparation.
+        // Kerf: a network of polynomial curves whose contacts all weigh exactly 1 has a polynomial reference surface,
+        // interpolated without weights (decision 95901); native interpolated the unit weights as well, which left them 1
+        // within rounding, the reference rational and the network three times its curves' degree
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+        Cancellation.ThrowIfRequested();
+        BSplineSurface? referenceSurface =
+          referenceWeights is null
+            ? MakePolynomialReference(uBasis, vBasis, guideParameters, profileParameters, intersectionPoints)
+            : MakeReference(uBasis, vBasis, guideParameters, profileParameters, intersectionPoints, referenceWeights);
+        if (referenceSurface is null)
+        {
+            status = ResultStatus.ReferenceSurfaceFailed;
+            return null;
+        }
+
+        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+        Cancellation.ThrowIfRequested();
+        if (!AlignSurfaces(profileSurface, guideSurface, referenceSurface))
+        {
+            status = ResultStatus.KnotAlignmentFailed;
+            return null;
+        }
+        status = ResultStatus.Done;
+        return (profileSurface, guideSurface, referenceSurface);
+    }
+
+    /// <summary>
+    /// Kerf (decision 98001): a consistent network's skins built from its curves' scaled weights, its reference through
+    /// the common contact weights, and the three summed in homogeneous coordinates. Null where any of it fails (a skin's
+    /// interpolated weight or a weight of the sum not positive), for the caller to build the network as before.
+    /// </summary>
+    private static BSplineSurface? MakeScaledHomogeneousSum(NCollection_Array1<BSplineCurve3D?> profiles,
+                                                            NCollection_Array1<double> profileParameters,
+                                                            SkinningBasis vBasis, NCollection_Array1<BSplineCurve3D?> guides,
+                                                            NCollection_Array1<double> guideParameters, SkinningBasis uBasis,
+                                                            NCollection_Array2<Point3D> intersectionPoints,
+                                                            HomogeneousForm homogeneous)
+    {
+        try
+        {
+            if (MakeSkinsAndReference(profiles, profileParameters, vBasis, guides, guideParameters, uBasis,
+                                      intersectionPoints, homogeneous.Weights, homogeneous.ProfileScales,
+                                      homogeneous.GuideScales, out _) is not { } scaled)
+            {
+                return null;
+            }
+            // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
+            Cancellation.ThrowIfRequested();
+            return MakeHomogeneousSum(scaled.Profile, scaled.Guide, scaled.Reference);
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            // The scaled skins' interpolated weights may leave the allowed range where the unscaled ones don't
+            return null;
+        }
+    }
+
     private static BSplineSurface? MakeNetworkSurface(NCollection_Array1<BSplineCurve3D?> profiles,
                                                            NCollection_Array1<BSplineCurve3D?> guides,
                                                            NCollection_Array1<double> profileParameters,
@@ -1310,54 +1504,33 @@ internal class NetworkSurface
         // must agree with both families' weights at the contacts; where they can't, a family is lifted to weights that
         // do (decision 96101). OCCT takes the caller's weights, or all 1 for a mixed network, and misses a family.
         bool isLifted = false;
+        HomogeneousForm? homogeneous = null;
         if ((HasRationalCurve(profiles) || HasRationalCurve(aGuides))
             && !MakeConsistentWeights(ref profiles, profileParameters, vBasis, ref aGuides, aGuideParameters, uBasis,
-                                      referenceWeights, out isLifted, ref status))
+                                      referenceWeights, out isLifted, out homogeneous, ref status))
         {
             return null;
+        }
+        // Kerf: a consistently weighted rational network is summed in homogeneous coordinates too, at its skins' own
+        // degree, its curves' weights scaled to meet there (decision 98001); where a weight of that sum isn't positive,
+        // it is built as before, summed in 3D at three times the degree
+        if (homogeneous is not null
+            && MakeScaledHomogeneousSum(profiles, profileParameters, vBasis, aGuides, aGuideParameters, uBasis,
+                                        aIntersectionPoints, homogeneous) is { } consistentSum)
+        {
+            return consistentSum;
         }
         // (The surface skins below are built from the families as made consistent.)
-        BSplineSurface? profileSurface = MakeProfileSkin(profiles, profileParameters, vBasis.Degree,
-                                                         vBasis.Knots, vBasis.Mults, vBasis.FlatKnots);
-        if (profileSurface is null)
+        if (MakeSkinsAndReference(profiles, profileParameters, vBasis, aGuides, aGuideParameters, uBasis,
+                                  aIntersectionPoints,
+                                  !HasRationalCurve(profiles) && !HasRationalCurve(aGuides)
+                                      && AllUnitWeights(aIntersectionWeights) ? null : referenceWeights,
+                                  null, null, out ResultStatus skinStatus) is not { } skins)
         {
-            status = ResultStatus.SkinningFailed;
+            status = skinStatus;
             return null;
         }
-
-        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
-        Cancellation.ThrowIfRequested();
-        BSplineSurface? guideSurface = MakeGuideSkin(aGuides, aGuideParameters, uBasis.Degree, uBasis.Knots,
-                                                     uBasis.Mults, uBasis.FlatKnots);
-        if (guideSurface is null)
-        {
-            status = ResultStatus.SkinningFailed;
-            return null;
-        }
-
-        // The reference surface starts from the same contact grid validated during preparation.
-        // Kerf: a network of polynomial curves whose contacts all weigh exactly 1 has a polynomial reference surface,
-        // interpolated without weights (decision 95901); native interpolated the unit weights as well, which left them 1
-        // within rounding, the reference rational and the network three times its curves' degree
-        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
-        Cancellation.ThrowIfRequested();
-        BSplineSurface? referenceSurface =
-          !HasRationalCurve(profiles) && !HasRationalCurve(aGuides) && AllUnitWeights(aIntersectionWeights)
-            ? MakePolynomialReference(uBasis, vBasis, aGuideParameters, profileParameters, aIntersectionPoints)
-            : MakeReference(uBasis, vBasis, aGuideParameters, profileParameters, aIntersectionPoints, referenceWeights);
-        if (referenceSurface is null)
-        {
-            status = ResultStatus.ReferenceSurfaceFailed;
-            return null;
-        }
-
-        // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
-        Cancellation.ThrowIfRequested();
-        if (!AlignSurfaces(profileSurface, guideSurface, referenceSurface))
-        {
-            status = ResultStatus.KnotAlignmentFailed;
-            return null;
-        }
+        (BSplineSurface profileSurface, BSplineSurface guideSurface, BSplineSurface referenceSurface) = skins;
         // Kerf: a caller's time limit (Cancellation) is observed between the stages (decision 93404)
         Cancellation.ThrowIfRequested();
         // Kerf: a lifted network meets in homogeneous space, so the sum is taken there (decision 96101)
