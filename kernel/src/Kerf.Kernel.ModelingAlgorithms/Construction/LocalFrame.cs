@@ -88,13 +88,34 @@ internal static class LocalFrame
         Shape ToCopy(Shape given) =>
             copyOf.TryGetValue(given, out Shape copy) ? copy.Oriented(given.Orientation) : given;
 
-        Result<ShapeWithHistory<Shape>> made = operation(there.Shape, ToCopy);
+        // The copy's fits kept past their tolerance are recorded on their own, and said only if the copy's result is the one
+        // given: a copy that failed, its place taken by the run in place, leaves no warning of its own in that result
+        Result<ShapeWithHistory<Shape>> made;
+        (double Largest, double Tolerance, string What)? fits = null;
+        if (InexactFits.IsWatched)
+        {
+            using InexactFits.Scope attempt = InexactFits.WatchIsolated();
+            made = operation(there.Shape, ToCopy);
+            if (attempt.Recorded.Count > 0)
+            {
+                fits = (attempt.Recorded.Largest, attempt.Recorded.Tolerance, attempt.Recorded.What);
+            }
+        }
+        else
+        {
+            made = operation(there.Shape, ToCopy);
+        }
         if (!made.IsSuccess && inPlace() is { IsSuccess: true } here)
         {
             // Where the copy fails and the shape itself doesn't, the shape's result is taken: moving it never loses a result
             // (a sweep 1e8 away asked for 1e-7, whose path's poles the copy rounded by 7e-9, came out not valid near the
             // origin and valid, its faces' tolerance said, where it is)
             return here;
+        }
+        if (fits is { } fit)
+        {
+            // The worst of them, said as the copy's work would have said it
+            InexactFits.Report(fit.Largest, fit.Tolerance, fit.What);
         }
         var back = new Vector3D(-shift.X, -shift.Y, -shift.Z);
         string note = string.Create(CultureInfo.InvariantCulture,
