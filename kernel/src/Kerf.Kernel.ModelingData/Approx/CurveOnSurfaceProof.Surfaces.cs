@@ -64,7 +64,7 @@ internal static partial class CurveOnSurfaceProof
                 case OffsetSurface offset:
                     {
                         SurfaceModel? basis = Of(offset.BasisSurface, origin);
-                        return basis is null ? null : new OffsetSurfaceModel(basis, offset.Offset);
+                        return basis is null || !basis.HasDerivatives || !double.IsFinite(offset.Offset) ? null : new OffsetSurfaceModel(basis, offset.Offset);
                     }
 
                 default:
@@ -119,6 +119,9 @@ internal static partial class CurveOnSurfaceProof
         /// ∂S/∂v); <see cref="Outcome.Fail"/> where the kind has none modelled.
         /// </summary>
         public virtual Outcome ModelWithDerivatives(TaylorSpace space, in Taylor u, in Taylor v, List<Taylor[]> points) => Outcome.Fail;
+
+        /// <summary>Whether <see cref="ModelWithDerivatives"/> is modelled (an offset's basis must be).</summary>
+        public virtual bool HasDerivatives => true;
     }
 
     // a × b, models by constant intervals
@@ -488,6 +491,8 @@ internal static partial class CurveOnSurfaceProof
     {
         private readonly List<Taylor[]> _curve = new(2);
 
+        public override bool HasDerivatives => basis.HasDerivative;
+
         public override Outcome Model(TaylorSpace space, in Taylor u, in Taylor v, List<Taylor[]> points) => Evaluate(space, u, v, points, false);
 
         public override Outcome ModelWithDerivatives(TaylorSpace space, in Taylor u, in Taylor v, List<Taylor[]> points) => Evaluate(space, u, v, points, true);
@@ -536,6 +541,8 @@ internal static partial class CurveOnSurfaceProof
             _origin = origin;
             _axis = axis;
         }
+
+        public override bool HasDerivatives => _basis.HasDerivative;
 
         public static RevolutionModel? Of(CurveModel basis, Enclosure[] origin, in Direction3D direction)
         {
@@ -606,6 +613,9 @@ internal static partial class CurveOnSurfaceProof
     private sealed class OffsetSurfaceModel(SurfaceModel basis, double offset) : SurfaceModel
     {
         private readonly List<Taylor[]> _basis = new(2);
+
+        // An offset of an offset needs the basis's second derivatives (the constructors fold one into one offset)
+        public override bool HasDerivatives => false;
 
         public override Outcome Model(TaylorSpace space, in Taylor u, in Taylor v, List<Taylor[]> points)
         {

@@ -276,6 +276,9 @@ internal static partial class CurveOnSurfaceProof
         /// </summary>
         public virtual Outcome ComposeWithDerivative(TaylorSpace space, in Taylor t, List<Taylor[]> results) => Outcome.Fail;
 
+        /// <summary>Whether <see cref="ComposeWithDerivative"/> is modelled (an offset's basis must be).</summary>
+        public virtual bool HasDerivative => true;
+
         /// <summary>
         /// The coordinates and first derivative as models about <paramref name="middle"/> for the piece [a, b] of the
         /// curve's own parameter (an offset curve's basis), as <see cref="Model"/> takes the piece's spans.

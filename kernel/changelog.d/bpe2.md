@@ -8,4 +8,4 @@
   equivalent surface it evaluates as. Booleans' section edges on these surfaces, Unsupported before (so stated as
   measured), are now proved within their tolerances, or refuted where a tolerance understates. A curve or surface
   whose evaluation goes through a representation other than a full one stays Unsupported. Only an offset of an offset
-  curve is left unmodelled.
+  curve is left unmodelled, and the constructors never store one.

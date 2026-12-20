@@ -88,7 +88,7 @@ internal static partial class CurveOnSurfaceProof
         {
             CurveModel? basis = Of(curve.BasisCurve, origin);
             Direction3D v = curve.Direction;
-            return basis is null || basis is OffsetCurveModel || !double.IsFinite(curve.Offset)
+            return basis is null || !basis.HasDerivative || !double.IsFinite(curve.Offset)
                 ? null
                 : new OffsetCurveModel(basis, [Enclosure.Of(v.X), Enclosure.Of(v.Y), Enclosure.Of(v.Z)], curve.Offset);
         }
@@ -96,7 +96,7 @@ internal static partial class CurveOnSurfaceProof
         public static OffsetCurveModel? Of(OffsetCurve2D curve)
         {
             CurveModel? basis = Of(curve.BasisCurve);
-            return basis is null || basis is OffsetCurveModel || !double.IsFinite(curve.Offset) ? null : new OffsetCurveModel(basis, null, curve.Offset);
+            return basis is null || !basis.HasDerivative || !double.IsFinite(curve.Offset) ? null : new OffsetCurveModel(basis, null, curve.Offset);
         }
 
         public override int Dimension => _basis.Dimension;
@@ -123,6 +123,8 @@ internal static partial class CurveOnSurfaceProof
 
         // An offset of an offset needs the basis's second derivative: not modelled
         public override Outcome ComposeWithDerivative(TaylorSpace space, in Taylor t, List<Taylor[]> results) => Outcome.Fail;
+
+        public override bool HasDerivative => false;
 
         public override bool ModelWithDerivative(TaylorSpace space, double middle, double a, double b, List<Taylor[]> results) => false;
 

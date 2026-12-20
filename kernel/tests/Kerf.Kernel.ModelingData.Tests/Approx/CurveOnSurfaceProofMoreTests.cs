@@ -940,6 +940,21 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
         Assert.False(space.TryInverseSqrt(space.Affine(Enclosure.Of(1), Enclosure.Of(30)), out _));
     }
 
+    // An offset surface over an extrusion of an offset curve would need the curve's second derivative: Unsupported at
+    // once, not a budget of pieces spent
+    [Fact]
+    public void An_offset_needing_second_derivatives_is_unsupported_at_once()
+    {
+        var profile = new OffsetCurve3D(Wavy(0, 1, false, 1), 0.2, new Direction3D(0, 0, 1));
+        var surface = new OffsetSurface(new ExtrusionSurface(profile, s_extrusion), 0.1);
+        var curve = new LineCurve3D(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)));
+        var onSurface = new LineCurve2D(new Point2D(1, 0), new Direction2D(0, 1));
+        CurveOnSurfaceBound bound = CurveOnSurfaceProof.Of(curve, Placement.Identity, onSurface, surface, Placement.Identity, 0, 1, 1e-3);
+        output.WriteLine($"{bound.Verdict} ({bound.Pieces}) {bound.Reason}");
+        Assert.Equal(CurveOnSurfaceVerdict.Unsupported, bound.Verdict);
+        Assert.Equal(0, bound.Pieces);
+    }
+
     // An offset curve whose basis has a cusp (a degenerate tangent): never proved there, never a wrong bound
     [Fact]
     public void An_offset_at_a_degenerate_tangent_is_never_proved_there()

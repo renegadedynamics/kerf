@@ -96,17 +96,23 @@ internal sealed class TaylorSpace
         return new Taylor(terms, Enclosure.Of(0));
     }
 
-    /// <summary>f + g.</summary>
+    /// <summary>f + g (a term exactly 0 in either is the other's, exactly, so a sparse model stays sparse).</summary>
     public Taylor Add(in Taylor f, in Taylor g)
     {
         var terms = new Enclosure[Order + 1];
         for (int k = 0; k <= Order; k++)
         {
-            terms[k] = f.Terms[k] + g.Terms[k];
+            terms[k] = Sum(f.Terms[k], g.Terms[k]);
         }
 
-        return new Taylor(terms, f.Rest + g.Rest);
+        return new Taylor(terms, Sum(f.Rest, g.Rest));
     }
+
+    // x + y, exact where either is exactly 0 (outward rounding would widen 0 + 0 to ±the least double)
+    private static Enclosure Sum(Enclosure x, Enclosure y) => IsZero(x) ? y : IsZero(y) ? x : x + y;
+
+    // x·y, exactly 0 where either is exactly 0 (y finite)
+    private static Enclosure Product(Enclosure x, Enclosure y) => IsZero(x) || IsZero(y) ? Enclosure.Of(0) : x * y;
 
     /// <summary>f − g.</summary>
     public Taylor Subtract(in Taylor f, in Taylor g)
@@ -114,10 +120,10 @@ internal sealed class TaylorSpace
         var terms = new Enclosure[Order + 1];
         for (int k = 0; k <= Order; k++)
         {
-            terms[k] = f.Terms[k] - g.Terms[k];
+            terms[k] = Sum(f.Terms[k], Negate(g.Terms[k]));
         }
 
-        return new Taylor(terms, f.Rest - g.Rest);
+        return new Taylor(terms, Sum(f.Rest, Negate(g.Rest)));
     }
 
     /// <summary>f + c, c a constant interval.</summary>
@@ -134,10 +140,10 @@ internal sealed class TaylorSpace
         var terms = new Enclosure[Order + 1];
         for (int k = 0; k <= Order; k++)
         {
-            terms[k] = f.Terms[k] * c;
+            terms[k] = Product(f.Terms[k], c);
         }
 
-        return new Taylor(terms, f.Rest * c);
+        return new Taylor(terms, Product(f.Rest, c));
     }
 
     /// <summary>f·g: the terms past the order are folded into the remainder by their range.</summary>
@@ -149,8 +155,18 @@ internal sealed class TaylorSpace
         for (int i = 0; i <= lastF; i++)
         {
             Enclosure a = f.Terms[i];
+            if (IsZero(a))
+            {
+                continue;
+            }
+
             for (int j = 0; j <= lastG; j++)
             {
+                if (IsZero(g.Terms[j]))
+                {
+                    continue;
+                }
+
                 Enclosure product = a * g.Terms[j];
                 int k = i + j;
                 if (k <= Order)
@@ -189,16 +205,16 @@ internal sealed class TaylorSpace
         var terms = new Enclosure[Order + 1];
         for (int k = 0; k <= Order; k++)
         {
-            Enclosure term = f.Terms[k] * a;
+            Enclosure term = Product(f.Terms[k], a);
             if (k > 0)
             {
-                term = term + (f.Terms[k - 1] * b);
+                term = Sum(term, Product(f.Terms[k - 1], b));
             }
 
             terms[k] = term;
         }
 
-        Enclosure rest = (f.Terms[Order] * b) * _powers[Order + 1];
+        Enclosure rest = Product(Product(f.Terms[Order], b), _powers[Order + 1]);
         if (!IsZero(f.Rest))
         {
             rest = rest + (f.Rest * (a + (b * _powers[1])));
