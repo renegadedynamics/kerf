@@ -314,7 +314,7 @@ internal sealed class DxfWriter(DxfVersion version, LengthUnit unit, IReadOnlyLi
         Section("ENTITIES");
         foreach (DxfEntity entity in entities)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             Entity(entity, 0);
         }
 
@@ -465,7 +465,7 @@ internal sealed class DxfWriter(DxfVersion version, LengthUnit unit, IReadOnlyLi
         Section("ENTITIES");
         for (int i = 0; i < entities.Count; i++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             Entity(entities[i], entityHandles[i], modelRecord);
         }
 

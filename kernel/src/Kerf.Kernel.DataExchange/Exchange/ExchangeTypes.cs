@@ -148,7 +148,7 @@ public sealed record ModelNode
     private static Diagnostic? Collect(ModelNode node, Placement placement, Color color, MeshOptions? meshOptions, List<SceneItem> items,
                                        List<Diagnostic> warnings, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         color = node.Color ?? color;
         if (node.Shape is { } shape)
         {

@@ -156,7 +156,7 @@ public static class Step
         options ??= StepWriteOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
 
         // STEP holds solids and surfaces, not triangles: a mesh is written as the solid it bounds, its warnings with the
         // result, or the write fails with the mesh's own code (Swarf's request 38, decision 2809). It wrote an empty
@@ -259,7 +259,7 @@ public static class Step
         try
         {
             done = writer.Transfer(document, in parameters, ModelType.AsIs, null, new ProgressIndicator(cancellationToken, progress).Start());
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             if (options.Timestamp is var timestamp
                 && writer.Writer().Model().HeaderEntity(typeof(global::Kerf.Engine.Exchange.Step.Header.FileName)) is global::Kerf.Engine.Exchange.Step.Header.FileName fileName)
             {
@@ -271,7 +271,7 @@ public static class Step
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"The model couldn't be written as STEP ({FailureDiagnostics.PublicText(e)})."));
         }
 
@@ -843,7 +843,7 @@ public static class Step
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         ReadLimits limits = options.Limits;
         var report = new ParserLimitReport();
         var stepLimits = new ParserReadLimits { MaxFileSize = limits.MaxBytes, MaxRecords = limits.MaxEntities, MaxDepth = limits.MaxDepth, Report = report };
@@ -869,7 +869,7 @@ public static class Step
         try
         {
             var status = reader.ReadStream(name, stream, indicator.Start(), stepLimits);
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             // Kerf: the parser's limits refuse the data as such, not as a failure to read it (decision 1965)
             if (status != ReturnStatus.RetDone && report.Exceeded is { } limit)
             {
@@ -901,7 +901,7 @@ public static class Step
             // An approximation the translation or its healing keeps past its tolerance is said (decision 2797)
             using InexactFits.Scope fits = InexactFits.Watch();
             reader.Transfer(document, new ProgressIndicator(cancellationToken).Start());
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             Tree tree = document.ToTree();
             // The model's nodes counted before any is built, each shared one at every place it is placed: the same walk over
             // the same tree as the build's, memoised (Swarf's request 70, decision 2888)
@@ -937,20 +937,20 @@ public static class Step
         }
         catch (ReadLimitExceededException e)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, e.Message)
                 .WithValue("count", e.Count).WithValue(DiagnosticValue.Limit, e.Limit));
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<ModelNode>.Failure(ExchangeTree.BadData(e, "STEP"));
         }
         catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e))
         {
             // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
             // (Swarf's request 70, decision 2889)
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<ModelNode>.Failure(ExchangeTree.ReaderFault(e, "STEP"));
         }
     }

@@ -232,7 +232,8 @@ meet lie apart (a Straight loft's faces either side of a section meeting only al
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. The proof's work grows with the number
 of the surfaces' Bézier patches (sections of many points, many sections), and its budget with it, to a ceiling of a few
-seconds (decision 95601); it stops when the cancellation in force is cancelled, and at the loft's `TimeLimit`. Where an ellipse's or a B-spline's
+seconds (decision 95601); it stops when the cancellation in force is cancelled, and when the loft's work budget for its
+proofs is spent (decision 97503; `ModelLoftOptions.WorkLimitScale` raises it). Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
@@ -346,9 +347,12 @@ pieces, against the face its run of the section carries on (and, within the hold
 and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 3207, 3208 and 3210). Planes, spheres,
 cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
 reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
-`modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proofs run past
-`ModelLoftOptions.TimeLimit` (20 s by default; decision 3217): one clock for all the loft's proofs, its Curvature ends
-and its folds and crossings, every build and weight trial they run (decision 95602), the `time-limit` value the limit. A section lying off a B-spline or Bézier face it carries
+`modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proofs spend the loft's work budget
+(decision 97503, in place of 3217's 20 s time limit): one budget for all the loft's proofs, its Curvature ends and its
+folds and crossings, every build and weight trial they run (decision 95602), counted, not timed, so the same loft builds
+or is refused alike on every machine; the values `work` and `work-limit` say how much. `ModelLoftOptions.WorkLimitScale`
+(1 by default) multiplies every one of the loft's proof budgets: the work of all its proofs, the 4,096 pieces a
+Curvature end may take, and the fold proof's halvings and pieces. A section lying off a B-spline or Bézier face it carries
 on, within the hold distance (1e-6 · max(1, the section's size)) but further than a ten-thousandth of it, is brought onto
 the face before the loft is built (decision 3221): moved within its plane where it is planar (so a solid's cap stays
 flat), else to its nearest points on the face, at its own parameters, never further than the hold distance, and refitted
@@ -821,8 +825,11 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   a loop that halves its sphere with nothing to say which half. Anything else that keeps the surface from being used (a
   rim that bounds no region of it, such as a cylinder's end, where the cylinder goes on; a cap that can't be made, or
   measures off the loop) leaves the loop to the Coons patch or the plate.
-- **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
-  `modeling.patch-timed-out`, with the limit.
+- **Time.** A patch has no time limit (decision 97502); its work is bounded by its own budgets (the fill's finest grid,
+  the plate's degree and segments). The variational fill runs to its end and the plate is tried only where the fill
+  refuses, never chosen by the clock (decision 97505), so the same loop gives the same surface on every machine. Bound
+  the time with a token or `Cancellation.Within` (see *Long operations*): past it the patch throws
+  `TimeLimitExceededException`.
 - **`Enclose`** sews faces of any surface within its default tolerance (or `EncloseOptions.Tolerance`) into one solid, turned outward,
   and checks what it made. Faces that leave edges free fail `modeling.enclose-open`, the free edges its shapes, each
   opening listed (see *Sewing* below); an edge shared by more than two faces, `modeling.enclose-not-manifold`; faces that
@@ -1078,7 +1085,8 @@ Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), 
   swept along `directionB`, so it is measured, chosen among and refused as a projection is. The directions must differ,
   and no edge of `curveB` may be seen end on. `Report.Start` and `Report.End` say where along `curveA` the curve runs
   (less than all of it where the views overlap over only part of it).
-- **Time.** `Timeout` (none by default) ends either with `modeling.curve-timed-out`; without one the work is capped.
+- **Time.** No time limit (decision 97502): the work is capped, and a token or `Cancellation.Within` bounds the time
+  (a limit reached throws `TimeLimitExceededException`).
   A circle onto a plane or a cylinder takes about 13 ms (most of it the certified check on the face), a plane through
   a sphere about 3 ms, a plan circle with an elevation line about 14 ms (a curved elevation, swept as a general
   surface, about 150 ms).
@@ -1147,7 +1155,7 @@ What you get, and what is refused:
   fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
   the point and two of the curves). End them short of the tip on a curve across, and close the end another way.
 - More than 250,000 poles is refused (`modeling.network-too-complex`), refused before anything is built where a lower
-  bound from the curves' knots is far past it, otherwise counted once built; `Timeout` bounds the time.
+  bound from the curves' knots is far past it, otherwise counted once built; a token or `Cancellation.Within` bounds the time.
 - Closed curves of one family must start in the same place across the other: on the same curve, or between the same
   two. Otherwise the closed curves' seams don't line up, and it is refused (`modeling.network-seams-misaligned`).
 
@@ -1174,7 +1182,7 @@ if (made.TryGetValue(out var surface))
   the next; a closed network (a tube) is refused. Faces that bend differently at a corner are refused as for a `Patch`.
 - It takes about 1 to 2 s for a 4 x 4 network closing a gently curved hole, and about 4 to 16 s for strongly curved
   holes or inner curves rising well off the faces' surface (the fill needs its finer grids); inner curves leaving the
-  boundary too steeply for the fill are refused, never built off. Give it a `Timeout` to bound it.
+  boundary too steeply for the fill are refused, never built off. Bound it with `Cancellation.Within`.
 
 **Fitted within the tolerance, for previews and large networks.** The exact surface keeps every curve's knots, so
 curves with knots of their own make a large, slow surface. Ask for a fitted one instead:
@@ -1193,7 +1201,7 @@ if (made.TryGetValue(out var network))
 - Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
   point), never built exactly in its place. A `Tolerance` you give is used as given: for a preview, a looser one
   (say 0.01) takes fewer poles still.
-- Folds are proved absent, ripples warned of and `Timeout` observed, as for the exact surface. Arcs and other
+- Folds are proved absent, ripples warned of and cancellation observed, as for the exact surface. Arcs and other
   rational curves are fitted like any other, without `NetworkFit.ExactElseApproximate`.
 - A network with a closed curve (a tube) isn't fitted: it is built exactly, and `Report.Exact` is true. So is one
   whose curves end on a curve across them (within the tolerance) while others of their family run on past it.
@@ -1796,22 +1804,22 @@ is built, its face in two meeting at that point.
 
 **A chamfer OCCT can't build** at a corner of B-spline faces, as on a loft from a square to a circle, where its side
 faces turn tangent at the top, is built Kerf's own way and checked by its volume, in seconds rather than OCCT's fraction of
-one (that loft with every edge chamfered: about 5 s at 0.05, 11 to 14 s at lengths near 0.01). It has a time limit, 20 s by default: past it the
-chamfer fails with `modeling.chamfer-failed`, saying it couldn't be built within its time limit of so many seconds,
-and the kernel's `fillet.timed-out` among the diagnostics, followed by OCCT's own failure. A token or
-`Cancellation.Use` still stops it sooner, as a cancellation.
-
-The limit is wall-clock time, so a chamfer close to it can build on a quiet machine and fail on a busy one. Set it
-per call with `ChamferOptions.Timeout`: any positive `TimeSpan` up to 49 days raises or lowers it, and
-`Timeout.InfiniteTimeSpan` turns it off, leaving only a token to stop it. Zero, a negative time or one over 49 days is
-refused with an `ArgumentOutOfRangeException`.
+one (that loft with every edge chamfered: about 5 s at 0.05, 11 to 14 s at lengths near 0.01). Its work has a budget
+(decision 97504), counted in steps, not timed, so a chamfer builds or fails alike on every machine: past it the chamfer
+fails with `modeling.chamfer-failed`, saying it couldn't be built within its work budget of so many steps, and the
+kernel's `fillet.work-limit-reached` among the diagnostics (values `steps` and `work-limit`), followed by OCCT's own
+failure. `ChamferOptions.WorkLimitScale` (1 by default) multiplies the budget. There is no time limit (decision 97502): a
+token, `Cancellation.Use` or `Cancellation.Within` stops it, as a cancellation.
 
 ```csharp
 Sketch square = new Rectangle(10, 10);
 Sketch circle = Placement.Translation(0, 0, 10) * new Circle(4);
 Part loft = Loft([square, circle]).Value.Part;
-var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) });
-var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan });
+var more = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { WorkLimitScale = 4 });
+using (Cancellation.Within(TimeSpan.FromMinutes(2)))
+{
+    var bounded = Chamfer(loft, loft.Edges(), 0.05);   // TimeLimitExceededException past two minutes
+}
 ```
 
 **Chamfer edges before filleting what they run into.** A chamfer runs on along the edges tangent to its own, as a
@@ -2310,6 +2318,37 @@ operations run at once:
   round, once 118 s, as each heap's thread waits for its own processor; the workstation collector's stayed under 1.5 s.
   There, keep the workstation collector (the default), or try `GCNoAffinitize`.
 - `GCConserveMemory` and a heap mask over part of the processors didn't help.
+
+**Long operations: cancellation, time limits and budgets** (decisions 97501 to 97506). Kerf has no time limits of its
+own: a result depends only on its inputs, never on how busy the machine is. Long work is bounded by **work budgets**,
+counted (pieces, halvings, steps), the same on every machine; one spent is a loud refusal that names the budget and how
+much it was (a loft's `modeling.loft-not-proved` with `work` and `work-limit`, a chamfer's `fillet.work-limit-reached`),
+and the operation's `WorkLimitScale` raises it for one call (`ModelLoftOptions.WorkLimitScale`,
+`ChamferOptions.WorkLimitScale`; the kernel's `MeetingOptions.WorkLimit` is a count). **Time is the caller's to bound**:
+
+- `using (Cancellation.Use(token)) { … }` with a token the caller cancels (a "Stop" button), or
+- `using (Cancellation.Within(TimeSpan.FromSeconds(30))) { … }`, which cancels after the time. Past it the operation
+  running throws `TimeLimitExceededException`, an `OperationCanceledException` that names the limit, so a limit reached is
+  loud and told apart from a user's cancel (a plain `OperationCanceledException`). Scopes nest; the earliest limit stops
+  the work. `Cancellation.ThrowIfRequested()` does the same in a script's own long loops.
+
+A cancelled or time-limited operation changes nothing and has no result: **never cache it** as a failure, since the same
+call may finish given longer or on a quieter machine. A host such as Swarf should run long work off its UI thread, cancel
+it on each edit, and show a soft "still working… Stop?" prompt after a few seconds rather than cutting work off by time.
+
+```csharp
+try
+{
+    using (Cancellation.Within(TimeSpan.FromSeconds(30)))
+    {
+        var part = Loft([square, circle]).Value.Part;
+    }
+}
+catch (TimeLimitExceededException limit)
+{
+    Console.WriteLine($"Stopped after {limit.Limit.TotalSeconds} s; nothing was changed.");
+}
+```
 
 **Cancellation and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
 keeps its state in an `AsyncLocal`):

@@ -110,7 +110,7 @@ public static class Renderer
         KernelArgumentNullException.ThrowIfNull(camera);
         options ??= RenderOptions.Default;
         ViewTransform view = ViewTransform.Of(camera);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var rasteriser = new Rasteriser(view, options, vectors && Vector256.IsHardwareAccelerated, cancellationToken);
         foreach (SceneItem item in scene.Items)
         {
@@ -182,7 +182,7 @@ public static class Renderer
 
         public void Add(SceneItem item)
         {
-            _cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(_cancellationToken);
             ShapeMesh mesh = item.Mesh;
             Transform3D t = item.Transform;
             ReadOnlySpan<float> positions = mesh.NodePositions.Span, normals = mesh.Normals.Span;
@@ -519,7 +519,7 @@ public static class Renderer
 
             void Band(int band)
             {
-                _cancellationToken.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(_cancellationToken);
                 int y0 = band * _bandHeight, y1 = Math.Min(_height, y0 + _bandHeight);
                 int samples = (y1 - y0) * _width;
                 // From the shared pool, given back when the band is done: a band's buffers are its own while it has them
@@ -584,7 +584,7 @@ public static class Renderer
                 }
             }
 
-            _cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(_cancellationToken);
             return new RgbaImage(_options.Width, _options.Height, pixels);
         }
 

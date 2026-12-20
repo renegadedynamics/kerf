@@ -208,15 +208,21 @@ public sealed record ChamferOptions
     public TightCorners TightCorners { get; init; } = TightCorners.Refuse;
 
     /// <summary>
-    /// How long Kerf's own construction may take, where ChFi3d fails or makes something invalid and the chamfer's faces are
-    /// carried on until they meet instead (decisions 2179, 2185), or where a <see cref="ChamferMode.RollingBall"/> chamfer is built from
-    /// the fillet of its radius, the fillet included (decision 90703): no limit by default (<see cref="Timeout.InfiniteTimeSpan"/>,
-    /// decision 3116), so a result never depends on how busy the machine is and the caller's cancellation is the bound; any
-    /// positive time up to 49 days to set one. Past it the chamfer fails with <c>fillet.timed-out</c>. It's wall-clock time,
-    /// so a chamfer close to it can build on a quiet machine and fail on a busy one. The caller's own cancellation stops the
-    /// construction first, as a cancellation. Zero, a negative time or one over 49 days is refused.
+    /// How much more work than its budget Kerf's own construction may do, where ChFi3d fails or makes something invalid and
+    /// the chamfer's faces are carried on until they meet instead (decisions 2179, 2185), or where a
+    /// <see cref="ChamferMode.RollingBall"/> chamfer is built from the fillet of its radius (decision 90703): 1 by default,
+    /// the budget as it is (100,000 steps, decision 97504); 4 lets it take four times as many. Counted, not timed, so a
+    /// chamfer builds or is refused alike on every machine; past it the chamfer fails with <c>fillet.work-limit-reached</c>,
+    /// naming the budget. There is no time limit: a caller bounds the time with its token, or with
+    /// <see cref="Cancellation.Within"/>. Positive and finite; a scale under 1 is for tests.
     /// </summary>
-    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
+    /// <exception cref="ArgumentOutOfRangeException">The scale is zero, negative, NaN or infinite.</exception>
+    public double WorkLimitScale
+    {
+        get;
+        init => field = double.IsFinite(value) && value > 0 ? value
+            : throw new KernelArgumentOutOfRangeException(nameof(value), value, "A chamfer's work limit scale must be positive and finite.");
+    } = 1;
 }
 
 /// <summary>
@@ -324,13 +330,11 @@ public static class FilletOperations
         return Math.Clamp(Math.Sqrt(8 * Tolerances.Linear / largest), global::Kerf.Engine.Fillets.ChFi3d.SmoothAngle, 0.1);
     }
 
-    internal static Diagnostic LateFailure(TimeSpan limit) =>
-        Diagnostic.Error(FilletDiagnostics.TimedOut, "The chamfer couldn't be built: ChFi3d failed, and building its faces until they meet took longer than its limit of "
-                                    + limit.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)
-                                    + " s (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none).");
-
-    // The longest limit a deadline can have (CancellationTokenSource.CancelAfter's), about 49.7 days
-    private static readonly TimeSpan LongestTimeLimit = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
+    // Kerf's own construction spent its work budget (decision 97504): which budget, how much it was, and how to raise it
+    internal static Diagnostic SpentFailure(ChamferMeet.Budget budget, ChamferOptions options, string what) =>
+        Diagnostic.Error(FilletDiagnostics.WorkLimitReached, string.Create(CultureInfo.InvariantCulture,
+                $"The chamfer couldn't be built: {what} spent the whole of its work budget, {budget.Limit} steps ({ChamferMeet.MostSteps:N0} times ChamferOptions.WorkLimitScale, {options.WorkLimitScale:G6}), before it finished. Raise WorkLimitScale to let it go on, or try another length."))
+            .WithValue("steps", budget.Steps).WithValue("work-limit", budget.Limit);
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
@@ -767,8 +771,7 @@ public static class FilletOperations
 
         /// <summary>The shape with each edge chamfered as its spec says.</summary>
         /// <exception cref="ArgumentException">No edges, an edge or reference face not of the shape, a spec with no edge (a
-        /// <c>default</c> one), or a time limit (<see cref="ChamferOptions.Timeout"/>) other than
-        /// <see cref="Timeout.InfiniteTimeSpan"/> that isn't positive or is over 49 days.</exception>
+        /// <c>default</c> one).</exception>
         public Result<ShapeWithHistory<Shape>> Chamfer(IEnumerable<EdgeChamfer> edges, ChamferOptions? options = null,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
@@ -813,11 +816,6 @@ public static class FilletOperations
                 ChamferMode.RollingBall => ChamfMode.ClassicChamfer,
                 _ => throw new KernelArgumentOutOfRangeException(nameof(options), options.Mode, "An unknown chamfer mode."),
             };
-            if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeLimit))
-            {
-                throw new KernelArgumentOutOfRangeException(nameof(options), options.Timeout,
-                                                            "A chamfer's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
-            }
 
             // By a ball's radius: the chamfer by its contacts' distances where every edge's section is the same along it, and
             // otherwise the fillet of that radius with its sections' chords put back (lane SC2, decision 90703, placeholder)
@@ -1059,17 +1057,17 @@ public static class FilletOperations
                     return limit;
                 }
 
-                // Or its faces carried on until they meet, where it failed at a corner (units 15U, 15V), within its time limit
+                // Or its faces carried on until they meet, where it failed at a corner (units 15U, 15V), within its work budget
                 if (!options.CheckResult)
                 {
                     return outcome;
                 }
-                if (ChamferMeet.Build(solid, chamfer, specs, faces, options, out bool late, out ChamferMeet.Unproved? unproved) is { } met)
+                if (ChamferMeet.Build(solid, chamfer, specs, faces, options, out ChamferMeet.Budget? spent, out ChamferMeet.Unproved? unproved) is { } met)
                 {
                     meetBuilt = true;
                     return met;
                 }
-                return late ? new EngineOutcome(false, static () => default, Failure: LateFailure(options.Timeout), MoreFailures: Failures(outcome))
+                return spent is not null ? new EngineOutcome(false, static () => default, Failure: SpentFailure(spent, options, "ChFi3d failed, and building its faces until they meet"), MoreFailures: Failures(outcome))
                     : unproved is { } tooLittle ? new EngineOutcome(false, static () => default, Failure: UnprovedFailure(tooLittle, specs), MoreFailures: Failures(outcome))
                     : TangentEndFailure(solid, chamfer, specs) is { } tangentEnd ? new EngineOutcome(false, static () => default, Failure: tangentEnd, MoreFailures: Failures(outcome))
                     : outcome;
@@ -1132,9 +1130,9 @@ public static class FilletOperations
             // along it (with the wall as the edge's first face, the knife edge's chamfer was "Bad orientation of subshape" where with
             // the flat first ChFi3d fails and the section's cut is asked): the section's cut, held to its closed form, as where ChFi3d
             // fails, so the answer doesn't hang on which face is first (lane SC2, review 1's B1; decision 90702, placeholder). Not
-            // after a refusal before ChFi3d, nor where the time limit ran out or an edge was left out
+            // after a refusal before ChFi3d, nor where the work budget ran out or an edge was left out
             if (options.CheckResult && !done.IsSuccess && built is not null && !sectionAsked
-                && !done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TimedOut || d.Code == FilletDiagnostics.NotRounded)
+                && !done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.WorkLimitReached || d.Code == FilletDiagnostics.NotRounded)
                 && FilletLimits.SectionChamfer(solid, specs, faces, options) is { IsDone: true } bySection)
             {
                 Result<ShapeWithHistory<Shape>> sectioned = EngineOperation.Run<Shape>(_ => bySection, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result", Check);
@@ -1168,7 +1166,7 @@ public static class FilletOperations
             // limit run out stands
             if (options.CheckResult && done.IsFailure && done.Error!.Code != FilletDiagnostics.SelfIntersecting
                 && judged is not { AtLimit: true }
-                && !done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.TimedOut || d.Code == FilletDiagnostics.NotRounded))
+                && !done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.WorkLimitReached || d.Code == FilletDiagnostics.NotRounded))
             {
                 Edge[] cutEdges = [.. specs.Select(static s => s.Edge)];
                 double longest = specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0));
@@ -1206,9 +1204,9 @@ public static class FilletOperations
             }
 
             // What ChFi3d made is broken at a corner: its faces carried on until they meet instead, if that's proved (units 15U,
-            // 15V), within its time limit, under the caller's token. Not where what's broken is that construction's own, which
+            // 15V), within its work budget, under the caller's token. Not where what's broken is that construction's own, which
             // would build the same again and fail the same checks (unit 15AQ)
-            bool tooLong = false;
+            ChamferMeet.Budget? tooLong = null;
             ChamferMeet.Unproved? tooLittle = null;
             if (done.TryGetInvalid(out _) && built is not null && !meetBuilt)
             {
@@ -1246,7 +1244,7 @@ public static class FilletOperations
                 {
                     all = [.. all, Diagnostic.Error(FilletDiagnostics.Failed, ChamferOnSeam)];
                 }
-                return Result<ShapeWithHistory<Shape>>.Invalid(invalid, tooLong ? [LateFailure(options.Timeout), .. all]
+                return Result<ShapeWithHistory<Shape>>.Invalid(invalid, tooLong is not null ? [SpentFailure(tooLong, options, "ChFi3d's chamfer was broken at a corner, and building its faces until they meet"), .. all]
                                                              : tooLittle is { } refused ? [UnprovedFailure(refused, specs), .. all] : all);
             }
             return !done.IsSuccess && SeamEnded() ? Result<ShapeWithHistory<Shape>>.Failure([.. done.Diagnostics, Diagnostic.Error(FilletDiagnostics.Failed, ChamferOnSeam)]) : done;
@@ -2137,7 +2135,7 @@ public static class FilletOperations
 
     // The rolling-ball chamfer (decision 90703, placeholder): closed form where each edge's section is constant, else from the fillet;
     // fromFillet always from the fillet, for the tests to hold the two to each other. The fillet path is Kerf's own construction, so
-    // it runs under the options' time limit as ChamferMeet's does
+    // it runs under the options' work budget as ChamferMeet's does
     internal static Result<ShapeWithHistory<Shape>> RollingBallChamfer(Shape solid, EdgeChamfer[] given, ChamferOptions options, IProgress<double>? progress,
                                                                        CancellationToken cancellationToken, bool fromFillet = false)
     {
@@ -2175,7 +2173,7 @@ public static class FilletOperations
             }
         }
 
-        Result<ShapeWithHistory<Shape>> made = ChamferMeet.WithinLimit(options.Timeout, cancellationToken, token =>
+        Result<ShapeWithHistory<Shape>> made = ChamferMeet.WithinBudget(options, cancellationToken, token =>
         {
             var filletOptions = new FilletOptions { CheckResult = options.CheckResult };
             Result<ShapeWithHistory<Shape>> filleted = solid.Fillet(given.Select(static s => new EdgeFillet(s.Edge, s.Distance)), filletOptions, progress, token);
@@ -2194,11 +2192,9 @@ public static class FilletOperations
             double size = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
             return EngineOperation.Run<Shape>(_ => FilletLimits.BallChords(round, record, given, size), ChamferFailureDefault, progress, token,
                                               options.CheckResult ? "The chamfer's result" : null);
-        }, out bool late);
-        return late
-            ? Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(FilletDiagnostics.TimedOut,
-                $"The rolling-ball chamfer with a radius of {radius} couldn't be built: building it from the fillet of that radius took longer than its limit of "
-                + options.Timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture) + " s (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none).")
+        }, out ChamferMeet.Budget? spent);
+        return spent is not null
+            ? Result<ShapeWithHistory<Shape>>.Failure(SpentFailure(spent, options, $"the rolling-ball chamfer with a radius of {radius}, built from the fillet of that radius,")
                 .WithShapes(given.Select(static s => (Shape)s.Edge)))
             : made;
     }

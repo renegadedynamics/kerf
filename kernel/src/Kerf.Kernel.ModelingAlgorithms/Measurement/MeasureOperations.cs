@@ -1182,7 +1182,7 @@ public static class MeasureOperations
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var indicator = new ProgressIndicator(cancellationToken);
         var calc = new DistanceShapeShape();
         calc.SetDeflection(options.Deflection);
@@ -1195,11 +1195,11 @@ public static class MeasureOperations
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<DistanceResult>.Failure(OperationDiagnostics.FromException(e));
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         if (!calc.IsDone || calc.SolutionCount == 0)
         {
             return Result<DistanceResult>.Failure(Diagnostic.Error(MeasurementDiagnostics.DistanceFailed, "The distance between the shapes couldn't be computed."));

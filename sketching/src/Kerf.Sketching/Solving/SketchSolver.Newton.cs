@@ -75,7 +75,7 @@ internal static partial class SketchSolver
         var cancellation = Cancellation.Current;
         while (steps < MaxNewtonSteps && failures < MaxNewtonFailures)
         {
-            cancellation.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellation);
             steps++;
             for (int j = 0; j < n; j++)
                 hDiagonal[j] = (weighted is null || weighted[j] ? 1.0 : 0.0) + damping;

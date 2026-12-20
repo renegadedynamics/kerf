@@ -85,6 +85,8 @@ public class StiffArcLengthTests
         var edges = RationalLoft().Edges().ToList();
         var stiff = edges.Where(e => e.Length > 1e5).ToList();
         Assert.Equal(2, stiff.Count);
+        // A cost guard, its bound stretched by the machine's load now (LoadFactor), so the suites side by side don't fail it
+        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(0.5));
         var clock = Stopwatch.StartNew();
         foreach (var e in edges)
         {
@@ -94,7 +96,7 @@ public class StiffArcLengthTests
                 var start = clock.Elapsed;
                 var p = e.PositionAt(t);
                 // No single call near the second Swarf allows (it took up to 0.9 s, now about 15 ms)
-                Assert.True((clock.Elapsed - start).TotalSeconds < 0.5, $"PositionAt({t}) took {(clock.Elapsed - start).TotalSeconds:F2} s");
+                Assert.True(clock.Elapsed - start < bound, $"PositionAt({t}) took {(clock.Elapsed - start).TotalSeconds:F2} s against {bound.TotalSeconds:F2} s");
                 var truth = Truth(e, t, out double length);
                 // Within the length's precision (one part in 1e9) of the true point; it is about 1e-11 of the length
                 Assert.True(p.DistanceTo(truth) <= 1e-9 * length, $"t {t}: {p} against {truth}, {p.DistanceTo(truth) / length:E2} of {length}");

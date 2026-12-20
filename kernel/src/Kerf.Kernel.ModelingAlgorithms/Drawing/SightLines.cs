@@ -108,7 +108,7 @@ internal static class SightLines
         int wrong = 0, first = -1;
         foreach (SightSample s in samples)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             double length = s.Along.Magnitude;
             if (s.Chord < 2 * beside || !(length > 0) || Crosses(s.At, s.Visible ? slant : touching) != s.Visible)
             {
