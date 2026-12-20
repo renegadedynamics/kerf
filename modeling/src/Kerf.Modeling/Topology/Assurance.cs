@@ -282,15 +282,44 @@ public sealed class ShapeAssurance
     {
         if (factor == 1)
             return this;
+        return Scaled(factor, transform, new Dictionary<ShapeAssurance, ShapeAssurance>(ReferenceEqualityComparer.Instance));
+    }
+
+    // Each node of the tree once, its inputs' first, iteratively (histories may be thousands of steps deep), so no unscaled
+    // figure is left anywhere in it (round 4)
+    private ShapeAssurance Scaled(double factor, Transform3D transform, Dictionary<ShapeAssurance, ShapeAssurance> done)
+    {
         string note = string.Create(CultureInfo.InvariantCulture, $"; scaled by {factor:G6}");
-        return new ShapeAssurance(StepClass, _floor, Reason + note,
-                                  [.. Tolerances.Select(t => t with { Value = t.Value * factor })],
-                                  [.. Faces.Select(f => new FaceFigure(ShapeTransforms.Apply(f.Face, transform).Shape.As<Face>(),
-                                                                       f.Deviation with { Value = f.Deviation.Value * factor }, f.Against))],
-                                  [], Checks, Inputs, SettledByEdges, isVerified: false)
+        var stack = new Stack<(ShapeAssurance Node, bool Expanded)>();
+        stack.Push((this, false));
+        while (stack.Count > 0)
         {
-            Origin = Origin,
-        };
+            var (node, expanded) = stack.Pop();
+            if (done.ContainsKey(node))
+                continue;
+            if (ReferenceEquals(node, Unstated))
+            {
+                done[node] = node;
+                continue;
+            }
+            if (!expanded)
+            {
+                stack.Push((node, true));
+                foreach (var input in node.Inputs)
+                    if (!done.ContainsKey(input))
+                        stack.Push((input, false));
+                continue;
+            }
+            done[node] = new ShapeAssurance(node.StepClass, node._floor, node.Reason + note,
+                                            [.. node.Tolerances.Select(t => t with { Value = t.Value * factor })],
+                                            [.. node.Faces.Select(f => new FaceFigure(ShapeTransforms.Apply(f.Face, transform).Shape.As<Face>(),
+                                                                                      f.Deviation with { Value = f.Deviation.Value * factor }, f.Against))],
+                                            [], node.Checks, [.. node.Inputs.Select(i => done[i])], node.SettledByEdges, isVerified: false)
+            {
+                Origin = node.Origin,
+            };
+        }
+        return done[this];
     }
 
     /// <summary>A copy as <see cref="ModelShape.Verify"/> found it: its class, faces, edges and the inputs' as re-measured.</summary>
@@ -649,8 +678,11 @@ public sealed record AssuranceOptions
     }
 
     // The weakest class among the shapes a value holds, or null where it holds none (a measure, a point): an object its own;
-    // a kernel shape none, so Unverified (round 3); a list, or a record's properties (Kerf's own types, two levels deep), the
-    // weakest of their items'
+    // a kernel shape none, so Unverified (round 3); a list, a dictionary, a tuple, a key and value, or a record's
+    // properties (Kerf's own types), the weakest of their items'. Past the depth it can walk, or where a getter throws, a
+    // value is judged Unverified, never passed over (round 4)
+    private const int MaxDepth = 8;
+
     private static (AssuranceClass Class, string Reason)? ClassOfValue(object? value, int depth)
     {
         switch (value)
@@ -669,25 +701,48 @@ public sealed record AssuranceOptions
                 return null;
         }
         var type = value.GetType();
-        if (type.IsPrimitive || type.IsEnum || depth > 2)
+        if (type.IsPrimitive || type.IsEnum || value is decimal or DateTime or TimeSpan or Guid)
             return null;
+        if (depth > MaxDepth)
+            return (AssuranceClass.Unverified, "a value nested deeper than the requirement's check reads");
         (AssuranceClass Class, string Reason)? weakest = null;
         void Fold((AssuranceClass Class, string Reason)? found)
         {
             if (found is { } f && (weakest is null || f.Class > weakest.Value.Class))
                 weakest = f;
         }
-        if (value is System.Collections.IEnumerable items)
+        try
         {
-            foreach (var item in items)
-                Fold(ClassOfValue(item, depth + 1));
+            if (value is System.Runtime.CompilerServices.ITuple tuple)
+            {
+                for (int i = 0; i < tuple.Length; i++)
+                    Fold(ClassOfValue(tuple[i], depth + 1));
+                return weakest;
+            }
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
+            {
+                foreach (var property in RecordProperties(type))
+                    Fold(ClassOfValue(property.GetValue(value), depth + 1));
+                return weakest;
+            }
+            if (value is System.Collections.IEnumerable items)
+            {
+                foreach (var item in items)
+                    Fold(ClassOfValue(item, depth + 1));
+                return weakest;
+            }
+            // A value type that isn't a shape, a tuple or a pair (a point, a vector, a measure) holds no shape; a record is read
+            // once however often it is reached
+            if (type.IsValueType || type.Namespace?.StartsWith("Kerf", StringComparison.Ordinal) != true)
+                return null;
+            foreach (var property in RecordProperties(type))
+                Fold(ClassOfValue(property.GetValue(value), depth + 1));
             return weakest;
         }
-        if (type.Namespace?.StartsWith("Kerf", StringComparison.Ordinal) != true)
-            return null;
-        foreach (var property in RecordProperties(type))
-            Fold(ClassOfValue(property.GetValue(value), depth + 1));
-        return weakest;
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return (AssuranceClass.Unverified, "a value whose parts couldn't be read");
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Kerf's own result records, read only when a class is required.")]

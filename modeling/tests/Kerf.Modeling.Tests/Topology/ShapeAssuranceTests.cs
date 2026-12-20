@@ -350,9 +350,9 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
         Assert.NotEqual(AssuranceClass.Proved, verified.Value.Class);
         Assert.NotEqual(AssuranceClass.Exact, verified.Value.Class);
         // Found (round 2): the Boolean states two of its section edges' tolerances 0.3% under a distance the proof shows
-        // reached (1.07616e-6 against 1.07305e-6), 3.1e-9 mm: under the margin of round 3 (1e-9 of the part), so it reads
-        // Measured, not Proved, and the downgraded warning says why. Past the margin it would be loud and Unverified
+        // reached (1.07616e-6 against 1.07305e-6), 3.1e-9 mm: past the rounding margin of round 4, so loud and Unverified
         var understated = verified.Diagnostics.Where(d => d.Code == ModelingDiagnostics.AssuranceUnderstated).ToList();
+        Assert.NotEmpty(understated);
         if (understated.Count > 0)
         {
             Assert.Equal(AssuranceClass.Unverified, verified.Value.Class);
@@ -360,7 +360,7 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
             // Only the edges past the margin are counted: a measured one past by rounding isn't (round 3)
             var warning = Assert.Single(understated);
             Assert.True(warning.TryGetValue("count", out double count));
-            Assert.Equal(verified.Value.Edges.Count(e => e.Distance.Value > e.Tolerance * (1 + 1e-6) + 1e-9 * 40), (int)count);
+            Assert.Equal(verified.Value.Edges.Count(e => e.Distance.Value > e.Tolerance * (1 + 1e-6) + ToleranceRule.NumericFactor * 20), (int)count);
             Assert.All(unproved.Where(e => e.IsUnderstated), e => Assert.Equal(FigureBasis.AtLeast, e.Distance.Basis));
         }
         else
@@ -390,19 +390,22 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
     public void An_edge_past_its_tolerance_by_rounding_is_accepted_and_one_past_the_margin_is_not()
     {
         var edge = Line(P(0, 0, 0), P(10, 0, 0));
-        const double tolerance = 1.07305e-6, scale = 40;
+        const double tolerance = 1.07305e-6;
+        // The margin (round 4): a millionth of the tolerance and the numeric floor, 50 ε of the largest coordinate (20 mm)
+        double floor = ToleranceRule.NumericFactor * 20;
         // The near-tangent fuse's measured edge: 4e-16 over, 2e-11 relative: rounding, accepted (no false warning)
-        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance + 4e-16, FigureBasis.Measured), tolerance), scale));
-        // A refutation by less than the margin likewise
-        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance * (1 + 5e-7), FigureBasis.AtLeast), tolerance), scale));
-        // The fuse's proved excess, 3.1e-9 mm (0.3%), is under 1e-9 of a 40 mm part: accepted, the edge reads Measured
-        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1.07616e-6, FigureBasis.AtLeast), tolerance), scale));
-        // Past the margin: proved or measured, a 1% excess on a 1e-3 tolerance, and 4e-8 over on the fuse's
-        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1.01e-3, FigureBasis.AtLeast), 1e-3), scale));
-        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1.01e-3, FigureBasis.Measured), 1e-3), scale));
-        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance + 4.1e-8, FigureBasis.AtLeast), tolerance), scale));
+        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance + 4e-16, FigureBasis.Measured), tolerance), floor));
+        // A refutation by less than a millionth likewise
+        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance * (1 + 5e-7), FigureBasis.AtLeast), tolerance), floor));
+        // Past it: the fuse's proved 0.3% excess (3.1e-9 mm), a 1% excess, proved or measured
+        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1.07616e-6, FigureBasis.AtLeast), tolerance), floor));
+        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1.01e-3, FigureBasis.AtLeast), 1e-3), floor));
+        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1.01e-3, FigureBasis.Measured), 1e-3), floor));
+        // A kilometre out the floor is 1.1e-8 (50 ε of 1e6), the doubles' resolution there: 2e-8 past is understated, 5e-9 not
+        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1e-6 + 2e-8, FigureBasis.AtLeast), 1e-6), ToleranceRule.NumericFactor * 1e6));
+        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1e-6 + 5e-9, FigureBasis.AtLeast), 1e-6), ToleranceRule.NumericFactor * 1e6));
         // A proved figure is never understated
-        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance, FigureBasis.Proved), tolerance), scale));
+        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance, FigureBasis.Proved), tolerance), floor));
     }
 
     [Fact]

@@ -592,13 +592,16 @@ internal static class ModelShapeTransforms
         return Failures.Step(() =>
         {
             Assured.Keeps();
-            // Its figures and tolerances scale with it; its verified result is the original's, not this copy's (round 3)
-            return AppliedCore(shape, scale, toBase: true).WithAssurance(shape.AssuranceHeld?.Scaled(Math.Abs(factor), scale));
+            // Its figures and tolerances scale with it (AppliedCore, each child of an assembly too); its verified result is
+            // the original's, not this copy's (rounds 3 and 4)
+            return AppliedCore(shape, scale, toBase: true);
         });
     }
 
     internal static ModelShape Scaled(ModelShape shape, Vector3D factors, Point3D? center) =>
-        shape.IsEmpty ? shape.AsBaseKind() : Matrix(shape, ShapeTransforms.ScaleMatrix(shape.Shape, factors, center ?? shape.Placement.Origin), keepTypes: false);
+        // The same factor along every axis is a uniform scale, as Scaled(k) (round 4)
+        factors.X == factors.Y && factors.Y == factors.Z ? Scaled(shape, factors.X, center)
+        : shape.IsEmpty ? shape.AsBaseKind() : Matrix(shape, ShapeTransforms.ScaleMatrix(shape.Shape, factors, center ?? shape.Placement.Origin), keepTypes: false);
 
     internal static ModelShape Matrix(ModelShape shape, GeneralTransform3D matrix, bool keepTypes) =>
         shape.IsEmpty ? shape.AsBaseKind() : Failures.Step(() => MatrixCore(shape, matrix, keepTypes));
@@ -613,6 +616,9 @@ internal static class ModelShapeTransforms
         {
             var local = Local(assembly, transformation);
             var rebuilt = Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase));
+            // The assembly's own assurance scaled as its children's are (round 4)
+            if (Math.Abs(Math.Abs(transformation.ScaleFactor) - 1) > 1e-12)
+                rebuilt = (Assembly)rebuilt.WithAssurance(assembly.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
             // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 3120);
             // AsBaseKind clears it after one that isn't
             return toBase ? rebuilt.AsBaseKind() : rebuilt.MovedSinceBuilt(transformation);
@@ -628,6 +634,9 @@ internal static class ModelShapeTransforms
             var record = shape.History is { } before ? ShapeTransforms.ThroughTransform(before, moved) : null;
             result = shape.ThroughStep(TopoUtil.Downcast(built.Shape), record, moved, copies: true);
         }
+        // A scale carries the object's figures and tolerances scaled, never as they were (rounds 3 and 4)
+        if (Math.Abs(Math.Abs(transformation.ScaleFactor) - 1) > 1e-12)
+            result = result.WithAssurance(shape.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
         return toBase ? result.AsBaseKind() : result.MovedSinceBuilt(transformation);
     }
 
