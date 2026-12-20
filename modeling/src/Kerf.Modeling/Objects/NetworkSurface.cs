@@ -196,36 +196,42 @@ public enum NetworkFit
 /// <param name="Deviation">The largest distance between the surface and any curve, both ways, mm: each curve's points
 /// from the surface, and the surface's own curve along it (its iso-parametric line) from the curve. For a surface fitted
 /// within the tolerance (<see cref="NetworkFit.WithinTolerance"/>), no less than each refitted curve's distance from the
-/// curve given at matched parameters, measured densely and refined about its largest.</param>
+/// curve given at matched parameters, measured densely and refined about its largest. The curve's points are taken on
+/// its own knot spans, not the surface's; the iso is taken evenly in the surface's parameter, unrefined; and only peaks
+/// above a quarter of the largest are refined: <see cref="FigureBasis.AtLeast"/>, the true largest may be larger
+/// (decisions 97601, 97602). Asked tangent or curvature continuous (the variational fill), each boundary curve's figure
+/// is the patch's and each inner curve's the fill's dense measure: <see cref="FigureBasis.Measured"/>.</param>
 /// <param name="CornerGap">The largest gap at which a section and a rail were taken to meet, mm.</param>
 /// <param name="SectionsClosed">Whether the sections are closed, so the surface is closed across them (a tube).</param>
 /// <param name="RailsClosed">Whether the rails are closed, so the surface is closed along them.</param>
 /// <param name="PoleCount">The surface's poles.</param>
 /// <param name="Ripple">The largest bulge of a cell of the network from the Coons patch of its own four curves, over the
-/// cell's diagonal: 0 for a cell that is its Coons patch; past 0.25 is warned of.</param>
+/// cell's diagonal: 0 for a cell that is its Coons patch; past 0.25 is warned of. Taken on a 5 x 5 grid inside each cell,
+/// so <see cref="FigureBasis.AtLeast"/>: the truth may be larger (decision 97601). Null for the variational fill.</param>
 /// <param name="Sections">Each section, in the order given.</param>
 /// <param name="Rails">Each rail, in the order given.</param>
 /// <param name="TangentAngle">The largest angle between the surface and a face it was asked tangent or curvature continuous
 /// to (<see cref="NetworkSurfaceOptions.TangentTo"/>, <see cref="NetworkSurfaceOptions.CurvatureTo"/>), 0° to 180°, or null
 /// if none was.</param>
-/// <param name="CurvatureError">The largest curvature error along a boundary curve asked curvature continuous, relative, or
-/// null if none was.</param>
+/// <param name="CurvatureError">The largest curvature error along a boundary curve asked curvature continuous, relative
+/// (<see cref="FigureBasis.Measured"/>, as <see cref="PatchEdgeReport.CurvatureError"/>), or null if none was.</param>
 /// <remarks>Asked tangent or curvature continuous, the surface is the variational fill (decision 93401): <c>Exact</c> is
-/// false, <c>Deviation</c> is measured as for the exact surface (every curve both ways), and <c>Ripple</c> is NaN, as the
+/// false, <c>Deviation</c> is measured as for the exact surface (every curve both ways), and <c>Ripple</c> is null, as the
 /// fill has no cells of Gordon's isos to compare with Coons patches.</remarks>
-public sealed record NetworkSurfaceReport(bool Exact, double AppliedTolerance, double Deviation, double CornerGap,
-                                          bool SectionsClosed, bool RailsClosed, int PoleCount, double Ripple,
+public sealed record NetworkSurfaceReport(bool Exact, double AppliedTolerance, Figure Deviation, double CornerGap,
+                                          bool SectionsClosed, bool RailsClosed, int PoleCount, Figure? Ripple,
                                           ImmutableArray<NetworkCurveReport> Sections, ImmutableArray<NetworkCurveReport> Rails,
-                                          Angle? TangentAngle = null, double? CurvatureError = null);
+                                          Angle? TangentAngle = null, Figure? CurvatureError = null);
 
 /// <summary>One curve of a <see cref="NetworkSurface"/>'s network, and where it lies on the surface.</summary>
 /// <param name="Given">Its place in the list given, from 0.</param>
 /// <param name="Order">Its place across the surface, from 0: sections in the order the rails cross them, rails in the
 /// order the sections cross them.</param>
 /// <param name="Reversed">Whether it runs against the surface's direction along it.</param>
-/// <param name="Deviation">The largest distance between it and the surface, both ways, mm.</param>
+/// <param name="Deviation">The largest distance between it and the surface, both ways, mm, on the basis
+/// <see cref="NetworkSurfaceReport.Deviation"/> says.</param>
 /// <param name="TangentAngle">For a boundary curve asked tangent or curvature continuous to a face, the largest angle
 /// between the surface and that face along it, 0° to 180°; else null.</param>
 /// <param name="CurvatureError">For a boundary curve asked curvature continuous to a face, the largest curvature error along
-/// it, relative (as <see cref="PatchEdgeReport.CurvatureError"/>); else null.</param>
-public sealed record NetworkCurveReport(int Given, int Order, bool Reversed, double Deviation, Angle? TangentAngle = null, double? CurvatureError = null);
+/// it, relative (as <see cref="PatchEdgeReport.CurvatureError"/>, <see cref="FigureBasis.Measured"/>); else null.</param>
+public sealed record NetworkCurveReport(int Given, int Order, bool Reversed, Figure Deviation, Angle? TangentAngle = null, Figure? CurvatureError = null);

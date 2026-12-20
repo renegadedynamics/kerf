@@ -51,7 +51,7 @@ public class LoftEndsAdversarialTests
         var (bending, angle) = Across(made.Value.Part, up ? below : above, Circle(10 * s, 0), Up, 10 * s);
         Assert.InRange(angle, 0, 1e-7);
         Assert.InRange(bending, 0, 1e-6);
-        Assert.InRange(made.Value.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(made.Value.Report.Start!.CurvatureFromRequested!.Value.Value, 0, 1e-6);
     }
 
     [Theory]
@@ -227,7 +227,7 @@ public class LoftEndsAdversarialTests
             Assert.True(toF > 0.9e-3, $"built as F ({toF:G3} rad off it)");
             return;
         }
-        Assert.InRange(made.Value.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(made.Value.Report.Start!.CurvatureFromRequested!.Value.Value, 0, 1e-6);
         var (onB, onF) = Bends(made.Value.Surface, b, f, y, s);
         Assert.InRange(onB, 0, 1e-6);
         Assert.True(onF > 2e-6, $"bent as F ({onF:G3} off it)");
@@ -267,7 +267,7 @@ public class LoftEndsAdversarialTests
             Assert.True(toStrip > 0.9e-3, $"built as the strip ({toStrip:G3} rad off it)");
             return;
         }
-        Assert.InRange(made.Value.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(made.Value.Report.Start!.CurvatureFromRequested!.Value.Value, 0, 1e-6);
         var (onB, onStrip) = Bends(made.Value.Surface, b, strip, y, s);
         Assert.InRange(onB, 0, 1e-6);
         Assert.True(onStrip > 2e-6, $"bent as the strip ({onStrip:G3} off it)");

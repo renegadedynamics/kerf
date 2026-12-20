@@ -126,10 +126,10 @@ public sealed record Kerf.Modeling.BridgeEndReport : IEquatable<BridgeEndReport>
   public double CurvatureRateError { get; init; }
   public double Gap { get; init; }
 public sealed record Kerf.Modeling.BridgeReport : IEquatable<BridgeReport>
-  public BridgeReport(int Degree, BridgeEndReport Start, BridgeEndReport End, double MaxCurvature, int Inflections)
+  public BridgeReport(int Degree, BridgeEndReport Start, BridgeEndReport End, Figure MaxCurvature, int Inflections)
   public BridgeEndReport End { get; init; }
   public BridgeEndReport Start { get; init; }
-  public double MaxCurvature { get; init; }
+  public Figure MaxCurvature { get; init; }
   public int Degree { get; init; }
   public int Inflections { get; init; }
 public class Kerf.Modeling.CenterArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
@@ -688,6 +688,7 @@ public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public LoftLateralFaces LateralFaces { get; init; }
   public LoftReport.CenterlineReport? Centerline { get; init; }
   public int PoleCount { get; init; }
+  public required Figure PairingDeviation { get; init; }
   public required ImmutableArray<Angle> Twists { get; init; }
   public required ImmutableArray<LoftReport.Connector> Connectors { get; init; }
   public required ImmutableArray<Point3D> Seams { get; init; }
@@ -696,17 +697,16 @@ public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public required LoftReport.EndReport? End { get; init; }
   public required LoftReport.EndReport? Start { get; init; }
   public required LoftReport.OvershootReport Overshoot { get; init; }
-  public required double PairingDeviation { get; init; }
   public required int LateralFaceCount { get; init; }
 public sealed record Kerf.Modeling.LoftReport.CenterlineReport : IEquatable<LoftReport.CenterlineReport>
   public CenterlineReport()
   public Angle LargestBlendTilt { get; init; }
   public ImmutableArray<Angle> Tilts { get; init; }
   public required Angle LargestTilt { get; init; }
+  public required Figure Deviation { get; init; }
   public required ImmutableArray<Point3D> Crossings { get; init; }
   public required Point3D TightestPoint { get; init; }
   public required bool Fitted { get; init; }
-  public required double Deviation { get; init; }
   public required double TightestRadius { get; init; }
   public required double TightestRatio { get; init; }
 public sealed record Kerf.Modeling.LoftReport.Connector : IEquatable<LoftReport.Connector>
@@ -722,16 +722,16 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
   public Angle? AngleFromNormal { get; init; }
   public Angle? AngleFromRequested { get; init; }
+  public Figure? CurvatureAlongSection { get; init; }
+  public Figure? CurvatureFromRequested { get; init; }
+  public Figure? CurvatureFromRequestedBound { get; init; }
+  public Figure? SectionMoved { get; init; }
   public ImmutableArray<LoftReport.EndRun> Runs { get; init; }
   public Point3D? CurvatureAlongSectionAt { get; init; }
   public Point3D? CurvatureFromRequestedAt { get; init; }
   public Point3D? SectionMovedAt { get; init; }
   public SectionCondition Requested { get; init; }
   public bool? Proved { get; init; }
-  public double? CurvatureAlongSection { get; init; }
-  public double? CurvatureFromRequested { get; init; }
-  public double? CurvatureFromRequestedBound { get; init; }
-  public double? SectionMoved { get; init; }
   public double? Weight { get; init; }
 public sealed record Kerf.Modeling.LoftReport.EndRun : IEquatable<LoftReport.EndRun>
   public EndRun(int Loop, int Edge, Point3D From, Point3D To, int Face, LoftRunFound How, ImmutableArray<int> Passed)
@@ -751,20 +751,20 @@ public sealed record Kerf.Modeling.LoftReport.HoleChain : IEquatable<LoftReport.
   public int LateralFaceCount { get; init; }
 public sealed record Kerf.Modeling.LoftReport.OvershootReport : IEquatable<LoftReport.OvershootReport>
   public OvershootReport()
+  public required Figure Largest { get; init; }
   public required Point3D At { get; init; }
   public required bool Proved { get; init; }
-  public required double Largest { get; init; }
   public required int Span { get; init; }
 public sealed record Kerf.Modeling.LoftReport.RailReport : IEquatable<LoftReport.RailReport>
   public RailReport()
+  public required Figure CurvatureJump { get; init; }
+  public required Figure Deviation { get; init; }
+  public required Figure ParameterSpread { get; init; }
+  public required Figure Strain { get; init; }
   public required ImmutableArray<Point3D> Crossings { get; init; }
   public required bool Fitted { get; init; }
   public required bool TrimmedEnd { get; init; }
   public required bool TrimmedStart { get; init; }
-  public required double CurvatureJump { get; init; }
-  public required double Deviation { get; init; }
-  public required double ParameterSpread { get; init; }
-  public required double Strain { get; init; }
 public enum Kerf.Modeling.LoftRunFound
   Edge = 0
   Inside = 1
@@ -1167,11 +1167,11 @@ public static class Kerf.Modeling.ModelingDiagnostics
 public sealed class Kerf.Modeling.ModelingException : ResultFailureException, ISerializable
   public bool TryGetInvalid(out Shape invalid)
 public sealed record Kerf.Modeling.NetworkCurveReport : IEquatable<NetworkCurveReport>
-  public NetworkCurveReport(int Given, int Order, bool Reversed, double Deviation, Angle? TangentAngle = default, double? CurvatureError = default)
+  public NetworkCurveReport(int Given, int Order, bool Reversed, Figure Deviation, Angle? TangentAngle = default, Figure? CurvatureError = default)
   public Angle? TangentAngle { get; init; }
+  public Figure Deviation { get; init; }
+  public Figure? CurvatureError { get; init; }
   public bool Reversed { get; init; }
-  public double Deviation { get; init; }
-  public double? CurvatureError { get; init; }
   public int Given { get; init; }
   public int Order { get; init; }
 public enum Kerf.Modeling.NetworkFit
@@ -1195,8 +1195,11 @@ public sealed record Kerf.Modeling.NetworkSurfaceOptions : IEquatable<NetworkSur
   public double? Tolerance { get; init; }
   public static NetworkSurfaceOptions Default { get; }
 public sealed record Kerf.Modeling.NetworkSurfaceReport : IEquatable<NetworkSurfaceReport>
-  public NetworkSurfaceReport(bool Exact, double AppliedTolerance, double Deviation, double CornerGap, bool SectionsClosed, bool RailsClosed, int PoleCount, double Ripple, ImmutableArray<NetworkCurveReport> Sections, ImmutableArray<NetworkCurveReport> Rails, Angle? TangentAngle = default, double? CurvatureError = default)
+  public NetworkSurfaceReport(bool Exact, double AppliedTolerance, Figure Deviation, double CornerGap, bool SectionsClosed, bool RailsClosed, int PoleCount, Figure? Ripple, ImmutableArray<NetworkCurveReport> Sections, ImmutableArray<NetworkCurveReport> Rails, Angle? TangentAngle = default, Figure? CurvatureError = default)
   public Angle? TangentAngle { get; init; }
+  public Figure Deviation { get; init; }
+  public Figure? CurvatureError { get; init; }
+  public Figure? Ripple { get; init; }
   public ImmutableArray<NetworkCurveReport> Rails { get; init; }
   public ImmutableArray<NetworkCurveReport> Sections { get; init; }
   public bool Exact { get; init; }
@@ -1204,9 +1207,6 @@ public sealed record Kerf.Modeling.NetworkSurfaceReport : IEquatable<NetworkSurf
   public bool SectionsClosed { get; init; }
   public double AppliedTolerance { get; init; }
   public double CornerGap { get; init; }
-  public double Deviation { get; init; }
-  public double Ripple { get; init; }
-  public double? CurvatureError { get; init; }
   public int PoleCount { get; init; }
 public enum Kerf.Modeling.NumberDisplay
   Decimal = 0
@@ -1214,11 +1214,11 @@ public enum Kerf.Modeling.NumberDisplay
 public static class Kerf.Modeling.OffsetShorthands
   public static Part OffsetFaces(this Part part, IEnumerable<Face> faces, double distance)
 public sealed record Kerf.Modeling.Opening : IEquatable<Opening>
-  public Opening(ImmutableArray<Edge> Edges, Wire? Loop, double? Gap, Point3D? GapAt)
+  public Opening(ImmutableArray<Edge> Edges, Wire? Loop, Figure? Gap, Point3D? GapAt)
+  public Figure? Gap { get; init; }
   public ImmutableArray<Edge> Edges { get; init; }
   public Point3D? GapAt { get; init; }
   public Wire? Loop { get; init; }
-  public double? Gap { get; init; }
   public bool Contains(Edge edge)
 public static class Kerf.Modeling.Operations
   public static Curve Mirror(Curve shape, Frame3D about)
@@ -1407,15 +1407,15 @@ public enum Kerf.Modeling.PatchConstruction
   Quadric = 3
   Variational = 4
 public sealed record Kerf.Modeling.PatchEdgeReport : IEquatable<PatchEdgeReport>
-  public PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle, double? CurvatureError = default, Point3D? CurvatureErrorAt = default)
+  public PatchEdgeReport(Edge Boundary, Edge PatchEdge, Figure Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle, Figure? CurvatureError = default, Point3D? CurvatureErrorAt = default)
   public Angle? TangentAngle { get; init; }
   public Edge Boundary { get; init; }
   public Edge PatchEdge { get; init; }
   public Face? TangentTo { get; init; }
+  public Figure Deviation { get; init; }
+  public Figure? CurvatureError { get; init; }
   public PatchTangentMatch? Match { get; init; }
   public Point3D? CurvatureErrorAt { get; init; }
-  public double Deviation { get; init; }
-  public double? CurvatureError { get; init; }
 public sealed record Kerf.Modeling.PatchOptions : IEquatable<PatchOptions>
   public PatchOptions()
   public const double DefaultTolerance = 0.0001
@@ -1430,14 +1430,14 @@ public sealed record Kerf.Modeling.PatchOptions : IEquatable<PatchOptions>
   public int MaxSegments { get; init; }
   public static PatchOptions Default { get; }
 public sealed record Kerf.Modeling.PatchReport : IEquatable<PatchReport>
-  public PatchReport(PatchConstruction Construction, int Sides, double AppliedTolerance, double Deviation, Angle? TangentAngle, ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations, double? CurvatureError = default)
+  public PatchReport(PatchConstruction Construction, int Sides, double AppliedTolerance, Figure Deviation, Angle? TangentAngle, ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations, Figure? CurvatureError = default)
   public Angle? TangentAngle { get; init; }
+  public Figure Deviation { get; init; }
+  public Figure? CurvatureError { get; init; }
   public ImmutableArray<PatchEdgeReport> Edges { get; init; }
   public ImmutableArray<double> PointDeviations { get; init; }
   public PatchConstruction Construction { get; init; }
   public double AppliedTolerance { get; init; }
-  public double Deviation { get; init; }
-  public double? CurvatureError { get; init; }
   public int Sides { get; init; }
 public enum Kerf.Modeling.PatchTangentMatch
   Same = 0
@@ -1538,10 +1538,10 @@ public sealed record Kerf.Modeling.ProjectionOptions : IEquatable<ProjectionOpti
   public double? Tolerance { get; init; }
   public static ProjectionOptions Default { get; }
 public sealed record Kerf.Modeling.ProjectionReport : IEquatable<ProjectionReport>
-  public ProjectionReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double Start, double End)
+  public ProjectionReport(Figure Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double Start, double End)
+  public Figure Deviation { get; init; }
   public bool Exact { get; init; }
   public double AppliedTolerance { get; init; }
-  public double Deviation { get; init; }
   public double End { get; init; }
   public double Start { get; init; }
   public int Branches { get; init; }
@@ -1625,10 +1625,10 @@ public sealed record Kerf.Modeling.SectionCurveOptions : IEquatable<SectionCurve
   public double? Tolerance { get; init; }
   public static SectionCurveOptions Default { get; }
 public sealed record Kerf.Modeling.SectionCurveReport : IEquatable<SectionCurveReport>
-  public SectionCurveReport(double Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double? Start, double? End)
+  public SectionCurveReport(Figure Deviation, double AppliedTolerance, bool Exact, int Branches, int Pieces, double? Start, double? End)
+  public Figure Deviation { get; init; }
   public bool Exact { get; init; }
   public double AppliedTolerance { get; init; }
-  public double Deviation { get; init; }
   public double? End { get; init; }
   public double? Start { get; init; }
   public int Branches { get; init; }

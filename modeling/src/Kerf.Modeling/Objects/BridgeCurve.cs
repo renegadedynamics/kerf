@@ -71,9 +71,11 @@ public sealed record BridgeEndReport(GeometricContinuity Continuity, bool AtCurv
 /// to G2; 7 for G3 to G3).</param>
 /// <param name="Start">How it meets the start's curve.</param>
 /// <param name="End">How it meets the end's curve.</param>
-/// <param name="MaxCurvature">Its largest curvature, per mm, found by sampling and refining.</param>
+/// <param name="MaxCurvature">Its largest curvature, per mm, found by sampling and refining where it turns sharply, its
+/// peaks not refined: <see cref="FigureBasis.AtLeast"/>, the truth may be larger; an <see cref="FigureBasis.Exact"/> 0
+/// for a line (decision 97601).</param>
 /// <param name="Inflections">How many times it changes the way it bends (its binormal turning over).</param>
-public sealed record BridgeReport(int Degree, BridgeEndReport Start, BridgeEndReport End, double MaxCurvature, int Inflections);
+public sealed record BridgeReport(int Degree, BridgeEndReport Start, BridgeEndReport End, Figure MaxCurvature, int Inflections);
 
 /// <summary>
 /// A bridge between two curves: one Bézier from a point on one curve to a point on another, meeting each with the
@@ -243,7 +245,8 @@ internal static class Bridges
         var startReport = Measured(start.End, a, MeasuredFrame(curve, range.Minimum, 1), chord, 0);
         var endReport = Measured(end.End, b, MeasuredFrame(curve, range.Maximum, -1), chord, 1);
         var (most, inflections) = n == 1 ? (0.0, 0) : Shape(curve, chord);
-        return (edge, new BridgeReport(n, startReport, endReport, most, inflections));
+        // A line's is an exact 0; else sampled, not every peak refined: at least (decision 97601)
+        return (edge, new BridgeReport(n, startReport, endReport, new Figure(most, n == 1 ? FigureBasis.Exact : FigureBasis.AtLeast), inflections));
     }
 
     /// <summary>

@@ -147,7 +147,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     }
 
     private void Say(string name, NetworkSurface n, long ms) => output.WriteLine(FormattableString.Invariant(
-        $"{name}: {ms} ms, exact {n.Report.Exact}, deviation {n.Report.Deviation:G3} (T {n.Report.AppliedTolerance:G3}), angle {n.Report.TangentAngle?.Degrees:G3}°, curvature {n.Report.CurvatureError:G3}, poles {n.Report.PoleCount}"));
+        $"{name}: {ms} ms, exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3} (T {n.Report.AppliedTolerance:G3}), angle {n.Report.TangentAngle?.Degrees:G3}°, curvature {n.Report.CurvatureError?.Value:G3}, poles {n.Report.PoleCount}"));
 
     // ---- Holes closed tangent and curvature continuous ----
 
@@ -177,8 +177,12 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         double off = Off(face, sections.Concat(rails));
         output.WriteLine(FormattableString.Invariant($"curves from the face, here: {off:G3}; from the quadratic inside: {FromQuadratic(face, a, b):G3}"));
         Assert.True(off <= tolerance, $"{off}");
-        Assert.True(report.Deviation <= tolerance && off <= report.Deviation * 1.01 + 1e-12, $"{off} against the report's {report.Deviation}");
-        Assert.All(report.Sections.Concat(report.Rails), c => Assert.True(c.Deviation <= tolerance));
+        Assert.True(report.Deviation.Value <= tolerance && off <= report.Deviation.Value * 1.01 + 1e-12, $"{off} against the report's {report.Deviation.Value}");
+        Assert.All(report.Sections.Concat(report.Rails), c => Assert.True(c.Deviation.Value <= tolerance));
+        // The fill's figures densely measured; it has no Gordon cells, so no ripple (decision 97601)
+        Assert.Equal(FigureBasis.Measured, report.Deviation.Basis);
+        Assert.All(report.Sections.Concat(report.Rails), c => Assert.Equal(FigureBasis.Measured, c.Deviation.Basis));
+        Assert.Null(report.Ripple);
 
         // Tangent: the face's normal against the quadratic's along the hole
         double angle = Tangency(face, hole, a, b);
@@ -192,10 +196,11 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         if (curvature)
         {
             double here = Against(face, hole, Enumerable.Range(0, 4), a, b);
-            output.WriteLine(FormattableString.Invariant($"curvature here {here:G3}, report {report.CurvatureError:G3}"));
+            output.WriteLine(FormattableString.Invariant($"curvature here {here:G3}, report {report.CurvatureError?.Value:G3}"));
             Assert.True(here <= 1e-3, $"{here}");
-            Assert.True(report.CurvatureError <= 1e-3);
-            Assert.True(here <= 1.5 * report.CurvatureError!.Value + 1e-9);
+            Assert.True(report.CurvatureError?.Value <= 1e-3);
+            Assert.True(here <= 1.5 * report.CurvatureError!.Value.Value + 1e-9);
+            Assert.Equal(FigureBasis.Measured, report.CurvatureError!.Value.Basis);
         }
         else
             Assert.Null(report.CurvatureError);
@@ -220,7 +225,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         Assert.False(report.Exact);
         double off = Off(face, sections.Concat(rails));
         Assert.True(off <= report.AppliedTolerance, $"{off}");
-        Assert.True(report.Deviation <= report.AppliedTolerance && off <= report.Deviation * 1.01 + 1e-12, $"{off} against the report's {report.Deviation}");
+        Assert.True(report.Deviation.Value <= report.AppliedTolerance && off <= report.Deviation.Value * 1.01 + 1e-12, $"{off} against the report's {report.Deviation.Value}");
         double angle = Tangency(face, hole, a, b);
         output.WriteLine(FormattableString.Invariant($"angle here {angle:G3}°, report {report.TangentAngle?.Degrees:G3}°"));
         Assert.True(angle <= 0.01, $"{angle}");
@@ -277,7 +282,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         Assert.True(report.Exact);
         Assert.Null(report.TangentAngle);
         Assert.Null(report.CurvatureError);
-        Assert.True(double.IsFinite(report.Ripple));
+        Assert.True(report.Ripple is { } ripple && double.IsFinite(ripple.Value));
         Assert.All(report.Sections.Concat(report.Rails), c => Assert.True(c.TangentAngle is null && c.CurvatureError is null));
         // Exact through the quadratic's curves; the Gordon surface of these parabolas is the quadratic itself
         Assert.True(FromQuadratic(made.Value.Faces().Single(), 0.05, 0.02) <= 1e-9);
@@ -530,7 +535,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         var patch = Patch.Make(hole.Select(e => (IShape)e), new PatchOptions { TangentTo = [.. faces] });
         Assert.True(patch.IsSuccess, string.Join("; ", patch.Diagnostics));
         Assert.True(made.Value.Report.TangentAngle is { } angle && angle.Degrees <= 0.01, $"{made.Value.Report.TangentAngle}");
-        Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
         // The two surfaces agree inside: points of the patch over the hole's plan grid, from the network's face
         var face = made.Value.Faces().Single();
         var patched = patch.Value.Faces().Single();

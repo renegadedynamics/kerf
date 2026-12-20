@@ -236,7 +236,8 @@ public enum PatchTangentMatch
 /// <param name="AppliedTolerance">The tolerance applied, mm: the one given, or by default 1e-4, or 1e-5 times the loop's
 /// size if smaller; on a
 /// quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges' own tolerance (decision 3324).</param>
-/// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm. Inside, a plate with no face
+/// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm: the largest of
+/// <see cref="PatchEdgeReport.Deviation"/>, densely measured (<see cref="FigureBasis.Measured"/>, decision 97601). Inside, a plate with no face
 /// asked tangent is only as true as this: it lies about 2.5 times it at most from the plate of the exact loop, as far as its
 /// response check shows (an estimate), which may be more than the tolerance (decision 3325).</param>
 /// <param name="TangentAngle">
@@ -247,14 +248,16 @@ public enum PatchTangentMatch
 /// <param name="PointDeviations">Each point asked, its distance from the patch's face (within its boundary), mm.</param>
 /// <param name="CurvatureError">The largest curvature error along an edge asked curvature continuous
 /// (<see cref="PatchOptions.CurvatureTo"/>), relative, or null if none was: see <see cref="PatchEdgeReport.CurvatureError"/>.</param>
-public sealed record PatchReport(PatchConstruction Construction, int Sides, double AppliedTolerance, double Deviation, Angle? TangentAngle,
-                                 ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations, double? CurvatureError = null);
+public sealed record PatchReport(PatchConstruction Construction, int Sides, double AppliedTolerance, Figure Deviation, Angle? TangentAngle,
+                                 ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations, Figure? CurvatureError = null);
 
 /// <summary>One edge of a <see cref="Patch"/>'s loop, and the patch's edge along it.</summary>
 /// <param name="Boundary">The edge given; once the patch is moved or mirrored, a copy of it moved with the patch.</param>
 /// <param name="PatchEdge">The patch's own edge along it (one edge may run along several given, as a Coons patch's side),
 /// the same shape as the patch's after any move or mirror.</param>
-/// <param name="Deviation">The largest distance between the two, both ways, mm.</param>
+/// <param name="Deviation">The largest distance between the two, both ways, mm: measured on every knot span of every curve
+/// and surface along them, every local peak refined (decision 96601), so <see cref="FigureBasis.Measured"/>, the largest
+/// found, not a proved bound (decision 97601).</param>
 /// <param name="TangentTo">The face it was asked tangent to, or curvature continuous to, or null; once the patch is moved or mirrored, a copy of it
 /// moved with the patch (<see cref="Patch.Options"/> holds the face as given).</param>
 /// <param name="Match">How it was found on that face, or null.</param>
@@ -262,8 +265,9 @@ public sealed record PatchReport(PatchConstruction Construction, int Sides, doub
 /// <param name="CurvatureError">Where the edge was asked curvature continuous to that face, the largest difference
 /// between the patch's and the face's normal curvatures along it, over every direction at each point, relative to the
 /// larger of the two surfaces' largest curvatures there and one over the loop's size (the formula of Kerf's continuity
-/// rule, decision 93101), held to <see cref="PatchOptions.CurvatureTolerance"/>; else null.</param>
+/// rule, decision 93101), held to <see cref="PatchOptions.CurvatureTolerance"/>, measured as <paramref name="Deviation"/> is
+/// (<see cref="FigureBasis.Measured"/>); else null.</param>
 /// <param name="CurvatureErrorAt">Where along the edge <paramref name="CurvatureError"/> is largest, or null; once the patch is
 /// moved or mirrored, moved with it.</param>
-public sealed record PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle,
-                                     double? CurvatureError = null, Point3D? CurvatureErrorAt = null);
+public sealed record PatchEdgeReport(Edge Boundary, Edge PatchEdge, Figure Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle,
+                                     Figure? CurvatureError = null, Point3D? CurvatureErrorAt = null);

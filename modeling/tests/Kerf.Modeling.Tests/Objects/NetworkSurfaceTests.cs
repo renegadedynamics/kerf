@@ -48,7 +48,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     }
 
     private void Say(string name, NetworkSurface n) => output.WriteLine(FormattableString.Invariant(
-        $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation:G3}, tolerance {n.Report.AppliedTolerance:G3}, gap {n.Report.CornerGap:G3}, poles {n.Report.PoleCount}, ripple {n.Report.Ripple:G3}"));
+        $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3}, tolerance {n.Report.AppliedTolerance:G3}, gap {n.Report.CornerGap:G3}, poles {n.Report.PoleCount}, ripple {n.Report.Ripple?.Value:G3}"));
 
     private static NetworkSurface Built(Result<NetworkSurface> made)
     {
@@ -82,7 +82,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Assert.True(network.Report.Exact);
         foreach (var p in Grid(network))
             Assert.True(Math.Abs(p.Z - p.X * p.Y / 10) <= 1e-9, $"{p}: z {p.Z} against {p.X * p.Y / 10}");
-        Assert.True(network.Report.Deviation <= 1e-9);
+        Assert.True(network.Report.Deviation.Value <= 1e-9);
         Assert.True(Off(network, sections.Concat(rails)) <= 1e-9);
         Assert.True(network.Faces().Single().Area > 100);
         Assert.Equal(n, network.Report.Sections.Length);
@@ -161,7 +161,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Say("sphere 5x5, exact", network);
         Assert.True(network.Report.Exact);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkApproximate);
-        Assert.True(network.Report.Deviation <= 1e-9 * r, $"{network.Report.Deviation}");
+        Assert.True(network.Report.Deviation.Value <= 1e-9 * r, $"{network.Report.Deviation.Value}");
         double off = Off(network, sections.Concat(rails));
         output.WriteLine(FormattableString.Invariant($"measured here: {off:G3}"));
         Assert.True(off <= 1e-9 * r, $"{off}");
@@ -170,7 +170,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Curve3D C(Edge e) { e.TryGetCurve(out var c, out var range); return new TrimmedCurve3D(c!, range.Minimum, range.Maximum); }
         var exact = Surfaces.Gordon(sections.Select(C).ToList(), rails.Select(C).ToList(), 1e-4).Value;
         Assert.False(exact.IsApproximate);
-        Assert.True(exact.Deviation <= 1e-9 * r, $"{exact.Deviation}");
+        Assert.True(exact.Deviation.Value <= 1e-9 * r, $"{exact.Deviation.Value}");
         var (ub, vb) = exact.Surface.Bounds;
         double offSphere = exact.ProfileParameters.Concat(exact.GuideParameters).Select((_, k) => k).Max(k =>
             Enumerable.Range(0, 401).Max(i =>
@@ -187,7 +187,12 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         double sphere = Grid(network, 40).Max(p => Math.Abs(p.DistanceTo(Point3D.Origin) - r));
         output.WriteLine(FormattableString.Invariant($"off the sphere: {sphere:G3} ({sphere / r:P3} of the radius)"));
         Assert.True(sphere < 0.01 * r);
-        Assert.True(network.Report.Ripple < NetworkBuilder.RippleLimit);
+        Assert.True(network.Report.Ripple?.Value < NetworkBuilder.RippleLimit);
+        // The curve's spans only, the iso evenly, peaks over a quarter refined; the ripple on a 5 x 5 grid a cell: at least
+        // (decisions 97601, 97602)
+        Assert.Equal(FigureBasis.AtLeast, network.Report.Deviation.Basis);
+        Assert.All(network.Report.Sections.Concat(network.Report.Rails), c => Assert.Equal(FigureBasis.AtLeast, c.Deviation.Basis));
+        Assert.Equal(FigureBasis.AtLeast, network.Report.Ripple!.Value.Basis);
     }
 
     [Fact]
@@ -208,7 +213,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         var network = Built(made);
         Say("polynomial sections, rational rails", network);
         Assert.True(network.Report.Exact);
-        Assert.True(network.Report.Deviation <= 1e-9 * 10, $"{network.Report.Deviation}");
+        Assert.True(network.Report.Deviation.Value <= 1e-9 * 10, $"{network.Report.Deviation.Value}");
         Assert.True(Off(network, sections.Concat(rails)) <= 1e-9 * 10);
     }
 
@@ -364,8 +369,8 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
             var network = Built(made);
             Assert.True(network.Report.AppliedTolerance == 1e-4);
             Assert.Equal(lift, network.Report.CornerGap, 1e-12); // the largest of the three gaps, at y = 0
-            Assert.True(network.Report.Deviation <= 1e-4);
-            Assert.True(Off(network, sections.Concat(rails)) <= network.Report.Deviation + 1e-9);
+            Assert.True(network.Report.Deviation.Value <= 1e-4);
+            Assert.True(Off(network, sections.Concat(rails)) <= network.Report.Deviation.Value + 1e-9);
             return;
         }
         // The lifted rail's gap to each section. At y = 5 and 10 the two are skew lines whose common normal's feet lie
@@ -397,8 +402,8 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Say("lifted 0.005, tolerance 0.1", network);
         Assert.Equal(0.1, network.Report.AppliedTolerance);
         Assert.Equal(lift, network.Report.CornerGap, 1e-12);
-        Assert.True(network.Report.Deviation <= 0.1);
-        Assert.True(Off(network, sections.Concat(rails)) <= network.Report.Deviation + 1e-9);
+        Assert.True(network.Report.Deviation.Value <= 0.1);
+        Assert.True(Off(network, sections.Concat(rails)) <= network.Report.Deviation.Value + 1e-9);
         // Given smaller than the default, also as given
         var (exactSections, exactRails) = Saddle(3, 3);
         var tight = Built(NetworkSurface.Make(Shapes(exactSections), Shapes(exactRails), new NetworkSurfaceOptions { Tolerance = 1e-7 }));
@@ -624,7 +629,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Say("wavy", network);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkRipples);
         Assert.Equal(Severity.Warning, warning.Severity);
-        Assert.True(warning.TryGetValue("ripple", out var ripple) && ripple > 0.25 && ripple == network.Report.Ripple);
+        Assert.True(warning.TryGetValue("ripple", out var ripple) && ripple > 0.25 && ripple == network.Report.Ripple?.Value);
         output.WriteLine(warning.Message);
     }
 

@@ -452,8 +452,9 @@ public static partial class Surfaces
             // The surface from its prepared curves, plus the prepared curves from those given where they were rebuilt
             double deviation = Math.Max(Math.Max(report.MaxProfileDeviation, report.MaxGuideDeviation), report.MaxApproximationDeviation)
                                + report.MaxReparametrizationDeviation;
+            // Measured (decision 97601): every knot span of the curve and of the surface along it, every peak refined
             return new GordonSurface(surface, report.IsApproximate, report.MaxContactGap,
-                                     [.. gordon.ProfileParameters()], [.. gordon.GuideParameters()], deviation);
+                                     [.. gordon.ProfileParameters()], [.. gordon.GuideParameters()], new Figure(deviation, FigureBasis.Measured));
         }
         catch (Exception caught) when (Engine.Foundation.Refusal.IsFailure(caught))
         {
@@ -496,10 +497,10 @@ public static partial class Surfaces
 /// <param name="Deviation">The largest distance found between a curve and the surface's iso line where it lies, at the same
 /// parameter (decision 96102): the curves as the engine prepared them (reparametrized to the shared parameters), each
 /// sampled on every knot span of its own and of the surface's, several points a span, every peak refined. Sampled, so
-/// the largest found, not a proved bound.</param>
+/// the largest found, not a proved bound: <see cref="FigureBasis.Measured"/> (decision 97601).</param>
 public sealed record GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap,
                                    ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters,
-                                   double Deviation);
+                                   Figure Deviation);
 
 /// <summary>
 /// How far an edge's curve on a face strays from its 3D curve, and the angle between two faces along an edge: the
