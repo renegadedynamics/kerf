@@ -158,7 +158,7 @@ public class ShapeFix_SameParameterHonestTests(ITestOutputHelper output)
     }
 
     // Near misses it must accept: curves within the tolerance (none, a tooth of 5e-8 under 1e-7, of 5e-6 under 1e-5) are
-    // never raised; where BRepLib's curve is measured closer than the originals it is taken, at its own lower figure
+    // never raised, and keep the tolerance they had
     [Theory]
     [InlineData(0.0, 1e-7)]
     [InlineData(5e-8, 1e-7)]

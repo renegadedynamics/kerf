@@ -770,25 +770,13 @@ internal partial class EdgeFixer : Transient
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
         }
 
-        // Kerf (decision 98101): the curves kept are stated by their distance as measured on every knot span, peaks
-        // refined, where ShapeAnalysis's 23 even points and the edge's own tolerance fall short of it (5% over it, as
-        // BRepLib states it, decision 97001); where it can't be measured the original curves aren't stated SameParameter
-        // at all
+        // Kerf (decision 98101): the choice between the original curves and BRepLib's is OCCT's, by ShapeAnalysis's 23
+        // points (maxdev) against BRepLib's figure, so the curves kept are OCCT's; the one kept is then stated by its
+        // distance as measured on every knot span, peaks refined, where those figures and the edge's own tolerance fall
+        // short of it (5% over it, as BRepLib states it, decision 97001)
         double infinite = global::Kerf.Engine.Foundation.Precision.Infinite();
-        if (has3d)
-        {
-            double measured = EdgeAnalysis.MeasuredSameParameterDeviation(edge, aFace);
-            if (!(measured < infinite))
-            {
-                maxdev = infinite;
-                _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
-            }
-            else if (measured > maxdev)
-            {
-                // Within the edge's own tolerance the edge keeps it (maxdev under it changes nothing)
-                maxdev = measured <= tol ? measured : 1.05 * measured;
-            }
-        }
+        double measured = has3d ? EdgeAnalysis.MeasuredSameParameterDeviation(edge, aFace) : maxdev;
+        double stated = Honest(maxdev, measured, tol);
 
         // if BRepLib was OK, compare and select the best variant
         if (sp)
@@ -800,19 +788,10 @@ internal partial class EdgeFixer : Transient
             {
                 brlTol = brlDev;
             }
-            // Kerf (decision 98101): BRepLib's result measured as the originals are, so the two compare like with like
             double brlMeasured = EdgeAnalysis.MeasuredSameParameterDeviation(copyedge, new Face());
-            if (!(brlMeasured < infinite))
-            {
-                brlTol = infinite;
-            }
-            else if (brlMeasured > brlTol)
-            {
-                brlTol = 1.05 * brlMeasured;
-            }
 
-            // chose the best result
-            if (brlTol < maxdev)
+            // chose the best result (Kerf: not a curve that can't be measured where the originals can)
+            if (brlTol < maxdev && (brlMeasured < infinite || !(measured < infinite)))
             {
                 if (sae.Status(ExtendStatus.FAIL2))
                 {
@@ -821,17 +800,19 @@ internal partial class EdgeFixer : Transient
                 // copy pcurves and tolerances from copyedge
                 new BuildEdgeBuilder().CopyPCurves(edge, copyedge);
                 maxdev = brlTol;
-                sfst.SetTolerance(edge, brlTol, ShapeKind.Edge);
+                stated = Honest(brlTol, brlMeasured, brlTol);
+                sfst.SetTolerance(edge, stated, ShapeKind.Edge);
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE5);
             }
         }
+        maxdev = stated;
 
-        if (!(maxdev < infinite) || (has3d && maxdev > tol && maxdev > StraySize * EdgeSize(edge)))
+        if (!(maxdev < infinite) || (has3d && maxdev > tol && maxdev > Math.Max(StraySize * EdgeSize(edge), StrayFloor)))
         {
-            // Kerf (decision 98101): neither the original curves nor BRepLib's could be measured, or the closer lies further
-            // from the 3D curve than ten times the edge's size (a curve on a face that doesn't run along the edge at all,
-            // which a tolerance that large would make every distance near the shape meaningless to state): left not
-            // SameParameter, at the tolerances the edge and its vertices had
+            // Kerf (decision 98101): the curves kept couldn't be measured, or lie further from the 3D curve than ten times
+            // the edge's size and than ShapeFix's default largest tolerance (curves on a face that don't run along the
+            // edge at all, which a tolerance that large would make every distance near the shape meaningless to state):
+            // left not SameParameter, at the tolerances the edge and its vertices had
             b.SameParameter(edge, false);
             sfst.SetTolerance(edge, tol, ShapeKind.Edge);
             maxdev = 0.0;
@@ -869,6 +850,21 @@ internal partial class EdgeFixer : Transient
     // Kerf (decision 98101): how many times its size a curve on a face may lie from the edge's 3D curve and still be
     // stated SameParameter at that distance
     private const double StraySize = 10.0;
+
+    // ... and past ShapeFix's default largest tolerance (ShapeFix_Root's MaxTolerance, 1)
+    private const double StrayFloor = 1.0;
+
+    // Kerf (decision 98101): the figure to state for curves whose sampled figure is the first and whose measure on every
+    // knot span is the second: the sampled one where it covers the measure, the measure where the edge's tolerance does,
+    // else 5% over the measure; +∞ where it couldn't be measured
+    private static double Honest(double sampled, double measured, double tolerance)
+    {
+        if (!(measured < global::Kerf.Engine.Foundation.Precision.Infinite()))
+        {
+            return global::Kerf.Engine.Foundation.Precision.Infinite();
+        }
+        return measured <= sampled ? sampled : measured <= tolerance ? measured : 1.05 * measured;
+    }
 
     // The diagonal of the box of the edge's 3D curve over its range (0 without one)
     private static double EdgeSize(in Edge edge)
