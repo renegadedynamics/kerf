@@ -514,6 +514,61 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
         }
     }
 
+    // ElSLib's torus evaluator sets to 0 each frame coefficient at most 10·(R + r)·ε in doubles (OCC620): a circle of
+    // the torus itself, its distance from the formula's surface at rounding, must have a bound that holds that
+    // zeroing too (at u = π/2 the evaluator drops the X term), and so is at least it (review of BPE2)
+    [Theory]
+    [InlineData(1.0, 0.0)]
+    [InlineData(1.0, 1e4)]
+    [InlineData(1e3, 0.0)]
+    public void A_torus_bound_holds_its_evaluators_zeroing(double scale, double far)
+    {
+        double major = 9 * scale, minor = 2 * scale, v0 = 0.8;
+        var at = new CoordinateSystem(new Point3D(far, -0.7 * far, 0.3 * far), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
+        var torus = new ToroidalSurface(at, major, minor);
+        var center = new Point3D(far, -0.7 * far, (0.3 * far) + (minor * Math.Sin(v0)));
+        var circle = new CircleCurve3D(new Frame3D(center, new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), major + (minor * Math.Cos(v0)));
+        var line = new LineCurve2D(new Point2D(0, v0), new Direction2D(1, 0));
+        double zeroing = 10 * (major + minor) * 2.220446049250313E-16;
+        CurveOnSurfaceBound bound = CurveOnSurfaceProof.Of(circle, Placement.Identity, line, torus, Placement.Identity, 0.2, 3.0, 1e-9 * scale);
+        double atHalfPi = circle.Value(Math.PI / 2).DistanceTo(torus.Value(Math.PI / 2, v0));
+        double dense = 0;
+        for (int i = 0; i <= 20000; i++)
+        {
+            double t = 0.2 + (2.8 * i / 20000);
+            dense = Math.Max(dense, circle.Value(t).DistanceTo(torus.Value(t, v0)));
+        }
+
+        output.WriteLine($"torus x{scale} far {far}: {bound.Verdict} bound {bound.Bound:R} ({bound.Pieces}); zeroing {zeroing:R}; at π/2 {atHalfPi:R}; dense {dense:R}");
+        Assert.Equal(CurveOnSurfaceVerdict.Proved, bound.Verdict);
+        Assert.True(bound.Bound >= zeroing, "the bound leaves out the evaluator's zeroing");
+        Assert.True(bound.Bound >= atHalfPi && bound.Bound >= dense, "the bound is under the evaluator's distance");
+    }
+
+    // A rational B-spline surface whose patch weights differ by an ulp is evaluated as not rational
+    // (SurfaceBSplSLib's PrepareEval): it is modelled so, and the bound holds the evaluator's points (review of BPE2)
+    [Fact]
+    public void A_patch_with_weights_an_ulp_apart_is_modelled_as_its_evaluator_takes_it()
+    {
+        const int nu = 4, nv = 4;
+        var poles = new Point3D[nu * nv];
+        var weights = new double[nu * nv];
+        for (int i = 0; i < nu; i++)
+        {
+            for (int j = 0; j < nv; j++)
+            {
+                poles[(i * nv) + j] = new Point3D(i, j, Math.Sin(i + (0.7 * j)));
+                weights[(i * nv) + j] = (i + j) % 2 == 0 ? 3.0 : Math.BitIncrement(3.0);
+            }
+        }
+
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, nu, nv), [0, 1], [0, 1], [4, 4], [4, 4], 3, 3, false, false,
+                                         new Grid<double>(weights, nu, nv));
+        var random = new Random(3);
+        (BSplineCurve3D c3, BSplineCurve2D c2) = Near(surface, random, 0.05, 0.95, 0.05, 0.95, 6, 3, 1e-6, false);
+        Bar("weights an ulp apart", c3, c2, surface, c3.FirstParameter, c3.LastParameter);
+    }
+
     // A periodic cubic whose knots (the seam among them) have multiplicity 3, its degree, so only C0 there: ranges
     // starting and ending exactly on a knot, in its own period and 1000 periods away (the knots moved there are exact
     // doubles), and on the seam: the span holding each end is the evaluator's, the neighbour's agrees there only in

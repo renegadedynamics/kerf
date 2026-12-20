@@ -168,7 +168,25 @@ internal static partial class CurveOnSurfaceProof
             _r2 = Enclosure.Of(r2);
             _sin = TaylorSpace.Library(Math.Sin(angle));
             _cos = TaylorSpace.Library(Math.Cos(angle));
+            if (kind == ElementaryKind.Torus)
+            {
+                // ElSLib's TorusValue and TorusD1 (OCC620) set to 0 each coefficient of the frame's directions whose
+                // value in doubles is at most eps = 10·(R + r)·ε: the evaluator's point and derivatives differ from the
+                // formula's by at most eps along each of X, Y, Z, so every coordinate is widened by eps·(|X_k| + |Y_k| +
+                // |Z_k|), eps taken upward (review of BPE2)
+                double eps = ProofRounding.MulUp(ProofRounding.MulUp(10, ProofRounding.AddUp(Math.Abs(r1), Math.Abs(r2))), Standard.RealEpsilon());
+                eps = ProofRounding.MulUp(eps, 1 + 1e-9);
+                _zeroing = new double[3];
+                for (int k = 0; k < 3; k++)
+                {
+                    double sum = ProofRounding.AddUp(ProofRounding.AddUp(_x[k].Magnitude, _y[k].Magnitude), _z[k].Magnitude);
+                    _zeroing[k] = ProofRounding.MulUp(eps, sum);
+                }
+            }
         }
+
+        // The widening of each coordinate for the evaluator's zeroing of tiny coefficients (a torus's), or null
+        private readonly double[]? _zeroing;
 
         public override Outcome Model(TaylorSpace space, in Taylor u, in Taylor v, List<Taylor[]> points) => Evaluate(space, u, v, points, false);
 
@@ -248,6 +266,15 @@ internal static partial class CurveOnSurfaceProof
                 {
                     point[3 + k] = Combine(space, a1u, a2u, a3u, k);
                     point[6 + k] = Combine(space, a1v, a2v, a3v, k);
+                }
+
+                if (_zeroing is not null)
+                {
+                    var widening = new Enclosure(-_zeroing[k], _zeroing[k]);
+                    for (int c = k; c < point.Length; c += 3)
+                    {
+                        point[c] = new Taylor(point[c].Terms, point[c].Rest + widening);
+                    }
                 }
             }
 
@@ -370,9 +397,38 @@ internal static partial class CurveOnSurfaceProof
         // The patch's point, by de Boor in v along each row of poles (fixed u index), then in u; with the partial
         // derivatives where asked: ∂/∂u from the last u level (SplineModel), ∂/∂v from de Boor in u run on the rows'
         // v-derivatives; a rational patch's by the quotient rule
+        // SurfaceBSplSLib's PrepareEval: a patch whose weights all lie within Epsilon(w) of its first pole's w is
+        // evaluated as not rational (the poles alone, the weights ignored), so it is modelled so (review of BPE2)
+        private bool LocallyRational(int iu, int iv)
+        {
+            if (!_rational)
+            {
+                return false;
+            }
+
+            int pu = _u.Degree, pv = _v.Degree;
+            int nu = _poles.GetLength(0), nv = _poles.GetLength(1);
+            double w = _poles[(iu - pu) % nu, (iv - pv) % nv, 3].Low;
+            double eps = Standard.Epsilon(w);
+            for (int a = 0; a <= pu; a++)
+            {
+                for (int b = 0; b <= pv; b++)
+                {
+                    double dw = _poles[(iu - pu + a) % nu, (iv - pv + b) % nv, 3].Low - w;
+                    if (Math.Abs(dw) > eps)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private Taylor[]? Patch(TaylorSpace space, in Taylor u, in Taylor v, int iu, int mu, int iv, int mv, bool derivatives)
         {
-            int components = _rational ? 4 : 3;
+            bool rational = LocallyRational(iu, iv);
+            int components = rational ? 4 : 3;
             int pu = _u.Degree, pv = _v.Degree;
             int nu = _poles.GetLength(0), nv = _poles.GetLength(1);
             Taylor[][]? vLevels = Levels(space, v, _v, iv, mv), uLevels = Levels(space, u, _u, iu, mu);
@@ -391,13 +447,13 @@ internal static partial class CurveOnSurfaceProof
                 {
                     int j = (iv - pv + b) % nv;
                     d[b] = new Taylor[components];
-                    Enclosure w = _rational ? _poles[i, j, 3] : Enclosure.Of(1);
+                    Enclosure w = rational ? _poles[i, j, 3] : Enclosure.Of(1);
                     for (int c = 0; c < 3; c++)
                     {
-                        d[b][c] = space.Constant(_rational ? _poles[i, j, c] * w : _poles[i, j, c]);
+                        d[b][c] = space.Constant(rational ? _poles[i, j, c] * w : _poles[i, j, c]);
                     }
 
-                    if (_rational)
+                    if (rational)
                     {
                         d[b][3] = space.Constant(w);
                     }
@@ -424,7 +480,7 @@ internal static partial class CurveOnSurfaceProof
             }
 
             var point = new Taylor[derivatives ? 9 : 3];
-            if (!_rational)
+            if (!rational)
             {
                 for (int c = 0; c < 3; c++)
                 {
