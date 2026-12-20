@@ -1164,7 +1164,8 @@ public class PatchTests(ITestOutputHelper output)
         {
             Say($"pentagon at {scale}", made.Value);
             Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance.Value);
-            Assert.True(made.Value.Report.AppliedTolerance.Value <= 1e-5 * 20 * scale);
+            // The rule's: 1e-5 of the loop's size, at least the 1e-6 floor (decision 97804; the small one asked 2e-8 before)
+            Assert.True(made.Value.Report.AppliedTolerance.Value <= Math.Max(1e-6, 1e-5 * 20 * scale), $"{made.Value.Report.AppliedTolerance}");
             Assert.True(Off(FaceOf(made.Value), Pentagon(scale)) <= made.Value.Report.AppliedTolerance.Value);
         }
         else
@@ -1673,15 +1674,21 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void Ends_meet_within_a_tenth_of_the_applied_tolerance_at_any_scale()
     {
-        // Review 1 (N4): the join was 1e-6 whatever the size. A gap of 1e-5 at 1000 times the size, a tenth of the
-        // tolerance, now closes (said); one of 1e-3 doesn't
+        // Review 1 (N4): the join was 1e-6 whatever the size. A gap under a tenth of the applied tolerance at 1000 times
+        // the size closes (said); one over it doesn't. The tolerance is the rule's (decision 97804: 1e-5 of the loop's
+        // size, no 1e-4 cap any more, about 0.14 mm here), so the gaps are put relative to it
         Edge[] Gapped(double gap) => [Line(P(0, 0, 0), P(1e4, 0, 0)), Line(P(1e4, 0, 0), P(1e4, 1e4, 0)), Line(P(1e4, 1e4, 0), P(0, 1e4, 0)), Line(P(0, 1e4, 0), P(0, gap, 0))];
         var closed = Patch.Make(Gapped(1e-5).Select(e => (IShape)e));
         Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
         Assert.Contains(closed.Diagnostics, d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
-        var open = Patch.Make(Gapped(1e-3).Select(e => (IShape)e));
+        double tolerance = closed.Value.Report.AppliedTolerance.Value;
+        Assert.Equal(ToleranceTerm.Feature, closed.Value.Report.AppliedTolerance.Term);
+        Assert.InRange(tolerance, 0.1, 0.2);
+        var near = Patch.Make(Gapped(tolerance / 20).Select(e => (IShape)e));
+        Assert.True(near.IsSuccess, string.Join("; ", near.Diagnostics));
+        var open = Patch.Make(Gapped(tolerance / 5).Select(e => (IShape)e));
         Assert.Equal(ModelingDiagnostics.PatchNotClosed, open.Error!.Code);
-        Assert.True(open.Error.TryGetValue("tolerance", out var join) && join == 1e-5);
+        Assert.True(open.Error.TryGetValue("tolerance", out var join) && Math.Abs(join - tolerance / 10) <= 1e-12 * tolerance, $"{join}");
     }
 
     // ---- The variational fill (decision 3327) ----
@@ -2002,14 +2009,17 @@ public class PatchTests(ITestOutputHelper output)
         var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
         if (scale >= 1e3)
         {
-            // At 1000 times the size the tolerance is still 1e-4, a part in 1e8 of the loop: the fill is 1.9 T off its boundary
-            // at its finest grid (the penalties' precision floor, decision 3327), and the plate further. Refused loudly, both
-            // reasons said
-            Assert.False(made.IsSuccess);
-            output.WriteLine(made.Error!.Message);
-            Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
-            Assert.Contains(made.Diagnostics, d => d.IsError && d.Message.Contains("variational surface", StringComparison.Ordinal));
-            return;
+            // Held to 1e-4 at 1000 times the size, a part in 1e8 of the loop: the fill is 1.9 T off its boundary at its
+            // finest grid (the penalties' precision floor, decision 3327), and the plate further. Refused loudly, both
+            // reasons said. That was the default (the 1e-4 cap); the rule's default is 1e-5 of the loop's size now, with
+            // no cap (decision 97804), so 1e-4 is given to keep the refusal tested
+            var held = Patch.Make(loop.Select(e => (IShape)e), Fill with { Tolerance = 1e-4 });
+            Assert.False(held.IsSuccess);
+            output.WriteLine(held.Error!.Message);
+            Assert.Equal(ModelingDiagnostics.PatchInexact, held.Error!.Code);
+            Assert.Contains(held.Diagnostics, d => d.IsError && d.Message.Contains("variational surface", StringComparison.Ordinal));
+            // ...and the default builds, past the warning threshold, said
+            Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
         }
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say($"placed x{scale}", made.Value);
@@ -2048,7 +2058,9 @@ public class PatchTests(ITestOutputHelper output)
         // can't bring under T/2 by 64; refused there, saying so, not after the finest grids
         var axis = new Vector3D(0.3, -0.5, 0.8).Normalized();
         Point3D Place(Point3D q) { var v = new Vector3D(q.X, q.Y, q.Z) * 100; v = v * Math.Cos(0.7) + axis.Cross(v) * Math.Sin(0.7) + axis * (axis.Dot(v) * (1 - Math.Cos(0.7))); return P(v.X + 12300, v.Y - 4500, v.Z + 6700); }
-        var made = Patch.Make(ThreeFold(-0.15, 0.15, Place).Select(e => (IShape)e), Fill);
+        // Held to 1e-4 as the default was before (decision 97804: the rule's default here, 1e-5 of the loop's size, is
+        // about 0.014, and builds), so the early refusal stays tested
+        var made = Patch.Make(ThreeFold(-0.15, 0.15, Place).Select(e => (IShape)e), Fill with { Tolerance = 1e-4 });
         Assert.False(made.IsSuccess);
         var fill = Assert.Single(made.Diagnostics, d => d.IsError && d.Message.Contains("variational surface", StringComparison.Ordinal));
         output.WriteLine(fill.Message);
