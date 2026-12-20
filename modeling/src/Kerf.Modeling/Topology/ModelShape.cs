@@ -37,6 +37,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // The warnings of the step that made this object and of its inputs' steps, null where none warned (decision 3032)
     private WarningHistory? _warnings;
 
+    // How sure this object is, as the step that made it stated (decision 98601), null where no step stated anything
+    // (ShapeAssurance.Unstated); and Verify's result, once asked, null until then (a Result<ShapeAssurance>, set once)
+    private ShapeAssurance? _assurance;
+    private object? _verified;
+
     // Where this object's geometry has gone, rigidly, since its constructor worked out the positions it keeps (a polygon's
     // points, a slot's centre): composed by every move, locate and rigid transformation that keeps the class, so those
     // positions are read through it and stay true; null for none, so an unmoved object's positions are its own to the bit
@@ -71,6 +76,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         Label = label;
         Color = color;
         _warnings = WarningHistory.Of(log.Raised, log.Inputs, log.Met);
+        _assurance = ShapeAssurance.AfterStep(log, null);
         TagsAfter(log.Tagged);
     }
 
@@ -91,6 +97,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 own.Add(warning);
             _warnings = WarningHistory.Of(own.Raised, [.. _warnings?.Inputs ?? [], .. log.Inputs], [.. own.Met, .. log.Met]);
         }
+        // What the rest stated is the step's too (decision 98601)
+        if (log.Stated is not null || log.AssuranceInputs.Count > 0)
+            _assurance = ShapeAssurance.Constructed(_assurance, log);
         TagsAfter(log.Tagged);
     }
 
@@ -124,6 +133,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         if (_warnings is { } warnings)
             WarningLog.Read(warnings);
+        // What the step makes is no surer than this object (decision 98601)
+        WarningLog.ReadAssurance(_assurance ?? ShapeAssurance.Unstated);
         // A tagged object, or one made from tagged ones: what the step makes knows it (decision 3402)
         if (_tags is { IsBare: false } || !_tagSources.IsDefault)
             WarningLog.ReadTagged(this);
@@ -153,6 +164,60 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>The history this object's warnings are, or null.</summary>
     internal WarningHistory? WarningsHeld => _warnings;
+
+    /// <summary>
+    /// How sure this object is, and why (decision 98601; the guide, "How sure is a result"): its class
+    /// (<see cref="ShapeAssurance.Class"/>, the least sure of the step that made it and of the objects that step took in), the
+    /// figures, tolerances and checks that step stated, and its inputs' assurances. What the step already computed: reading
+    /// it costs nothing. <see cref="ShapeAssurance.Unstated"/> (Unverified) where no step stated anything, as for an object
+    /// made around a kernel shape.
+    /// </summary>
+    /// <remarks>
+    /// A kernel shape given to an operation where an object goes (a face selected from a part) carries no assurance: the
+    /// step counts it as given data, and its result's class says how sure the step's own work is. Pass the object itself to
+    /// carry its class on.
+    /// </remarks>
+    public ShapeAssurance Assurance => _assurance ?? ShapeAssurance.Unstated;
+
+    /// <summary>The assurance this object holds, or null.</summary>
+    internal ShapeAssurance? AssuranceHeld => _assurance;
+
+    /// <summary>A copy of this object whose assurance is <paramref name="assurance"/>, or this object if it is already.</summary>
+    internal ModelShape WithAssurance(ShapeAssurance? assurance)
+    {
+        if (ReferenceEquals(assurance, _assurance))
+            return this;
+        var copy = (ModelShape)MemberwiseClone();
+        copy._assurance = assurance;
+        copy._verified = null;
+        return copy;
+    }
+
+    /// <summary>
+    /// The independent audit of this object's assurance (decision 98601; the guide, "How sure is a result"): every figure
+    /// stated about it measured again, densely and by other means (every knot span, every peak refined), and every edge's
+    /// distance from its faces proved where the proof models its curves and surfaces (decision 98301), else measured. It
+    /// upgrades what the audit settles (an imported shape, a Boolean's section edges proved: Proved; a figure stated
+    /// "at least" measured densely: Measured) and downgrades what it refutes, loudly: a figure found understated, or an
+    /// edge proved further from a face than its tolerance, is the warning <see cref="ModelingDiagnostics.AssuranceUnderstated"/>
+    /// and makes the class Unverified.
+    /// </summary>
+    /// <returns>The audited assurance (<see cref="ShapeAssurance.IsVerified"/>), with any warnings; cached on this object,
+    /// so a second call costs nothing.</returns>
+    /// <remarks>
+    /// Costs about as much as the operations that made the object again, or more (each edge's proof is about a Boolean's
+    /// work), so it is never run unless asked. It hears the cancellation in force (<c>Cancellation.Use</c>); a cancelled audit
+    /// throws and is not cached. An edge whose proof spends its budget is measured instead, and the warning
+    /// <see cref="ModelingDiagnostics.AssuranceDowngraded"/> says so. The faces of a step's figures that are no longer in this
+    /// object (cut away later) aren't measured again; their figures stand as stated.
+    /// </remarks>
+    public Result<ShapeAssurance> Verify()
+    {
+        if (Volatile.Read(ref _verified) is Result<ShapeAssurance> done)
+            return done;
+        var result = AssuranceAudit.Verify(this);
+        return (Result<ShapeAssurance>)(Interlocked.CompareExchange(ref _verified, result, null) ?? result);
+    }
 
     /// <summary>A copy of this object whose warnings are <paramref name="warnings"/>, or this object if they are already.</summary>
     internal ModelShape WithWarnings(WarningHistory? warnings)
@@ -280,7 +345,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return curve;
         Shape shape = curve.AsShape();
         Shape placed = moved.IsNegative ? ShapeTransforms.Apply(shape, moved).Shape : shape.Moved(Placement.FromTransform(moved));
-        return curve is ModelShape model ? (IShape1D)model.Rewrapped(placed).MovedSinceBuilt(moved) : (IShape1D)TopoUtil.Typed(placed);
+        return curve is ModelShape model ? (IShape1D)model.Rewrapped(placed, rigid: true).MovedSinceBuilt(moved) : (IShape1D)TopoUtil.Typed(placed);
     }
 
     /// <summary>
@@ -326,6 +391,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         based._lineage = _lineage;
         based._path = _path;
         based._warnings = _warnings;
+        based._assurance = _assurance;
+        based._verified = _verified;
         based._sinceBuilt = null;
         based._tags = _tags;
         based._tagSources = _tagSources;
@@ -337,11 +404,18 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         return based;
     }
 
-    /// <summary>A copy of this object around new geometry: the same class and attributes, without a history.</summary>
-    internal ModelShape Rewrapped(Shape shape)
+    /// <summary>
+    /// A copy of this object around new geometry: the same class and attributes, without a history. Its assurance is kept
+    /// only where <paramref name="rigid"/> says the geometry is this object's moved rigidly or scaled (decision 98601);
+    /// otherwise the step making it says what it is.
+    /// </summary>
+    internal ModelShape Rewrapped(Shape shape, bool rigid = false)
     {
         var copy = (ModelShape)MemberwiseClone();
         copy._shape = TopoUtil.Downcast(shape);
+        copy._verified = null;
+        if (!rigid)
+            copy._assurance = null;
         copy.History = null;
         copy._historyAt = null;
         copy.FileUnits = [];
@@ -353,6 +427,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <summary>Notes, as an object made from nothing (a primitive) is constructed, that everything in it is new.</summary>
     private protected void MadeFromNothing()
     {
+        // A primitive of lines, planes, conics and quadrics, or of the poles given, is exact by representation (decision 98601)
+        if (ShapeAssurance.IsExactPrimitive(GetType()))
+            _assurance = ShapeAssurance.ExactPrimitive();
         History = new ModelHistory();
         _historyAt = _shape.Placement;
         _lineage = Lineage.Uniform(new HistoryStep(GetType().Name), _shape);
@@ -623,6 +700,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         // The same object in another class: its warnings are its own still, and its tags, on the same sub-shapes in the
         // compound round them
         typedCopy._warnings = _warnings;
+        typedCopy._assurance = _assurance;
+        typedCopy._verified = _verified;
         typedCopy._tags = TagsHere is { } tags ? tags.Rerooted(_shape, typedCopy._shape) : _tags;
         typedCopy._tagSources = _tagSources;
         return typedCopy;

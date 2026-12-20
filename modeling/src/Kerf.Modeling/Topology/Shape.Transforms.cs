@@ -570,8 +570,12 @@ internal static class ModelShapeTransforms
     {
         if (shape.IsEmpty)
             return shape;
-        // A step (decision 3032): what the transformation warns of is the copy's
-        return Failures.Step(() => AppliedCore(shape, transformation, toBase: false));
+        // A step (decision 3032): what the transformation warns of is the copy's; it keeps the object's assurance (98601)
+        return Failures.Step(() =>
+        {
+            Assured.Keeps();
+            return AppliedCore(shape, transformation, toBase: false);
+        });
     }
 
     internal static ModelShape Scaled(ModelShape shape, double factor, Point3D? center)
@@ -579,7 +583,12 @@ internal static class ModelShapeTransforms
         if (shape.IsEmpty)
             return shape.AsBaseKind();
         var scale = ShapeTransforms.ScaleAbout(center ?? shape.Placement.Origin, factor);
-        return Failures.Step(() => AppliedCore(shape, scale, toBase: true));
+        // A uniform scale keeps the geometry's kind and exactness: the object's assurance stands (decision 98601)
+        return Failures.Step(() =>
+        {
+            Assured.Keeps();
+            return AppliedCore(shape, scale, toBase: true);
+        });
     }
 
     internal static ModelShape Scaled(ModelShape shape, Vector3D factors, Point3D? center) =>
@@ -605,7 +614,7 @@ internal static class ModelShapeTransforms
         var built = ShapeTransforms.Apply(shape.Shape, transformation);
         ModelShape result;
         if (shape.History is null && shape.Lineage is null)
-            result = shape.Rewrapped(built.Shape);
+            result = shape.Rewrapped(built.Shape, rigid: true);
         else
         {
             // The same step, moved: its record and who made what, carried through what the transformation did

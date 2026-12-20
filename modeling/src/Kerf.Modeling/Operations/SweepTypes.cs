@@ -128,6 +128,8 @@ public sealed record Swept<T>(T Shape, SweepReport Report) : ISwept where T : Mo
 {
     ISwept ISwept.Carrying(Func<ModelShape, ModelShape> carry) => this with { Shape = (T)carry(Shape) };
 
+    ModelShape ISwept.Made => Shape;
+
     internal Swept<TOther> As<TOther>() where TOther : ModelShape => new(Shape.As<TOther>(), Report);
 }
 
@@ -135,4 +137,7 @@ public sealed record Swept<T>(T Shape, SweepReport Report) : ISwept where T : Mo
 internal interface ISwept
 {
     ISwept Carrying(Func<ModelShape, ModelShape> carry);
+
+    /// <summary>The shape swept (for the assurance a call requires, decision 98601).</summary>
+    ModelShape Made { get; }
 }

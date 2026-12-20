@@ -295,7 +295,17 @@ public abstract partial class ModelShape
         var result = operation();
         var record = log.Find(result);
         if (this is T same && record is null && !result.IsDefault && result.IsSameAndOriented(Shape))
+        {
+            // Nothing done: the object's assurance stands (decision 98601)
+            Assured.Keeps();
             return same;
+        }
+        // Curves joined end to end are the curves themselves; anything else went through a Boolean, whose new edges' distances
+        // are as the Boolean measured them until Verify proves them (decision 98601)
+        if (this is Curve && name == "Join")
+            Assured.Exact("curves joined end to end");
+        else
+            Assured.Boolean();
         if (TopoUtil.IsNothing(result))
             return CopyAttributesTo(zero());
         var held = holdResult || result.IsCompound() ? result : TopoUtil.MakeCompound([result]);

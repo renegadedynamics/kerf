@@ -71,6 +71,8 @@ public sealed class Patch : BaseSketchObject
         {
             var (face, report) = PatchBuilder.Build(request);
             Report = report;
+            // Its boundary's figure, tolerance and checks are the patch's assurance (decision 98601)
+            Assured.Patch(face, report);
             return face;
         }
     }
