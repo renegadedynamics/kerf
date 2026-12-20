@@ -156,8 +156,9 @@ internal static partial class CurveOnSurfaceProof
                 (double a, double b) = stack.Pop();
                 if (++pieces > budget)
                 {
+                    // the first piece stuck at rounding, if any, says more than the budget
                     return new CurveOnSurfaceBound(CurveOnSurfaceVerdict.Unproved, double.PositiveInfinity, witness, at, pieces,
-                                                   $"budget of {budget} pieces spent");
+                                                   stuck is null ? $"budget of {budget} pieces spent" : $"{stuck}; budget of {budget} pieces spent");
                 }
 
                 Cancellation.ThrowIfRequested();
@@ -198,8 +199,16 @@ internal static partial class CurveOnSurfaceProof
                     // Neither proved nor refuted here, at rounding: the rest of the range is still searched (decision
                     // 98906), so a point beyond the target elsewhere is still found and the verdict is Refuted, not
                     // Unproved
-                    stuck ??= string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                                            $"a piece came down to rounding without a proof at t = {middle:R}: bound {Math.Sqrt(upper):G6} against {target:G6}");
+                    if (stuck is null)
+                    {
+                        stuck = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                              $"a piece came down to rounding without a proof at t = {middle:R}: bound {Math.Sqrt(upper):G6} against {target:G6}");
+                        // The verdict can no longer be Proved: the rest is searched for a point beyond the target
+                        // within a quarter of the budget more, not the whole budget (a margin at rounding tends to
+                        // recur all along the edge, and each place costs dozens of halvings)
+                        budget = Math.Min(budget, pieces + Math.Max(budget / 4, 1));
+                    }
+
                     continue;
                 }
 
