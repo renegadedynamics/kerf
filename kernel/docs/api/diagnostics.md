@@ -246,7 +246,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 
 | Code | OCCT status | Message |
 |---|---|---|
-| `offset.failed` | `BRepOffset_Error::BRepOffset_UnknownError` | The offset couldn't be built. |
+| `offset.failed` | `BRepOffset_Error::BRepOffset_UnknownError` | The offset couldn't be built. A thick or hollow solid that came out as its input (as many faces and the same volume, the offset left out), which OCCT reported done, says so (decision 98501). |
 | `offset.bad-normals` | `BRepOffset_Error::BRepOffset_BadNormalsOnGeometry` | A face's normal is undefined somewhere. |
 | `offset.c0-geometry` | `BRepOffset_Error::BRepOffset_C0Geometry` | A face's surface is only C0 continuous, so it can't be offset. |
 | `offset.null-offset` | `BRepOffset_Error::BRepOffset_NullOffset` | The offset distance is zero. |
