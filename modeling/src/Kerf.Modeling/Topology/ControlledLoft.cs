@@ -3540,12 +3540,12 @@ internal static partial class ControlledLoft
         {
             var (largest, at, alongEdge, alongAt, proved, bound) = CurvatureFromRequested(section, faces, columns, v, band, cache, loopSection);
             // Measured (decision 97601): searched on every span of every face, every local largest refined (decision 3271).
-            // The proved bound says Measured too until the Taylor models' rounding is audited (ColumnsProved, decision 3207)
+            // The proved bound is Proved: the Taylor models' rounding is audited (ColumnsProved, decisions 3207 and 98203)
             report = report with
             {
                 CurvatureFromRequested = new Figure(largest, FigureBasis.Measured), CurvatureFromRequestedAt = at,
                 CurvatureAlongSection = new Figure(alongEdge, FigureBasis.Measured), CurvatureAlongSectionAt = alongAt, Proved = proved,
-                CurvatureFromRequestedBound = proved ? new Figure(bound, FigureBasis.Measured) : null,
+                CurvatureFromRequestedBound = proved ? new Figure(bound, FigureBasis.Proved) : null,
             };
             // How far the section was brought onto its faces (decision 3221): found at four places between the fit's sites,
             // not refined, so at least; nothing moved is an exact 0

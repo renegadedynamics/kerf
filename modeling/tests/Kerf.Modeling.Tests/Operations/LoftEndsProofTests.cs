@@ -272,9 +272,11 @@ public class LoftEndsProofTests
         Assert.True(start.Proved, "not proved");
         var bound = start.CurvatureFromRequestedBound!.Value.Value;
         Assert.InRange(bound, 0, 1e-6);
-        // Proved, but said Measured until the Taylor models' rounding is audited; the search Measured (decision 97601)
-        Assert.Equal(FigureBasis.Measured, start.CurvatureFromRequestedBound!.Value.Basis);
-        Assert.Equal(FigureBasis.Measured, start.CurvatureFromRequested!.Value.Basis);
+        // Proved (decision 98203: the Taylor models' rounding audited); the search Measured (decision 97601)
+        Assert.Equal(FigureBasis.Proved, start.CurvatureFromRequestedBound!.Value.Basis);
+        // Where the search was spared and the proved bound is larger, the figure is that bound, Proved (decision 3217)
+        var read = start.CurvatureFromRequested!.Value;
+        Assert.True(read.Basis == FigureBasis.Measured || (read.Basis == FigureBasis.Proved && read.Value == bound), $"{read}");
         Assert.Equal(FigureBasis.Measured, start.CurvatureAlongSection!.Value.Basis);
         // Far from the origin (ten sizes and more) the search reads the poles before they were stored, at their coordinates'
         // rounding, and the independent measure is taken in a frame moved to the section (exactly: each coordinate's
