@@ -371,12 +371,29 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Edges_the_proof_doesnt_model_are_measured_and_said_so_the_import_reads_measured_not_proved()
+    public void A_revolved_import_reads_proved()
     {
-        // A Bézier bow closed by a line, revolved: surfaces of revolution, which the proof doesn't model
+        // A Bézier bow closed by a line, revolved: surfaces of revolution, which the proof models since lane BPE2 (kernel
+        // decision 98901): every edge proved, nothing downgraded
         var outline = FillOutline([new Bezier(P(5, 0, 0), P(8, 0, 2), P(5, 0, 4)), new Line(P(5, 0, 4), P(5, 0, 0))]).Value;
         var revolved = Imported(Revolve(outline, Axis3D.ZAxis).Value);
         var verified = revolved.Verify();
+        output.WriteLine($"{verified.Value}; {string.Join("; ", verified.Diagnostics)}");
+        Assert.DoesNotContain(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
+        Assert.DoesNotContain(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceDowngraded);
+        Assert.Equal(AssuranceClass.Proved, verified.Value.Class);
+    }
+
+    [Fact]
+    public void Edges_the_proof_doesnt_model_are_measured_and_said_so_the_import_reads_measured_not_proved()
+    {
+        // An offset of an extrusion of an offset curve, which the proof doesn't model (it would need the curve's second
+        // derivative: kernel decision 98903), as an imported face
+        var profile = new Kerf.Geometry.OffsetCurve3D(new Kerf.Geometry.BezierCurve3D([P(0, 0, 0), P(2, 1, 0), P(4, -1, 0), P(6, 0, 0)]), 0.3, Direction3D.UnitZ);
+        var surface = new Kerf.Geometry.OffsetSurface(new Kerf.Geometry.ExtrusionSurface(profile, Direction3D.UnitZ), 0.2);
+        Kerf.Topology.Face face = Kerf.Topology.Face.FromSurface(surface, (new Kerf.Geometry.Interval(0.1, 0.9), new Kerf.Geometry.Interval(0, 3))).Value;
+        var imported = Imported(new Part(face));
+        var verified = imported.Verify();
         output.WriteLine($"{verified.Value}; {string.Join("; ", verified.Diagnostics)}");
         Assert.DoesNotContain(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
         var downgraded = Assert.Single(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceDowngraded);
