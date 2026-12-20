@@ -72,17 +72,22 @@ public class SplitGrownToleranceTests
     }
 
     [Fact]
-    public void A_plane_split_whose_pieces_arent_valid_fails_as_the_face_split_and_the_Booleans_do()
+    public void A_plane_split_of_NISTs_CTC_05_gives_valid_pieces()
     {
         // Review 2's S3: NIST's CTC-05 split across its middle by the plane normal to (1, 1, 1) gave pieces with an
-        // unorientable shell and an open wire, as a success
+        // unorientable shell and an open wire, as a success; the split checks its pieces and failed, kerf.invalid-result.
+        // Since the import states its edges' tolerances honestly (kernel decisions 98101, 98102: the largest 0.0905 for
+        // 0.0861) the same split gives two valid pieces whose volumes sum to the solid's (to 2e-10); the split's own
+        // check of its pieces (decision 3410) still stands between invalid pieces and a success
         string path = Path.Combine(AppContext.BaseDirectory, "Reference", "Nist", "nist_ctc_05_asme1_rd.stp");
         Shape solid = Importers.ImportStep(path).Value.Shape.AllSolids()[0];
         BoundingBox box = solid.Bounds(optimal: false).Value;
         Point3D middle = box.Minimum + 0.5 * (box.Maximum - box.Minimum);
         var split = Split(new Part(solid), Frame3D.At(middle, null, new Vector3D(1, 1, 1)), Keep.Both);
-        Assert.False(split.IsSuccess);
-        Assert.Equal(DiagnosticCode.InvalidResult, split.Error!.Code);
-        Assert.Contains("isn't valid", split.Error.Message, StringComparison.Ordinal);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        var pieces = split.Value.Shape.AllSolids();
+        Assert.Equal(2, pieces.Length);
+        Assert.All(pieces, p => Assert.True(((Shape)p).IsValid));
+        Assert.Equal(solid.Volume, pieces.Sum(p => ((Shape)p).Volume), 1e-8 * solid.Volume);
     }
 }

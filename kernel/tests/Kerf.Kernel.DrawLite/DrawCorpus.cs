@@ -415,6 +415,14 @@ public sealed class DrawCorpus(string theTestsDirectory)
             // faces faulty before): only its first read's 414 faces for the reference's 415 remain
             ["de/step_2/T9"] = ("faces with the healing's straying curves faulty, 414 faces (decision 98101)",
                                 "Current data   - CHECKSHAPE  : Wires    = 2  ( 2 )  Faces    = 3  ( 3 )"),
+            // OCCT's TODO expects faulty shapes 1 to 2 of DT_ToBspl's result of rrr.rle (a shell not closed); the port also
+            // finds faulty 3 and 4, a face and its seam edge left not SameParameter. The converted surface isn't periodic
+            // (u in [0, 2π]) and the seam's second curve on it lies at u = 4π, where the surface's extension is 832.7 from the
+            // edge along its whole length (the first curve 10, the 3D line shifted by 10 along v): past ten times the
+            // edge's 20 and 1, the stray bound leaves it not SameParameter rather than state 832.7 (decision 98101; with the
+            // bound off it is stated at 832.68 and the two shapes aren't reported)
+            ["heal/surface_to_bspline/F2"] = ("the seam's second curve, at u = 4π of a surface not periodic, 832.7 off the edge: left not SameParameter, two more faulty shapes (decision 98101)",
+                                              "Shape faulty_4  on shape faulty_3 :"),
             ["de/step_2/U8"] = ("414 faces for the reference's 415 on the first read, every face valid (decisions 98101, 98103)",
                                 "Current data   - NBSHAPES    : Solid    = 1  ( 1 )  Shell    = 1  ( 1 )  Face     = 414  ( 414 )"),
             ["offset/wire_unclosed_outside_0_025/A9"] = ("refused: the offset crosses itself (OCCT's TODO OCC23068; decision 2422)",
@@ -484,6 +492,12 @@ public sealed class DrawCorpus(string theTestsDirectory)
     private static readonly Regex OffsetCountError =
         new(@"^Error : (The resulting shape is WRONG because it must contain \d+ (vertexes|edges) instead of \d+"
             + @"| is WRONG because number of (VERTEX|EDGE|SHAPE) entities in shape ""[^""]*"" is \d+)$", RegexOptions.CultureInvariant);
+
+    // bug32332's scripts: the only error is the result's tolerance past the script's 2e-7, the shape checking valid
+    private static bool IsOnlyBadTolerance(string theLog)
+        => theLog.Contains("Error: bad tolerance of result", StringComparison.Ordinal)
+           && theLog.Split('\n').Count(l => l.Contains("Error", StringComparison.Ordinal)) == 1
+           && !theLog.Contains("Faulty", StringComparison.Ordinal) && !theLog.Contains("Tcl Exception", StringComparison.Ordinal);
 
     /// <summary>
     /// The cases whose OCCT reference a deliberate fix changes (phase10-plan.md 3.3): OCCT's check fails on the port's
@@ -597,6 +611,15 @@ public sealed class DrawCorpus(string theTestsDirectory)
             ["bugs/heal/bug24658"] = ("the healing states an edge by its measure, 4.64e-4, where OCCT's 23 points find 1.05e-7 (decision 98101)",
                                       theLog => theLog.Contains("Error: MaxTolerance = 0.00046368528001099332 is not equal to expected 1.05010500413743e-07", StringComparison.Ordinal)
                                                 && !theLog.Contains("Tcl Exception", StringComparison.Ordinal)),
+            // OCCT's scripts require unifysamedom's result within 2e-7: OCCT's UnifySameDomain states its merged edges at
+            // 1e-7 where their curves on faces lie up to 3.55e-3 (bug32332_1) and 0.227 (bug32332_2) from their 3D curves at
+            // the same parameter (the edges' every-span measure, and 50,000 even points per use, agree); the healing's
+            // FixSameParameter now states them at 5% over that, 3.73e-3 and 0.238, every face valid and the counts the
+            // script's (decision 98101; with OCCT's statement the cases pass as native)
+            ["bugs/heal/bug32332_1"] = ("unifysamedom's merged edges stated at their measure, 3.73e-3 for OCCT's 1e-7 on curves 3.55e-3 apart (decision 98101)",
+                                        theLog => IsOnlyBadTolerance(theLog)),
+            ["bugs/heal/bug32332_2"] = ("unifysamedom's merged edges stated at their measure, 0.238 for OCCT's 1e-7 on curves 0.227 apart (decision 98101)",
+                                        theLog => IsOnlyBadTolerance(theLog)),
             // OCCT's script holds the 1.5e-7 of a walked tangency (it's about big tolerances): a sphere of a pipe's minor
             // radius is analytic now, and its curve exact (decision 1818)
             ["lowalgos/intss/bug26684_1"] = ("a sphere touching a torus along a circle is analytic (decision 1818)",
