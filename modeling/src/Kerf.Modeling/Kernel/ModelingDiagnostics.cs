@@ -1305,14 +1305,17 @@ public static class ModelingDiagnostics
     /// A warning of <see cref="ModelShape.Verify"/>: a figure stated about the shape understates what the audit found (a
     /// face further from its reference than stated, an edge proved or measured further from a face than its tolerance), so
     /// the class is Unverified; values <c>stated</c>, <c>found</c> (mm) and <c>proved</c> (1 where the excess is proved,
-    /// 0 measured), the shapes the face or edge (decision 98601): <c>modeling.assurance-understated</c>.
+    /// 0 measured), the shapes the face, or for edges one warning naming every edge understated with the worst's values and
+    /// <c>count</c> (decision 98603): <c>modeling.assurance-understated</c>.
     /// </summary>
     public static DiagnosticCode AssuranceUnderstated { get; } = new("modeling.assurance-understated");
 
     /// <summary>
-    /// A warning of <see cref="ModelShape.Verify"/>: edges whose proof spent its work budget were measured instead, so the
-    /// class is no better than Measured where it could have been Proved; values <c>edges</c> (how many) and <c>budget</c>
-    /// (pieces a curve on a face) (decision 98601): <c>modeling.assurance-downgraded</c>.
+    /// A warning of <see cref="ModelShape.Verify"/>: edges whose distance from their faces couldn't be proved within their
+    /// tolerances (a near-tangent section, a surface the proof doesn't model, the proof's work budget spent) were measured
+    /// instead, so they read Measured, not Proved, and so does the shape where they decide it; the message gives the reasons;
+    /// values <c>edges</c> (how many) and <c>budget</c> (how many spent the budget) (decision 98603):
+    /// <c>modeling.assurance-downgraded</c>.
     /// </summary>
     public static DiagnosticCode AssuranceDowngraded { get; } = new("modeling.assurance-downgraded");
 }

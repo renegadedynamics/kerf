@@ -809,7 +809,7 @@ internal static partial class ControlledLoft
     {
         var (made, report) = Toleranced(given, options, () => Netted(() => Run(given, options, false, objects)));
         // Its report's figures are the loft's assurance (decision 98601)
-        Assured.Loft(report);
+        Assured.Loft(report, options, objects);
         return new LoftedPart((Part)made, report);
     }
 

@@ -29,16 +29,29 @@ internal static class AssuranceAudit
 
         // The edges first: the class of every step whose claims they are
         var (edges, edgeClass, budgetSpent) = AuditEdges(shape, faces);
-        foreach (var edge in edges.Where(e => e.IsUnderstated))
-            Understated(edge.Tolerance, edge.Distance.Value, edge.Distance.Basis == FigureBasis.AtLeast, edge.Edge,
-                        $"An edge lies {Formatting.Number(edge.Distance.Value)} mm from a face, past its tolerance of {Formatting.Number(edge.Tolerance)} mm"
-                        + (edge.Distance.Basis == FigureBasis.AtLeast ? " (proved: a point of it is at least that far)" : " (measured on every knot span)")
-                        + ": the tolerance understates it.");
-        if (budgetSpent > 0)
+        // Every understated edge in one warning, the worst (by how far past its tolerance) named in its values: an imported
+        // model can hold hundreds (round 2: tr9_r1001-ec.stp, 470 of 2660)
+        var lying = edges.Where(e => e.IsUnderstated).ToList();
+        if (lying.Count > 0)
+        {
+            var worst = lying.MaxBy(e => e.Distance.Value / Math.Max(e.Tolerance, double.Epsilon))!;
+            bool proved = worst.Distance.Basis == FigureBasis.AtLeast;
+            string how = proved ? " (proved: a point of it is at least that far)" : " (measured)";
+            string message = string.Create(CultureInfo.InvariantCulture,
+                $"{lying.Count} edge(s) lie further from a face than their tolerances claim ({lying.Count(e => e.Distance.Basis == FigureBasis.AtLeast)} proved, the rest measured on every knot span); the worst lies {worst.Distance.Value:G6} mm off, past its tolerance of {worst.Tolerance:G6} mm{how}: the tolerances understate them.");
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.AssuranceUnderstated, message)
+                .WithValue("stated", worst.Tolerance).WithValue("found", worst.Distance.Value).WithValue("proved", proved ? 1 : 0)
+                .WithValue("count", lying.Count).WithShapes([.. lying.Select(e => (Shape)e.Edge)]));
+        }
+        // Edges the audit couldn't prove are said, never passed over: a near-tangent section whose tolerance is its measured
+        // largest to the last digits, a surface the proof doesn't model, a proof out of its budget (decision 98603)
+        int unproved = edges.Count(e => e.Distance.Basis is FigureBasis.Measured or FigureBasis.Estimate);
+        if (unproved > 0)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.AssuranceDowngraded,
                     string.Create(CultureInfo.InvariantCulture,
-                        $"{budgetSpent} edge(s) spent the proof's budget of {EdgeFigures.DefaultBudget} pieces a curve on a face and were measured instead: they read Measured, not Proved."))
-                .WithValue("edges", budgetSpent).WithValue("budget", EdgeFigures.DefaultBudget));
+                        $"{unproved} edge(s) of {edges.Length} couldn't be proved within their tolerances and were measured instead ({Reasons(edges)}): they read Measured, not Proved")
+                    + (budgetSpent > 0 ? string.Create(CultureInfo.InvariantCulture, $"; {budgetSpent} spent the proof's budget of {EdgeFigures.DefaultBudget} pieces a curve on a face.") : "."))
+                .WithValue("edges", unproved).WithValue("budget", budgetSpent));
 
         // Then every step, once, each with its faces measured again
         var done = new Dictionary<ShapeAssurance, ShapeAssurance>(ReferenceEqualityComparer.Instance);
@@ -108,6 +121,10 @@ internal static class AssuranceAudit
             understated = true;
         if (understated)
             stepClass = AssuranceClass.Unverified;
+        // The shape's own step is never surer than its edges audited where they are only measured: an exact or proved claim
+        // whose edges couldn't be proved reads Measured (round 2)
+        if (!edges.IsDefaultOrEmpty && edgeClass >= AssuranceClass.Measured)
+            stepClass = ShapeAssurance.Weaker(stepClass, edgeClass);
         // A step stating no figures (no floor of its own and no faces) stays Unverified: an audit of edges doesn't show how
         // true its faces are to what they stand for
         if (step.StepClass == AssuranceClass.Unverified && !step.SettledByEdges && step.Faces.IsEmpty)
@@ -117,6 +134,12 @@ internal static class AssuranceAudit
             : step.Reason;
         return step.Verified(stepClass, faces.ToImmutable(), edges, inputs, reason);
     }
+
+    // The reasons edges weren't proved, each with how many
+    private static string Reasons(ImmutableArray<EdgeFigure> edges) => string.Join("; ", edges
+        .Where(e => e.Distance.Basis is FigureBasis.Measured or FigureBasis.Estimate)
+        .GroupBy(e => e.Reason ?? "unproved")
+        .Select(g => string.Create(CultureInfo.InvariantCulture, $"{g.Count()}: {g.Key}")));
 
     private static string EdgeWords(AssuranceClass edgeClass) => edgeClass switch
     {

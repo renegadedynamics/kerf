@@ -78,7 +78,7 @@ public sealed class NetworkSurface : BaseSketchObject
             var (face, report) = NetworkBuilder.Build(request);
             Report = report;
             // Its curves' figure, tolerance and checks are the surface's assurance (decision 98601)
-            Assured.Network(face, report, [.. request.Sections, .. request.Rails]);
+            Assured.Network(face, report, request);
             return face;
         }
     }

@@ -187,7 +187,13 @@ public sealed class ShapeAssurance
         // A wrapper round a step inside it that made the object: that object's assurance (the tolerances the inner step
         // stated in infos, handed on to this one as warnings are, are already in it)
         if (stated is null && inner)
-            return made!;
+        {
+            // Unless the wrapper took in something less sure than that object says it is: then no surer than that
+            // (decision 98601, round 2)
+            if (!inputs.Any(i => i.Class > made!.Class))
+                return made!;
+            return Node(new AssuranceStatements(), inputs, made, log.Token, keepsInner: true);
+        }
         stated ??= new AssuranceStatements();
         if (stated.OnlyKeeps && made is not null)
             return made;
@@ -217,7 +223,7 @@ public sealed class ShapeAssurance
         typeof(Box), typeof(Cone), typeof(Cylinder), typeof(Sphere), typeof(Torus), typeof(Wedge), typeof(ConvexPolyhedron),
         typeof(Circle), typeof(Ellipse), typeof(Polygon), typeof(Rectangle), typeof(RectangleRounded), typeof(RegularPolygon),
         typeof(SlotCenterPoint), typeof(SlotCenterToCenter), typeof(SlotOverall), typeof(Trapezoid), typeof(Triangle),
-        typeof(Line), typeof(PolarLine), typeof(IntersectingLine), typeof(CenterArc), typeof(RadiusArc), typeof(SagittaArc),
+        typeof(Line), typeof(PolarLine), typeof(CenterArc), typeof(RadiusArc), typeof(SagittaArc),
         typeof(ThreePointArc), typeof(TangentArc), typeof(EllipticalCenterArc), typeof(EllipticalStartArc),
         typeof(HyperbolicCenterArc), typeof(ParabolicCenterArc), typeof(BSpline), typeof(Bezier), typeof(Polyline),
         typeof(FilletPolyline),
@@ -231,8 +237,13 @@ public sealed class ShapeAssurance
         };
 
     // The step's node: its statements and its inputs (with the object a step inside it made, where it isn't one taken in)
-    private static ShapeAssurance Node(AssuranceStatements stated, IReadOnlyList<ShapeAssurance> inputs, ShapeAssurance? made, StepToken? origin)
+    private static ShapeAssurance Node(AssuranceStatements stated, IReadOnlyList<ShapeAssurance> inputs, ShapeAssurance? made, StepToken? origin,
+                                       bool keepsInner = false)
     {
+        // A wrapper keeping its inner object's figures: it states that it keeps them, so its own class is exact and its
+        // class the weakest of the inner object's and its other inputs'
+        if (keepsInner)
+            stated.StateKeeps();
         var inner = made;
         var all = ImmutableArray.CreateBuilder<ShapeAssurance>();
         var seen = new HashSet<ShapeAssurance>(ReferenceEqualityComparer.Instance);
@@ -369,6 +380,30 @@ internal static class Assured
     /// <summary>The step makes its shape by representation, exact up to rounding (a primitive, an extrusion).</summary>
     internal static void Exact(string reason) => WarningLog.State(s => s.State(AssuranceClass.Exact, reason));
 
+    /// <summary>
+    /// The step took in a kernel shape, which carries no class (a face selected from a part, an imported face): what it makes
+    /// is no surer than Unverified (decision 98601, round 2). Counted as an input of <see cref="ShapeAssurance.Unstated"/>.
+    /// </summary>
+    internal static void Unclassed() => WarningLog.ReadAssurance(ShapeAssurance.Unstated);
+
+    /// <summary>
+    /// The inputs the step was given: each object's class is taken in as its shape is read; a kernel shape among them, or
+    /// none known (<paramref name="given"/> null: the step was given kernel shapes), counts as <see cref="Unclassed"/>.
+    /// </summary>
+    internal static void Inputs(IEnumerable<IShape?>? given)
+    {
+        if (given is null)
+        {
+            Unclassed();
+            return;
+        }
+        foreach (var input in given)
+            if (input is ModelShape model)
+                model.TakeIn();
+            else if (input is not null)
+                Unclassed();
+    }
+
     /// <summary>The step keeps its input's geometry, moved rigidly or as it is: its object's assurance stands.</summary>
     internal static void Keeps() => WarningLog.State(s => s.StateKeeps());
 
@@ -402,8 +437,13 @@ internal static class Assured
     /// A patch: its face's boundary against the loop given (<see cref="PatchReport.Deviation"/>, measured densely, decision
     /// 96601), the tolerance applied, and the checks it passed (off its boundary; curvature where asked).
     /// </summary>
-    internal static void Patch(Face face, PatchReport report)
+    internal static void Patch(Face face, PatchReport report, PatchBuilder.Request request)
     {
+        // Its loop's objects' classes, and kernel shapes' none; faces it was asked tangent or curved to are kernel faces,
+        // with no class either (decision 98601, round 2)
+        Inputs(request.Given);
+        if (!request.Options.TangentTo.IsDefaultOrEmpty || !request.Options.CurvatureTo.IsDefaultOrEmpty)
+            Unclassed();
         Face(new FaceFigure(face, report.Deviation, FigureReference.Boundary)
         {
             Pairs = [.. report.Edges.Select(e => (e.Boundary, e.PatchEdge))],
@@ -419,8 +459,12 @@ internal static class Assured
     /// or at least, decision 97602), the tolerance applied, and the checks it passed (off a curve; folds, whose proof's
     /// rounding isn't audited yet, so Measured).
     /// </summary>
-    internal static void Network(Face face, NetworkSurfaceReport report, ImmutableArray<Edge> curves)
+    internal static void Network(Face face, NetworkSurfaceReport report, NetworkBuilder.Request request)
     {
+        var curves = request.Sections.AddRange(request.Rails);
+        Inputs(request.Given);
+        if (!request.Options.TangentTo.IsDefaultOrEmpty || !request.Options.CurvatureTo.IsDefaultOrEmpty)
+            Unclassed();
         Face(new FaceFigure(face, report.Deviation, FigureReference.Curves) { Curves = curves });
         Tolerance(report.AppliedTolerance);
         Check(ModelingDiagnostics.NetworkInexact, CheckBasisOf(report.Deviation));
@@ -431,8 +475,17 @@ internal static class Assured
     /// A loft: no face figures (its report's are the loft's as a whole), its class the weakest basis of the report's
     /// figures (decision 97602), the tolerance applied, and its fold check (the proof's rounding not yet audited: Measured).
     /// </summary>
-    internal static void Loft(LoftReport report)
+    internal static void Loft(LoftReport report, ModelLoftOptions options, IReadOnlyList<IShape>? sections)
     {
+        // Its sections' classes (kernel sections carry none), its rails' and centerline's, and faces its ends were asked
+        // tangent or curved to, kernel faces with no class (decision 98601, round 2)
+        Inputs(sections);
+        foreach (var rail in options.Rails.IsDefault ? [] : options.Rails)
+            rail.Path.TakeIn();
+        options.Centerline?.TakeIn();
+        foreach (var end in new[] { options.Start, options.End })
+            if (end is SectionCondition.Tangent or SectionCondition.Curvature)
+                Unclassed();
         WarningLog.State(s => s.State(AssuranceClass.Exact, "a loft: its report's figures' bases"));
         foreach (var figure in LoftFigures(report))
             Figure(figure);

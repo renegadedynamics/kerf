@@ -50,6 +50,10 @@ internal static partial class PatchBuilder
         /// <summary>Curves inside the loop to pass through (a network's, decision 93401), or null: then the variational fill
         /// or nothing.</summary>
         public FillThrough? Through { get; init; }
+
+        /// <summary>The shapes given for the boundary, as given: objects whose classes the patch takes in, kernel shapes
+        /// that carry none (decision 98601).</summary>
+        public ImmutableArray<IShape> Given { get; init; } = [];
     }
 
     /// <summary>The edges given and the options, checked as a caller could check them, without geometry.</summary>
@@ -58,10 +62,12 @@ internal static partial class PatchBuilder
         LayerArgumentNullException.ThrowIfNull(boundary);
         LayerArgumentNullException.ThrowIfNull(options);
         var edges = ImmutableArray.CreateBuilder<Edge>();
+        var given = ImmutableArray.CreateBuilder<IShape>();
         foreach (var item in boundary)
         {
             if (item is null)
                 throw new LayerArgumentException("A shape given to a patch's boundary is null.", nameof(boundary));
+            given.Add(item);
             var shape = item.AsShape();
             if (shape.IsDefault)
                 continue;
@@ -93,7 +99,7 @@ internal static partial class PatchBuilder
             throw new LayerArgumentException("A face given to a patch's CurvatureTo is null.", nameof(options));
         if (options.Points.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)))
             throw new LayerArgumentException("A point given to a patch's Points isn't finite.", nameof(options));
-        return new Request(edges.ToImmutable(), options);
+        return new Request(edges.ToImmutable(), options) { Given = given.ToImmutable() };
     }
 
     // ---- The loop ----

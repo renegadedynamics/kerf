@@ -252,7 +252,11 @@ public static partial class Operations
         // A prism of the faces along a line, untapered and not fused, is exact by representation: its walls the profile's curves
         // extruded, its caps the faces moved (decision 98601); a taper, an extrusion up to a shape and two halves fused state nothing
         if (amount is not null && taper == 0 && (!both || onePrism))
+        {
             Assured.Exact("an extrusion: exact by representation");
+            // Kernel faces given carry no class: the extrusion is no surer than Unverified then
+            Assured.Inputs(given);
+        }
         if (both && newSolids.Count > 1)
         {
             // build123d fuses the last solid with all the others
@@ -339,6 +343,8 @@ public static partial class Operations
     {
         // A revolution of the profiles is exact by representation: surfaces of revolution of their curves (decision 98601)
         Assured.Exact("a revolution: exact by representation");
+        // Kernel profiles given carry no class: the revolution is no surer than Unverified then
+        Assured.Inputs(given);
         using var log = HistoryLog.Open();
         if (given is not null)
             log.Bring(given);

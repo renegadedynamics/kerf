@@ -34,21 +34,22 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
     // A four-sided loop of two lines and two arcs, not planar: a Coons or variational patch
     private static Patch Saddle()
     {
-        var loop = new[]
-        {
-            Line(P(0, 0, 0), P(10, 0, 0)),
-            new ThreePointArc(P(10, 0, 0), P(10, 5, 2), P(10, 10, 0)).Edges()[0],
-            Line(P(10, 10, 0), P(0, 10, 0)),
-            new ThreePointArc(P(0, 10, 0), P(0, 5, -2), P(0, 0, 0)).Edges()[0],
-        };
-        return Patch.Make(Shapes(loop)).Value;
+        // Given as objects, so their class (Exact) is the patch's inputs'; kernel edges would carry none
+        IShape[] loop =
+        [
+            new Line(P(0, 0, 0), P(10, 0, 0)),
+            new ThreePointArc(P(10, 0, 0), P(10, 5, 2), P(10, 10, 0)),
+            new Line(P(10, 10, 0), P(0, 10, 0)),
+            new ThreePointArc(P(0, 10, 0), P(0, 5, -2), P(0, 0, 0)),
+        ];
+        return Patch.Make(loop).Value;
     }
 
     private static NetworkSurface Network()
     {
-        var sections = Enumerable.Range(0, 3).Select(i => 5.0 * i).Select(y => Line(P(0, y, 0), P(10, y, y))).ToList();
-        var rails = Enumerable.Range(0, 3).Select(j => 5.0 * j).Select(x => Line(P(x, 0, 0), P(x, 10, x))).ToList();
-        return NetworkSurface.Make(Shapes(sections), Shapes(rails)).Value;
+        IShape[] sections = [.. Enumerable.Range(0, 3).Select(i => 5.0 * i).Select(y => new Line(P(0, y, 0), P(10, y, y)))];
+        IShape[] rails = [.. Enumerable.Range(0, 3).Select(j => 5.0 * j).Select(x => new Line(P(x, 0, 0), P(x, 10, x)))];
+        return NetworkSurface.Make(sections, rails).Value;
     }
 
     // ---- Classes as made ----
@@ -160,7 +161,7 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
             Assert.True(box.Subtract(new Cylinder(2, 30)).IsSuccess);
             Assert.True(Extrude(new Rectangle(4, 6), 3).IsSuccess);
             // A patch builds its objects inside: only the outermost result is judged
-            Assert.True(Patch.Make(Saddle().Edges().Select(e => (IShape)e)).IsSuccess);
+            Assert.True(Patch.Make([new Line(P(0, 0, 0), P(4, 0, 0)), new Line(P(4, 0, 0), P(0, 3, 1)), new Line(P(0, 3, 1), P(0, 0, 0))]).IsSuccess);
             // Weaker: a fillet (states no figures) is refused with the code, its class and the one required
             var refused = Fillet(box, box.Edges().Take(1), 1);
             Assert.False(refused.IsSuccess);
@@ -258,6 +259,125 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
         Assert.Equal(AssuranceClass.Unverified, checkedOne.Value.Class);
         // The figure as stated passes (no false refusal)
         Assert.DoesNotContain(patch.Verify().Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
+    }
+
+    // ---- Round 2: nothing reads surer than its weakest input ----
+
+    [Fact]
+    public void A_kernel_shape_given_carries_no_class_so_the_result_reads_unverified()
+    {
+        var box = new Box(10, 10, 10);
+        var imported = Imported(box);
+        // An imported face, extruded: Unverified, not Exact (the extrusion is exact, its input's class unknown)
+        Face importedFace = imported.Faces()[0];
+        Assert.Equal(AssuranceClass.Unverified, Extrude(importedFace, 5).Value.Assurance.Class);
+        // A face selected from an exact box is a kernel shape too: never surer than its parent, here Unverified
+        Assert.Equal(AssuranceClass.Unverified, Extrude(box.Faces()[0], 5).Value.Assurance.Class);
+        Assert.Equal(AssuranceClass.Unverified, Revolve(new Rectangle(1, 2).Moved(Placement.Translation(new Vector3D(5, 0, 0))).Faces()[0], Axis3D.YAxis).Value.Assurance.Class);
+        // The object itself carries its class: Exact
+        Assert.Equal(AssuranceClass.Exact, Extrude(new Rectangle(4, 6), 3).Value.Assurance.Class);
+        // A Boolean with a kernel shape operand, and an operator form
+        Assert.Equal(AssuranceClass.Unverified, box.Subtract(new Cylinder(2, 30).Shape).Value.Assurance.Class);
+        Assert.Equal(AssuranceClass.Unverified, (box - new Cylinder(2, 30).Shape).Assurance.Class);
+        Assert.Equal(AssuranceClass.Measured, (box - new Cylinder(2, 30)).Assurance.Class);
+        // A patch and a network of kernel edges, and a patch asked tangent to a (kernel) face
+        var loop = Saddle().Edges().Select(e => (IShape)e).ToList();
+        Assert.Equal(AssuranceClass.Unverified, Patch.Make(loop).Value.Assurance.Class);
+        Assert.Equal(AssuranceClass.Measured, Saddle().Assurance.Class);
+        var sections = Enumerable.Range(0, 3).Select(i => 5.0 * i).Select(y => (IShape)Line(P(0, y, 0), P(10, y, y))).ToList();
+        var rails = Enumerable.Range(0, 3).Select(j => 5.0 * j).Select(x => (IShape)Line(P(x, 0, 0), P(x, 10, x))).ToList();
+        var kernelNetwork = NetworkSurface.Make(sections, rails).Value;
+        Assert.Equal(AssuranceClass.Unverified, kernelNetwork.Verify().Value.Class);
+        Assert.Equal(AssuranceClass.Measured, Network().Verify().Value.Class);
+    }
+
+    [Fact]
+    public void Copies_moves_labels_and_wrappers_never_read_surer_than_the_original()
+    {
+        var imported = Imported(new Box(10, 10, 10));
+        Assert.Equal(AssuranceClass.Proved, imported.Verify().Value.Class);
+        // The assurance as made isn't raised by Verify, nor on a copy, a move, a turn, a scale, a label or a colour
+        foreach (var copy in new ModelShape[]
+                 {
+                     imported, imported.Moved(Placement.Translation(new Vector3D(1, 2, 3))),
+                     ((Part)imported).Rotated(Axis3D.ZAxis, Angle.FromDegrees(20)), ((Part)imported).Scaled(3),
+                     imported.WithLabel("x"), imported.WithColor(new Color(1, 0, 0)),
+                 })
+            Assert.Equal(AssuranceClass.Unverified, copy.Assurance.Class);
+        // A copy whose geometry is changed by a matrix drops the verified result: its audit is its own
+        var stretched = ((Part)imported).Scaled(new Vector3D(1, 2, 1));
+        Assert.Equal(AssuranceClass.Unverified, stretched.Assurance.Class);
+        Assert.NotSame(imported.Verify().Value, stretched.Verify().Value);
+        // A Boolean of the import keeps it Unverified through the wrapper (Subtract round the operator)
+        Assert.Equal(AssuranceClass.Unverified, ((Part)imported).Subtract(new Cylinder(2, 30)).Value.Assurance.Class);
+    }
+
+    // ---- Round 2 attacks: far, huge, near-tangent ----
+
+    [Theory]
+    [InlineData(1e6, 1)]
+    [InlineData(0, 1e4)]
+    public void Verify_far_from_the_origin_and_at_a_huge_size_never_understates_and_says_what_it_couldnt_prove(double far, double scale)
+    {
+        var part = Drilled().Scaled(scale).Moved(Placement.Translation(new Vector3D(far, far, far)));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var verified = part.Verify();
+        output.WriteLine($"far {far:G3} scale {scale:G3}: {verified.Value} in {clock.ElapsedMilliseconds} ms; {string.Join("; ", verified.Diagnostics)}");
+        Assert.DoesNotContain(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
+        int unproved = verified.Value.Edges.Count(e => e.Distance.Basis != FigureBasis.Proved);
+        if (unproved > 0)
+        {
+            Assert.NotEqual(AssuranceClass.Proved, verified.Value.Class);
+            Assert.Contains(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceDowngraded);
+        }
+        else
+            Assert.Equal(AssuranceClass.Proved, verified.Value.Class);
+    }
+
+    [Fact]
+    public void A_near_tangent_Boolean_is_never_proved_and_what_it_found_is_loud()
+    {
+        // Two cylinders tangent within 1e-6: one of radius 5 about z, one of radius 3 about y reaching 1e-6 past x = 5
+        var a = new Cylinder(5, 40);
+        var b = new Cylinder(3, 40).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Moved(Placement.Translation(new Vector3D(2 + 1e-6, 0, 0)));
+        var fused = a.Add(b).Value;
+        var verified = fused.Verify();
+        var unproved = verified.Value.Edges.Where(e => e.Distance.Basis != FigureBasis.Proved).ToList();
+        output.WriteLine($"{verified.Value}; {unproved.Count} of {verified.Value.Edges.Length} unproved; {string.Join("; ", verified.Diagnostics)}");
+        foreach (var e in unproved)
+            output.WriteLine($"  {e.Distance} tolerance {e.Tolerance:R} {e.Reason}");
+        Assert.NotEmpty(unproved);
+        Assert.NotEqual(AssuranceClass.Proved, verified.Value.Class);
+        Assert.NotEqual(AssuranceClass.Exact, verified.Value.Class);
+        // Found (round 2): the Boolean states two of its section edges' tolerances 0.3% under a distance the proof shows
+        // reached (1.07616e-6 against 1.07305e-6): an understatement of the kernel's, made loud and Unverified. Where none
+        // is understated, the unproved edges still make it Measured with the downgraded warning
+        var understated = verified.Diagnostics.Where(d => d.Code == ModelingDiagnostics.AssuranceUnderstated).ToList();
+        if (understated.Count > 0)
+        {
+            Assert.Equal(AssuranceClass.Unverified, verified.Value.Class);
+            Assert.All(understated, d => Assert.True(d.TryGetValue("proved", out double p) && p == 1));
+            Assert.All(unproved.Where(e => e.IsUnderstated), e => Assert.Equal(FigureBasis.AtLeast, e.Distance.Basis));
+        }
+        else
+        {
+            Assert.Equal(AssuranceClass.Measured, verified.Value.Class);
+            Assert.Contains(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceDowngraded);
+        }
+    }
+
+    [Fact]
+    public void Edges_the_proof_doesnt_model_are_measured_and_said_so_the_import_reads_measured_not_proved()
+    {
+        // A Bézier bow closed by a line, revolved: surfaces of revolution, which the proof doesn't model
+        var outline = FillOutline([new Bezier(P(5, 0, 0), P(8, 0, 2), P(5, 0, 4)), new Line(P(5, 0, 4), P(5, 0, 0))]).Value;
+        var revolved = Imported(Revolve(outline, Axis3D.ZAxis).Value);
+        var verified = revolved.Verify();
+        output.WriteLine($"{verified.Value}; {string.Join("; ", verified.Diagnostics)}");
+        Assert.DoesNotContain(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
+        var downgraded = Assert.Single(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceDowngraded);
+        Assert.True(downgraded.TryGetValue("edges", out double n) && n >= 1);
+        Assert.Equal(AssuranceClass.Measured, verified.Value.Class);
     }
 
     [Fact]
