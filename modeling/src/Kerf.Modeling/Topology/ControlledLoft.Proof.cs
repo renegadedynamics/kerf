@@ -211,9 +211,13 @@ internal static partial class ControlledLoft
         // stand for. The axis is the unit A/|A| of the stored direction A (unit only to its rounding): each component
         // within |A_i|·2δ of the stored, δ bounding |1 − A·A| (|1 − 1/|A|| ≤ δ/(1 − δ), as |A| − 1 = (A·A − 1)/(|A| + 1));
         // −1/R and −1/r within an ulp's rounding (u relative); a cone's sin α and cos α from Math.Sin and Math.Cos, taken
-        // within 8 ulps (16u relative), as decision 97702 takes atan. Null axis where δ isn't under a half
-        public TaylorVector? AxisModel;
-        public TaylorModel Curvature, MinorCurvature, SinModel, CosModel;
+        // within 8 ulps (16u relative), as decision 97702 takes atan. Null axis where δ isn't under a half. Init-only: the
+        // object is shared by readers once made (ImmutabilityGuard), so Modelled makes a new one with them set
+        public TaylorVector? AxisModel { get; private init; }
+        public TaylorModel Curvature { get; private init; }
+        public TaylorModel MinorCurvature { get; private init; }
+        public TaylorModel SinModel { get; private init; }
+        public TaylorModel CosModel { get; private init; }
 
         // A double that rounds an exact value with relative error at most rel: a constant model holding the exact value
         private static TaylorModel Rounded(double value, double rel) =>
@@ -221,6 +225,8 @@ internal static partial class ControlledLoft
 
         private ProofFace Modelled()
         {
+            TaylorVector? axisModel = null;
+            TaylorModel curvature = default, minorCurvature = default, sinModel = default, cosModel = default;
             if (Kind is ProofKind.Plane or ProofKind.Cylinder or ProofKind.Cone or ProofKind.Torus)
             {
                 var a = Axis;
@@ -230,16 +236,20 @@ internal static partial class ControlledLoft
                 if (delta < 0.5)
                 {
                     var rel = ProofRounding.MulUp(2, delta);
-                    AxisModel = new TaylorVector(Rounded(a.X, rel), Rounded(a.Y, rel), Rounded(a.Z, rel));
+                    axisModel = new TaylorVector(Rounded(a.X, rel), Rounded(a.Y, rel), Rounded(a.Z, rel));
                 }
             }
             if (Kind is ProofKind.Sphere or ProofKind.Cylinder or ProofKind.Torus && Radius > 0)
-                Curvature = Rounded(-1 / Radius, TaylorModel.Unit);
+                curvature = Rounded(-1 / Radius, TaylorModel.Unit);
             if (Kind == ProofKind.Torus && Minor > 0)
-                MinorCurvature = Rounded(-1 / Minor, TaylorModel.Unit);
+                minorCurvature = Rounded(-1 / Minor, TaylorModel.Unit);
             if (Kind == ProofKind.Cone)
-                (SinModel, CosModel) = (Rounded(Sin, 16 * TaylorModel.Unit), Rounded(Cos, 16 * TaylorModel.Unit));
-            return this;
+                (sinModel, cosModel) = (Rounded(Sin, 16 * TaylorModel.Unit), Rounded(Cos, 16 * TaylorModel.Unit));
+            return new ProofFace
+            {
+                Kind = Kind, Origin = Origin, Axis = Axis, Radius = Radius, Minor = Minor, Sin = Sin, Cos = Cos, Patch = Patch,
+                AxisModel = axisModel, Curvature = curvature, MinorCurvature = minorCurvature, SinModel = sinModel, CosModel = cosModel,
+            };
         }
 
         public static ProofFace Of(Face face, FaceCache cache, Vector3D origin)
