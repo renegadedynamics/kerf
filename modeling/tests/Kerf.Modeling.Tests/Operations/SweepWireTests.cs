@@ -493,20 +493,155 @@ public class SweepWireTests
     public void An_offset_square_along_the_loop_spline_builds(double offset, double volume)
     {
         var loop = Path("loop");
-        // Held to 1e-5: at 5e-6 and 1.5e-6, and at the rule's default (decision 97805), the kernel's
-        // crossing check refuses the 0.6 offset falsely (lane TOL2's known issue: the crossing it names lies 0.53 from the
-        // path at one stretch only, s = 0.656, no other within 3 mm, so no two stretches meet there; it builds at 1e-5,
-        // 7e-6, 3e-6, 2.5e-6, 2e-6 and 1e-6, 4.6369 each time)
-        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset, 0) * new Rectangle(0.2, 0.2)), loop, new ModelSweepOptions { Tolerance = 1e-5 });
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset, 0) * new Rectangle(0.2, 0.2)), loop);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.True(swept.Value.Shape.IsValid);
         Assert.Equal(volume, swept.Value.Shape.Volume, 1e-3);
     }
 
-    // A known regression of the tolerance policy (lane TOL2; the review of TOL, F4): at the sweep rule's default the 0.6
-    // square was built before (4.636855, fitted to 7e-6) and is now refused construction.sweep-folds, a false refusal of the
-    // kernel's crossing check (decision 3386) that the tighter default lands on. Skipped until the backlog lane fixes the check
-    [Fact(Skip = "SweepCrossing false refusal, backlog lane")]
+    // Lane SWX (kernel decision 98401, placeholder): at the tolerances whose knots made long cells, the square at 0.6 was
+    // refused as its sides crossing, which nowhere happens: it builds, the same solid at every tolerance
+    [Theory]
+    [InlineData(1e-5)]
+    [InlineData(7e-6)]
+    [InlineData(5e-6)]
+    [InlineData(3e-6)]
+    [InlineData(2.5e-6)]
+    [InlineData(2e-6)]
+    [InlineData(1.5e-6)]
+    [InlineData(1e-6)]
+    [InlineData(1e-7)]
+    public void An_offset_square_along_the_loop_spline_builds_at_any_tolerance(double tolerance)
+    {
+        var loop = Path("loop");
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(0.6, 0) * new Rectangle(0.2, 0.2)), loop, new ModelSweepOptions { Tolerance = tolerance });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Equal(4.636855, swept.Value.Shape.Volume, 1e-5);
+    }
+
+    // ...and faces that don't meet, whose coarse cells crossed (a tall rectangle's opposite sides 0.1 apart, a hexagon's
+    // sides two apart), and a square at a thousandth of the size whose fitted sides cross 7e-8 beside their shared edge,
+    // within its tolerance, which is their join
+    [Theory]
+    [InlineData("tall", 0.5, 1.0, 1e-4, 3.497397)]
+    [InlineData("hexagon", 0.6, 1.0, 1e-4, 4.336885)]
+    [InlineData("square", 0.5, 1e-3, null, 4.663197)]
+    [InlineData("square", 0.55, 1e-3, null, 4.650026)]
+    [InlineData("24-gon", 0.5, 1.0, 1e-4, 5.213913)]
+    [InlineData("24-gon", 0.6, 1.0, 1e-4, 5.184460)]
+    public void A_thin_offset_section_along_the_loop_spline_builds(string section, double offset, double scale, double? tolerance, double volume)
+    {
+        var loop = new Spline([P(20 * scale, 0, 0), P(0, 10 * scale, 8 * scale), P(-20 * scale, 0, 3 * scale), P(0, -10 * scale, -6 * scale), P(5 * scale, -3 * scale, 10 * scale)], periodic: true);
+        Sketch profile = section switch
+        {
+            "tall" => new Rectangle(0.1 * scale, 0.3 * scale),
+            "hexagon" => new RegularPolygon(0.12 * scale, 6),
+            "24-gon" => new RegularPolygon(0.12 * scale, 24),
+            _ => new Rectangle(0.2 * scale, 0.2 * scale),
+        };
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset * scale, 0) * profile), loop, new ModelSweepOptions { Tolerance = tolerance * scale });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Equal(volume, swept.Value.Shape.Volume / (scale * scale * scale), 2e-4 * volume);
+    }
+
+    // ...while a tube along a helix whose coils (4.975 apart square to it) it reaches across still crosses itself, refused,
+    // and one just clear of them builds, its area times its length
+    [Theory]
+    [InlineData(2.45, false)]
+    [InlineData(2.55, true)]
+    [InlineData(2.6, true)]
+    public void A_tube_along_a_helix_crosses_its_coils_only_where_it_reaches_them(double radius, bool crosses)
+    {
+        var helix = new Helix(5, 20, 8);
+        foreach (double? tolerance in new double?[] { null, 1e-6, 1e-4 })
+        {
+            var swept = Sweep(helix.PlacementAt(0) * new Circle(radius), helix, new ModelSweepOptions { Tolerance = tolerance });
+            if (crosses)
+            {
+                Assert.Equal("construction.sweep-folds", swept.Error?.Code.Value);
+                continue;
+            }
+
+            Assert.True(swept.IsSuccess, swept.Error?.Message);
+            Assert.True(swept.Value.Shape.IsValid);
+            double expected = Math.PI * radius * radius * LengthOf(helix);
+            Assert.Equal(expected, swept.Value.Shape.Volume, 1e-6 * expected);
+        }
+    }
+
+    // Lane SWX, review 2 (kernel decision 98401, placeholder): a tube reaching just into its next coil, 2·(r − 2.48772)
+    // deep (6e-5 at 2.48775), is found crossing on its own surface, not only by the path's clearance (SweepCrossing): the
+    // projections between the coils stall halfway across the overlap, and the surface is followed to where it passes to
+    // the other side
+    [Theory]
+    [InlineData(2.48775)]
+    [InlineData(2.4878)]
+    [InlineData(2.4885)]
+    public void A_tube_just_reaching_its_next_coil_is_found_crossing_its_own_surface(double radius)
+    {
+        var helix = new Helix(5, 20, 8);
+        foreach (double? tolerance in new double?[] { null, 1e-6, 1e-4 })
+        {
+            var swept = Sweep(helix.PlacementAt(0) * new Circle(radius), helix, new ModelSweepOptions { Tolerance = tolerance });
+            Assert.Equal("construction.sweep-folds", swept.Error?.Code.Value);
+            Assert.Contains("face 1 crosses itself", swept.Error!.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // ...and the kernel's loft through circles along the helix, which has no path to prove clear: 1.9e-3 into the next
+    // coil is refused, as before the confirmation on the surfaces, while 2.45, clear by 0.075, builds. Review 3: between its
+    // sections the loft bulges 2.4e-4 towards the next coil, so circles of 2.48762 and 2.4877, clear of it on the ideal
+    // tube, overlap it by 3.9e-5 and 2.0e-4 (measured densely), where no grid triangles cross: found by following the band
+    // of near contact from where they did; 2.4872 and 2.48758, clear by 8.0e-4 and 4.1e-5 (measured), build
+    [Theory]
+    [InlineData(2.4885, true)]
+    [InlineData(2.4877, true)]
+    [InlineData(2.48762, true)]
+    [InlineData(2.48758, false)]
+    [InlineData(2.4872, false)]
+    [InlineData(2.45, false)]
+    public void A_loft_through_circles_along_a_helix_reaching_its_next_coil_is_refused(double radius, bool crosses)
+    {
+        var helix = new Helix(5, 20, 8);
+        var sections = Enumerable.Range(0, 33).Select(k =>
+        {
+            Frame3D frame = helix.PlacementAt(k / 32.0) * Frame3D.XY;
+            return global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(frame, radius)).Value]).Value;
+        }).ToList();
+        var lofted = global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions());
+        if (crosses)
+        {
+            Assert.Equal("construction.loft-folds", lofted.Error?.Code.Value);
+            return;
+        }
+
+        Assert.True(lofted.IsSuccess, lofted.Error?.Message);
+        var solid = (Solid)lofted.Value.Shape;
+        Assert.True(solid.IsValid);
+        double tube = Math.PI * radius * radius * LengthOf(helix);
+        Assert.Equal(tube, solid.Volume, 5e-4 * tube);
+    }
+
+    // A thin many-sided section along the loop takes minutes to check for crossings; a limit stops it there, promptly
+    [Fact]
+    public void A_long_crossing_check_stops_at_a_time_limit()
+    {
+        var loop = Path("loop");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using (Kerf.Cancellation.Within(TimeSpan.FromSeconds(2)))
+        {
+            Assert.Throws<TimeLimitExceededException>(() =>
+                Sweep(loop.PlacementAt(0) * (Placement.Translation(0.6, 0) * new RegularPolygon(0.05, 64)), loop));
+        }
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed.TotalSeconds:F1} s");
+    }
+
+    // The tolerance policy's default (lane TOL2; the review of TOL, F4) landed on a false refusal of the crossing check, which
+    // lane SWX fixed (kernel decision 98401, placeholder): the 0.6 square builds at the default, 4.636855
+    [Fact]
     public void The_offset_square_along_the_loop_spline_builds_at_the_default()
     {
         var loop = Path("loop");

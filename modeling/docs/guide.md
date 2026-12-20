@@ -1745,6 +1745,23 @@ var made = Operations.Hollow(loft, 0.3, new ModelOffsetOptions { Openings = [top
 // made.IsSuccess is false, or (where the offset builds the shell valid) made.Value.Volume is about 849.59
 ```
 
+**A small part's shell.** The kernel's tolerances are absolute (its confusion, 1e-7, above all), so a part a tenth of a
+millimetre across is worked on far more coarsely, for its size, than one of 100 mm. Where a `Hollow`, a `Shell` or an
+`Offset` of a part under 10 across (its box's diagonal) fails for a reason of accuracy, or comes out not valid, it is
+made again on a copy scaled up by the least power of two that brings it to 100 or more, the thickness and the tolerance
+scaled with it, and the result scaled back: exactly, as a power of two changes only the exponents. It is checked at the
+part's own size as any shell is, its history refers to the part's own faces, and the info `offset.scaled` among the
+step's warnings says so, with the power (`exponent`) and `factor`. A failure of principle (faces that meet) isn't
+retried, and where the copy fails too the first failure stands, the info after it saying the retry failed too:
+
+```csharp
+// A box 1e-3 across, its top open, hollowed by 1e-4: failed at its own size, built on a copy scaled by 2^16
+var box = new Part(new Box(10, 10, 10).Shape.Transformed(Transform3D.Scale(new Point3D(0, 0, 0), 1e-4), copyGeometry: true).Value.Shape);
+var top = box.Faces().MaxBy(f => f.Center().Z)!;
+var made = Operations.Hollow(box, -1e-4, new ModelOffsetOptions { Openings = [top] });
+// made.Value.Volume is 4.24e-10 (424 at 10); made.Diagnostics holds offset.scaled, exponent 16
+```
+
 **An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
 valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along
 it, 4 below the middle, shrunk by 9, came back as the box shrunk to 22 × 12 × 2 with no hole, where the grown hole takes
@@ -1980,6 +1997,14 @@ if (off.IsBound && off.Value <= 1e-6) { /* a promise */ }
 else if (off.Basis is FigureBasis.Measured && off.Value <= 1e-6) { /* checked densely, not proved */ }
 ```
 
+An edge's tolerance (how far its 3D curve may be from each of its faces) is checked by a proof where the kernel can
+model the edge's curves and its faces' surfaces, so the assurance layer can state it `Proved` (or, where a point lies
+beyond it, `AtLeast` that distance: the tolerance understates). Modelled: lines, circles, ellipses, hyperbolas,
+parabolas, B-spline and Bézier curves (rational or not, periodic or not) and offset curves; planes, cylinders, cones,
+spheres, tori, B-spline and Bézier surfaces (periodic or not), surfaces of extrusion and of revolution, and offset
+surfaces. An edge on any other kind, or one the proof can't settle within its budget (a tolerance whose margin is under the
+rounding, the neighborhood of a cusp of an offset), keeps the tolerance as `Measured`.
+
 Diagnostic values stay plain numbers (`deviation`, `gap`, `largest`) and carry no basis: where a report states the same
 figure, read its basis there. A figure evaluated at a point, or at a few named points (a bridge's `Gap` at its end, a
 patch's `PointDeviations`), stays a `double`: there is nothing to sample, and its basis would always say exact. A
@@ -2119,7 +2144,7 @@ foreach (var edge in audit.Value.Edges)
 ```
 
 **`Verify()`** proves every edge's distance from its faces (Taylor models, decision 98301) where it models the curves
-and surfaces, measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
+and surfaces (the kinds listed under "How sure a stated figure is" above), measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
 weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It covers every edge of the shape that bounds a face with a surface and has a 3D curve; an edge on no face (a wire),
 one with no 3D curve or whose faces have no surface (an STL mesh's) can't be audited, and then a Boolean or an import keeps
 its class as made, saying why; a degenerated edge (a pole) is audited at its vertex. Every edge end (of its 3D curve and of
@@ -2270,6 +2295,32 @@ about a fifth of a read, read the shape's `IsValid`:
 Result<ModelShape> step = Importers.ImportStep("part.step");
 if (step.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace))
     throw new InvalidDataException(step.Diagnostics.First(d => d.Code == ExchangeDiagnostics.InvalidFace).Message);
+```
+
+A STEP import states honest edge tolerances (since 0.13). Each edge's tolerance says how far its curves on faces may
+lie from its 3D curve; files and the healing often state less than that. The import measures every edge on every knot
+span of its curves and says what it found, in its `Diagnostics`:
+- `exchange.tolerance-raised`: edges stated less than they lie off, and were raised to 5% over the measure (`count`,
+  `ratio`, the worst measure over the tolerance stated, and `largest`, in mm). The model is right; the file wasn't.
+- `exchange.tolerance-understated`: the same, past the read's largest tolerance (`limit`), so left as read. Measures,
+  Booleans and fillets near those edges may be wrong by as much.
+- `exchange.tolerance-grown`: tolerances past the read's largest came out of the read (`largest`, `limit`).
+- `exchange.curve-off-edge`: edges whose curves on faces aren't held to their 3D curves at all (not SameParameter), so
+  their tolerance says nothing (`count`, `faces`, and `largest`, the furthest at the same parameter). `ImportStep`
+  heals what it reads, which leaves only curves further off than ten times their edge's size and 1 mm, rather than
+  state such a tolerance; the kernel's `Step.Read` with `StepReadOptions { Heal = false }` leaves every curve the file
+  gives so. The shape checks invalid.
+- `exchange.curve-on-face-missing`: edges with no curve on a face they bound that isn't a plane (`count`, `faces`):
+  files that give only 3D curves, read by `Step.Read` with `Heal = false`. The shape checks invalid.
+
+```csharp
+Result<ModelShape> read = Importers.ImportStep("part.step");
+foreach (Diagnostic d in read.Diagnostics.Where(d => d.Code == ExchangeDiagnostics.ToleranceRaised))
+    if (d.TryGetValue("largest", out double largest) && largest > 0.01)
+        Console.WriteLine($"edges up to {largest} mm off their faces: {d.Message}");
+bool trusted = !read.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.ToleranceUnderstated
+                                       || d.Code == ExchangeDiagnostics.CurveOffEdge
+                                       || d.Code == ExchangeDiagnostics.CurveOnFaceMissing);
 ```
 
 **Async forms.** Every importer and exporter, and `ExportDxf.Write`, has an async form named `…Async`, taking a

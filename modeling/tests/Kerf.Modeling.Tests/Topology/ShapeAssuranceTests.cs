@@ -336,14 +336,57 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
             Assert.Equal(AssuranceClass.Proved, verified.Value.Class);
     }
 
-    [Fact]
-    public void A_near_tangent_Boolean_is_never_proved_and_what_it_found_is_loud()
+    // Two cylinders tangent within 1e-6: one of radius 5 about z, one of radius 3 about y reaching 1e-6 past x = 5
+    private static Part NearTangent()
     {
-        // Two cylinders tangent within 1e-6: one of radius 5 about z, one of radius 3 about y reaching 1e-6 past x = 5
         var a = new Cylinder(5, 40);
         var b = new Cylinder(3, 40).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Moved(Placement.Translation(new Vector3D(2 + 1e-6, 0, 0)));
-        var fused = a.Add(b).Value;
-        var verified = fused.Verify();
+        return a.Add(b).Value;
+    }
+
+    [Fact]
+    public void A_near_tangent_Boolean_states_its_section_edges_honestly_and_is_proved()
+    {
+        // Round 2 found the fuse stating two section edges at 1.07305e-6 where the proof shows 1.07616e-6 reached (a dense
+        // check finds 1.0948e-6): OCCT's statement of the healing's SameParameter, by 23 even points. Since kernel decision
+        // 98101 the healing states them by their measure on every knot span, 1.14956e-6, which covers both the dense check
+        // and the proof's bound (1.1374e-6): every edge proved within its tolerance, nothing understated
+        var verified = NearTangent().Verify();
+        output.WriteLine($"{verified.Value}; {string.Join("; ", verified.Diagnostics)}");
+        foreach (var e in verified.Value.Edges.Where(e => e.Tolerance > 1e-7 * (1 + 1e-6)))
+            output.WriteLine($"  {e.Distance} tolerance {e.Tolerance:R}");
+        Assert.Equal(AssuranceClass.Proved, verified.Value.Class);
+        Assert.All(verified.Value.Edges, e => Assert.Equal(FigureBasis.Proved, e.Distance.Basis));
+        Assert.All(verified.Value.Edges, e => Assert.True(e.Distance.Value <= e.Tolerance, $"proved {e.Distance} past {e.Tolerance:R}"));
+        Assert.DoesNotContain(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
+        // The section edges are the fitted ones, stated above the default
+        Assert.Equal(2, verified.Value.Edges.Count(e => e.Tolerance > 1e-6));
+    }
+
+    [Fact]
+    public void An_understated_edge_is_never_proved_and_what_was_found_is_loud()
+    {
+        // The near-tangent fuse's two section edges (about 1.09e-6 off their faces) read back from BRep text stating 90%
+        // of what the proof bounds them by: Verify proves them past it, never Proved, Unverified, and says so
+        var fused = NearTangent();
+        var sections = fused.Verify().Value.Edges.Where(e => e.Tolerance > 1e-6).ToList();
+        Assert.Equal(2, sections.Count);
+        string text;
+        using (var stream = new MemoryStream())
+        {
+            Assert.True(Exporters3D.ExportBrep(fused, stream).IsSuccess);
+            text = System.Text.Encoding.ASCII.GetString(stream.ToArray()).Replace("\r\n", "\n");
+        }
+        var lowered = new List<double>();
+        foreach (var section in sections)
+        {
+            double to = 0.9 * section.Distance.Value;
+            text = ReplaceEdgeTolerance(text, section.Tolerance, to, out int hits);
+            Assert.Equal(1, hits);
+            lowered.Add(to);
+        }
+        var read = Importers.ImportBrep(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(text))).Value;
+        var verified = read.Verify();
         var unproved = verified.Value.Edges.Where(e => e.Distance.Basis != FigureBasis.Proved).ToList();
         output.WriteLine($"{verified.Value}; {unproved.Count} of {verified.Value.Edges.Length} unproved; {string.Join("; ", verified.Diagnostics)}");
         foreach (var e in unproved)
@@ -351,34 +394,61 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
         Assert.NotEmpty(unproved);
         Assert.NotEqual(AssuranceClass.Proved, verified.Value.Class);
         Assert.NotEqual(AssuranceClass.Exact, verified.Value.Class);
-        // Found (round 2): the Boolean states two of its section edges' tolerances 0.3% under a distance the proof shows
-        // reached (1.07616e-6 against 1.07305e-6), 3.1e-9 mm: past the rounding margin of round 4, so loud and Unverified
-        var understated = verified.Diagnostics.Where(d => d.Code == ModelingDiagnostics.AssuranceUnderstated).ToList();
-        Assert.NotEmpty(understated);
-        if (understated.Count > 0)
+        Assert.Equal(AssuranceClass.Unverified, verified.Value.Class);
+        var warning = Assert.Single(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
+        Assert.True(warning.TryGetValue("proved", out double p) && p == 1);
+        Assert.True(warning.TryGetValue("count", out double count));
+        // Only the edges past the margin are counted: a measured one past by rounding isn't (round 3)
+        Assert.Equal(verified.Value.Edges.Count(e => e.Distance.Value > e.Tolerance * (1 + 1e-6) + ToleranceRule.NumericFactor * 20), (int)count);
+        Assert.Equal(2, (int)count);
+        Assert.All(unproved.Where(e => e.IsUnderstated), e => Assert.Equal(FigureBasis.AtLeast, e.Distance.Basis));
+        Assert.All(lowered, to => Assert.Contains(unproved, e => Math.Abs(e.Tolerance - to) <= 1e-12 * to && e.IsUnderstated));
+    }
+
+    private static string ReplaceEdgeTolerance(string text, double tolerance, double with, out int hits)
+    {
+        var lines = text.Split('\n');
+        hits = 0;
+        for (int i = 0; i + 1 < lines.Length; i++)
         {
-            Assert.Equal(AssuranceClass.Unverified, verified.Value.Class);
-            Assert.All(understated, d => Assert.True(d.TryGetValue("proved", out double p) && p == 1));
-            // Only the edges past the margin are counted: a measured one past by rounding isn't (round 3)
-            var warning = Assert.Single(understated);
-            Assert.True(warning.TryGetValue("count", out double count));
-            Assert.Equal(verified.Value.Edges.Count(e => e.Distance.Value > e.Tolerance * (1 + 1e-6) + ToleranceRule.NumericFactor * 20), (int)count);
-            Assert.All(unproved.Where(e => e.IsUnderstated), e => Assert.Equal(FigureBasis.AtLeast, e.Distance.Basis));
+            if (lines[i] != "Ed")
+                continue;
+            var parts = lines[i + 1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            double t = double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+            if (Math.Abs(t - tolerance) <= 1e-9 * tolerance)
+            {
+                parts[0] = with.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                lines[i + 1] = " " + string.Join(" ", parts);
+                hits++;
+            }
         }
-        else
-        {
-            Assert.Equal(AssuranceClass.Measured, verified.Value.Class);
-            Assert.Contains(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceDowngraded);
-        }
+        return string.Join("\n", lines);
+    }
+
+    [Fact]
+    public void A_revolved_import_reads_proved()
+    {
+        // A Bézier bow closed by a line, revolved: surfaces of revolution, which the proof models since lane BPE2 (kernel
+        // decision 98901): every edge proved, nothing downgraded
+        var outline = FillOutline([new Bezier(P(5, 0, 0), P(8, 0, 2), P(5, 0, 4)), new Line(P(5, 0, 4), P(5, 0, 0))]).Value;
+        var revolved = Imported(Revolve(outline, Axis3D.ZAxis).Value);
+        var verified = revolved.Verify();
+        output.WriteLine($"{verified.Value}; {string.Join("; ", verified.Diagnostics)}");
+        Assert.DoesNotContain(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
+        Assert.DoesNotContain(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceDowngraded);
+        Assert.Equal(AssuranceClass.Proved, verified.Value.Class);
     }
 
     [Fact]
     public void Edges_the_proof_doesnt_model_are_measured_and_said_so_the_import_reads_measured_not_proved()
     {
-        // A Bézier bow closed by a line, revolved: surfaces of revolution, which the proof doesn't model
-        var outline = FillOutline([new Bezier(P(5, 0, 0), P(8, 0, 2), P(5, 0, 4)), new Line(P(5, 0, 4), P(5, 0, 0))]).Value;
-        var revolved = Imported(Revolve(outline, Axis3D.ZAxis).Value);
-        var verified = revolved.Verify();
+        // An offset of an extrusion of an offset curve, which the proof doesn't model (it would need the curve's second
+        // derivative: kernel decision 98903), as an imported face
+        var profile = new Kerf.Geometry.OffsetCurve3D(new Kerf.Geometry.BezierCurve3D([P(0, 0, 0), P(2, 1, 0), P(4, -1, 0), P(6, 0, 0)]), 0.3, Direction3D.UnitZ);
+        var surface = new Kerf.Geometry.OffsetSurface(new Kerf.Geometry.ExtrusionSurface(profile, Direction3D.UnitZ), 0.2);
+        Kerf.Topology.Face face = Kerf.Topology.Face.FromSurface(surface, (new Kerf.Geometry.Interval(0.1, 0.9), new Kerf.Geometry.Interval(0, 3))).Value;
+        var imported = Imported(new Part(face));
+        var verified = imported.Verify();
         output.WriteLine($"{verified.Value}; {string.Join("; ", verified.Diagnostics)}");
         Assert.DoesNotContain(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
         var downgraded = Assert.Single(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceDowngraded);
