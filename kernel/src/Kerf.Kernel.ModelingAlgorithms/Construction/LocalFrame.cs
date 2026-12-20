@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -14,11 +15,15 @@ namespace Kerf.Construction;
 /// algorithms' tolerances are absolute (OCCT's 1e-7 above all), and the coordinates far from the origin are rounded to
 /// about 2.2e-16 of their size: 1e8 away that is 2.2e-8, a fifth of 1e-7, and a fillet of radius 0.5 failed there that
 /// built at the origin. Near the origin the input is used as it is; further than <see cref="FarFactor"/> times its size
-/// it is translated by a vector rounded to a power of two no smaller than its size, so that every coordinate's
-/// difference from it is exact (Sterbenz's lemma: within a factor of two, or the grid's alignment) and adding it back
-/// restores what the operation left as it was bit for bit (B-spline poles and analytic surfaces' placements alike: a
-/// translation adds to points only, weights, knots, directions and parameters unchanged). Where the copy's operation
-/// fails and the shape's own succeeds, the shape's own is taken.
+/// it is translated by a vector rounded to a power of two no smaller than its size. A coordinate within a factor of two
+/// of the vector's (every coordinate of the part in an axis where it is far from the origin) differs from it exactly
+/// (Sterbenz's lemma), and adding the vector back restores what the operation left as it was bit for bit. Not every
+/// coordinate is: one nearer zero in an axis whose shift isn't zero (a part straddling a coordinate plane in that axis,
+/// far in another) and an analytic surface's or curve's placement far from the part (a plane's origin anywhere on it) are
+/// rounded, there and back, by up to an ulp of the shift, the rounding the coordinates there have anyway (a translation
+/// adds to points only: weights, knots, directions and parameters unchanged). Where the copy's operation fails for a
+/// reason of accuracy and the shape's own succeeds, the shape's own is taken; a result valid near the origin is checked
+/// again where the shape is.
 /// </summary>
 /// <remarks>
 /// The history runs from the given shape's sub-shapes to the result's; the diagnostics name the given shape's sub-shapes
@@ -65,57 +70,62 @@ internal static class LocalFrame
     /// <summary>
     /// <paramref name="operation"/> run on <paramref name="input"/> moved by <paramref name="shift"/>, given a map from the
     /// input's sub-shapes to the copy's, and its result moved back; <paramref name="inPlace"/> (the operation where the
-    /// input is, not moved again) where the copy can't be made, or where the copy's fails and that succeeds.
+    /// input is, not moved again) where the copy can't be made or a shape handed to the operation has no copy, where the
+    /// copy's fails for a reason of accuracy (<paramref name="accuracyFailure"/>) and that succeeds, or where the result
+    /// moved back isn't valid and that is. With <paramref name="check"/> the result moved back is checked again: moving
+    /// rounds every coordinate to the grid where the shape is, and a result valid near the origin can be past its stored
+    /// tolerances there.
     /// </summary>
     internal static Result<ShapeWithHistory<Shape>> Run(Shape input, Vector3D shift,
                                                        Func<Shape, Func<Shape, Shape>, Result<ShapeWithHistory<Shape>>> operation,
-                                                       Func<Result<ShapeWithHistory<Shape>>> inPlace)
+                                                       Func<Result<ShapeWithHistory<Shape>>> inPlace,
+                                                       Func<Diagnostic, bool> accuracyFailure, bool check)
     {
         if (!input.Transformed(Transform3D.Translation(shift), copyGeometry: true).TryGetValue(out ShapeWithHistory<Shape>? there))
         {
             return inPlace();
         }
-        var copyOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        Dictionary<Shape, Shape> copyOf = Copies(input, there);
         var givenOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
-        foreach (Shape sub in SubShapes(input))
+        foreach (var (given, copy) in copyOf)
         {
-            if (there.History.Modified(sub) is [Shape copy])
-            {
-                copyOf[sub] = copy;
-                givenOf[copy] = sub;
-            }
+            givenOf[copy] = given;
         }
+        // Every shape handed to the operation must have its copy: one left where it is (a wire, before 97903 was reviewed,
+        // as the copy's history names no wires) would be worked on far away, and the result moved back as far again
         Shape ToCopy(Shape given) =>
-            copyOf.TryGetValue(given, out Shape copy) ? copy.Oriented(given.Orientation) : given;
+            copyOf.TryGetValue(given, out Shape copy) ? copy.Oriented(given.Orientation) : throw new UnmappedException();
 
         // The copy's fits kept past their tolerance are recorded on their own, and said only if the copy's result is the one
         // given: a copy that failed, its place taken by the run in place, leaves no warning of its own in that result
         Result<ShapeWithHistory<Shape>> made;
-        (double Largest, double Tolerance, string What)? fits = null;
-        if (InexactFits.IsWatched)
+        Fits? fits;
+        try
         {
-            using InexactFits.Scope attempt = InexactFits.WatchIsolated();
-            made = operation(there.Shape, ToCopy);
-            if (attempt.Recorded.Count > 0)
+            (made, fits) = Isolated(() => operation(there.Shape, ToCopy));
+        }
+        catch (UnmappedException)
+        {
+            return inPlace();
+        }
+
+        // The operation where the shape is, its fits said only if its result is the one taken
+        Result<ShapeWithHistory<Shape>>? InPlaceTaken()
+        {
+            var (here, hereFits) = Isolated(inPlace);
+            if (!here.IsSuccess)
             {
-                fits = (attempt.Recorded.Largest, attempt.Recorded.Tolerance, attempt.Recorded.What);
+                return null;
             }
-        }
-        else
-        {
-            made = operation(there.Shape, ToCopy);
-        }
-        if (!made.IsSuccess && inPlace() is { IsSuccess: true } here)
-        {
-            // Where the copy fails and the shape itself doesn't, the shape's result is taken: moving it never loses a result
-            // (a sweep 1e8 away asked for 1e-7, whose path's poles the copy rounded by 7e-9, came out not valid near the
-            // origin and valid, its faces' tolerance said, where it is)
+            hereFits?.Report();
             return here;
         }
-        if (fits is { } fit)
+
+        if (!made.IsSuccess && made.Error is { } error && accuracyFailure(error) && InPlaceTaken() is { } inPlaceResult)
         {
-            // The worst of them, said as the copy's work would have said it
-            InexactFits.Report(fit.Largest, fit.Tolerance, fit.What);
+            // Where the copy fails for a reason of accuracy and the shape itself doesn't, the shape's result is taken: moving
+            // it never loses a result. A refusal of principle (a radius too large for the faces) is the copy's answer
+            return inPlaceResult;
         }
         var back = new Vector3D(-shift.X, -shift.Y, -shift.Z);
         string note = string.Create(CultureInfo.InvariantCulture,
@@ -123,7 +133,9 @@ internal static class LocalFrame
 
         // The result moved back, with what each of its sub-shapes became
         var resultOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
-        ShapeWithHistory<Shape>? Back(ShapeWithHistory<Shape> local)
+        Diagnostic? raised = null;
+        Diagnostic? stillInvalid = null;
+        ShapeWithHistory<Shape>? Back(ShapeWithHistory<Shape> local, bool checkIt)
         {
             if (!local.Shape.Transformed(Transform3D.Translation(back), copyGeometry: true).TryGetValue(out ShapeWithHistory<Shape>? home))
             {
@@ -136,7 +148,34 @@ internal static class LocalFrame
                     resultOf[sub] = moved;
                 }
             }
-            return new ShapeWithHistory<Shape>(home.Shape, Carried(local.History));
+            Shape result = home.Shape;
+            if (checkIt && Validity.Problem(result, "The result moved back") is { } problem)
+            {
+                // Valid near the origin, not where the shape is: the coordinates' rounding there (50 times the double precision
+                // of the largest) is past tolerances the result stored near the origin. Raised to it, and said, if that
+                // makes it valid; else the result isn't valid, which is said
+                double floor = RoundingFloor(result);
+                Shape limited = new Kerf.Engine.Healing.Fixes.ShapeToleranceFixer().ToleranceLimited(result, floor, out bool changed);
+                if (changed && Paired(result, limited) is { } pairs && Validity.Problem(limited, "The result moved back") is null)
+                {
+                    foreach (Shape key in resultOf.Keys.ToList())
+                    {
+                        if (pairs.TryGetValue(resultOf[key], out Shape now))
+                        {
+                            resultOf[key] = now.Oriented(resultOf[key].Orientation);
+                        }
+                    }
+                    result = limited;
+                    raised = Diagnostic.Warning(ConstructionDiagnostics.ToleranceGrown, string.Create(CultureInfo.InvariantCulture,
+                        $"The result was worked out near the origin and moved back, where its coordinates are rounded to the grid of their size: its tolerances below {floor:G3} (50 times the double precision of its largest coordinate, {floor / (50 * DoubleEpsilon):G3}) were raised to it, without which it wasn't valid there ({problem.Message})."))
+                        .WithValue("tolerance", floor);
+                }
+                else
+                {
+                    stillInvalid = problem;
+                }
+            }
+            return new ShapeWithHistory<Shape>(result, Carried(local.History));
         }
 
         // What the operation says of each copy, said of the given sub-shape it copies, its images moved back. Written out
@@ -171,28 +210,202 @@ internal static class LocalFrame
             return ShapeHistory.Create(entries);
         }
 
-        ShapeWithHistory<Shape>? built = made.TryGetValue(out ShapeWithHistory<Shape>? value) ? Back(value)
-            : made.TryGetInvalid(out ShapeWithHistory<Shape>? invalid) ? Back(invalid) : null;
+        ShapeWithHistory<Shape>? built = made.TryGetValue(out ShapeWithHistory<Shape>? value) ? Back(value, check)
+            : made.TryGetInvalid(out ShapeWithHistory<Shape>? invalid) ? Back(invalid, false) : null;
         if ((made.IsSuccess || made.TryGetInvalid(out _)) && built is null)
         {
             // Not moved back: what was made can't be given, which is said, never the copy in the wrong place
             return Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(ConstructionDiagnostics.TransformFailed,
                 "The result, worked out near the origin, couldn't be moved back to where the shape is."));
         }
+        if (stillInvalid is not null && InPlaceTaken() is { } validHere)
+        {
+            // Not valid where the shape is, even with its tolerances raised to the coordinates' rounding: the operation where
+            // the shape is, where it succeeds (its own checks passed)
+            return validHere;
+        }
+        if (fits is { } fit && made.IsSuccess)
+        {
+            // The worst of the copy's fits, said as the copy's work would have said it
+            fit.Report();
+        }
 
+        // Shapes the diagnostics name: the given shape's where they are copies of it, the result's where they are of the
+        // copy's result. A shape the operation made on the way and didn't keep (a tool, a trial face) is in neither, and is
+        // named as it was made, near the origin, as the note in the message says
         Shape Home(Shape s) =>
             givenOf.TryGetValue(s, out Shape given) ? given.Oriented(s.Orientation)
             : resultOf.TryGetValue(s, out Shape moved) ? moved.Oriented(s.Orientation)
             : s;
         ImmutableArray<Diagnostic> diagnostics = [.. made.Diagnostics.Select(d =>
             (d.Shapes.IsEmpty ? d : d.WithShapes(d.Shapes.Select(Home))) with { Message = d.Message + note })];
-        if (made.IsSuccess)
+        if (raised is not null)
+        {
+            diagnostics = diagnostics.Add(raised);
+        }
+        if (made.IsSuccess && stillInvalid is null)
         {
             return Result<ShapeWithHistory<Shape>>.Success(built!, diagnostics);
+        }
+        if (made.IsSuccess)
+        {
+            // Valid near the origin, not where the shape is, and the operation where it is failed: given, but as not valid
+            return Result<ShapeWithHistory<Shape>>.Invalid(built!, stillInvalid! with
+            {
+                Message = stillInvalid!.Message + " (It was valid worked out near the origin; moved back to where the shape is, its coordinates rounded to the grid of their size, it isn't, even with its tolerances raised to that rounding.)",
+            }, diagnostics);
         }
         return built is not null
             ? Result<ShapeWithHistory<Shape>>.Invalid(built, diagnostics)
             : Result<ShapeWithHistory<Shape>>.Failure(diagnostics);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="error"/> is a failure of accuracy, where the operation run where the shape is may do better
+    /// than the copy's (decision 97903, as reviewed): the result not valid, not converged, an engine fault, a fit past its
+    /// tolerance, or one of the operation's own <paramref name="own"/>. Refusals of principle (a radius too large, a work
+    /// limit, a cancellation) are not.
+    /// </summary>
+    internal static bool AccuracyFailure(Diagnostic error, params ReadOnlySpan<DiagnosticCode> own)
+    {
+        if (error.Code == DiagnosticCode.InvalidResult || error.Code == DiagnosticCode.NotConverged
+            || error.Code == DiagnosticCode.EngineFault || error.Code == GeometryDiagnostics.ConversionInexact)
+        {
+            return true;
+        }
+        foreach (DiagnosticCode code in own)
+        {
+            if (error.Code == code)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private const double DoubleEpsilon = 2.220446049250313e-16;
+
+    // The owner's numeric floor where a shape is: 50 times the double precision of the largest coordinate its box reaches
+    private static double RoundingFloor(Shape shape)
+    {
+        BoundingBox box = shape.BoundsOrThrow(optimal: false);
+        Point3D lo = box.Minimum, hi = box.Maximum;
+        double reach = Math.Max(Math.Max(Math.Max(Math.Abs(lo.X), Math.Abs(hi.X)), Math.Max(Math.Abs(lo.Y), Math.Abs(hi.Y))),
+                                Math.Max(Math.Abs(lo.Z), Math.Abs(hi.Z)));
+        return 50 * DoubleEpsilon * reach;
+    }
+
+    // The worst fit an isolated attempt recorded, to be said if its result is taken
+    private readonly record struct Fits(double Largest, double Tolerance, string What)
+    {
+        public void Report() => InexactFits.Report(Largest, Tolerance, What);
+    }
+
+    private static (Result<ShapeWithHistory<Shape>> Made, Fits? Fits) Isolated(Func<Result<ShapeWithHistory<Shape>>> work)
+    {
+        if (!InexactFits.IsWatched)
+        {
+            return (work(), null);
+        }
+        using InexactFits.Scope attempt = InexactFits.WatchIsolated();
+        Result<ShapeWithHistory<Shape>> made = work();
+        return (made, attempt.Recorded.Count > 0 ? new Fits(attempt.Recorded.Largest, attempt.Recorded.Tolerance, attempt.Recorded.What) : null);
+    }
+
+    // Thrown by the map to the copy for a shape it has no copy of; caught in Run, which then works in place
+    private sealed class UnmappedException : Exception
+    {
+    }
+
+    /// <summary>
+    /// The input's sub-shapes (and itself) and their copies. Vertices, edges, faces and solids by the copy's history; the
+    /// history names no wires, shells, composite solids or compounds (<c>BRepTools_History</c> supports only the four), so
+    /// those are paired in the order an explorer meets them, each pair proved by its children: the copies of a wire's edges
+    /// in order are the copy's edges, with their orientations. One that can't be proved is left out (no copy).
+    /// </summary>
+    private static Dictionary<Shape, Shape> Copies(Shape input, ShapeWithHistory<Shape> there)
+    {
+        var copyOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        foreach (Shape sub in SubShapes(input))
+        {
+            if (there.History.Modified(sub) is [Shape copy])
+            {
+                copyOf[sub] = copy;
+            }
+        }
+        bool Proved(Shape given, Shape copy)
+        {
+            if (given.Type != copy.Type || given.Orientation != copy.Orientation)
+            {
+                return false;
+            }
+            var a = new Iterator(given);
+            var b = new Iterator(copy);
+            for (; a.More() && b.More(); a.Next(), b.Next())
+            {
+                if (!copyOf.TryGetValue(a.Value(), out Shape mapped) || !mapped.IsSame(b.Value())
+                    || a.Value().Orientation != b.Value().Orientation)
+                {
+                    return false;
+                }
+            }
+            return !a.More() && !b.More();
+        }
+        foreach (ShapeKind kind in (ReadOnlySpan<ShapeKind>)[ShapeKind.Wire, ShapeKind.Shell, ShapeKind.Solid, ShapeKind.CompositeSolid])
+        {
+            List<Shape> given = OfKind(input, kind), copies = OfKind(there.Shape, kind);
+            if (given.Count != copies.Count)
+            {
+                continue;
+            }
+            for (int i = 0; i < given.Count; i++)
+            {
+                if (!copyOf.ContainsKey(given[i]) && Proved(given[i], copies[i]))
+                {
+                    copyOf[given[i]] = copies[i];
+                }
+            }
+        }
+        if (!copyOf.ContainsKey(input) && Proved(input, there.Shape))
+        {
+            copyOf[input] = there.Shape;
+        }
+        return copyOf;
+    }
+
+    // Pairs of the sub-shapes of two shapes of the same structure (one with its tolerances raised), in explorer order; null
+    // where their counts differ
+    private static Dictionary<Shape, Shape>? Paired(Shape a, Shape b)
+    {
+        var pairs = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        foreach (ShapeKind kind in Kinds)
+        {
+            List<Shape> x = OfKind(a, kind), y = OfKind(b, kind);
+            if (x.Count != y.Count)
+            {
+                return null;
+            }
+            for (int i = 0; i < x.Count; i++)
+            {
+                pairs[x[i]] = y[i];
+            }
+        }
+        pairs[a] = b;
+        return pairs;
+    }
+
+    private static List<Shape> OfKind(Shape shape, ShapeKind kind)
+    {
+        var seen = new HashSet<Shape>(ShapeComparer.Same);
+        var found = new List<Shape>();
+        for (var explorer = new Explorer(shape, kind); explorer.More(); explorer.Next())
+        {
+            if (seen.Add(explorer.Current()))
+            {
+                found.Add(explorer.Current());
+            }
+        }
+        return found;
     }
 
     private static readonly ImmutableArray<ShapeKind> Kinds =

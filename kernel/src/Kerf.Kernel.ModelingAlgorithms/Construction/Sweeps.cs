@@ -279,7 +279,9 @@ public static class Sweeps
         }
         return LocalFrame.Run(together, shift, (_, toLocal) =>
             SweepWatched([.. profiles.Select(toLocal)], (Wire)toLocal(path), options, progress, cancellationToken),
-            () => SweepWatched(profiles, path, options, null, cancellationToken));
+            () => SweepWatched(profiles, path, options, progress, cancellationToken),
+            static error => LocalFrame.AccuracyFailure(error, ConstructionDiagnostics.SweepFailed, ConstructionDiagnostics.TransformFailed),
+            (options ?? SweepOptions.Default).CheckResult);
     }
 
     private static Result<ShapeWithHistory<Shape>> SweepWatched(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = null,
@@ -627,10 +629,6 @@ public static class Sweeps
             {
                 InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
-            // Kerf (tolerance census, decision 3388): the corners' fillings (Sweep.BuildEdge, Sweep.BuildFace) stored edge
-            // and face tolerances of 0.3 to 0.85 where 1e-4 was asked, silently: a tolerance grown past ten times the one
-            // asked (and than the least tolerance a shape stores, Precision.Confusion), the surface's own error and the inputs'
-            // is said, as a fit kept past its tolerance is
             // Kerf (tolerance census, decision 3388): the corners' fillings (Sweep.BuildEdge, Sweep.BuildFace) stored edge
             // and face tolerances of 0.3 to 0.85 where 1e-4 was asked, silently: a tolerance grown past ten times the one
             // asked (and than the least tolerance a shape stores, Precision.Confusion), the surface's own error and the inputs'

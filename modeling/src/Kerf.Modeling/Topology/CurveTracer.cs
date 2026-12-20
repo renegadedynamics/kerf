@@ -1060,15 +1060,19 @@ internal static class CurveTracer
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
                     $"The faces lie on each other over an area (at {overlap.Describe()} among others): they meet in a region (or along a common edge), not only in a curve, and the curve the section gives is that region's outline."),
                 At(overlap, ("overlap", 1)), given);
-        if (sine < TangentSine && !(sine <= ClosedFormSine && deviation <= RoundingShare * Math.Max(1, size)))
+        // What can't be told from the closed form: its rounding at the part's size, or the coordinates' where they are larger
+        // (the review of 97902: held to the size's alone, a plane tangent to a cylinder along a line 1e6 away, its deviation
+        // the floor, was refused as tangent, and an exact ellipse warned as approximate)
+        double exactWithin = Math.Max(RoundingShare * Math.Max(1, size), floor);
+        if (sine < TangentSine && !(sine <= ClosedFormSine && deviation <= exactWithin))
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
                     $"The faces are tangent all along the curve where they meet (within {Math.Asin(Math.Min(1, sine)):G3} rad), where its place across them can't be told from their distance; the kernel's section there isn't the closed form, so it isn't taken."),
                 At(widest, ("angle", Math.Asin(Math.Min(1, sine)))), given);
         if (deviation > tolerance)
             throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
-                    $"The section is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}, more than its tolerance of {tolerance:G3}{(deviation <= floor ? $" (no point of it can be placed finer than {floor:G3} there, the coordinates' rounding: 50 times the double precision of their largest, {RoundingFloorReach(boxA.Union(boxB)):G3})" : "")}."),
+                    $"The section is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}, more than its tolerance of {tolerance:G3}{(tolerance < floor ? $" (no point of it can be placed finer than {floor:G3} there, the coordinates' rounding: 50 times the double precision of their largest, {RoundingFloorReach(boxA.Union(boxB)):G3})" : "")}."),
                 At(worst, ("deviation", deviation), ("tolerance", tolerance)), given);
-        bool exact = deviation <= RoundingShare * Math.Max(1, size);
+        bool exact = deviation <= exactWithin;
         if (!exact)
             Approximate(deviation, tolerance);
         // At least (decision 97601): 128 points a piece and eight a knot span, only the largest eight refined

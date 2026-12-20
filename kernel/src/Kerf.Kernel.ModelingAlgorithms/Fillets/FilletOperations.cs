@@ -370,7 +370,11 @@ public static class FilletOperations
             {
                 return Kerf.Construction.LocalFrame.Run(solid, shift,
                     (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
-                    () => Here(solid, given));
+                    () => Here(solid, given),
+                    static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
+                        FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
+                        FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
+                    options.CheckResult);
             }
             return Here(solid, given);
 

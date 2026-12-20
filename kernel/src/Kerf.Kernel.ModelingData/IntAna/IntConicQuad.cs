@@ -77,7 +77,12 @@ internal class IntConicQuad
         Point3D anchor = quad.Anchor(lineOrigin);
         double shift = new Vector3D(lineOrigin, anchor).Dot(along);
         Point3D frameOrigin = lineOrigin.Translated(along * shift);
-        if (quad.NearOrigin(lineOrigin) && quad.NearOrigin(frameOrigin))
+        // A cone's always in the local system, from the cone placed at its apex, near the origin too (the review of 97901): a
+        // line through the apex meets it there in a double root, which an error in the constant term moves by its square
+        // root. The global coefficients' (512 from the origin) put it 1e-5 before the apex's vertex, and the cone placed at
+        // its circle of reference (whose constant term is 16 − 32 + 16 for radius 4 and height 6) 7.5e-8: either way a
+        // point 8.3e-4 from the side by the apex read IN at tolerance 1e-3, where ON is right
+        if (!quad.IsCone && quad.NearOrigin(lineOrigin) && quad.NearOrigin(frameOrigin))
         {
             // Near the origin, OCCT's own computation, to the last place
             (shift, frameOrigin) = (0, lineOrigin);
@@ -87,7 +92,7 @@ internal class IntConicQuad
         else
         {
             quad.LocalCoefficients(new CoordinateSystem(frameOrigin, new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)),
-                                   out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
+                                   out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte, always: true);
             lx0 = ly0 = lz0 = 0;
         }
 

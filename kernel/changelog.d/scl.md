@@ -7,6 +7,9 @@
   moved back, when the part's furthest coordinate is more than 1024 times its size. A fillet of radius 0.5 1e8 from the
   origin failed on every edge at every tolerance; it now builds, the origin's result moved. The history and the
   diagnostics' shapes refer to the given shape; a diagnostic's message says where it was worked out and what to add to a
-  point in it.
+  point in it. The result moved back is checked again; where it isn't valid with the tolerances it had near the origin,
+  they are raised to the numeric floor where it is (50 times the double precision of its largest coordinate) with the new
+  warning `construction.tolerance-grown`, or it is given as not valid. Only a failure of accuracy near the origin is tried
+  again where the part is; a refusal of principle (`fillet.too-large`) stands.
 - **Changed: a swept face whose stored tolerance grew past the tolerance asked says so** (`geometry.conversion-inexact`,
   decision 97904), not only past ten times it: 1e8 from the origin a sweep asked for 1e-7 stored 4.8e-7 silently.

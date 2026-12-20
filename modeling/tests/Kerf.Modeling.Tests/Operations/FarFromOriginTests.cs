@@ -73,8 +73,9 @@ public class FarFromOriginTests
     {
         // The kernel's history runs from the given shape's faces and edges to the result's, through the copy worked on: the
         // same images, in the same places, as the origin's history gives (translation keeps the sub-shapes' order)
-        static (List<int> Generated, List<int> Modified, int Faces) Read(Shape body)
+        static (List<int> Generated, List<int> Modified, int Faces, List<Point3D> Places) Read(Shape body, double o)
         {
+            var places = new List<Point3D>();
             var edges = body.SubShapes<Kerf.Topology.Edge>().Where(e => e.TryGetCurve(out var c, out _) && c is BSplineCurve3D).ToList();
             var made = Kerf.Fillets.FilletOperations.Fillet(body, edges, 0.5);
             Assert.True(made.IsSuccess, made.Error?.Message);
@@ -86,6 +87,12 @@ public class FarFromOriginTests
                 var images = made.Value.History.Generated(edge);
                 Assert.All(images, g => Assert.Contains(resultFaces, f => f.AsShape().IsSame(g)));
                 generated.Add(images.Count);
+                // Where each image is, moved back to the origin's place: the same faces, not just as many
+                foreach (var g in images)
+                {
+                    var c = ((Kerf.Topology.Face)g).Center();
+                    places.Add(new Point3D(c.X - o, c.Y - 0.5 * o, c.Z - o / 3));
+                }
             }
             foreach (var face in body.SubShapes<Kerf.Topology.Face>())
             {
@@ -93,11 +100,16 @@ public class FarFromOriginTests
                 Assert.All(images, g => Assert.Contains(resultFaces, f => f.AsShape().IsSame(g)));
                 modified.Add(images.Count + (resultFaces.Any(f => f.AsShape().IsSame(face)) ? 100 : 0));
             }
-            return (generated, modified, resultFaces.Count);
+            return (generated, modified, resultFaces.Count, places);
         }
-        var origin = Read(Body(0));
-        var far = Read(Body(o));
+        var origin = Read(Body(0), 0);
+        var far = Read(Body(o), o);
         Assert.Equal(origin.Generated, far.Generated);
+        Assert.True(origin.Generated.Sum() > 0);
+        for (int i = 0; i < origin.Places.Count; i++)
+        {
+            Assert.True(origin.Places[i].DistanceTo(far.Places[i]) <= 1e-6 + Floor(o), $"image {i}: {origin.Places[i]} at the origin, {far.Places[i]} moved back");
+        }
         Assert.Equal(origin.Faces, far.Faces);
         // A face kept as it was at the origin is a moved copy far away (a new face, its image), so compare whether each has one
         Assert.Equal(origin.Modified.Select(m => m > 0), far.Modified.Select(m => m > 0));
@@ -179,5 +191,112 @@ public class FarFromOriginTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         var atOrigin = Kerf.Modeling.Operations.Sweep(section0, new Curve(origin.Shape), new ModelSweepOptions { Tolerance = tolerance });
         Assert.Equal(atOrigin.Value.Shape.Volume, made.Value.Shape.Volume, 1e-6 * atOrigin.Value.Shape.Volume);
+    }
+
+    // A helix (pitch 5, height 20, radius 5) and a circle r 0.5 across its start, both moved: the review of 97903 found the
+    // wires left out of the copy (its history names no wires), the sweep run where they were and moved back as far again,
+    // 2e6 from the path at 1e6 with an empty history
+    private static (Wire Profile, Wire Path) Tube(double o)
+    {
+        var helix = new Helix(5, 20, 5);
+        var circle = helix.PlacementAt(0) * new Circle(0.5);
+        static Wire Of(Shape s) => s.SubShapes<Kerf.Topology.Wire>().First();
+        return (Of(o == 0 ? circle.Shape : circle.Shape.Transformed(Move(o), copyGeometry: true).Value.Shape),
+                Of(o == 0 ? helix.Shape : helix.Shape.Transformed(Move(o), copyGeometry: true).Value.Shape));
+    }
+
+    [Theory]
+    [MemberData(nameof(Offsets))]
+    public void SweptFarAwayIsWhereItsPathIsWithItsHistory(double o)
+    {
+        var (profile0, path0) = Tube(0);
+        var (profile, path) = Tube(o);
+        var atOrigin = Sweeps.Sweep(profile0, path0, new SweepOptions { Tolerance = 1e-6 });
+        var made = Sweeps.Sweep(profile, path, new SweepOptions { Tolerance = 1e-6 });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        // Where it is: its box the origin's moved, to the floor (the box itself is found to 1e-7)
+        var box0 = atOrigin.Value.Shape.BoundsOrThrow(optimal: true);
+        var box = made.Value.Shape.BoundsOrThrow(optimal: true);
+        Assert.True(box.Minimum.DistanceTo(M(o, box0.Minimum.X, box0.Minimum.Y, box0.Minimum.Z)) <= 1e-6 + 10 * Floor(o), $"o {o}: {box.Minimum}");
+        Assert.True(box.Maximum.DistanceTo(M(o, box0.Maximum.X, box0.Maximum.Y, box0.Maximum.Z)) <= 1e-6 + 10 * Floor(o), $"o {o}: {box.Maximum}");
+        // And its history: each given edge's faces, as many as at the origin, in the same places
+        static List<(int Count, List<Point3D> Places)> Generated(Result<ShapeWithHistory<Shape>> r, Wire profile, Wire path, double o) =>
+            [.. profile.AsShape().SubShapes<Kerf.Topology.Edge>().Concat(path.AsShape().SubShapes<Kerf.Topology.Edge>()).Select(e =>
+            {
+                var images = r.Value.History.Generated(e);
+                Assert.All(images, g => Assert.Contains(r.Value.Shape.SubShapes<Kerf.Topology.Face>(), f => f.AsShape().IsSame(g)));
+                return (images.Count, images.Select(g => ((Kerf.Topology.Face)g).Center()).Select(c => new Point3D(c.X - o, c.Y - 0.5 * o, c.Z - o / 3)).ToList());
+            })];
+        var expected = Generated(atOrigin, profile0, path0, 0);
+        var found = Generated(made, profile, path, o);
+        Assert.True(expected.Sum(g => g.Count) > 0);
+        Assert.Equal(expected.Select(g => g.Count), found.Select(g => g.Count));
+        for (int i = 0; i < expected.Count; i++)
+        {
+            for (int j = 0; j < expected[i].Places.Count; j++)
+            {
+                Assert.True(expected[i].Places[j].DistanceTo(found[i].Places[j]) <= 1e-6 + 10 * Floor(o));
+            }
+        }
+        // Valid where it is: as built, or with its tolerances raised to the floor and said (1e8 away: not valid at the
+        // origin's 1e-7 once moved back)
+        if (made.Diagnostics.FirstOrDefault(d => d.Code == ConstructionDiagnostics.ToleranceGrown) is { } grown)
+        {
+            Assert.True(o >= 1e6, $"o {o}: {grown.Message}");
+            Assert.Contains("50 times the double precision", grown.Message);
+        }
+        // Modelling's sweep the same
+        var modelled = Kerf.Modeling.Operations.Sweep(new Curve(profile.AsShape()), new Curve(path.AsShape()), new ModelSweepOptions { Tolerance = 1e-6 });
+        Assert.True(modelled.IsSuccess, modelled.Error?.Message);
+        Assert.True(modelled.Value.Shape.Shape.BoundsOrThrow(optimal: true).Minimum.DistanceTo(box.Minimum) <= 1e-6 + 10 * Floor(o));
+    }
+
+    [Theory]
+    [MemberData(nameof(Offsets))]
+    public void FilletTooLargeFarAwayIsRefusedAsAtTheOrigin(double o)
+    {
+        // A refusal of principle (the radius past what the faces hold) is the copy's answer far away too, never replaced by a
+        // try where the part is (the review of 97903)
+        Shape box = Primitives.Box(10, 10, 10).Value.Shape;
+        Shape far = o == 0 ? box : box.Transformed(Move(o), copyGeometry: true).Value.Shape;
+        var made = Kerf.Fillets.FilletOperations.Fillet(far, [far.SubShapes<Kerf.Topology.Edge>().First()], 7);
+        var atOrigin = Kerf.Fillets.FilletOperations.Fillet(box, [box.SubShapes<Kerf.Topology.Edge>().First()], 7);
+        Assert.False(atOrigin.IsSuccess);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(atOrigin.Error!.Code, made.Error!.Code);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e3)]
+    [InlineData(1e6)]
+    [InlineData(1e7)]
+    public void SectionTangentOrExactFarAwayIsNeitherRefusedNorWarned(double o)
+    {
+        // Held to the part's size's rounding alone, a plane tangent to a cylinder along a line was refused as tangent 1e6 and
+        // 1e7 away, and an exact ellipse warned approximate, their deviation the floor (the review of 97902)
+        Face cylinder = Face.FromSurface(new CylindricalSurface(new CoordinateSystem(M(o, 0, 0, 0), Z, X), 4),
+                                         (new Interval(0, 2 * Math.PI), new Interval(0, 20))).Value;
+        Face tangent = Face.FromSurface(new PlaneSurface(new CoordinateSystem(M(o, 4, 0, 0), X, new Direction3D(0, 1, 0))),
+                                        (new Interval(-10, 10), new Interval(-1, 25))).Value;
+        Face oblique = Face.FromSurface(new PlaneSurface(new CoordinateSystem(M(o, 0, 0, 10), new Direction3D(0, 0.5, 1), X)),
+                                        (new Interval(-10, 10), new Interval(-10, 10))).Value;
+        foreach (Face plane in new[] { tangent, oblique })
+        {
+            var made = SectionCurve.Make(cylinder, plane, new SectionCurveOptions { Tolerance = 1e-6 });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.CurveApproximate);
+            Assert.True(made.Value.Report.Exact);
+            Assert.True(made.Value.Report.Deviation.Value <= Math.Max(1e-9, Floor(o)));
+        }
+        // Asked finer than the floor: refused, the message naming it
+        if (Floor(o) > 1e-8)
+        {
+            var fine = SectionCurve.Make(cylinder, oblique, new SectionCurveOptions { Tolerance = 0.5 * Floor(o) });
+            Assert.False(fine.IsSuccess);
+            Assert.Equal(ModelingDiagnostics.CurveInexact, fine.Error!.Code);
+            Assert.Contains("coordinates' rounding", fine.Error.Message);
+        }
     }
 }

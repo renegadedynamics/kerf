@@ -93,4 +93,32 @@ public class IntAna_FarFromOriginTests
         }
         Assert.True(worst <= Floor(o), $"o {o}: the section is {worst:G3} off the surfaces");
     }
+
+    // The review of 97901: a line along a cone's axis meets it only at its apex, in a double root, which an error e in the
+    // equation's constant term moves by √e. With the global coefficients 512 from the origin it fell 1.07e-5 before the
+    // apex, and with the cone placed at its circle of reference (16 − 32 + 16 for radius 4, height 6) 7.5e-8; with the cone
+    // placed at its apex it falls on it
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(512.0)]
+    [InlineData(1025.0)]
+    [InlineData(2048.0)]
+    [InlineData(1048576.0)]
+    [InlineData(1e8)]
+    public void LineAlongAConesAxisMeetsItAtItsApex(double o)
+    {
+        // Radius 4 at the base, apex 6 above it (Primitives.Cone(4, 0, 6)), moved along x
+        var axes = new CoordinateSystem(new Point3D(o, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
+        var cone = new Cone3D(axes, Angle.FromRadians(-Math.Atan2(4, 6)), 4);
+        // From a point 0.0015 below the apex, down the axis: the apex at parameter -0.0015
+        var line = new Line3D(new Point3D(o, 0, 6 - 0.0015), new Direction3D(0, 0, -1));
+        var hits = new IntConicQuad(line, new Quadric(cone));
+        Assert.True(hits.IsDone);
+        Assert.True(hits.PointCount >= 1);
+        for (int i = 1; i <= hits.PointCount; i++)
+        {
+            Assert.True(Math.Abs(hits.ParamOnConic(i) + 0.0015) <= 1e-12 + 50 * 2.220446049250313e-16 * o,
+                        $"o {o}: parameter {hits.ParamOnConic(i):R}, the apex at -0.0015");
+        }
+    }
 }
