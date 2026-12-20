@@ -1719,7 +1719,8 @@ why nothing is left: the L by −11 names its block's faces 20 apart, carrying 1
 is returned: it must be one solid where its input was, and points inside each face it made must lie at the thickness
 from the input's surface (exactly, with the arc join; with the intersection join, where the nearest point is by an edge
 or a vertex, no nearer, as the faces' offsets carried on to meet at a corner lie further), measured by Kerf's proved
-distances, within the tolerance asked. A small face the offset left out isn't seen by it: the kernel's
+distances, within the tolerance asked or, by default, the offset rule's (decision 97811: the rolling faces of the arc join
+are fitted to it too). A small face the offset left out isn't seen by it: the kernel's
 `offset.face-left-out` covers that.
 One that isn't fails with `modeling.offset-failed`, its values `largest` and `thickness`. The check samples sixteen
 points a face, so a shell it passes isn't proved right.
@@ -1997,6 +1998,7 @@ part tightens that. The **floor** keeps small parts above what the kernel resolv
 |---|---|---|---|
 | `Sewing` | `Enclose`, `Sew`, `Openings` | the faces' diagonal / none | 1e-9, 1e-6 |
 | `Fillet` | `Fillet` | the radius / the shape | 1e-5, 1e-7, 1e-7 |
+| `Chamfer` | `Chamfer`: the guide kept to its edges where the chamfer is built again along them | the edges / the shape | 1e-9, 1e-9, 1e-7 |
 | `Sweep` | `Sweep` | the sections' reach / path and sections | 1e-5, 1e-7, 1e-6 |
 | `Patch`, `Network`, `Curve` | `Patch`, `NetworkSurface`, `ProjectedCurve`, `SectionCurve` | the loop's, network's or curve and faces' diagonal / none | 1e-5, 1e-6 |
 | `Offset` | `Offset` (solids), `Hollow`, `Thicken` | the thickness / the shape | 1e-5, 1e-7, 1e-6 |
@@ -2008,7 +2010,7 @@ part tightens that. The **floor** keeps small parts above what the kernel resolv
 Booleans have none: they are exact.
 
 **Overrides.** A tolerance given to a call always wins (`ModelFilletOptions.Tolerance`, `ModelOffsetOptions.Tolerance`,
-`ModelLoftOptions.Tolerance`, `PatchOptions.Tolerance`, a query's `tolerance` parameter). Below that, a scope sets the rules
+`ModelLoftOptions.Tolerance`, `PatchOptions.Tolerance`, `ChamferOptions.Tolerance`, a query's `tolerance` parameter). Below that, a scope sets the rules
 for a block of code, on its flow and in the tasks it starts, as `Cancellation.Use` does; other threads never see it:
 
 ```csharp
@@ -2032,7 +2034,7 @@ pass explicit tolerances rather than rely on one.
 **What was applied.** A report says it: `PatchReport.AppliedTolerance`, `SweepReport.AppliedTolerance`,
 `LoftReport.AppliedTolerance` and the others are an `AppliedTolerance(Value, Term)`, the term `Given`, `Floor`,
 `NumericFloor`, `Inputs` (the inputs' own tolerances raised it), `Part` or `Feature`. An operation without a report
-(fillet, offset, hollow, thicken, sewing) states a default it applied in the info `modeling.tolerance-applied`:
+(fillet, chamfer, offset, hollow, thicken, sewing) states a default it applied in the info `modeling.tolerance-applied`:
 
 ```csharp
 var made = Operations.Fillet(box, edges, 1);

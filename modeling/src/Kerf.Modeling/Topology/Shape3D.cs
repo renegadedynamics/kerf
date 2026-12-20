@@ -86,7 +86,18 @@ public static partial class Shape3DExtensions
                             + $"angle has to be less than {Formatting.Number(Math.Round(180 - opening * 180 / Math.PI, 6))}° there.",
                             shapes: [edgeItems[i], references[i]]);
                 }
-                var kernelOptions = options;
+                // The guide kept to the edges where the chamfer is built again along them: the tolerance given, or the
+                // chamfer rule's for these edges on this shape (decision 97810), stated
+                var kernelOptions = options ?? Kerf.Fillets.ChamferOptions.Default;
+                if (kernelOptions.Tolerance is null)
+                {
+                    var (feature, _) = ToleranceSizes.Of(edgeItems.Select(e => (Shape)e));
+                    var (part, extent) = ToleranceSizes.Of(self.AsShape());
+                    kernelOptions = kernelOptions with
+                    {
+                        Tolerance = ToleranceSizes.Applied(null, ModelingTolerances.Current.Chamfer, "chamfer", feature, part, extent, state: true).Value,
+                    };
+                }
                 var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
                 // OCCT's AddDA builds some chamfers it should, not others: on an equilateral prism's upright edge at 30°, where the
                 // chamfer's face is square to the other face, it gave an invalid shape at some lengths and not at others (OPS-A
@@ -352,9 +363,9 @@ public static partial class Shape3DExtensions
                     return TopoUtil.MakeCompoundOf(hollowed);
                 }
                 // The coincidence tolerance (decision 97805): the one given, or the offset rule's for this thickness on this solid
-                double check = ShellCheck(tolerance);
                 tolerance ??= ToleranceSizes.OffsetTolerance(null, [target], thickness, "hollow");
-                check = Math.Max(check, tolerance.Value);
+                // ...which the shell is checked to (decision 97811: its pipes are fitted to it, so the 1e-4 kept before isn't needed)
+                double check = tolerance.Value;
                 var options = new OffsetOptions { Tolerance = tolerance.Value, IntersectAllFaces = true, Join = join };
                 if (target.Type != ShapeKind.Solid && solids.Count == 1)
                     target = solids[0];
@@ -444,7 +455,7 @@ public static partial class Shape3DExtensions
             // A shell the kernel made is checked as a hollow's is (decision 2922), and so is a whole solid offset where the solid
             // has a cone's apex, which the kernel's offset can't move but has been seen to build all the same (decision 2925)
             if (faceList.Count > 0 || HasConeApex(self.AsShape()))
-                result = Refereed(self.AsShape(), result, thickness, join, faceList, Math.Max(ShellCheck(tolerance), options.Tolerance));
+                result = Refereed(self.AsShape(), result, thickness, join, faceList, options.Tolerance);
             // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
             // as modified into what stands for them (decision 2763); Operations.Offset checks that it names every one
             return result.MadeFrom(thick.History, [self.AsShape()]);
@@ -490,12 +501,6 @@ public static partial class Shape3DExtensions
     /// A shell the kernel's 3D offset made, checked by <see cref="ShellReferee"/> (decision 2922): returned as it is where it
     /// passes, the failure thrown where it doesn't.
     /// </summary>
-    // How far the shell's faces may stand off the thickness before its check refuses it: the tolerance given, or, by
-    // default, at least OCCT's 1e-4 it always checked to. The coincidence tolerance now follows the offset rule (decision
-    // 97805), but the kernel's offset surfaces and section edges keep their own fit (4.5e-5 on MEA's hollow, 6.4e-6 on a
-    // shell 0.5 thick), which doesn't follow it: checking the shell to the rule's 1e-6 would refuse shells built as before
-    private static double ShellCheck(double? given) => given ?? 1e-4;
-
     private static Shape Refereed(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance)
     {
         if (ShellReferee.Check(input, shell, thickness, join, openings, tolerance) is not { } wrong)

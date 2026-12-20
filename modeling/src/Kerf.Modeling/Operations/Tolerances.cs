@@ -200,6 +200,15 @@ public sealed record ModelingTolerances
     public ToleranceRule Fillet { get; init => field = NotNull(value); } = new(1e-5, 1e-7, 1e-7);
 
     /// <summary>
+    /// How near its edges a chamfer's guide is kept where the chamfer is built again along them
+    /// (<see cref="Kerf.Fillets.ChamferOptions.Tolerance"/>; decision 97810): ChFi3d smooths a guide off its edge, and a
+    /// chamfer whose contacts come out off their distance is built again along guides kept this near. Feature: the edges'
+    /// box diagonal; part: the shape's. 1e-9, 1e-9, floor 1e-7 (the kernel's confusion, the 1e-7 it was kept to whatever
+    /// the size): a chamfer on edges up to 100 mm across keeps it, a larger one's guide is held to 1e-9 of its size.
+    /// </summary>
+    public ToleranceRule Chamfer { get; init => field = NotNull(value); } = new(1e-9, 1e-9, 1e-7);
+
+    /// <summary>
     /// The sweep's fit (<see cref="ModelSweepOptions.Tolerance"/>). Feature: the sections' reach from the path; part: the
     /// path's and sections' box diagonal. 1e-5, 1e-7, floor 1e-6.
     /// </summary>

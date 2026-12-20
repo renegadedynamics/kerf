@@ -948,6 +948,7 @@ Kerf.Fillets.ChamferOptions.Equals			member	to fill
 Kerf.Fillets.ChamferOptions.GetHashCode			member	to fill
 Kerf.Fillets.ChamferOptions.Mode			member	
 Kerf.Fillets.ChamferOptions.TightCorners		tight_corners	member	b123d derived (verify); was Kerf.Modeling.Operations.ChamferOptions.TightCorners
+Kerf.Fillets.ChamferOptions.Tolerance			member	new in 0.13.0 (decision 97810)
 Kerf.Fillets.ChamferOptions.ToString			member	to fill
 Kerf.Fillets.ChamferOptions.WorkLimitScale			member	new in 0.13.0 (decision 97504); replaces ChamferOptions.Timeout (decision 97502)
 Kerf.Fillets.EdgeChamfer			type	was Kerf.Fillets.ChamferSpec (rename spec)
@@ -4413,6 +4414,7 @@ Kerf.Modeling.ModelingDiagnostics.ToleranceLarge			diagnostic	code modeling.tole
 Kerf.Modeling.ModelingException			type	
 Kerf.Modeling.ModelingException.TryGetInvalid		try_get_invalid	member	b123d derived (verify)
 Kerf.Modeling.ModelingTolerances			type	new in 0.13.0 (decisions 97801, 97809)
+Kerf.Modeling.ModelingTolerances.Chamfer			member	new in 0.13.0 (decisions 97801, 97810)
 Kerf.Modeling.ModelingTolerances.Current			member	new in 0.13.0 (decisions 97801, 97809)
 Kerf.Modeling.ModelingTolerances.Curve			member	new in 0.13.0 (decisions 97801, 97809)
 Kerf.Modeling.ModelingTolerances.Default			member	new in 0.13.0 (decisions 97801, 97809)

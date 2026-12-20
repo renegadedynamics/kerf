@@ -852,8 +852,8 @@ public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOption
   public SectionCondition Start { get; init; }
   public bool Closed { get; init; }
   public bool RailsByHeight { get; init; }
-  public double? Tolerance { get; init; }
   public double WorkLimitScale { get; init; }
+  public double? Tolerance { get; init; }
   public static ModelLoftOptions Default { get; }
 public sealed record Kerf.Modeling.ModelOffsetOptions : IEquatable<ModelOffsetOptions>
   public ModelOffsetOptions()
@@ -1178,6 +1178,7 @@ public sealed class Kerf.Modeling.ModelingException : ResultFailureException, IS
   public bool TryGetInvalid(out Shape invalid)
 public sealed record Kerf.Modeling.ModelingTolerances : IEquatable<ModelingTolerances>
   public ModelingTolerances()
+  public ToleranceRule Chamfer { get; init; }
   public ToleranceRule Curve { get; init; }
   public ToleranceRule ExportDeflection { get; init; }
   public ToleranceRule Fillet { get; init; }

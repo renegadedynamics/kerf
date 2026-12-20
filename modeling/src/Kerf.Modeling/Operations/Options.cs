@@ -202,7 +202,9 @@ public sealed record ModelOffsetOptions
 
     /// <summary>
     /// For solids offset or hollowed, the coincidence tolerance, mm, used as given: what the offset counts as the same
-    /// where its faces meet, and the tolerance its edges are made to. Null, the default, for the rule in force
+    /// where its faces meet, the tolerance its edges are made to, the fit of the arc join's rolling faces where tighter than
+    /// 1e-4, and how far a shell's faces may stand off the thickness before its check refuses it (decision 97811). Null, the
+    /// default, for the rule in force
     /// (<see cref="ModelingTolerances.Offset"/>, decision 97805): 1e-5 of the thickness or 1e-7 of the part's size (its box's
     /// diagonal), whichever is smaller, at least 1e-6 mm and the numeric floor (OCCT's 1e-4 before 0.13); a default over
     /// 1e-3 mm is warned of, and the default applied stated in the info <see cref="ModelingDiagnostics.ToleranceApplied"/>.

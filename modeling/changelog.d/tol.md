@@ -2,7 +2,7 @@
 
 - **`ToleranceRule(FeatureFactor, PartFactor, Floor)` and `ModelingTolerances`** (decisions 97801, 97809): every default
   tolerance is `max(Floor, 50 ε × the largest coordinate, min(PartFactor × part size, FeatureFactor × feature size))`, one
-  rule per operation type (`Sewing`, `Fillet`, `Sweep`, `Patch`, `Network`, `Curve`, `Offset`, `Loft`, `Query`,
+  rule per operation type (`Sewing`, `Fillet`, `Chamfer`, `Sweep`, `Patch`, `Network`, `Curve`, `Offset`, `Loft`, `Query`,
   `ExportDeflection`, `Search`), with no ceiling: a default over `WarningThreshold` (1e-3 mm) is applied with the warning
   `modeling.tolerance-large`. `ModelingTolerances.Use(tolerances)` sets them for a block, as `Cancellation.Use` (async-local;
   other callers never see it); a tolerance given to a call wins over the scope, the scope over `ModelingTolerances.Default`.
@@ -12,6 +12,9 @@
   `AppliedTolerance.From(diagnostic)` reads it back.
 - **Per-call tolerances** (decisions 97805, 97806): `ModelLoftOptions.Tolerance` (the loft's inner fits),
   `ModelOffsetOptions.Tolerance` (3D offsets and hollows), `ModelThickenOptions.Tolerance`.
+- **`ModelingTolerances.Chamfer`** (decision 97810): the guide a chamfer is built again along is kept to 1e-9 of the
+  edges' size (floor 1e-7, as before under 100 mm); set per call with the kernel's `ChamferOptions.Tolerance`. Chamfers
+  state it in the info `modeling.tolerance-applied`. The tube a hundred and a thousand times the size now builds right.
 - **`SweepReport.AppliedTolerance`, `LoftReport.AppliedTolerance`.**
 - **`modeling.curve-tolerance-unmet`** (decision 97804): a section of two faces asked tighter than it reaches, but within the
   default, is given as close as it reaches, with this warning, where it was refused.
