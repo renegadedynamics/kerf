@@ -35,6 +35,12 @@ internal static class CurveTracer
     // Each part of a fit's measure (between two of its points, or a knot of the curve or face) is sampled at this many
     // points at least, every local largest then refined (decision 98702)
     private const int MeasureSteps = 8;
+    // A measured peak's place is found to this share of its bracket (decision 98702): its value then to about its square,
+    // where each point measured is a projection or a Newton point on two surfaces
+    private const double PeakPrecision = 1e-6;
+    // Peaks under this share of the largest sampled aren't refined (decision 98702): sampled at eight points a span at
+    // least, a span's smooth error can't rise fourfold between two of them (the network's measure's floor before, 95404)
+    private const double PeakShare = 0.25;
     // Two surfaces this share of the size (or of 1 mm) apart are one: rounding
     private const double OneSurfaceShare = 1e-11;
     // Points measured evenly along each piece of a section, besides every knot span's (decision 98702)
@@ -964,7 +970,7 @@ internal static class CurveTracer
     /// <summary>
     /// A fitted piece measured against the true projection (decision 98702): sampled on every stretch between the fit's
     /// points (its knot spans), every span of the given curve (its edges' knots, carried into t) and every span of its
-    /// face's surface the projection crosses (found by bisection between the samples, as the patch's measures find them),
+    /// face's surface the projection crosses (placed between the samples by its parameters taken linearly there),
     /// each part at eight points or as many as its curve's spans take; every local largest above the rounding allowance
     /// refined by Brent's method between its neighbors. The true point at each is the projection's hit nearest the chord
     /// between the fit's two points about it, as the fit's own checks take it; a point where the projection isn't on the
@@ -991,7 +997,17 @@ internal static class CurveTracer
             return lo;
         }
         double? lost = null;
+        // Each place's true point found once (the samples are taken for the crossings and again for the largest)
+        var known = new Dictionary<double, (Point3D Point, double U, double V)?>();
         (Point3D Point, double U, double V)? TruthAt(double t)
+        {
+            if (known.TryGetValue(t, out var had))
+                return had;
+            var found = Truth(t);
+            known[t] = found;
+            return found;
+        }
+        (Point3D Point, double U, double V)? Truth(double t)
         {
             int i = Stretch(t);
             var m = projector.At(t, counted: false);
@@ -1001,7 +1017,7 @@ internal static class CurveTracer
                 return null;
             return (m.Hits[k].Point, m.Hits[k].U, m.Hits[k].V);
         }
-        // The face's surface's knot lines crossed between the samples, found by bisection in t and added as breaks
+        // The face's surface's knot lines crossed between the samples, placed linearly between them and added as breaks
         var sites = DenseMeasure.Sites(t0, t1, breaks, each);
         if (projector.SpansOf(face) is { } spans && (spans.U.Length > 0 || spans.V.Length > 0))
         {
@@ -1019,23 +1035,10 @@ internal static class CurveTracer
                     double x0 = axis == 0 ? uv[k].U : uv[k].V, x1 = axis == 0 ? uv[k + 1].U : uv[k + 1].V;
                     if (!double.IsFinite(x0) || !double.IsFinite(x1))
                         continue;
+                    // Where the path crosses the knot line, by its parameters taken linearly between the two samples: a
+                    // break near the line is what the parts need (each side sampled at its points), not the line itself
                     foreach (double knot in spans.Between(axis == 0, Math.Min(x0, x1), Math.Max(x0, x1)))
-                    {
-                        double a = sites[k], b = sites[k + 1];
-                        bool rising = x1 > x0;
-                        for (int i = 0; i < 50 && b - a > 1e-13 * Math.Max(1, Math.Abs(a)); i++)
-                        {
-                            double m = 0.5 * (a + b);
-                            if (TruthAt(m) is not { } q)
-                                return (0, nodes[0].P, m);
-                            double x = axis == 0 ? q.U : q.V;
-                            if ((x < knot) == rising)
-                                a = m;
-                            else
-                                b = m;
-                        }
-                        breaks.Add(0.5 * (a + b));
-                    }
+                        breaks.Add(sites[k] + (sites[k + 1] - sites[k]) * (knot - x0) / (x1 - x0));
                 }
             sites = DenseMeasure.Sites(t0, t1, breaks, each);
         }
@@ -1048,7 +1051,7 @@ internal static class CurveTracer
             }
             return (curve.Evaluate(t) - q.Point).Magnitude;
         }
-        var (deviation, at) = DenseMeasure.LargestAt(Error, sites, Figure.RoundingAllowance(0, projector.Scale));
+        var (deviation, at) = DenseMeasure.LargestAt(Error, sites, Figure.RoundingAllowance(0, projector.Scale), PeakPrecision, PeakShare);
         if (lost is { } gone)
             return (0, nodes[0].P, gone);
         return (deviation, TruthAt(at)?.Point ?? curve.Evaluate(at), null);
@@ -1132,17 +1135,22 @@ internal static class CurveTracer
         double deviation = 0, sine = 0;
         var worst = curve.Evaluate(curve.FirstParameter);
         var widest = worst;
+        // Each place's point of both surfaces found once (the samples are taken for the crossings and again for the largest)
+        var known = new Dictionary<double, (double D, double Sine, Point2D OnA, Point2D OnB)>();
         (double D, double Sine, Point2D OnA, Point2D OnB) Off(double t)
         {
+            if (known.TryGetValue(t, out var had))
+                return had;
             var q = curve.Evaluate(t);
             if (Joint(sa, sb, q, settled, tolerance) is not { } found)
                 throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
                         $"The faces meet at so shallow an angle near {q.Describe()} that where their curve lies can't be measured (the two surfaces' normals are parallel there to rounding, and the point isn't on both). Faces touching or crossing that nearly tangent are refused."),
                     At(q), given);
+            known[t] = found;
             return found;
         }
         // Measured (decision 98702): parted at every knot of the section's curve and wherever the true curve crosses a knot
-        // line of either surface (found by bisection between the samples), each part at eight points or its degree plus
+        // line of either surface (placed linearly between the samples), each part at eight points or its degree plus
         // two, and evenly at 128 a piece besides; every local largest above the rounding allowance refined to its peak
         var (breaks, each) = Checked(curve);
         double t0 = curve.FirstParameter, t1 = curve.LastParameter;
@@ -1194,26 +1202,17 @@ internal static class CurveTracer
                 {
                     double Coordinate((double D, double Sine, Point2D OnA, Point2D OnB) o) => onA ? (axis == 0 ? o.OnA.X : o.OnA.Y) : (axis == 0 ? o.OnB.X : o.OnB.Y);
                     double x0 = Coordinate(offs[k]), x1 = Coordinate(offs[k + 1]);
+                    // Taken linearly between the samples, as the projection's (above)
                     foreach (double knot in spans.Between(axis == 0, Math.Min(x0, x1), Math.Max(x0, x1)))
                     {
-                        double lo = parameters[k], hi = parameters[k + 1];
-                        bool rising = x1 > x0;
-                        for (int i = 0; i < 50 && hi - lo > 1e-13 * Math.Max(1, Math.Abs(lo)); i++)
-                        {
-                            double m = 0.5 * (lo + hi);
-                            if ((Coordinate(Off(m)) < knot) == rising)
-                                lo = m;
-                            else
-                                hi = m;
-                        }
-                        breaks.Add(0.5 * (lo + hi));
+                        breaks.Add(parameters[k] + (parameters[k + 1] - parameters[k]) * (knot - x0) / (x1 - x0));
                         added++;
                     }
                 }
         }
         if (added > 0)
             parameters = DenseMeasure.Sites(t0, t1, breaks, each);
-        var (largest, at) = DenseMeasure.LargestAt(t => Off(t).D, parameters, Figure.RoundingAllowance(0, scale));
+        var (largest, at) = DenseMeasure.LargestAt(t => Off(t).D, parameters, Figure.RoundingAllowance(0, scale), PeakPrecision, PeakShare);
         if (largest > deviation)
             (deviation, worst) = (largest, curve.Evaluate(at));
         // Nothing is measured finer than the point Newton's method settles to: the deviation is at least that

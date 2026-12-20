@@ -242,7 +242,8 @@ public class LoftGuidesTests
         Assert.Equal(14, RadiusAt(0), 1e-3);
         Assert.Equal(10, RadiusAt(Math.PI - 1e-3), 1e-2);
         Assert.InRange(made.Report.Rails[0].Strain.Value, 0.5, 1.5);
-        // Each on a fixed grid (decision 97601): the strain, a ratio of two such, an estimate; the rest at least
+        // The strain, a ratio of two figures on a fixed grid, an estimate (decision 97601); the rest measured on every span,
+        // every peak refined (decision 98702)
         var rail = made.Report.Rails[0];
         Assert.Equal(FigureBasis.Estimate, rail.Strain.Basis);
         Assert.All(new[] { rail.Deviation, rail.ParameterSpread, rail.CurvatureJump }, f => Assert.Equal(FigureBasis.Measured, f.Basis));

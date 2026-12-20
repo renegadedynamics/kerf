@@ -467,7 +467,7 @@ public class ControlledLoftTests
         // Paired within the tolerance, by the loft's measure and by the surfaces' own arc length alike, where the curves as
         // made were paired 'before' apart (the same sections by parameter, whose curves are as made)
         Assert.InRange(made.Report.PairingDeviation.Value, 0, 1e-5);
-        // Sampled evenly across each face, only the largest refined: at least (decision 97601)
+        // On every span of the sections' curves across each face, every peak refined: measured (decision 98702)
         Assert.Equal(FigureBasis.Measured, made.Report.PairingDeviation.Basis);
         // (measured face by face on the loft made split, LoftSplit: a loop joined into one face round, decision 94601, is
         // the same surfaces, its pairing between joined points as theirs)

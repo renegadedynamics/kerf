@@ -396,9 +396,13 @@ internal static partial class DenseMeasure
     /// (in order), and every local largest of the samples at or above <paramref name="floor"/> refined by Brent's method
     /// between its neighbors (decision 98702: every peak, not the largest few; the floor, where a producer states one, is
     /// the level below which a peak can't matter, such as rounding's). Infinite where the function is NaN anywhere taken.
-    /// The caller's cancellation is honored between points.
+    /// The caller's cancellation is honored between points. A <paramref name="precision"/> above 0 finds each peak's place to
+    /// that share of its bracket (two sites' width), its value to about the square of it: a measure whose points are costly
+    /// stops there rather than at rounding. A <paramref name="share"/> above 0 raises the floor to that share of the largest
+    /// sampled: a producer whose sites are several a span states it as the share below which a peak can't rise to the
+    /// largest between two of them.
     /// </summary>
-    internal static (double Value, double At) LargestAt(Func<double, double> given, double[] sites, double floor = double.NegativeInfinity)
+    internal static (double Value, double At) LargestAt(Func<double, double> given, double[] sites, double floor = double.NegativeInfinity, double precision = 0, double share = 0)
     {
         bool unmeasured = false;
         double F(double s)
@@ -423,6 +427,7 @@ internal static partial class DenseMeasure
         for (int k = 1; k <= n; k++)
             if (values[k] > best.Value)
                 best = (values[k], sites[k]);
+        floor = Math.Max(floor, share * best.Value);
         for (int k = 0; k <= n; k++)
         {
             double left = k > 0 ? values[k - 1] : double.NegativeInfinity, right = k < n ? values[k + 1] : double.NegativeInfinity;
@@ -430,7 +435,8 @@ internal static partial class DenseMeasure
                 continue;
             if ((k & 15) == 15)
                 Cancellation.ThrowIfRequested(cancel);
-            var found = BrentLargestAt(F, sites[Math.Max(0, k - 1)], sites[Math.Min(n, k + 1)], sites[k], values[k]);
+            double lo = sites[Math.Max(0, k - 1)], hi = sites[Math.Min(n, k + 1)];
+            var found = BrentLargestAt(F, lo, hi, sites[k], values[k], precision * (hi - lo));
             if (found.Value > best.Value)
                 best = found;
         }
@@ -441,13 +447,15 @@ internal static partial class DenseMeasure
     internal static double BrentLargest(Func<double, double> f, double a, double b, double x, double fx) => BrentLargestAt(f, a, b, x, fx).Value;
 
     // Brent's minimization of -f on [a, b] from x, returning the largest f seen and where
-    internal static (double Value, double At) BrentLargestAt(Func<double, double> f, double a, double b, double x, double fx)
+    // A peak's place is found to within `absolute` in x (0: Brent's own 1e-10 relative, 1e-12 absolute); its value then to
+    // the square of that, as a smooth largest is flat about its peak
+    internal static (double Value, double At) BrentLargestAt(Func<double, double> f, double a, double b, double x, double fx, double absolute = 0)
     {
         const double golden = 0.3819660112501051, relative = 1e-10;
         double w = x, v = x, fw = -fx, fv = -fx, fxm = -fx, d = 0, e = 0, largest = fx, at = x;
         for (int iteration = 0; iteration < 60; iteration++)
         {
-            double m = 0.5 * (a + b), tol1 = relative * Math.Abs(x) + 1e-12, tol2 = 2 * tol1;
+            double m = 0.5 * (a + b), tol1 = Math.Max(relative * Math.Abs(x) + 1e-12, 0.5 * absolute), tol2 = 2 * tol1;
             if (Math.Abs(x - m) <= tol2 - 0.5 * (b - a))
                 break;
             bool goldenStep = true;

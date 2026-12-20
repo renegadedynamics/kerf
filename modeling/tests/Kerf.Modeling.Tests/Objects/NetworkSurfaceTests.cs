@@ -188,8 +188,8 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"off the sphere: {sphere:G3} ({sphere / r:P3} of the radius)"));
         Assert.True(sphere < 0.01 * r);
         Assert.True(network.Report.Ripple?.Value < NetworkBuilder.RippleLimit);
-        // The curve's spans only, the iso evenly, peaks over a quarter refined; the ripple on a 5 x 5 grid a cell: at least
-        // (decisions 97601, 97602)
+        // Both ways on every span of the curves and the surface, every peak refined; the ripple on every span of every
+        // cell: measured (decision 98702)
         Assert.Equal(FigureBasis.Measured, network.Report.Deviation.Basis);
         Assert.All(network.Report.Sections.Concat(network.Report.Rails), c => Assert.Equal(FigureBasis.Measured, c.Deviation.Basis));
         Assert.Equal(FigureBasis.Measured, network.Report.Ripple!.Value.Basis);

@@ -884,7 +884,7 @@ internal static partial class NetworkBuilder
         {
             Cancellation.ThrowIfRequested(token);
             // The curve's points from the surface, marching: on every span of the curve (its measure's points, MT), and
-            // where the path of its feet crosses a knot line of the surface (found by bisection between them), every
+            // where the path of its feet crosses a knot line of the surface (placed linearly between them), every
             // local largest above the rounding allowance refined by Brent's method (decision 98702)
             double off = 0;
             Point3D offAt = strand.MP[0];
@@ -913,21 +913,10 @@ internal static partial class NetworkBuilder
                 for (int axis = 0; axis < 2; axis++)
                 {
                     double x0 = axis == 0 ? uvs[k].U : uvs[k].V, x1 = axis == 0 ? uvs[k + 1].U : uvs[k + 1].V;
+                    // Placed by the feet's parameters taken linearly between the two samples: a break near the knot line is
+                    // what the parts need, not the line itself
                     foreach (double knot in (axis == 0 ? uKnots : vKnots).Where(x => x > Math.Min(x0, x1) && x < Math.Max(x0, x1)))
-                    {
-                        double lo = ts[k], hi = ts[k + 1];
-                        bool rising = x1 > x0;
-                        for (int i = 0; i < 50 && hi - lo > 1e-13 * Math.Max(1, Math.Abs(lo)); i++)
-                        {
-                            double m = 0.5 * (lo + hi);
-                            var f = Foot(strand.Curve.Evaluate(m), uvs[k].U, uvs[k].V);
-                            if (((axis == 0 ? f.U : f.V) < knot) == rising)
-                                lo = m;
-                            else
-                                hi = m;
-                        }
-                        breaks.Add(0.5 * (lo + hi));
-                    }
+                        breaks.Add(ts[k] + (ts[k + 1] - ts[k]) * (knot - x0) / (x1 - x0));
                 }
             double[] sites = [.. ts];
             if (breaks.Count > 0)
@@ -964,7 +953,7 @@ internal static partial class NetworkBuilder
                     i = Math.Clamp(~i, 0, sites.Length - 1);
                 return Foot(strand.Curve.Evaluate(t), uvs[i].U, uvs[i].V).Distance;
             }
-            var (most, mostAt) = DenseMeasure.LargestAt(FromSurface, sites, floor);
+            var (most, mostAt) = DenseMeasure.LargestAt(FromSurface, sites, floor, 1e-6, 0.25);
             if (most > off)
                 (off, offAt) = (most, strand.Curve.Evaluate(mostAt));
             // Its place: the nearest of the kernel's isos to its middle's, and its direction against the surface's
@@ -994,7 +983,7 @@ internal static partial class NetworkBuilder
             }
             var isoSites = DenseMeasure.Sites(along.Minimum, along.Maximum, isoBreaks, Math.Max(surfaceEach, strand.Each));
             var (fromCurve, fromCurveAt) = DenseMeasure.LargestAt(w => MeasuredDistanceToCurve(strand, strand.IsSection ? surface.Evaluate(w, isoValue) : surface.Evaluate(isoValue, w)),
-                                                                  isoSites, floor);
+                                                                  isoSites, floor, 1e-6, 0.25);
             if (fromCurve > off)
                 (off, offAt) = (fromCurve, strand.IsSection ? surface.Evaluate(fromCurveAt, isoValue) : surface.Evaluate(isoValue, fromCurveAt));
             // Measured (decisions 98701, 98702), raised by its rounding

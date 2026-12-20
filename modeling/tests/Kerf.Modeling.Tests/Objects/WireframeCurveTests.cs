@@ -46,7 +46,7 @@ public class WireframeCurveTests(ITestOutputHelper output)
         output.WriteLine($"deviation {curve.Report.Deviation.Value:G3} (measured here {worst:G3}), tolerance {curve.Report.AppliedTolerance.Value:G3}, pieces {curve.Report.Pieces}");
         Assert.True(worst <= curve.Report.AppliedTolerance.Value, $"{worst}");
         Assert.True(curve.Report.Deviation.Value <= curve.Report.AppliedTolerance.Value);
-        // Only the largest few peaks refined, not every input span: at least (decision 97601)
+        // Every span of the fit, the curve and the face, every peak refined: measured (decision 98702)
         Assert.Equal(FigureBasis.Measured, curve.Report.Deviation.Basis);
         // The default: 1e-5 of the size (about 28), no longer capped at 1e-4 (decision 97804)
         Assert.Equal(ToleranceTerm.Feature, curve.Report.AppliedTolerance.Term);
