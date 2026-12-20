@@ -62,7 +62,7 @@ internal static class SWDRAWShapeFixCommands
         using var anOverlay = WorkingOverlay.Begin(theShape);
         Shape aResult = theTool(theShape);
         aResult = anOverlay.Finish(aResult, [theShape]);
-        DrawShapeRebind.Rebind(theDI, theShape, anOverlay.Final(theShape));
+        DrawShapeRebind.Rebind(theDI, theShape, anOverlay.Final(theShape), theIsResult: true);
         return aResult;
     }
 

@@ -192,6 +192,16 @@ public sealed partial class DrawInterpreter
     /// </summary>
     public DateTime? Deadline { get; set; }
 
+    /// <summary>
+    /// Called with each shape a variable is bound to (<see cref="SetDrawable"/> with a shape, so <see cref="SetShape"/> and
+    /// the restores), after the binding, with the variable's name and the command that bound it (<see cref="CurrentCommand"/>):
+    /// an observer's, the corpus's assurance audit (decision 99301), which must not change what the script does.
+    /// </summary>
+    public Action<DrawInterpreter, string, global::Kerf.Topology.Shape>? ShapeBound { get; set; }
+
+    /// <summary>The command being called, innermost (a procedure's own commands inside it), or null between commands.</summary>
+    public string? CurrentCommand { get; private set; }
+
     public DrawInterpreter(TextWriter? theOutput = null)
     {
         Output = theOutput ?? TextWriter.Null;
@@ -450,9 +460,11 @@ public sealed partial class DrawInterpreter
             throw new DrawCommandNotFoundException(theArgs[0], theLine);
         }
 
+        string? aCaller = CurrentCommand;
         try
         {
             ResultUnused = theResultUnused;
+            CurrentCommand = theArgs[0];
             return aHandler(this, theArgs);
         }
         catch (DrawException anError) when (TagLine(anError, theLine))
@@ -462,6 +474,9 @@ public sealed partial class DrawInterpreter
         catch (Exception anError) when (anError is not (DrawException or TclFlowException or DrawExitException or DrawTimeoutException))
         {
             throw new DrawException($"{theArgs[0]}: {Refusal.Unwrapped(anError).Message}", theLine);
+        }        finally
+        {
+            CurrentCommand = aCaller;
         }
     }
 

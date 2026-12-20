@@ -1,0 +1,116 @@
+# The members of Kerf.Modeling whose results carry no assurance a step stated (decision 99302): "unstated" (nothing stated,
+# ShapeAssurance.Unstated) or "states-no-figures" (Unverified: the step states no figures). It only shrinks; the work list of
+# the figures still to state. AssuranceCoverageTests checks it; KERF_COVERAGE_WRITE=file writes what a run found.
+member	kind
+Assembly.new(IEnumerable`1, String, Nullable`1)	unstated
+Assembly.new(Shape, String, Nullable`1)	unstated
+CounterBoreHole.new(Double, Double, Double, Double)	states-no-figures
+CounterSinkHole.new(Double, Double, Double, Nullable`1)	states-no-figures
+Curve.Join(IEnumerable`1, IEnumerable`1)	states-no-figures
+Curve.new(IEnumerable`1, String, Nullable`1)	unstated
+Curve.new(Shape, String, Nullable`1)	unstated
+DoubleTangentArc.Make(Point3D, Vector3D, IShape1D, Keep)	states-no-figures
+FilletShorthands.Chamfer(T, IEnumerable`1, Double, Angle, Nullable`1, ChamferOptions)	states-no-figures
+FilletShorthands.Chamfer(T, IEnumerable`1, Double, ChamferOptions)	states-no-figures
+FilletShorthands.Chamfer(T, IEnumerable`1, Double, Double, Nullable`1, ChamferOptions)	states-no-figures
+FilletShorthands.Chamfer2D(Sketch, IEnumerable`1, Double, Nullable`1, Nullable`1)	states-no-figures
+FilletShorthands.Fillet(T, IEnumerable`1, Double, ModelFilletOptions)	states-no-figures
+FilletShorthands.Fillet2D(Curve, IEnumerable`1, Double)	states-no-figures
+FilletShorthands.Fillet2D(Sketch, IEnumerable`1, Double)	states-no-figures
+Helix.new(Double, Double, Double, Nullable`1, Nullable`1, Angle, Boolean)	states-no-figures
+Hole.new(Double, Double)	states-no-figures
+ModelShapeOperations.Clean(T)	states-no-figures
+ModelShapeOperations.Scaled(Curve, Vector3D, Nullable`1)	states-no-figures
+ModelShapeOperations.Scaled(ModelShape, Vector3D, Nullable`1)	states-no-figures
+ModelShapeOperations.Scaled(Part, Vector3D, Nullable`1)	states-no-figures
+ModelShapeOperations.Scaled(Sketch, Vector3D, Nullable`1)	states-no-figures
+ModelShapeOperations.ToSplines(Curve, Int32, Nullable`1, Boolean)	states-no-figures
+ModelShapeOperations.ToSplines(ModelShape, Int32, Nullable`1, Boolean)	states-no-figures
+ModelShapeOperations.ToSplines(Part, Int32, Nullable`1, Boolean)	states-no-figures
+ModelShapeOperations.ToSplines(Sketch, Int32, Nullable`1, Boolean)	states-no-figures
+ModelShapeOperations.TransformGeometry(Curve, GeneralTransform3D)	states-no-figures
+ModelShapeOperations.TransformGeometry(ModelShape, GeneralTransform3D)	states-no-figures
+ModelShapeOperations.TransformGeometry(Part, GeneralTransform3D)	states-no-figures
+ModelShapeOperations.TransformGeometry(Sketch, GeneralTransform3D)	states-no-figures
+ModelShapeOperations.TransformShape(Curve, GeneralTransform3D)	states-no-figures
+ModelShapeOperations.TransformShape(ModelShape, GeneralTransform3D)	states-no-figures
+ModelShapeOperations.TransformShape(Part, GeneralTransform3D)	states-no-figures
+ModelShapeOperations.TransformShape(Sketch, GeneralTransform3D)	states-no-figures
+OffsetShorthands.OffsetFaces(Part, IEnumerable`1, Double)	states-no-figures
+Operations.BoundingBox(IEnumerable`1)	states-no-figures
+Operations.BoundingBox(IShape)	states-no-figures
+Operations.BoundingBox(Part)	states-no-figures
+Operations.BoundingBox(Sketch)	states-no-figures
+Operations.Chamfer(IShape, IEnumerable`1, Double)	states-no-figures
+Operations.Chamfer(IShape, IEnumerable`1, Double, Angle, Nullable`1)	states-no-figures
+Operations.Chamfer(IShape, IEnumerable`1, Double, Angle, Nullable`1, ChamferOptions)	states-no-figures
+Operations.Chamfer(IShape, IEnumerable`1, Double, ChamferOptions)	states-no-figures
+Operations.Chamfer(IShape, IEnumerable`1, Double, Double, Nullable`1)	states-no-figures
+Operations.Chamfer(IShape, IEnumerable`1, Double, Double, Nullable`1, ChamferOptions)	states-no-figures
+Operations.Chamfer(Sketch, IEnumerable`1, Double)	states-no-figures
+Operations.Chamfer(Sketch, IEnumerable`1, Double, Angle, Nullable`1)	states-no-figures
+Operations.Chamfer(Sketch, IEnumerable`1, Double, Double, Nullable`1)	states-no-figures
+Operations.Draft(IShape, Face, Frame3D, Angle)	states-no-figures
+Operations.Draft(IShape, IEnumerable`1, Frame3D, Angle)	states-no-figures
+Operations.Enclose(IEnumerable`1, EncloseOptions)	states-no-figures
+Operations.Extrude(IEnumerable`1, Until, Shape, ModelExtrudeOptions)	states-no-figures
+Operations.Extrude(IShape, Until, Shape, ModelExtrudeOptions)	states-no-figures
+Operations.FillOutline(IEnumerable`1)	states-no-figures
+Operations.FillOutline(IShape)	states-no-figures
+Operations.Fillet(Curve, IEnumerable`1, Double)	states-no-figures
+Operations.Fillet(IShape, IEnumerable`1, Double)	states-no-figures
+Operations.Fillet(IShape, IEnumerable`1, Double, ModelFilletOptions)	states-no-figures
+Operations.Fillet(Sketch, IEnumerable`1, Double)	states-no-figures
+Operations.FindRegions(IEnumerable`1, Nullable`1)	states-no-figures
+Operations.FindRegions(IShape, Nullable`1)	states-no-figures
+Operations.Hollow(Part, Double, ModelOffsetOptions)	states-no-figures
+Operations.MeshToSolid(IShape, MeshSolidOptions)	states-no-figures
+Operations.Mirror(Curve, Frame3D)	states-no-figures
+Operations.Mirror(IEnumerable`1, Frame3D)	states-no-figures
+Operations.Mirror(IShape, Frame3D)	states-no-figures
+Operations.Mirror(Part, Frame3D)	states-no-figures
+Operations.Mirror(Sketch, Frame3D)	states-no-figures
+Operations.Offset(Curve, Double, ModelOffsetOptions)	states-no-figures
+Operations.Offset(IEnumerable`1, Double, ModelOffsetOptions)	states-no-figures
+Operations.Offset(IShape, Double, ModelOffsetOptions)	states-no-figures
+Operations.Offset(Part, Double, ModelOffsetOptions)	states-no-figures
+Operations.Offset(Sketch, Double, ModelOffsetOptions)	states-no-figures
+Operations.OffsetFaces(Part, IEnumerable`1, Double)	states-no-figures
+Operations.Project(IEnumerable`1, Frame3D)	states-no-figures
+Operations.Project(IShape, Frame3D)	states-no-figures
+Operations.Scale(Curve, Double, Nullable`1)	states-no-figures
+Operations.Scale(Curve, Vector3D, Nullable`1)	states-no-figures
+Operations.Scale(IEnumerable`1, Double, Nullable`1)	states-no-figures
+Operations.Scale(IEnumerable`1, Vector3D, Nullable`1)	states-no-figures
+Operations.Scale(IShape, Vector3D, Nullable`1)	states-no-figures
+Operations.Scale(Part, Double, Nullable`1)	states-no-figures
+Operations.Scale(Part, Vector3D, Nullable`1)	states-no-figures
+Operations.Scale(Sketch, Double, Nullable`1)	states-no-figures
+Operations.Scale(Sketch, Vector3D, Nullable`1)	states-no-figures
+Operations.Sew(IEnumerable`1, SheetOptions)	states-no-figures
+Operations.Split(Curve, Frame3D, Keep)	states-no-figures
+Operations.Split(Curve, IShape2D, Keep)	states-no-figures
+Operations.Split(IEnumerable`1, Frame3D, Keep)	states-no-figures
+Operations.Split(IEnumerable`1, IShape2D, Keep)	states-no-figures
+Operations.Split(IShape, Frame3D, Keep)	states-no-figures
+Operations.Split(IShape, IShape2D, Keep)	states-no-figures
+Operations.Split(Part, Frame3D, Keep)	states-no-figures
+Operations.Split(Part, IShape2D, Keep)	states-no-figures
+Operations.Split(Sketch, Frame3D, Keep)	states-no-figures
+Operations.Split(Sketch, IShape2D, Keep)	states-no-figures
+Operations.Sweep(Curve, IShape1D, ModelSweepOptions)	states-no-figures
+Operations.Sweep(IEnumerable`1, IEnumerable`1, ModelSweepOptions)	states-no-figures
+Operations.Sweep(IShape, IEnumerable`1, ModelSweepOptions)	states-no-figures
+Operations.Thicken(IEnumerable`1, Double, ModelThickenOptions)	states-no-figures
+Operations.Thicken(IShape, Double, ModelThickenOptions)	states-no-figures
+Operations.Trace(IEnumerable`1, Double)	states-no-figures
+Operations.Trace(IShape, Double)	states-no-figures
+Part.new(IEnumerable`1, String, Nullable`1)	unstated
+Part.new(Shape, String, Nullable`1)	unstated
+Sketch.new(IEnumerable`1, String, Nullable`1)	unstated
+Sketch.new(Shape, String, Nullable`1)	unstated
+SlotCurve.Make(IShape1D, Double, Angle)	states-no-figures
+SlotCurve.new(IShape1D, Double, Angle)	states-no-figures
+Superellipse.new(Double, Double, Double, Int32, Angle, Nullable`1)	states-no-figures
+TangentRadiusArc.new(Point3D, Vector3D, Double, Angle)	states-no-figures
+Text.new(String, Double, ModelTextOptions)	states-no-figures

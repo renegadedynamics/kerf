@@ -48,4 +48,9 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.ModelingAlgorithms.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.DrawLite'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/FullCheck/*.cs" Link="Shared/FullCheck/%(Filename)%(Extension)" />
   </ItemGroup>
+  <!-- The corpus audit gate and its ledger of understated edges, which only shrinks (decision 99301) -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.Reliability.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.DrawLite.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/AssuranceGate.cs" Link="Shared/AssuranceGate.cs" />
+    <None Include="$(MSBuildThisFileDirectory)Shared/assurance-understated.tsv" Link="assurance-understated.tsv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
