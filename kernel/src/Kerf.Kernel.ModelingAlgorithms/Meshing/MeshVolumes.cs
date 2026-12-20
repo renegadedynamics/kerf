@@ -169,7 +169,7 @@ internal static class MeshVolumes
         var warnings = ImmutableArray.CreateBuilder<Diagnostic>();
         foreach (SolidMesh mesh in meshes)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             if (mesh.Index >= solids.Count)
             {
                 continue;
@@ -282,7 +282,7 @@ internal static class MeshVolumes
             var figures = new CoarseFigure?[homes.Length];
             for (int i = 0; i < homes.Length; i++)
             {
-                token.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(token);
                 figures[i] = KeptVolumes.TryKept(homes[i], out _) ? null : Coarse(homes[i]);
             }
 

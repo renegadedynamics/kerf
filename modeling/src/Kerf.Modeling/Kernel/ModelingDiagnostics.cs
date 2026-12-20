@@ -242,7 +242,10 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A loft whose surfaces couldn't be shown free of folds or crossings near a point, though none was found
     /// there: it is refused, as it may be wrong, with <c>modeling.loft-not-proved</c>, its values <c>x</c>, <c>y</c> and
-    /// <c>z</c>. A surface that bends very sharply (a twist close to half a turn) reaches it.
+    /// <c>z</c>. A surface that bends very sharply (a twist close to half a turn) reaches it. Also where a loft's proofs
+    /// spent its work budget before they finished (decision 97503): its values then <c>work</c> and <c>work-limit</c>
+    /// (units of the proofs' work), the message naming the budget and <see cref="ModelLoftOptions.WorkLimitScale"/>, which
+    /// raises it.
     /// </summary>
     public static DiagnosticCode LoftNotProved { get; } = new("modeling.loft-not-proved");
 
@@ -880,14 +883,6 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchUnsettled { get; } = new("modeling.patch-unsettled");
 
     /// <summary>
-    /// A <see cref="Patch"/> took longer than its time limit (<see cref="PatchOptions.Timeout"/>); where the variational fill
-    /// ran out of its share and the plate after it ran out too, or had no time left, the message names both (decision
-    /// 93105); after a plate's own refusal, it says the fill ran out. Value <c>limit</c> (s); the loop's edges are its
-    /// shapes: <c>modeling.patch-timed-out</c>.
-    /// </summary>
-    public static DiagnosticCode PatchTimedOut { get; } = new("modeling.patch-timed-out");
-
-    /// <summary>
     /// A <see cref="Patch"/>'s loop lies on a quadric, but which region of it is the patch is ambiguous: the faces asked
     /// tangent all round lie on one side of the loop along one edge and on the other along another; or, with nothing asked
     /// tangent, the loop divides the sphere it lies on into two regions of nearly one size (the smaller over nine tenths of
@@ -1106,12 +1101,6 @@ public static class ModelingDiagnostics
     public static DiagnosticCode IntersectionTangent { get; } = new("modeling.intersection-tangent");
 
     /// <summary>
-    /// A <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> took longer than its options' <c>Timeout</c>:
-    /// <c>modeling.curve-timed-out</c>, with the value <c>limit</c> (s) (decision 94705).
-    /// </summary>
-    public static DiagnosticCode CurveTimedOut { get; } = new("modeling.curve-timed-out");
-
-    /// <summary>
     /// Two points of a spline in a row (or the last and first of a periodic one) are closer than
     /// <see cref="Constants.Tolerance"/>: the second's index is the value <c>point</c>, their distance <c>distance</c>:
     /// <c>modeling.spline-points-coincident</c>.
@@ -1251,12 +1240,6 @@ public static class ModelingDiagnostics
     /// <c>modeling.network-too-complex</c>.
     /// </summary>
     public static DiagnosticCode NetworkTooComplex { get; } = new("modeling.network-too-complex");
-
-    /// <summary>
-    /// A <see cref="NetworkSurface"/> wasn't made within <see cref="NetworkSurfaceOptions.Timeout"/>: value <c>limit</c>
-    /// (seconds): <c>modeling.network-timed-out</c>.
-    /// </summary>
-    public static DiagnosticCode NetworkTimedOut { get; } = new("modeling.network-timed-out");
 
     /// <summary>
     /// The kernel couldn't build a <see cref="NetworkSurface"/> through curves that passed the checks: values

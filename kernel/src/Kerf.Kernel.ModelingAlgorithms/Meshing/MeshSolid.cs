@@ -368,7 +368,7 @@ public sealed partial class TriangleMesh
                 .WithValue("faces", faces.Count).WithValue("estimate", estimate).WithValue(DiagnosticValue.Limit, options.MaxMemoryBytes));
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         Shape solid;
         try
         {

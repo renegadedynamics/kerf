@@ -43,7 +43,7 @@ internal static partial class SectionCurvesRoute
         ImmutableArray<Diagnostic> warnings;
         using (Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             using InexactFits.Scope fits = InexactFits.Watch();
             using BoxFallbacks.Scope boxes = BoxFallbacks.Watch();
             using WalkBounds.Scope walks = WalkBounds.Watch();
@@ -51,16 +51,17 @@ internal static partial class SectionCurvesRoute
             {
                 direct = Intersect(first, second, options);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException canceled)
             {
+                Cancellation.Rethrow(canceled);
                 throw;
             }
             catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || ExpectedFailures.Is(e))
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellationToken);
                 direct = Direct.GiveUp("the intersector failed: " + e.GetType().Name);
             }
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             var found = new List<Diagnostic>();
             if (EngineOperation.Inexact(fits.Recorded) is { } inexact)
             {

@@ -244,7 +244,7 @@ internal static partial class TopoUtil
             foreach (var child in stack.Pop().Children)
             {
                 if ((++walked & 0xFFF) == 0)
-                    Kerf.Cancellation.Current.ThrowIfCancellationRequested();
+                    Kerf.Cancellation.ThrowIfRequested();
                 if (child.IsCompound())
                 {
                     stack.Push(child);

@@ -65,7 +65,7 @@ internal static class NetworkFitting
         for (int k = 0; k < ns; k++)
         {
             // Sections in their order along the rails: fr.Order; rails in their order along the sections: fs.Order
-            token.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(token);
             int i = fr.Order[k];
             var l = fr.Cardinal[k];
             for (int a = 0; a < nu; a++)
@@ -193,7 +193,7 @@ internal static class NetworkFitting
         var own = new double[count][];
         for (int i = 0; i < count; i++)
         {
-            token.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(token);
             var c = family[i];
             var at = new List<double>();
             foreach (double knot in c.Knots)
@@ -274,7 +274,7 @@ internal static class NetworkFitting
             bool allWithin = true;
             for (int i = 0; i < count && allWithin; i++)
             {
-                token.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(token);
                 double[] bx = new double[poles], by = new double[poles], bz = new double[poles];
                 for (int s = 0; s < ws.Count; s++)
                 {
@@ -329,7 +329,7 @@ internal static class NetworkFitting
                 for (int k = 0; k < offs.Length; k++)
                 {
                     if ((k & 1023) == 1023)
-                        token.ThrowIfCancellationRequested();
+                        Cancellation.ThrowIfRequested(token);
                     offs[k] = Off(checks[k]);
                     if (offs[k] > worst)
                         (worst, worstAt) = (offs[k], checks[k]);

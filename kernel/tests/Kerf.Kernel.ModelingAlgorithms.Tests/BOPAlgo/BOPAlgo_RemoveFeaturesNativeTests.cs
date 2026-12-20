@@ -304,6 +304,7 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
         Assert.True(aCases.Count > 150);
         int aBytes = 0, aFreeMasked = 0, aCanonical = 0, aSameErrors = 0, aHistEqual = 0, aHistInPlace = 0, aNativeVaries = 0, aHistNativeOther = 0;
         List<string> aFailures = [];
+        List<string> aStatedMet = [];
         foreach (Case aCase in aCases)
         {
             if (!aCase.NativeParallelSame)
@@ -341,6 +342,16 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
                 {
                     ++aCanonical;
                     output.WriteLine($"{aCase.Id} {aCase.Name}: canonically identical ({aDiff})");
+                }
+                else if (StatedTolerancesOnly.Contains(aCase.Name)
+                         && BRepTextComparison.IsIdenticalButStatedTolerances(aCase.NativeResult, aResult!, 1.0e-3, out int aRaised))
+                {
+                    // Lane SPM (fix/same-parameter-honest): SameParameter states an edge's curve on a face's distance
+                    // measured on every knot span, where OCCT stated even samples; only stated tolerances differ, each no
+                    // lower than native's (with OCCT's figures put back the case is byte-identical)
+                    ++aCanonical;
+                    aStatedMet.Add(aCase.Name);
+                    output.WriteLine($"{aCase.Id} {aCase.Name}: the same but for {aRaised} stated tolerances ({aDiff})");
                 }
                 else if (SameButForRounding(aCase.NativeResult, aResult!))
                 {
@@ -405,7 +416,12 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
             output.WriteLine(aFailure);
         }
         Assert.Empty(aFailures);
+        Assert.Equal(StatedTolerancesOnly.Order(StringComparer.Ordinal), aStatedMet.Order(StringComparer.Ordinal));
     }
+
+    // Cases whose result differs from native's only in tolerances stated higher (lane SPM's honest SameParameter): D6, an
+    // edge 2.58e-6 where native states 2.46e-6
+    private static readonly HashSet<string> StatedTolerancesOnly = new(StringComparer.Ordinal) { "boolean/removefeatures/D6#1" };
 
     [Fact]
     public void Serial_equals_parallel_on_the_recorded_cases()

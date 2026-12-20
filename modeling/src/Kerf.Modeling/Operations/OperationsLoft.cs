@@ -171,25 +171,28 @@ public sealed record ModelLoftOptions
     public Curve? Centerline { get; init; }
 
     /// <summary>
-    /// How long the loft's proofs may take, all told: that its surfaces don't fold, pinch or cross themselves (decision
-    /// 95602), and its <see cref="SectionCondition.Curvature"/> ends, over the whole loft and every time it is built again
-    /// to settle a proof or to search its end weights (decision 3217): 20 s by default; any positive time, or
-    /// <see cref="Timeout.InfiniteTimeSpan"/> for no limit. Past it the loft is refused with
-    /// <see cref="ModelingDiagnostics.LoftNotProved"/>, its value <c>time-limit</c> the limit in seconds, the message saying
-    /// the limit was reached and how to raise it. Most ends are proved in milliseconds; faces whose parameter runs very
-    /// unevenly along the section (bunched Bézier and B-spline faces of high degree) may take seconds or minutes. It's
-    /// wall-clock time spent in the proof, so a loft close to it can build on a quiet machine and be refused on a busy one.
-    /// Raising it doesn't help a loft refused for another reason: where the face's foot can't be placed closely enough (a
-    /// section off a face whose parameter runs very unevenly there, not brought onto it; decisions 3219 and 3221) the
-    /// message says so and suggests putting the section on the face.
+    /// How much more work than their budgets the loft's proofs may do (decision 97503): that its surfaces don't fold, pinch
+    /// or cross themselves (decisions 95601, 95602), and its <see cref="SectionCondition.Curvature"/> ends (decision 3209),
+    /// over the whole loft and every time it is built again to settle a proof or to search its end weights. 1 by default,
+    /// the budgets as they are; 4 lets every one of them do four times as much: the work of all the proofs together, the
+    /// pieces a Curvature end's proof may cut (4096), and the fold proof's halvings (100,000 to 400,000) and pieces
+    /// (400,000). The budgets are counted, not timed, so a loft builds or is refused alike on every machine, however busy;
+    /// one spent refuses the loft with <see cref="ModelingDiagnostics.LoftNotProved"/>, the message naming the budget and
+    /// this scale, the values <c>work</c> and <c>work-limit</c> where it is the proofs' work. Most lofts use a small share;
+    /// faces whose parameter runs very unevenly along the section (bunched Bézier and B-spline faces of high degree) may
+    /// need more, and then take seconds or minutes. There is no time limit: a caller bounds the time with a token, or with
+    /// <see cref="Cancellation.Within"/> (decision 97502). Raising it doesn't help a loft refused for another reason: where
+    /// the face's foot can't be placed closely enough (a section off a face whose parameter runs very unevenly there, not
+    /// brought onto it; decisions 3219 and 3221) the message says so and suggests putting the section on the face. Positive
+    /// and finite; a scale under 1 is for tests.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The time is zero or negative, and not <see cref="Timeout.InfiniteTimeSpan"/>.</exception>
-    public TimeSpan TimeLimit
+    /// <exception cref="ArgumentOutOfRangeException">The scale is zero, negative, NaN or infinite.</exception>
+    public double WorkLimitScale
     {
         get;
-        init => field = value == Timeout.InfiniteTimeSpan || value > TimeSpan.Zero ? value
-            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A loft's time limit must be positive, or Timeout.InfiniteTimeSpan for none.");
-    } = TimeSpan.FromSeconds(20);
+        init => field = double.IsFinite(value) && value > 0 ? value
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A loft's work limit scale must be positive and finite.");
+    } = 1;
 }
 
 /// <summary>

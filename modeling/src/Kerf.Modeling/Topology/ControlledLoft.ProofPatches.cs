@@ -522,6 +522,8 @@ internal static partial class ControlledLoft
         if (patch.PartialsExact(cu.Span, cv.Span, cs, ct) is not { } d)
             return null;
         var count = (p + 1) * (q + 1);
+        // Its work, charged to the loft's budget by the piece it is composed for (decision 97503)
+        s_cellPoles += count * (second ? 6 : 3);
         var powers = new TaylorModel[count];
         var su = new TaylorModel[p + 1];
         var tu = new TaylorModel[q + 1];

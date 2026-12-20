@@ -189,8 +189,15 @@ public class SewingRaiseReviewTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"valid {made.Value.IsValid} volume {made.Value.Volume:R}"));
         Assert.True(made.Value.IsValid);
         Assert.True(Check(made.Value) <= 1);
-        var said = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
-        Assert.True(said.TryGetValue("raised", out var raised) && raised >= 1);
+        // Kernel decision 97003: judged against each face's given edge. The sewn edge lies 0.0597 off the top's face; where
+        // the top was given 0.06 that is within its own edge's tolerance: nothing to raise, and the kernel's SameParameter
+        // states the edge's distance itself (97001; Check above confirms it lies within what it states). Where only the
+        // wall was given 0.06, the top's edge had 2e-7, so the edge is raised and said (review 1: per face)
+        var said = made.Diagnostics.SingleOrDefault(d => d.Code == ModelingDiagnostics.SewToleranceRaised);
+        if (topTol >= 0.06)
+            Assert.True(said is null || (said.TryGetValue("raised", out var none) && none == 0), said?.Message);
+        else
+            Assert.True(said is not null && said.TryGetValue("raised", out var raised) && raised >= 1);
     }
 
     [Fact]

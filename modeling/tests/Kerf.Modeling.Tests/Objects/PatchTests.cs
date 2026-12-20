@@ -1315,35 +1315,35 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_slow_patch_stops_at_its_time_limit()
+    public void A_slow_patch_stops_soon_after_its_time_limit_saying_so()
     {
-        // Review 2 (S1): a plate that takes some tenths of a second (a waved ring, its finest rung); with a limit of a
-        // twentieth of a second it stops there, refused as timed out
+        // Review 2 (S1), now with Cancellation.Within (decision 97501; a patch has no time option of its own, 97502): a
+        // plate that takes some tenths of a second (a waved ring, its finest rung), under a limit of a twentieth of a
+        // second, stops soon after it, throwing the limit reached; never a refusal
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var made = Patch.Make([Wave(2, 2)], new PatchOptions { Timeout = TimeSpan.FromSeconds(0.05) });
+        Result<Patch>? made = null;
+        TimeLimitExceededException? stopped = null;
+        using (Kerf.Cancellation.Within(TimeSpan.FromSeconds(0.05)))
+        {
+            try
+            {
+                made = Patch.Make([Wave(2, 2)], new PatchOptions());
+            }
+            catch (TimeLimitExceededException e)
+            {
+                stopped = e;
+            }
+        }
         watch.Stop();
-        Assert.False(made.IsSuccess);
-        output.WriteLine($"{made.Error!.Message} ({watch.ElapsedMilliseconds} ms)");
-        Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
-        Assert.True(made.Error.TryGetValue("limit", out var limit) && limit == 0.05);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.ElapsedMilliseconds} ms");
-    }
-
-    [Theory]
-    [InlineData(0.0)]
-    [InlineData(-1.0)]
-    public void A_time_limit_not_positive_is_refused(double seconds)
-    {
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
-    }
-
-    [Fact]
-    public void A_time_limit_past_the_longest_says_the_longest()
-    {
-        // Review 3 (N3): it said 49 days; the longest a cancellation source takes is 4294967294 ms, about 49.7
-        var refused = KerfAssert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromDays(50) }));
-        Assert.Contains("4294967294 ms", refused.Message);
-        Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromMilliseconds(4294967294) });
+        output.WriteLine($"{(stopped?.Message ?? "made")} ({watch.ElapsedMilliseconds} ms)");
+        // A machine fast enough to finish within the limit has nothing to stop; else it is stopped, soon
+        if (made is { } finished)
+            Assert.True(finished.IsSuccess, finished.Error?.Message);
+        else
+        {
+            Assert.Equal(TimeSpan.FromSeconds(0.05), stopped!.Limit);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.ElapsedMilliseconds} ms");
+        }
     }
 
     [Theory]
@@ -2069,10 +2069,10 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void The_variational_fill_keeps_its_time_limit()
+    public void The_variational_fill_stops_at_a_time_limit_as_a_cancellation()
     {
-        var made = Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill with { Timeout = TimeSpan.FromMilliseconds(20) });
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
+        // A limit of a tick has passed before the fill starts: it throws the limit reached (decision 97501), not a refusal
+        using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
+            Assert.Throws<TimeLimitExceededException>(() => Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill));
     }
 }

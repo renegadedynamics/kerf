@@ -314,7 +314,7 @@ public sealed record Sheet
             double x = b0.X;
             for (int i = 0; i < row.Length; i++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellationToken);
                 (string label, string value, double cell, double size) = row[i];
                 if (i > 0)
                 {
@@ -359,7 +359,7 @@ public sealed record Sheet
                 .Multiplied(Transform2D.Scale(centre, view.Scale));
             foreach (DrawnEdge edge in view.Drawing.Edges)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancellationToken);
                 edges.Add(edge with { Curve = (Curve2D)edge.Curve.Transformed(placed) });
             }
 
