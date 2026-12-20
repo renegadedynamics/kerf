@@ -190,4 +190,48 @@ public class EdgeFiguresTests(ITestOutputHelper output)
         Assert.Equal("no face", none.Reason);
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => EdgeFigures.Of(line, [], 0));
     }
+
+    // Decision 99304: a cancel that falls while a figure is made is heard, never a figure returned: every call either throws
+    // or gives the figure an uncancelled call gives
+    [Fact]
+    public void A_cancel_while_a_figure_is_made_throws_and_never_leaves_another_figure()
+    {
+        Shape shape = Crossed();
+        var all = EdgesAndFaces(shape);
+        var whole = all.Select(x => EdgeFigures.Of(x.Edge, x.Faces).Value.Distance).ToList();
+        using (var cancelled = new CancellationTokenSource())
+        {
+            cancelled.Cancel();
+            using (Cancellation.Use(cancelled.Token))
+            {
+                Assert.ThrowsAny<OperationCanceledException>(() => EdgeFigures.Of(all[0].Edge, all[0].Faces));
+            }
+        }
+
+        int thrown = 0, returned = 0;
+        for (int round = 0; round < 60; round++)
+        {
+            for (int i = 0; i < all.Count; i++)
+            {
+                using var source = new CancellationTokenSource();
+                using var timer = new System.Threading.Timer(_ => source.Cancel(), null, (round * 7 + i) % 5, Timeout.Infinite);
+                try
+                {
+                    using (Cancellation.Use(source.Token))
+                    {
+                        Figure figure = EdgeFigures.Of(all[i].Edge, all[i].Faces).Value.Distance;
+                        Assert.Equal(whole[i], figure);
+                        returned++;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    thrown++;
+                }
+            }
+        }
+
+        output.WriteLine($"{thrown} calls cancelled, {returned} finished");
+        Assert.True(thrown > 0, "no cancel fell while a figure was made");
+    }
 }

@@ -29,10 +29,11 @@ public class AssuranceGateTests(ITestOutputHelper output)
         output.WriteLine($"{aRows.Count} rows, {aRows.Select(r => r.Case).Distinct().Count()} cases");
         Assert.True(aRows.Count <= PinnedRows, $"{AssuranceGate.LedgerName} has {aRows.Count} rows, more than the {PinnedRows} pinned: it only shrinks");
         Assert.All(aRows, r => Assert.True(r.Found > r.Stated && r.Stated >= 0 && r.Basis is "AtLeast" or "Measured", r.ToRow()));
-        Assert.Equal(aRows.Count, aRows.Select(r => (r.Case, r.Variable, r.Edge)).Distinct().Count());
+        Assert.Equal(aRows.Count, aRows.Select(r => (r.Case, r.Command, r.Variable, r.Edge)).Distinct().Count());
         // in order, so that a change to it reads as the rows it adds or takes out
         Assert.Equal(aRows.Select(r => r.ToRow()),
-                     aRows.OrderBy(r => r.Case, StringComparer.Ordinal).ThenBy(r => r.Variable, StringComparer.Ordinal).ThenBy(r => r.Edge).Select(r => r.ToRow()));
+                     aRows.OrderBy(r => r.Case, StringComparer.Ordinal).ThenBy(r => r.Variable, StringComparer.Ordinal).ThenBy(r => r.Edge)
+                          .ThenBy(r => r.Command, StringComparer.Ordinal).Select(r => r.ToRow()));
     }
 
     // Two crossed cylinders fused: fitted section edges (EdgeFiguresTests' Crossed), in Draw's words
@@ -98,8 +99,8 @@ public class AssuranceGateTests(ITestOutputHelper output)
         Assert.Null(AssuranceGate.Failure(anAudit, aLedger));
 
         // a row of an edge the audit audited and found within its tolerance is gone: the ledger is to shrink
-        int anHonest = Enumerable.Range(1, 200).First(k => anAudit.WasAudited("r", k) && !anAudit.Found.Any(f => f.Edge == k));
-        AssuranceGate.Understatement aStale = aLedger[0] with { Edge = anHonest, At = new Point3D(1e6, 0, 0) };
+        int anHonest = Enumerable.Range(1, 200).First(k => anAudit.WasAudited("bfuse", "r", k) && !anAudit.Found.Any(f => f.Edge == k));
+        AssuranceGate.Understatement aStale = aLedger[0] with { Command = "bfuse", Edge = anHonest, At = new Point3D(1e6, 0, 0) };
         string? aGone = AssuranceGate.Failure(anAudit, [.. aLedger, aStale]);
         Assert.NotNull(aGone);
         Assert.Contains("no longer found", aGone, StringComparison.Ordinal);
@@ -123,9 +124,10 @@ public class AssuranceGateTests(ITestOutputHelper output)
         Assert.True(aRow.Covers(aRow with { Found = 2e-7, Basis = "Measured" }));
         // a distance found larger (a denser measure, lane MSR): a finding, not covered
         Assert.False(aRow.Covers(aRow with { Found = 3.1e-7 }));
-        // another case or variable
+        // another case, variable or command (a variable a shape-fix command rebinds holds another result)
         Assert.False(aRow.Covers(aRow with { Case = "g/r/d" }));
         Assert.False(aRow.Covers(aRow with { Variable = "s" }));
+        Assert.False(aRow.Covers(aRow with { Command = "fixshape" }));
         // a row reads back as written
         Assert.Equal(aRow, AssuranceGate.Understatement.FromRow(aRow.ToRow()));
     }

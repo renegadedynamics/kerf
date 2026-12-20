@@ -102,6 +102,29 @@ exactly at their limit, so they matter little in practice, but they are recorded
   fails at the third reading, and a reading would have to be about 20 kB out early in the run to let one pass
   (decision 2801).
 
+## The assurance gate on the corpus (decision 99301)
+
+DrawLite's corpus tests and the reliability tests audit every result they make: each edge on a face gets
+`EdgeFigures.Of`, and an edge whose tolerance understates its distance from its faces fails the test unless
+`kernel/tests/Shared/assurance-understated.tsv` lists it no worse. The ledger only shrinks: its rows are pinned
+(`AssuranceGateTests.PinnedRows`), and a row whose edge is audited and found within its tolerance fails as gone. What
+the gate does **not** check, plainly:
+
+- **Edges only.** Not `Verify`'s vertex audit, nor its face figures measured again: the corpus's results are kernel
+  shapes, which state no face figures.
+- **Not every case.** A case that only builds XDE documents (xcaf: as1_motor.step) binds no shapes to variables and isn't
+  audited; nor is a case that reads the process's memory, which runs in a process of its own (decision 1699); both are
+  counted in each case's audit summary.
+- **Beyond 50 edges a case, coverage depends on time.** The screen's 50 worst edges (past or within 2 % of their
+  tolerances) are audited in every run; the rest nearest-first within 10 % of the case's own time and 10 ms, the rest
+  counted (`OverBudget`), so a slower machine audits more. That never fails a ledgered row (a row counts as gone only
+  where its edge was audited), but a new understatement the screen doesn't flag may be found on one machine and not
+  another. `KERF_ASSURANCE_FULL=1` audits everything.
+
+To rebuild the ledger after a change that shrinks it (or, reviewed, grows it): run the corpus tests with
+`KERF_ASSURANCE_FULL=1 KERF_ASSURANCE_OUT=dir`, start the ledger from its comment lines and header, merge with
+`kernel/tools/assurance-ledger-merge.py ledger dir/found.tsv`, and set the pin to the count it prints.
+
 ## Time and runners
 
 A run takes about 20 minutes (20 on 16 November 2026, from the first job's start to the last's end). On Windows the

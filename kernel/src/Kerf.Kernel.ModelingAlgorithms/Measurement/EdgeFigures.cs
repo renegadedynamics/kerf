@@ -53,9 +53,11 @@ public static class EdgeFigures
     /// conics, non-periodic B-spline and Bézier curves; planes, quadrics, tori, non-periodic B-spline and Bézier
     /// surfaces); refuted, with the distance proved reached, where a point lies beyond the tolerance; otherwise measured on
     /// every knot span with every peak refined (decision 97001). An edge with nothing to audit (a degenerated edge, one with
-    /// no 3D curve, none of whose faces has a surface, or with no face among <paramref name="faces"/>) gives a figure that
-    /// states nothing (<see cref="Figure.IsStated"/> false) with the reason: never counted as proved. Hears the cancellation
-    /// in force (<c>Cancellation.Use</c>) at every face and piece.
+    /// no 3D curve, none of whose faces has a surface, or with no face among <paramref name="faces"/>), or nothing that can be
+    /// measured (a range at the kernel's infinity, a curve on a face not there, a point that can't be evaluated), gives a figure
+    /// that states nothing (<see cref="Figure.IsStated"/> false) with the reason: never counted as proved, nor as understated
+    /// (decision 99304). Hears the cancellation in force (<c>Cancellation.Use</c>) at every face and piece, and once more before
+    /// it returns: no figure is returned once a cancel has fallen.
     /// </summary>
     /// <param name="edge">The edge.</param>
     /// <param name="faces">The faces it bounds.</param>
@@ -73,7 +75,14 @@ public static class EdgeFigures
         }
 
         var list = faces.ToList();
-        return InexactFits.Watched(() => Result<EdgeFigure>.Success(Watched(edge, list, budget)));
+        return InexactFits.Watched(() =>
+        {
+            EdgeFigure figure = Watched(edge, list, budget);
+            // A cancel that fell while the figure was made is heard here whatever caught it on the way: a figure made under a
+            // cancel may be what a step cut short left (decision 99304), so none is returned
+            Cancellation.ThrowIfRequested();
+            return Result<EdgeFigure>.Success(figure);
+        });
     }
 
     private static EdgeFigure Watched(Edge edge, List<Face> list, int budget)
@@ -92,6 +101,13 @@ public static class EdgeFigures
         if (Tool.Degenerated(edge))
         {
             return new EdgeFigure(edge, default, tolerance, "degenerated: no 3D curve");
+        }
+
+        // A range at the kernel's infinity (an infinite prism's edge): nothing finite to audit, where the measure would read the
+        // curves at 2e100 (decision 99304)
+        if (Tool.Curve(edge, out double first, out double last) is not null && !(Math.Abs(first) < InfiniteRange && Math.Abs(last) < InfiniteRange))
+        {
+            return new EdgeFigure(edge, default, tolerance, "an infinite range: nothing finite to audit");
         }
 
         EdgeDistance? proved = EdgeDistances.Prove(edge, list, budget);
@@ -115,15 +131,28 @@ public static class EdgeFigures
             return new EdgeFigure(edge, new Figure(proved.Tolerance, FigureBasis.Estimate), proved.Tolerance, proved.Reason);
         }
 
-        return new EdgeFigure(edge, new Figure(Measured(edge, list), FigureBasis.Measured), proved.Tolerance, proved.Reason);
+        double measured = Measured(edge, list, out string? missing);
+        if (missing is not null)
+        {
+            // Nothing measured (a curve on a face not there, a point that can't be evaluated): no figure, with why, never an
+            // infinite one that would read as understated (decision 99304)
+            return new EdgeFigure(edge, default, proved.Tolerance, missing);
+        }
+
+        return new EdgeFigure(edge, new Figure(measured, FigureBasis.Measured), proved.Tolerance, proved.Reason);
     }
 
+    // Past this a parameter is at the kernel's infinity (Precision.Infinite, 2e100), a half of it for rounding
+    private const double InfiniteRange = 1e100;
+
     // The largest |C(t) − S(c(t))| over every curve on a face (a seam's two), measured on every knot span (decision 97001)
-    private static double Measured(in Edge edge, List<Face> faces)
+    private static double Measured(in Edge edge, List<Face> faces, out string? missing)
     {
+        missing = null;
         Curve3D? curve = Tool.Curve(edge, out double first, out double last);
         if (curve is null)
         {
+            missing = "no 3D curve";
             return 0;
         }
 
@@ -145,10 +174,17 @@ public static class EdgeFigures
                 Curve2D? pcurve = Tool.CurveOnSurface(side == 0 ? edge : edge.Reversed(), face, out double f2, out double l2);
                 if (pcurve is null)
                 {
-                    return double.PositiveInfinity;
+                    missing = "no curve on a face to measure";
+                    return 0;
                 }
 
                 double measured = SameParameterDeviation.Of(onCurve, new CurveAdaptor2D(pcurve, f2, l2), onSurface, first, last);
+                if (!(measured < InfiniteRange))
+                {
+                    missing = "a point of a curve on a face couldn't be evaluated";
+                    return 0;
+                }
+
                 largest = Math.Max(largest, measured);
             }
         }

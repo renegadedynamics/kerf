@@ -11,3 +11,10 @@
   `KERF_ASSURANCE_GATE=0` turns the gate off, `KERF_ASSURANCE_OUT=dir` writes each case's audit and what it found.
 - **A `FigureBasis.Proved` in the source names its proof routine** in a comment `// Proof: Routine` (decision 99303),
   checked by `ProvedClaimsSourceTests`; the pull-request template asks how each new proof covers rounding.
+
+### Fixed: `EdgeFigures.Of` states nothing where it measures nothing, and hears a cancel before it returns (lane GATE)
+
+- **An edge whose range reaches the kernel's infinity, or with no curve on one of its faces, gives a figure that states
+  nothing, with the reason** (decision 99304), where it gave Measured 2e100 or +∞, both read as understated tolerances
+  (`IsUnderstated`) and counted so by `ModelShape.Verify`. **No figure is returned once a cancel has fallen**: the
+  cancellation is heard again before `Of` returns.

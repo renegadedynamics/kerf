@@ -102,13 +102,14 @@ internal static class AssuranceGate
         }
 
         /// <summary>
-        /// Whether this row of the ledger covers <paramref name="theFound"/>: the same case and variable, the same edge (by
+        /// Whether this row of the ledger covers <paramref name="theFound"/>: the same case, command and variable (a variable
+        /// rebound by a shape-fix command names another result), the same edge (by
         /// index, or by its middle within a millionth of its size where indices shift), and no worse (its ratio at most this
         /// row's, by a millionth for rounding). A change that raises a stated tolerance honestly or finds a smaller distance
         /// only lowers the ratio; one that finds a larger distance (a denser measure) is a finding, not covered.
         /// </summary>
         public bool Covers(Understatement theFound) =>
-            Case == theFound.Case && Variable == theFound.Variable
+            Case == theFound.Case && Command == theFound.Command && Variable == theFound.Variable
             && (Edge == theFound.Edge || At.DistanceTo(theFound.At) <= 1e-6 * Math.Max(1, Math.Max(Math.Abs(At.X), Math.Max(Math.Abs(At.Y), Math.Abs(At.Z)))))
             && theFound.Ratio <= Ratio * (1 + 1e-6);
     }
@@ -150,7 +151,7 @@ internal static class AssuranceGate
         private readonly HashSet<(Shape Edge, Shape Face)> mySeen = new(PairComparer.Instance);
         private readonly List<Understatement> myFound = [];
         private readonly List<(Edge Edge, List<Face> Faces)> myFoundEdges = [];
-        private readonly HashSet<(string Variable, int Edge)> myAudited = [];
+        private readonly HashSet<(string Command, string Variable, int Edge)> myAudited = [];
         private readonly Dictionary<string, int> mySkipped = new(StringComparer.Ordinal);
         private readonly Stopwatch myClock = new();
         // The edges the screen passed whose audit was begun: what EdgeLimit counts
@@ -198,8 +199,9 @@ internal static class AssuranceGate
         /// <summary>Whether every edge met was audited (none past the limit or the allowance).</summary>
         public bool IsComplete => Unaudited == 0 && OverBudget == 0;
 
-        /// <summary>Whether the edge (its first variable, its index there) was audited: a ledger row of it not found is gone.</summary>
-        public bool WasAudited(string theVariable, int theEdge) => myAudited.Contains((theVariable, theEdge));
+        /// <summary>Whether the edge (the command and variable that first held it, its index there) was audited: a ledger row of
+        /// it not found is gone.</summary>
+        public bool WasAudited(string theCommand, string theVariable, int theEdge) => myAudited.Contains((theCommand, theVariable, theEdge));
 
         /// <summary>
         /// Audits <paramref name="theShape"/>, the result <paramref name="theCommand"/> bound to <paramref name="theVariable"/>:
@@ -368,16 +370,16 @@ internal static class AssuranceGate
                     continue;
                 }
 
-                // Measured at +∞: a curve on a face wasn't there to measure (bugs/moddata_3/bug25971's planes, on some runs and
-                // not others): no distance was found, so nothing is understated; counted, never passed over
+                // Measured at +∞: nothing was measured (EdgeFigures states nothing there since decision 99304; kept against a
+                // figure of another source): nothing is understated; counted, never passed over
                 if (double.IsPositiveInfinity(aFigure.Distance.Value))
                 {
-                    Skip("no curve on a face to measure (EdgeFigures states +∞)");
+                    Skip("measured at +∞: nothing measured");
                     continue;
                 }
 
                 Edges++;
-                myAudited.Add((theVariable, anIndex));
+                myAudited.Add((theCommand, theVariable, anIndex));
                 if (Stopwatch.GetElapsedTime(aStart) is { TotalMilliseconds: > SlowMilliseconds } aSlow)
                 {
                     mySlow.Add((theCommand, theVariable, anIndex, aSlow, aFigure.Distance.Basis.ToString(), aFigure.Reason ?? ""));
@@ -494,7 +496,7 @@ internal static class AssuranceGate
         List<Understatement> aRows = [.. (theLedger ?? Ledger).Where(r => r.Case == theAudit.Case)];
         List<Understatement> anUncovered = [.. theAudit.Found.Where(f => !aRows.Any(r => r.Covers(f)))];
         List<Understatement> aGone = theGoneCounts
-            ? [.. aRows.Where(r => theAudit.WasAudited(r.Variable, r.Edge) && !theAudit.Found.Any(f => f.Variable == r.Variable && (f.Edge == r.Edge || r.Covers(f))))]
+            ? [.. aRows.Where(r => theAudit.WasAudited(r.Command, r.Variable, r.Edge) && !theAudit.Found.Any(f => f.Command == r.Command && f.Variable == r.Variable && (f.Edge == r.Edge || r.Covers(f))))]
             : [];
         return (anUncovered, aGone);
     }
