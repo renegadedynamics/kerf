@@ -92,18 +92,16 @@ public class LoftProofBudgetTests
     }
 
     [Fact]
-    public void The_crossing_search_stops_at_the_lofts_time_limit()
+    public void The_crossing_search_stops_at_its_budget_scaled()
     {
-        // The review's hairpin of 31,240 patches, refused as not proved at the budget's ceiling in 2.8 s (Release): under a
-        // time limit of 0.3 s, refused for the time instead, soon after it
+        // The review's hairpin of 31,240 patches, refused as not proved at the halvings' ceiling: under a thousandth of the
+        // loft's budgets (ModelLoftOptions.WorkLimitScale, decision 97503) its ceiling is a thousandth too, so it stops
+        // there, at once, and alike every time (counted, not timed, so no machine's load changes where it stops)
         var (grid, u, v) = Hairpin(1563, 0.002, 10);
-        var clock = Stopwatch.StartNew();
-        var refused = Assert.Throws<ModelingException>(() => ControlledLoft.FoldsOf(grid, u, v, null, TimeSpan.FromSeconds(0.3)));
-        clock.Stop();
-        Assert.Equal(ModelingDiagnostics.LoftNotProved, refused.Error.Code);
-        Assert.Equal(0.3, refused.Error.Values.Single(x => x.Name == "time-limit").Value);
-        // The patches are made before the proof's clock starts (well under a second); a busy machine can stretch either
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2.5), $"{clock.Elapsed.TotalSeconds:F2} s");
+        var found = ControlledLoft.FoldsOf(grid, u, v, null, 1e-3);
+        Assert.NotNull(found);
+        Assert.True(found.Value.Unproved);
+        Assert.Equal(found, ControlledLoft.FoldsOf(grid, u, v, null, 1e-3));
     }
 
     // A section like a slot drawn as one spline: out along x on a wave, round a turn and back `gap` above, `n` points each way
@@ -124,18 +122,20 @@ public class LoftProofBudgetTests
     }
 
     [Fact]
-    public void A_loft_past_its_time_limit_in_the_fold_proof_is_refused_for_the_time()
+    public void A_loft_past_its_work_budget_in_the_fold_proof_is_refused_naming_it()
     {
-        // Every proof of the loft runs on its one clock (decision 95602). The slot's loft builds with no limit; with a limit
-        // of a millisecond its fold proof stops at it, and the loft is refused saying so, as a Result
+        // Every proof of the loft spends its one budget (decisions 95602, 97503). The slot's loft builds with the default;
+        // with a millionth of it its fold proof stops at it, and the loft is refused saying so, as a Result
         Sketch[] sections = [.. Enumerable.Range(0, 3).Select(k => Slot(10.0 * k, 60, 0.15, 0.2 * k))];
-        var built = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth, TimeLimit = Timeout.InfiniteTimeSpan });
+        var built = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth });
         Assert.True(built.IsSuccess, built.Error?.ToString());
-        var late = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth, TimeLimit = TimeSpan.FromMilliseconds(1) });
-        Assert.True(late.IsFailure);
-        Assert.Equal(ModelingDiagnostics.LoftNotProved, late.Error!.Code);
-        Assert.Equal(0.001, late.Error.Values.Single(x => x.Name == "time-limit").Value);
-        Assert.Contains("time limit", late.Error.Message);
+        var spent = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth, WorkLimitScale = 1e-6 });
+        Assert.True(spent.IsFailure);
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, spent.Error!.Code);
+        // Whichever of its budgets ran out first is named, with how much it was and the scale that raises it
+        Assert.Contains("budget of", spent.Error.Message);
+        Assert.Contains("ModelLoftOptions.WorkLimitScale", spent.Error.Message);
+        Assert.Equal(spent.Error.Message, Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth, WorkLimitScale = 1e-6 }).Error!.Message);
     }
 
     private static Wire Ring(double r, double z) =>
@@ -145,36 +145,47 @@ public class LoftProofBudgetTests
         ShapeFactory.Polygon([.. new[] { 45.0, 135, 225, 315 }.Select(a => new Point3D(side / 2 * Math.Sqrt(2) * Math.Cos(a * Math.PI / 180), side / 2 * Math.Sqrt(2) * Math.Sin(a * Math.PI / 180), z))], closed: true).Value;
 
     [Fact]
-    public void A_refusal_found_before_the_time_runs_out_in_the_weight_search_keeps_its_diagnosis()
+    public void A_refusal_found_before_the_budget_runs_out_in_the_weight_search_keeps_its_diagnosis()
     {
         // The review's duct (decision 95602): a circle to a square with Perpendicular ends of weight 5 and 1 folds, and the
-        // search for end weights that build runs the proof again and again. Where the loft's time limit runs out in that
-        // search, the refusal is still the fold found, at its place, saying no weights are offered for the time; where it
-        // runs out before the fold is found, the refusal is for the time. Never the fold's place lost to the time
+        // search for end weights that build runs the proof again and again. Where the loft's work budget runs out in that
+        // search, the refusal is still the fold found, at its place, saying no weights are offered for the budget; where it
+        // runs out before the fold is found, the refusal is for the budget. Never the fold's place lost to the budget
+        // (decision 97503: counted, so which scale does which is the same on every run)
         Shape[] sections = [Ring(10, 0), Square(16, 20)];
-        ModelLoftOptions Options(TimeSpan limit) => new() { Start = new SectionCondition.Perpendicular(5), End = new SectionCondition.Perpendicular(1), TimeLimit = limit };
-        var free = Kerf.Modeling.Operations.Loft(sections, Options(Timeout.InfiniteTimeSpan));
+        ModelLoftOptions Options(double scale) => new() { Start = new SectionCondition.Perpendicular(5), End = new SectionCondition.Perpendicular(1), WorkLimitScale = scale };
+        var free = Kerf.Modeling.Operations.Loft(sections, Options(1));
         Assert.True(free.IsFailure);
         var found = free.Error!.Code;
         Assert.True(free.Error.TryGetValue("x", out _));
-        var keptWithTimeAdvice = 0;
-        foreach (var ms in new[] { 1, 2, 3, 5, 7, 10, 15, 20, 30, 50, 75, 100, 200 })
+        var keptWithBudgetAdvice = 0;
+        var spentFirst = 0;
+        foreach (var scale in new[] { 1e-7, 3e-7, 1e-6, 3e-6, 1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2 })
         {
-            var late = Kerf.Modeling.Operations.Loft(sections, Options(TimeSpan.FromMilliseconds(ms)));
-            Assert.True(late.IsFailure);
-            var error = late.Error!;
-            if (error.TryGetValue("time-limit", out var limit))
+            var spent = Kerf.Modeling.Operations.Loft(sections, Options(scale));
+            Assert.True(spent.IsFailure);
+            var error = spent.Error!;
+            if (error.TryGetValue("work-limit", out var limit))
             {
                 Assert.Equal(ModelingDiagnostics.LoftNotProved, error.Code);
-                Assert.Equal(ms / 1000.0, limit, 12);
+                Assert.Equal(Math.Ceiling(ControlledLoft.ProofWorkBudget * scale), limit);
+                spentFirst++;
                 continue;
             }
-            Assert.Equal(found, error.Code);
             Assert.True(error.TryGetValue("x", out _), error.Message);
-            if (error.Message.Contains("reached the loft's time limit, so none are offered"))
-                keptWithTimeAdvice++;
+            if (error.Message.Contains("used the rest of the loft's work budget, so none are offered"))
+                keptWithBudgetAdvice++;
+            else if (error.Message.Contains("ModelLoftOptions.WorkLimitScale"))
+            {
+                // One of the fold proof's own budgets, scaled down with the rest, ran out first: not proved, naming it
+                Assert.Equal(ModelingDiagnostics.LoftNotProved, error.Code);
+                spentFirst++;
+            }
+            else
+                Assert.Equal(found, error.Code);
+            // Deterministic: the same scale gives the same refusal again
+            Assert.Equal(error.Message, Kerf.Modeling.Operations.Loft(sections, Options(scale)).Error!.Message);
         }
-        // Some limit in the sweep runs out within the search (1 to 20 ms in the review's runs)
-        Assert.True(keptWithTimeAdvice > 0);
+        Assert.True(spentFirst + keptWithBudgetAdvice > 0);
     }
 }

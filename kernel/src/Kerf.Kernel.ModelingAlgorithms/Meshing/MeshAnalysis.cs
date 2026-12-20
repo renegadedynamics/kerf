@@ -143,7 +143,7 @@ internal sealed class MeshAnalysis
             return new MeshAnalysis(points, tri, errors, warnings, [], [], []);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         // The shells (decision 2811): each piece, its volume as wound consistently, about a point of its own so a piece
         // far from the origin isn't measured as a difference of large numbers
         int[] wound = Apply(tri, flip);

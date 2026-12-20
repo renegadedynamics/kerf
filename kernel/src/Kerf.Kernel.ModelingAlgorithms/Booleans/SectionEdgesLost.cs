@@ -63,7 +63,7 @@ internal static class SectionEdgesLost
         (int Face1, int Face2, Point3D Where)? first = null;
         foreach (InterfFF ff in faceFaces)
         {
-            Cancellation.Current.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested();
             ff.Indices(out int nF1, out int nF2);
             if (!look.Crossable(nF1, nF2))
             {

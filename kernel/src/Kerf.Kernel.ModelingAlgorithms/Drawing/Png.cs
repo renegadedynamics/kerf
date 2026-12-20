@@ -74,7 +74,7 @@ public static class Png
         async Task<Result> WriteBytes()
         {
             CancellationToken effective = Cancellation.Effective(cancellationToken);
-            effective.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(effective);
             byte[] bytes = Encode(image, options);
             try
             {

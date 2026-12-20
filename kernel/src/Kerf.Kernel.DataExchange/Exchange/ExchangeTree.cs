@@ -207,7 +207,7 @@ internal static class ExchangeTree
         int n;
         while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             total += n;
             if (total > maxBytes)
             {

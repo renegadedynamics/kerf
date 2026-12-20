@@ -1,6 +1,7 @@
 using Kerf.Engine.Numerics;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Kerf.Modeling;
 
@@ -46,8 +47,8 @@ internal static partial class ControlledLoft
         public Point3D? Unresolved;
         public double UnresolvedBound;
         public string UnresolvedWhy = "";
-        // Unresolved as the loft's time for its proofs ran out (decision 3217): refused, never refined
-        public bool OutOfTime;
+        // Unresolved as the loft's work budget for its proofs ran out (decision 97503): refused, never refined
+        public bool Spent;
         // Where pieces were left unresolved, for refinement (decision 3211): each column's end, loop and place in its
         // loop, and the piece's middle in the column's parameter; and whether every unresolved piece's bound was finite (so
         // a finer field there brings it down), not "no face holds it" or a normal that turns, which refining doesn't mend
@@ -93,7 +94,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The places earlier builds of a loft left unresolved (decision 3211), each column's with how many builds left a
     /// place there (a span holding one is halved that many times), whether this build is the last try, and the loft's
-    /// clock for the proof (<see cref="ProofClock"/>, decision 3217), shared by every try.
+    /// work budget for its proofs (<see cref="ProofBudget"/>, decision 97503), shared by every try.
     /// </summary>
     private sealed class ProofRefinement
     {
@@ -101,11 +102,11 @@ internal static partial class ControlledLoft
 
         public bool Last { get; private init; }
 
-        public ProofClock? Clock { get; private init; }
+        public ProofBudget? Budget { get; private init; }
 
-        public static ProofRefinement Of(ProofRefinement? earlier, bool last, ProofClock? clock = null)
+        public static ProofRefinement Of(ProofRefinement? earlier, bool last, ProofBudget? budget = null)
         {
-            var made = new ProofRefinement { Last = last, Clock = clock };
+            var made = new ProofRefinement { Last = last, Budget = budget };
             if (earlier is not null)
                 foreach (var (key, list) in earlier._places)
                     made._places[key] = [.. list];
@@ -130,22 +131,63 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The time a loft's Curvature proofs have taken, against <see cref="ModelLoftOptions.TimeLimit"/> (decision 3217):
-    /// one for the whole loft, every end and every try (the evened loft's and the one built in its place too), counting
-    /// only the time spent proving, so a loft is refused once its proofs together pass the limit.
+    /// The work a loft's proofs may do, all told (decision 97503): its Curvature ends' proofs and its fold and crossing
+    /// proofs (decision 95602), over the whole loft and every time it is built again (to settle a proof, evened or not,
+    /// matched or not, and its weight hint's trial builds). Counted in units of work, not timed, so a loft builds or is
+    /// refused alike on every machine, however busy: a Curvature proof's piece is <see cref="PieceWork"/> units and each
+    /// pole of a face's cell it composes one more (<see cref="CellWork"/>); a fold proof's halving or piece is
+    /// <see cref="HalvingWork"/>. Set so that the suites' lofts take a small share of it (decision 97503 gives the most);
+    /// a loft past it is refused with <see cref="ModelingDiagnostics.LoftNotProved"/>, its values <c>work</c> and
+    /// <c>work-limit</c>, naming the budget and <see cref="ModelLoftOptions.WorkLimitScale"/>, which raises it.
     /// </summary>
-    private sealed class ProofClock(TimeSpan limit)
+    private sealed class ProofBudget(double scale)
     {
-        private TimeSpan _spent;
+        /// <summary>The budget at a scale of 1, in units (about a microsecond each on the machine it was measured on).</summary>
+        public const long MostWork = 60_000_000;
 
-        public TimeSpan Limit => limit;
+        public double Scale => scale;
 
-        /// <summary>Whether the time spent, with this proof's since <paramref name="since"/> (a <see cref="Stopwatch"/> timestamp), is past the limit.</summary>
-        public bool Over(long since) => limit != Timeout.InfiniteTimeSpan && _spent + Stopwatch.GetElapsedTime(since) > limit;
+        public long Limit { get; } = Scaled(MostWork, scale);
 
-        /// <summary>This proof's time, since <paramref name="since"/>, added to the time spent.</summary>
-        public void Add(long since) => _spent += Stopwatch.GetElapsedTime(since);
+        public long Spent { get; private set; }
+
+        /// <summary>Whether more has been spent than the limit.</summary>
+        public bool Over => Spent > Limit;
+
+        /// <summary>Spends <paramref name="units"/>; whether the budget is then past its limit.</summary>
+        public bool Charge(long units)
+        {
+            Spent += units;
+            return Spent > Limit;
+        }
+
+        /// <summary>A budget of the loft's (a count of pieces or halvings) times the scale, at least 1.</summary>
+        public static long Scaled(long budget, double scale) => (long)Math.Clamp(Math.Ceiling(budget * scale), 1, long.MaxValue / 4.0);
+
+        public static int Scaled(int budget, double scale) => (int)Math.Clamp(Math.Ceiling(budget * scale), 1, int.MaxValue / 4.0);
+
+        /// <summary>The refusal's words for the budget: how much, and how to raise it.</summary>
+        public string Said() => string.Create(CultureInfo.InvariantCulture,
+            $"its proofs used the whole of the loft's work budget, {Spent} of {Limit} units ({MostWork} times ModelLoftOptions.WorkLimitScale, {scale:G6}), before they finished");
     }
+
+    /// <summary>For tests: the loft's proofs' work budget at a scale of 1 (<see cref="ProofBudget.MostWork"/>).</summary>
+    internal const long ProofWorkBudget = ProofBudget.MostWork;
+
+    // The units of work of one piece of a Curvature end's proof, of each pole of a face's cell composed over it (counted
+    // where the cell is composed), and of each halving or piece of a fold proof: measured so that a unit is about a
+    // microsecond (decision 97503)
+    private const long PieceWork = 40;
+    private const long CellWork = 1;
+    private const long HalvingWork = 2;
+
+    // The poles of faces' cells composed on this thread (each cell's (p + 1)(q + 1), times the derivatives it forms), read
+    // before and after each piece of a Curvature proof to charge its work; a loft's proofs run on one thread
+    [ThreadStatic]
+    private static long s_cellPoles;
+
+    /// <summary>For tests: called as each of a loft's proofs ends, with what it spent, to measure the suites' lofts.</summary>
+    internal static Action<string>? s_proofTrace;
 
     // How many unresolved places one end's proof records for refinement before it stops looking
     private const int MostProofPlaces = 64;
@@ -694,26 +736,34 @@ internal static partial class ControlledLoft
     /// </summary>
     private static void ColumnsProved(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof)
     {
-        // Timed against the loft's limit (decision 3217), checked before each piece and each span's breaks
-        var clock = cache.Refine?.Clock;
-        var since = Stopwatch.GetTimestamp();
+        // Charged to the loft's budget (decision 97503), checked before each piece and each span's breaks
+        var budget = cache.Refine?.Budget;
+        var (pieces, poles, since) = (proof.Pieces, s_cellPoles, Stopwatch.GetTimestamp());
         try
         {
-            ColumnsProvedWithin(section, faces, columns, v, cache, proof, clock, since);
+            ColumnsProvedWithin(section, faces, columns, v, cache, proof, budget);
         }
         finally
         {
-            clock?.Add(since);
+            s_proofTrace?.Invoke(string.Create(CultureInfo.InvariantCulture,
+                $"curvature pieces {proof.Pieces - pieces} poles {s_cellPoles - poles} ms {Stopwatch.GetElapsedTime(since).TotalMilliseconds:F1} spent {budget?.Spent ?? 0}"));
         }
     }
 
-    private static void ColumnsProvedWithin(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof, ProofClock? clock, long since)
+    private static void ColumnsProvedWithin(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof, ProofBudget? budget)
     {
-        bool OutOfTime(Point3D p)
+        var mostPieces = ProofBudget.Scaled(MostProofPieces, budget?.Scale ?? 1);
+        var poles = s_cellPoles;
+        // Charges the work since the last look; true, and the end left unresolved there, where the budget is spent
+        bool Spent(Point3D p)
         {
-            if (clock is null || !clock.Over(since))
+            var now = s_cellPoles;
+            if (budget is null || !budget.Charge((now - poles) * CellWork))
+            {
+                poles = now;
                 return false;
-            (proof.Unresolved, proof.UnresolvedBound, proof.OutOfTime, proof.Refinable) = (p, double.PositiveInfinity, true, false);
+            }
+            (proof.Unresolved, proof.UnresolvedBound, proof.Spent, proof.Refinable) = (p, double.PositiveInfinity, true, false);
             return true;
         }
         var holds = 1e-6 * Math.Max(1, section.Size);
@@ -722,7 +772,7 @@ internal static partial class ControlledLoft
         for (int index = 0; index < columns.Length; index++)
         {
             var column = columns[index];
-            if (proof.Exceeded || proof.OutOfTime || proof.Places.Count >= MostProofPlaces || proof.Pieces > MostProofPieces)
+            if (proof.Exceeded || proof.Spent || proof.Places.Count >= MostProofPlaces || proof.Pieces > mostPieces)
                 return;
             if (column.Collapsed.Length > 0 && column.Collapsed[v == 0 ? 0 : ^1])
                 continue;
@@ -735,7 +785,7 @@ internal static partial class ControlledLoft
             for (int s = 0; s + 1 < knots.Length; s++)
             {
                 var pieces = new Stack<(double A, double B, int Depth)>();
-                if (OutOfTime(Evaluate(column.Grid, column.Basis, column.VBasis, knots[s], v).S))
+                if (Spent(Evaluate(column.Grid, column.Basis, column.VBasis, knots[s], v).S))
                     return;
                 var starts = ProofBreaks(section, faces, column, v, knots[s], knots[s + 1], hint, cache, proof, holds);
                 for (int i = starts.Count - 2; i >= 0; i--)
@@ -744,11 +794,13 @@ internal static partial class ControlledLoft
                 {
                     var (a, b, depth) = pieces.Pop();
                     var p = Evaluate(column.Grid, column.Basis, column.VBasis, (a + b) / 2, v).S;
-                    if (OutOfTime(p))
+                    budget?.Charge(PieceWork);
+                    if (Spent(p))
                         return;
-                    if (++proof.Pieces > MostProofPieces)
+                    if (++proof.Pieces > mostPieces)
                     {
-                        (proof.Unresolved, proof.UnresolvedWhy) = (p, $"bounding it took more than {MostProofPieces} pieces");
+                        (proof.Unresolved, proof.UnresolvedWhy) = (p, string.Create(CultureInfo.InvariantCulture,
+                            $"bounding it took more than its budget of {mostPieces} pieces ({MostProofPieces} times ModelLoftOptions.WorkLimitScale, {budget?.Scale ?? 1:G6}), so it was left there"));
                         // Not refined: the pieces a face of flat parametrization takes are the face's, not the field's
                         // (review 8's degree-25 faces at powers 21 and 29 spent the budget again in each of three more
                         // builds, 30 to 43 s, and were refused all the same)

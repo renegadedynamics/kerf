@@ -230,8 +230,10 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
     // ---- Time limits ----
 
     [Fact]
-    public void R7_any_time_limit_ends_in_success_or_curve_timed_out()
+    public void R7_any_time_limit_ends_in_success_or_the_limit_reached()
     {
+        // Under Cancellation.Within (decision 97501; the curves have no time option of their own, 97502): every call either
+        // makes its curve or throws TimeLimitExceededException, never a refusal for the time
         var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(P(0, y, 0), P(10, y, y)));
         var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(P(x, 0, 0), P(x, 10, x)));
         var face = Assert.Single(NetworkSurface.Make(sections, rails).Value.Faces());
@@ -241,18 +243,32 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
         for (int ms = 1; ms <= 60; ms += 1)
         {
             var t = TimeSpan.FromMilliseconds(ms) + TimeSpan.FromTicks(ms * 37 % 9000);
-            var s = SectionCurve.Make(face, sphere, new SectionCurveOptions { Timeout = t });
-            var p = ProjectedCurve.Make(Circle(P(0, 10, 0), Y, 2.9), [cyl], new ProjectionOptions { Direction = V(0, -1, 0), Near = P(0, 10, 0), Timeout = t });
-            var v = SectionCurve.FromViews(Circle(P(0, 0, 0), Z, 2), V(0, 0, 1), ShapeFactory.Circle(new Circle3D(new Frame3D(P(0, 0, 0), Y), 2.5)).Value, V(0, 1, 0),
-                                           new SectionCurveOptions { Timeout = t, Near = P(0, 0, 3) });
-            foreach (var (name, codes) in new[] { ("section", Codes(s)), ("projection", Codes(p)), ("views", Codes(v)) })
+            static (bool Ok, string Said) Of<T>(Result<T> r) => (r.IsSuccess, string.Join("; ", r.Diagnostics));
+            foreach (var (name, make) in new (string, Func<(bool Ok, string Said)>)[]
             {
-                string key = $"{name}: {(codes.Length == 0 ? "ok" : codes)}";
+                ("section", () => Of(SectionCurve.Make(face, sphere, new SectionCurveOptions()))),
+                ("projection", () => Of(ProjectedCurve.Make(Circle(P(0, 10, 0), Y, 2.9), [cyl], new ProjectionOptions { Direction = V(0, -1, 0), Near = P(0, 10, 0) }))),
+                ("views", () => Of(SectionCurve.FromViews(Circle(P(0, 0, 0), Z, 2), V(0, 0, 1), ShapeFactory.Circle(new Circle3D(new Frame3D(P(0, 0, 0), Y), 2.5)).Value, V(0, 1, 0),
+                                                          new SectionCurveOptions { Near = P(0, 0, 3) }))),
+            })
+            {
+                string key;
+                using (Kerf.Cancellation.Within(t))
+                {
+                    try
+                    {
+                        var made = make();
+                        Assert.True(made.Ok, made.Said);
+                        key = $"{name}: ok";
+                    }
+                    catch (TimeLimitExceededException stopped)
+                    {
+                        Assert.Equal(t, stopped.Limit);
+                        key = $"{name}: limit reached";
+                    }
+                }
                 seen[key] = seen.GetValueOrDefault(key) + 1;
             }
-            foreach (var (failed, diags) in new[] { (s.IsFailure, s.Diagnostics), (p.IsFailure, p.Diagnostics), (v.IsFailure, v.Diagnostics) })
-                if (failed)
-                    Assert.Equal(ModelingDiagnostics.CurveTimedOut, diags.First(d => d.IsError).Code);
         }
         foreach (var (k, n) in seen)
             output.WriteLine($"{k}: {n}");
