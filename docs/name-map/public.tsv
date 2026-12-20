@@ -717,6 +717,8 @@ Kerf.Exchange.BrepWriteOptions.ToString			member	to fill
 Kerf.Exchange.BrepWriteOptions.WithNormals			member	
 Kerf.Exchange.BrepWriteOptions.WithTriangles			member	
 Kerf.Exchange.ExchangeDiagnostics			type	
+Kerf.Exchange.ExchangeDiagnostics.CurveOffEdge			diagnostic	code exchange.curve-off-edge; new in 0.13.0 (lane SFX)
+Kerf.Exchange.ExchangeDiagnostics.CurveOnFaceMissing			diagnostic	code exchange.curve-on-face-missing; new in 0.13.0 (lane SFX)
 Kerf.Exchange.ExchangeDiagnostics.EntitySkipped			diagnostic	code exchange.entity-skipped; was Kerf.Exchange.Step.EntitySkipped
 Kerf.Exchange.ExchangeDiagnostics.ExtensionIgnored			diagnostic	code exchange.extension-ignored; was Kerf.Exchange.Gltf.ExtensionIgnored
 Kerf.Exchange.ExchangeDiagnostics.ExternalReferencesNotRead			diagnostic	code exchange.external-references-not-read; to fill
@@ -734,6 +736,8 @@ Kerf.Exchange.ExchangeDiagnostics.RootScaled			diagnostic	code exchange.root-sca
 Kerf.Exchange.ExchangeDiagnostics.SolidNotClosed			diagnostic	code exchange.solid-not-closed; new in 0.13.0 (lane STP)
 Kerf.Exchange.ExchangeDiagnostics.Stopped			diagnostic	R1: new property for the inline code exchange.stopped
 Kerf.Exchange.ExchangeDiagnostics.ToleranceGrown			diagnostic	code exchange.tolerance-grown; new in 0.12.0 (lane SW4)
+Kerf.Exchange.ExchangeDiagnostics.ToleranceRaised			diagnostic	code exchange.tolerance-raised; new in 0.13.0 (lane SFX)
+Kerf.Exchange.ExchangeDiagnostics.ToleranceUnderstated			diagnostic	code exchange.tolerance-understated; new in 0.13.0 (lane SFX)
 Kerf.Exchange.ExchangeDiagnostics.TrailingData			diagnostic	code exchange.trailing-data; was Kerf.Exchange.Stl.TrailingData
 Kerf.Exchange.ExchangeDiagnostics.TrianglesDropped			diagnostic	code exchange.triangles-dropped; was Kerf.Exchange.Stl.TrianglesDropped
 Kerf.Exchange.ExchangeDiagnostics.UnitMissing			diagnostic	code exchange.unit-missing; was Kerf.Exchange.Step.UnitMissing

@@ -2260,6 +2260,32 @@ if (step.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace))
     throw new InvalidDataException(step.Diagnostics.First(d => d.Code == ExchangeDiagnostics.InvalidFace).Message);
 ```
 
+A STEP import states honest edge tolerances (since 0.13). Each edge's tolerance says how far its curves on faces may
+lie from its 3D curve; files and the healing often state less than that. The import measures every edge on every knot
+span of its curves and says what it found, in its `Diagnostics`:
+- `exchange.tolerance-raised`: edges stated less than they lie off, and were raised to 5% over the measure (`count`,
+  `ratio`, the worst measure over the tolerance stated, and `largest`, in mm). The model is right; the file wasn't.
+- `exchange.tolerance-understated`: the same, past the read's largest tolerance (`limit`), so left as read. Measures,
+  Booleans and fillets near those edges may be wrong by as much.
+- `exchange.tolerance-grown`: tolerances past the read's largest came out of the read (`largest`, `limit`).
+- `exchange.curve-off-edge`: edges whose curves on faces aren't held to their 3D curves at all (not SameParameter), so
+  their tolerance says nothing (`count`, `faces`, and `largest`, the furthest at the same parameter). `ImportStep`
+  heals what it reads, which leaves only curves further off than ten times their edge's size and 1 mm, rather than
+  state such a tolerance; the kernel's `Step.Read` with `StepReadOptions { Heal = false }` leaves every curve the file
+  gives so. The shape checks invalid.
+- `exchange.curve-on-face-missing`: edges with no curve on a face they bound that isn't a plane (`count`, `faces`):
+  files that give only 3D curves, read by `Step.Read` with `Heal = false`. The shape checks invalid.
+
+```csharp
+Result<ModelShape> read = Importers.ImportStep("part.step");
+foreach (Diagnostic d in read.Diagnostics.Where(d => d.Code == ExchangeDiagnostics.ToleranceRaised))
+    if (d.TryGetValue("largest", out double largest) && largest > 0.01)
+        Console.WriteLine($"edges up to {largest} mm off their faces: {d.Message}");
+bool trusted = !read.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.ToleranceUnderstated
+                                       || d.Code == ExchangeDiagnostics.CurveOffEdge
+                                       || d.Code == ExchangeDiagnostics.CurveOnFaceMissing);
+```
+
 **Async forms.** Every importer and exporter, and `ExportDxf.Write`, has an async form named `…Async`, taking a
 `CancellationToken` and returning a `Task<Result>` or `Task<Result<…>>`; so do the kernel's readers and writers
 (`Step.ReadAsync`, `Stl.WriteAsync`, `Svg.WriteAsync`, `Png.WriteAsync`, `Font.ReadAsync` and the rest). Only the I/O

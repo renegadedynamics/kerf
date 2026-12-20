@@ -146,7 +146,9 @@ public class BooleanClosedTests
         Assert.True(merged.AllFaces().Sum(static f => f.AsShape().AllEdges().Length) < made.AllFaces().Sum(static f => f.AsShape().AllEdges().Length));
         Assert.Equal(0, Gaps(merged));
         Assert.True(merged.Validate().IsValid);
-        Assert.True(merged.AllVertices().Max(static v => v.Tolerance) <= made.AllVertices().Max(static v => v.Tolerance));
+        // No larger than the made's but for the healing's margin: the merge's FixSameParameter states an edge whose
+        // tolerance covers its measure by less than a part in a thousand at 1.001 times the measure (kernel decision 98103)
+        Assert.True(merged.AllVertices().Max(static v => v.Tolerance) <= 1.001 * made.AllVertices().Max(static v => v.Tolerance));
         double read = made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
         Assert.Equal(read, AsOcct(merged), 1e-9 * read);
 
