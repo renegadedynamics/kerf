@@ -176,6 +176,26 @@ public class TolerancePolicyTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_chamfers_guide_is_held_to_the_chamfer_rule_stated_and_a_given_one_isnt()
+    {
+        // Decision 97810: the edges' box under 100 mm keeps the floor, 1e-7; past it 1e-9 of the edges' size
+        var box = new Box(10, 10, 10);
+        var made = Kerf.Modeling.Operations.Chamfer(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 1);
+        Assert.True(made.IsSuccess);
+        Assert.Equal(new AppliedTolerance(1e-7, ToleranceTerm.Floor),
+                     AppliedTolerance.From(Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceApplied)));
+        var large = new Box(1000, 1000, 1000);
+        var top = large.Edges().GroupBy(Axis3D.ZAxis).Last();
+        var big = Kerf.Modeling.Operations.Chamfer(large, top, 10);
+        var applied = AppliedTolerance.From(Assert.Single(big.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceApplied))!.Value;
+        Assert.Equal(ToleranceTerm.Feature, applied.Term);
+        Assert.Equal(1e-9 * 1000 * Math.Sqrt(2), applied.Value, 1e-12);
+        var given = Kerf.Modeling.Operations.Chamfer(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 1, new Kerf.Fillets.ChamferOptions { Tolerance = 1e-6 });
+        Assert.DoesNotContain(given.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceApplied);
+        Assert.Equal(made.Value.Volume, given.Value.Volume);
+    }
+
+    [Fact]
     public void A_hollow_by_default_takes_the_offset_rule_and_a_given_tolerance_reaches_its_edges()
     {
         var box = new Box(20, 20, 20);
