@@ -263,8 +263,8 @@ public sealed record ModelingTolerances
 
     /// <summary>
     /// A default tolerance larger than this, mm, is applied with the warning <see cref="ModelingDiagnostics.ToleranceLarge"/>
-    /// (1e-3): no rule has a ceiling, so a large part's is large, and said so. A tolerance given is the caller's, and not
-    /// warned of. Mesh deflections and search precisions aren't tolerances of the model, and aren't warned of.
+    /// (1e-3): no rule has a ceiling, so a large part's is large, and said so, unless the deviation the result states shows
+    /// it held within this (decision 99101). A tolerance given is the caller's, and not warned of. Mesh deflections and search precisions aren't tolerances of the model, and aren't warned of.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Not positive.</exception>
     public double WarningThreshold
@@ -335,14 +335,57 @@ internal static class ToleranceSizes
     /// <see cref="ModelingDiagnostics.ToleranceApplied"/> (an operation with no report to state it in). Raised for the step
     /// running; with none, an info goes to the trace alone and the warning is a failure.
     /// </summary>
+    /// <remarks>
+    /// Where <paramref name="judged"/>, nothing is said here: the operation states the deviation its result reached, and
+    /// says the default with it once it has, by <see cref="Judging"/> (the owner's ruling of 21 Dec, decision 99101).
+    /// </remarks>
     internal static AppliedTolerance Applied(double? given, ToleranceRule rule, string what, double featureSize, double partSize, double extent, bool state,
-                                             string? note = null)
+                                             string? note = null, bool judged = false)
     {
         if (given is double g)
             return AppliedTolerance.Given(g);
         var applied = rule.Apply(featureSize, partSize, extent);
-        Say(applied, what, featureSize, partSize, state, note);
+        if (!judged)
+            Say(applied, what, featureSize, partSize, state, note);
         return applied;
+    }
+
+    /// <summary>
+    /// <paramref name="build"/>'s result, the default <paramref name="applied"/> (from <see cref="Applied"/>, judged) said by
+    /// the deviation it reached (<paramref name="reached"/>): the warning <see cref="ModelingDiagnostics.ToleranceLarge"/>
+    /// only where the default is past the threshold and the figure can't show the result held within it (<see cref="Large"/>;
+    /// decision 99101). Where <paramref name="build"/> fails there is no figure, and a default past the threshold is
+    /// warned of with the failure, as before.
+    /// </summary>
+    internal static T Judging<T>(AppliedTolerance applied, string what, double featureSize, double partSize, Func<T> build, Func<T, Figure> reached)
+    {
+        T made;
+        try
+        {
+            made = build();
+        }
+        catch (ModelingException)
+        {
+            Say(applied, what, featureSize, partSize, state: false, reached: null);
+            throw;
+        }
+        Say(applied, what, featureSize, partSize, state: false, reached: reached(made));
+        return made;
+    }
+
+    /// <summary>
+    /// Whether a default <paramref name="applied"/> is warned of, given the deviation the result <paramref name="reached"/>
+    /// (null: none stated): never a tolerance given, nor one within the threshold; past it, only where the figure can't show
+    /// the result held within the threshold (decision 99101). An exact, proved or densely measured figure
+    /// (<see cref="FigureBasis.Measured"/> or surer) shows it, so it is warned of only past the threshold itself. An
+    /// <see cref="FigureBasis.AtLeast"/> or <see cref="FigureBasis.Estimate"/> figure, or none, or an unmeasured one
+    /// (infinite), can't: the truth may be larger, up to the tolerance accepted, so the default is warned of as before.
+    /// </summary>
+    internal static bool Large(AppliedTolerance applied, Figure? reached, double threshold)
+    {
+        if (applied.Term == ToleranceTerm.Given || !(applied.Value > threshold))
+            return false;
+        return reached is not { IsStated: true, Basis: <= FigureBasis.Measured } figure || !double.IsFinite(figure.Value) || figure.Value > threshold;
     }
 
     /// <summary>A query's default reach for something of <paramref name="size"/> reaching <paramref name="extent"/> from the origin: the query rule's (decision 97807).</summary>
@@ -386,15 +429,27 @@ internal static class ToleranceSizes
     internal const string OffsetNote = " It is the tolerance asked of the offset's fits and coincidence, not a bound on the result: the section edges the offset makes may reach more (up to about 4.5e-5 on B-spline faces), stated as their own tolerances.";
 
     /// <summary>The warning past the threshold, or the info where <paramref name="state"/>, for a default applied (see <see cref="Applied"/>).</summary>
-    internal static void Say(AppliedTolerance applied, string what, double featureSize, double partSize, bool state, string? note = null)
+    /// <remarks>
+    /// <paramref name="reached"/> is the deviation the result reached, where the operation states one (<see cref="Judging"/>):
+    /// the warning then names it, and is raised only as <see cref="Large"/> says. Where it states none (fillets, offsets,
+    /// sweeps, lofts, sewing, a spline approximation, a failure), every default past the threshold is warned of.
+    /// </remarks>
+    internal static void Say(AppliedTolerance applied, string what, double featureSize, double partSize, bool state, string? note = null, Figure? reached = null)
     {
         if (applied.Term == ToleranceTerm.Given)
             return;
         double threshold = ModelingTolerances.Current.WarningThreshold;
         if (applied.Value > threshold)
-            WarningLog.Raise(Stated(Diagnostic.Warning(ModelingDiagnostics.ToleranceLarge, string.Create(CultureInfo.InvariantCulture,
-                $"The {what} was given no tolerance and applied {applied}, over the {threshold:G3} mm past which a default is warned of{Sizes(featureSize, partSize)}: details under {applied.Value:G3} mm may be lost; give a tolerance to hold it closer.")), applied)
-                .WithValue("threshold", threshold));
+        {
+            if (!Large(applied, reached, threshold))
+                return;
+            var warning = Stated(Diagnostic.Warning(ModelingDiagnostics.ToleranceLarge, string.Create(CultureInfo.InvariantCulture,
+                $"The {what} was given no tolerance and applied {applied}, over the {threshold:G3} mm past which a default is warned of{Sizes(featureSize, partSize)}{Reached(reached)}: details under {applied.Value:G3} mm may be lost; give a tolerance to hold it closer.")), applied)
+                .WithValue("threshold", threshold);
+            if (reached is { IsStated: true } figure)
+                warning = warning.WithValue("deviation", figure.Value);
+            WarningLog.Raise(warning);
+        }
         else if (state && WarningLog.IsCarried)
             WarningLog.Raise(Stated(Diagnostic.Info(ModelingDiagnostics.ToleranceApplied, string.Create(CultureInfo.InvariantCulture,
                 $"The {what} was given no tolerance and applied {applied}{Sizes(featureSize, partSize)}.{note}")), applied));
@@ -403,6 +458,19 @@ internal static class ToleranceSizes
     /// <summary>The diagnostic with the values <c>tolerance</c> and <c>term</c> (the <see cref="ToleranceTerm"/>'s number).</summary>
     internal static Diagnostic Stated(Diagnostic diagnostic, AppliedTolerance applied) =>
         diagnostic.WithValue("tolerance", applied.Value).WithValue("term", (int)applied.Term);
+
+    // What the warning says of the deviation reached: none stated, a figure past the threshold, or one that can't show the
+    // result held closer (decision 99101)
+    private static string Reached(Figure? reached)
+    {
+        if (reached is not { IsStated: true } figure)
+            return "; it states no deviation reached that could show it held closer";
+        if (!double.IsFinite(figure.Value))
+            return "; the deviation it reached couldn't be measured";
+        return figure.Basis <= FigureBasis.Measured
+            ? string.Create(CultureInfo.InvariantCulture, $", and its result reached a deviation of {figure.Value:G3} mm ({figure.Basis}), past it too")
+            : string.Create(CultureInfo.InvariantCulture, $"; its result's deviation is at least {figure.Value:G3} mm ({figure.Basis}), a coarser measure that can't show it held closer");
+    }
 
     private static string Sizes(double feature, double part) =>
         string.Create(CultureInfo.InvariantCulture, $" (feature {feature:G4} mm{(double.IsFinite(part) && part > 0 && part != feature ? $", part {part:G4} mm" : "")})");
