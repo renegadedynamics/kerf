@@ -335,6 +335,50 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
                 return false;
             }
         }
+        return IsSameSurface(thePort, theNative, out theWhy);
+    }
+
+    /// <summary>
+    /// Kerf's intended difference from native (decision 98001): a network with a rational family whose weights are
+    /// consistent at the contacts (no lift needed) is summed in homogeneous coordinates, at its skins' degree, where
+    /// native summed it in 3D at three times that. It passes where the port's surface is rational at lower degrees in
+    /// both directions no higher and one lower than native's, and is the same surface (<see cref="IsSameSurface"/>).
+    /// </summary>
+    internal static bool IsSummedHomogeneously(NetworkKind theKind, IReadOnlyList<string> thePort,
+                                               IReadOnlyList<string> theNative, out string theWhy)
+    {
+        theWhy = "";
+        if (theKind == NetworkKind.Polynomial)
+        {
+            theWhy = "a polynomial network";
+            return false;
+        }
+        if (Value(thePort, "ud").Length == 0 || Value(theNative, "ud").Length == 0)
+        {
+            theWhy = "no surface";
+            return false;
+        }
+        int aPortU = int.Parse(Value(thePort, "ud"), CultureInfo.InvariantCulture);
+        int aPortV = int.Parse(Value(thePort, "vd"), CultureInfo.InvariantCulture);
+        int aNativeU = int.Parse(Value(theNative, "ud"), CultureInfo.InvariantCulture);
+        int aNativeV = int.Parse(Value(theNative, "vd"), CultureInfo.InvariantCulture);
+        if (aPortU > aNativeU || aPortV > aNativeV || (aPortU == aNativeU && aPortV == aNativeV))
+        {
+            theWhy = "degree not lowered";
+            return false;
+        }
+        return IsSameSurface(thePort, theNative, out theWhy);
+    }
+
+    /// <summary>
+    /// The port's surface is native's to rounding: every token but the surface's own equal (status, stage, approximation
+    /// flag, contact gap, approximation deviation, periodicity), the measured profile, guide and reparametrization
+    /// deviations no larger than native's (to 1e-12, or rounding at the network's size), and the surface within 1e-10 of
+    /// the network's size of native's at the 25 recorded grid points.
+    /// </summary>
+    private static bool IsSameSurface(IReadOnlyList<string> thePort, IReadOnlyList<string> theNative, out string theWhy)
+    {
+        theWhy = "";
         foreach (string aKey in new[] { "st", "fs", "ap", "gap", "ad", "up", "vp" })
         {
             if (Value(thePort, aKey) != Value(theNative, aKey))
@@ -387,7 +431,7 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
         int aCases = 0, anIdentical = 0, aTokens = 0, aDone = 0, aDegreeKept = 0, aRounding = 0;
         Dictionary<string, int> aDiffByKey = [];
         List<string> aFailures = [];
-        int aMeasureOnly = 0;
+        int aMeasureOnly = 0, aHomogeneous = 0;
         foreach (string aLine in aLines)
         {
             ++aCases;
@@ -418,6 +462,13 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
                 // Kerf: the Gordon's own deviation figures, measured densely now; the result is native's
                 ++aMeasureOnly;
             }
+            else if (IsSummedHomogeneously(aKind, aPort, aNative, out _))
+            {
+                ++aHomogeneous;
+                output.WriteLine($"  homogeneous {aLine[0]} {aLine.Split(' ')[1]} ({Rationality(aLine)}): native {Value(aNative, "ud")}x{Value(aNative, "vd")} "
+                                 + $"{Value(aNative, "nu")}x{Value(aNative, "nv")} poles, port {Value(aPort, "ud")}x{Value(aPort, "vd")} "
+                                 + $"{Value(aPort, "nu")}x{Value(aPort, "nv")}");
+            }
             else if (IsPolynomialFamilyKeptPolynomial(aKind, aPort, aNative, out bool isDegreeKept, out string aWhy))
             {
                 if (!isDegreeKept)
@@ -440,7 +491,8 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
         }
         output.WriteLine($"{aCases} cases ({aDone} done natively), {aTokens} tokens; {anIdentical} identical; intended "
                          + $"differences: {aDegreeKept} polynomial networks kept at their degree, {aRounding} of the same form "
-                         + $"differing by rounding, {aMeasureOnly} differing only in the Gordon's measured deviations");
+                         + $"differing by rounding, {aMeasureOnly} differing only in the Gordon's measured deviations, {aHomogeneous} "
+                         + "consistent rational networks summed homogeneously");
         foreach (KeyValuePair<string, int> aDiff in aDiffByKey.OrderBy(d => d.Key, StringComparer.Ordinal))
         {
             output.WriteLine($"  differing {aDiff.Key}: {aDiff.Value}");

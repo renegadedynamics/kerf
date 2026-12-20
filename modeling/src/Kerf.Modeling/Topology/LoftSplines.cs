@@ -1,3 +1,5 @@
+using Kerf.Engine.Numerics;
+
 namespace Kerf.Modeling;
 
 // The loft's arithmetic (decision 2711): homogeneous points, B-spline bases, a dense solver, and curves held
@@ -550,6 +552,20 @@ internal sealed class HCurve
     /// </summary>
     public void InsertKnots(IReadOnlyList<double> us)
     {
+        double[]? none = null;
+        InsertKnots(us, ref none);
+    }
+
+    /// <summary>
+    /// As <see cref="InsertKnots(IReadOnlyList{double})"/>, the same arithmetic to the bit, carrying each pole's rounding
+    /// bound through it (decision 98205): <paramref name="bounds"/>[i] is ρ_i, pole i within ρ_i·S·W_i (each
+    /// coordinate) and ρ_i·W_i (its weight) of the exact pole, W_i the exact weight and S bounding the exact poles' points'
+    /// coordinates (every pole inserted lies in the hull of the curve's, so one S holds throughout). Each blend's ρ is
+    /// <see cref="BlendBound"/> of its two poles'; a pole only moved keeps its own, so a pole is charged only for the
+    /// insertions that reached it, not for every knot inserted. Null bounds: none carried.
+    /// </summary>
+    public void InsertKnots(IReadOnlyList<double> us, ref double[]? bounds)
+    {
         if (us.Count == 0)
             return;
         var p = Degree;
@@ -558,6 +574,12 @@ internal sealed class HCurve
         var knots = new double[m + us.Count];
         Poles.CopyTo(poles, 0);
         Knots.CopyTo(knots, 0);
+        double[]? rho = null;
+        if (bounds is not null)
+        {
+            rho = new double[n + us.Count];
+            bounds.CopyTo(rho, 0);
+        }
         foreach (var u in us)
         {
             var k = Span(knots, n, p, u);
@@ -567,9 +589,14 @@ internal sealed class HCurve
             // before either is written
             for (int i = n - 1; i >= k; i--)
                 poles[i + 1] = poles[i];
+            if (rho is not null)
+                for (int i = n - 1; i >= k; i--)
+                    rho[i + 1] = rho[i];
             for (int i = k; i >= k - p + 1; i--)
             {
                 var alpha = (u - knots[i]) / (knots[i + p] - knots[i]);
+                if (rho is not null)
+                    rho[i] = BlendBound(alpha, poles[i], poles[i - 1], rho[i], rho[i - 1]);
                 poles[i] = alpha * poles[i] + (1 - alpha) * poles[i - 1];
             }
             for (int i = m - 1; i >= k + 1; i--)
@@ -578,6 +605,30 @@ internal sealed class HCurve
             (n, m) = (n + 1, m + 1);
         }
         (Poles, Knots) = (poles, knots);
+        if (rho is not null)
+            bounds = rho;
+    }
+
+    /// <summary>
+    /// The bound ρ on a Boehm blend α̃·a + fl(1 − α̃)·c of two computed poles, each within its ρ (in the sense of
+    /// <see cref="InsertKnots(IReadOnlyList{double}, ref double[])"/>) of the exact a and c, against the exact blend
+    /// α·a + (1 − α)·c (decision 98205). α = (t − k_i)/(k_{i+p} − k_i) is in [0, 1], the knots stored doubles: α̃ is
+    /// within γ_3·α of it and fl(1 − α̃) within γ_3·α + u·(1 + γ_3) ≤ 4.001u of 1 − α. The computed blend's error, a
+    /// coordinate, is at most |α̃ − α|·|ã| + |β̃ − β|·|c̃| + α·|ã − a| + β·|c̃ − c| + γ_2·(α̃·|ã| + β̃·|c̃|) ≤
+    /// ρ_max·S·(α·W_a + β·W_c) + 6.002u·(1 + ρ_max)·S·(W_a + W_c), the exact blend's weight W = α·W_a + β·W_c, and
+    /// W_a + W_c ≤ (1 + σ)·min(W_a, W_c) ≤ (1 + σ)·W, σ the exact weights' ratio, at most the computed ratio times
+    /// (1 + ρ_max)/(1 − ρ_max). So, for ρ_max under a quarter, ρ = ρ_max + 8u·(1 + σ): no growth factor (the exact α
+    /// carries the inputs' bounds), and only the two poles' own weights' spread, not the curve's. Infinite where ρ_max
+    /// isn't under a quarter, α̃ isn't in [0, 1] or a weight isn't positive and finite.
+    /// </summary>
+    internal static double BlendBound(double alpha, H4 a, H4 c, double rhoA, double rhoC)
+    {
+        var most = Math.Max(rhoA, rhoC);
+        if (!(most < 0.25) || !(alpha >= 0 && alpha <= 1) || !(a.W > 0 && c.W > 0) || !double.IsFinite(a.W) || !double.IsFinite(c.W))
+            return double.PositiveInfinity;
+        var ratio = ProofRounding.DivUp(Math.Max(a.W, c.W), Math.Min(a.W, c.W));
+        var sigma = ProofRounding.MulUp(ratio, ProofRounding.DivUp(ProofRounding.AddUp(1, most), ProofRounding.Down(1 - most)));
+        return ProofRounding.AddUp(most, ProofRounding.MulUp(8 * ProofRounding.U, ProofRounding.AddUp(1, sigma)));
     }
 
     // LoftBasis.Span over a curve's first `count` poles' knots
