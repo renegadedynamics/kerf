@@ -1623,9 +1623,11 @@ public class Assembly : ModelShape
 
     /// <summary>
     /// Whether any parts of this assembly overlap: each pair, at their global placements, is checked for a common volume
-    /// greater than <paramref name="tolerance"/>. Returns the first such pair and the volume they share.
+    /// greater than <paramref name="tolerance"/> (mm³; null, the default, for 1e-5 or the query rule's for the pair's
+    /// smaller volume if that is more, decision 97807: 1e-9 of it, more than 1e-5 past 1e4 mm³). Returns the first such
+    /// pair and the volume they share.
     /// </summary>
-    public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double tolerance = 1e-5)
+    public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double? tolerance = null)
     {
         var parts = Parts();
         var children = parts.Select(p => p.Part).ToList();
@@ -1648,7 +1650,8 @@ public class Assembly : ModelShape
                 if (common.Count == 0)
                     continue;
                 var volume = common.Solids().Sum(s => s.Volume);
-                if (volume > tolerance)
+                double threshold = tolerance ?? Math.Max(1e-5, ToleranceSizes.Query(Math.Min(placed[i].Solids().Sum(x => x.Volume), placed[j].Solids().Sum(x => x.Volume))));
+                if (volume > threshold)
                     return (true, (children[i], children[j]), volume);
             }
         return (false, (null, null), 0.0);

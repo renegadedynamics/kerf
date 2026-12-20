@@ -34,9 +34,23 @@
   - 3D offset and hollow: the offset rule (feature the thickness) from OCCT's 1e-4; thicken from 1e-5;
   - loft inner fits: `max(1e-7, 1e-9 × size)` from 1e-7: unchanged under 100 mm;
   - queries (`WithValue`/`WithoutValue`, `ParallelTo`'s planar tolerance, the `BoundingBox` predicates, `IsInside`,
-    `Touch`, `ConnectEdges`): `double?`, null for `max(1e-6, 1e-9 × size)`; unchanged under 1 m but `ConnectEdges`, which
-    was 1e-9; `IsNear` keeps 1e-5 but takes the numeric floor where that is more; the `Selector` records alike;
+    `Touch`, `ConnectEdges`, `Edge`/`Wire.IsGeometricallyEqual`, `Edge.FindIntersections`/`FindIntersectionPoints`,
+    `CommonPlane`, `Frame3D.Contains`): `double?`, null for `max(1e-6, 1e-9 × size)`; unchanged under 1 m but `ConnectEdges`
+    (was 1e-9) and `WithValue`/`WithoutValue`, whose size is the value compared (areas over 1000 mm², volumes over
+    1000 mm³ matched within 1e-9 of the value, was 1e-6); `IsNear` (points, vectors, axes, frames, placements; its
+    `linearTolerance` now `double?`), `FacesIntersectedByAxis` and `FindIntersectingChildren` keep 1e-5, 1e-4 and 1e-5 mm³
+    as floors and grow with the size past 10 m, 100 m and 1e4 mm³; the `Selector` records alike;
+  - `ToSplines`: `tolerance` is `double?`, null for the curve rule (1e-5 of the shape's size, at least 1e-6), from 1e-3;
   - mesh exports (STL, glTF, 3MF): `max(0.01 mm, 1e-5 × diagonal)` where no deflection is given;
   - `FindMaximumFilletRadius` / `FindMaximumChamferDistance`: `tolerance` and `maxIterations` are nullable; by default the
     search runs to `max(1e-6, 1e-3 ×` the size found`)` in up to 40 halvings, from 0.1 mm in 10;
   - `Shape.Hollow(faces, thickness, tolerance)`: `tolerance` is `double?`, null for the rule, from 1e-4.
+
+### Known regression
+
+- **A sweep the tighter default refuses falsely** (the review of TOL, F4): the square 0.2 offset 0.6 from the closed loop
+  spline (SweepWireTests) built at the old default (4.636855) and is now refused `construction.sweep-folds` at the
+  rule's default, as it is at 5e-6 and 1.5e-6 given; it builds at 1e-5, 7e-6, 3e-6 and below. The kernel's crossing check
+  (decision 3386) names a crossing near one stretch of the path only. Until its fix (backlog), give
+  `ModelSweepOptions.Tolerance` (1e-5 builds it).
+

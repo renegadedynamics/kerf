@@ -199,6 +199,13 @@ internal static class CurveTracer
 
     // The tolerance asked, as given; by default the curve rule's: 1e-5 of the size, at least 1e-6 and the numeric floor, no
     // ceiling (decision 97804), the size and extent from the box of what is given
+    // The curve rule's default for what lies in the box, not stated
+    private static double RuleDefault(BoundingBox box)
+    {
+        var (size, extent) = ToleranceSizes.Of(box);
+        return ModelingTolerances.Current.Curve.Apply(size, double.PositiveInfinity, extent).Value;
+    }
+
     private static AppliedTolerance Applied(double? asked, BoundingBox box)
     {
         var (size, extent) = ToleranceSizes.Of(box);
@@ -1081,7 +1088,9 @@ internal static class CurveTracer
                 At(widest, ("angle", Math.Asin(Math.Min(1, sine)))), given);
         // Asked tighter than the section reaches (its fit is the intersector's, fixed), but within the rule's default: stated,
         // not refused (MEA Q6, decision 97804); past the default too, refused
-        double policy = applied.Term == ToleranceTerm.Given ? Applied(null, boxA.Union(boxB)).Value : tolerance;
+        // The default the rule would give, computed without stating it: a tolerance was given, so nothing is said of a
+        // default (decision 97803; the review's F1: tolerance-large was raised for a tolerance given)
+        double policy = applied.Term == ToleranceTerm.Given ? RuleDefault(boxA.Union(boxB)) : tolerance;
         if (deviation > Math.Max(tolerance, policy))
             throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The section is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}, more than its tolerance of {tolerance:G3}{(policy > tolerance ? $" and the default {policy:G3}" : "")}."),

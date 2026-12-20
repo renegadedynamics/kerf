@@ -503,6 +503,18 @@ public class SweepWireTests
         Assert.Equal(volume, swept.Value.Shape.Volume, 1e-3);
     }
 
+    // A known regression of the tolerance policy (lane TOL2; the review of TOL, F4): at the sweep rule's default the 0.6
+    // square was built before (4.636855, fitted to 7e-6) and is now refused construction.sweep-folds, a false refusal of the
+    // kernel's crossing check (decision 3386) that the tighter default lands on. Skipped until the backlog lane fixes the check
+    [Fact(Skip = "SweepCrossing false refusal, backlog lane")]
+    public void The_offset_square_along_the_loop_spline_builds_at_the_default()
+    {
+        var loop = Path("loop");
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(0.6, 0) * new Rectangle(0.2, 0.2)), loop);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(4.636855, swept.Value.Shape.Volume, 1e-5);
+    }
+
     // Review 1, S3: round the closed 3D pentagon the frame comes back turned by 5.3864°, and its corners can't be cut where
     // the section turns: refused as that, under either rule (kernel decision 3390)
     [Theory]

@@ -41,7 +41,7 @@ public class Kerf.Modeling.Assembly : ModelShape, IEquatable<ModelShape>, IShape
   public Assembly(IEnumerable<ModelShape> children, string label = "", Color? color = default)
   public Assembly(Shape shape, string label = "", Color? color = default)
   public IReadOnlyList<ModelShape> Children { get; }
-  public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double tolerance = 1E-05)
+  public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double? tolerance = default)
   public Assembly WithChildren(IEnumerable<ModelShape> children)
   public override string ToString()
 public static class Kerf.Modeling.AxisExtensions
@@ -54,7 +54,7 @@ public static class Kerf.Modeling.AxisExtensions
   public static IGeometry? Intersect(this Axis3D axis, Frame3D frame)
   public static IGeometry? Intersect(this Axis3D axis, Placement placement)
   public static Point3D? Intersect(this Axis3D axis, Point3D point)
-  public static bool IsNear(this Axis3D axis, Axis3D other, double linearTolerance = 1E-05, Angle? angularTolerance = default)
+  public static bool IsNear(this Axis3D axis, Axis3D other, double? linearTolerance = default, Angle? angularTolerance = default)
   public static bool IsSkew(this Axis3D axis, Axis3D other, Angle angularTolerance, double linearTolerance)
 public class Kerf.Modeling.BSpline : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public BSpline(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree, IEnumerable<double>? weights = default, bool periodic = false)
@@ -347,20 +347,20 @@ public static class Kerf.Modeling.EdgeExtensions
   public static Edge TrimToLength(this Edge self, CurvePosition start, double length)
   public static Edge TrimToOther(this Edge self, CurveExtent other)
   public static EdgeCurve AsCurve(this Edge self)
-  public static IReadOnlyList<Point3D> FindIntersections(this Edge self, Axis3D other, double tolerance = 1E-06)
-  public static IReadOnlyList<Point3D> FindIntersections(this Edge self, Edge other, double tolerance = 1E-06)
-  public static IReadOnlyList<Point3D> FindIntersections(this Edge self, double tolerance = 1E-06)
+  public static IReadOnlyList<Point3D> FindIntersections(this Edge self, Axis3D other, double? tolerance = default)
+  public static IReadOnlyList<Point3D> FindIntersections(this Edge self, Edge other, double? tolerance = default)
+  public static IReadOnlyList<Point3D> FindIntersections(this Edge self, double? tolerance = default)
   public static IReadOnlyList<double> ParametersWithTangentAngle(this Edge self, Angle angle)
   public static IShape1D Close(this Edge self)
   public static Point3D? get_ArcCenter(Edge self)
   public static ShapeList<Edge> ConnectedEdges(this Edge self, Shape parent, Continuity continuity = Continuity.C0)
   public static ShapeList<Edge> ProjectToShape(this Edge self, Shape targetObject, Vector3D? direction = default, Point3D? center = default)
   public static ShapeList<Face> ConnectedFaces(this Edge self, Shape parent)
-  public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, Axis3D other, double tolerance = 1E-06)
-  public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, Edge other, double tolerance = 1E-06)
-  public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, double tolerance = 1E-06)
+  public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, Axis3D other, double? tolerance = default)
+  public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, Edge other, double? tolerance = default)
+  public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, double? tolerance = default)
   public static Vertex? FindCommonVertex(this Edge self, Edge other)
-  public static bool IsGeometricallyEqual(this Edge self, Edge other, double tolerance = 1E-06, int interpolationPointCount = 5)
+  public static bool IsGeometricallyEqual(this Edge self, Edge other, double? tolerance = default, int interpolationPointCount = 5)
   public static bool MeetsSmoothly(this Edge self, Edge other)
   public static bool get_IsInfinite(Edge self)
 public class Kerf.Modeling.Ellipse : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
@@ -509,9 +509,9 @@ public static class Kerf.Modeling.FrameExtensions
   public static Point3D? Intersect(this Frame3D frame, Point3D point)
   public static T FromLocalCoordinates<T>(this Frame3D frame, T shape) where T : IShape
   public static T ToLocalCoordinates<T>(this Frame3D frame, T shape) where T : IShape
-  public static bool Contains(this Frame3D frame, Axis3D axis, double tolerance = 1E-06)
-  public static bool Contains(this Frame3D frame, Point3D point, double tolerance = 1E-06)
-  public static bool IsNear(this Frame3D frame, Frame3D other, double linearTolerance = 1E-05, Angle? angularTolerance = default)
+  public static bool Contains(this Frame3D frame, Axis3D axis, double? tolerance = default)
+  public static bool Contains(this Frame3D frame, Point3D point, double? tolerance = default)
+  public static bool IsNear(this Frame3D frame, Frame3D other, double? linearTolerance = default, Angle? angularTolerance = default)
 public enum Kerf.Modeling.GeometricContinuity
   G0 = 0
   G1 = 1
@@ -936,29 +936,29 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
 public static class Kerf.Modeling.ModelShapeOperations
   public static Assembly Scaled(this Assembly shape, Vector3D factors, Point3D? center = default)
   public static Assembly Scaled(this Assembly shape, double factor, Point3D? center = default)
-  public static Assembly ToSplines(this Assembly shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static Assembly ToSplines(this Assembly shape, int degree = 3, double? tolerance = default, bool nurbs = false)
   public static Assembly TransformGeometry(this Assembly shape, GeneralTransform3D matrix)
   public static Assembly TransformShape(this Assembly shape, GeneralTransform3D matrix)
   public static Curve Scaled(this Curve shape, Vector3D factors, Point3D? center = default)
   public static Curve Scaled(this Curve shape, double factor, Point3D? center = default)
-  public static Curve ToSplines(this Curve shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static Curve ToSplines(this Curve shape, int degree = 3, double? tolerance = default, bool nurbs = false)
   public static Curve TransformGeometry(this Curve shape, GeneralTransform3D matrix)
   public static Curve TransformShape(this Curve shape, GeneralTransform3D matrix)
   public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Frame3D> frames, T s) where T : ModelShape
   public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Placement> placements, T s) where T : ModelShape
   public static ModelShape Scaled(this ModelShape shape, Vector3D factors, Point3D? center = default)
   public static ModelShape Scaled(this ModelShape shape, double factor, Point3D? center = default)
-  public static ModelShape ToSplines(this ModelShape shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static ModelShape ToSplines(this ModelShape shape, int degree = 3, double? tolerance = default, bool nurbs = false)
   public static ModelShape TransformGeometry(this ModelShape shape, GeneralTransform3D matrix)
   public static ModelShape TransformShape(this ModelShape shape, GeneralTransform3D matrix)
   public static Part Scaled(this Part shape, Vector3D factors, Point3D? center = default)
   public static Part Scaled(this Part shape, double factor, Point3D? center = default)
-  public static Part ToSplines(this Part shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static Part ToSplines(this Part shape, int degree = 3, double? tolerance = default, bool nurbs = false)
   public static Part TransformGeometry(this Part shape, GeneralTransform3D matrix)
   public static Part TransformShape(this Part shape, GeneralTransform3D matrix)
   public static Sketch Scaled(this Sketch shape, Vector3D factors, Point3D? center = default)
   public static Sketch Scaled(this Sketch shape, double factor, Point3D? center = default)
-  public static Sketch ToSplines(this Sketch shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static Sketch ToSplines(this Sketch shape, int degree = 3, double? tolerance = default, bool nurbs = false)
   public static Sketch TransformGeometry(this Sketch shape, GeneralTransform3D matrix)
   public static Sketch TransformShape(this Sketch shape, GeneralTransform3D matrix)
   public static T Clean<T>(this T shape) where T : ModelShape
@@ -1478,7 +1478,7 @@ public static class Kerf.Modeling.PlacementExtensions
   public static IGeometry? Intersect(this Placement placement, Placement other)
   public static IReadOnlyList<Placement> op_Multiply(Placement first, IEnumerable<Placement> placements)
   public static Point3D? Intersect(this Placement placement, Point3D point)
-  public static bool IsNear(this Placement placement, Placement other, double linearTolerance = 1E-05, Angle? angularTolerance = default)
+  public static bool IsNear(this Placement placement, Placement other, double? linearTolerance = default, Angle? angularTolerance = default)
 public class Kerf.Modeling.PlacementList : IEnumerable, IEnumerable<Placement>, IReadOnlyCollection<Placement>, IReadOnlyList<Placement>
   public PlacementList(IEnumerable<Axis3D> axes)
   public PlacementList(IEnumerable<Face> faces)
@@ -1778,8 +1778,8 @@ public sealed record Kerf.Modeling.Selector.WithoutValue : Selector.Stage, IEqua
 public static class Kerf.Modeling.Shape1DExtensions
   public static Angle TangentAngleAt<TSelf>(this TSelf self, double parameter = 0.5, PositionMode mode = PositionMode.Parameter, Frame3D? frame = default) where TSelf : IShape1D
   public static Edge PerpendicularLine<TSelf>(this TSelf self, double length, double parameter, Frame3D? frame = default) where TSelf : IShape1D
-  public static Frame3D? CommonPlane<TSelf, T>(this TSelf self, IEnumerable<T> lines, double tolerance = 1E-06) where TSelf : IShape1D where T : IShape1D
-  public static Frame3D? CommonPlane<TSelf>(this TSelf self, IEnumerable<IShape1D?> lines, double tolerance = 1E-06) where TSelf : IShape1D
+  public static Frame3D? CommonPlane<TSelf, T>(this TSelf self, IEnumerable<T> lines, double? tolerance = default) where TSelf : IShape1D where T : IShape1D
+  public static Frame3D? CommonPlane<TSelf>(this TSelf self, IEnumerable<IShape1D?> lines, double? tolerance = default) where TSelf : IShape1D
   public static Frame3D? CommonPlane<TSelf>(this TSelf self, params IShape1D?[] lines) where TSelf : IShape1D
   public static IReadOnlyList<Placement> DistributePlacements<TSelf>(this TSelf self, int count, double start = 0, double stop = 1, bool positionsOnly = false) where TSelf : IShape1D
   public static IReadOnlyList<Placement> Placements<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter, CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = default) where TSelf : IShape1D
@@ -1850,7 +1850,7 @@ public static class Kerf.Modeling.ShapeExtensions
   public static ShapeKind get_ShapeType<TSelf>(TSelf self) where TSelf : struct, IShape<TSelf>
   public static ShapeList<Edge> Edges<TSelf>(this TSelf self) where TSelf : IShape
   public static ShapeList<Face> Faces<TSelf>(this TSelf self) where TSelf : IShape
-  public static ShapeList<Face> FacesIntersectedByAxis<TSelf>(this TSelf self, Axis3D axis, double tolerance = 0.0001) where TSelf : IShape
+  public static ShapeList<Face> FacesIntersectedByAxis<TSelf>(this TSelf self, Axis3D axis, double? tolerance = default) where TSelf : IShape
   public static ShapeList<Face> ProjectFaces<TSelf>(this TSelf self, Compound faces, IShape1D path, double start = 0) where TSelf : IShape
   public static ShapeList<Face> ProjectFaces<TSelf>(this TSelf self, IEnumerable<Face> faces, IShape1D path, double start = 0) where TSelf : IShape
   public static ShapeList<Shape> Split<TSelf>(this TSelf self, Frame3D tool, Keep keep = Keep.Top) where TSelf : IShape
@@ -1945,7 +1945,7 @@ public static class Kerf.Modeling.ShapeOperations
   public static T Rotated<T>(this T shape, Axis3D axis, Angle angle, bool transformGeometry = false) where T : struct, IShape<T>
   public static T Scaled<T>(this T shape, Vector3D factors, Point3D? center = default) where T : struct, IShape<T>
   public static T Scaled<T>(this T shape, double factor) where T : struct, IShape<T>
-  public static T ToSplines<T>(this T shape, int degree = 3, double tolerance = 0.001, bool nurbs = false) where T : struct, IShape<T>
+  public static T ToSplines<T>(this T shape, int degree = 3, double? tolerance = default, bool nurbs = false) where T : struct, IShape<T>
   public static T TransformGeometry<T>(this T shape, GeneralTransform3D matrix) where T : struct, IShape<T>
   public static T TransformShape<T>(this T shape, GeneralTransform3D matrix) where T : struct, IShape<T>
   public static T Translated<T>(this T shape, Vector3D vector, bool transformGeometry = false) where T : struct, IShape<T>
@@ -2284,4 +2284,4 @@ public static class Kerf.Modeling.WireExtensions
   public static Wire Stitch(this Wire self, Wire other)
   public static Wire Trim(this Wire self, CurvePosition start, CurvePosition end)
   public static WireCurve AsCurve(this Wire self)
-  public static bool IsGeometricallyEqual(this Wire self, Wire other, double tolerance = 1E-06, int interpolationPointCount = 5)
+  public static bool IsGeometricallyEqual(this Wire self, Wire other, double? tolerance = default, int interpolationPointCount = 5)

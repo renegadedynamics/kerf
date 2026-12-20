@@ -92,14 +92,17 @@ internal static class ShapeTransforms
             ? transform
             : throw new InvalidOperationException($"A transformation of the shape keeps its geometry, so it must be rigid; this one scales by {transform.ScaleFactor}.");
 
-    internal static Shape ToSplines(Shape shape, int degree, double tolerance, bool nurbs)
+    internal static Shape ToSplines(Shape shape, int degree, double? tolerance, bool nurbs)
     {
         if (TopoUtil.IsNothing(shape))
             throw new InvalidOperationException("Cannot approximate an empty shape");
+        // The tolerance given, or the fit rule's for the shape (decision 97807, the review of TOL's F7: ModelingTolerances.Curve,
+        // 1e-5 of the shape's size, at least 1e-6; 1e-3 whatever the size before)
+        double fit = tolerance ?? FitDefault(shape);
         var options = new BSplineApproximationOptions
         {
-            Tolerance3D = tolerance,
-            Tolerance2D = tolerance,
+            Tolerance3D = fit,
+            Tolerance2D = fit,
             MaxDegree = degree,
             MaxSegments = 1,
             Continuity3D = Continuity.C0,
@@ -108,6 +111,13 @@ internal static class ShapeTransforms
             Polynomial = !nurbs,
         };
         return Failures.Get(shape.ApproximateBSplines(options), () => "approximate as splines").Shape;
+    }
+
+    // The fit rule's tolerance for a shape approximated as splines, stated as a default is (decision 97803)
+    private static double FitDefault(Shape shape)
+    {
+        var (size, extent) = ToleranceSizes.Of(shape);
+        return ToleranceSizes.Applied(null, ModelingTolerances.Current.Curve, "spline approximation", size, double.PositiveInfinity, extent, state: false).Value;
     }
 
     /// <summary>The shape cleaned (best effort: on failure the uncleaned shape is still usable), and the kernel's record.</summary>
@@ -227,8 +237,8 @@ public static class ShapeOperations
         /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type.</summary>
         public T TransformShape(GeneralTransform3D matrix) => shape.IsEmpty ? shape : shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.TransformShape(shape.AsShape(), matrix)));
 
-        /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults.</summary>
-        public T ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.ToSplines(shape.AsShape(), degree, tolerance, nurbs)));
+        /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults. A null <paramref name="tolerance"/>, the default, is the fit rule's for the shape (<see cref="ModelingTolerances.Curve"/>, decision 97807: 1e-5 of its size, at least 1e-6; 1e-3 before 0.13).</summary>
+        public T ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.ToSplines(shape.AsShape(), degree, tolerance, nurbs)));
 
         /// <summary>A copy with its placement's origin replaced, its turn kept (build123d's <c>position</c> setter).</summary>
         public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.Located(shape.Placement.WithOrigin(position));
@@ -415,7 +425,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public Part ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (Part)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public Part ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (Part)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 
     extension(Sketch shape)
@@ -447,7 +457,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public Sketch ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (Sketch)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public Sketch ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (Sketch)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 
     extension(Curve shape)
@@ -479,7 +489,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public Curve ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (Curve)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public Curve ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (Curve)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 
     extension(Assembly shape)
@@ -511,7 +521,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public Assembly ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (Assembly)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public Assembly ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (Assembly)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 
     extension(ModelShape shape)
@@ -543,7 +553,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public ModelShape ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (ModelShape)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public ModelShape ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (ModelShape)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 }
 
@@ -578,7 +588,7 @@ internal static class ModelShapeTransforms
     internal static ModelShape Matrix(ModelShape shape, GeneralTransform3D matrix, bool keepTypes) =>
         shape.IsEmpty ? shape.AsBaseKind() : Failures.Step(() => MatrixCore(shape, matrix, keepTypes));
 
-    internal static ModelShape Splines(ModelShape shape, int degree, double tolerance, bool nurbs) =>
+    internal static ModelShape Splines(ModelShape shape, int degree, double? tolerance, bool nurbs) =>
         // The record and lineage name sub-shapes this copy doesn't have, so kept they would answer wrongly
         Failures.Step(() => SplinesCore(shape, degree, tolerance, nurbs));
 
@@ -618,7 +628,7 @@ internal static class ModelShapeTransforms
         return shape.Rewrapped(made).AsBaseKind();
     }
 
-    private static ModelShape SplinesCore(ModelShape shape, int degree, double tolerance, bool nurbs)
+    private static ModelShape SplinesCore(ModelShape shape, int degree, double? tolerance, bool nurbs)
     {
         if (shape is Assembly { Children.Count: > 0 } assembly)
             return Rebuilt(assembly, c => c.IsEmpty ? c.AsBaseKind() : SplinesCore(c, degree, tolerance, nurbs)).AsBaseKind();

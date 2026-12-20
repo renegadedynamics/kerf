@@ -115,7 +115,7 @@ public sealed record SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angl
     /// <summary>
     /// The fit tolerance the swept surfaces were given, mm, and which term set it: <see cref="ModelSweepOptions.Tolerance"/>
     /// as given, or the rule's (<see cref="ModelingTolerances.Sweep"/>, decision 97805). Surfaces a sweep makes exactly
-    /// aren't fitted.
+    /// aren't fitted. A sweep of nothing states the one given or the rule's floor.
     /// </summary>
     public AppliedTolerance AppliedTolerance { get; init; }
 }

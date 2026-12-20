@@ -315,18 +315,20 @@ public static partial class Shape1DExtensions
         /// The plane containing this and the other edges or wires, or null if there is none. Coaxial lines lie in infinitely
         /// many planes, of which one is chosen.
         /// </summary>
-        public Frame3D? CommonPlane<T>(IEnumerable<T> lines, double tolerance = Constants.Tolerance) where T : IShape1D =>
+        public Frame3D? CommonPlane<T>(IEnumerable<T> lines, double? tolerance = null) where T : IShape1D =>
             self.CommonPlane(lines.Select(l => (IShape1D?)l), tolerance);
 
         /// <summary>
         /// The plane containing this and the other edges or wires, or null if there is none. Coaxial lines lie in infinitely
-        /// many planes, of which one is chosen.
+        /// many planes, of which one is chosen. A null <paramref name="tolerance"/>, the default, is the query rule's for the
+        /// lines together (<see cref="ModelingTolerances.Query"/>, decision 97807: 1e-6 under 1 m).
         /// </summary>
-        public Frame3D? CommonPlane(IEnumerable<IShape1D?> lines, double tolerance = Constants.Tolerance)
+        public Frame3D? CommonPlane(IEnumerable<IShape1D?> lines, double? tolerance = null)
         {
             var allLines = lines.OfType<IShape1D>().Prepend(self).ToList();
             if (allLines.Any(l => l.IsEmpty))
                 return null;   // nothing lies in no plane
+            double reach = tolerance ?? ToleranceSizes.Query([.. allLines.Select(l => l.AsShape())]);
             Frame3D? result = null;
 
             // All co-axial: pick one of the infinite planes
@@ -371,7 +373,7 @@ public static partial class Shape1DExtensions
                 // Points in a line have no normal, so no valid common plane
                 Frame3D? candidate = zDir.Magnitude == 0.0 || !double.IsFinite(zDir.Magnitude) ? null
                     : Frame3D.At(((e0.ToVector() + e1.ToVector() + e2.ToVector()) * (1.0 / 3)).ToPoint(), zDirection: zDir);
-                result = candidate is { } c && points.All(p => c.Contains(p, tolerance)) ? candidate : null;
+                result = candidate is { } c && points.All(p => c.Contains(p, reach)) ? candidate : null;
             }
             if (result is null)
                 return null;

@@ -73,9 +73,13 @@ internal static class SweepChecks
         return (kernel with { Tolerance = tolerance }, applied);
     }
 
-    /// <summary>The report of a sweep of nothing.</summary>
+    /// <summary>The report of a sweep of nothing: its tolerance the one given, or the rule's floor (nothing was fitted, so
+    /// nothing sized it; review of TOL, F5), never a tolerance of 0.</summary>
     public static SweepReport Nothing(ModelSweepOptions options) =>
-        new(options.Frame, Angle.FromRadians(0), null, 0, double.PositiveInfinity, 0, 0, Point3D.Origin, [], Angle.FromRadians(0), Point3D.Origin);
+        new(options.Frame, Angle.FromRadians(0), null, 0, double.PositiveInfinity, 0, 0, Point3D.Origin, [], Angle.FromRadians(0), Point3D.Origin)
+        {
+            AppliedTolerance = options.Tolerance is { } given ? AppliedTolerance.Given(given) : ModelingTolerances.Current.Sweep.Apply(0),
+        };
 
     /// <summary>
     /// What a sweep of <paramref name="profiles"/> along <paramref name="path"/> will meet, or the layer's refusal where it

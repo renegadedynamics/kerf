@@ -335,12 +335,13 @@ internal static class ToleranceSizes
     /// <see cref="ModelingDiagnostics.ToleranceApplied"/> (an operation with no report to state it in). Raised for the step
     /// running; with none, an info goes to the trace alone and the warning is a failure.
     /// </summary>
-    internal static AppliedTolerance Applied(double? given, ToleranceRule rule, string what, double featureSize, double partSize, double extent, bool state)
+    internal static AppliedTolerance Applied(double? given, ToleranceRule rule, string what, double featureSize, double partSize, double extent, bool state,
+                                             string? note = null)
     {
         if (given is double g)
             return AppliedTolerance.Given(g);
         var applied = rule.Apply(featureSize, partSize, extent);
-        Say(applied, what, featureSize, partSize, state);
+        Say(applied, what, featureSize, partSize, state, note);
         return applied;
     }
 
@@ -377,11 +378,15 @@ internal static class ToleranceSizes
         if (given is double g)
             return g;
         var (size, extent) = Of(shapes);
-        return Applied(null, ModelingTolerances.Current.Offset, what, Math.Abs(thickness), size, extent, state: true).Value;
+        return Applied(null, ModelingTolerances.Current.Offset, what, Math.Abs(thickness), size, extent, state: true, OffsetNote).Value;
     }
 
+    // What an offset's tolerance is (decision 97811; the review of TOL, F3): asked of its fits and coincidence, not a bound
+    // on what it reaches
+    internal const string OffsetNote = " It is the tolerance asked of the offset's fits and coincidence, not a bound on the result: the section edges the offset makes may reach more (up to about 4.5e-5 on B-spline faces), stated as their own tolerances.";
+
     /// <summary>The warning past the threshold, or the info where <paramref name="state"/>, for a default applied (see <see cref="Applied"/>).</summary>
-    internal static void Say(AppliedTolerance applied, string what, double featureSize, double partSize, bool state)
+    internal static void Say(AppliedTolerance applied, string what, double featureSize, double partSize, bool state, string? note = null)
     {
         if (applied.Term == ToleranceTerm.Given)
             return;
@@ -392,7 +397,7 @@ internal static class ToleranceSizes
                 .WithValue("threshold", threshold));
         else if (state && WarningLog.IsCarried)
             WarningLog.Raise(Stated(Diagnostic.Info(ModelingDiagnostics.ToleranceApplied, string.Create(CultureInfo.InvariantCulture,
-                $"The {what} was given no tolerance and applied {applied}{Sizes(featureSize, partSize)}.")), applied));
+                $"The {what} was given no tolerance and applied {applied}{Sizes(featureSize, partSize)}.{note}")), applied));
     }
 
     /// <summary>The diagnostic with the values <c>tolerance</c> and <c>term</c> (the <see cref="ToleranceTerm"/>'s number).</summary>

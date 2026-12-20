@@ -156,6 +156,31 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         }
     }
 
+    [Theory]
+    [InlineData(1e-4)]
+    [InlineData(1e-2)]
+    public void A_section_given_a_tolerance_on_faces_over_100_mm_raises_no_tolerance_large(double given)
+    {
+        // The review of TOL, F1: the section compared the tolerance given with the rule's default, and computing that
+        // default stated it, raising "was given no tolerance" where one was given (decision 97803: a given one isn't warned of)
+        var sphere = new Sphere(100).Faces()[0];
+        var cylinder = (Placement.Translation(30, 0, 0) * new Cylinder(40, 300)).Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).Single();
+        var made = SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = new Point3D(70, 0, 70), Tolerance = given });
+        Assert.True(made.IsSuccess, string.Join(", ", made.Diagnostics.Select(d => d.Code)));
+        Assert.Equal(AppliedTolerance.Given(given), made.Value.Report.AppliedTolerance);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge || d.Code == ModelingDiagnostics.ToleranceApplied);
+        // ...and by default it is warned of: the faces' box is over 100 mm, the default past 1e-3
+        Assert.Contains(SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = new Point3D(70, 0, 70) }).Diagnostics,
+                        d => d.Code == ModelingDiagnostics.ToleranceLarge);
+    }
+
+    [Fact]
+    public void A_sweep_of_nothing_states_a_real_tolerance()
+    {
+        Assert.Equal(new AppliedTolerance(1e-6, ToleranceTerm.Floor), SweepChecks.Nothing(ModelSweepOptions.Default).AppliedTolerance);
+        Assert.Equal(AppliedTolerance.Given(1e-3), SweepChecks.Nothing(new ModelSweepOptions { Tolerance = 1e-3 }).AppliedTolerance);
+    }
+
     // ---- Fillet, offsets (decision 97805) ----
 
     [Fact]
@@ -234,6 +259,32 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         var b = new BoundingBox(new Point3D(1e4 + 5e-6, 0, 0), new Point3D(2e4, 1e4, 1e4));
         Assert.True(a.Touches(b));
         Assert.False(a.Touches(b, 1e-6));
+    }
+
+    [Fact]
+    public void The_remaining_queries_by_default_follow_the_query_rule_and_a_given_tolerance_wins()
+    {
+        // Decision 97807 as lane TOL2 extended it (the review's F7). IsNear: 1e-5 within 10 m of the origin, 1e-9 of the
+        // largest coordinate beyond
+        Assert.True(new Point3D(1, 2, 3).IsNear(new Point3D(1 + 9e-6, 2, 3)));
+        Assert.False(new Point3D(1, 2, 3).IsNear(new Point3D(1 + 2e-5, 2, 3)));
+        var far = new Point3D(1e8, 0, 0);
+        Assert.True(far.IsNear(new Point3D(1e8 + 0.09, 0, 0)));
+        Assert.False(far.IsNear(new Point3D(1e8 + 0.2, 0, 0)));
+        var axis = new Axis3D(far, Direction3D.UnitZ);
+        Assert.True(axis.IsNear(new Axis3D(new Point3D(1e8 + 0.09, 0, 0), Direction3D.UnitZ)));
+        Assert.False(axis.IsNear(new Axis3D(new Point3D(1e8 + 0.09, 0, 0), Direction3D.UnitZ), 1e-5));
+        // Frame3D.Contains: 1e-6 under 1 m, 1e-9 of the distance beyond
+        var frame = Frame3D.XY;
+        Assert.True(frame.Contains(new Point3D(10, 0, 9e-7)));
+        Assert.False(frame.Contains(new Point3D(10, 0, 2e-6)));
+        Assert.True(frame.Contains(new Point3D(1e7, 0, 9e-3)));
+        Assert.False(frame.Contains(new Point3D(1e7, 0, 9e-3), 1e-6));
+        // IsGeometricallyEqual: two lines 1e4 long whose ends are 5e-6 apart are equal by the rule (1.4e-5), not at 1e-6
+        Edge Line(double dy) => (Edge)new Line(new Point3D(0, dy, 0), new Point3D(1e4, dy, 0)).Edges()[0];
+        Assert.True(Line(0).IsGeometricallyEqual(Line(5e-6)));
+        Assert.False(Line(0).IsGeometricallyEqual(Line(5e-6), 1e-6));
+        Assert.False(Line(0).IsGeometricallyEqual(Line(1e-4)));
     }
 
     [Fact]

@@ -2034,12 +2034,15 @@ pass explicit tolerances rather than rely on one.
 **What was applied.** A report says it: `PatchReport.AppliedTolerance`, `SweepReport.AppliedTolerance`,
 `LoftReport.AppliedTolerance` and the others are an `AppliedTolerance(Value, Term)`, the term `Given`, `Floor`,
 `NumericFloor`, `Inputs` (the inputs' own tolerances raised it), `Part` or `Feature`. An operation without a report
-(fillet, chamfer, offset, hollow, thicken, sewing) states a default it applied in the info `modeling.tolerance-applied`:
+(fillet, chamfer, offset, hollow, thicken, sewing) states a default it applied in the info `modeling.tolerance-applied`.
+What it states is the tolerance asked of the operation's fits, not a bound on the result: an offset's or hollow's section
+edges, which the kernel's intersections make, may reach more (about 4.5e-5 on B-spline faces), and state that as their
+own tolerances (decision 97811). A result's own figures (a report's `Deviation`, an edge's `Tolerance`) are what it reached:
 
 ```csharp
 var made = Operations.Fillet(box, edges, 1);
 if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.ToleranceApplied) is { } info)
-    Console.WriteLine(AppliedTolerance.From(info));   // "1.73e-06 mm (the part term)" for a 10 mm box
+    Console.WriteLine(AppliedTolerance.From(info));   // "1.73E-06 mm (the part term)" for a 10 mm box
 ```
 
 ## 7. Meshing
