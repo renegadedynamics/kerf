@@ -308,17 +308,6 @@ public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
         ["9D8FF9BFDB25AF16"] = "lane GCS's nearer pairs (fix/extcs-far-feet): crankarm-shift edge/face runs (fresh context): EF 108 16 L0 BSplineCurve BSplineSurface",
         // crankarm-shift edge/face runs (fresh context): EF 110 20 L0 BSplineCurve BSplineSurface: the curve/surface extrema's nearer pair (lane GCS)
         ["21DAA97EE2B6EFEF"] = "lane GCS's nearer pairs (fix/extcs-far-feet): crankarm-shift edge/face runs (fresh context): EF 110 20 L0 BSplineCurve BSplineSurface",
-        // crankarm-shift edge/face runs (fresh context): EF 58 5 L0 Line Cylinder: the part moved far from the origin, where the
-        // line/cylinder equation is now made in a local frame from the cylinder (lane SCL); native rewrites global coefficients,
-        // whose constant term loses digits that far out, so its crossing parameters are the less accurate, Kerf's the right ones
-        ["5C1626AFDCCF425C"] = "lane SCL's local quadric frame (fix/scale-robustness): crankarm-shift edge/face runs (fresh context): EF 58 5 L0 Line Cylinder",
-        // crankarm-shift edge/face runs (fresh context): EF 86 37 L0 Ellipse Plane: the same, the ellipse/plane equation made in
-        // the ellipse's frame from the plane (lane SCL); the last bit of the crossing parameters differs
-        ["36A35126AD49BC6C"] = "lane SCL's local quadric frame (fix/scale-robustness): crankarm-shift edge/face runs (fresh context): EF 86 37 L0 Ellipse Plane",
-        // crankarm-shift edge/face runs with a reused context: EF 58 5 L0 Line Cylinder: as the fresh run above (lane SCL)
-        ["F08EB2BBE0CD476A"] = "lane SCL's local quadric frame (fix/scale-robustness): crankarm-shift edge/face runs with a reused context: EF 58 5 L0 Line Cylinder",
-        // crankarm-shift edge/face runs with a reused context: EF 86 37 L0 Ellipse Plane: as the fresh run above (lane SCL)
-        ["C33CDBC2702E3F71"] = "lane SCL's local quadric frame (fix/scale-robustness): crankarm-shift edge/face runs with a reused context: EF 86 37 L0 Ellipse Plane",
         // crankarm-shift edge/face runs (fresh context): EF 112 15 L0 BSplineCurve Plane: the curve/surface extrema's nearer pair (lane GCS)
         ["11A388AE10AD2CE3"] = "lane GCS's nearer pairs (fix/extcs-far-feet): crankarm-shift edge/face runs (fresh context): EF 112 15 L0 BSplineCurve Plane",
         // crankarm-shift edge/face runs (fresh context): EF 19 38 L0 BSplineCurve Plane: the curve/surface extrema's nearer pair (lane GCS)

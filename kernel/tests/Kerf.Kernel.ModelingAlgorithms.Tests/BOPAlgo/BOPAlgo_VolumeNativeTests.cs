@@ -36,17 +36,17 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // boolean/volumemaker/F9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 24 cells, the volumes and
-        // centres native's to 0.00E+000. The faces reach 1560 from the origin, past 1024, where the quadrics' equations are made
+        // centres native's to 0.00E+000. The faces reach 1560 from the origin, past 1024 times a quadric's radius, where its equation is made
         // in a local frame from their surfaces (lane SCL); native rewrites the global coefficients, and the faces' crossings
         // differ in their last bits, so they are split at other points
         ["EA64D6174FD7A2F1"] = "lane SCL's local quadric frame (fix/scale-robustness): boolean/volumemaker/F9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
         // boolean/volumemaker/G5 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 24 cells, the volumes and
-        // centres native's to 0.00E+000. The faces reach 1560 from the origin, past 1024, where the quadrics' equations are made
+        // centres native's to 0.00E+000. The faces reach 1560 from the origin, past 1024 times a quadric's radius, where its equation is made
         // in a local frame from their surfaces (lane SCL); native rewrites the global coefficients, and the faces' crossings
         // differ in their last bits, so they are split at other points
         ["175AEF82D788CC87"] = "lane SCL's local quadric frame (fix/scale-robustness): boolean/volumemaker/G5 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
         // boolean/volumemaker/G6 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 24 cells, the volumes and
-        // centres native's to 0.00E+000. The faces reach 1560 from the origin, past 1024, where the quadrics' equations are made
+        // centres native's to 0.00E+000. The faces reach 1560 from the origin, past 1024 times a quadric's radius, where its equation is made
         // in a local frame from their surfaces (lane SCL); native rewrites the global coefficients, and the faces' crossings
         // differ in their last bits, so they are split at other points
         ["128AD6E8A149B891"] = "lane SCL's local quadric frame (fix/scale-robustness): boolean/volumemaker/G6 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",

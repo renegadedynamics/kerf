@@ -368,13 +368,14 @@ public static class FilletOperations
             // Far from the origin, worked on near it (decision 97903): 1e8 away a fillet of radius 0.5 failed that built at the origin
             if (Kerf.Construction.LocalFrame.Shift(solid) is { } shift)
             {
-                return Kerf.Construction.LocalFrame.Run(solid, shift,
+                // Watched (decision 2797): the copy's fits, said where its result is taken, are this public member's to warn of
+                return InexactFits.Watched(() => Kerf.Construction.LocalFrame.Run(solid, shift,
                     (local, toLocal) => Here(local, [.. given.Select(s => s with { Edge = (Edge)toLocal(s.Edge) })]),
                     () => Here(solid, given),
                     static error => Kerf.Construction.LocalFrame.AccuracyFailure(error, FilletDiagnostics.Failed, FilletDiagnostics.InterruptedByFault,
                         FilletDiagnostics.WalkingFailed, FilletDiagnostics.NoStartingSolution, FilletDiagnostics.ConnectionError,
                         FilletDiagnostics.TangencyError, FilletDiagnostics.TwistedSurface, FilletDiagnostics.NoFace),
-                    options.CheckResult);
+                    options.CheckResult));
             }
             return Here(solid, given);
 

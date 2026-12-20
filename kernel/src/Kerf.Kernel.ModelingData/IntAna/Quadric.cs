@@ -353,24 +353,35 @@ internal sealed class Quadric
         }
     }
 
-    /// <summary>Kerf: how far from the origin (its largest coordinate) a point and the quadric's own placement may be for
-    /// the global coefficients to be used as they are: 1024, where they lose at most about 2e-10 of a unit radius.</summary>
+    /// <summary>Kerf: how far from the origin (its largest coordinate), in multiples of the quadric's size (its radius, at
+    /// least 1), a point and the quadric's own placement may be for the global coefficients to be used as they are. Their
+    /// constant term is rounded by about ε times the reach squared, against the radius squared it is read beside: within
+    /// 1024 times the radius that loses at most 20 of a double's 52 bits, about 2e-10 of the radius, where OCCT's own
+    /// rounding is the same order; past it the local form keeps them.</summary>
     internal const double NearReach = 1024;
 
-    /// <summary>Kerf: whether <paramref name="p"/> and the quadric's placement are both within <see cref="NearReach"/> of
-    /// the origin in every coordinate, where the global coefficients serve.</summary>
+    /// <summary>Kerf: whether <paramref name="p"/> and the quadric's placement are both within <see cref="NearReach"/> times
+    /// its size of the origin in every coordinate, where the global coefficients serve. A plane's always do: its
+    /// coefficients are linear, rounded by ε times the reach, the coordinates' own rounding there.</summary>
+    /// <remarks>
+    /// Review of 97901 (lane SCL2): the first round switched at 1024 whatever the size, and parts of radius 20 to 5000 a
+    /// few thousand from the origin, where the global form loses nothing that matters, took the local form's other
+    /// rounding: a cylinder and a sphere of radius 20 almost tangent along a circle (OCCT's bug27431, at 2536) gave 7 section curves for OCCT's
+    /// 4, and Booleans of cylinders of radius 5000 (CrossingsApartTests, BooleanVolumeTests) other gaps.
+    /// </remarks>
     internal bool NearOrigin(in Point3D p)
     {
-        Point3D own = _kind switch
+        (Point3D own, double size) = _kind switch
         {
-            Kind.Plane => _plane.Origin,
-            Kind.Cylinder => _cylinder.Axis.Origin,
-            Kind.Cone => _cone.Origin,
-            Kind.Sphere => _sphere.Origin,
-            _ => p,
+            Kind.Plane => (_plane.Origin, double.PositiveInfinity),
+            Kind.Cylinder => (_cylinder.Axis.Origin, _cylinder.Radius),
+            Kind.Cone => (_cone.Origin, _cone.ReferenceRadius),
+            Kind.Sphere => (_sphere.Origin, _sphere.Radius),
+            _ => (p, 1.0),
         };
+        double limit = NearReach * Math.Max(1, size);
         static double Reach(in Point3D q) => Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z)));
-        return Reach(p) <= NearReach && Reach(own) <= NearReach;
+        return Reach(p) <= limit && Reach(own) <= limit;
     }
 
     /// <summary>Kerf: whether the quadric is a cone whose apex <paramref name="line"/> passes within <paramref name="share"/>
