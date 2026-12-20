@@ -77,9 +77,19 @@ internal class IntConicQuad
         Point3D anchor = quad.Anchor(lineOrigin);
         double shift = new Vector3D(lineOrigin, anchor).Dot(along);
         Point3D frameOrigin = lineOrigin.Translated(along * shift);
-        quad.LocalCoefficients(new CoordinateSystem(frameOrigin, new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)),
-                               out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
-        lx0 = ly0 = lz0 = 0;
+        if (quad.NearOrigin(lineOrigin) && quad.NearOrigin(frameOrigin))
+        {
+            // Near the origin, OCCT's own computation, to the last place
+            (shift, frameOrigin) = (0, lineOrigin);
+            quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
+            lineOrigin.Coord(out lx0, out ly0, out lz0);
+        }
+        else
+        {
+            quad.LocalCoefficients(new CoordinateSystem(frameOrigin, new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)),
+                                   out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out qCte);
+            lx0 = ly0 = lz0 = 0;
+        }
 
         double a0 = (qCte + qxx * lx0 * lx0 + qyy * ly0 * ly0 + qzz * lz0 * lz0
                      + 2.0 * (lx0 * (qx + qxy * ly0 + qxz * lz0) + ly0 * (qy + qyz * lz0) + qz * lz0));
@@ -109,7 +119,7 @@ internal class IntConicQuad
                 {
                     double t = linQuadPol.Value(i);
                     _paramonc[i - 1] = t + shift;
-                    _pnts[i - 1] = frameOrigin.Translated(along * t);
+                    _pnts[i - 1] = new Point3D(frameOrigin.X + lx * t, frameOrigin.Y + ly * t, frameOrigin.Z + lz * t);
                 }
             }
         }

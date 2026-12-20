@@ -305,6 +305,14 @@ internal sealed class Quadric
     internal void LocalCoefficients(in CoordinateSystem axis, out double cxx, out double cyy, out double czz, out double cxy,
                                     out double cxz, out double cyz, out double cx, out double cy, out double cz, out double cCte)
     {
+        if (NearOrigin(axis.Origin))
+        {
+            // Near the origin the global coefficients keep their digits: rewritten as OCCT does, so results there are
+            // OCCT's to the last place (the classifier's and the fillet's parity tests read them)
+            Coefficients(out cxx, out cyy, out czz, out cxy, out cxz, out cyz, out cx, out cy, out cz, out cCte);
+            NewCoefficients(ref cxx, ref cyy, ref czz, ref cxy, ref cxz, ref cyz, ref cx, ref cy, ref cz, ref cCte, axis);
+            return;
+        }
         var shift = new Vector3D(-axis.Origin.X, -axis.Origin.Y, -axis.Origin.Z);
         Transform3D turn = Transform3D.ChangeOfCoordinates(axis.Translated(shift));
         switch (_kind)
@@ -326,6 +334,26 @@ internal sealed class Quadric
                 NewCoefficients(ref cxx, ref cyy, ref czz, ref cxy, ref cxz, ref cyz, ref cx, ref cy, ref cz, ref cCte, axis);
                 return;
         }
+    }
+
+    /// <summary>Kerf: how far from the origin (its largest coordinate) a point and the quadric's own placement may be for
+    /// the global coefficients to be used as they are: 1024, where they lose at most about 2e-10 of a unit radius.</summary>
+    internal const double NearReach = 1024;
+
+    /// <summary>Kerf: whether <paramref name="p"/> and the quadric's placement are both within <see cref="NearReach"/> of
+    /// the origin in every coordinate, where the global coefficients serve.</summary>
+    internal bool NearOrigin(in Point3D p)
+    {
+        Point3D own = _kind switch
+        {
+            Kind.Plane => _plane.Origin,
+            Kind.Cylinder => _cylinder.Axis.Origin,
+            Kind.Cone => _cone.Origin,
+            Kind.Sphere => _sphere.Origin,
+            _ => p,
+        };
+        static double Reach(in Point3D q) => Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z)));
+        return Reach(p) <= NearReach && Reach(own) <= NearReach;
     }
 
     /// <summary>Kerf: the point a frame for <see cref="LocalCoefficients"/> is best placed at for points near
