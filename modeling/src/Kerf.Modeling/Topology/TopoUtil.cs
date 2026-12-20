@@ -25,7 +25,7 @@ internal static partial class TopoUtil
     internal static T Rewrap<T>(T original, Shape result, in Transform3D moved) where T : IShape
     {
         if (original is ModelShape model)
-            return (T)(object)model.Rewrapped(result).MovedSinceBuilt(moved);
+            return (T)(object)model.Rewrapped(result, rigid: true).MovedSinceBuilt(moved);
         return Rewrap(original, result);
     }
 

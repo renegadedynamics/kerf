@@ -24,7 +24,12 @@ internal static partial class NetworkBuilder
     private const int FoldGridPerCell = 8;
 
     /// <summary>What was asked, checked on its own.</summary>
-    internal sealed record Request(ImmutableArray<Edge> Sections, ImmutableArray<Edge> Rails, NetworkSurfaceOptions Options);
+    internal sealed record Request(ImmutableArray<Edge> Sections, ImmutableArray<Edge> Rails, NetworkSurfaceOptions Options)
+    {
+        /// <summary>The curves given, as given: objects whose classes the surface takes in, kernel shapes that carry none
+        /// (decision 98601).</summary>
+        public ImmutableArray<IShape> Given { get; init; } = [];
+    }
 
     /// <summary>The curves given and the options, checked as a caller could check them, without geometry.</summary>
     internal static Request Given(IEnumerable<IShape> sections, IEnumerable<IShape> rails, NetworkSurfaceOptions options)
@@ -32,8 +37,9 @@ internal static partial class NetworkBuilder
         LayerArgumentNullException.ThrowIfNull(sections);
         LayerArgumentNullException.ThrowIfNull(rails);
         LayerArgumentNullException.ThrowIfNull(options);
-        var s = Curves(sections, "section", nameof(sections));
-        var r = Curves(rails, "rail", nameof(rails));
+        var given = new List<IShape>();
+        var s = Curves(sections, "section", nameof(sections), given);
+        var r = Curves(rails, "rail", nameof(rails), given);
         if (options.Tolerance is { } asked && (!(asked > 0) || !double.IsFinite(asked)))
             throw new LayerArgumentException($"A network surface's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
         if (!Enum.IsDefined(options.Fit))
@@ -47,10 +53,10 @@ internal static partial class NetworkBuilder
             throw new LayerArgumentException("A network surface's angular tolerance must be positive and finite.", nameof(options));
         if (!(options.CurvatureTolerance > 0) || !double.IsFinite(options.CurvatureTolerance))
             throw new LayerArgumentException($"A network surface's curvature tolerance must be positive and finite, not {options.CurvatureTolerance}.", nameof(options));
-        return new Request(s, r, options);
+        return new Request(s, r, options) { Given = [.. given] };
     }
 
-    private static ImmutableArray<Edge> Curves(IEnumerable<IShape> given, string what, string name)
+    private static ImmutableArray<Edge> Curves(IEnumerable<IShape> given, string what, string name, List<IShape> items)
     {
         var edges = ImmutableArray.CreateBuilder<Edge>();
         int index = 0;
@@ -58,6 +64,7 @@ internal static partial class NetworkBuilder
         {
             if (item is null)
                 throw new LayerArgumentNullException(name, $"{what} {index + 1} of a network surface is null.");
+            items.Add(item);
             var shape = item.AsShape();
             var own = shape.IsDefault ? [] : shape.SubShapes<Edge>().Where(e => !e.IsDegenerate).ToList();
             if (shape.IsDefault || shape.Type is not (ShapeKind.Edge or ShapeKind.Wire or ShapeKind.Compound) || own.Count != 1
