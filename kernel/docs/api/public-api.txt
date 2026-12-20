@@ -47,6 +47,8 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode SolidNotClosed { get; }
   public static DiagnosticCode Stopped { get; }
   public static DiagnosticCode ToleranceGrown { get; }
+  public static DiagnosticCode ToleranceRaised { get; }
+  public static DiagnosticCode ToleranceUnderstated { get; }
   public static DiagnosticCode TrailingData { get; }
   public static DiagnosticCode TrianglesDropped { get; }
   public static DiagnosticCode UnitMissing { get; }
