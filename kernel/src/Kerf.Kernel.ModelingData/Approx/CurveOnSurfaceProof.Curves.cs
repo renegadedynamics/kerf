@@ -812,7 +812,7 @@ internal static partial class CurveOnSurfaceProof
                 return true;
             }
 
-            return Periodic(a, b, into);
+            return Periodic(a, b, into, closed: false);
         }
 
         /// <summary>
@@ -838,13 +838,17 @@ internal static partial class CurveOnSurfaceProof
                 return into.Count <= 2;
             }
 
-            return Periodic(low, high, into);
+            return Periodic(low, high, into, closed: true);
         }
 
-        // Every (span, period) whose moved span [k_j + m·P, k_j+1 + m·P] can share more than a point with [low, high]
-        // (a point shared at an end is the next span's too, the curve continuous there); for a range of one point,
-        // every one it can lie in
-        private bool Periodic(double low, double high, List<(int Span, int Period)> into)
+        // Every (span, period) whose moved span [k_j + m·P, k_j+1 + m·P] can hold a point of [low, high]. For a piece of
+        // the curve's own parameter (open: false), a span that can share only an end point is left out: the piece's
+        // breaks are those ends, and the curve is continuous there (a periodic B-spline's multiplicities are at most
+        // its degree), so the neighbour's polynomial gives the same point. For a range holding a modelled parameter
+        // (closed: true, the review of BPE2), every span the range can touch, its ends included: such a range meets
+        // a knot exactly only by coincidence, so this costs nothing, and it never rests on continuity. A range of
+        // one point: every span it can lie in
+        private bool Periodic(double low, double high, List<(int Span, int Period)> into, bool closed)
         {
             if (!(low <= high) || !Periods(low, high, out int from, out int to))
             {
@@ -856,7 +860,7 @@ internal static partial class CurveOnSurfaceProof
                 foreach (int j in _spans)
                 {
                     Enclosure start = Knot(j, m), end = Knot(j + 1, m);
-                    bool meets = low < high ? low < end.High && high > start.Low : low <= end.High && low >= start.Low;
+                    bool meets = low < high && !closed ? low < end.High && high > start.Low : low <= end.High && high >= start.Low;
                     if (meets)
                     {
                         into.Add((j, m));

@@ -514,6 +514,39 @@ public class CurveOnSurfaceProofMoreTests(ITestOutputHelper output)
         }
     }
 
+    // A periodic cubic whose knots (the seam among them) have multiplicity 3, its degree, so only C0 there: ranges
+    // starting and ending exactly on a knot, in its own period and 1000 periods away (the knots moved there are exact
+    // doubles), and on the seam: the span holding each end is the evaluator's, the neighbour's agrees there only in
+    // value (review of BPE2)
+    [Theory]
+    [InlineData(0, 0.0, 1.0)]
+    [InlineData(0, 0.0, 0.5)]
+    [InlineData(1000, 0.0, 1.0)]
+    [InlineData(1000, 0.25, 1.75)]
+    [InlineData(-3, 0.5, 2.0)]
+    public void Periodic_curves_with_C0_knots_ending_exactly_on_them(int periods, double from, double to)
+    {
+        var plane = new PlaneSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0.2, -0.3, 1), new Direction3D(1, 0.4, 0.1)));
+        double[] knots = [0, 1, 2, 3, 4];
+        int[] mults = [3, 1, 3, 1, 3];
+        const int n = 8;
+        var uv = new Point2D[n];
+        var poles = new Point3D[n];
+        var random = new Random(41);
+        for (int i = 0; i < n; i++)
+        {
+            double a = 2 * Math.PI * i / n;
+            uv[i] = new Point2D(3 * Math.Cos(a), 2 * Math.Sin(a) + (0.4 * Math.Cos(3 * a)));
+            Point3D p = plane.Value(uv[i].X, uv[i].Y);
+            poles[i] = new Point3D(p.X + (1e-4 * random.NextDouble()), p.Y - (1e-4 * random.NextDouble()), p.Z + (1e-4 * random.NextDouble()));
+        }
+
+        var c3 = new BSplineCurve3D(poles, knots, mults, 2 + 1, true);
+        var c2 = new BSplineCurve2D(uv, knots, mults, 3, true);
+        double period = 4, first = (periods * period) + (from * period), last = (periods * period) + (to * period);
+        Bar($"periodic C0 knots m={periods} [{first}, {last}]", c3, c2, plane, first, last);
+    }
+
     // A wavy bicubic, periodic in u (or v), over 7 spans, rational where asked
     private static BSplineSurface PeriodicSurface(bool inU, bool rational, double scale, double far)
     {

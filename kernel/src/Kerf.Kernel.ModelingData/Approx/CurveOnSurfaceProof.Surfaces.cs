@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Evaluation;
 using Kerf.Engine.Numerics;
 using Kerf.Geometry;
@@ -580,6 +581,19 @@ internal static partial class CurveOnSurfaceProof
                 Taylor[] q = [space.Add(c[0], TaylorSpace.Negate(_origin[0])), space.Add(c[1], TaylorSpace.Negate(_origin[1])),
                               space.Add(c[2], TaylorSpace.Negate(_origin[2]))];
                 Taylor[] aq = Cross(space, _axis, q), aaq = Cross(space, _axis, aq);
+                if (derivatives)
+                {
+                    // RevolutionUtils.CalculateD1 sets ∂S/∂u to 0 where |A × (C − O)|² < Precision.SquareConfusion
+                    // (within 1e-7 of the axis), and an offset of the surface then takes OCCT's singular branch, a
+                    // different point: the derivatives are modelled only where that is proved not so, with a margin
+                    // of 2 (A as stored is unit to an ulp or two) (review of BPE2)
+                    Taylor r2 = space.Add(space.Add(space.Multiply(aq[0], aq[0]), space.Multiply(aq[1], aq[1])), space.Multiply(aq[2], aq[2]));
+                    if (!(space.Range(r2).Low > 2 * Precision.SquareConfusion()))
+                    {
+                        return Outcome.Split;
+                    }
+                }
+
                 var point = new Taylor[derivatives ? 9 : 3];
                 for (int k = 0; k < 3; k++)
                 {

@@ -1983,7 +1983,7 @@ beyond it, `AtLeast` that distance: the tolerance understates). Modelled: lines,
 parabolas, B-spline and Bézier curves (rational or not, periodic or not) and offset curves; planes, cylinders, cones,
 spheres, tori, B-spline and Bézier surfaces (periodic or not), surfaces of extrusion and of revolution, and offset
 surfaces. An edge on any other kind, or one the proof can't settle within its budget (a tolerance whose margin is under the
-rounding, the neighbourhood of a cusp of an offset), keeps the tolerance as `Measured`.
+rounding, the neighborhood of a cusp of an offset), keeps the tolerance as `Measured`.
 
 Diagnostic values stay plain numbers (`deviation`, `gap`, `largest`) and carry no basis: where a report states the same
 figure, read its basis there. A figure evaluated at a point, or at a few named points (a bridge's `Gap` at its end, a
