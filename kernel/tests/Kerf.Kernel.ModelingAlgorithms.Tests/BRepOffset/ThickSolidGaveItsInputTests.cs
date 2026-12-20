@@ -154,6 +154,16 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
         MakeOffset maker = ThickSolid(scaled, scaledOpening, triesTighterPipes: true, tolerance, distance: -5 * scale);
         bool valid = false;
         double volume = double.NaN;
+        if (scale < 1)
+        {
+            // Scaled down, the engine makes one solid of two shells, not valid (0.0107 where the wall is 0.00213), not the part
+            // given back: the public Hollow refuses it when it checks, and returns it unchecked (a known limit, decision 98502;
+            // a refusal of more shells than the input would also refuse offset/compshape/A3, which passes)
+            Result<ShapeWithHistory<Solid>> unchecked_ = ((Solid)scaled.AllSolids()[0]).Hollow([scaledOpening], -5 * scale,
+                                                                                               new OffsetOptions { Tolerance = tolerance, CheckResult = false });
+            Assert.True(unchecked_.IsSuccess);
+            Assert.False(new Analyzer(unchecked_.Value.Shape).IsValid());
+        }
         if (maker.IsDone)
         {
             // never the part given back
@@ -192,6 +202,42 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
             Assert.True(wall.IsSuccess, string.Join("; ", wall.Diagnostics.Select(d => d.Message)));
             AssertTheWall(part, opening, wall.Value.Shape);
         }
+    }
+
+    // Near misses outwards (review of OFS): a box 10 × 10 × h, every face but its bottom open, made a wall outwards by t is a
+    // slab under the bottom, t thick, as many faces as the box (the bottom, its offset, four rims). OCCT zeroed such a wall's
+    // offset and left it inside out (+3 gave -300); at t = h it holds the box's own volume, and was refused as the box given
+    // back when only the volume's size was compared. Now: the slab, valid, 100 t, its centre t / 2 under the bottom
+    [Theory]
+    [InlineData(10.0, 3.0, JoinKind.Arc)]
+    [InlineData(10.0, 3.0, JoinKind.Intersection)]
+    [InlineData(10.0, 10.0, JoinKind.Arc)]
+    [InlineData(10.0, 10.0, JoinKind.Intersection)]
+    [InlineData(2.0, 2.0, JoinKind.Arc)]
+    [InlineData(2.0, 2.0, JoinKind.Intersection)]
+    public void A_boxs_bottom_made_a_wall_outwards_is_the_slab_under_it(double h, double t, JoinKind join)
+    {
+        Shape box = new MakeBox(10, 10, h).Shape();
+        var maker = new MakeOffset();
+        maker.Initialize(box, t, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, join);
+        foreach (Shape face in BRepOffset_MakeOffsetTests.SubShapes(box, ShapeKind.Face).Where(f => f.BoundsOrThrow(optimal: true).Maximum.Z > 1e-6))
+        {
+            maker.AddFace(ShapeCasts.Face(face));
+        }
+        maker.MakeThickSolid();
+        Assert.True(maker.IsDone, $"{maker.Error()} {maker.GaveItsInput}");
+        Shape slab = maker.Shape();
+        Assert.True(new Analyzer(slab).IsValid());
+        var properties = new Properties();
+        MassPropertiesBuilder.VolumeProperties(slab, properties);
+        Assert.Equal(100 * t, properties.Mass(), 1e-6);
+        Assert.Equal(-t / 2, properties.CentreOfMass().Z, 1e-6);
+        Assert.Equal(6, BRepOffset_MakeOffsetTests.SubShapes(slab, ShapeKind.Face).Count);
+        // and through the public API, checked
+        Face[] open = [.. BRepOffset_MakeOffsetTests.SubShapes(box, ShapeKind.Face).Where(f => f.BoundsOrThrow(optimal: true).Maximum.Z > 1e-6).Select(f => ShapeCasts.Face(f))];
+        Result<ShapeWithHistory<Solid>> wall = ((Solid)box.AllSolids()[0]).Hollow(open, t, new OffsetOptions { Join = join });
+        Assert.True(wall.IsSuccess, string.Join("; ", wall.Diagnostics.Select(d => d.Message)));
+        Assert.Equal(100 * t, BRepOffset_MakeOffsetTests.Volume(wall.Value.Shape), 1e-6);
     }
 
     // Near misses: thick solids whose faces were never given back, with no pipes to fit, keep OCCT's first run and their

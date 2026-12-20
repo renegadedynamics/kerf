@@ -165,12 +165,12 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         // A thick solid that came out as its input is refused (decision 98501): OCCT's 3D offset gave the input back, with as many
         // faces and the same volume (every one of the corpus's 38 such runs measured equal), and reported success; these scripts held
         // that figure, or OCCT's TODO for another failure. Draw-lite now says ERROR. offsetperform operation not done.
-        ["bugs/modalg_2/bug427_6"] = GaveItsInput,
-        ["bugs/modalg_2/bug5805_3"] = GaveItsInput,
-        ["bugs/modalg_2/bug5805_4"] = GaveItsInput,
-        ["bugs/modalg_7/bug25939"] = GaveItsInput,
-        ["bugs/modalg_8/bug31601"] = GaveItsInput,
-        ["offset/bugs/bug5806"] = GaveItsInput,
+        ["bugs/modalg_2/bug427_6"] = GaveItsInputArea,
+        ["bugs/modalg_2/bug5805_3"] = GaveItsInputArea,
+        ["bugs/modalg_2/bug5805_4"] = GaveItsInputArea,
+        ["bugs/modalg_7/bug25939"] = GaveItsInputNoFigure,
+        ["bugs/modalg_8/bug31601"] = GaveItsInputNoFigure,
+        ["offset/bugs/bug5806"] = GaveItsInputArea,
         ["offset/compshape/A1"] = GaveItsInput,
         ["offset/compshape/A4"] = GaveItsInput,
         ["offset/faces_type_i/B4"] = GaveItsInput,
@@ -205,5 +205,7 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
 
     // Decision 98501's attributions
     private const string GaveItsInput = "the input given back refused (decision 98501): OCCT's figure is the input's own volume, reported a success";
+    private const string GaveItsInputNoFigure = "the input given back refused (decision 98501): the script pins no figure (checkview only); Kerf gave the input back, reported a success";
+    private const string GaveItsInputArea = "the input given back refused (decision 98501): OCCT's figure is the input's own area (and face count), reported a success";
     private const string GaveItsInputTodo = "the input given back refused (decision 98501): OCCT gave the input back under a TODO for another failure; now not done";
 }

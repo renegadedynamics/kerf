@@ -6,3 +6,7 @@
   `Hollow` and `ThickSolid` already refused that result when checking its volume; now they build it, checked or not.
   Across OCCT's offset corpus 38 thick solids gave their input back this way; the rest stay refused. Other results are
   unchanged: the second attempt runs only where the first gave the input back.
+- **Fixed: a thick solid made outwards with as many faces as its input is no longer inside out** (decision 98501; OCCT
+  zeroed its offset and skipped turning it the right way out). A box's bottom made a wall by +3, every other face
+  open, was the slab under it at volume -300, done; it is now +300, valid. Such a wall as large as its box (+10 on a
+  10 mm box) is built, not taken for the box given back.

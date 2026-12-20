@@ -1026,7 +1026,19 @@ internal sealed partial class MakeOffset
                 Cancellation.ThrowIfRequested();
                 arguments.Restore(this);
                 _pipeFitAsked = fit;
-                RunThickSolid(default);
+                try
+                {
+                    RunThickSolid(default);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // an attempt that throws leaves the first refusal standing, as it was: not done, the input given back
+                    _done = false;
+                    _error = global::Kerf.Engine.Offsets.Error.UnknownError;
+                    _offsetShape.Nullify();
+                    GaveItsInput = true;
+                    break;
+                }
             }
         }
         finally
@@ -1186,17 +1198,26 @@ internal sealed partial class MakeOffset
                 // Kerf (decision 98501): OCCT takes as many faces as the input had for a null offset and reports success.
                 // Asked to move a face, that can be the input given back: on the CHE900 part (offset/shape/A1) the 3D
                 // unwinding threw away every shell of the offset but the opening's face, which glued to the kept faces
-                // closed the input again. Where it holds the input's volume it is refused, never a success; a wall that
-                // happens to have as many faces (a box's bottom with its five other faces open: bottom, its offset and
-                // four rims) holds less and stands
-                if (MovesAFace() && HoldsTheInputsVolume())
+                // closed the input again. Where it holds the input's volume, signed, about the input's centre, it is
+                // refused, never a success (with nothing to read back: the shape is null)
+                if (MovesAFace())
                 {
-                    GaveItsInput = true;
-                    _done = false;
-                    _error = global::Kerf.Engine.Offsets.Error.UnknownError;
-                    return;
+                    if (HoldsTheInput())
+                    {
+                        GaveItsInput = true;
+                        _done = false;
+                        _error = global::Kerf.Engine.Offsets.Error.UnknownError;
+                        _offsetShape.Nullify();
+                        return;
+                    }
+                    // A wall that happens to have as many faces (a box's bottom with its five other faces open: the bottom,
+                    // its offset and four rims) is a wall: OCCT zeroed its offset, so one made outwards was left inside out
+                    // (a box's +3 gave -300); it keeps its offset and is turned the right way out as any other
                 }
-                _offset = 0;
+                else
+                {
+                    _offset = 0;
+                }
             }
         }
 
@@ -1215,14 +1236,25 @@ internal sealed partial class MakeOffset
     // this for any thickness above the confusion short of a part a million times longer than thick
     private const double SameVolume = 1.0e-9;
 
-    // Whether the thick solid made holds the input's volume, to SameVolume of it
-    private bool HoldsTheInputsVolume()
+    // How close, of the cube root of the input's volume, the thick solid's centre is to be the input's
+    private const double SameCentre = 1.0e-6;
+
+    // Whether the thick solid made is the input (decision 98501): its volume, signed, to SameVolume of the input's, and its
+    // centre to SameCentre of the input's size. Signed, as the glued solid is measured before an outward one is turned the
+    // right way out: a slab under a box's bottom, as large as the box, measures as minus the box until then, and its centre
+    // is below the bottom, not in the box
+    private bool HoldsTheInput()
     {
         Properties input = new(), result = new();
         MassPropertiesBuilder.VolumeProperties(_initialShape, input);
         MassPropertiesBuilder.VolumeProperties(_offsetShape, result);
-        double before = Math.Abs(input.Mass()), after = Math.Abs(result.Mass());
-        return double.IsFinite(before) && double.IsFinite(after) && Math.Abs(after - before) <= SameVolume * before;
+        double before = input.Mass(), after = result.Mass();
+        if (!double.IsFinite(before) || !double.IsFinite(after) || before == 0 || Math.Abs(after - before) > SameVolume * Math.Abs(before))
+        {
+            return false;
+        }
+        double size = Math.Cbrt(Math.Abs(before));
+        return input.CentreOfMass().DistanceTo(result.CentreOfMass()) <= SameCentre * size;
     }
 
     // Whether the offset moves any face: its value, or a face's own, past the confusion
