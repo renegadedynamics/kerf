@@ -115,8 +115,8 @@ the gate does **not** check, plainly:
 - **Not every case.** A case that only builds XDE documents (xcaf: as1_motor.step) binds no shapes to variables and isn't
   audited; nor is a case that reads the process's memory, which runs in a process of its own (decision 1699); both are
   counted in each case's audit summary.
-- **Beyond 50 edges a case, coverage depends on time.** The screen's 50 worst edges (past or within 2 % of their
-  tolerances) are audited in every run; the rest nearest-first within 10 % of the case's own time and 10 ms, the rest
+- **Beyond 50 edges a case, coverage depends on time.** The screen's 50 worst edges past their tolerances (a sample
+  beyond it) are audited in every run; the rest nearest-first within 10 % of the case's own time and 10 ms, the rest
   counted (`OverBudget`), so a slower machine audits more. That never fails a ledgered row (a row counts as gone only
   where its edge was audited), but a new understatement the screen doesn't flag may be found on one machine and not
   another. `KERF_ASSURANCE_FULL=1` audits everything.

@@ -181,7 +181,8 @@ internal static class AssuranceGate
         /// <summary>The edges the screen flagged (a sample past the tolerance), each audited whatever the allowance.</summary>
         public int Flagged { get; private set; }
 
-        /// <summary>The edges the screen found within <see cref="NearRatio"/> of their tolerances, each audited whatever the allowance.</summary>
+        /// <summary>The edges the screen found within <see cref="NearRatio"/> of their tolerances whose audit was begun (the first
+        /// the allowance takes).</summary>
         public int Near { get; private set; }
 
         /// <summary>The edges past <see cref="EdgeLimit"/>, counted and not audited.</summary>
@@ -287,12 +288,12 @@ internal static class AssuranceGate
             }
 
             Results++;
-            // The screen's worst first (stable, so the order is the same on any run): the flagged and near, up to AlwaysLimit of
-            // them a case, whatever the time; then the rest while the allowance lasts
+            // The screen's worst first (stable, so the order is the same on any run): the flagged, up to AlwaysLimit of them a
+            // case, whatever the time; then the rest, nearest their tolerance first, while the allowance lasts
             foreach (var (anIndex, anEdge, aFaces, aRatio) in aToAudit.OrderByDescending(e => e.Ratio))
             {
                 bool isFlagged = aRatio > 1;
-                bool isAlways = aRatio >= NearRatio && (IsFull || theRunClock is null || Flagged + Near < AlwaysLimit);
+                bool isAlways = isFlagged && (IsFull || theRunClock is null || Flagged < AlwaysLimit);
                 if (!isAlways && myOthers >= EdgeLimit)
                 {
                     Unaudited++;
@@ -311,17 +312,18 @@ internal static class AssuranceGate
                     }
                 }
 
-                if (isAlways && isFlagged)
+                if (isAlways)
                 {
                     Flagged++;
-                }
-                else if (isAlways)
-                {
-                    Near++;
                 }
                 else
                 {
                     myOthers++;
+                }
+
+                if (!isFlagged && aRatio >= NearRatio)
+                {
+                    Near++;
                 }
 
                 Result<EdgeFigure> aMade;
@@ -415,10 +417,9 @@ internal static class AssuranceGate
     /// The screen (decision 99301): the largest of |C(t) − S(c(t))| at <see cref="ScreenSamples"/> even parameters on each curve
     /// on a face (a seam's two), over the edge's tolerance with the rounding margin: past 1, a sample lies past the tolerance
     /// (the edge is flagged); near 1, it nearly does. Cheap (no proof, no refinement), so every edge gets it whatever the time
-    /// allowance: an edge it flags, or finds within <see cref="NearRatio"/> of its tolerance, is audited in full, so an
-    /// understatement a sample shows or nearly shows is found on every run; the others are audited nearest first while the
-    /// allowance lasts. It decides only the order and what the allowance may leave: the figures are
-    /// <see cref="EdgeFigures.Of"/>'s.
+    /// allowance: an edge it flags (up to <see cref="AlwaysLimit"/> a case) is audited in full, so an understatement a
+    /// sample shows is found on every run; the others are audited nearest their tolerance first while the allowance lasts.
+    /// It decides only the order and what the allowance may leave: the figures are <see cref="EdgeFigures.Of"/>'s.
     /// </summary>
     /// <returns>The ratio; +∞ where a curve couldn't be evaluated (the audit will say why); 0 for nothing to sample.</returns>
     public static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor)
@@ -464,16 +465,17 @@ internal static class AssuranceGate
     }
 
     /// <summary>
-    /// The most flagged and near edges a case audits whatever the time allowance (the screen's worst first); past it they wait
-    /// for the allowance as the others do. An import whose tolerances understate hundreds of edges (de/step_4/E4, tr9_r1001:
-    /// 786 flagged, 316 near, 132 s to audit in full against 13 s to read) would otherwise cost ten times its case.
+    /// The most flagged edges a case audits whatever the time allowance (the screen's worst first); past it they wait for the
+    /// allowance as the others do. An import whose tolerances understate hundreds of edges (tr9_r1001 before lane SFX: 786
+    /// flagged, 132 s to audit in full against 13 s to read) would otherwise cost ten times its case.
     /// </summary>
     public const int AlwaysLimit = 50;
 
     /// <summary>
-    /// A screen ratio from which an edge is audited whatever the time allowance: a sample within 2 % of the tolerance. A
-    /// tolerance set to a measured largest (a section's) puts its edge here; so does an understatement by a hair between
-    /// samples (heal/split_number/A4's, 1.00002 times their tolerances).
+    /// A screen ratio from which an edge counts as near its tolerance (<see cref="Audit.Near"/>): the screen's order puts it
+    /// first among those the allowance takes. Not audited whatever the time: an edge whose tolerance is its measured
+    /// largest (a section's; every edge of an import since lane SFX) sits here, and its proof spends its budget at rounding,
+    /// up to 56 s an edge (de/step_4/E9): audited always, they cost 13 % of the corpus's time.
     /// </summary>
     public const double NearRatio = 0.98;
 
