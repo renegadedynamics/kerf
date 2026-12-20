@@ -854,9 +854,13 @@ public class PatchTests(ITestOutputHelper output)
             double radius = 10 + 1.2e-4 * Math.Sin(5 * a);
             return P(radius * v.X, radius * v.Y, radius * v.Z);
         }).ToList();
-        var made = Patch.Make([new Spline(points, periodic: true).Edges()[0]]);
+        // Held to 1e-4, the default before: the rule's default for this loop (decision 97804, 1e-5 of the loop's size) takes in the
+        // 1.2e-4 wobble, and the loop is patched with its sphere (decision 3323), which leaves no plate to say this of
+        var made = Patch.Make([new Spline(points, periodic: true).Edges()[0]], new PatchOptions { Tolerance = 1e-4 });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+        var byRule = Patch.Make([new Spline(points, periodic: true).Edges()[0]]);
+        Assert.Equal(PatchConstruction.Quadric, byRule.Value.Report.Construction);
         var raised = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
         output.WriteLine(raised.Message);
         Assert.True(raised.TryGetValue("deviation", out var deviation));
@@ -1622,8 +1626,10 @@ public class PatchTests(ITestOutputHelper output)
             return;
         }
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        // The octant's arcs and the caps at 20° and 35° lie on one sphere: that sphere (decision 3323); the rest the fill
-        bool sphere = name is "octant" or "cap at 20" or "cap at 35";
+        // The octant's arcs and the caps at 20° and 35° lie on one sphere: that sphere (decision 3323); the rest the fill.
+        // The cap at 50°, its splines 1.37e-4 off the sphere, is within the rule's default (decision 97804; 1e-4 before,
+        // when it was the fill): the sphere too
+        bool sphere = name is "octant" or "cap at 20" or "cap at 35" or "cap at 50";
         Assert.Equal(sphere ? PatchConstruction.Quadric : PatchConstruction.Variational, made.Value.Report.Construction);
         Assert.Equal(3, made.Value.Report.Sides);
         Assert.True((sphere ? Off(FaceOf(made.Value), loop()) : Along(FaceOf(made.Value), loop())) <= made.Value.Report.AppliedTolerance.Value);
