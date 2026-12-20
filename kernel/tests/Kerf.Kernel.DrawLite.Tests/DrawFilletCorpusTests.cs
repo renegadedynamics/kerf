@@ -389,11 +389,12 @@ public class DrawFilletCorpusTests(ITestOutputHelper output) : ICorpusTest
         // OCCT's areas to the scripts' tolerance, and K3 and K5 still fail, attributed (decision 2416). Lane ACT (0.13.0): OK
         // 723, as 12 of modalg_7's chamfers and fillets state the fit's error plus the approximation tolerance, over their
         // scripts' checkmaxtol ceiling of 1e-4, each failing only for that (and two for figures decision 1784 pins), checked
-        // by OnlyTheHonestToleranceDiffers (decision 93202).
+        // by OnlyTheHonestToleranceDiffers (decision 93202). Lane OFS (0.13.0): OK 722, as bug31601's thick solid gave its input
+        // back as a success and is now refused (decision 98501), attributed.
         Assert.Equal(894, aScans.Count);
         Assert.Empty(aRunnableBefore);
         Assert.Equal(884, aNew.Count);
-        Assert.True(aRuns.Count(r => r.Status == "OK") >= 723, $"{aRuns.Count(r => r.Status == "OK")}");
+        Assert.True(aRuns.Count(r => r.Status == "OK") >= 722, $"{aRuns.Count(r => r.Status == "OK")}");
         Assert.Equal(84, aRuns.Count(r => r.Status.StartsWith("SKIPPED", StringComparison.Ordinal)));
         Assert.All(aRuns, Check);
     }
@@ -401,6 +402,7 @@ public class DrawFilletCorpusTests(ITestOutputHelper output) : ICorpusTest
     /// <summary>The corpus cases that fail for an attributed reason (see docs/occt-issues.md, unit 7N3).</summary>
     internal static readonly Dictionary<string, string> KnownFailures = new(StringComparer.Ordinal)
     {
+        ["bugs/modalg_8/bug31601"] = "the input given back refused (decision 98501): the script pins no figure (checkview only); Kerf's thick solid gave the input back, reported a success (also in DrawOffsetDraftCorpusTests)",
         ["chamfer/dist_angle_sequence/A5"] = "native invalid at step 15 too (decision 1722); the port's is invalid with far fewer faces",
         ["chamfer/dist_dist_sequence/B7"] = "native invalid at step 2 too; the port refuses (decision 1735)",
         ["chamfer/dist_dist_sequence/B9"] = "native invalid at step 2 too (decision 1722); the port refuses (decision 1735)",
