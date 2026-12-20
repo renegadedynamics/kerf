@@ -36,7 +36,7 @@ public class FilletCrossingTests
         Assert.True(invalid!.IsValid);
 
         // The shorthand throws the same, and the result carries the shape
-        var thrown = Assert.Throws<ModelingException>(() => part.FilletedOrThrow(5.5, [edges[0], edges[7]], occt.Kernel));
+        var thrown = Assert.Throws<ModelingException>(() => part.FilletedOrThrow(5.5, [edges[0], edges[7]], occt.KernelFor(part.Shape, 5.5)));
         Assert.Equal(DiagnosticCode.InvalidResult, thrown.Diagnostics[0].Code);
         Assert.True(thrown.TryGetInvalid(out _));
 
@@ -59,11 +59,15 @@ public class FilletCrossingTests
         // at about 5.3, where the slivers began
         double largest = part.FindMaximumFilletRadius([edges[0], edges[7]], tolerance: 0.5).Value;
         Assert.InRange(largest, 8.0, 8.7);
-        Part made = Fillet(part, [edges[0], edges[7]], largest).Value;
+        var filleted = Fillet(part, [edges[0], edges[7]], largest);
+        Part made = filleted.Value;
         Assert.True(made.IsValid);
         Assert.Empty(EdgeCrossings.All(((IShape)part).AsShape(), ((IShape)made).AsShape()));
         Assert.Equal(Fillet(part, [edges[0], edges[7]], 5).Value.Faces().Count, made.Faces().Count);
-        Assert.All(made.Edges(), e => Assert.True(e.Tolerance < 1.5e-5));
+        // No edge grew past half as much again as the fit's tolerance: the rule's for this radius on this part (decision
+        // 97805; it was 1e-5 whatever the part), stated by the info
+        double fit = AppliedTolerance.From(Assert.Single(filleted.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceApplied))!.Value.Value;
+        Assert.All(made.Edges(), e => Assert.True(e.Tolerance < 1.5 * fit, $"{e.Tolerance} {fit}"));
         // A round takes away its section times its length: the volume falls as the radius squared, so at the largest it is
         // where 5's and 8's put it, to 1 mm³ of the 590 taken away past 5 (it is 0.1 off: no sliver, no bulge)
         double v5 = Fillet(part, [edges[0], edges[7]], 5).Value.Volume, v8 = Fillet(part, [edges[0], edges[7]], 8).Value.Volume;

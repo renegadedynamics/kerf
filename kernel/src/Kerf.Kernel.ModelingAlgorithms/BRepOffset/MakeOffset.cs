@@ -68,6 +68,10 @@ internal sealed partial class MakeOffset
 {
     private double _offset;
     private double _tol;
+
+    // The fit of the arc join's pipes: OCCT's 1e-4, or the offset's tolerance where tighter, at least the confusion
+    // (decision 97811)
+    private static double PipeFit(double tolerance) => Math.Min(1.0e-4, Math.Max(tolerance, global::Kerf.Engine.Foundation.Precision.Confusion()));
     private Shape _initialShape = new();
     private Shape _shape = new();
     private Compound _faceComp = new();
@@ -1865,7 +1869,9 @@ internal sealed partial class MakeOffset
                                 find = true;
                             }
                         }
-                        Offset of = new(e, eOn1, eOn2, curOffset, e1f, e1l);
+                        // Kerf (decision 97811): the pipe's fit is the offset's tolerance where that is tighter than
+                        // OCCT's 1e-4, so a shell checked to its tolerance isn't refused for its rolling faces' fit
+                        Offset of = new(e, eOn1, eOn2, curOffset, e1f, e1l, tol: PipeFit(_tol));
                         mapSF[e] = of;
                     }
                 }

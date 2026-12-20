@@ -1,3 +1,5 @@
+using Kerf.Engine.Numerics;
+
 using System.Globalization;
 
 namespace Kerf.Modeling;
@@ -254,18 +256,20 @@ internal static partial class ControlledLoft
             foreach (var h in Poles)
                 rational |= h.W != Poles[0, 0].W;
             (Vector3D Axis, double Spread)? v;
+            // Kerf (decision 98202): each control vector widened by its rigorous bound's angle, the test bounded
+            var boundV = VectorBound(false, rational);
             if (rational)
             {
                 Span<Vector3D> cv = stackalloc Vector3D[(2 * P + 1) * 2 * Q];
                 Numerator(av, wv, P, Q - 1, cv);
-                v = Cone(cv, 2 * P + 1, 2 * Q);
+                v = Cone(cv, 2 * P + 1, 2 * Q, boundV.Fixed, boundV.PerLength);
             }
             else
-                v = Cone(av, P + 1, Q);
-            if (Cone(cu, 2 * P, 2 * Q) is not { } u || v is not { } cv1)
+                v = Cone(av, P + 1, Q, boundV.Fixed, boundV.PerLength);
+            var tipBound = TipBounds(hh).Numerator;
+            if (Cone(cu, 2 * P, 2 * Q, tipBound, 2 * ProofRounding.U) is not { } u || v is not { } cv1)
                 return false;
-            var between = Angle(u.Axis, cv1.Axis);
-            return between - u.Spread - cv1.Spread > 1e-9 && between + u.Spread + cv1.Spread < Math.PI - 1e-9;
+            return Transverse(u, cv1);
         }
 
         public void FactoredFor(Span<Vector3D> hh) => Factored(hh);

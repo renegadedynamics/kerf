@@ -349,6 +349,14 @@ public class WireframeCurveReviewTests(ITestOutputHelper output)
         // Plan distance from the hyperbola (x − 1)(y − 1) = k, to first order: |g| / |grad g|
         double worst = Along(made.Value.Edge, 4000).Max(q => Math.Abs((q.X - 1) * (q.Y - 1) - k) / Math.Sqrt((q.X - 1) * (q.X - 1) + (q.Y - 1) * (q.Y - 1)));
         output.WriteLine($"deviation {made.Value.Report.Deviation.Value:G3}, plan distance to the true curve {worst:G3}");
+        // Asked tighter than the section reaches but within the default it is given, said (decision 97804), and its report
+        // states at least what it reached: never a curve said within 1e-6 that is 2.6e-5 off
+        if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.CurveToleranceUnmet) is { } unmet)
+        {
+            Assert.True(made.Value.Report.Deviation.Value >= 0.9 * worst, $"states {made.Value.Report.Deviation.Value:G3} for {worst:G3}");
+            Assert.True(unmet.TryGetValue("default", out double byDefault) && worst <= byDefault);
+            return;
+        }
         Assert.True(worst <= 1e-6, $"accepted within 1e-6 but {worst:G3} from the true section");
     }
 }

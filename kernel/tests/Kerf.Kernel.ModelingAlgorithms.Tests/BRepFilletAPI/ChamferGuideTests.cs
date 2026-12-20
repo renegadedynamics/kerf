@@ -302,4 +302,32 @@ public class ChamferGuideTests
         Assert.True(new Analyzer(chamfered.Value.Shape).IsValid());
         Assert.Equal(2 * CapChamfer, (Volume(tube) - Volume(chamfered.Value.Shape)) / (k * k * k), 2e-5);
     }
+
+    [Theory]
+    [InlineData(1.0, 100.0)]
+    [InlineData(1.0, 1000.0)]
+    [InlineData(1.15, 1000.0)]
+    public void The_tube_a_hundred_and_a_thousand_times_the_size_is_built_right_along_guides_kept_relative_to_it(double c, double k)
+    {
+        // Kept to 1e-7 whatever the size (the default, null), the guides of the tube a hundred and a thousand times the size
+        // come out off their distance and the chamfer is refused (fillet.off-distance). Kept to 1e-9 of the edges' size, as
+        // Kerf.Modeling's chamfer rule gives (decision 97810; their box is about 22 k across), it is built, valid, within
+        // 1e-8 k³ of the figure worked out apart (measured: 1.7e-9 k³ and 2.0e-9 k³ at c = 1, 1.4e-9 k³ at 1.15)
+        Shape tube = CappedTube(c, k);
+        Result<ShapeWithHistory<Shape>> absolute = tube.Chamfer(TubeEdges(tube), 0.3 * k);
+        Assert.Equal(FilletDiagnostics.OffDistance, absolute.Error?.Code);
+        Result<ShapeWithHistory<Shape>> chamfered = tube.Chamfer(TubeEdges(tube), 0.3 * k, new ChamferOptions { Tolerance = 1e-9 * 22 * k });
+        Assert.True(chamfered.IsSuccess, chamfered.Error?.Message);
+        Assert.True(new Analyzer(chamfered.Value.Shape).IsValid());
+        Assert.Equal(2 * CapChamfer, (Volume(tube) - Volume(chamfered.Value.Shape)) / (k * k * k), 1e-8);
+    }
+
+    [Fact]
+    public void A_chamfer_tolerance_that_isnt_positive_and_finite_is_refused()
+    {
+        foreach (double t in new[] { 0.0, -1e-7, double.NaN, double.PositiveInfinity })
+        {
+            Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new ChamferOptions { Tolerance = t });
+        }
+    }
 }

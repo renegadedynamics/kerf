@@ -1858,6 +1858,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode SweepTransformedCorner { get; }
   public static DiagnosticCode SweptWithDiscrete { get; }
   public static DiagnosticCode SweptWithFrenet { get; }
+  public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TransformFailed { get; }
   public static DiagnosticCode WireNotConnected { get; }
 public sealed record Kerf.Construction.ExtrudeOptions : IEquatable<ExtrudeOptions>
@@ -2351,6 +2352,7 @@ public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public TightCorners TightCorners { get; init; }
   public bool CheckResult { get; init; }
   public double WorkLimitScale { get; init; }
+  public double? Tolerance { get; init; }
   public static ChamferOptions Default { get; }
 public readonly record struct Kerf.Fillets.EdgeChamfer : IEquatable<EdgeChamfer>
   public Angle? Angle { get; }

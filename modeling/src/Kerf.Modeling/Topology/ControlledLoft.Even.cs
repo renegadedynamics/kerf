@@ -6,7 +6,7 @@ internal static partial class ControlledLoft
     private const int MostMapSpans = 256;
     // How far a reparametrized curve may lie from the section's curve at its mapped parameter, at most, proved span by span
     // (decision 3308): a tenth of the edges' tolerance, so the checks after it still hold the section to 1e-7
-    private const double FitTolerance = EdgeTolerance / 10;
+    private static double FitTolerance => EdgeTolerance / 10;
     // Far from the origin, the fit's tolerance is at least this share of the curve's furthest pole from it: there 1e-8 mm
     // is within the rounding of the coordinates and of the bound that proves the fit (at 4e5 mm, 1e-8 is 450 units of the
     // last place, and the bound adds a few such units for every coefficient), which no degree can beat. At a high degree

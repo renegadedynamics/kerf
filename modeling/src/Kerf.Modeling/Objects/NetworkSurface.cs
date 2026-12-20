@@ -95,15 +95,12 @@ public sealed record NetworkSurfaceOptions
     /// <summary>The default options.</summary>
     public static NetworkSurfaceOptions Default { get; } = new();
 
-    /// <summary>The tolerance applied when none is given, mm, or 1e-5 times the network's size if that is smaller.</summary>
-    public const double DefaultTolerance = 1e-4;
-
     /// <summary>
     /// The largest distance accepted between the surface and any of its curves, in mm, used as given. Null, the default,
-    /// for <see cref="DefaultTolerance"/> or 1e-5 times the network's size (its box's diagonal) if that is smaller, so a
-    /// small network is held as closely as a large one, as <see cref="PatchOptions.Tolerance"/>. A section and a rail are
+    /// for the rule in force (<see cref="ModelingTolerances.Network"/>): 1e-5 times the network's size (its box's
+    /// diagonal), at least 1e-6 mm, with no ceiling, as <see cref="PatchOptions.Tolerance"/> (decision 97804). A section and a rail are
     /// taken to meet where they come within a tenth of it, and two sections, or two rails, to touch where they come within
-    /// it. <see cref="NetworkSurfaceReport.AppliedTolerance"/> says which was applied.
+    /// it. <see cref="NetworkSurfaceReport.AppliedTolerance"/> says what was applied, and which term set it.
     /// </summary>
     public double? Tolerance { get; init; }
 
@@ -183,8 +180,8 @@ public enum NetworkFit
 /// <summary>How a <see cref="NetworkSurface"/> was made, and how far it is from its curves.</summary>
 /// <param name="Exact">Whether the surface was built exactly through the curves; false where it was fitted
 /// (<see cref="NetworkFit.ExactElseApproximate"/>, or <see cref="NetworkFit.WithinTolerance"/>).</param>
-/// <param name="AppliedTolerance">The tolerance applied, mm: the one given, or by default 1e-4, or 1e-5 times the
-/// network's size if smaller.</param>
+/// <param name="AppliedTolerance">The tolerance applied, mm, and which term set it: the one given, or by default the
+/// rule's (<see cref="NetworkSurfaceOptions.Tolerance"/>).</param>
 /// <param name="Deviation">The largest distance between the surface and any curve, both ways, mm: each curve's points
 /// from the surface, and the surface's own curve along it (its iso-parametric line) from the curve. For a surface fitted
 /// within the tolerance (<see cref="NetworkFit.WithinTolerance"/>), no less than each refitted curve's distance from the
@@ -210,7 +207,7 @@ public enum NetworkFit
 /// <remarks>Asked tangent or curvature continuous, the surface is the variational fill (decision 93401): <c>Exact</c> is
 /// false, <c>Deviation</c> is measured as for the exact surface (every curve both ways), and <c>Ripple</c> is null, as the
 /// fill has no cells of Gordon's isos to compare with Coons patches.</remarks>
-public sealed record NetworkSurfaceReport(bool Exact, double AppliedTolerance, Figure Deviation, double CornerGap,
+public sealed record NetworkSurfaceReport(bool Exact, AppliedTolerance AppliedTolerance, Figure Deviation, double CornerGap,
                                           bool SectionsClosed, bool RailsClosed, int PoleCount, Figure? Ripple,
                                           ImmutableArray<NetworkCurveReport> Sections, ImmutableArray<NetworkCurveReport> Rails,
                                           Angle? TangentAngle = null, Figure? CurvatureError = null);

@@ -253,7 +253,36 @@ public static class Sweeps
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
         // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
-        InexactFits.Watched(() => SweepWatched(profiles, path, options, progress, cancellationToken));
+        InexactFits.Watched(() => SweepNearOrigin(profiles, path, options, progress, cancellationToken));
+
+    // Kerf (decision 97903): far from the origin, swept near it and moved back, the profiles and the path moved together.
+    // Not with an auxiliary path or a fixed frame, placed by the options, which would have to move too
+    private static Result<ShapeWithHistory<Shape>> SweepNearOrigin(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options,
+                                                                  IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        if (profiles is null || profiles.Count == 0 || profiles.Any(static p => p.IsDefault) || path.IsDefault
+            || options is { AuxiliaryPath: not null } or { FixedFrame: not null })
+        {
+            return SweepWatched(profiles!, path, options, progress, cancellationToken);
+        }
+        var builder = new BrepBuilder();
+        var together = new Compound();
+        builder.MakeCompound(ref together);
+        foreach (Shape profile in profiles)
+        {
+            builder.Add(together, profile);
+        }
+        builder.Add(together, path);
+        if (LocalFrame.Shift(together) is not { } shift)
+        {
+            return SweepWatched(profiles, path, options, progress, cancellationToken);
+        }
+        return LocalFrame.Run(together, shift, (_, toLocal) =>
+            SweepWatched([.. profiles.Select(toLocal)], (Wire)toLocal(path), options, progress, cancellationToken),
+            () => SweepWatched(profiles, path, options, progress, cancellationToken),
+            static error => LocalFrame.AccuracyFailure(error, ConstructionDiagnostics.SweepFailed, ConstructionDiagnostics.TransformFailed),
+            (options ?? SweepOptions.Default).CheckResult);
+    }
 
     private static Result<ShapeWithHistory<Shape>> SweepWatched(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = null,
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default)
@@ -542,6 +571,10 @@ public static class Sweeps
         (SweepFrame.Discrete, ConstructionDiagnostics.SweptWithDiscrete, "discrete"),
     ];
 
+    // How far past the tolerance asked (or the surface's error, or the least a shape stores) a swept face's stored tolerance
+    // may be before that is said: the rounding of a tolerance stored, not a margin (decision 97904)
+    private const double GrownShare = 1.01;
+
     private static Result<ShapeWithHistory<Shape>> SweepInFrame(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions options,
                                                      IProgress<double>? progress, CancellationToken cancellationToken)
     {
@@ -601,11 +634,20 @@ public static class Sweeps
             // asked (and than the least tolerance a shape stores, Precision.Confusion), the surface's own error and the inputs'
             // is said, as a fit kept past its tolerance is
             double grown = LargestTolerance(pipe.Shape());
-            double floor = 10 * Math.Max(options.Tolerance, global::Kerf.Engine.Foundation.Precision.Confusion());
-            double allowed = Math.Max(floor, Math.Max(pipe.ErrorOnSurface(), inputs.Max(LargestTolerance)));
+            double least = Math.Max(options.Tolerance, global::Kerf.Engine.Foundation.Precision.Confusion());
+            double allowed = Math.Max(10 * least, Math.Max(pipe.ErrorOnSurface(), inputs.Max(LargestTolerance)));
+            // Kerf (decision 97904): and a face's, past the tolerance asked at all, as the option promises: 1e8 from the origin
+            // a sweep asked for 1e-7 stored 4.8e-7 on its faces, its surface's own error within 1e-7, and said nothing. Faces
+            // only: an edge's or a vertex's tolerance a little past the face's is SameParameter's ordinary margin
+            double faces = Tool.MaxTolerance(pipe.Shape(), ShapeKind.Face);
+            double facesAllowed = GrownShare * Math.Max(least, Math.Max(pipe.ErrorOnSurface(), inputs.Max(LargestTolerance)));
             if (grown > allowed)
             {
                 InexactFits.Report(grown, options.Tolerance, "the sweep's edges and faces, whose stored tolerances grew (the corners' fillings grow them)");
+            }
+            else if (faces > facesAllowed)
+            {
+                InexactFits.Report(faces, options.Tolerance, "the sweep's faces, whose stored tolerances grew past it (far from the origin the coordinates' rounding grows them)");
             }
             // A sweep through several sections is measured against each, as nothing in OCCT's algorithm makes sure it passes
             // through them (decision 2917); a single section is where the sweep starts, so it does

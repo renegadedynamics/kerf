@@ -226,4 +226,17 @@ internal readonly record struct Enclosure(double Low, double High)
         return new Enclosure(Math.BitDecrement(Math.Min(Math.Min(p1, p2), Math.Min(p3, p4))),
                              Math.BitIncrement(Math.Max(Math.Max(p1, p2), Math.Max(p3, p4))));
     }
+
+    /// <summary>The quotient, outward; the whole line where <paramref name="y"/> may hold 0 (decision 98301).</summary>
+    public static Enclosure operator /(Enclosure x, Enclosure y)
+    {
+        if (!y.ExcludesZero)
+        {
+            return new Enclosure(double.NegativeInfinity, double.PositiveInfinity);
+        }
+
+        double q1 = x.Low / y.Low, q2 = x.Low / y.High, q3 = x.High / y.Low, q4 = x.High / y.High;
+        return new Enclosure(Math.BitDecrement(Math.Min(Math.Min(q1, q2), Math.Min(q3, q4))),
+                             Math.BitIncrement(Math.Max(Math.Max(q1, q2), Math.Max(q3, q4))));
+    }
 }

@@ -13,10 +13,11 @@ internal static partial class NetworkBuilder
     // Points held along each inner curve
     private const int ThroughPoints = 512;
 
-    private static (Face Face, NetworkSurfaceReport Report) Continuous(Request request, List<Strand> sections, List<Strand> rails, double tolerance,
+    private static (Face Face, NetworkSurfaceReport Report) Continuous(Request request, List<Strand> sections, List<Strand> rails, AppliedTolerance applied,
                                                                        double cornerGap, Shape[] shapes, CancellationToken token,
                                                                        (GordonSurface Surface, Measured Measure)? compact = null)
     {
+        double tolerance = applied.Value;
         var options = request.Options;
         var all = sections.Concat(rails).ToList();
         ModelingException Refused(string message, Strand? strand = null, Point3D? at = null)
@@ -149,7 +150,7 @@ internal static partial class NetworkBuilder
             curveReports[inner[i]] = measure.Curves[inner[i]] with { Deviation = new Figure(through.Deviation[i], FigureBasis.Measured) };
         var deviation = curveReports.Values.Aggregate(default(Figure), (most, c) => most.Max(c.Deviation));
         int poles = through.Poles;
-        var report = new NetworkSurfaceReport(false, tolerance, deviation, cornerGap, false, false, poles, null,
+        var report = new NetworkSurfaceReport(false, applied, deviation, cornerGap, false, false, poles, null,
             [.. sections.Select(c => curveReports[c])], [.. rails.Select(c => curveReports[c])], patch.TangentAngle, patch.CurvatureError);
         return (face, report);
     }

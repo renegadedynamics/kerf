@@ -94,11 +94,15 @@ public class ShellRefereeTests
         var up = h.NormalAt().Normalized();
         var origin = h.OuterWire().Value.Edges()[0].PositionAt(0);
         var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
-        var shelled = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });
+        // Held to 1e-4, the default before: the offset rule's default (decision 97805) fits the arc join's pipes
+        // to it too (decision 97811), and the kernel's offset then fails earlier, offset.failed; refused either way
+        var shelled = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc, Tolerance = 1e-4 });
         Assert.False(shelled.IsSuccess);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, shelled.Error!.Code);
         Assert.Contains("the shell its offset walls and kept faces were glued into is open along", shelled.Error.Message);
         Assert.Contains(shelled.Diagnostics, d => d.Code == OffsetDiagnostics.ShellOpen && d.TryGetValue("edges", out double edges) && edges > 0);
+        var byRule = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });
+        Assert.Equal(ModelingDiagnostics.OffsetFailed, byRule.Error!.Code);
     }
 
     [Fact]
