@@ -1745,6 +1745,23 @@ var made = Operations.Hollow(loft, 0.3, new ModelOffsetOptions { Openings = [top
 // made.IsSuccess is false, or (where the offset builds the shell valid) made.Value.Volume is about 849.59
 ```
 
+**A small part's shell.** The kernel's tolerances are absolute (its confusion, 1e-7, above all), so a part a tenth of a
+millimetre across is worked on far more coarsely, for its size, than one of 100 mm. Where a `Hollow`, a `Shell` or an
+`Offset` of a part under 10 across (its box's diagonal) fails for a reason of accuracy, or comes out not valid, it is
+made again on a copy scaled up by the least power of two that brings it to 100 or more, the thickness and the tolerance
+scaled with it, and the result scaled back: exactly, as a power of two changes only the exponents. It is checked at the
+part's own size as any shell is, its history refers to the part's own faces, and the info `offset.scaled` among the
+step's warnings says so, with the power (`exponent`) and `factor`. A failure of principle (faces that meet) isn't
+retried, and where the copy fails too the first failure stands, the info after it saying the retry failed too:
+
+```csharp
+// A box 1e-3 across, its top open, hollowed by 1e-4: failed at its own size, built on a copy scaled by 2^16
+var box = new Part(new Box(10, 10, 10).Shape.Transformed(Transform3D.Scale(new Point3D(0, 0, 0), 1e-4), copyGeometry: true).Value.Shape);
+var top = box.Faces().MaxBy(f => f.Center().Z)!;
+var made = Operations.Hollow(box, -1e-4, new ModelOffsetOptions { Openings = [top] });
+// made.Value.Volume is 4.24e-10 (424 at 10); made.Diagnostics holds offset.scaled, exponent 16
+```
+
 **An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
 valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along
 it, 4 below the middle, shrunk by 9, came back as the box shrunk to 22 × 12 × 2 with no hole, where the grown hole takes
