@@ -36,7 +36,7 @@ public class FilletCrossingTests
         Assert.True(invalid!.IsValid);
 
         // The shorthand throws the same, and the result carries the shape
-        var thrown = Assert.Throws<ModelingException>(() => part.FilletedOrThrow(5.5, [edges[0], edges[7]], occt.Kernel));
+        var thrown = Assert.Throws<ModelingException>(() => part.FilletedOrThrow(5.5, [edges[0], edges[7]], occt.KernelFor(part.Shape, 5.5)));
         Assert.Equal(DiagnosticCode.InvalidResult, thrown.Diagnostics[0].Code);
         Assert.True(thrown.TryGetInvalid(out _));
 

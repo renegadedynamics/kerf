@@ -11,8 +11,19 @@ namespace Kerf.Modeling;
 /// </summary>
 internal static class ExportTolerances
 {
-    /// <summary>A hundredth of a millimetre: finer than any printer shows.</summary>
+    /// <summary>A hundredth of a millimetre: finer than any printer shows; the floor of <see cref="Deflection"/>.</summary>
     public const double Tolerance = 0.01;
+
+    /// <summary>
+    /// The distance a facet may stand off the true surface where none is given (decision 97808): the export rule's
+    /// (<see cref="ModelingTolerances.ExportDeflection"/>), the larger of 0.01 mm and 1e-5 of the shape's box diagonal, so a
+    /// model over 1 m across is meshed relative to its size and a 10 m model to 0.1 mm, not to a huge mesh at 0.01.
+    /// </summary>
+    public static double Deflection(IShape shape)
+    {
+        var (size, _) = ToleranceSizes.Of(shape.AsShape());
+        return ModelingTolerances.Current.ExportDeflection.Apply(size).Value;
+    }
 
     /// <summary>0.1 radians, about 5.7°, as build123d's.</summary>
     public const double AngleRadians = 0.1;
@@ -24,14 +35,14 @@ internal static class ExportTolerances
     public static readonly StepWriteOptions Step = new();
 
     /// <summary>The modeling layer's STL options where none are given: binary, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static readonly StlWriteOptions Stl = new() { LinearDeflection = Tolerance, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
+    public static readonly StlWriteOptions Stl = new() { AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
 
     /// <summary>The modeling layer's glTF options where none are given: JSON, from millimeters, to 0.01 mm and 0.1 radians,
     /// marked "Kerf.Modeling".</summary>
-    public static readonly GltfWriteOptions Gltf = new() { Binary = false, LinearDeflection = Tolerance, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
+    public static readonly GltfWriteOptions Gltf = new() { Binary = false, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
 
     /// <summary>The modeling layer's 3MF options where none are given: millimeters, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static readonly ThreeMfWriteOptions ThreeMf = new() { LinearDeflection = Tolerance, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
+    public static readonly ThreeMfWriteOptions ThreeMf = new() { AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
 
     /// <summary>
     /// The modeling layer's shapes are in millimeters: a write option's <c>Unit</c> is the shapes' unit, so it must be
@@ -51,26 +62,26 @@ internal static class ExportTolerances
     /// 0.11 (the owner's ruling, 8 December 2026): <see cref="Tolerance"/>, <see cref="AngleRadians"/>, <see cref="Producer"/>,
     /// and for glTF JSON rather than binary.
     /// </summary>
-    public static StlWriteOptions Filled(StlWriteOptions options) => options with
+    public static StlWriteOptions Filled(StlWriteOptions options, IShape shape) => options with
     {
-        LinearDeflection = options.LinearDeflection ?? Tolerance,
+        LinearDeflection = options.LinearDeflection ?? Deflection(shape),
         AngularDeflection = options.AngularDeflection ?? Angle.FromRadians(AngleRadians),
         Producer = options.Producer ?? Producer,
     };
 
-    /// <inheritdoc cref="Filled(StlWriteOptions)"/>
-    public static GltfWriteOptions Filled(GltfWriteOptions options) => options with
+    /// <inheritdoc cref="Filled(StlWriteOptions, IShape)"/>
+    public static GltfWriteOptions Filled(GltfWriteOptions options, IShape shape) => options with
     {
         Binary = options.Binary ?? false,
-        LinearDeflection = options.LinearDeflection ?? Tolerance,
+        LinearDeflection = options.LinearDeflection ?? Deflection(shape),
         AngularDeflection = options.AngularDeflection ?? Angle.FromRadians(AngleRadians),
         Producer = options.Producer ?? Producer,
     };
 
-    /// <inheritdoc cref="Filled(StlWriteOptions)"/>
-    public static ThreeMfWriteOptions Filled(ThreeMfWriteOptions options) => options with
+    /// <inheritdoc cref="Filled(StlWriteOptions, IShape)"/>
+    public static ThreeMfWriteOptions Filled(ThreeMfWriteOptions options, IShape shape) => options with
     {
-        LinearDeflection = options.LinearDeflection ?? Tolerance,
+        LinearDeflection = options.LinearDeflection ?? Deflection(shape),
         AngularDeflection = options.AngularDeflection ?? Angle.FromRadians(AngleRadians),
         Producer = options.Producer ?? Producer,
     };
@@ -162,7 +173,7 @@ public static class Exporters3D
     public static Result ExportStl(IShape shape, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         LayerArgumentNullException.ThrowIfNull(stream);
-        options = ExportTolerances.Filled(options ?? ExportTolerances.Stl);
+        options = ExportTolerances.Filled(options ?? ExportTolerances.Stl, shape);
         var writeOptions = new StlWriteOptions { Ascii = options.Ascii, LinearDeflection = options.LinearDeflection, AngularDeflection = options.AngularDeflection, Producer = options.Producer };
         return Export(shape, () => Stl.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
@@ -179,7 +190,7 @@ public static class Exporters3D
     public static Result ExportGltf(IShape shape, Stream stream, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         LayerArgumentNullException.ThrowIfNull(stream);
-        var writeOptions = GltfOptions(options ?? ExportTolerances.Gltf);
+        var writeOptions = GltfOptions(options ?? ExportTolerances.Gltf, shape);
         return Export(shape, () => Gltf.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
 
@@ -190,10 +201,10 @@ public static class Exporters3D
     public static Result ExportGltf(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         LayerArgumentNullException.ThrowIfNull(path);
-        options = ExportTolerances.Filled(options ?? ExportTolerances.Gltf);
+        options = ExportTolerances.Filled(options ?? ExportTolerances.Gltf, shape);
         if (options.Binary == true)
             return ToFile(path, s => ExportGltf(shape, s, options, cancellationToken));
-        var writeOptions = GltfOptions(options);
+        var writeOptions = GltfOptions(options, shape);
         var binPath = Path.ChangeExtension(path, ".bin");
         using var bin = new MemoryStream();
         var done = ToFile(path, s => Export(shape, () => Gltf.Write(MeshTree(shape), s, bin, Path.GetFileName(binPath), writeOptions, cancellationToken)));
@@ -221,7 +232,7 @@ public static class Exporters3D
         options ??= ExportTolerances.ThreeMf;
         // The model is in millimeters, converted to the file's unit (decision 2707)
         ExportTolerances.Millimetres(options.Unit, nameof(options));
-        var writeOptions = ExportTolerances.Filled(options);
+        var writeOptions = ExportTolerances.Filled(options, shape);
         return Export(shape, () => ThreeMf.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
 
@@ -298,8 +309,8 @@ public static class Exporters3D
     public static Task<Result> ExportGltfAsync(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         LayerArgumentNullException.ThrowIfNull(path);
-        options = ExportTolerances.Filled(options ?? ExportTolerances.Gltf);
-        var writeOptions = GltfOptions(options);
+        options = ExportTolerances.Filled(options ?? ExportTolerances.Gltf, shape);
+        var writeOptions = GltfOptions(options, shape);
         if (options.Binary == true)
             return AsyncIo.ToFileAsync(path, s => ExportGltf(shape, s, options, cancellationToken), cancellationToken);
         AsyncIo.CheckFolder(path);
@@ -405,10 +416,10 @@ public static class Exporters3D
     }
 
     // The model is in millimeters, as STEP's and 3MF's (glTF converts to meters itself)
-    private static GltfWriteOptions GltfOptions(GltfWriteOptions options)
+    private static GltfWriteOptions GltfOptions(GltfWriteOptions options, IShape shape)
     {
         ExportTolerances.Millimetres(options.Unit, nameof(options));
-        return ExportTolerances.Filled(options);
+        return ExportTolerances.Filled(options, shape);
     }
 
 }

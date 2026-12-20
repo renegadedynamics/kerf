@@ -67,7 +67,7 @@ public class PatchTests(ITestOutputHelper output)
     private static Face FaceOf(Patch patch) => patch.Faces().Single();
 
     private void Say(string name, Patch patch) =>
-        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, deviation {patch.Report.Deviation.Value:G3}, tolerance {patch.Report.AppliedTolerance:G3}, angle {patch.Report.TangentAngle?.Degrees:G3}, area {FaceOf(patch).Area:R}"));
+        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, deviation {patch.Report.Deviation.Value:G3}, tolerance {patch.Report.AppliedTolerance.Value:G3}, angle {patch.Report.TangentAngle?.Degrees:G3}, area {FaceOf(patch).Area:R}"));
 
     // ---- The sweep ----
 
@@ -150,7 +150,7 @@ public class PatchTests(ITestOutputHelper output)
         Say("pentagon", made.Value);
         Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
         Assert.Equal(5, made.Value.Report.Sides);
-        Assert.True(Along(FaceOf(made.Value), Pentagon()) <= made.Value.Report.AppliedTolerance);
+        Assert.True(Along(FaceOf(made.Value), Pentagon()) <= made.Value.Report.AppliedTolerance.Value);
         Assert.True(FaceOf(made.Value).Validate().IsValid);
     }
 
@@ -163,9 +163,10 @@ public class PatchTests(ITestOutputHelper output)
         var patch = made.Value;
         Say("ring A 2 k 2", patch);
         Assert.Equal(PatchConstruction.Plate, patch.Report.Construction);
-        Assert.Equal(1e-4, patch.Report.AppliedTolerance);
-        Assert.True(patch.Report.Deviation.Value <= 1e-4);
-        Assert.True(Off(FaceOf(patch), loop) <= 1e-4);
+        // 1e-5 of the loop's size, no longer capped at 1e-4 (decision 97804)
+        Assert.Equal(ToleranceTerm.Feature, patch.Report.AppliedTolerance.Term);
+        Assert.True(patch.Report.Deviation.Value <= patch.Report.AppliedTolerance.Value);
+        Assert.True(Off(FaceOf(patch), loop) <= patch.Report.AppliedTolerance.Value);
         Assert.True(FaceOf(patch).Validate().IsValid);
         // Off by more than the edges' own tolerance, if it is: said, with the figure
         if (patch.Report.Deviation.Value > 1e-7)
@@ -398,7 +399,7 @@ public class PatchTests(ITestOutputHelper output)
         }
         double middle = Middle(FaceOf(made.Value));
         output.WriteLine(FormattableString.Invariant($"{name}: {made.Value.Report.Construction}, middle {middle:G3}"));
-        Assert.True(Math.Abs(middle) <= made.Value.Report.AppliedTolerance, $"{middle}");
+        Assert.True(Math.Abs(middle) <= made.Value.Report.AppliedTolerance.Value, $"{middle}");
     }
 
     [Fact]
@@ -723,7 +724,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say($"torus {cut} times {s}", made.Value);
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
-        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
+        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance.Value);
         Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetTorus(out _));
         Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 1e-3);
         var cutterSolid = cutter.Solids().First();
@@ -837,8 +838,8 @@ public class PatchTests(ITestOutputHelper output)
         Say("tiny tilted cap", made.Value);
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
         double own = rim.Max(e => e.Tolerance);
-        Assert.True(made.Value.Report.AppliedTolerance >= own, $"{made.Value.Report.AppliedTolerance} {own}");
-        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
+        Assert.True(made.Value.Report.AppliedTolerance.Value >= own, $"{made.Value.Report.AppliedTolerance.Value} {own}");
+        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance.Value);
     }
 
     [Fact]
@@ -1080,13 +1081,13 @@ public class PatchTests(ITestOutputHelper output)
         // Given 0.1, applied as given (it was held to 1.41e-4 before): the gap is within a tenth of it, so it closes
         var made = Patch.Make(gapped.Select(e => (IShape)e), new PatchOptions { Tolerance = 0.1 });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        Assert.Equal(0.1, made.Value.Report.AppliedTolerance);
+        Assert.Equal(0.1, made.Value.Report.AppliedTolerance.Value);
         Assert.True(made.Value.Report.Deviation.Value <= 0.1);
         // The square's area, 100, to within what the gap of 1e-4 along a side of 10 can change it
         Assert.Equal(100, FaceOf(made.Value).Area, 1e-2);
         // A square of side 1 by default: 1e-5 times its diagonal, √2
         var small = Patch.Make(Square(1).Select(e => (IShape)e)).Value;
-        Assert.Equal(1e-5 * Math.Sqrt(2), small.Report.AppliedTolerance, 1e-15);
+        Assert.Equal(1e-5 * Math.Sqrt(2), small.Report.AppliedTolerance.Value, 1e-15);
     }
 
     private static readonly Dictionary<string, (Func<List<Edge>> Loop, DiagnosticCode Code)> RefusalCases = new()
@@ -1147,7 +1148,8 @@ public class PatchTests(ITestOutputHelper output)
         var patch = new Patch([.. loop.Select(e => (IShape)e)]);
         Say($"spline4 at {scale}", patch);
         Assert.Equal(PatchConstruction.Coons, patch.Report.Construction);
-        Assert.True(scale < 1 ? patch.Report.AppliedTolerance < 1e-6 : patch.Report.AppliedTolerance == 1e-4, $"{patch.Report.AppliedTolerance}");
+        // Small: the floor, 1e-6 (decision 97804; it asked less before); large: 1e-5 of the size, no ceiling
+        Assert.True(scale < 1 ? patch.Report.AppliedTolerance == new AppliedTolerance(1e-6, ToleranceTerm.Floor) : patch.Report.AppliedTolerance.Term == ToleranceTerm.Feature, $"{patch.Report.AppliedTolerance}");
         Assert.True(patch.Report.Deviation.Value <= 1e-12 * scale * 10);
         Assert.True(FaceOf(patch).Validate().IsValid);
     }
@@ -1161,9 +1163,9 @@ public class PatchTests(ITestOutputHelper output)
         if (made.IsSuccess)
         {
             Say($"pentagon at {scale}", made.Value);
-            Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
-            Assert.True(made.Value.Report.AppliedTolerance <= 1e-5 * 20 * scale);
-            Assert.True(Off(FaceOf(made.Value), Pentagon(scale)) <= made.Value.Report.AppliedTolerance);
+            Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance.Value);
+            Assert.True(made.Value.Report.AppliedTolerance.Value <= 1e-5 * 20 * scale);
+            Assert.True(Off(FaceOf(made.Value), Pentagon(scale)) <= made.Value.Report.AppliedTolerance.Value);
         }
         else
         {
@@ -1473,7 +1475,7 @@ public class PatchTests(ITestOutputHelper output)
         var dense = DenseOff(FaceOf(made.Value), [Wave(amplitude, k)]);
         output.WriteLine(FormattableString.Invariant($"A {amplitude} k {k} point ({x}, {y}, {z}): reported {made.Value.Report.Deviation.Value:G4}, dense {dense:G4}"));
         Assert.True(made.Value.Report.Deviation.Value >= dense * (1 - 1e-6), $"{made.Value.Report.Deviation.Value} < {dense}");
-        Assert.True(dense <= made.Value.Report.AppliedTolerance);
+        Assert.True(dense <= made.Value.Report.AppliedTolerance.Value);
     }
 
     [Theory]
@@ -1568,8 +1570,8 @@ public class PatchTests(ITestOutputHelper output)
         if (made.IsSuccess && made.Value.Report.Construction == PatchConstruction.Variational)
         {
             Say($"cap {sides} at {degrees}", made.Value);
-            Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
-            Assert.True(Along(FaceOf(made.Value), SphericalCap(sides, degrees)) <= made.Value.Report.AppliedTolerance);
+            Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance.Value);
+            Assert.True(Along(FaceOf(made.Value), SphericalCap(sides, degrees)) <= made.Value.Report.AppliedTolerance.Value);
             Assert.True(FaceOf(made.Value).Validate().IsValid);
             return;
         }
@@ -1623,7 +1625,7 @@ public class PatchTests(ITestOutputHelper output)
         bool sphere = name is "octant" or "cap at 20" or "cap at 35";
         Assert.Equal(sphere ? PatchConstruction.Quadric : PatchConstruction.Variational, made.Value.Report.Construction);
         Assert.Equal(3, made.Value.Report.Sides);
-        Assert.True((sphere ? Off(FaceOf(made.Value), loop()) : Along(FaceOf(made.Value), loop())) <= made.Value.Report.AppliedTolerance);
+        Assert.True((sphere ? Off(FaceOf(made.Value), loop()) : Along(FaceOf(made.Value), loop())) <= made.Value.Report.AppliedTolerance.Value);
         Assert.True(FaceOf(made.Value).Validate().IsValid);
     }
 
@@ -1801,7 +1803,7 @@ public class PatchTests(ITestOutputHelper output)
         Say("cube corner", made.Value);
         Assert.Equal(PatchConstruction.Variational, report.Construction);
         Assert.Equal(3, report.Sides);
-        double T = report.AppliedTolerance;
+        double T = report.AppliedTolerance.Value;
         var face = FaceOf(made.Value);
         Assert.True(face.Validate().IsValid);
         Assert.True(report.Deviation.Value <= T && report.TangentAngle!.Value.Degrees <= 0.01, $"{report.Deviation.Value} {report.TangentAngle}");
@@ -1847,7 +1849,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say($"three-fold {bulge} {tilt}", made.Value);
         Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
-        double T = made.Value.Report.AppliedTolerance;
+        double T = made.Value.Report.AppliedTolerance.Value;
         var face = FaceOf(made.Value);
         Assert.True(face.Validate().IsValid);
         Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
@@ -1902,7 +1904,7 @@ public class PatchTests(ITestOutputHelper output)
         Say($"cap {n} {bow} {lift}", made.Value);
         Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
         Assert.Equal(n, made.Value.Report.Sides);
-        double T = made.Value.Report.AppliedTolerance;
+        double T = made.Value.Report.AppliedTolerance.Value;
         var face = FaceOf(made.Value);
         Assert.True(face.Validate().IsValid);
         Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
@@ -1921,7 +1923,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say("zigzag hexagon", made.Value);
         Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
-        double T = made.Value.Report.AppliedTolerance;
+        double T = made.Value.Report.AppliedTolerance.Value;
         var face = FaceOf(made.Value);
         Assert.True(face.Validate().IsValid);
         Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
@@ -2012,7 +2014,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say($"placed x{scale}", made.Value);
         Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
-        double T = made.Value.Report.AppliedTolerance;
+        double T = made.Value.Report.AppliedTolerance.Value;
         var face = FaceOf(made.Value);
         Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
         double asymmetry = Asymmetry(face, Inside(face, loop, scale), q => Place(Perm(Unplace(q))));
@@ -2036,7 +2038,7 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
         var face = FaceOf(made.Value);
         Assert.True(face.Validate().IsValid);
-        Assert.True(Along(face, loop) <= made.Value.Report.AppliedTolerance, $"{Along(face, loop)}");
+        Assert.True(Along(face, loop) <= made.Value.Report.AppliedTolerance.Value, $"{Along(face, loop)}");
     }
 
     [Fact]

@@ -48,7 +48,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     }
 
     private void Say(string name, NetworkSurface n) => output.WriteLine(FormattableString.Invariant(
-        $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3}, tolerance {n.Report.AppliedTolerance:G3}, gap {n.Report.CornerGap:G3}, poles {n.Report.PoleCount}, ripple {n.Report.Ripple?.Value:G3}"));
+        $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3}, tolerance {n.Report.AppliedTolerance.Value:G3}, gap {n.Report.CornerGap:G3}, poles {n.Report.PoleCount}, ripple {n.Report.Ripple?.Value:G3}"));
 
     private static NetworkSurface Built(Result<NetworkSurface> made)
     {
@@ -363,11 +363,12 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
     {
         var (sections, rails) = Saddle(3, 3);
         rails[1] = Line(P(5, 0, lift), P(5, 10, 5 + lift));
-        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails));
+        // 1e-4 given: the default is 1e-5 of the size now (decision 97804), and the meeting is a tenth of the tolerance
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Tolerance = 1e-4 });
         if (builds)
         {
             var network = Built(made);
-            Assert.True(network.Report.AppliedTolerance == 1e-4);
+            Assert.True(network.Report.AppliedTolerance == new AppliedTolerance(1e-4, ToleranceTerm.Given));
             Assert.Equal(lift, network.Report.CornerGap, 1e-12); // the largest of the three gaps, at y = 0
             Assert.True(network.Report.Deviation.Value <= 1e-4);
             Assert.True(Off(network, sections.Concat(rails)) <= network.Report.Deviation.Value + 1e-9);
@@ -400,19 +401,19 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { Tolerance = 0.1 });
         var network = Built(made);
         Say("lifted 0.005, tolerance 0.1", network);
-        Assert.Equal(0.1, network.Report.AppliedTolerance);
+        Assert.Equal(0.1, network.Report.AppliedTolerance.Value);
         Assert.Equal(lift, network.Report.CornerGap, 1e-12);
         Assert.True(network.Report.Deviation.Value <= 0.1);
         Assert.True(Off(network, sections.Concat(rails)) <= network.Report.Deviation.Value + 1e-9);
         // Given smaller than the default, also as given
         var (exactSections, exactRails) = Saddle(3, 3);
         var tight = Built(NetworkSurface.Make(Shapes(exactSections), Shapes(exactRails), new NetworkSurfaceOptions { Tolerance = 1e-7 }));
-        Assert.Equal(1e-7, tight.Report.AppliedTolerance);
+        Assert.Equal(1e-7, tight.Report.AppliedTolerance.Value);
         // By default on a network 1 mm across, 1e-5 times its size: its box is the unit cube, √3 across
         List<Edge> small = [Line(P(0, 0, 0), P(1, 0, 0)), Line(P(0, 1, 0), P(1, 1, 1))];
         List<Edge> smallRails = [Line(P(0, 0, 0), P(0, 1, 0)), Line(P(1, 0, 0), P(1, 1, 1))];
         var unit = Built(NetworkSurface.Make(Shapes(small), Shapes(smallRails)));
-        Assert.Equal(1e-5 * Math.Sqrt(3), unit.Report.AppliedTolerance, 1e-15);
+        Assert.Equal(1e-5 * Math.Sqrt(3), unit.Report.AppliedTolerance.Value, 1e-15);
     }
 
     [Fact]

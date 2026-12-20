@@ -202,7 +202,21 @@ internal static class CurveTracer
         return box.IsEmpty ? 0 : box.Size.Magnitude;
     }
 
-    private static double Applied(double? asked, double size) => asked ?? Math.Min(ProjectionOptions.DefaultTolerance, 1e-5 * size);
+    // The tolerance asked, as given; by default the curve rule's: 1e-5 of the size, at least 1e-6 and the numeric floor, no
+    // ceiling (decision 97804), the size and extent from the box of what is given
+    private static AppliedTolerance Applied(double? asked, BoundingBox box)
+    {
+        var (size, extent) = ToleranceSizes.Of(box);
+        return ToleranceSizes.Applied(asked, ModelingTolerances.Current.Curve, "curve", size, double.PositiveInfinity, extent, state: false);
+    }
+
+    private static BoundingBox BoxOf(IEnumerable<Point3D> points)
+    {
+        var box = BoundingBox.Empty;
+        foreach (var p in points)
+            box = box.Including(p);
+        return box;
+    }
 
     // ---- Time limits ----
 
@@ -547,8 +561,10 @@ internal static class CurveTracer
         var token = Cancellation.Current;
         var start = Enumerable.Range(0, request.Curve.Length * StartSamples + 1).Select(i => (double)i / StartSamples).ToList();
         var boxes = request.Onto.Select(f => Failures.Get(f.Bounds(), () => "the bounds of a face to project onto"));
-        var size = Diagonal(start.Select(source.At).Concat(boxes.SelectMany(b => new[] { b.Minimum, b.Maximum })));
-        double tolerance = Applied(request.Tolerance, size);
+        var all = BoxOf(start.Select(source.At).Concat(boxes.SelectMany(b => new[] { b.Minimum, b.Maximum })));
+        var size = all.IsEmpty ? 0 : all.Size.Magnitude;
+        var applied = Applied(request.Tolerance, all);
+        double tolerance = applied.Value;
         double merge = Math.Max(10 * Tolerances.Linear, 1e-3 * tolerance);
         var projector = new Projector(source, request.Onto, request.Direction, merge);
 
@@ -595,7 +611,7 @@ internal static class CurveTracer
             {
                 var branch = Chosen(branches.Select(c => c.Select(x => x.H.Point).ToList()).ToList(), request.Near, size, request.Given,
                                     "The curve, projected, falls into");
-                return Finished(fits[branch], branches[branch], branches.Count, source, tolerance, size, request.Given);
+                return Finished(fits[branch], branches[branch], branches.Count, source, applied, size, request.Given);
             }
             if (round >= MostJumps)
                 throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
@@ -657,9 +673,10 @@ internal static class CurveTracer
         samples.InsertRange(hi, walked);
     }
 
-    private static (Edge, ProjectionReport) Finished(Fit fitted, List<(Sample S, Hit H)> chosen, int branches, Source source, double tolerance,
+    private static (Edge, ProjectionReport) Finished(Fit fitted, List<(Sample S, Hit H)> chosen, int branches, Source source, AppliedTolerance applied,
                                                      double size, Shape[] given)
     {
+        double tolerance = applied.Value;
         var (curve, deviation, worst, pieces) = (fitted.Curve!, fitted.Deviation, fitted.Worst, fitted.Pieces);
         if (deviation > tolerance)
             throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
@@ -672,7 +689,7 @@ internal static class CurveTracer
         if (source.Closed && chosen[^1].S.T > source.Count)
             to = source.Fraction(chosen[^1].S.T - source.Count);
         // At least (decision 97601): sampled between the fit's points, only the largest few peaks refined
-        return (EdgeExtensions.FromCurve(curve), new ProjectionReport(new Figure(deviation, FigureBasis.AtLeast), tolerance, exact, branches, pieces, from, to));
+        return (EdgeExtensions.FromCurve(curve), new ProjectionReport(new Figure(deviation, FigureBasis.AtLeast), applied, exact, branches, pieces, from, to));
     }
 
     private static void Approximate(double deviation, double tolerance) =>
@@ -1016,7 +1033,8 @@ internal static class CurveTracer
         var boxA = Failures.Get(a.Bounds(), () => "the first face's bounds");
         var boxB = Failures.Get(b.Bounds(), () => "the second face's bounds");
         double size = boxA.Union(boxB).Size.Magnitude;
-        double tolerance = Applied(request.Options.Tolerance, size);
+        var applied = Applied(request.Options.Tolerance, boxA.Union(boxB));
+        double tolerance = applied.Value;
         var pieces = found.Curves;
         if (pieces.Length == 0)
         {
@@ -1098,15 +1116,22 @@ internal static class CurveTracer
             throw Refusal(ModelingDiagnostics.IntersectionTangent, string.Create(CultureInfo.InvariantCulture,
                     $"The faces are tangent all along the curve where they meet (within {Math.Asin(Math.Min(1, sine)):G3} rad), where its place across them can't be told from their distance; the kernel's section there isn't the closed form, so it isn't taken."),
                 At(widest, ("angle", Math.Asin(Math.Min(1, sine)))), given);
-        if (deviation > tolerance)
+        // Asked tighter than the section reaches (its fit is the intersector's, fixed), but within the rule's default: stated,
+        // not refused (MEA Q6, decision 97804); past the default too, refused
+        double policy = applied.Term == ToleranceTerm.Given ? Applied(null, boxA.Union(boxB)).Value : tolerance;
+        if (deviation > Math.Max(tolerance, policy))
             throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
-                    $"The section is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}, more than its tolerance of {tolerance:G3}."),
+                    $"The section is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}, more than its tolerance of {tolerance:G3}{(policy > tolerance ? $" and the default {policy:G3}" : "")}."),
                 At(worst, ("deviation", deviation), ("tolerance", tolerance)), given);
+        if (deviation > tolerance)
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.CurveToleranceUnmet, string.Create(CultureInfo.InvariantCulture,
+                    $"The section was asked within {tolerance:G3} but is {deviation:G3} from the true curve where the faces meet, at {worst.Describe()}: the section's accuracy is the intersector's, and can't be raised; it is within the default {policy:G3}, so it is given, as close as it reaches.")).WithValue("deviation", deviation).WithValue("tolerance", tolerance).WithValue("default", policy)
+                .WithShapes(given));
         bool exact = deviation <= RoundingShare * Math.Max(1, size);
-        if (!exact)
+        if (!exact && deviation <= tolerance)
             Approximate(deviation, tolerance);
         // At least (decision 97601): 128 points a piece and eight a knot span, only the largest eight refined
-        return (edge, new SectionCurveReport(new Figure(deviation, FigureBasis.AtLeast), tolerance, exact, chains.Count, chain.Count, null, null));
+        return (edge, new SectionCurveReport(new Figure(deviation, FigureBasis.AtLeast), applied, exact, chains.Count, chain.Count, null, null));
     }
 
     // Where a section is measured: evenly, and at eighths of every span of its B-spline (the kernel's approximation, whose

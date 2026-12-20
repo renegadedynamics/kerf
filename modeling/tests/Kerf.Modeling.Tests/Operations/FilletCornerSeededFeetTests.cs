@@ -85,7 +85,8 @@ public class FilletCornerSeededFeetTests
         Assert.Equal(4, made.Value.Faces().Count(f => f.GeometryKind == GeometryKind.Sphere));
         Assert.Equal(15465.718435555562, made.Value.Volume, 9);
         Assert.Equal(SteinerVolume(), made.Value.Volume, 0.2);
-        Assert.Empty(made.Diagnostics);
+        // Only the info stating the fit's tolerance (decision 97803)
+        Assert.Empty(made.Diagnostics.Where(d => d.Code != ModelingDiagnostics.ToleranceApplied));
     }
 
     [Theory]

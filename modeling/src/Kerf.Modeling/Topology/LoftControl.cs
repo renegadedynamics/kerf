@@ -874,6 +874,14 @@ public sealed record LoftReport
 
     /// <summary>The largest degree of its lateral faces' surfaces, across (U) and along (V) the loft.</summary>
     public (int U, int V) LargestDegree { get; init; }
+
+    /// <summary>
+    /// The tolerance of the loft's inner fits, mm, and which term set it: what every section's curve, every curve on a
+    /// surface and its edges are held to (a tenth of it for a reparametrized section's fit): <see cref="ModelLoftOptions.Tolerance"/>
+    /// as given, or the loft rule's (<see cref="ModelingTolerances.Loft"/>, decision 97806), 1e-9 of the sections' size, at
+    /// least 1e-7 mm, so a loft up to 100 mm across keeps 1e-7.
+    /// </summary>
+    public AppliedTolerance AppliedTolerance { get; init; }
 }
 
 /// <summary>A loft's part and its report (<see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>).</summary>

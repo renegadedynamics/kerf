@@ -1081,6 +1081,14 @@ public static class ModelingDiagnostics
     public static DiagnosticCode CurveApproximate { get; } = new("modeling.curve-approximate");
 
     /// <summary>
+    /// A warning: a <see cref="SectionCurve"/> of two faces was asked within a tolerance tighter than the section reaches (its
+    /// accuracy is the kernel intersector's, about 6e-8 mm at 30 mm, and can't be raised), but is within the default the rule
+    /// would apply (<see cref="ModelingTolerances.Curve"/>): given, as close as it reaches, not refused. Values
+    /// <c>deviation</c>, <c>tolerance</c> (asked) and <c>default</c>, mm (decision 97804): <c>modeling.curve-tolerance-unmet</c>.
+    /// </summary>
+    public static DiagnosticCode CurveToleranceUnmet { get; } = new("modeling.curve-tolerance-unmet");
+
+    /// <summary>
     /// A <see cref="ProjectedCurve"/> or <see cref="SectionCurve"/> couldn't be made within its tolerance: the fit, at its
     /// most points, or the section the kernel found, is measured further than the tolerance from the true curve:
     /// <c>modeling.curve-inexact</c>, with the values <c>deviation</c>, <c>tolerance</c>, <c>x</c>, <c>y</c>, <c>z</c>
@@ -1287,4 +1295,19 @@ public static class ModelingDiagnostics
     /// <c>modeling.network-seams-misaligned</c>.
     /// </summary>
     public static DiagnosticCode NetworkSeamsMisaligned { get; } = new("modeling.network-seams-misaligned");
+    /// <summary>
+    /// An info: an operation with no report to state it in was given no tolerance and applied its rule's default
+    /// (<see cref="ModelingTolerances"/>), with values <c>tolerance</c> (mm) and <c>term</c> (the <see cref="ToleranceTerm"/>
+    /// that set it, as its number; read both with <see cref="AppliedTolerance.From"/>), the message naming the sizes
+    /// (decision 97803): <c>modeling.tolerance-applied</c>.
+    /// </summary>
+    public static DiagnosticCode ToleranceApplied { get; } = new("modeling.tolerance-applied");
+
+    /// <summary>
+    /// A warning: an operation given no tolerance applied a default over <see cref="ModelingTolerances.WarningThreshold"/>
+    /// (1e-3 mm): the rules have no ceiling, so a large part's tolerance is large; details under it may be lost. Values
+    /// <c>tolerance</c>, <c>term</c> (as <see cref="ToleranceApplied"/>) and <c>threshold</c> (decision 97803):
+    /// <c>modeling.tolerance-large</c>.
+    /// </summary>
+    public static DiagnosticCode ToleranceLarge { get; } = new("modeling.tolerance-large");
 }

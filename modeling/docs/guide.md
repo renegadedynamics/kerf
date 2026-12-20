@@ -745,8 +745,9 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
   the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it
   was made tangent to with how that edge was found on it (`Match`: the face's own edge, or one lying along it).
-- **Tolerance.** By default 1e-4 mm, or 1e-5 times the loop's size if that is smaller, so a small loop is held as
-  closely as a large one; a `Tolerance` you give is used as given (`Report.AppliedTolerance` says which). A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
+- **Tolerance.** By default 1e-5 times the loop's size, at least 1e-6 mm, with no ceiling (the patch rule, see
+  [Tolerances](#tolerances-the-size-rule-scopes-and-overrides)); a `Tolerance` you give is used as given
+  (`Report.AppliedTolerance` says which, and which term set it). A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
   figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
   `modeling.patch-tolerance-raised` and the figure, naming the patch's edges that carry the larger tolerance:
   everything made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong,
@@ -1069,7 +1070,9 @@ Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), 
   cross at a shallow angle). At each point measured the figure is an upper bound; between them it is sampled. Unless the curve is the
   true one to rounding (`Report.Exact`: a line onto a plane, a plane's circle on a sphere) it warns
   `modeling.curve-approximate` with `deviation` and `tolerance`; past the tolerance it fails `modeling.curve-inexact`.
-  The tolerance is `Tolerance` as given, or 1e-4 mm (1e-5 of the size if smaller).
+  The tolerance is `Tolerance` as given, or 1e-5 of the size, at least 1e-6 mm (the curve rule). A section of two faces
+  asked tighter than it reaches (its accuracy is the kernel intersector's) but within that default is given as close as it
+  reaches, with the warning `modeling.curve-tolerance-unmet`.
 - **Touching faces.** Faces that only touch at points, lie on each other over an area (value `overlap`), meet so nearly
   tangent that the curve's place can't be measured, or are tangent along a curve, fail `modeling.intersection-tangent`:
   along a tangent curve the place across the faces can't be told from the distance, so only the kernel's closed form is
@@ -1105,8 +1108,8 @@ with `Enclose`.
 
 What you get, and what is refused:
 
-- The surface passes through every curve within the applied tolerance (`NetworkSurfaceOptions.Tolerance`, 1e-4 mm,
-  by default, or 1e-5 times the network's size if smaller; a tolerance you give is used as given), **measured** both ways along every curve after it is built.
+- The surface passes through every curve within the applied tolerance (`NetworkSurfaceOptions.Tolerance`: by
+  default 1e-5 times the network's size, at least 1e-6 mm, no ceiling; a tolerance you give is used as given), **measured** both ways along every curve after it is built.
   `Report.Sections` and `Report.Rails` give each curve's place across the surface (`Order`), whether it runs against the
   surface (`Reversed`) and its own `Deviation`.
 - By default only position is matched at the network's boundary (G0). To make it tangent or curvature continuous to
@@ -1966,6 +1969,68 @@ figure, read its basis there. A figure evaluated at a point, or at a few named p
 patch's `PointDeviations`), stays a `double`: there is nothing to sample, and its basis would always say exact. A
 smallest figure (a sweep's `TightestRadius`) stays a `double` too, as `Proved` and `AtLeast` read the other way round
 for it.
+
+### Tolerances: the size rule, scopes and overrides
+
+Every default tolerance in Kerf.Modeling comes from one rule per type of operation (decision 97801):
+
+```text
+tolerance = max(Floor, 50 ε × largest coordinate, min(PartFactor × part size, FeatureFactor × feature size))
+```
+
+The **feature** is what the operation makes: a fillet's radius, a sweep's reach from its path, a patch's loop, an offset's
+thickness. The **part** is what it is made on: the solid filleted, its box's diagonal. With the part factor a hundredth of
+the feature's, an ordinary 100 mm part is fitted to 1e-5 mm by the part term, and only a feature under a hundredth of the
+part tightens that. The **floor** keeps small parts above what the kernel resolves; the **numeric floor** (50 ε, about
+1.1e-14 of the largest coordinate) keeps parts far from the origin above what doubles resolve. There is **no ceiling**: a
+10 m part's default is large, and a default over 1e-3 mm comes with the warning `modeling.tolerance-large`.
+
+| Rule (`ModelingTolerances.…`) | Used by | Feature / part | Factors (feature, part), floor |
+|---|---|---|---|
+| `Sewing` | `Enclose`, `Sew`, `Openings` | the faces' diagonal / none | 1e-9, 1e-6 |
+| `Fillet` | `Fillet` | the radius / the shape | 1e-5, 1e-7, 1e-7 |
+| `Sweep` | `Sweep` | the sections' reach / path and sections | 1e-5, 1e-7, 1e-6 |
+| `Patch`, `Network`, `Curve` | `Patch`, `NetworkSurface`, `ProjectedCurve`, `SectionCurve` | the loop's, network's or curve and faces' diagonal / none | 1e-5, 1e-6 |
+| `Offset` | `Offset` (solids), `Hollow`, `Thicken` | the thickness / the shape | 1e-5, 1e-7, 1e-6 |
+| `Loft` | the loft's inner fits | the sections' diagonal | 1e-9, 1e-7 |
+| `Query` | `WithValue`, `ParallelTo`, box predicates, `IsInside`, `Touch`, `ConnectEdges` | what is queried | 1e-9, 1e-6 |
+| `ExportDeflection` | STL, glTF, 3MF | the diagonal | 1e-5, 0.01 mm |
+| `Search` | `FindMaximumFilletRadius`, `FindMaximumChamferDistance` | the size found | 1e-3, 1e-6 |
+
+Booleans have none: they are exact.
+
+**Overrides.** A tolerance given to a call always wins (`ModelFilletOptions.Tolerance`, `ModelOffsetOptions.Tolerance`,
+`ModelLoftOptions.Tolerance`, `PatchOptions.Tolerance`, a query's `tolerance` parameter). Below that, a scope sets the rules
+for a block of code, on its flow and in the tasks it starts, as `Cancellation.Use` does; other threads never see it:
+
+```csharp
+// A model in metres: fit and sew looser, and warn only past 0.01 mm
+var metres = ModelingTolerances.Default with
+{
+    Fillet = new ToleranceRule(1e-5, 1e-6, 1e-6),
+    Sewing = new ToleranceRule(1e-8, 1e-8, 1e-5),
+    WarningThreshold = 0.01,
+};
+using (ModelingTolerances.Use(metres))
+{
+    var rounded = Operations.Fillet(part, edges, 50).Value;   // the scope's rule
+    var fine = Operations.Fillet(part, edges, 50, new ModelFilletOptions { Tolerance = 1e-6 }).Value;   // the call's
+}
+```
+
+A scope is an input the call doesn't show: an application that caches results by their arguments (as Swarf does) should
+pass explicit tolerances rather than rely on one.
+
+**What was applied.** A report says it: `PatchReport.AppliedTolerance`, `SweepReport.AppliedTolerance`,
+`LoftReport.AppliedTolerance` and the others are an `AppliedTolerance(Value, Term)`, the term `Given`, `Floor`,
+`NumericFloor`, `Inputs` (the inputs' own tolerances raised it), `Part` or `Feature`. An operation without a report
+(fillet, offset, hollow, thicken, sewing) states a default it applied in the info `modeling.tolerance-applied`:
+
+```csharp
+var made = Operations.Fillet(box, edges, 1);
+if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.ToleranceApplied) is { } info)
+    Console.WriteLine(AppliedTolerance.From(info));   // "1.73e-06 mm (the part term)" for a 10 mm box
+```
 
 ## 7. Meshing
 

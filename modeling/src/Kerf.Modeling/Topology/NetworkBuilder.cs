@@ -206,8 +206,11 @@ internal static partial class NetworkBuilder
         var rails = request.Rails.Select((e, i) => Sampled(e, i, false)).ToList();
         var all = sections.Concat(rails).ToList();
         double size = Diagonal(all.SelectMany(c => c.P));
-        // The tolerance asked, as given; by default 1e-4, or 1e-5 of the network's size if smaller (decision 92912)
-        double tolerance = request.Options.Tolerance ?? Math.Min(NetworkSurfaceOptions.DefaultTolerance, 1e-5 * size);
+        double extent = all.SelectMany(c => c.P).Select(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)))).DefaultIfEmpty(0).Max();
+        // The tolerance asked, as given; by default the network rule's: 1e-5 of the network's size, at least 1e-6 and the
+        // numeric floor, no ceiling (decision 97804)
+        var applied = ToleranceSizes.Applied(request.Options.Tolerance, ModelingTolerances.Current.Network, "network surface", size, double.PositiveInfinity, extent, state: false);
+        double tolerance = applied.Value;
         double meet = MeetFraction * tolerance;
         var shapes = all.Select(c => (Shape)c.Edge).ToArray();
 
@@ -294,7 +297,7 @@ internal static partial class NetworkBuilder
         // Asked tangent or curvature continuous at the boundary: the variational fill through the curves (decision 93401),
         // placed by the fitted surface where one was asked and made
         if (continuous)
-            return Continuous(request, sections, rails, tolerance, cornerGap, shapes, token, compact);
+            return Continuous(request, sections, rails, applied, cornerGap, shapes, token, compact);
 
         // The kernel's Gordon surface: exact, or approximate where allowed (and, where not, tried to say what it would give)
         var sectionCurves = sections.Select(c => c.Curve).ToList();
@@ -410,7 +413,7 @@ internal static partial class NetworkBuilder
         // At least (decisions 97601, 97602): the curve's points from the surface on the curve's spans only, not the surface's;
         // the iso from the curve evenly in the surface's parameter, unrefined; peaks refined only above a quarter of the
         // largest. The ripple on a 5 x 5 grid a cell, at least too
-        var report = new NetworkSurfaceReport(!gordon.IsApproximate, tolerance, new Figure(final.Deviation, FigureBasis.AtLeast), cornerGap,
+        var report = new NetworkSurfaceReport(!gordon.IsApproximate, applied, new Figure(final.Deviation, FigureBasis.AtLeast), cornerGap,
             sections.All(c => c.ClosedWithin(tolerance)), rails.All(c => c.ClosedWithin(tolerance)), poleCount, new Figure(ripple.Ratio, FigureBasis.AtLeast),
             [.. sections.Select(c => final.Curves[c])], [.. rails.Select(c => final.Curves[c])]);
         return (face, report);

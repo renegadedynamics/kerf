@@ -30,8 +30,11 @@ namespace Kerf.Modeling;
 /// </remarks>
 internal static partial class ControlledLoft
 {
-    // The edges' tolerance, which every section's curve and every curve on a surface is checked to
-    private const double EdgeTolerance = 1e-7;
+    // The edges' tolerance, which every section's curve and every curve on a surface is checked to: the loft's own while one
+    // is built (ModelLoftOptions.Tolerance, or the loft rule's, decision 97806), else the rule's floor, 1e-7
+    private static double EdgeTolerance => EdgeToleranceInForce.Value ?? LeastEdgeTolerance;
+    private const double LeastEdgeTolerance = 1e-7;
+    private static readonly AsyncLocal<double?> EdgeToleranceInForce = new();
     // How closely a tangent end must follow its faces' tangent planes, in radians
     private const double AngularTolerance = ContinuityRule.AngularTolerance;
     // The pairing departure past which the loft warns (modeling.loft-pairing-approximate), as a share of a face's width
@@ -804,8 +807,27 @@ internal static partial class ControlledLoft
 
     internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
-        var (made, report) = Netted(() => Run(given, options, false, objects));
+        var (made, report) = Toleranced(given, options, () => Netted(() => Run(given, options, false, objects)));
         return new LoftedPart((Part)made, report);
+    }
+
+    // The loft built with its inner fits held to its tolerance (decision 97806): the one given, or the loft rule's for the
+    // sections' size, in force on this flow while it is built, and stated in its report
+    private static (ModelShape Made, LoftReport Report) Toleranced(IReadOnlyList<Shape> given, ModelLoftOptions options, Func<(ModelShape, LoftReport)> build)
+    {
+        var (size, extent) = ToleranceSizes.Of(given);
+        var applied = ToleranceSizes.Applied(options.Tolerance, ModelingTolerances.Current.Loft, "loft", size, size, extent, state: false);
+        var outer = EdgeToleranceInForce.Value;
+        EdgeToleranceInForce.Value = applied.Value;
+        try
+        {
+            var (made, report) = build();
+            return (made, report with { AppliedTolerance = applied });
+        }
+        finally
+        {
+            EdgeToleranceInForce.Value = outer;
+        }
     }
 
     /// <summary>
@@ -854,7 +876,7 @@ internal static partial class ControlledLoft
     /// <summary>The surface loft (decision 3251): open or closed wires, and points at its ends, lofted into one shell, uncapped.</summary>
     internal static LoftedSurface BuildSurface(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
-        var (made, report) = Netted(() => Run(given, options, true, objects));
+        var (made, report) = Toleranced(given, options, () => Netted(() => Run(given, options, true, objects)));
         return new LoftedSurface((Sketch)made, report);
     }
 

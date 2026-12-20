@@ -1,0 +1,39 @@
+### New: the tolerance policy (lane TOL)
+
+- **`ToleranceRule(FeatureFactor, PartFactor, Floor)` and `ModelingTolerances`** (decisions 97801, 97809): every default
+  tolerance is `max(Floor, 50 ε × the largest coordinate, min(PartFactor × part size, FeatureFactor × feature size))`, one
+  rule per operation type (`Sewing`, `Fillet`, `Sweep`, `Patch`, `Network`, `Curve`, `Offset`, `Loft`, `Query`,
+  `ExportDeflection`, `Search`), with no ceiling: a default over `WarningThreshold` (1e-3 mm) is applied with the warning
+  `modeling.tolerance-large`. `ModelingTolerances.Use(tolerances)` sets them for a block, as `Cancellation.Use` (async-local;
+  other callers never see it); a tolerance given to a call wins over the scope, the scope over `ModelingTolerances.Default`.
+- **`AppliedTolerance(Value, ToleranceTerm Term)`** (decision 97803): what a result applied and which term set it
+  (`Given`, `Floor`, `NumericFloor`, `Inputs`, `Part`, `Feature`). Operations with no report (fillet, offset, hollow,
+  thicken, `Enclose`, `Sew`, `Openings`) state a default in the info `modeling.tolerance-applied`;
+  `AppliedTolerance.From(diagnostic)` reads it back.
+- **Per-call tolerances** (decisions 97805, 97806): `ModelLoftOptions.Tolerance` (the loft's inner fits),
+  `ModelOffsetOptions.Tolerance` (3D offsets and hollows), `ModelThickenOptions.Tolerance`.
+- **`SweepReport.AppliedTolerance`, `LoftReport.AppliedTolerance`.**
+- **`modeling.curve-tolerance-unmet`** (decision 97804): a section of two faces asked tighter than it reaches, but within the
+  default, is given as close as it reaches, with this warning, where it was refused.
+
+### Changed (breaking)
+
+- **`PatchReport`, `NetworkSurfaceReport`, `ProjectionReport`, `SectionCurveReport`: `AppliedTolerance` is an
+  `AppliedTolerance`**, from a double: read `.Value`. `PatchOptions.DefaultTolerance`, `NetworkSurfaceOptions.DefaultTolerance`
+  and `ProjectionOptions.DefaultTolerance` are removed (they were the 1e-4 ceiling).
+- **Defaults that changed** (decisions 97804 to 97808):
+  - patch, network, projected and section curves: `max(1e-6, 1e-5 × size)`, no ceiling, from `min(1e-4, 1e-5 × size)`;
+    loops over 10 mm are held looser (a 28 mm curve to 2.8e-4), under 0.1 mm to 1e-6 where they asked less, and the ×1e3
+    network and plate build (with `modeling.tolerance-large`) where every tolerance was refused;
+  - fillet: `max(1e-7, min(1e-7 × part, 1e-5 × radius))` from 1e-5: parts under 100 mm are fitted more closely
+    (a 10 mm part to 1.7e-6), at more poles;
+  - sweep: `max(1e-6, min(1e-7 × part, 1e-5 × reach))` from `clamp(1e-5 × reach, 1e-6, 1e-5)`;
+  - 3D offset and hollow: the offset rule (feature the thickness) from OCCT's 1e-4; thicken from 1e-5;
+  - loft inner fits: `max(1e-7, 1e-9 × size)` from 1e-7: unchanged under 100 mm;
+  - queries (`WithValue`/`WithoutValue`, `ParallelTo`'s planar tolerance, the `BoundingBox` predicates, `IsInside`,
+    `Touch`, `ConnectEdges`): `double?`, null for `max(1e-6, 1e-9 × size)`; unchanged under 1 m but `ConnectEdges`, which
+    was 1e-9; `IsNear` keeps 1e-5 but takes the numeric floor where that is more; the `Selector` records alike;
+  - mesh exports (STL, glTF, 3MF): `max(0.01 mm, 1e-5 × diagonal)` where no deflection is given;
+  - `FindMaximumFilletRadius` / `FindMaximumChamferDistance`: `tolerance` and `maxIterations` are nullable; by default the
+    search runs to `max(1e-6, 1e-3 ×` the size found`)` in up to 40 halvings, from 0.1 mm in 10;
+  - `Shape.Hollow(faces, thickness, tolerance)`: `tolerance` is `double?`, null for the rule, from 1e-4.

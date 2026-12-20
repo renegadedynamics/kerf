@@ -507,13 +507,15 @@ public static partial class Operations
         if (given is not null)
             log.Bring(given);
         var (normalOverride, both, clean) = (options.NormalOverride, options.BothDirections, options.Clean);
+        // The coincidence tolerance (decision 97805): the one given, or the offset rule's for this thickness on these faces
+        double tolerance = ToleranceSizes.OffsetTolerance(options.Tolerance, [.. faces], amount, "thickening");
         var newSolids = new List<Shape>();
         foreach (var face in faces)
         {
             var faceNormal = normalOverride ?? face.NormalAt();
             foreach (var sign in both ? new[] { 1, -1 } : [1])
                 newSolids.Add(double.IsFinite(amount) && amount != 0
-                    ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign))
+                    ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance))
                     : throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number."));
         }
         if (newSolids.Count > 1)

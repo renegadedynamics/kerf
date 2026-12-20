@@ -425,7 +425,11 @@ public class SweepWireTests
         var swept = Sweep(section, path);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         if (scale >= 1e-2)
-            Assert.Empty(swept.Value.Shape.Warnings);
+        {
+            // At ×1000 (45 m) the default is 4.5e-3, over the threshold, and said (decision 97801); nothing else
+            Assert.Equal(scale >= 1e3, swept.Value.Shape.Warnings.Any(w => w.Code == ModelingDiagnostics.ToleranceLarge));
+            Assert.Empty(swept.Value.Shape.Warnings.Where(w => w.Code != ModelingDiagnostics.ToleranceLarge));
+        }
         else
             Assert.Equal("geometry.conversion-inexact", Assert.Single(swept.Value.Shape.Warnings).Code.Value);
         double expected = area * LengthOf(path);

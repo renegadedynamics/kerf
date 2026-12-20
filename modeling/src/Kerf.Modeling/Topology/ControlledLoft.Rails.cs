@@ -11,7 +11,7 @@ internal static partial class ControlledLoft
     // How near a rail must pass a section (as a share of the section's size, at least 1e-6 mm), as a point given on one
     private const double RailOnSection = 1e-6;
     // How near a rail must meet a section's curve for the loft to pass through both (the edges' tolerance, halved)
-    private const double RailMeets = EdgeTolerance / 2;
+    private static double RailMeets => EdgeTolerance / 2;
 
     /// <summary>One rail as the loft reads it: its pieces (exact curves, each on [0, 1]) run the loft's way, its parameter
     /// t running from 0 to the number of pieces, and where it crosses each section along the loft.</summary>

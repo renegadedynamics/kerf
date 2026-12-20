@@ -181,7 +181,7 @@ public class WireframeCurveReview2Tests(ITestOutputHelper output)
             return;
         double worst = Along(made.Value.Edge, 20000).Max(q => Math.Abs((q.X - 1) * (q.Y - 1) - k) / Math.Sqrt((q.X - 1) * (q.X - 1) + (q.Y - 1) * (q.Y - 1)));
         var r = made.Value.Report;
-        output.WriteLine($"deviation {r.Deviation.Value:G3} tolerance {r.AppliedTolerance:G3}; plan distance to the true curve {worst:G3}");
+        output.WriteLine($"deviation {r.Deviation.Value:G3} tolerance {r.AppliedTolerance.Value:G3}; plan distance to the true curve {worst:G3}");
         Assert.True(r.Deviation.Value >= 0.95 * worst, $"understated {r.Deviation.Value:G3} < {worst:G3}");
     }
 

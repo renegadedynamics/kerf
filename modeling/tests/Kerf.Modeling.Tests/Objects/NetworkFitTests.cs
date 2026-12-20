@@ -66,7 +66,7 @@ public class NetworkFitTests(ITestOutputHelper output)
     {
         var s = SurfaceOf(n);
         output.WriteLine(FormattableString.Invariant(
-            $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3}, tolerance {n.Report.AppliedTolerance:G3}, poles {s.ControlPoints.RowCount} x {s.ControlPoints.ColumnCount} of degree {s.UDegree}, {s.VDegree}, ripple {n.Report.Ripple?.Value:G3}"));
+            $"{name}: exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3}, tolerance {n.Report.AppliedTolerance.Value:G3}, poles {s.ControlPoints.RowCount} x {s.ControlPoints.ColumnCount} of degree {s.UDegree}, {s.VDegree}, ripple {n.Report.Ripple?.Value:G3}"));
     }
 
     private static NetworkSurface Built(Result<NetworkSurface> made)
@@ -87,7 +87,7 @@ public class NetworkFitTests(ITestOutputHelper output)
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkApproximate);
         Assert.True(warning.TryGetValue("deviation", out var said) && said == network.Report.Deviation.Value);
         Assert.True(warning.TryGetValue("fit", out var fit) && fit == 1);
-        Assert.True(network.Report.Deviation.Value <= network.Report.AppliedTolerance);
+        Assert.True(network.Report.Deviation.Value <= network.Report.AppliedTolerance.Value);
         double off = Off(network, sections.Concat(rails));
         output.WriteLine(FormattableString.Invariant($"  measured here: {off:G3}"));
         Assert.True(off <= network.Report.Deviation.Value + 1e-9, $"{off} against the report's {network.Report.Deviation.Value}");
@@ -187,7 +187,7 @@ public class NetworkFitTests(ITestOutputHelper output)
         var face = plain.Faces().Single();
         double apart = Grid(mixed, 16).Max(p => face.DistanceTo(p));
         output.WriteLine(FormattableString.Invariant($"  shuffled against in order: {apart:G3}"));
-        Assert.True(apart <= 2 * plain.Report.AppliedTolerance, $"{apart}");
+        Assert.True(apart <= 2 * plain.Report.AppliedTolerance.Value, $"{apart}");
         var order = mixed.Report.Sections.Select(c => c.Order).ToArray();
         int[] byY = [2, 5, 0, 3, 1, 4];
         Assert.True(order.SequenceEqual(byY) || order.SequenceEqual(byY.Select(k => 5 - k)), string.Join(",", order));
@@ -233,7 +233,7 @@ public class NetworkFitTests(ITestOutputHelper output)
         var network = Fitted("cylinder 3x4, fitted", sections, rails);
         double radius = Grid(network).Max(p => Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 5));
         output.WriteLine(FormattableString.Invariant($"  off radius 5: {radius:G3}"));
-        Assert.True(radius <= network.Report.AppliedTolerance, $"{radius}");
+        Assert.True(radius <= network.Report.AppliedTolerance.Value, $"{radius}");
         Assert.Equal(Math.PI * 5 * 10 / 2, network.Faces().Single().Area, 3);
 
         // The sphere's great circles, which the exact construction misses by 0.0114 and refuses: fitted, within the tolerance
@@ -252,7 +252,7 @@ public class NetworkFitTests(ITestOutputHelper output)
         var (sections, rails) = Hull();
         var tight = Fitted("hull, default", sections, rails);
         var loose = Fitted("hull, 0.02", sections, rails, Within with { Tolerance = 0.02 });
-        Assert.Equal(0.02, loose.Report.AppliedTolerance);
+        Assert.Equal(0.02, loose.Report.AppliedTolerance.Value);
         Assert.True(loose.Report.PoleCount < tight.Report.PoleCount, $"{loose.Report.PoleCount} against {tight.Report.PoleCount}");
         Assert.True(loose.Report.Deviation.Value > tight.Report.Deviation.Value);
 

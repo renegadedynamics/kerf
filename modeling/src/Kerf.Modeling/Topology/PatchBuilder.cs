@@ -193,9 +193,9 @@ internal static partial class PatchBuilder
         }
     }
 
-    // The tolerance applied, T = the one given, or by default min(1e-4, 1e-5 x the loop's diagonal) (decision 92912), and the join tolerance, a tenth of it; the diagonal
-    // from the edges' points
-    private static (double Tolerance, double Join, double Diagonal) Tolerances(ImmutableArray<Edge> edges, PatchOptions options)
+    // The tolerance applied, T = the one given, or by default the patch rule's (decision 97804: max(1e-6, 1e-5 x the loop's diagonal, the numeric floor),
+    // no ceiling), and the join tolerance, a tenth of it; the diagonal from the edges' points
+    private static (AppliedTolerance Tolerance, double Join, double Diagonal) Tolerances(ImmutableArray<Edge> edges, PatchOptions options)
     {
         double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
         double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
@@ -211,8 +211,9 @@ internal static partial class PatchBuilder
             }
         }
         double diagonal = minX > maxX ? 0 : new Point3D(minX, minY, minZ).DistanceTo(new Point3D(maxX, maxY, maxZ));
-        double tolerance = options.Tolerance ?? (diagonal > 0 ? Math.Min(PatchOptions.DefaultTolerance, 1e-5 * diagonal) : PatchOptions.DefaultTolerance);
-        return (tolerance, JoinFraction * tolerance, diagonal);
+        double extent = minX > maxX ? 0 : new[] { minX, minY, minZ, maxX, maxY, maxZ }.Max(Math.Abs);
+        var tolerance = ToleranceSizes.Applied(options.Tolerance, ModelingTolerances.Current.Patch, "patch", diagonal, double.PositiveInfinity, extent, state: false);
+        return (tolerance, JoinFraction * tolerance.Value, diagonal);
     }
 
     // The edges chained into one closed loop, in order, each run the loop's way
@@ -785,6 +786,9 @@ internal static partial class PatchBuilder
                                Vector3D Area, List<Point3D> Points)
     {
         public FillThrough? Through { get; init; }
+
+        // Which term set the tolerance (decision 97803); ToleranceTerm.Inputs once a quadric raised it to its edges' own
+        public ToleranceTerm Term { get; init; }
     }
 
     /// <summary>
@@ -832,7 +836,8 @@ internal static partial class PatchBuilder
     private static (Face Face, PatchReport Report) Built(Request request, TimeLimit? time)
     {
         var options = request.Options;
-        var (tolerance, join, diagonal) = Tolerances(request.Edges, options);
+        var (applied, join, diagonal) = Tolerances(request.Edges, options);
+        double tolerance = applied.Value;
         var runs = Ordered(request.Edges, join);
         MatchTangents(runs, options, Math.Min(MatchTolerance, join));
         Snapped(runs);
@@ -844,7 +849,7 @@ internal static partial class PatchBuilder
         bool tangent = runs.Any(r => r.Support is not null);
         bool curved = runs.Any(r => r.Curved);
         var sides = Sides(runs, options.AngularTolerance);
-        var loop = new Loop(runs, options, tolerance, join, diagonal, sides.Count, area, points) { Through = request.Through };
+        var loop = new Loop(runs, options, tolerance, join, diagonal, sides.Count, area, points) { Through = request.Through, Term = applied.Term };
 
         // Through curves inside: the variational fill, or refused (decision 93401)
         if (loop.Through is not null)
@@ -1814,7 +1819,7 @@ internal static partial class PatchBuilder
             deviations[k] = MeasureOperations.Distance(face, ShapeFactory.VertexAt(points[k])).TryGetValue(out var d) ? d.Value : double.PositiveInfinity;
             outside[k] = gap <= loop.Tolerance;
         }
-        var report = new PatchReport(construction, loop.Sides, loop.Tolerance, reports.Aggregate(default(Figure), (most, r) => most.Max(r.Deviation)),
+        var report = new PatchReport(construction, loop.Sides, new AppliedTolerance(loop.Tolerance, loop.Term), reports.Aggregate(default(Figure), (most, r) => most.Max(r.Deviation)),
                                      largestAngle is { } a ? Angle.FromDegrees(a) : null, [.. reports], [.. deviations],
                                      curvatures.Count == 0 ? null : new Figure(curvatures.Max(c => c.Item2), FigureBasis.Measured));
         return new Measure(report, [.. outside], [.. gaps]) { Curvatures = curvatures.ToImmutable() };
