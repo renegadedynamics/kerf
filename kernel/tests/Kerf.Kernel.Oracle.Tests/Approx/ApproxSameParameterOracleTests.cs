@@ -393,6 +393,104 @@ public class ApproxSameParameterOracleTests(ITestOutputHelper output)
     public void SameParameter_through_BRepLib_SameParameter()
     {
         var anOracle = new Oracle(output, 20261105);
+        // Lane SPM's honest SameParameter (fix/same-parameter-honest): the tolerance BRepLib::SameParameter sets covers the
+        // curve on the surface's distance from the 3D curve measured on every knot span, where OCCT's figure came from even
+        // samples; each listed figure is the port's above native's (1.05 to 17.5 times), the pcurves the same
+        anOracle.Known("lane SPM's honest SameParameter (fix/same-parameter-honest): the edge's new tolerance covers its curve on the surface's distance measured on every knot span, where native's came from even samples",
+            "case 104 (bspline UIso, tol 1E-05) edge tolerance: native 2.2980664601751198E-06, port 3.933013031142964E-06 (relative difference 1.63E-006)",
+            "case 104 (bspline UIso, tol 1E-05) new tolerance: native 2.2980664601751198E-06, port 3.933013031142964E-06 (relative difference 1.63E-006)",
+            "case 11 (bspline VIso, tol 1E-05) edge tolerance: native 6.438206012384603E-06, port 7.368382151261971E-06 (relative difference 9.30E-007)",
+            "case 11 (bspline VIso, tol 1E-05) new tolerance: native 6.438206012384603E-06, port 7.368382151261971E-06 (relative difference 9.30E-007)",
+            "case 113 (bspline VIso, tol 1E-05) edge tolerance: native 2.571903013517439E-06, port 4.3668134187885226E-05 (relative difference 4.11E-005)",
+            "case 113 (bspline VIso, tol 1E-05) new tolerance: native 2.571903013517439E-06, port 4.3668134187885226E-05 (relative difference 4.11E-005)",
+            "case 122 (bspline VIso, tol 1E-05) edge tolerance: native 4.041306967312279E-06, port 5.171885455734933E-06 (relative difference 1.13E-006)",
+            "case 122 (bspline VIso, tol 1E-05) new tolerance: native 4.041306967312279E-06, port 5.171885455734933E-06 (relative difference 1.13E-006)",
+            "case 128 (bspline VIso, tol 1E-05) edge tolerance: native 4.301567527921041E-06, port 1.0921610618245934E-05 (relative difference 6.62E-006)",
+            "case 128 (bspline VIso, tol 1E-05) new tolerance: native 4.301567527921041E-06, port 1.0921610618245934E-05 (relative difference 6.62E-006)",
+            "case 152 (bspline UIso, tol 0.001) edge tolerance: native 8.062389701036295E-05, port 8.806072572277863E-05 (relative difference 7.44E-006)",
+            "case 152 (bspline UIso, tol 0.001) new tolerance: native 8.062389701036295E-05, port 8.806072572277863E-05 (relative difference 7.44E-006)",
+            "case 158 (bspline VIso, tol 1E-05) edge tolerance: native 9.242837972638246E-07, port 1.3495139542568777E-06 (relative difference 4.25E-007)",
+            "case 158 (bspline VIso, tol 1E-05) new tolerance: native 9.242837972638246E-07, port 1.3495139542568777E-06 (relative difference 4.25E-007)",
+            "case 17 (bspline UIso, tol 1E-05) edge tolerance: native 2.7977749313957875E-06, port 1.3406915291226044E-05 (relative difference 1.06E-005)",
+            "case 17 (bspline UIso, tol 1E-05) new tolerance: native 2.7977749313957875E-06, port 1.3406915291226044E-05 (relative difference 1.06E-005)",
+            "case 176 (bspline UIso, tol 1E-07) edge tolerance: native 1E-07, port 1.3006229246914721E-07 (relative difference 3.01E-008)",
+            "case 176 (bspline UIso, tol 1E-07) new tolerance: native 1E-07, port 1.3006229246914721E-07 (relative difference 3.01E-008)",
+            "case 188 (bspline UIso, tol 1E-05) edge tolerance: native 3.5096610308844624E-06, port 7.398771915990153E-06 (relative difference 3.89E-006)",
+            "case 188 (bspline UIso, tol 1E-05) new tolerance: native 3.5096610308844624E-06, port 7.398771915990153E-06 (relative difference 3.89E-006)",
+            "case 203 (bspline VIso, tol 1E-05) edge tolerance: native 2.0138548825045965E-06, port 3.5084067923154086E-06 (relative difference 1.49E-006)",
+            "case 203 (bspline VIso, tol 1E-05) new tolerance: native 2.0138548825045965E-06, port 3.5084067923154086E-06 (relative difference 1.49E-006)",
+            "case 21 (plane bspline, tol 1E-05) edge tolerance: native 7.193860795001696E-05, port 8.298688923771444E-05 (relative difference 1.10E-005)",
+            "case 21 (plane bspline, tol 1E-05) new tolerance: native 7.193860795001696E-05, port 8.298688923771444E-05 (relative difference 1.10E-005)",
+            "case 221 (bspline VIso, tol 1E-05) edge tolerance: native 6.986106206287247E-07, port 2.7039901230749757E-06 (relative difference 2.01E-006)",
+            "case 221 (bspline VIso, tol 1E-05) new tolerance: native 6.986106206287247E-07, port 2.7039901230749757E-06 (relative difference 2.01E-006)",
+            "case 227 (bspline VIso, tol 1E-05) edge tolerance: native 1.8394262513600883E-06, port 2.489480470626827E-06 (relative difference 6.50E-007)",
+            "case 227 (bspline VIso, tol 1E-05) new tolerance: native 1.8394262513600883E-06, port 2.489480470626827E-06 (relative difference 6.50E-007)",
+            "case 23 (bspline VIso, tol 0.001) edge tolerance: native 0.00036563401366941677, port 0.000387186512894833 (relative difference 2.16E-005)",
+            "case 23 (bspline VIso, tol 0.001) new tolerance: native 0.00036563401366941677, port 0.000387186512894833 (relative difference 2.16E-005)",
+            "case 254 (bspline UIso, tol 0.001) edge tolerance: native 0.0008191253526403545, port 0.0008672066219992344 (relative difference 4.81E-005)",
+            "case 254 (bspline UIso, tol 0.001) new tolerance: native 0.0008191253526403545, port 0.0008672066219992344 (relative difference 4.81E-005)",
+            "case 281 (bspline UIso, tol 0.001) edge tolerance: native 0.00020613327754915125, port 0.0004843690385721006 (relative difference 2.78E-004)",
+            "case 281 (bspline UIso, tol 0.001) new tolerance: native 0.00020613327754915125, port 0.0004843690385721006 (relative difference 2.78E-004)",
+            "case 308 (bspline UIso, tol 1E-07) edge tolerance: native 2.648264968753227E-05, port 3.454070218559393E-05 (relative difference 8.06E-006)",
+            "case 308 (bspline UIso, tol 1E-07) new tolerance: native 2.648264968753227E-05, port 3.454070218559393E-05 (relative difference 8.06E-006)",
+            "case 311 (bspline VIso, tol 0.001) edge tolerance: native 0.00041027705424477964, port 0.00046201774669653957 (relative difference 5.17E-005)",
+            "case 311 (bspline VIso, tol 0.001) new tolerance: native 0.00041027705424477964, port 0.00046201774669653957 (relative difference 5.17E-005)",
+            "case 320 (bspline UIso, tol 1E-05) edge tolerance: native 3.145899431511783E-06, port 5.504456699946278E-05 (relative difference 5.19E-005)",
+            "case 320 (bspline UIso, tol 1E-05) new tolerance: native 3.145899431511783E-06, port 5.504456699946278E-05 (relative difference 5.19E-005)",
+            "case 332 (bspline VIso, tol 0.001) edge tolerance: native 0.0007662665213663893, port 0.0013906951676155984 (relative difference 6.24E-004)",
+            "case 332 (bspline VIso, tol 0.001) new tolerance: native 0.0007662665213663893, port 0.0013906951676155984 (relative difference 6.24E-004)",
+            "case 344 (bspline UIso, tol 1E-05) edge tolerance: native 7.48716386089091E-06, port 8.491047002523944E-06 (relative difference 1.00E-006)",
+            "case 344 (bspline UIso, tol 1E-05) new tolerance: native 7.48716386089091E-06, port 8.491047002523944E-06 (relative difference 1.00E-006)",
+            "case 35 (bspline VIso, tol 0.001) edge tolerance: native 0.0008338575201902536, port 0.000993339416408979 (relative difference 1.59E-004)",
+            "case 35 (bspline VIso, tol 0.001) new tolerance: native 0.0008338575201902536, port 0.000993339416408979 (relative difference 1.59E-004)",
+            "case 350 (bspline VIso, tol 1E-05) edge tolerance: native 5.9256550700849825E-06, port 3.538503604362712E-05 (relative difference 2.95E-005)",
+            "case 350 (bspline VIso, tol 1E-05) new tolerance: native 5.9256550700849825E-06, port 3.538503604362712E-05 (relative difference 2.95E-005)",
+            "case 353 (bspline VIso, tol 1E-05) edge tolerance: native 4.649180208261591E-06, port 8.389239255967235E-06 (relative difference 3.74E-006)",
+            "case 353 (bspline VIso, tol 1E-05) new tolerance: native 4.649180208261591E-06, port 8.389239255967235E-06 (relative difference 3.74E-006)",
+            "case 356 (bspline VIso, tol 1E-05) edge tolerance: native 1.6100105445650552E-06, port 2.343396432942919E-06 (relative difference 7.33E-007)",
+            "case 356 (bspline VIso, tol 1E-05) new tolerance: native 1.6100105445650552E-06, port 2.343396432942919E-06 (relative difference 7.33E-007)",
+            "case 368 (bspline UIso, tol 0.001) edge tolerance: native 0.0004760796216124255, port 0.0009128716832806662 (relative difference 4.37E-004)",
+            "case 368 (bspline UIso, tol 0.001) new tolerance: native 0.0004760796216124255, port 0.0009128716832806662 (relative difference 4.37E-004)",
+            "case 380 (bspline UIso, tol 1E-05) edge tolerance: native 2.774807746506808E-06, port 1.535017053067172E-05 (relative difference 1.26E-005)",
+            "case 380 (bspline UIso, tol 1E-05) new tolerance: native 2.774807746506808E-06, port 1.535017053067172E-05 (relative difference 1.26E-005)",
+            "case 410 (bspline VIso, tol 1E-05) edge tolerance: native 3.490451033067644E-06, port 4.501269896715435E-06 (relative difference 1.01E-006)",
+            "case 410 (bspline VIso, tol 1E-05) new tolerance: native 3.490451033067644E-06, port 4.501269896715435E-06 (relative difference 1.01E-006)",
+            "case 412 (cylinder circle, tol 0.001) edge tolerance: native 0.0007397031846948808, port 0.0007936638462732739 (relative difference 5.40E-005)",
+            "case 412 (cylinder circle, tol 0.001) new tolerance: native 0.0007397031846948808, port 0.0007936638462732739 (relative difference 5.40E-005)",
+            "case 434 (bspline VIso, tol 1E-07) edge tolerance: native 1E-07, port 1.085624702891435E-07 (relative difference 8.56E-009)",
+            "case 434 (bspline VIso, tol 1E-07) new tolerance: native 1E-07, port 1.085624702891435E-07 (relative difference 8.56E-009)",
+            "case 437 (bspline VIso, tol 1E-05) edge tolerance: native 2.716803660614705E-06, port 2.752285295048384E-05 (relative difference 2.48E-005)",
+            "case 437 (bspline VIso, tol 1E-05) new tolerance: native 2.716803660614705E-06, port 2.752285295048384E-05 (relative difference 2.48E-005)",
+            "case 443 (bspline UIso, tol 1E-05) edge tolerance: native 1.2208074707810643E-06, port 1.699962528627928E-06 (relative difference 4.79E-007)",
+            "case 443 (bspline UIso, tol 1E-05) new tolerance: native 1.2208074707810643E-06, port 1.699962528627928E-06 (relative difference 4.79E-007)",
+            "case 455 (bspline VIso, tol 1E-05) edge tolerance: native 4.709119795948464E-06, port 8.11408521347566E-06 (relative difference 3.40E-006)",
+            "case 455 (bspline VIso, tol 1E-05) new tolerance: native 4.709119795948464E-06, port 8.11408521347566E-06 (relative difference 3.40E-006)",
+            "case 456 (plane bspline, tol 1E-07) edge tolerance: native 3.753924669070062E-06, port 5.958136267297219E-06 (relative difference 2.20E-006)",
+            "case 456 (plane bspline, tol 1E-07) new tolerance: native 3.753924669070062E-06, port 5.958136267297219E-06 (relative difference 2.20E-006)",
+            "case 461 (bspline VIso, tol 0.001) edge tolerance: native 0.0007715854227490042, port 0.0008105241227275234 (relative difference 3.89E-005)",
+            "case 461 (bspline VIso, tol 0.001) new tolerance: native 0.0007715854227490042, port 0.0008105241227275234 (relative difference 3.89E-005)",
+            "case 470 (bspline UIso, tol 0.001) edge tolerance: native 0.0002716557300248012, port 0.00030107963466673344 (relative difference 2.94E-005)",
+            "case 470 (bspline UIso, tol 0.001) new tolerance: native 0.0002716557300248012, port 0.00030107963466673344 (relative difference 2.94E-005)",
+            "case 485 (bspline UIso, tol 0.001) edge tolerance: native 0.0006820083252377572, port 0.0008080678530618711 (relative difference 1.26E-004)",
+            "case 485 (bspline UIso, tol 0.001) new tolerance: native 0.0006820083252377572, port 0.0008080678530618711 (relative difference 1.26E-004)",
+            "case 494 (bspline VIso, tol 0.001) edge tolerance: native 2.164843443688154E-05, port 5.535441280001341E-05 (relative difference 3.37E-005)",
+            "case 494 (bspline VIso, tol 0.001) new tolerance: native 2.164843443688154E-05, port 5.535441280001341E-05 (relative difference 3.37E-005)",
+            "case 5 (bspline UIso, tol 1E-05) edge tolerance: native 7.90987527041863E-06, port 1.4501670799681019E-05 (relative difference 6.59E-006)",
+            "case 5 (bspline UIso, tol 1E-05) new tolerance: native 7.90987527041863E-06, port 1.4501670799681019E-05 (relative difference 6.59E-006)",
+            "case 503 (bspline UIso, tol 1E-05) edge tolerance: native 7.1984074775563044E-06, port 9.01962431792496E-06 (relative difference 1.82E-006)",
+            "case 503 (bspline UIso, tol 1E-05) new tolerance: native 7.1984074775563044E-06, port 9.01962431792496E-06 (relative difference 1.82E-006)",
+            "case 506 (bspline UIso, tol 0.001) edge tolerance: native 0.0007671460561898483, port 0.0008516414028025652 (relative difference 8.45E-005)",
+            "case 506 (bspline UIso, tol 0.001) new tolerance: native 0.0007671460561898483, port 0.0008516414028025652 (relative difference 8.45E-005)",
+            "case 539 (bspline VIso, tol 1E-05) edge tolerance: native 3.4170633020726055E-06, port 3.6386329034480963E-06 (relative difference 2.22E-007)",
+            "case 539 (bspline VIso, tol 1E-05) new tolerance: native 3.4170633020726055E-06, port 3.6386329034480963E-06 (relative difference 2.22E-007)",
+            "case 593 (bspline VIso, tol 0.001) edge tolerance: native 5.301800450649649E-05, port 0.0004920000475872212 (relative difference 4.39E-004)",
+            "case 593 (bspline VIso, tol 0.001) new tolerance: native 5.301800450649649E-05, port 0.0004920000475872212 (relative difference 4.39E-004)",
+            "case 599 (bspline UIso, tol 1E-05) edge tolerance: native 1.6579412832313048E-06, port 4.752729417717973E-06 (relative difference 3.09E-006)",
+            "case 599 (bspline UIso, tol 1E-05) new tolerance: native 1.6579412832313048E-06, port 4.752729417717973E-06 (relative difference 3.09E-006)",
+            "case 83 (bspline UIso, tol 0.001) edge tolerance: native 0.00036557053357179386, port 0.0003971202212358211 (relative difference 3.15E-005)",
+            "case 83 (bspline UIso, tol 0.001) new tolerance: native 0.00036557053357179386, port 0.0003971202212358211 (relative difference 3.15E-005)",
+            "case 86 (bspline VIso, tol 0.001) edge tolerance: native 0.0002474848730652851, port 0.0005275827110284666 (relative difference 2.80E-004)",
+            "case 86 (bspline VIso, tol 0.001) new tolerance: native 0.0002474848730652851, port 0.0005275827110284666 (relative difference 2.80E-004)");
         int aCompared = 0, aReparam = 0, aAlready = 0, aFailed = 0;
         for (int c = 0; c < 600; c++)
         {
@@ -440,15 +538,18 @@ public class ApproxSameParameterOracleTests(ITestOutputHelper output)
             }
             else if (SameP.IsDone)
             {
+                // As BRepLib chooses (kernel lane SPM): the fit or the given curve by OCCT's sampled figures, the one kept
+                // stated by its distance measured on every knot span where the samples fall short
                 double tolreached = SameP.TolReached();
-                if (tolreached <= error)
+                if (SameP.SampledTolReached() <= error)
                 {
                     aPortPC = SameP.Curve2d()!;
                     maxdist = Max(maxdist, tolreached);
                 }
                 else
                 {
-                    maxdist = Max(maxdist, error);
+                    double measured = SameParameterDeviation.Of(HC, HC2d, HS, aCase.First, aCase.Last);
+                    maxdist = Max(maxdist, measured <= error ? error : 1.05 * measured);
                 }
                 aReparam++;
             }

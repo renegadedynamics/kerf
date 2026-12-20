@@ -5,7 +5,7 @@ item	extruded supports 0
 	extruded supports 0: Add index: port 2
 	extruded supports 0: Add index: port 3
 	extruded supports 0: outcome: port done
-	extruded supports 0: face: port 62 lines, SHA-256 B9334274A3FF5E7A; native 
+	extruded supports 0: face: port 62 lines, SHA-256 E34390559E20823D; native 
 	tape: diverges at step 59, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 27710A30
 	extruded supports 0: G0Error: port 3F4AAEB953C4C32B (0.0008142857473441891)
 	extruded supports 0: G1Error: port 3FBB0A6D2332AD86 (0.10562784299206926)
