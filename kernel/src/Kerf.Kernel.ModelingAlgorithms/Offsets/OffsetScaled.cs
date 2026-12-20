@@ -161,8 +161,9 @@ public static partial class OffsetOperations
             }
             if (localShape.AllSolids().Length > 0)
             {
-                // Scaled by a power of two, the volume is the scaled run's times 2^-3k to round-off; anything else is a fault of
-                // the scaling, never handed on
+                // A sanity check of the scaling, not of the result (the validity check and the operation's own checks, at the
+                // caller's size, are that): scaled by a power of two, the volume is the scaled run's times 2^-3k to round-off;
+                // anything else is a fault of the scaling, never handed on
                 double scaledVolume = Volume(localShape) * inverse * inverse * inverse, back = Volume(home.Shape);
                 if (!(Math.Abs(back - scaledVolume) <= 1e-9 * Math.Abs(scaledVolume)))
                 {
@@ -212,15 +213,19 @@ public static partial class OffsetOperations
             return note.WithValue("exponent", k).WithValue("factor", Math.ScaleB(1.0, k));
         }
 
-        /// <summary><paramref name="made"/> with <paramref name="note"/> after its diagnostics (none for null).</summary>
-        internal static Result<ShapeWithHistory<T>> Noted<T>(Result<ShapeWithHistory<T>> made, Diagnostic? note)
+        /// <summary>
+        /// <paramref name="made"/> with <paramref name="note"/> after its diagnostics, and after it <paramref name="retryRefused"/>,
+        /// why the retry's result was refused: an error after a failure, a warning on a result given unchecked.
+        /// </summary>
+        internal static Result<ShapeWithHistory<T>> Noted<T>(Result<ShapeWithHistory<T>> made, Diagnostic note, Diagnostic? retryRefused = null)
             where T : struct, IShape<T>
         {
-            if (note is null)
-            {
-                return made;
-            }
             ImmutableArray<Diagnostic> diagnostics = [.. made.Diagnostics, note];
+            if (retryRefused is not null)
+            {
+                Diagnostic said = retryRefused with { Message = "The retry on the scaled copy, scaled back, was refused: " + retryRefused.Message };
+                diagnostics = diagnostics.Add(made.IsSuccess && said.IsError ? said with { Severity = Severity.Warning } : said);
+            }
             if (made.TryGetValue(out ShapeWithHistory<T>? value))
             {
                 return Result<ShapeWithHistory<T>>.Success(value, diagnostics);

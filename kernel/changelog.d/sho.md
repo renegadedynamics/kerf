@@ -9,4 +9,7 @@
   New info `offset.scaled` (values `exponent` and `factor`, never a length) says the retry was used, or, after a
   failure, that it failed too (CHE900 by 1e-2 and 1e-4 stay refused); unchecked (`CheckResult = false`), a small part's
   result is checked valid so its invalid solid can be retried, and is said with `offset.scaled` as a warning where the
-  retry failed too. Parts 10 across or more, and every first run that succeeds, are unchanged.
+  retry failed too. The retry's result passes every check a first run's does at the part's own size, unchecked too
+  (except that faces that meet are never retried). Parts 10 across or more, and every first run that succeeds, are
+  unchanged. CHE900 by 1e-3 is a knife edge: moved by 0.1 to 1000 it fails at its own size and scaled (decision 98502's
+  pipe fits aren't monotone); plain small boxes build anywhere from the origin to 1e4 away.

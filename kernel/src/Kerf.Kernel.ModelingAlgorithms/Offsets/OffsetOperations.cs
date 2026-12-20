@@ -334,6 +334,9 @@ public static partial class OffsetOperations
     {
         Result<ShapeWithHistory<T>> Build(OffsetOptions o, IProgress<double>? p) => rebuild(input, openings, distance, o, p);
         Result<ShapeWithHistory<T>> made = Build(options, progress);
+        Diagnostic? wrong = null, unverified = null;
+        bool meetFound = false;
+        Diagnostic? meetCache = null;
         if (!options.CheckResult)
         {
             // Decision 99201: unchecked, a part small enough to be retried scaled is still checked valid, so an engine's
@@ -341,15 +344,12 @@ public static partial class OffsetOperations
             return Scaled.Exponent(input) is not { } exponent ? made
                 : made.TryGetValue(out ShapeWithHistory<T>? raw) && Validity.Problem(raw.Shape.AsShape(), what) is null ? made
                 : !made.IsSuccess && !Scaled.Retryable(made.Error) ? made
-                : Scaled.Attempt(input, openings, distance, options, exponent, what, rebuild, cancellationToken) is { } fixedUp
-                    ? fixedUp.Taken()
-                    : Scaled.Noted(made, Scaled.FailedToo(exponent, what, invalidKept: made.IsSuccess));
+                : UncheckedRetry(exponent);
         }
         // Decision 2900: the checks after the build (the crossing check's walks above all) hear the operation's Cancel too
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         Cancellation.ThrowIfRequested(cancellationToken);
-        Diagnostic? wrong = null, unverified = null;
         if (made.TryGetValue(out ShapeWithHistory<T>? built) && (wrong = Wrong(built, options.Join, out unverified)) is null)
         {
             return unverified is null ? made : Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, unverified]);
@@ -365,19 +365,38 @@ public static partial class OffsetOperations
         // its result scaled back and checked here, at the caller's size, as the first was; where that fails too, the first
         // failure stands, with a note that the retry was made. Not where faces facing each other meet: that is the failure's
         // reason at any scale
-        bool meetFound = false;
-        Diagnostic? meetCache = null;
-        Diagnostic? scaledToo = null;
         if (Scaled.Exponent(input) is { } k && Scaled.Retryable(wrong ?? made.Error) && Meet() is null)
         {
-            if (Scaled.Attempt(input, openings, distance, options, k, what, rebuild, cancellationToken) is { } scaled
-                && Wrong(scaled.Made, options.Join, out Diagnostic? scaledUnverified) is null)
-            {
-                return scaled.Taken(Warned(scaledUnverified));
-            }
-            scaledToo = Scaled.FailedToo(k, what, invalidKept: false);
+            return ScaledRetry(k, FirstFailure);
         }
-        return Scaled.Noted(FirstFailure(), scaledToo);
+        return FirstFailure();
+
+        // Decision 99201: the retry on a copy scaled by 2^k, its result taken only where it passes every check a first run's
+        // does, here, at the caller's size (the validity check, then Wrong: the volumes, a face left out, the reach, faces
+        // that cross), checked or not, as it stands in for what the engine made; otherwise the first failure, the note that
+        // the retry failed too and, where the retry made something Wrong refused, why
+        Result<ShapeWithHistory<T>> ScaledRetry(int exponent, Func<Result<ShapeWithHistory<T>>> first)
+        {
+            Diagnostic? refusedScaled = null;
+            if (Scaled.Attempt(input, openings, distance, options, exponent, what, rebuild, cancellationToken) is { } scaled)
+            {
+                if ((refusedScaled = Wrong(scaled.Made, options.Join, out Diagnostic? scaledUnverified)) is null)
+                {
+                    return scaled.Taken(Warned(scaledUnverified));
+                }
+            }
+            Result<ShapeWithHistory<T>> standing = first();
+            return Scaled.Noted(standing, Scaled.FailedToo(exponent, what, invalidKept: standing.IsSuccess), refusedScaled);
+        }
+
+        // Unchecked (decision 99201): the retry hears the operation's Cancel in its checks too; faces that meet aren't retried
+        Result<ShapeWithHistory<T>> UncheckedRetry(int exponent)
+        {
+            cancellationToken = Cancellation.Effective(cancellationToken);
+            using Cancellation.Scope scope = Cancellation.Enter(cancellationToken);
+            Cancellation.ThrowIfRequested(cancellationToken);
+            return Meet() is null ? ScaledRetry(exponent, () => made) : made;
+        }
 
         Result<ShapeWithHistory<T>> FirstFailure()
         {

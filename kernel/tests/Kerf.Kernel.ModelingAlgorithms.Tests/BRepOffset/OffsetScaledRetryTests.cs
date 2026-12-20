@@ -209,6 +209,68 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
+    // Far from the origin (the review's probe): the box 1.7e-3 across moved by d on each axis is scaled about the origin, so
+    // its copy is d 2^16 out; the wall is valid, in the part, and its volume within the tolerance asked times its area
+    // (1e-6 × 5e-6, about 1e-11, against 4.24e-10). Measured: 7e-14 relative at 1, 6e-9 at 1e4
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(1.0)]
+    [InlineData(10.0)]
+    [InlineData(100.0)]
+    [InlineData(1000.0)]
+    [InlineData(10000.0)]
+    public void A_small_box_far_from_the_origin_is_its_wall(double by)
+    {
+        Shape box = Scaled(Solid.Box(10, 10, 10).Value.Shape, 1e-4);
+        if (by != 0)
+        {
+            box = box.Transformed(Transform3D.Translation(new Vector3D(by, by, by)), copyGeometry: true).Value.Shape;
+        }
+        Solid part = (Solid)box.AllSolids()[0];
+        Face top = part.AllFaces().MaxBy(f => f.BoundsOrThrow(optimal: true).Minimum.Z);
+        foreach (bool check in new[] { true, false })
+        {
+            int runs = 0;
+            Result<ShapeWithHistory<Solid>> wall;
+            using (OffsetOperations.Scaled.OnRetry(_ => runs++))
+            {
+                wall = part.Hollow([top], -1e-4, new OffsetOptions { Tolerance = 1e-6, CheckResult = check });
+            }
+            Assert.True(wall.IsSuccess, Said(wall));
+            Assert.Equal(1, runs);
+            Shape made = wall.Value.Shape;
+            Assert.True(new Analyzer(made).IsValid());
+            double volume = Volume(made);
+            // within the tolerance over the wall's faces' area (about 5e-6 at this size)
+            double area = 0;
+            foreach (Face f in made.AllFaces())
+            {
+                var properties = new global::Kerf.Engine.Measurement.Properties();
+                global::Kerf.Engine.Measurement.MassPropertiesBuilder.SurfaceProperties(f, properties);
+                area += properties.Mass();
+            }
+            Assert.InRange(Math.Abs(volume - 424e-12), 0, 1e-6 * area);
+            Assert.Equal(volume, Volume(part.Intersect(made).Value.Shape), 1e-6 * area);
+            output.WriteLine(FormattableString.Invariant($"SHO far box by {by} check {check}: relative error {(volume - 424e-12) / 424e-12:G3}"));
+        }
+    }
+
+    // Unchecked, faces that meet aren't retried either
+    [Fact]
+    public void Faces_that_meet_are_not_retried_unchecked()
+    {
+        (Solid part, Face opening) = Box(1e-3);
+        int runs = 0;
+        Result<ShapeWithHistory<Solid>> wall;
+        using (OffsetOperations.Scaled.OnRetry(_ => runs++))
+        {
+            wall = part.Hollow([opening], -6e-3, new OffsetOptions { Tolerance = 1e-6, CheckResult = false });
+        }
+        output.WriteLine($"SHO box x1e-3 by 6e-3 unchecked: retries {runs}; {Said(wall)}");
+        Assert.Equal(0, runs);
+        Assert.Null(Note(wall));
+    }
+
     // A refusal of principle isn't retried: a small box's wall as thick as half its width
     [Fact]
     public void Faces_that_meet_are_not_retried()
