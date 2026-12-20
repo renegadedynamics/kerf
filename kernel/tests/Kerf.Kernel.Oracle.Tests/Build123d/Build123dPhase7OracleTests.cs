@@ -309,6 +309,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
         Tape.KnownItem("call 7: SolidTests.OffsetOrientationTests: cup", new Tape.TapePoint(64161, 582296, 816868805, 62480, 0), KnownCauses.StraightMitre);
+        Tape.KnownItem("call 71: FaceTests.SplitByPerimeter: sphere across the seam", new Tape.TapePoint(205270, 2532758, 4045857876, 191729, 0), KnownCauses.HonestSameParameter);
         Tape.KnownItem("call 87: Shape.ToSplines (reference primitives): cylinder", new Tape.TapePoint(392614, 4536698, 3173267608, 376207, 0), KnownCauses.ExactForms);
         Tape.KnownItem("call 88: Shape.ToSplines (reference primitives): cone", new Tape.TapePoint(392672, 4545687, 1636270042, 376228, 0), KnownCauses.ExactForms);
         Tape.KnownItem("call 90: Shape.ToSplines (reference primitives): torus", new Tape.TapePoint(392788, 4556385, 2093959165, 376270, 0), KnownCauses.ExactForms);

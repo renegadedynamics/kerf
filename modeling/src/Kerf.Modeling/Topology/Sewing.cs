@@ -132,9 +132,23 @@ internal static class Sewing
     {
         var sources = new Dictionary<Shape, List<Edge>>(ShapeComparer.Same);
         var seen = new HashSet<Shape>(ShapeComparer.Same);
+        // Each given edge's given face, and each face of the result's given faces (decision 97003: the allowance is per face)
+        var faceOfGiven = new Dictionary<Shape, Face>(ShapeComparer.Same);
+        var givenOfFace = new Dictionary<Shape, List<Face>>(ShapeComparer.Same);
+        foreach (var face in faces)
+        {
+            var faceImages = sewn.History.Modified(face);
+            foreach (var image in faceImages.Count > 0 ? faceImages : new[] { (Shape)face })
+            {
+                if (!givenOfFace.TryGetValue(image, out var givenList))
+                    givenOfFace[image] = givenList = [];
+                givenList.Add(face);
+            }
+        }
         foreach (var face in faces)
             foreach (var edge in face.SubShapes<Edge>())
             {
+                faceOfGiven.TryAdd(edge, face);
                 if (edge.IsDegenerate || !seen.Add(edge))
                     continue;
                 var images = sewn.History.Modified(edge);
@@ -188,14 +202,32 @@ internal static class Sewing
             var edge = (Edge)e;
             var own = sewn.FacesOf[e];
             var vertices = edge.SubShapes<Vertex>().Select(v => (v.Point, v.Tolerance)).ToList();
-            double Allowed(Point3D p) => vertices.Where(v => v.Point.DistanceTo(p) <= v.Tolerance).Select(v => v.Tolerance).Append(edge.Tolerance).Max();
+            // Measured against the tolerance the given edges had, not the one the sewn edge states: the kernel's
+            // SameParameter now states a sewn edge's distance itself (kernel decision 97001), so an edge lying past the
+            // given tolerances states it already, and only the tolerance asked can accept or refuse it (decision 97003)
+            // Per face: the given edges sewn into this one that lay on that face's given face (an edge given 0.06 on one
+            // side and 2e-7 on the other lies within 0.06 of the first face only); the largest of all where none is found
+            double allGiven = sources[e].Max(s => s.Tolerance);
+            var givenOn = own.Select(f => givenOfFace.TryGetValue(f, out var gs)
+                ? sources[e].Where(s => faceOfGiven.TryGetValue(s, out var gf) && gs.Any(g => g.IsSame(gf))).Select(s => s.Tolerance).DefaultIfEmpty(allGiven).Max()
+                : allGiven).ToList();
+            double given = givenOn.Min();
+            double Near(Point3D p) => vertices.Where(v => v.Point.DistanceTo(p) <= v.Tolerance).Select(v => v.Tolerance).DefaultIfEmpty(0).Max();
+            double Allowed(Point3D p) => Math.Max(Near(p), given);
             // A seam's face is listed twice: its second use is measured with the edge reversed, which reads the face's
             // other curve on it (review 2 of TRA: both uses read the same curve before)
             var used = new HashSet<Shape>(ShapeComparer.Same);
             var deviations = own.Select(f => SameParameter(used.Add(f) ? edge : edge.Reversed(), f)).ToList();
             var knots = deviations.SelectMany(d => d.Knots).Take(200_000).ToList();
             double Deviation(double t, Point3D p) => deviations.Max(d => d.Deviation(t, p));
-            var (past, where, cut) = SewingGaps.Largest(edge, (t, p) => Deviation(t, p) - Allowed(p), knots);
+            double Past(double t, Point3D p)
+            {
+                double near = Near(p), worst = double.NegativeInfinity;
+                for (int i = 0; i < deviations.Count; i++)
+                    worst = Math.Max(worst, deviations[i].Deviation(t, p) - Math.Max(near, givenOn[i]));
+                return worst;
+            }
+            var (past, where, cut) = SewingGaps.Largest(edge, Past, knots);
             capped |= cut;
             if (!(past > 0))
                 continue;
@@ -231,8 +263,8 @@ internal static class Sewing
                 double off = cut2 ? Math.Max(distance, past + Allowed(where)) : distance;
                 var point = cut2 ? where : at2;
                 throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SewInconsistent, string.Create(CultureInfo.InvariantCulture,
-                        $"The sewing made an edge {(cut2 ? "at least " : "")}{off:G3} mm from its own faces (at {Formatting.Point(point)}), past the {edge.Tolerance:G3} it states, {(cut2 ? "and it has too many spans to measure in full, so no tolerance known to cover it can be given" : $"and {Margin} times that is past the sewing tolerance of {tolerance:G3} mm asked, so its tolerance isn't raised to cover it")}: the result would understate its tolerance, so it isn't returned. It closed a gap of {gaps[e]:G3} there; give a smaller sewing tolerance to leave it open, or make the faces meet."))
-                    .WithValue("distance", off).WithValue("tolerance", edge.Tolerance).WithValue("gap", gaps[e]).WithValue("capped", cut2 ? 1 : 0)
+                        $"The sewing made an edge {(cut2 ? "at least " : "")}{off:G3} mm from its own faces (at {Formatting.Point(point)}), past the {given:G3} the edges sewn into it had on its tightest face, {(cut2 ? "and it has too many spans to measure in full, so no tolerance known to cover it can be given" : $"and {Margin} times that is past the sewing tolerance of {tolerance:G3} mm asked, so its tolerance isn't raised to cover it")}: the result would understate its tolerance, so it isn't returned. It closed a gap of {gaps[e]:G3} there; give a smaller sewing tolerance to leave it open, or make the faces meet."))
+                    .WithValue("distance", off).WithValue("tolerance", given).WithValue("gap", gaps[e]).WithValue("capped", cut2 ? 1 : 0)
                     .WithValue("x", point.X).WithValue("y", point.Y).WithValue("z", point.Z).WithShapes([e, .. own.Select(f => (Shape)f)])]);
             }
             raises.Add((edge, raise));
@@ -243,7 +275,7 @@ internal static class Sewing
         if (over.Count == 0 && raises.Count == 0)
             return (null, raises);
         string raisedText = raises.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
-            $" {raises.Count} sewn edge{(raises.Count == 1 ? "" : "s")} lay further from {(raises.Count == 1 ? "its" : "their")} own faces than the tolerance the sewing gave {(raises.Count == 1 ? "it" : "them")}, up to {farthest:G3} mm{(raisedWithin > 0 ? $" ({raisedWithin} of them sewn within the given edges' own tolerances)" : "")}{(alongCount > 0 ? $" ({alongCount} of them lying along their 3D curves within the tolerance asked, {alongApart:G3} mm at most, their curves on a face tracing the same curves at another pace)" : "")}: raised to state it ({Margin} times the distance, up to {raises.Max(r => r.Tolerance):G3} mm{(raises.Max(r => r.Tolerance) > tolerance ? $", past the {tolerance:G3} mm asked, {raises.Max(r => r.Tolerance) / tolerance:G3} times it" : "")}). A raised tolerance is a wider fuzz: later Booleans and checks treat anything within it of those edges as touching them, and features smaller than about ten times it near those edges may be lost.");
+            $" {raises.Count} sewn edge{(raises.Count == 1 ? "" : "s")} lay further from {(raises.Count == 1 ? "its" : "their")} own faces than the tolerances of the edges sewn into {(raises.Count == 1 ? "it" : "them")}, up to {farthest:G3} mm{(raisedWithin > 0 ? $" ({raisedWithin} of them sewn within the given edges' own tolerances)" : "")}{(alongCount > 0 ? $" ({alongCount} of them lying along their 3D curves within the tolerance asked, {alongApart:G3} mm at most, their curves on a face tracing the same curves at another pace)" : "")}: raised to state it ({Margin} times the distance, up to {raises.Max(r => r.Tolerance):G3} mm{(raises.Max(r => r.Tolerance) > tolerance ? $", past the {tolerance:G3} mm asked, {raises.Max(r => r.Tolerance) / tolerance:G3} times it" : "")}). A raised tolerance is a wider fuzz: later Booleans and checks treat anything within it of those edges as touching them, and features smaller than about ten times it near those edges may be lost.");
         string closedText = over.Count == 0
             ? "The sewing closed no gap past the faces' own tolerances."
             : string.Create(CultureInfo.InvariantCulture,

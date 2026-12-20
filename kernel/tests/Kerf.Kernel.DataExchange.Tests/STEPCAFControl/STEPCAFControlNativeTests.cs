@@ -323,5 +323,9 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         "step_testdata_step_bug27693_cornetta-step.stp AP214IS",
         // the same, as the reads (STEPControlNativeTests)
         "step_testdata_step_trj6_b1-ec-214.stp AP214IS", "step_testdata_step_trj8_b1-ec-214.stp AP214IS",
+        // lane SPM's fit by pieces (fix/same-parameter-honest): the read's healing fits a curve on a face that one fit left
+        // above the tolerance asked again in pieces cut at its kinks, and keeps it because it lies closer; written with 10
+        // entities more (7,093 against 7,083); without the fit by pieces the write is byte-identical to native's
+        "step_testdata_step_trj4_k1_geo-ac-214.stp AP214IS",
     };
 }
