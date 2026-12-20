@@ -1983,6 +1983,25 @@ patch's `PointDeviations`), stays a `double`: there is nothing to sample, and it
 smallest figure (a sweep's `TightestRadius`) stays a `double` too, as `Proved` and `AtLeast` read the other way round
 for it.
 
+**A measured figure covers its own rounding** (decision 98701). Every `Measured` figure is the largest the measure found
+plus an allowance for the rounding of the points it was taken between: 32 ε of the largest coordinate of what was
+measured (its poles, or its box) plus 8 ε of the figure itself, ε = 2⁻⁵². Near the origin that is invisible (a 100 mm part:
+about 7e-13 mm); 1e6 mm from the origin it is about 7e-9 mm, the size of the rounding there. So an exact result far from
+the origin states a few nanometres, not 0, and no other measure of the same thing, which rounds as much, reads more than
+the figure. Your own measures can use the same rule: `Figure.Measured(largest, scale)` states a figure through it, and
+`Figure.RoundingAllowance(largest, scale)` is the allowance alone.
+
+```csharp
+var far = Figure.Measured(0, 1e6);              // 7.1e-09 (Measured): rounding at 1e6 mm from the origin
+double near = Figure.RoundingAllowance(0, 100); // 7.1e-13 mm for a part within 100 mm of the origin
+```
+
+Since 0.13.0 every figure that was `AtLeast` because its sampling was coarse is `Measured` (decision 98702): projected and
+section curves, the loft's pairing, rail, centerline, overshoot and moved-section figures, a bridge's largest curvature
+and a network surface's deviations and ripple. Two stay `AtLeast`, and say so: an opening's gap where sewing's sampling of
+an edge was capped (its message says "at least: its sampling was capped"), and an edge's distance from its faces where a
+point was proved beyond its tolerance (the distance proved reached, a lower bound by nature).
+
 ### Tolerances: the size rule, scopes and overrides
 
 Every default tolerance in Kerf.Modeling comes from one rule per type of operation (decision 97801):
