@@ -12,7 +12,7 @@ internal static partial class ControlledLoft
     // The measure's samples: across each interval of a column's u, along each span, and golden-section steps about a peak
     private const int OvershootAcross = 8;
     private const int OvershootAlong = 12;
-    private const int GoldenSteps = 10;
+    private const int GoldenSteps = 24;
     // Bisection steps to where two sections' coordinates cross (a 2^-20 share of a sample's interval)
     private const int CrossingSteps = 20;
 
@@ -542,7 +542,9 @@ internal static partial class ControlledLoft
         WarningLog.Raise(warning);
     }
 
-    // A function's largest value on [lo, hi] by golden section, from a known value at `start`
+    // A function's largest value on [lo, hi] by golden section, from a known value at `start`; its figure the largest seen
+    // plus what it could still rise in the last bracket at the steepest slope seen from the start (a peak at a kink rises
+    // linearly to its top: decision 98702)
     private static (double X, double F) GoldenMax(Func<double, double> f, double lo, double hi, double start, double value)
     {
         const double r = 0.6180339887498949;
@@ -551,6 +553,7 @@ internal static partial class ControlledLoft
             return best;
         double a = hi - r * (hi - lo), b = lo + r * (hi - lo);
         double fa = f(a), fb = f(b);
+        double slope = Math.Max(a != start ? Math.Abs(fa - value) / Math.Abs(a - start) : 0, b != start ? Math.Abs(fb - value) / Math.Abs(b - start) : 0);
         for (int i = 0; ; i++)
         {
             if (fa > best.F)
@@ -558,7 +561,7 @@ internal static partial class ControlledLoft
             if (fb > best.F)
                 best = (b, fb);
             if (i == GoldenSteps)
-                return best;
+                return (best.X, best.F + (double.IsFinite(slope) ? slope * (hi - lo) : 0));
             if (fa > fb)
             {
                 (hi, b, fb) = (b, a, fa);

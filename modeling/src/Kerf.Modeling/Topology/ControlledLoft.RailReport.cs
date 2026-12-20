@@ -109,6 +109,27 @@ internal static partial class ControlledLoft
         // The jump in curvature across a middle section, where its map is slope-continuous only (a Möbius span's end)
         double jump = 0;
         var firstBreak = -1;
+        // What the jump, a relative curvature, rounds with (decision 98701): the shortest span of the faces beside the rail
+        // across and along, their largest degree
+        double jumpSpan = 0;
+        int jumpDegree = 2;
+        foreach (var column in beside)
+        {
+            jumpDegree = Math.Max(jumpDegree, Math.Max(column.Basis.Degree, column.VBasis.Degree));
+            foreach (var curve in column.Curves)
+            {
+                var (knots, _) = curve.Basis.Distinct();
+                for (int a = 0; a + 1 < knots.Length; a++)
+                {
+                    // Its polyline through its middle; spans under a billionth of the size are knots within rounding
+                    var middle = curve.PointAt(0.5 * (knots[a] + knots[a + 1]));
+                    double length = curve.PointAt(knots[a]).DistanceTo(middle) + middle.DistanceTo(curve.PointAt(knots[a + 1]));
+                    if (length > 1e-9 * size)
+                        jumpSpan = jumpSpan > 0 ? Math.Min(jumpSpan, length) : length;
+                }
+            }
+        }
+        double jumpScale = PatchBuilder.CurvatureScale(scale, size, jumpSpan, jumpDegree);
         // Measured across each face (decision 98702): on every span of its basis across (its knots in u), at the degree plus
         // two places a span (five at least), every local largest refined
         foreach (var cut in rail.Cuts.Where(x => v.Take(count).Any(vs => Math.Abs(vs - x) < 1e-12)))
@@ -121,7 +142,7 @@ internal static partial class ControlledLoft
                 }
                 var (knots, _) = column.Basis.Distinct();
                 var (here, _) = DenseMeasure.LargestAt(Jump, DenseMeasure.Sites(0, 1, knots, Math.Max(4, column.Basis.Degree + 2)),
-                                                       Figure.RoundingAllowance(0, PatchBuilder.CurvatureScale(scale, size)));
+                                                       Figure.RoundingAllowance(0, jumpScale));
                 if (here > jump)
                     (jump, firstBreak) = (here, Array.FindIndex(v, vs => Math.Abs(vs - cut) < 1e-12));
             }
@@ -141,7 +162,7 @@ internal static partial class ControlledLoft
             TrimmedEnd = rail.TrimmedEnd,
             Strain = new Figure(strain, FigureBasis.Estimate),
             ParameterSpread = Figure.Measured(spread, scale),
-            CurvatureJump = Figure.Measured(jump, PatchBuilder.CurvatureScale(scale, size)),
+            CurvatureJump = Figure.Measured(jump, jumpScale),
             Fitted = rail.Fitted,
         };
     }

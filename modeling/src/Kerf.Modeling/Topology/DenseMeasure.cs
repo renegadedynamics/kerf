@@ -13,6 +13,9 @@ internal static partial class DenseMeasure
     // Samples along a whole measure at least, each local largest then refined (decision 3318)
     internal const int MeasureSamples = 128;
 
+    // Brent's steps a peak under a measure's share is first refined by (decision 98702)
+    internal const int CoarseSteps = 10;
+
     // Points a span at least, a measure's part between two breaks
     internal const int SpanPoints = 8;
 
@@ -398,9 +401,11 @@ internal static partial class DenseMeasure
     /// the level below which a peak can't matter, such as rounding's). Infinite where the function is NaN anywhere taken.
     /// The caller's cancellation is honored between points. A <paramref name="precision"/> above 0 finds each peak's place to
     /// that share of its bracket (two sites' width), its value to about the square of it: a measure whose points are costly
-    /// stops there rather than at rounding. A <paramref name="share"/> above 0 raises the floor to that share of the largest
-    /// sampled: a producer whose sites are several a span states it as the share below which a peak can't rise to the
-    /// largest between two of them.
+    /// stops there rather than at rounding. A <paramref name="share"/> above 0 refines a peak sampled under that share of
+    /// the largest so far coarsely first (<see cref="CoarseSteps"/> steps), and fully only where it climbs past the share:
+    /// every peak is refined (a polynomial span can peak several times above its samples, so no peak is skipped), the
+    /// costly full refinement kept for those that could matter. A peak's figure is never below its samples, and includes
+    /// what it could still rise in its last bracket at the samples' slope beside it.
     /// </summary>
     internal static (double Value, double At) LargestAt(Func<double, double> given, double[] sites, double floor = double.NegativeInfinity, double precision = 0, double share = 0)
     {
@@ -427,33 +432,80 @@ internal static partial class DenseMeasure
         for (int k = 1; k <= n; k++)
             if (values[k] > best.Value)
                 best = (values[k], sites[k]);
-        floor = Math.Max(floor, share * best.Value);
+        // Every local largest at or above the floor: each refined by Brent's method between its neighbors, its figure the
+        // largest seen plus what it could still rise in its last bracket at the steepest slope the samples beside it show (a peak at a kink rises linearly, not quadratically, to its top). A peak sampled under the
+        // share of the largest sampled is refined coarsely (CoarseSteps of Brent's), and fully only where it, with its possible
+        // rise, climbs past the share of the largest so far (decision 98704: every peak, no share floor)
+        var peaks = new List<int>();
         for (int k = 0; k <= n; k++)
         {
             double left = k > 0 ? values[k - 1] : double.NegativeInfinity, right = k < n ? values[k + 1] : double.NegativeInfinity;
             if (values[k] < left || values[k] < right || (values[k] == left && values[k] == right) || values[k] < floor)
                 continue;
-            if ((k & 15) == 15)
-                Cancellation.ThrowIfRequested(cancel);
-            double lo = sites[Math.Max(0, k - 1)], hi = sites[Math.Min(n, k + 1)];
-            var found = BrentLargestAt(F, lo, hi, sites[k], values[k], precision * (hi - lo));
-            if (found.Value > best.Value)
-                best = found;
+            peaks.Add(k);
         }
+        // In the sites' order (a measure's feet are found from its last: Near), those sampled at or above the share first,
+        // then the rest
+        double level = share * best.Value;
+        int done = 0;
+        foreach (bool upper in new[] { true, false })
+            foreach (int k in peaks)
+            {
+                if ((values[k] >= level) != upper)
+                    continue;
+                if ((++done & 15) == 15)
+                    Cancellation.ThrowIfRequested(cancel);
+                double lo = sites[Math.Max(0, k - 1)], hi = sites[Math.Min(n, k + 1)];
+                double slope = 0;
+                if (k > 0 && sites[k] > sites[k - 1])
+                    slope = Math.Max(slope, Math.Abs(values[k] - values[k - 1]) / (sites[k] - sites[k - 1]));
+                if (k < n && sites[k + 1] > sites[k])
+                    slope = Math.Max(slope, Math.Abs(values[k + 1] - values[k]) / (sites[k + 1] - sites[k]));
+                if (!upper)
+                {
+                    var coarse = RefinePeak(F, lo, hi, sites[k], values[k], slope, 0, CoarseSteps);
+                    if (coarse.Value < share * best.Value)
+                    {
+                        // Refined coarsely, with what it could still rise, it stays under the share: kept as found so (no less
+                        // than its samples, its rise included)
+                        if (coarse.Value > best.Value)
+                            best = coarse;
+                        continue;
+                    }
+                }
+                var found = RefinePeak(F, lo, hi, sites[k], values[k], slope, precision * (hi - lo), 60);
+                if (found.Value > best.Value)
+                    best = found;
+            }
         return unmeasured ? (double.PositiveInfinity, best.At) : best;
     }
 
     // Brent's minimization of -f on [a, b] from x (golden sections and parabolic steps), returning the largest f seen
     internal static double BrentLargest(Func<double, double> f, double a, double b, double x, double fx) => BrentLargestAt(f, a, b, x, fx).Value;
 
-    // Brent's minimization of -f on [a, b] from x, returning the largest f seen and where
     // A peak's place is found to within `absolute` in x (0: Brent's own 1e-10 relative, 1e-12 absolute); its value then to
     // the square of that, as a smooth largest is flat about its peak
     internal static (double Value, double At) BrentLargestAt(Func<double, double> f, double a, double b, double x, double fx, double absolute = 0)
     {
+        var (value, at, _) = BrentBracket(f, a, b, x, fx, absolute, 60);
+        return (value, at);
+    }
+
+    // Brent's steps on a peak (at most `steps`), then its figure: the largest seen plus the slope given times the bracket left,
+    // what the function could still rise there were the peak a kink (decision 98702: a located peak may otherwise sit below
+    // the truth by its slope times the bracket); never less than the value sampled
+    internal static (double Value, double At) RefinePeak(Func<double, double> f, double a, double b, double x, double fx, double slope, double absolute, int steps)
+    {
+        var (value, at, width) = BrentBracket(f, a, b, x, fx, absolute, steps);
+        return (Math.Max(fx, value + (double.IsFinite(slope) ? slope * width : 0)), at);
+    }
+
+    // Brent's minimization of -f on [a, b] from x, at most `steps` steps: the largest f seen, where, and the bracket's width left
+    internal static (double Value, double At, double Width) BrentBracket(Func<double, double> f, double a, double b, double x, double fx, double absolute, int steps)
+    {
         const double golden = 0.3819660112501051, relative = 1e-10;
         double w = x, v = x, fw = -fx, fv = -fx, fxm = -fx, d = 0, e = 0, largest = fx, at = x;
-        for (int iteration = 0; iteration < 60; iteration++)
+        for (int iteration = 0; iteration < steps; iteration++)
         {
             double m = 0.5 * (a + b), tol1 = Math.Max(relative * Math.Abs(x) + 1e-12, 0.5 * absolute), tol2 = 2 * tol1;
             if (Math.Abs(x - m) <= tol2 - 0.5 * (b - a))
@@ -506,7 +558,7 @@ internal static partial class DenseMeasure
                     (v, fv) = (u, fu);
             }
         }
-        return (largest, at);
+        return (largest, at, b - a);
     }
 
     internal static double ParameterNear(Curve3D curve, Interval range, Point3D p)
@@ -655,4 +707,47 @@ internal static partial class DenseMeasure
             most = Math.Max(most, Of(p));
         return most;
     }
+
+    /// <summary>The shortest chord of a curve's knot spans within its range (its whole chord where it has none): the span
+    /// length a curvature's rounding grows with (decision 98701).</summary>
+    internal static double ShortestSpan(Curve3D curve, Interval range)
+    {
+        var (knots, _) = Stretches(curve, range);
+        double[] at = [range.Minimum, .. knots, range.Maximum];
+        double shortest = double.PositiveInfinity;
+        double whole = 0;
+        var lengths = new double[at.Length - 1];
+        for (int k = 0; k + 1 < at.Length; k++)
+        {
+            // Its polyline through its middle (a closed curve's one span isn't its ends' chord, 0)
+            var (a, m, b) = (curve.Evaluate(at[k]), curve.Evaluate(0.5 * (at[k] + at[k + 1])), curve.Evaluate(at[k + 1]));
+            lengths[k] = a.DistanceTo(m) + m.DistanceTo(b);
+            whole += lengths[k];
+        }
+        // Spans under a billionth of the whole are knots within rounding of one another, inside which nothing is measured
+        foreach (double length in lengths)
+            if (length > 1e-9 * whole)
+                shortest = Math.Min(shortest, length);
+        return double.IsFinite(shortest) ? shortest : 0;
+    }
+
+    /// <summary>A curve's degree (a B-spline's or Bézier's, a trimmed or offset curve's basis's; 3 for others).</summary>
+    internal static int DegreeOf(Curve3D curve) => curve switch
+    {
+        TrimmedCurve3D t => DegreeOf(t.BasisCurve),
+        OffsetCurve3D o => DegreeOf(o.BasisCurve) + 1,
+        BSplineCurve3D b => b.Degree,
+        BezierCurve3D z => z.Degree,
+        _ => 3,
+    };
+
+    /// <summary>A surface's larger degree (a B-spline's or Bézier's, a trimmed or offset surface's basis's; 3 for others).</summary>
+    internal static int DegreeOf(Surface surface) => surface switch
+    {
+        TrimmedSurface t => DegreeOf(t.BasisSurface),
+        OffsetSurface o => DegreeOf(o.BasisSurface) + 1,
+        BSplineSurface b => Math.Max(b.UDegree, b.VDegree),
+        BezierSurface z => Math.Max(z.UDegree, z.VDegree),
+        _ => 3,
+    };
 }

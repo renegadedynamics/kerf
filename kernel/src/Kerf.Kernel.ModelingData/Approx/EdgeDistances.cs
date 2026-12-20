@@ -31,7 +31,7 @@ internal sealed record EdgeDistance(Edge Edge, Figure Distance, double Tolerance
 internal static class EdgeDistances
 {
     // The largest coordinate magnitude of the placed curve's points at its ends and middle; 0 where it can't be evaluated
-    private static double Magnitude(Curve3D curve, in Placement placement, double first, double last)
+    internal static double Magnitude(Curve3D curve, in Placement placement, double first, double last)
     {
         double most = 0;
         foreach (double t in new[] { first, 0.5 * (first + last), last })

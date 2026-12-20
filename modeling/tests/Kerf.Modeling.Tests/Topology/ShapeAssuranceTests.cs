@@ -102,15 +102,17 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_Gordon_network_stated_at_least_reads_unverified_honestly()
+    public void A_Gordon_network_measured_on_every_span_reads_measured()
     {
+        // Its figure measured on every span of the curves and the surface, every peak refined (decision 98702): Measured
+        // as made, not Unverified as when it was stated at least
         var network = Network();
         var a = network.Assurance;
         Say("network", a);
         var face = Assert.Single(a.Faces);
         Assert.Equal(FigureReference.Curves, face.Against);
-        Assert.Equal(FigureBasis.AtLeast, face.Deviation.Basis);
-        Assert.Equal(AssuranceClass.Unverified, a.Class);
+        Assert.Equal(FigureBasis.Measured, face.Deviation.Basis);
+        Assert.Equal(AssuranceClass.Measured, a.Class);
     }
 
     [Fact]

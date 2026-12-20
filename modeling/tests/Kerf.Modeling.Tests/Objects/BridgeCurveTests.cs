@@ -192,7 +192,8 @@ public class BridgeCurveTests(ITestOutputHelper output)
         var b = new BridgeCurve(new BridgeEnd(new Line(P(0, 0), P(1, 0)).Edge, 1.0) { Continuity = GeometricContinuity.G3 },
                                 new BridgeEnd(new Line(P(4, 0), P(6, 0)).Edge, 0.0) { Continuity = GeometricContinuity.G3 });
         Assert.All(Poles(b), q => Assert.Equal(0, q.Y, 15));
-        Assert.Equal(0, b.Report.MaxCurvature.Value, 12);
+        // 0, raised by its rounding allowance (decision 98701)
+        Assert.InRange(b.Report.MaxCurvature.Value, 0, 1e-11);
         // Measured on its one span, every peak refined (decision 98702), even where it reads 0
         Assert.Equal(FigureBasis.Measured, b.Report.MaxCurvature.Basis);
         Assert.Equal(0, b.Report.Inflections);

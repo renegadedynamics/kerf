@@ -115,7 +115,15 @@ public static class EdgeFigures
             return new EdgeFigure(edge, new Figure(proved.Tolerance, FigureBasis.Estimate), proved.Tolerance, proved.Reason);
         }
 
-        return new EdgeFigure(edge, new Figure(Measured(edge, list), FigureBasis.Measured), proved.Tolerance, proved.Reason);
+        // Measured on every knot span, raised by its rounding (decision 98701): the edge's points' magnitude
+        return new EdgeFigure(edge, Figure.Measured(Measured(edge, list), Magnitude(edge)), proved.Tolerance, proved.Reason);
+    }
+
+    // What an edge's measure rounds with (decision 98701): its placed points' magnitude at its ends and middle
+    private static double Magnitude(in Edge edge)
+    {
+        Curve3D? curve = Tool.Curve(edge, out Placement placement, out double first, out double last);
+        return curve is null ? 0 : EdgeDistances.Magnitude(curve, placement, first, last);
     }
 
     // The largest |C(t) − S(c(t))| over every curve on a face (a seam's two), measured on every knot span (decision 97001)

@@ -5,6 +5,9 @@
 // of what the result reaches.
 using Kerf.Construction;
 using Kerf.Geometry;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit.Abstractions;
 
 namespace Kerf.Modeling.Tests.Objects;
@@ -211,14 +214,6 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         var plane = Face.FromSurface(new PlaneSurface(new CoordinateSystem(P(at.X + 5 * scale, at.Y, at.Z), new Direction3D(normal.X, normal.Y, normal.Z), DZ)),
                                      (new Interval(-2 * scale, 2 * scale), new Interval(-2 * scale, 12 * scale))).Value;
         var made = SectionCurve.Make(ridged, plane);
-        if (scale < 1 && !made.IsSuccess)
-        {
-            // The kernel's section of a ridge a hundredth of a mm across is off by 2e-4 at the ridge, past the 1e-6 floor:
-            // refused loudly, as on the base, which the measure finds (not a figure to state)
-            output.WriteLine($"scale {scale}: refused, {made.Error!.Message}");
-            Assert.Equal(ModelingDiagnostics.CurveInexact, made.Error!.Code);
-            return;
-        }
         Assert.True(made.IsSuccess, made.Error?.Message);
         var r = made.Value.Report;
         Assert.True(made.Value.Edge.TryGetCurve(out var curve, out var range));
@@ -430,13 +425,76 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         Assert.True(r.Deviation.Value <= tolerance, $"{r.Deviation.Value} past {tolerance}");
     }
 
+    // ---- The shared measure: every peak, the share only ordering the cost (the review's demonstration) ----
+
+    // A degree-9 polynomial on [0, 1] whose samples at i/11 are within about 1 but which reaches 6.69 at 0.031 (the review's)
+    private static readonly double[] Extremal = [1.0, 441.65908876412095, -11148.545679505874, 105723.95042846994, -514116.21771495155, 1433243.2691038405,
+                                                 -2381562.7328673215, 2330054.119939089, -1238146.6299945142, 275511.12769612955];
+
+    private static double Poly(double x)
+    {
+        double s = 0;
+        for (int i = Extremal.Length - 1; i >= 0; i--)
+            s = s * x + Extremal[i];
+        return s;
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.25)]
+    [InlineData(0.5)]
+    public void A_degree_9_span_peaking_far_above_its_samples_is_found_whatever_the_share(double share)
+    {
+        // Span [0, 1]: a smooth peak of 1. Span [1, 2]: 0.2 |p|, sampled at the degree plus two: its samples all under a
+        // quarter of the largest, its peak 1.34. The share only orders the refinement (coarse first): it skips nothing
+        double F(double t) => t <= 1 ? 0.2 + 0.8 * Math.Pow(Math.Sin(Math.PI * t), 2) : 0.2 * Math.Abs(Poly(t - 1));
+        var sites = DenseMeasure.Sites(0, 2, [1.0], 9 + 2);
+        var found = DenseMeasure.LargestAt(F, sites, double.NegativeInfinity, 1e-6, share);
+        double truth = 0;
+        for (int i = 0; i <= 2_000_000; i++)
+            truth = Math.Max(truth, F(2.0 * i / 2_000_000));
+        output.WriteLine($"share {share}: {found.Value:G9} at {found.At:G6}; truth {truth:G9}");
+        Assert.True(truth > 1.3, $"{truth}");
+        Assert.True(found.Value >= truth, $"{found.Value:G17} below {truth:G17}");
+        Assert.True(found.Value <= truth * (1 + 1e-5), "found, not overstated past its possible rise");
+    }
+
+    [Fact]
+    public void A_peak_at_a_kink_is_stated_no_lower_than_its_top()
+    {
+        // |t - c| reversed: a tent whose top lies between samples; a located peak is short of the top by its slope times
+        // the bracket left, which the figure adds back
+        const double c = 0.3141592653589793;
+        double F(double t) => 1 - 3 * Math.Abs(t - c);
+        var sites = DenseMeasure.Sites(0, 1, [], 7);
+        foreach (double precision in new[] { 0.0, 1e-6, 1e-3 })
+        {
+            var found = DenseMeasure.LargestAt(F, sites, double.NegativeInfinity, precision);
+            output.WriteLine($"precision {precision}: {found.Value:G17}");
+            Assert.True(found.Value >= 1, $"precision {precision}: {found.Value:G17} below the top, 1");
+        }
+    }
+
     // ---- The allowance: every measured figure through Figure.Measured ----
 
+    // Statements the syntax check allows, each with why: a file and a text the statement contains
+    private static readonly (string File, string Contains, string Why)[] Allowed =
+    [
+        ("KeptVolumes.cs", "new Figure(volume, EdgeStrips.MayNeedClosing", "KeptVolumes' own private record named Figure (a volume and a flag), not Kerf.Figure"),
+    ];
+
+    /// <summary>
+    /// Reads every C# file of the kernel's and Kerf.Modeling's sources as syntax (Roslyn) and fails on any way to state a
+    /// Measured figure other than <see cref="Figure.Measured"/>: the member <c>FigureBasis.Measured</c> anywhere but a
+    /// comparison or a pattern; a Figure made (<c>new Figure(…)</c>, or a target-typed <c>new(…)</c> whose arguments name a
+    /// basis) whose basis isn't a named basis other than Measured (a variable, another figure's <c>.Basis</c>, a cast, a
+    /// conditional naming Measured); a cast to <c>FigureBasis</c>; a <c>with</c> setting a figure's <c>Basis</c>; and
+    /// <c>using static</c> of <c>FigureBasis</c>. Line breaks, comments and spacing don't hide any of them. (Figure.Max
+    /// keeps the less sure basis and the larger value: from figures stated as allowed, it states nothing new.)
+    /// </summary>
     [Fact]
     public void Every_measured_figure_in_the_source_is_stated_through_the_shared_allowance()
     {
-        // From the test's folder up to the repository (Kerf.slnx), then every C# file of the kernel's and Kerf.Modeling's
-        // sources: a measured basis is only ever compared, never stated, outside Figure.Measured itself
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Kerf.slnx")))
             dir = dir.Parent;
@@ -449,19 +507,90 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
                 if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || Path.GetFileName(file) == "Figure.cs")
                     continue;
                 files++;
-                var lines = File.ReadAllLines(file);
-                for (int i = 0; i < lines.Length; i++)
+                var text = File.ReadAllText(file);
+                if (!text.Contains("Figure", StringComparison.Ordinal))
+                    continue;
+                var tree = CSharpSyntaxTree.ParseText(text);
+                var name = Path.GetFileName(file);
+                void Flag(SyntaxNode node, string what)
                 {
-                    var line = lines[i].Trim();
-                    if (line.StartsWith("//", StringComparison.Ordinal) || !line.Contains("FigureBasis.Measured", StringComparison.Ordinal))
-                        continue;
-                    var code = line.Split("//")[0];
-                    var stripped = code.Replace("== FigureBasis.Measured", "").Replace("!= FigureBasis.Measured", "").Replace("is FigureBasis.Measured", "");
-                    if (stripped.Contains("FigureBasis.Measured", StringComparison.Ordinal))
-                        offenders.Add($"{Path.GetRelativePath(dir.FullName, file)}:{i + 1}: {line}");
+                    var statement = node.AncestorsAndSelf().FirstOrDefault(a => a is StatementSyntax or MemberDeclarationSyntax) ?? node;
+                    var flat = string.Join(" ", statement.ToString().Split((char[])['\r', '\n', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries));
+                    if (Allowed.Any(x => x.File == name && flat.Contains(x.Contains, StringComparison.Ordinal)))
+                        return;
+                    offenders.Add($"{Path.GetRelativePath(dir.FullName, file)}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {what}: {flat[..Math.Min(160, flat.Length)]}");
                 }
+                foreach (var (node, what) in Bypasses(tree.GetRoot()))
+                    Flag(node, what);
             }
         Assert.True(files > 1000, $"only {files} files read");
         Assert.True(offenders.Count == 0, "Measured stated without Figure.Measured:\n" + string.Join("\n", offenders));
+    }
+
+    // The check itself, on the bypasses the review listed: each must be caught
+    [Theory]
+    [InlineData("var f = new Figure(x,\n    FigureBasis.Measured);")]
+    [InlineData("using static Kerf.FigureBasis;")]
+    [InlineData("var f = new Figure(x, (FigureBasis)3);")]
+    [InlineData("var f = new Figure(x, other.Basis);")]
+    [InlineData("Figure f = new(x, other.Basis);")]
+    [InlineData("var g = f with { Basis = b };")]
+    [InlineData("var f = new Figure(x, capped ? FigureBasis.AtLeast : FigureBasis.Measured);")]
+    [InlineData("var b = FigureBasis\n  .Measured;")]
+    public void The_source_check_catches_each_bypass(string code)
+    {
+        var tree = CSharpSyntaxTree.ParseText(code);
+        bool caught = Bypasses(tree.GetRoot()).Any();
+        Assert.True(caught, code);
+    }
+
+    private static bool NamedBasis(ExpressionSyntax e) => e switch
+    {
+        MemberAccessExpressionSyntax m => m.Expression.ToString() is "FigureBasis" or "Kerf.FigureBasis" && m.Name.Identifier.Text is "Exact" or "Proved" or "AtLeast" or "Estimate",
+        ConditionalExpressionSyntax c => NamedBasis(c.WhenTrue) && NamedBasis(c.WhenFalse),
+        ParenthesizedExpressionSyntax p => NamedBasis(p.Expression),
+        _ => false,
+    };
+
+    // Every way a source can state a Measured figure other than Figure.Measured (see the test above)
+    private static IEnumerable<(SyntaxNode Node, string What)> Bypasses(SyntaxNode root)
+    {
+        foreach (var node in root.DescendantNodes())
+        {
+            switch (node)
+            {
+                case UsingDirectiveSyntax u when u.StaticKeyword.Text == "static" && u.Name?.ToString().EndsWith("FigureBasis", StringComparison.Ordinal) == true:
+                    yield return (u, "using static FigureBasis");
+                    break;
+                case MemberAccessExpressionSyntax m when m.Name.Identifier.Text == "Measured" && m.Expression.ToString().Trim() is "FigureBasis" or "Kerf.FigureBasis":
+                    {
+                        // Allowed only compared: ==, !=, <, <=, >, >=, or a pattern (is, switch arm, relational)
+                        var parent = m.Parent;
+                        while (parent is ParenthesizedExpressionSyntax)
+                            parent = parent.Parent;
+                        bool compared = parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression) || b.IsKind(SyntaxKind.LessThanExpression)
+                                                                   || b.IsKind(SyntaxKind.LessThanOrEqualExpression) || b.IsKind(SyntaxKind.GreaterThanExpression) || b.IsKind(SyntaxKind.GreaterThanOrEqualExpression))
+                                        || parent is ConstantPatternSyntax or RelationalPatternSyntax
+                                        || parent?.Parent is IsPatternExpressionSyntax or SwitchExpressionArmSyntax or CasePatternSwitchLabelSyntax;
+                        if (!compared)
+                            yield return (m, "FigureBasis.Measured stated");
+                        break;
+                    }
+                case CastExpressionSyntax c when c.Type.ToString() is "FigureBasis" or "Kerf.FigureBasis":
+                    yield return (c, "a cast to FigureBasis");
+                    break;
+                case ObjectCreationExpressionSyntax o when o.Type.ToString() is "Figure" or "Kerf.Figure":
+                    if (o.ArgumentList is not { Arguments.Count: 2 } args || !NamedBasis(args.Arguments[1].Expression))
+                        yield return (o, "a Figure made with a basis that isn't named (nor Measured)");
+                    break;
+                case ImplicitObjectCreationExpressionSyntax i when i.ArgumentList.Arguments.Count == 2 && i.ArgumentList.Arguments[1].ToString().Contains("Basis", StringComparison.Ordinal):
+                    if (!NamedBasis(i.ArgumentList.Arguments[1].Expression))
+                        yield return (i, "a target-typed Figure made with a basis that isn't named");
+                    break;
+                case WithExpressionSyntax w when w.Initializer.Expressions.Any(e => e is AssignmentExpressionSyntax a && a.Left.ToString() == "Basis"):
+                    yield return (w, "a with setting Basis");
+                    break;
+            }
+        }
     }
 }

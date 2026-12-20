@@ -244,12 +244,14 @@ internal static class Bridges
         var range = curve.Range;
         var startReport = Measured(start.End, a, MeasuredFrame(curve, range.Minimum, 1), chord, 0);
         var endReport = Measured(end.End, b, MeasuredFrame(curve, range.Maximum, -1), chord, 1);
-        var (most, inflections) = n == 1 ? (0.0, 0) : Shape(curve, chord);
+        var (most, inflections, slowest) = n == 1 ? (0.0, 0, chord) : Shape(curve, chord);
         // A line's is an exact 0; else measured (decision 98702), raised by its rounding (decision 98701): a curvature from
         // the first and second derivatives of a Bézier of degree n on [0, 1] whose poles reach M rounds by about
-        // eps M (n² / chord² + 3 n k / chord), its derivatives' rounding (n eps M and n² eps M) over their sizes (about the
-        // chord, and k chord²)
-        double scale = poles.Max(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)))) * n * (n + 3 * most * chord) / (chord * chord);
+        // eps M (n² / v² + 3 n k / v), its derivatives' rounding (n eps M and n² eps M) over their sizes, v its slowest speed
+        // (|r'|, which a short weight makes far less than the chord) and k v² the second derivative's; four times that, for
+        // the differences of poles the derivatives are made of (a second difference reaches 4 M) and the evaluation's own
+        // steps (calibrated: MeasuredRoundingTests' slow Béziers read up to about half the allowance at one times)
+        double scale = 4 * poles.Max(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)))) * n * (n + 3 * most * slowest) / (slowest * slowest);
         return (edge, new BridgeReport(n, startReport, endReport, n == 1 ? new Figure(0, FigureBasis.Exact) : Figure.Measured(most, scale), inflections));
     }
 
@@ -491,7 +493,7 @@ internal static class Bridges
     /// The bridge's shape, sampled: refuses one that crosses or touches itself or stops (a cusp), and gives its largest
     /// curvature (refined about the largest sample) and its inflections.
     /// </summary>
-    private static (double MaxCurvature, int Inflections) Shape(EdgeCurve curve, double chord)
+    private static (double MaxCurvature, int Inflections, double Slowest) Shape(EdgeCurve curve, double chord)
     {
         var range = curve.Range;
         double T(int i, int count) => range.Minimum + (range.Maximum - range.Minimum) * i / count;
@@ -580,7 +582,7 @@ internal static class Bridges
                 if (gap <= TouchTolerance * chord)
                     throw Loops(at, (u - range.Minimum) / (range.Maximum - range.Minimum), "crosses or touches itself there");
             }
-        return (most, inflections);
+        return (most, inflections, slowest);
     }
 
     private static ModelingException Loops(Point3D p, double t, string what) =>

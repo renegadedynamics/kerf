@@ -678,8 +678,9 @@ public class ControlledLoftTests
         var solid = result.Value.Part.Solids().Single();
         Assert.Equal(hash, PolesHash(solid));
         Assert.Equal(volume, solid.Volume);
-        // The figure as before, raised by its rounding allowance (decision 98701)
-        Assert.InRange(result.Value.Report.PairingDeviation.Value, 0.2869258027382369, 0.2869258027382369 + 1e-13);
+        // The figure as before, raised by its rounding allowance (decision 98701) and what its peak could still rise in its
+        // last bracket (decision 98704)
+        Assert.InRange(result.Value.Report.PairingDeviation.Value, 0.2869258027382369, 0.2869258027382369 + 1e-10);
         var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         Assert.Equal("Between joined points 1 and 2, sections 1 and 2 are paired up to 28.7 % of the width between them from equal arc length: their exact curves don't run evenly together there. Connectors place points exactly where they matter.", warning.Message);
     }

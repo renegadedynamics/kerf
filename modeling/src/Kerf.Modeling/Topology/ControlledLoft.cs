@@ -1659,7 +1659,7 @@ internal static partial class ControlledLoft
                 var holds = far ? NearLimit * CurvatureTolerance : CurvatureTolerance;
                 // Judged on what the search found: the figure stated adds its rounding allowance (decision 98701), which this
                 // judgment already carries in holding a far loft to half the tolerance (decision 3271)
-                var found = bent - Figure.RoundingAllowance(0, PatchBuilder.CurvatureScale(ColumnsScale(allColumns), endSize));
+                var found = bent - Figure.RoundingAllowance(0, EndCurvatureScale(sections[s == 0 ? 0 : k - 1], allColumns, at));
                 if (found <= holds)
                     continue;
                 var why = far
@@ -3582,9 +3582,9 @@ internal static partial class ControlledLoft
             // The proved bound is Proved: the Taylor models' rounding is audited (ColumnsProved, decisions 3207 and 98203)
             report = report with
             {
-                // Raised by their rounding (decision 98701): a relative curvature's, the loft's poles' magnitude over the section's size
-                CurvatureFromRequested = Figure.Measured(largest, PatchBuilder.CurvatureScale(ColumnsScale(columns), section.Size)), CurvatureFromRequestedAt = at,
-                CurvatureAlongSection = Figure.Measured(alongEdge, PatchBuilder.CurvatureScale(ColumnsScale(columns), section.Size)), CurvatureAlongSectionAt = alongAt, Proved = proved,
+                // Raised by their rounding (decision 98701): a relative curvature's (EndCurvatureScale)
+                CurvatureFromRequested = Figure.Measured(largest, EndCurvatureScale(section, columns, at)), CurvatureFromRequestedAt = at,
+                CurvatureAlongSection = Figure.Measured(alongEdge, EndCurvatureScale(section, columns, alongAt)), CurvatureAlongSectionAt = alongAt, Proved = proved,
                 CurvatureFromRequestedBound = proved ? new Figure(bound, FigureBasis.Proved) : null,
             };
             // How far the section was brought onto its faces (decision 3221): measured on every span of the fit and of the
@@ -3595,6 +3595,45 @@ internal static partial class ControlledLoft
                 : report with { SectionMoved = new Figure(0, FigureBasis.Exact) };
         }
         return (report, fromAsked);
+    }
+
+    /// <summary>
+    /// What a curvature end's relative figure found at <paramref name="at"/> rounds with (decision 98701): the loft's poles'
+    /// magnitude, the section's size, and the shortest span about that place (of the section's pieces and of the loft's
+    /// curves across it, a span counting where the place lies within its chord of either end: rounding of a second
+    /// derivative is a span's own), with the largest degree.
+    /// </summary>
+    private static double EndCurvatureScale(Section section, Column[] columns, Point3D at)
+    {
+        double span = 0;
+        int degree = section.Pieces.Max(p => DenseMeasure.DegreeOf(p.Basis));
+        // A span's length as its polyline through its middle (a whole closed piece's isn't its ends' chord, 0); spans under a
+        // billionth of the size are knots within rounding of one another, inside which nothing is measured
+        void Take(Point3D a, Point3D m, Point3D b)
+        {
+            double length = a.DistanceTo(m) + m.DistanceTo(b);
+            if (length > 1e-9 * section.Size && Math.Min(at.DistanceTo(a), Math.Min(at.DistanceTo(m), at.DistanceTo(b))) <= length)
+                span = span > 0 ? Math.Min(span, length) : length;
+        }
+        foreach (var piece in section.Pieces)
+        {
+            var range = new Interval(Math.Min(piece.T0, piece.T1), Math.Max(piece.T0, piece.T1));
+            var (knots, _) = DenseMeasure.Stretches(piece.Basis, range);
+            double[] ends = [range.Minimum, .. knots, range.Maximum];
+            for (int a = 0; a + 1 < ends.Length; a++)
+                Take(piece.At(ends[a]), piece.At(0.5 * (ends[a] + ends[a + 1])), piece.At(ends[a + 1]));
+        }
+        foreach (var column in columns)
+        {
+            degree = Math.Max(degree, column.VBasis.Degree);
+            foreach (var curve in column.Curves)
+            {
+                var (knots, _) = curve.Basis.Distinct();
+                for (int a = 0; a + 1 < knots.Length; a++)
+                    Take(curve.PointAt(knots[a]), curve.PointAt(0.5 * (knots[a] + knots[a + 1])), curve.PointAt(knots[a + 1]));
+            }
+        }
+        return PatchBuilder.CurvatureScale(ColumnsScale(columns), section.Size, span, degree);
     }
 
     /// <summary>

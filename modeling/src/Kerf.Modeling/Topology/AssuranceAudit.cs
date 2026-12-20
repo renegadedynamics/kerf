@@ -137,20 +137,23 @@ internal static class AssuranceAudit
         foreach (var figure in step.Faces)
         {
             var again = figure;
-            if (present.Any(f => Partner(f, figure.Face)) && Measure(figure, scale) is { } found)
+            if (present.Any(f => Partner(f, figure.Face)) && Measure(figure) is { } raw)
             {
+                // Compared as found (the stated figure already holds its own allowance); stated, if it replaces the figure, through
+                // the shared allowance (decision 98701)
+                var found = raw.Capped ? new Figure(raw.Value, FigureBasis.AtLeast) : Figure.Measured(raw.Value, scale);
                 double allowed = figure.Deviation.Value * (1 + Relative) + 1e-9 * scale;
-                if (figure.Deviation.Basis is FigureBasis.Exact or FigureBasis.Proved or FigureBasis.Measured && found.Value > allowed)
+                if (figure.Deviation.Basis is FigureBasis.Exact or FigureBasis.Proved or FigureBasis.Measured && raw.Value > allowed)
                 {
                     understated = true;
-                    Understated(figure.Deviation.Value, found.Value, proved: false, figure.Face,
-                                $"A face lies {Formatting.Number(found.Value)} mm from its {figure.Against.ToString().ToLowerInvariant()}, where "
+                    Understated(figure.Deviation.Value, raw.Value, proved: false, figure.Face,
+                                $"A face lies {Formatting.Number(raw.Value)} mm from its {figure.Against.ToString().ToLowerInvariant()}, where "
                                 + $"{Formatting.Number(figure.Deviation.Value)} mm ({figure.Deviation.Basis}) was stated: the figure understates it.");
                     again = figure with { Deviation = found };
                 }
-                else if (figure.Deviation.Basis is FigureBasis.AtLeast or FigureBasis.Estimate && found.Basis == FigureBasis.Measured)
-                    // A coarser figure measured densely now: the largest of the two, Measured
-                    again = figure with { Deviation = new Figure(Math.Max(found.Value, figure.Deviation.Value), FigureBasis.Measured) };
+                else if (figure.Deviation.Basis is FigureBasis.AtLeast or FigureBasis.Estimate && !raw.Capped)
+                    // A coarser figure measured densely now: the largest of the two, Measured, raised by its rounding
+                    again = figure with { Deviation = Figure.Measured(Math.Max(raw.Value, figure.Deviation.Value), scale) };
             }
             faces.Add(again);
             stepClass = ShapeAssurance.Weaker(stepClass, ShapeAssurance.ClassOf(again.Deviation.Basis));
@@ -345,9 +348,9 @@ internal static class AssuranceAudit
     // The face's figure measured again, independently of the step that stated it: its boundary's pairs both ways, or each
     // curve's distance from the face's surface, on every knot span with every peak refined (SewingGaps); null where the step
     // kept nothing to measure against
-    private static Figure? Measure(FaceFigure figure, double scale)
+    private static (double Value, bool Capped)? Measure(FaceFigure figure)
     {
-        Figure? largest = null;
+        (double Value, bool Capped)? largest = null;
         if (!figure.Pairs.IsDefaultOrEmpty)
             foreach (var (given, own) in figure.Pairs)
             {
@@ -362,21 +365,23 @@ internal static class AssuranceAudit
             {
                 Cancellation.ThrowIfRequested();
                 var (value, _, capped) = SewingGaps.Largest(curve, distance);
-                largest = Larger(largest, new Figure(value, capped ? FigureBasis.AtLeast : FigureBasis.Measured));
+                largest = Larger(largest, (value, capped));
             }
         }
         return largest;
     }
 
     // The largest distance from the points of one edge to another, every knot span sampled and every peak refined
-    private static Figure Between(Edge from, Edge to)
+    private static (double Value, bool Capped) Between(Edge from, Edge to)
     {
         var target = new SewingGaps.EdgeDistance(to);
         var (value, _, capped) = SewingGaps.Largest(from, target.To);
-        return new Figure(value, capped ? FigureBasis.AtLeast : FigureBasis.Measured);
+        return (value, capped);
     }
 
-    private static Figure Larger(Figure? a, Figure b) => a is { } x ? x.Max(b) : b;
+    // The larger, capped where either is (as Figure.Max keeps the weaker basis)
+    private static (double Value, bool Capped) Larger((double Value, bool Capped)? a, (double Value, bool Capped) b) =>
+        a is { } x ? (Math.Max(x.Value, b.Value), x.Capped || b.Capped) : b;
 
     private static bool Partner(Face a, Face b) => a.Located(Placement.Identity).IsSame(b.Located(Placement.Identity));
 

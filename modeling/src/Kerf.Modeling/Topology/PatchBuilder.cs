@@ -1583,6 +1583,9 @@ internal static partial class PatchBuilder
         double? largestAngle = null;
         // What the measures round with (decision 98701): the largest coordinate of the face's and the loop's boxes (poles)
         double scale = ToleranceSizes.Of([face, .. runs.Select(r => (Shape)r.Given)]).Extent;
+        // And a curvature's, run by run: the shortest span of the run's curve, the larger degree of it and the face's (decision 98701)
+        int faceDegree = face.TryGetSurface(out var basis) && basis is not null ? DenseMeasure.DegreeOf(basis) : 3;
+        double BentScale(Run r) => CurvatureScale(scale, loop.Diagonal, DenseMeasure.ShortestSpan(r.Curve, r.Range), Math.Max(faceDegree, DenseMeasure.DegreeOf(r.Curve)));
         var curvatures = ImmutableArray.CreateBuilder<(int, double, Point3D, double, double)>();
         for (int i = 0; i < runs.Count; i++)
         {
@@ -1614,7 +1617,7 @@ internal static partial class PatchBuilder
             // raised by its rounding (decision 98701): a distance by its points', a relative curvature error by theirs over
             // the loop's size (a curvature's relative rounding grows as the coordinates' magnitude over the size)
             reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, Figure.Measured(deviation, scale), run.Support, run.Match, angle,
-                                                     bent is { } b ? Figure.Measured(b, CurvatureScale(scale, loop.Diagonal)) : null, bentAt);
+                                                     bent is { } b ? Figure.Measured(b, BentScale(run)) : null, bentAt);
         }
         // Each point's distance from the face, within its boundary: a point the surface passes through only beyond the
         // boundary is outside the loop
@@ -1636,15 +1639,22 @@ internal static partial class PatchBuilder
         }
         var report = new PatchReport(construction, loop.Sides, new AppliedTolerance(loop.Tolerance, loop.Term), reports.Aggregate(default(Figure), (most, r) => most.Max(r.Deviation)),
                                      largestAngle is { } a ? Angle.FromDegrees(a) : null, [.. reports], [.. deviations],
-                                     curvatures.Count == 0 ? null : Figure.Measured(curvatures.Max(c => c.Item2), CurvatureScale(scale, loop.Diagonal)));
+                                     curvatures.Count == 0 ? null : reports.Where(r => r.CurvatureError is not null).Aggregate(default(Figure), (most, r) => most.Max(r.CurvatureError!.Value)));
         return new Measure(report, [.. outside], [.. gaps]) { Curvatures = curvatures.ToImmutable() };
     }
 
     // The rounding scale of a curvature error relative to a part of this size (decision 98701): a curvature from second
-    // derivatives rounds relative to itself as the coordinates' magnitude over the size grows; four times that, so the
-    // allowance (32 eps of it) is about twice the largest the loft's far curvature ends were seen to read from rounding
-    // (decision 3271: about 60 eps of magnitude over size, 2.5e-7 at 2e7)
-    internal static double CurvatureScale(double scale, double size) => size > 0 ? 4 * scale / size : 0;
+    // derivatives on spans `span` long, of degree n, rounds by about n² ε M / span² (the second derivative's rounding over its
+    // spans' length squared); relative to the curvature it is compared at, no less than one over the size, that is
+    // n² M size / span². Spans as long as the part, cubic: 9 M / size
+    internal static double CurvatureScale(double scale, double size, double span, int degree)
+    {
+        if (!(size > 0))
+            return 0;
+        double s = span > 0 ? Math.Min(span, size) : size;
+        int n = Math.Max(2, degree);
+        return n * n * scale * size / (s * s);
+    }
 
     // One of the patch's edges, with its 3D curve and its curve on the patch's surface
     private readonly record struct PatchEdge(Edge Edge, Curve3D Curve, Interval Range, Curve2D OnFace, Interval OnRange);
