@@ -1,5 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Numerics;
+
 namespace Kerf.Construction;
 
 // The pieces the fold proof works on (decision 93001): rational Bézier patches of the face's surface in homogeneous form,
@@ -40,10 +42,12 @@ internal sealed partial class FaceFoldProof
 
     // Two cones of S_u and S_v that prove the surface one-to-one over a convex rectangle their pieces cover (and its normal
     // never vanishing there): neither holds a direction along or against one the other holds
+    // Kerf (decision 98201): the angle between the axes bounded below and above (atan2 and its rounding), the sums upward
     internal static bool Transverse(Cone u, Cone v)
     {
-        var between = Angle(u.Axis, v.Axis);
-        return between - u.Spread - v.Spread > 1e-9 && between + u.Spread + v.Spread < Math.PI - 1e-9;
+        var (low, high) = (AngleDown(u.Axis, v.Axis), AngleUp(u.Axis, v.Axis));
+        return ProofRounding.Down(ProofRounding.Down(low - u.Spread) - v.Spread) > 1e-9
+               && ProofRounding.AddUp(ProofRounding.AddUp(high, u.Spread), v.Spread) < Math.PI - 1e-9;
     }
 
     /// <summary>
@@ -59,8 +63,9 @@ internal sealed partial class FaceFoldProof
             return null;
         var axis = sum / sum.Length;
         double spread = 0;
+        // Kerf (decision 98201): each angle bounded above (atan2 and its rounding), the slack added upward
         foreach (var (unit, slack) in directions)
-            spread = Math.Max(spread, Angle(axis, unit) + slack);
+            spread = Math.Max(spread, ProofRounding.AddUp(AngleUp(axis, unit), slack));
         return spread < Math.PI / 2 - 1e-9 ? new Cone(axis, spread) : null;
     }
 
@@ -78,7 +83,7 @@ internal sealed partial class FaceFoldProof
         var axis = sum / sum.Length;
         double spread = 0;
         foreach (var c in cones)
-            spread = Math.Max(spread, Angle(axis, c.Axis) + c.Spread);
+            spread = Math.Max(spread, ProofRounding.AddUp(AngleUp(axis, c.Axis), c.Spread));
         return spread < Math.PI / 2 - 1e-9 ? new Cone(axis, spread) : null;
     }
 
@@ -148,6 +153,17 @@ internal sealed partial class FaceFoldProof
         public bool TipHigh { get; init; }
         public V LowTip { get; init; }
         public V HighTip { get; init; }
+
+        /// <summary>
+        /// Kerf (decision 98201): ρ, the bound relative to each pole's weight on its homogeneous coordinates' distance from
+        /// the exact patch's (within ρ·<see cref="Scale"/>·W of the exact x·W, and ρ·W of W), and S, bounding the exact
+        /// poles' points' coordinates. A cut's pieces carry <see cref="ProofRounding.CutRelative"/> of it.
+        /// </summary>
+        public double Error { get; init; }
+        public double Scale { get; init; }
+
+        /// <summary>The most any pole's point, as computed (x·w / w), lies from the exact pole's, each coordinate.</summary>
+        public double Reach => ProofRounding.PointError(Error, Scale, ProofRounding.MulUp(2, Scale));
 
         // The one tip a patch on a single pole reaches (the tip factor's and the directions' from it; a patch reaching both
         // poles is never proved or parted by them, see Directions and FromTip)
@@ -240,17 +256,20 @@ internal sealed partial class FaceFoldProof
                 }
             }
             var (um, vm) = (t == 0.5 ? (U0 + U1) / 2 : U0 + t * (U1 - U0), t == 0.5 ? (V0 + V1) / 2 : V0 + t * (V1 - V0));
+            // Kerf (decision 98201): de Casteljau's levels, positive combinations (ProofRounding.CutRelative), and a tip's
+            // row recomputed as w·T (its weight's bound and the product's ulp: 4u more)
+            var error = ProofRounding.AddUp(ProofRounding.CutRelative(Error, degree), 4 * ProofRounding.U);
             Piece a, b;
             if (inU)
             {
-                a = new Piece { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, TipLow = TipLow, TipHigh = TipHigh, LowTip = LowTip, HighTip = HighTip };
-                b = new Piece { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, TipLow = TipLow, TipHigh = TipHigh, LowTip = LowTip, HighTip = HighTip };
+                a = new Piece { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, TipLow = TipLow, TipHigh = TipHigh, LowTip = LowTip, HighTip = HighTip, Error = error, Scale = Scale };
+                b = new Piece { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, TipLow = TipLow, TipHigh = TipHigh, LowTip = LowTip, HighTip = HighTip, Error = error, Scale = Scale };
             }
             else
             {
                 // Halved across, only the half that keeps a tip's row reaches the tip
-                a = new Piece { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, TipLow = TipLow, LowTip = LowTip };
-                b = new Piece { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, TipHigh = TipHigh, HighTip = HighTip };
+                a = new Piece { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, TipLow = TipLow, LowTip = LowTip, Error = error, Scale = Scale };
+                b = new Piece { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, TipHigh = TipHigh, HighTip = HighTip, Error = error, Scale = Scale };
             }
             a.SnapTips();
             b.SnapTips();
@@ -273,12 +292,14 @@ internal sealed partial class FaceFoldProof
         /// <summary>
         /// The patch cut to [u0, u1] × [v0, v1] (in its own parameters, within them) by de Casteljau; a cut thinner than a
         /// millionth of the patch is widened to that within it, so its poles are never differences of rounding alone (a
-        /// larger piece's cones hold a smaller one's).
+        /// larger piece's cones hold a smaller one's). Kerf (decision 98201): the range first widened by
+        /// <paramref name="slackU"/> and <paramref name="slackV"/> each way (within the patch), the most the labels of the
+        /// pieces' ranges may lie from their exact ranges, so the part cut holds the whole of the rectangle's.
         /// </summary>
-        public Piece Cut(double u0, double u1, double v0, double v1)
+        public Piece Cut(double u0, double u1, double v0, double v1, double slackU, double slackV)
         {
-            (u0, u1) = Widened(u0, u1, U0, U1);
-            (v0, v1) = Widened(v0, v1, V0, V1);
+            (u0, u1) = Widened(u0 - slackU, u1 + slackU, U0, U1);
+            (v0, v1) = Widened(v0 - slackV, v1 + slackV, V0, V1);
             var piece = this;
             if (u1 < piece.U1)
                 piece = piece.Split(true, (u1 - piece.U0) / (piece.U1 - piece.U0)).Low;
@@ -374,17 +395,57 @@ internal sealed partial class FaceFoldProof
             return false;
         }
 
-        // The largest homogeneous pole and the heaviest weight; false where a weight isn't positive and finite
-        private bool Sizes(out double size, out double heaviest)
+        // The largest homogeneous pole, the heaviest weight and the largest homogeneous coordinate; false where a weight
+        // isn't positive and finite
+        private bool Sizes(out double size, out double heaviest, out double coordinate)
         {
-            (size, heaviest) = (0, 0);
+            (size, heaviest, coordinate) = (0, 0, 0);
             foreach (var h in Poles)
             {
                 if (!(h.W > 0) || !double.IsFinite(h.W) || !double.IsFinite(h.X) || !double.IsFinite(h.Y) || !double.IsFinite(h.Z))
                     return false;
                 (size, heaviest) = (Math.Max(size, h.Spatial.Length), Math.Max(heaviest, h.W));
+                coordinate = Math.Max(coordinate, Math.Max(Math.Abs(h.X), Math.Max(Math.Abs(h.Y), Math.Abs(h.Z))));
             }
             return true;
+        }
+
+        // The largest coordinate of computed vectors and the largest size of computed scalars
+        private static (double Vectors, double Scalars) Largest(ReadOnlySpan<V> vectors, ReadOnlySpan<double> scalars)
+        {
+            double a = 0, b = 0;
+            foreach (var x in vectors)
+                a = Math.Max(a, Math.Max(Math.Abs(x.X), Math.Max(Math.Abs(x.Y), Math.Abs(x.Z))));
+            foreach (var x in scalars)
+                b = Math.Max(b, Math.Abs(x));
+            return (a, b);
+        }
+
+        // Kerf (decision 98201): the poles' absolute bounds, each coordinate: weights within E_W = ρ·W̃ / (1 − ρ) (W ≤ W̃ /
+        // (1 − ρ) of the heaviest computed weight W̃), homogeneous coordinates within E_X = S·E_W. Infinite where ρ isn't
+        // below a half
+        private (double Weight, double Coordinate) Bounds(double heaviest)
+        {
+            if (!(Error < 0.5) || !double.IsFinite(Scale))
+                return (double.PositiveInfinity, double.PositiveInfinity);
+            var weight = ProofRounding.DivUp(ProofRounding.MulUp(Error, heaviest), ProofRounding.Down(1 - Error));
+            return (weight, ProofRounding.MulUp(Scale, weight));
+        }
+
+        // Kerf (decision 98201): the largest coordinate of the tip numerator's Hh (computed) and its bound against the exact
+        // Hh = f·(X − W·T), each coordinate: f ≤ Q times the data's E_X + E_W·|T| and the rounding of W·T, the difference,
+        // the factor f (a quotient) and the product, γ_5 of |X̃| + W̃·|T|, all times 1 + γ_2
+        private (double Largest, double Error) FactoredBounds(V[] hh, double heaviest, double coordinate)
+        {
+            var (ew, ex) = Bounds(heaviest);
+            var tip = Math.Max(Math.Abs(Tip.X), Math.Max(Math.Abs(Tip.Y), Math.Abs(Tip.Z)));
+            double largest = 0;
+            foreach (var x in hh)
+                largest = Math.Max(largest, Math.Max(Math.Abs(x.X), Math.Max(Math.Abs(x.Y), Math.Abs(x.Z))));
+            var data = ProofRounding.AddUp(ex, ProofRounding.MulUp(ew, tip));
+            var rounding = ProofRounding.MulUp(ProofRounding.Gamma(5), ProofRounding.AddUp(coordinate, ProofRounding.MulUp(heaviest, tip)));
+            var error = ProofRounding.MulUp(ProofRounding.MulUp(Q, ProofRounding.AddUp(data, rounding)), 1 + ProofRounding.Gamma(2));
+            return (largest, error);
         }
 
         /// <summary>
@@ -396,21 +457,61 @@ internal sealed partial class FaceFoldProof
         /// </summary>
         public bool Directions(bool inU, List<(V Unit, double Slack)> into)
         {
-            if (!Sizes(out var size, out var heaviest))
+            if (!ControlVectors(inU, out var vectors, out var error, out var fixedError, out var perLength))
+                return false;
+            foreach (var x in vectors)
+            {
+                var length = x.Length;
+                if (!double.IsFinite(length))
+                    return false;
+                var bound = Math.Max(error, ProofRounding.AddUp(fixedError, ProofRounding.MulUp(perLength, length)));
+                // Too short to point anywhere for sure: a direction known to within a sixth of a right angle at least
+                var slack = Slack(bound, length);
+                if (!(slack >= 0))
+                    return false;
+                into.Add((x / length, slack));
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The control vectors <see cref="Directions"/> reads, with 0.12.1's allowance (<paramref name="floor"/>) and the
+        /// rigorous bound on each one's distance from the exact numerator's control vector (decision 98201):
+        /// <paramref name="fixedError"/> + <paramref name="perLength"/> × its length (the latter including the unit
+        /// vector's own division). False where the patch can't be read.
+        /// </summary>
+        internal bool ControlVectors(bool inU, out V[] vectors, out double floor, out double fixedError, out double perLength)
+        {
+            (vectors, floor, fixedError, perLength) = ([], 0, double.PositiveInfinity, 0);
+            if (!Sizes(out var size, out var heaviest, out var coordinate))
                 return false;
             if (TipLow && TipHigh)
                 return false;
-            // The rounding of the knot insertion and of the cuts' de Casteljau steps, the differences and the numerator's
-            // sums, each a few ulps of the largest pole for each level of the degrees: bounded a thousand times over
+            // 0.12.1's allowance, kept as a floor (decision 98201): the rounding of the knot insertion and of the cuts' de
+            // Casteljau steps, the differences and the numerator's sums, each a few ulps of the largest pole for each level
+            // of the degrees, "bounded a thousand times over"
             var reach = P + Q + 1;
-            V[] vectors;
             double error;
+            // Kerf (decision 98201): the rigorous bound on each control vector's distance from the exact numerator's, as
+            // `fixedError` + `perLength` × its length (the latter the rounding that scales with the vector itself, and the
+            // unit vector's own division, 2u)
+            var (ew, ex) = Bounds(heaviest);
+            perLength = 2 * ProofRounding.U;
+            var degree = inU ? P : Q;
             if (inU && (TipLow || TipHigh))
             {
                 vectors = new V[2 * P * 2 * Q];
-                TipNumerator(Factored(), vectors);
+                var hh = Factored();
+                TipNumerator(hh, vectors);
                 // Hh is at most Q times the poles' differences from the tip, twice the size
                 error = 1e-13 * reach * 8 * P * Q * heaviest * (size + heaviest * Tip.Length);
+                // Hh_u·w − Hh·w_u: d = P·(Hh' − Hh) within 2P·E_Hh and its rounding, w_u = P·(w' − w) within 2P·E_W and its
+                var (hhMax, hhErr) = FactoredBounds(hh, heaviest, coordinate);
+                var dMax = ProofRounding.MulUp(ProofRounding.MulUp(2 * P, hhMax), 1 + ProofRounding.Gamma(2));
+                var wuMax = ProofRounding.MulUp(ProofRounding.MulUp(2 * P, heaviest), 1 + ProofRounding.Gamma(2));
+                var dErr = ProofRounding.AddUp(ProofRounding.MulUp(2 * P, hhErr), ProofRounding.MulUp(ProofRounding.Gamma(2), dMax));
+                var wuErr = ProofRounding.AddUp(ProofRounding.MulUp(2 * P, ew), ProofRounding.MulUp(ProofRounding.Gamma(2), wuMax));
+                fixedError = ProofRounding.MulUp(Root3, ProductError(heaviest, ew, dMax, dErr, wuMax, wuErr, hhMax, hhErr, 2 * (P + 1) * (Q + 1)));
             }
             else if (Rational())
             {
@@ -420,6 +521,12 @@ internal sealed partial class FaceFoldProof
                 vectors = new V[(inU ? 2 * P : 2 * P + 1) * (inU ? 2 * Q + 1 : 2 * Q)];
                 Numerator(spatial, weight, inU ? P - 1 : P, inU ? Q : Q - 1, vectors);
                 error = 1e-13 * reach * 4 * (inU ? P : Q) * heaviest * size;
+                // A_d·w − A·w_d: A_d = degree·(X' − X) within 2·degree·E_X and the difference's and product's γ_2, w_d alike
+                // (the differences' largest as computed: a small piece's are far under its poles' size; their rounding γ_3 of them)
+                var (adMax, wdMax) = Largest(spatial, weight);
+                var adErr = ProofRounding.AddUp(ProofRounding.MulUp(2 * degree, ex), ProofRounding.MulUp(ProofRounding.Gamma(3), adMax));
+                var wdErr = ProofRounding.AddUp(ProofRounding.MulUp(2 * degree, ew), ProofRounding.MulUp(ProofRounding.Gamma(3), wdMax));
+                fixedError = ProofRounding.MulUp(Root3, ProductError(heaviest, ew, adMax, adErr, wdMax, wdErr, coordinate, ex, (P + 1) * (Q + 1)));
             }
             else
             {
@@ -428,16 +535,16 @@ internal sealed partial class FaceFoldProof
                 vectors = new V[m * n];
                 Difference(inU, vectors, weight);
                 error = 1e-13 * reach * (inU ? P : Q) * size;
+                // The weights as computed are one value, the exact ones within E_W of it: the numerator over w is
+                // Σ b·(a_i − w_d,i·p(s, t)), a positive combination of vectors each within |w_d,i|·S of the exact a_i
+                // (|w_d,i| ≤ 2·degree·E_W, the points within S), a_i = degree·(X' − X) within 2·degree·E_X of the computed
+                // and its difference's and product's γ_2 (γ_3 of the computed vector's coordinates)
+                fixedError = ProofRounding.MulUp(Root3, ProofRounding.AddUp(ProofRounding.MulUp(2 * degree, ex),
+                    ProofRounding.MulUp(ProofRounding.MulUp(2 * degree, ew), Scale)));
+                perLength = ProofRounding.AddUp(perLength, ProofRounding.MulUp(Root3, ProofRounding.Gamma(3)));
             }
-            foreach (var x in vectors)
-            {
-                var length = x.Length;
-                // Too short to point anywhere for sure: a direction known to within a sixth of a right angle at least
-                if (!(length > 4 * error) || !double.IsFinite(length))
-                    return false;
-                into.Add((x / length, Math.Asin(error / length)));
-            }
-            return true;
+            floor = error;
+            return double.IsFinite(fixedError);
         }
 
         /// <summary>
@@ -446,17 +553,36 @@ internal sealed partial class FaceFoldProof
         /// </summary>
         public bool FromTip(List<(V Unit, double Slack)> into)
         {
-            if (!Sizes(out var size, out var heaviest) || TipLow == TipHigh)
+            if (!Sizes(out var size, out var heaviest, out var coordinate) || TipLow == TipHigh)
                 return false;
+            // 0.12.1's allowance kept as a floor; Kerf (decision 98201): Hh's rigorous bound (FactoredBounds), and the unit's
             var error = 1e-13 * (P + Q + 1) * 4 * Q * heaviest * (size + heaviest * Tip.Length);
-            foreach (var x in Factored())
+            var (hh, fixedError) = FactoredVectors();
+            if (!double.IsFinite(fixedError))
+                return false;
+            foreach (var x in hh)
             {
                 var length = x.Length;
-                if (!(length > 4 * error) || !double.IsFinite(length))
+                if (!double.IsFinite(length))
                     return false;
-                into.Add((x / length, Math.Asin(error / length)));
+                var slack = Slack(Math.Max(error, ProofRounding.AddUp(fixedError, ProofRounding.MulUp(2 * ProofRounding.U, length))), length);
+                if (!(slack >= 0))
+                    return false;
+                into.Add((x / length, slack));
             }
             return true;
+        }
+
+        /// <summary>
+        /// Hh's control vectors, from a patch on one tip, and the rigorous bound on each one's distance from the exact
+        /// (decision 98201; <see cref="FactoredBounds"/>, √3 times its coordinates'); infinite where the patch can't be read.
+        /// </summary>
+        internal (V[] Vectors, double Error) FactoredVectors()
+        {
+            if (!Sizes(out _, out var heaviest, out var coordinate) || TipLow == TipHigh)
+                return ([], double.PositiveInfinity);
+            var hh = Factored();
+            return (hh, ProofRounding.MulUp(Root3, FactoredBounds(hh, heaviest, coordinate).Error));
         }
 
         // A_u's or A_v's control vectors (the poles' differences, times the degree) and w_u's or w_v's, row by row

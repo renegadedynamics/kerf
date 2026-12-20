@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kerf.Engine.Numerics;
 
 namespace Kerf.Modeling;
 
@@ -87,12 +88,14 @@ internal static partial class ControlledLoft
                 }
             }
             var (um, vm) = ((U0 + U1) / 2, (V0 + V1) / 2);
+            // Kerf (decision 98202): the pieces' bound, de Casteljau's levels
+            var error = CutError(degree);
             return inU
-                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip, Corner = Corner },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip, Corner = Corner })
+                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip, Corner = Corner, Error = error, Scale = Scale },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip, Corner = Corner, Error = error, Scale = Scale })
                 // Halved along the loft, only the half that keeps a tip's row reaches the tip
-                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, StartTip = StartTip, Corner = Corner },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, EndTip = EndTip, Corner = Corner });
+                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, StartTip = StartTip, Corner = Corner, Error = error, Scale = Scale },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, EndTip = EndTip, Corner = Corner, Error = error, Scale = Scale });
         }
 
         // The point and first derivatives at (s, t) of the patch's own [0, 1]²
@@ -142,20 +145,21 @@ internal static partial class ControlledLoft
             Difference(true, au, wu);
             Difference(false, av, wv);
             (Vector3D Axis, double Spread)? u, v;
+            // Kerf (decision 98202): each control vector widened by its rigorous bound's angle, the cones' test bounded
+            var (boundU, boundV) = (VectorBound(true, rational), VectorBound(false, rational));
             if (rational)
             {
                 Span<Vector3D> cu = stackalloc Vector3D[2 * P * (2 * Q + 1)];
                 Span<Vector3D> cv = stackalloc Vector3D[(2 * P + 1) * 2 * Q];
                 Numerator(au, wu, P - 1, Q, cu);
                 Numerator(av, wv, P, Q - 1, cv);
-                (u, v) = (Cone(cu, 2 * P, 2 * Q + 1), Cone(cv, 2 * P + 1, 2 * Q));
+                (u, v) = (Cone(cu, 2 * P, 2 * Q + 1, boundU.Fixed, boundU.PerLength), Cone(cv, 2 * P + 1, 2 * Q, boundV.Fixed, boundV.PerLength));
             }
             else
-                (u, v) = (Cone(au, P, Q + 1), Cone(av, P + 1, Q));
+                (u, v) = (Cone(au, P, Q + 1, boundU.Fixed, boundU.PerLength), Cone(av, P + 1, Q, boundV.Fixed, boundV.PerLength));
             if (u is not { } cu1 || v is not { } cv1)
                 return false;
-            var between = Angle(cu1.Axis, cv1.Axis);
-            return between - cu1.Spread - cv1.Spread > 1e-9 && between + cu1.Spread + cv1.Spread < Math.PI - 1e-9;
+            return Transverse(cu1, cv1);
         }
 
         /// <summary>
@@ -216,33 +220,6 @@ internal static partial class ControlledLoft
                         }
                     }
         }
-
-        // The cone the control vectors (m by n) span, as an axis and the largest angle from it, or null where it reaches a
-        // right angle (or a corner's vector, the derivative itself there, vanishes)
-        private static (Vector3D Axis, double Spread)? Cone(ReadOnlySpan<Vector3D> vectors, int m, int n)
-        {
-            double largest = 0;
-            foreach (var x in vectors)
-                largest = Math.Max(largest, x.Magnitude);
-            if (!(largest > 0))
-                return null;
-            var floor = 1e-12 * largest;
-            if (!(vectors[0].Magnitude > floor && vectors[(m - 1) * n].Magnitude > floor && vectors[n - 1].Magnitude > floor && vectors[m * n - 1].Magnitude > floor))
-                return null;
-            var sum = new Vector3D(0, 0, 0);
-            foreach (var x in vectors)
-                if (x.Magnitude > floor)
-                    sum += x / x.Magnitude;
-            if (!(sum.Magnitude > 0))
-                return null;
-            var axis = sum / sum.Magnitude;
-            double spread = 0;
-            foreach (var x in vectors)
-                if (x.Magnitude > floor)
-                    spread = Math.Max(spread, Angle(axis, x));
-            return spread < Math.PI / 2 - 1e-9 ? (axis, spread) : null;
-        }
-
 
         /// <summary>
         /// A pinch seen in the patch (its normal vanishing beside its derivatives), or its normal turning over between its
@@ -497,6 +474,10 @@ internal static partial class ControlledLoft
         }
 
         var margin = 1e-9 * Math.Max(1, size);
+        // Kerf (decision 98202): the sweep stops past the widest margin any pair of leaves can have
+        var widest = margin;
+        foreach (var leaf in leaves)
+            widest = Math.Max(widest, ProofRounding.MulUp(2, leaf.Patch.Reach));
         FoldFinding? unsettled = null;
         // Every pair halved, all told, against one budget (parted): past it the loft is refused as not shown free of crossings
         // Each face's own patches, for the joined proof (decision 3422) of two of them the search can't part
@@ -518,9 +499,9 @@ internal static partial class ControlledLoft
                 // The sweep's pairs, each boxed and filtered, are checked as the halvings are (decision 95602)
                 if ((++swept & 4095) == 0)
                     parted.Check(4096 * HalvingWork / 8);
-                if (leaves[b].Min.X > leaves[a].Max.X + margin)
+                if (leaves[b].Min.X > ProofRounding.AddUp(leaves[a].Max.X, widest))
                     break;
-                if (!Overlap(leaves[a].Min, leaves[a].Max, leaves[b].Min, leaves[b].Max, margin)
+                if (!Overlap(leaves[a].Min, leaves[a].Max, leaves[b].Min, leaves[b].Max, PairMargin(leaves[a].Patch, leaves[b].Patch, margin))
                     || Touch(leaves[a].Patch, leaves[b].Patch, sliver, ring, open))
                     continue;
                 if (Apart(leaves[a].Patch, leaves[b].Patch, margin, parted, Joins) is { } meet)
@@ -1085,9 +1066,29 @@ internal static partial class ControlledLoft
 
     private static double Dot(Vector3D m, Point3D p) => m.X * p.X + m.Y * p.Y + m.Z * p.Z;
 
+    // Kerf (decision 98202): the sums rounded upward, so boxes that don't meet are apart by the margin exactly
     private static bool Overlap(Point3D a0, Point3D a1, Point3D b0, Point3D b1, double margin) =>
-        a0.X <= b1.X + margin && b0.X <= a1.X + margin && a0.Y <= b1.Y + margin && b0.Y <= a1.Y + margin
-        && a0.Z <= b1.Z + margin && b0.Z <= a1.Z + margin;
+        a0.X <= ProofRounding.AddUp(b1.X, margin) && b0.X <= ProofRounding.AddUp(a1.X, margin)
+        && a0.Y <= ProofRounding.AddUp(b1.Y, margin) && b0.Y <= ProofRounding.AddUp(a1.Y, margin)
+        && a0.Z <= ProofRounding.AddUp(b1.Z, margin) && b0.Z <= ProofRounding.AddUp(a1.Z, margin);
+
+    // Kerf (decision 98202): two patches' pole boxes part their exact poles' hulls where they lie apart by the two poles'
+    // points' bounds (Reach); 0.12.1's margin kept as a floor
+    private static double PairMargin(Patch a, Patch b, double margin) => Math.Max(margin, ProofRounding.AddUp(a.Reach, b.Reach));
+
+    // Kerf (decision 98202): the margin by which two patches' poles' projections on a computed unit direction must lie
+    // apart: each projection within (Reach + γ_4·R)·‖d‖₁ of the exact pole's (R the two boxes' hull's largest side, the
+    // poles' distance from the origin taken), ‖d‖₁ ≤ √3·(1 + 16u); the old margin a floor
+    private static double Separation(Patch a, Patch b, double margin)
+    {
+        var (a0, a1) = a.Box();
+        var (b0, b1) = b.Box();
+        var hull = Math.Max(Math.Max(Math.Max(a1.X, b1.X) - Math.Min(a0.X, b0.X), Math.Max(a1.Y, b1.Y) - Math.Min(a0.Y, b0.Y)),
+                            Math.Max(a1.Z, b1.Z) - Math.Min(a0.Z, b0.Z));
+        var spread = ProofRounding.MulUp(ProofRounding.Up(hull), ProofRounding.Gamma(4));
+        var each = ProofRounding.AddUp(ProofRounding.AddUp(a.Reach, b.Reach), ProofRounding.MulUp(2, spread));
+        return Math.Max(margin, ProofRounding.MulUp(each, ProofRounding.MulUp(Root3, UnitLength)));
+    }
 
     // Whether two patches touch round the loft: of one loop (patches of a hole and of the outer, or of two holes, never
     // touch, so they are kept apart), their places meet, round the columns (a section is closed) and, for a ring, round
@@ -1155,7 +1156,7 @@ internal static partial class ControlledLoft
                 return unproved ?? new FoldFinding(x.Derivatives(0.5, 0.5).S, true, true, Math.Max(x.Box().Min.DistanceTo(x.Box().Max), 0));
             var (x0, x1) = x.Box();
             var (y0, y1) = y.Box();
-            if (!Overlap(x0, x1, y0, y1, margin) || Parted(x, y, margin))
+            if (!Overlap(x0, x1, y0, y1, PairMargin(x, y, margin)) || Parted(x, y, margin))
                 continue;
             // Still not parted this deep: the whole pair is tried at once, once (a pair the boxes part sooner costs nothing more)
             if (joined is not null && !joinedTried && depth >= JoinedDepth)
@@ -1278,7 +1279,7 @@ internal static partial class ControlledLoft
             highest = Math.Max(highest, (h.Point - ca).Dot(d));
         foreach (var h in b.Poles)
             lowest = Math.Min(lowest, (h.Point - ca).Dot(d));
-        return highest + margin < lowest;
+        return ProofRounding.AddUp(highest, Separation(a, b, margin)) < lowest;
     }
 
     /// <summary>
@@ -1386,32 +1387,57 @@ internal static partial class ControlledLoft
         var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
         // Along u: every column of poles is a curve in u, given the same knots
         var uCurves = new HCurve[nv];
+        // Kerf (decision 98205): each pole's rounding bound carried through the insertions that reach it, from the
+        // grid's (its poles as the face stores them, within 4u)
+        var uBounds = new double[]?[nv];
         for (int m = 0; m < nv; m++)
         {
             var poles = new H4[nu];
             for (int i = 0; i < nu; i++)
                 poles[i] = grid[i, m];
             uCurves[m] = new HCurve(u.Degree, [.. u.Knots], poles);
-            Saturate(uCurves[m]);
+            uBounds[m] = Enumerable.Repeat(4 * ProofRounding.U, nu).ToArray();
+            Saturate(uCurves[m], ref uBounds[m]);
         }
         var mu = uCurves[0].Poles.Length;
         var vCurves = new HCurve[mu];
+        var vBounds = new double[]?[mu];
         for (int i = 0; i < mu; i++)
         {
             var poles = new H4[nv];
+            var bounds = new double[nv];
             for (int m = 0; m < nv; m++)
-                poles[m] = uCurves[m].Poles[i];
+                (poles[m], bounds[m]) = (uCurves[m].Poles[i], uBounds[m]![i]);
             vCurves[i] = new HCurve(v.Degree, [.. v.Knots], poles);
+            vBounds[i] = bounds;
             // Cut where the column closes to a point at a middle section (decision 3286): the patches either side end on it
             // (and beside it, so the patches either side have the point at a corner)
             if (middle is not null || corners is not null)
                 vCurves[i].InsertKnots([.. (middle ?? []).Select(x => x.V).Concat((corners ?? []).Select(x => x.V))
-                    .Where(x => x > 0 && x < 1 && !v.Knots.Any(knot => Math.Abs(knot - x) < 1e-15)).Distinct()]);
-            Saturate(vCurves[i]);
+                    .Where(x => x > 0 && x < 1 && !v.Knots.Any(knot => Math.Abs(knot - x) < 1e-15)).Distinct()], ref vBounds[i]);
+            Saturate(vCurves[i], ref vBounds[i]);
         }
         var (uValues, _) = LoftBasis.DistinctKnots(uCurves[0].Knots);
         var (vValues, _) = LoftBasis.DistinctKnots(vCurves[0].Knots);
         var (p, q) = (u.Degree, v.Degree);
+        // Kerf (decision 98205): the scale S, bounding the exact poles' points (the grid's and the tips': the tips' rows are
+        // the tips to the bit, identified so, as the faces' topology has them); each patch's own bound is its poles' (LocalError)
+        var tips = new List<Point3D>();
+        foreach (var t in (ReadOnlySpan<Point3D?>)[startTip, endTip])
+            if (t is { } tip)
+                tips.Add(tip);
+        tips.AddRange((middle ?? []).Select(x => x.Tip));
+        tips.AddRange((corners ?? []).Select(x => x.At));
+        var scale = PatchScale(grid, tips);
+        // Kerf (decision 98205): a patch's bound, its own poles' largest, 8u over (as the count it replaces carried)
+        double LocalError(int a, int b)
+        {
+            double most = 0;
+            for (int i = 0; i <= p; i++)
+                for (int j = 0; j <= q; j++)
+                    most = Math.Max(most, vBounds[a * p + i]![b * q + j]);
+            return ProofRounding.AddUp(most, 8 * ProofRounding.U);
+        }
         Point3D? CornerAt(double v0, double v1)
         {
             foreach (var (place, at) in corners ?? [])
@@ -1445,18 +1471,18 @@ internal static partial class ControlledLoft
                 yield return new Patch
                 {
                     P = p, Q = q, Poles = poles, U0 = column + uValues[a], U1 = column + uValues[a + 1], V0 = vValues[b], V1 = vValues[b + 1], Loop = loop,
-                    StartTip = start, EndTip = end, Corner = CornerAt(vValues[b], vValues[b + 1]),
+                    StartTip = start, EndTip = end, Corner = CornerAt(vValues[b], vValues[b + 1]), Error = LocalError(a, b), Scale = scale,
                 };
             }
     }
 
     // Every inner knot inserted until it is as many as the degree: the curve as Bézier spans, each degree + 1 poles sharing ends
-    private static void Saturate(HCurve curve)
+    private static void Saturate(HCurve curve, ref double[]? bounds)
     {
         var inserted = new List<double>();
         foreach (var (knot, times) in curve.InnerKnots())
             for (int n = times; n < curve.Degree; n++)
                 inserted.Add(knot);
-        curve.InsertKnots(inserted);
+        curve.InsertKnots(inserted, ref bounds);
     }
 }

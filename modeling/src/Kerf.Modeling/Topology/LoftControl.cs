@@ -634,8 +634,8 @@ public sealed record LoftReport
         /// where <see cref="Proved"/> isn't true. It bounds the true value at every point: a value measured in double
         /// arithmetic, <see cref="CurvatureFromRequested"/> included, may read above it by that measure's own rounding
         /// (a few hundred units in the last place of the curvatures compared, so at a loft matching its face to rounding,
-        /// a bound of 7e-29 beside a search's 1e-15). Its basis says <see cref="FigureBasis.Measured"/>, not
-        /// <see cref="FigureBasis.Proved"/>, until the proof's rounding allowance is audited (decision 97601).
+        /// a bound of 7e-29 beside a search's 1e-15). Its basis is <see cref="FigureBasis.Proved"/>: the proof's
+        /// rounding is audited (decisions 97601 and 98203).
         /// </summary>
         public Figure? CurvatureFromRequestedBound { get; init; }
 

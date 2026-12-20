@@ -414,7 +414,7 @@ internal sealed class SplinePatches
     // pole reached by at most a degree's de Boor steps for each knot raised (the surface's own, its ends, a periodic
     // surface's knots counted again across its seam), plus the products by the weights before and the division after.
     // Where knots are shifted by a period (a periodic surface), the shift's rounding against the least span
-    private static double ConversionError(BSplineSurface surface)
+    internal static double ConversionError(BSplineSurface surface)
     {
         NCollection_Array2<Point3D> poles = surface.InternalPoles();
         NCollection_Array2<double>? weights = surface.IsURational || surface.IsVRational ? surface.InternalWeightsArray() : null;
@@ -926,15 +926,27 @@ internal static class RayProof
     // crossings of a V-shaped face 5e-7 apart, 1000 along the line, were one, and the point read the wrong side. Review 3:
     // the boxes reach a hair (1e-9 of the patch) past the side, so two crossings either side of a crease within it still
     // met; where the two would be merged but one enters and the other leaves, they can't be one crossing found twice, and
-    // the search is unproved (false), never decided from the farther one. Two of one way merged wrongly would leave the
-    // nearest crossing and its way unchanged, which is what the classifier reads (a parity count could be off by one)
+    // the search is unproved (false), never decided from the farther one. Of two of one way, the one with the smaller |W|
+    // is kept, whichever was found first (decision 98204: the first found was kept, which could be the farther), so a wrong merge
+    // leaves the nearest crossing and its way, which is what the classifier reads (a parity count could be off by one)
     private static bool Add(List<Crossing> found, int first, in Crossing crossing)
     {
         for (int i = first; i < found.Count; i++)
         {
             if (Math.Abs(found[i].W - crossing.W) <= 1e-9 * (1 + Math.Abs(crossing.W)) && found[i].In(crossing) && crossing.In(found[i]))
             {
-                return found[i].Leaving == crossing.Leaving;
+                if (found[i].Leaving != crossing.Leaving)
+                {
+                    return false;
+                }
+
+                // Of two the same way, the nearer is kept, whichever was found first (decision 98204)
+                if (Math.Abs(crossing.W) < Math.Abs(found[i].W))
+                {
+                    found[i] = crossing;
+                }
+
+                return true;
             }
         }
 

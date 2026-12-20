@@ -246,7 +246,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
             rails[k] = Quartic(a, b, X(w, 0), X(w, 1), lift);
         }
         var (made, ms) = Timed(sections, rails, new NetworkSurfaceOptions { TangentTo = [.. faces] });
-        Assert.True(made.IsSuccess);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say("raised inner section", made.Value, ms);
         var face = made.Value.Faces().Single();
         double off = Off(face, sections.Concat(rails), 20);
