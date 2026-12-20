@@ -101,7 +101,7 @@ public static partial class Operations
             var faces = FacesOf(given, "sew");
             if (options.MergeCoplanar)
                 faces = TwoD.MergeCoplanarFaces(faces).Faces;
-            var sheet = ShellExtensions.SewnSheet(faces, [.. faces.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>()], options.Tolerance, anySurface: true);
+            var sheet = ShellExtensions.SewnSheet(faces, [.. faces.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>()], options.Tolerance, anySurface: true, state: true);
             return (Sketch)new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Sew");
         });
     }
@@ -123,7 +123,7 @@ public static partial class Operations
         return Failures.Try(() =>
         {
             var faces = FacesOf(given, "find the openings of");
-            var sewn = Sewing.Sew(faces, options.Tolerance ?? Sewing.DefaultTolerance(faces), checkResult: false, "openings");
+            var sewn = Sewing.Sew(faces, Sewing.Tolerance(options.Tolerance, faces, state: true), checkResult: false, "openings");
             return Sewing.Openings(sewn, faces).ToImmutableArray();
         });
     }

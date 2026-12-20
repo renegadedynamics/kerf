@@ -157,7 +157,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
     }
 
     private void Say(string name, Patch patch, long ms) =>
-        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, {ms} ms, deviation {patch.Report.Deviation.Value / patch.Report.AppliedTolerance:G3} T, angle {patch.Report.TangentAngle?.Degrees:G3}°, curvature error {patch.Report.CurvatureError?.Value:G3}"));
+        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, {ms} ms, deviation {patch.Report.Deviation.Value / patch.Report.AppliedTolerance.Value:G3} T, angle {patch.Report.TangentAngle?.Degrees:G3}°, curvature error {patch.Report.CurvatureError?.Value:G3}"));
 
     // ---- Holes closed curvature continuous ----
 
@@ -180,7 +180,7 @@ public class PatchCurvatureTests(ITestOutputHelper output)
         Say($"{n}-gon in z = {a} x² + {b} y²", made.Value, ms);
         Assert.Equal(PatchConstruction.Variational, report.Construction);
         Assert.Equal(n, report.Sides);
-        Assert.True(report.Deviation.Value <= report.AppliedTolerance && report.TangentAngle!.Value.Degrees <= 0.01);
+        Assert.True(report.Deviation.Value <= report.AppliedTolerance.Value && report.TangentAngle!.Value.Degrees <= 0.01);
         Assert.All(report.Edges, e => Assert.True(e.CurvatureError is not null && e.CurvatureErrorAt is not null));
         var face = made.Value.Faces().Single();
         Assert.True(face.Validate().IsValid);

@@ -92,10 +92,17 @@ internal static class Failures
     /// <summary>
     /// A failure with <paramref name="diagnostics"/> (at least one an error), as the layer carries one to the public
     /// operation that returns it as a result: a <see cref="ModelingException"/> whose message is the first error's, saying
-    /// how many more there are.
+    /// how many more there are. Each diagnostic once: the same one given twice (a kernel's failure that is also among its
+    /// further failures) is kept once, as a failure carrying warnings always kept it (<see cref="WithWarnings"/>; lane TOL2:
+    /// a fillet too large said its limit twice, and once where the info stating its tolerance came with it).
     /// </summary>
     internal static ModelingException Failed(ImmutableArray<Diagnostic> diagnostics, Exception? inner = null)
     {
+        if (!diagnostics.IsDefault)
+        {
+            var seen = new HashSet<Diagnostic>(ReferenceEqualityComparer.Instance);
+            diagnostics = [.. diagnostics.Where(seen.Add)];
+        }
         diagnostics = Result<int>.Failure(diagnostics).Diagnostics;
         var errors = diagnostics.Count(d => d.IsError);
         var first = diagnostics.First(d => d.IsError).Message;

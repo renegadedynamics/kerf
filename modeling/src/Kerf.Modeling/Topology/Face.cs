@@ -557,7 +557,8 @@ public static partial class FaceExtensions
         /// </summary>
         /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):
         /// the kernel's <c>face.IsOnFace(point, tolerance)</c> gives that as a failed result.</exception>
-        public bool IsInside(Point3D point, double tolerance = 1.0e-6) => TopoUtil.PointOnFace(self, point, tolerance);
+        public bool IsInside(Point3D point, double? tolerance = null) =>
+            TopoUtil.PointOnFace(self, point, tolerance ?? ToleranceSizes.Query(self, point));
 
         /// <summary>This face with its holes filled in.</summary>
         public Face WithoutHoles()

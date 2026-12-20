@@ -223,6 +223,25 @@ public sealed record ChamferOptions
         init => field = double.IsFinite(value) && value > 0 ? value
             : throw new KernelArgumentOutOfRangeException(nameof(value), value, "A chamfer's work limit scale must be positive and finite.");
     } = 1;
+
+    /// <summary>
+    /// How near its edges a chamfer's guide is kept where the chamfer is built again along its edges (Kerf, decisions 96901
+    /// to 96905 and 97810): ChFi3d keeps a chamfer's contacts at their distance from a guide it smooths to C2, and may move
+    /// that guide off its edge by as much as a tenth of the edge; where the contacts then come out off their distance, or
+    /// ChFi3d fails along its own guide, the chamfer is built again along guides kept this near their edges. Null, the
+    /// default, for 1e-7, a thousandth of the approximation's tolerance (Kerf.Modeling gives the rule's for the part,
+    /// <c>ModelingTolerances.Chamfer</c>: 1e-7, or 1e-9 of the edges' size past 100). Where that fails or isn't valid it is
+    /// tried once more kept to 1e-7 per unit of each guide's length past 1, which a long spine needs. A chamfer ChFi3d builds
+    /// on its distance doesn't use it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a value that isn't finite and more than zero.</exception>
+    public double? Tolerance
+    {
+        get;
+        init => field = value is not { } t || (double.IsFinite(t) && t > 0)
+            ? value
+            : throw new KernelArgumentOutOfRangeException(nameof(value), value, "A chamfer's tolerance must be finite and more than zero.");
+    }
 }
 
 /// <summary>
@@ -954,7 +973,7 @@ public static class FilletOperations
                 // where it builds on its distance; otherwise the failure goes on as before (lane CHP, decision 96903, placeholder)
                 if (!outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances)
                 {
-                    MakeChamfer kept = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces);
+                    MakeChamfer kept = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces, options.Tolerance);
                     if (kept.IsDone && !ChamferMeet.OffItsEdges(solid, kept, specs, faces) && new global::Kerf.Engine.Healing.Checks.Analyzer(kept.Shape()).IsValid())
                     {
                         EngineOutcome again = MakerOutcome.Done(kept, [solid],
@@ -973,7 +992,7 @@ public static class FilletOperations
                 // kept to their edges, and that in its place, built or failed; if that is off too, a failure (unit 15U4)
                 if (outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.ByDistances && ChamferMeet.OffItsEdges(solid, chamfer, specs, faces))
                 {
-                    MakeChamfer nearer = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces);
+                    MakeChamfer nearer = ChamferMeet.AlongItsEdges(solid, chamfer, specs, faces, options.Tolerance);
 
                     // Found off, and not built along its edges either (failed, off, or invalid): refused at once, not carried on to
                     // Kerf's own construction or the checks after, which on a large part ran a minute and more, and seven, before

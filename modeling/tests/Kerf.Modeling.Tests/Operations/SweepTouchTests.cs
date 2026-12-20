@@ -217,7 +217,7 @@ public class SweepTouchTests
     // a real circle edge (radius 1e-5, length 6.3e-5), and the vertex lies on it and on both cones (measured: 2e-21 and 0
     // off), so its 1e-7 is honest; fitted to 1e-4 that path was collapsed and its vertex held 2.2e-5
     [Theory]
-    [InlineData(1e-6, 2.2e-6)]
+    [InlineData(1e-6, 1e-7)]   // fitted by the sweep rule (part term, 3.6e-6 here; decision 97805) the path is no longer collapsed: 2.2e-6 at 1e-5
     [InlineData(1e-5, 1e-7)]
     [InlineData(1e-4, 1e-7)]
     public void A_closed_turn_of_a_corner_a_hair_from_the_axis_holds_its_path_and_cuts_in_half_or_says_not(double gap, double tolerance)

@@ -145,13 +145,11 @@ public sealed record PatchOptions
     /// <summary>Points inside the loop the patch is to pass through (a plate surface then). Empty for none.</summary>
     public ImmutableArray<Point3D> Points { get; init; } = [];
 
-    /// <summary>The tolerance applied when none is given, mm, or 1e-5 times the loop's size if that is smaller.</summary>
-    public const double DefaultTolerance = 1e-4;
-
     /// <summary>
     /// The largest distance accepted between the patch and its boundary or a point asked, in mm, used as given. Null, the
-    /// default, for <see cref="DefaultTolerance"/> or 1e-5 times the loop's size (its box's diagonal) if that is smaller,
-    /// so a small loop is held as closely as a large one. <see cref="PatchReport.AppliedTolerance"/> says which was applied.
+    /// default, for the rule in force (<see cref="ModelingTolerances.Patch"/>): 1e-5 times the loop's size (its box's
+    /// diagonal), at least 1e-6 mm, with no ceiling, a default over 1e-3 mm warned of (decision 97804).
+    /// <see cref="PatchReport.AppliedTolerance"/> says what was applied, and which term set it.
     /// </summary>
     public double? Tolerance { get; init; }
 
@@ -217,9 +215,9 @@ public enum PatchTangentMatch
 /// <summary>How a <see cref="Patch"/> was made, and how far it is from what was asked.</summary>
 /// <param name="Construction">The surface made.</param>
 /// <param name="Sides">The loop's sides: runs of edges meeting within the angular tolerance.</param>
-/// <param name="AppliedTolerance">The tolerance applied, mm: the one given, or by default 1e-4, or 1e-5 times the loop's
-/// size if smaller; on a
-/// quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges' own tolerance (decision 3324).</param>
+/// <param name="AppliedTolerance">The tolerance applied, mm, and which term set it: the one given, or by default the rule's
+/// (<see cref="PatchOptions.Tolerance"/>); on a quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges'
+/// own tolerance (decision 3324), <see cref="ToleranceTerm.Inputs"/> where that raised it.</param>
 /// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm: the largest of
 /// <see cref="PatchEdgeReport.Deviation"/>, densely measured (<see cref="FigureBasis.Measured"/>, decision 97601). Inside, a plate with no face
 /// asked tangent is only as true as this: it lies about 2.5 times it at most from the plate of the exact loop, as far as its
@@ -232,7 +230,7 @@ public enum PatchTangentMatch
 /// <param name="PointDeviations">Each point asked, its distance from the patch's face (within its boundary), mm.</param>
 /// <param name="CurvatureError">The largest curvature error along an edge asked curvature continuous
 /// (<see cref="PatchOptions.CurvatureTo"/>), relative, or null if none was: see <see cref="PatchEdgeReport.CurvatureError"/>.</param>
-public sealed record PatchReport(PatchConstruction Construction, int Sides, double AppliedTolerance, Figure Deviation, Angle? TangentAngle,
+public sealed record PatchReport(PatchConstruction Construction, int Sides, AppliedTolerance AppliedTolerance, Figure Deviation, Angle? TangentAngle,
                                  ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations, Figure? CurvatureError = null);
 
 /// <summary>One edge of a <see cref="Patch"/>'s loop, and the patch's edge along it.</summary>

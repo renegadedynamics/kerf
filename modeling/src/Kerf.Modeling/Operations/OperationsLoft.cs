@@ -10,6 +10,23 @@ public sealed record ModelLoftOptions
     public static ModelLoftOptions Default { get; } = new();
 
     /// <summary>
+    /// The tolerance of the loft's inner fits, mm, used as given: what every section's curve, every curve on a surface and
+    /// the edges are held to, a loft that can't be held to it refused. Null, the default, for the rule in force
+    /// (<see cref="ModelingTolerances.Loft"/>, decision 97806): 1e-9 of the sections' size (their box's diagonal), at least
+    /// 1e-7 mm (the kernel's confusion), so a loft up to 100 mm across keeps the 1e-7 it always had and a larger one's grows
+    /// with it, costing alike at every scale. <see cref="LoftReport.AppliedTolerance"/> states it. The pairing's tolerance
+    /// (1e-5 of a face's width) is a check on the feature and doesn't follow it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to a value that isn't finite and more than zero.</exception>
+    public double? Tolerance
+    {
+        get;
+        init => field = value is not { } t || (double.IsFinite(t) && t > 0)
+            ? value
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A loft's tolerance must be finite and more than zero.");
+    }
+
+    /// <summary>
     /// A ring: the last section joined back to the first (three sections or more). A ring has no ends, so it takes no end
     /// conditions, and no <see cref="LoftInterpolation.NoOvershoot"/> (whose frame runs from the first section to the
     /// last): either fails with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>.

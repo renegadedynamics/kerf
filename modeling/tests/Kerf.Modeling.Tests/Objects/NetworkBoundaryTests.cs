@@ -147,7 +147,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
     }
 
     private void Say(string name, NetworkSurface n, long ms) => output.WriteLine(FormattableString.Invariant(
-        $"{name}: {ms} ms, exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3} (T {n.Report.AppliedTolerance:G3}), angle {n.Report.TangentAngle?.Degrees:G3}°, curvature {n.Report.CurvatureError?.Value:G3}, poles {n.Report.PoleCount}"));
+        $"{name}: {ms} ms, exact {n.Report.Exact}, deviation {n.Report.Deviation.Value:G3} (T {n.Report.AppliedTolerance.Value:G3}), angle {n.Report.TangentAngle?.Degrees:G3}°, curvature {n.Report.CurvatureError?.Value:G3}, poles {n.Report.PoleCount}"));
 
     // ---- Holes closed tangent and curvature continuous ----
 
@@ -170,7 +170,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         var face = network.Faces().Single();
         Assert.True(face.Validate().IsValid);
         Assert.False(report.Exact);
-        double tolerance = report.AppliedTolerance;
+        double tolerance = report.AppliedTolerance.Value;
         Assert.True(tolerance <= 1e-4 && Math.Abs(tolerance - 1e-5 * Size(hole)) <= 1e-3 * tolerance, $"{tolerance}");
 
         // Every curve within the tolerance, measured here; the report's figure no smaller
@@ -224,8 +224,8 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         Assert.True(face.Validate().IsValid);
         Assert.False(report.Exact);
         double off = Off(face, sections.Concat(rails));
-        Assert.True(off <= report.AppliedTolerance, $"{off}");
-        Assert.True(report.Deviation.Value <= report.AppliedTolerance && off <= report.Deviation.Value * 1.01 + 1e-12, $"{off} against the report's {report.Deviation.Value}");
+        Assert.True(off <= report.AppliedTolerance.Value, $"{off}");
+        Assert.True(report.Deviation.Value <= report.AppliedTolerance.Value && off <= report.Deviation.Value * 1.01 + 1e-12, $"{off} against the report's {report.Deviation.Value}");
         double angle = Tangency(face, hole, a, b);
         output.WriteLine(FormattableString.Invariant($"angle here {angle:G3}°, report {report.TangentAngle?.Degrees:G3}°"));
         Assert.True(angle <= 0.01, $"{angle}");
@@ -252,7 +252,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         double off = Off(face, sections.Concat(rails), 20);
         double from = FromQuadratic(face, a, b, 4);
         output.WriteLine(FormattableString.Invariant($"raised section from the face {off:G3}; face from the quadratic {from:G3}"));
-        Assert.True(off <= made.Value.Report.AppliedTolerance, $"{off}");
+        Assert.True(off <= made.Value.Report.AppliedTolerance.Value, $"{off}");
         Assert.True(from > 0.01, "the surface follows the raised curve, away from the quadratic");
         Assert.True(Tangency(face, hole, a, b) <= 0.01);
     }
@@ -542,7 +542,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         var patch = Patch.Make(hole.Select(e => (IShape)e), new PatchOptions { TangentTo = [.. faces] });
         Assert.True(patch.IsSuccess, string.Join("; ", patch.Diagnostics));
         Assert.True(made.Value.Report.TangentAngle is { } angle && angle.Degrees <= 0.01, $"{made.Value.Report.TangentAngle}");
-        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance);
+        Assert.True(made.Value.Report.Deviation.Value <= made.Value.Report.AppliedTolerance.Value);
         // The two surfaces agree inside: points of the patch over the hole's plan grid, from the network's face
         var face = made.Value.Faces().Single();
         var patched = patch.Value.Faces().Single();

@@ -40,7 +40,8 @@ public class ChamferFormsTests
             // What Operations.Chamfer(part, edges, 1) and (part, edges, 1, 0.5, face) ran before 0.11: the body, which is now internal
             Same(part.ChamferedOrThrow(1, null, null, edges), Chamfer(part, edges, 1).Value);
             Same(part.ChamferedOrThrow(1, 0.5, null, edges), Chamfer(part, edges, 1, 0.5).Value);
-            Same(part.FilletedOrThrow(1, edges), Fillet(part, edges, 1).Value);
+            // The body given the kernel options the operation gives it: the fillet rule's tolerance for this part (decision 97805)
+            Same(part.FilletedOrThrow(1, edges, ModelFilletOptions.Default.KernelFor(((IShape)part).AsShape(), 1)), Fillet(part, edges, 1).Value);
             Assert.True(Chamfer(part, edges, 1, Angle.FromDegrees(30)).Value.IsValid, name);
         }
     }

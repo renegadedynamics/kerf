@@ -86,7 +86,18 @@ public static partial class Shape3DExtensions
                             + $"angle has to be less than {Formatting.Number(Math.Round(180 - opening * 180 / Math.PI, 6))}° there.",
                             shapes: [edgeItems[i], references[i]]);
                 }
-                var kernelOptions = options;
+                // The guide kept to the edges where the chamfer is built again along them: the tolerance given, or the
+                // chamfer rule's for these edges on this shape (decision 97810), stated
+                var kernelOptions = options ?? Kerf.Fillets.ChamferOptions.Default;
+                if (kernelOptions.Tolerance is null)
+                {
+                    var (feature, _) = ToleranceSizes.Of(edgeItems.Select(e => (Shape)e));
+                    var (part, extent) = ToleranceSizes.Of(self.AsShape());
+                    kernelOptions = kernelOptions with
+                    {
+                        Tolerance = ToleranceSizes.Applied(null, ModelingTolerances.Current.Chamfer, "chamfer", feature, part, extent, state: true).Value,
+                    };
+                }
                 var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
                 // OCCT's AddDA builds some chamfers it should, not others: on an equilateral prism's upright edge at 30°, where the
                 // chamfer's face is square to the other face, it gave an invalid shape at some lengths and not at others (OPS-A
@@ -258,7 +269,7 @@ public static partial class Shape3DExtensions
         /// upper bound without trying.
         /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
-        public Result<double> FindMaximumFilletRadius(IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10) =>
+        public Result<double> FindMaximumFilletRadius(IEnumerable<Edge> edges, double? tolerance = null, int? maxIterations = null) =>
             Failures.Carrying(() =>
             {
                 if (!self.IsValid)
@@ -279,7 +290,8 @@ public static partial class Shape3DExtensions
         /// past the end of a face beside them (which build, with a warning): what the geometry gives (the tightest convex arc
         /// in a face beside them, or the width of a face beside straight edgeItems and rims), if that can be built, or else that less what
         /// the shape's tolerance there needs, if that can (an arc's radius, where the edge closes to a point, less twice its tolerance);
-        /// otherwise found by the same binary search as <c>FindMaximumFilletRadius</c>, to within <paramref name="tolerance"/>, which doesn't try
+        /// otherwise found by the same binary search as <c>FindMaximumFilletRadius</c>, to within <paramref name="tolerance"/> (null for
+        /// 1e-3 of the length found, as there), which doesn't try
         /// what the geometry says can't fit. build123d has no <c>max_chamfer</c>.
         /// </summary>
         /// <returns>
@@ -289,7 +301,7 @@ public static partial class Shape3DExtensions
         /// upper bound without trying.
         /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
-        public Result<double> FindMaximumChamferDistance(IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10) =>
+        public Result<double> FindMaximumChamferDistance(IEnumerable<Edge> edges, double? tolerance = null, int? maxIterations = null) =>
             Failures.Carrying(() =>
             {
                 if (!self.IsValid)
@@ -314,7 +326,7 @@ public static partial class Shape3DExtensions
         /// <exception cref="ModelingException">The shell can't be built (<see cref="ModelingDiagnostics.OffsetFailed"/>, or the
         /// kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c>, saying what fits); or a face isn't this shape's own
         /// (<see cref="ModelingDiagnostics.ForeignSelection"/>).</exception>
-        public Shape Hollow(IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, JoinKind kind = JoinKind.Arc) =>
+        public Shape Hollow(IEnumerable<Face>? faces, double thickness, double? tolerance = null, JoinKind kind = JoinKind.Arc) =>
             Failures.Uncarried(() =>
             {
                 // Nothing to hollow, or a thickness that isn't one, is misuse, checked before any geometry
@@ -331,7 +343,6 @@ public static partial class Shape3DExtensions
                 // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections. An object holds its
                 // solid in a compound, whose thick solid with no openings the kernel's check reads as "from a solid it made a
                 // Shell": the one solid itself is hollowed, as a bare solid always was
-                var options = new OffsetOptions { Tolerance = tolerance, IntersectAllFaces = true, Join = join };
                 var target = self.AsShape();
                 var solids = self.Solids();
                 // Only solids are hollowed: a part holding loose faces, shells or curves beside them would lose them without a word
@@ -351,6 +362,11 @@ public static partial class Shape3DExtensions
                     var hollowed = solids.Select(solid => (Shape)solid.Hollow(faceList.Where(f => solid.Faces().Any(o => o.IsSame(f))), thickness, tolerance, kind)).ToList();
                     return TopoUtil.MakeCompoundOf(hollowed);
                 }
+                // The coincidence tolerance (decision 97805): the one given, or the offset rule's for this thickness on this solid
+                tolerance ??= ToleranceSizes.OffsetTolerance(null, [target], thickness, "hollow");
+                // ...which the shell is checked to (decision 97811: its pipes are fitted to it, so the 1e-4 kept before isn't needed)
+                double check = tolerance.Value;
+                var options = new OffsetOptions { Tolerance = tolerance.Value, IntersectAllFaces = true, Join = join };
                 if (target.Type != ShapeKind.Solid && solids.Count == 1)
                     target = solids[0];
                 // A tapered extrusion is shelled exactly, its other side its own sides moved, with no 3D offset (decision 2940);
@@ -375,23 +391,27 @@ public static partial class Shape3DExtensions
                 }
                 var shellShape = thick.Shape;
                 if (faceList.Count > 0)
-                    return Refereed(target, shellShape, thickness, join, faceList, tolerance);
+                    return Refereed(target, shellShape, thickness, join, faceList, check);
                 // With no faces removed, make a watertight solid of the two shells
                 var shell1 = (shellShape).Shells()[0];
                 var shell2 = target.Shells()[0];
                 // The first can be the outer or inner shell depending on the thickness's sign
                 var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [shell1, shell2] : [shell2, shell1], checkResult: false), () => "solid");
-                return Refereed(target, Failures.Valid(solid.Fix(), "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, tolerance);
+                return Refereed(target, Failures.Valid(solid.Fix(), "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, check);
             });
 
-        /// <summary>Whether a point is inside the solid (or on its surface) within a tolerance.</summary>
+        /// <summary>
+        /// Whether a point is inside the solid (or on its surface) within <paramref name="tolerance"/>; null, the default, for
+        /// the query rule's for the solid and the point (<see cref="ModelingTolerances.Query"/>, decision 97807): 1e-6 under
+        /// 1 m, 1e-9 of the size beyond.
+        /// </summary>
         /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):
         /// every line the kernel's classifier tried from the point touches a B-spline or Bézier face too closely to prove
         /// where it crosses.</exception>
-        public bool IsInside(Point3D point, double tolerance = 1.0e-6)
+        public bool IsInside(Point3D point, double? tolerance = null)
         {
             // One classification: its state is ON exactly when the point is on a face (unit 15C)
-            return Failures.Classified(self.AsShape(), point, tolerance) is Containment.In or Containment.On;
+            return Failures.Classified(self.AsShape(), point, tolerance ?? ToleranceSizes.Query(self.AsShape(), point)) is Containment.In or Containment.On;
         }
 
         /// <summary>
@@ -399,7 +419,7 @@ public static partial class Shape3DExtensions
         /// <see cref="Operations.Offset(Part, double, ModelOffsetOptions?)"/>'s solids, which returns the failure this
         /// throws as a <see cref="ModelingException"/>.
         /// </summary>
-        internal Shape Offset3D(IEnumerable<Face>? openings, double thickness, double tolerance = 0.0001, JoinKind kind = JoinKind.Arc)
+        internal Shape Offset3D(IEnumerable<Face>? openings, double thickness, double? tolerance = null, JoinKind kind = JoinKind.Arc)
         {
             var faceList = openings?.ToList() ?? [];
             if (kind is not (JoinKind.Arc or JoinKind.Intersection))
@@ -408,7 +428,8 @@ public static partial class Shape3DExtensions
             // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections, internal edges removed
             var options = new OffsetOptions
             {
-                Tolerance = tolerance,
+                // The coincidence tolerance (decision 97805): the one given, or the offset rule's for this thickness on this part
+                Tolerance = tolerance ?? ToleranceSizes.OffsetTolerance(null, [self.AsShape()], thickness, "offset"),
                 IntersectAllFaces = true,
                 Join = join,
                 RemoveInternalEdges = true,
@@ -434,7 +455,7 @@ public static partial class Shape3DExtensions
             // A shell the kernel made is checked as a hollow's is (decision 2922), and so is a whole solid offset where the solid
             // has a cone's apex, which the kernel's offset can't move but has been seen to build all the same (decision 2925)
             if (faceList.Count > 0 || HasConeApex(self.AsShape()))
-                result = Refereed(self.AsShape(), result, thickness, join, faceList, tolerance);
+                result = Refereed(self.AsShape(), result, thickness, join, faceList, options.Tolerance);
             // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
             // as modified into what stands for them (decision 2763); Operations.Offset checks that it names every one
             return result.MadeFrom(thick.History, [self.AsShape()]);
@@ -607,15 +628,20 @@ public static partial class Shape3DExtensions
     /// then the largest size below it that isn't taken as the limit, if that works, and otherwise halving (0, <paramref name="windowMax"/>),
     /// without trying at or past the limit, which can't fit (decision 1900).
     /// </summary>
-    internal static Result<double> Largest(SizeBound? proved, Func<double, bool> works, double windowMax, double tolerance, int maxIterations,
+    internal static Result<double> Largest(SizeBound? proved, Func<double, bool> works, double windowMax, double? tolerance, int? iterations,
                                            DiagnosticCode failed, string what)
     {
         double? limit = proved?.Value;
+        // The precision given, or the search rule's for the size reached (decision 97808): 1e-3 of it, at least 1e-6; with
+        // none given, as many halvings as that takes, up to 40
+        var rule = ModelingTolerances.Current.Search;
+        double Precision(double size) => tolerance ?? rule.Apply(size).Value;
+        int maxIterations = iterations ?? 40;
         double? Search(double windowMin, double windowMax, int iteration)
         {
             var windowMid = (windowMin + windowMax) / 2;
             // The last try failed, but the window has closed on one that worked
-            if (iteration == maxIterations && windowMin > 0 && windowMid - windowMin <= tolerance)
+            if (iteration == maxIterations && windowMin > 0 && windowMid - windowMin <= Precision(windowMin))
                 return windowMin;
             if (iteration == maxIterations)
                 return null;
@@ -624,7 +650,7 @@ public static partial class Shape3DExtensions
             if (windowMid >= limit || !works(windowMid))
                 return Search(windowMin, windowMid, iteration + 1);
             // They work: close enough, or try the larger window
-            return windowMid - windowMin <= tolerance ? windowMid : Search(windowMid, windowMax, iteration + 1);
+            return windowMid - windowMin <= Precision(windowMid) ? windowMid : Search(windowMid, windowMax, iteration + 1);
         }
         if (proved is { } most)
         {
@@ -639,7 +665,7 @@ public static partial class Shape3DExtensions
         // Only after, so that every size found before is found the same
         return (Search(0.0, windowMax, 0) ?? (limit is { } bound && bound < windowMax ? Search(0.0, bound, 0) : null)) is { } found ? Result<double>.Success(found)
             : Result<double>.Failure(Diagnostic.Error(failed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                  $"No {what} that builds was found to within {Formatting.Number(tolerance)} in {maxIterations} halvings: none may fit.")));
+                  $"No {what} that builds was found to within {(tolerance is { } t ? Formatting.Number(t) : $"{rule.FeatureFactor:G3} of itself")} in {maxIterations} halvings: none may fit.")));
     }
 
     /// <summary>

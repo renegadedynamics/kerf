@@ -245,7 +245,7 @@ internal static partial class ChamferMeet
         {
             using (Cancellation.UseJoined(joined.Token))
             {
-                EngineOutcome? built = Attempts(shape, chamfer, specs, referenceFaces, share, ref unproved);
+                EngineOutcome? built = Attempts(shape, chamfer, specs, referenceFaces, share, ref unproved, options.Tolerance);
                 if (built is not null)
                 {
                     unproved = null;
@@ -385,7 +385,8 @@ internal static partial class ChamferMeet
     // a chain through a vertex needs Kerf's own anyway, whose corners ChFi3d's stripes beside it don't make). Where a stripe of
     // two distances, or of a distance and an angle, is off its distance because ChFi3d smoothed its guide away from its edge,
     // ChFi3d's stripes again along guides kept to their edges (unit 15U4)
-    private static EngineOutcome? Attempts(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, double share, ref Unproved? unproved)
+    private static EngineOutcome? Attempts(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, double share, ref Unproved? unproved,
+                                           double? guide)
     {
         bool anyOff = false, offGuide = false;
         foreach (bool own in (ReadOnlySpan<bool>)[true, false])
@@ -412,7 +413,7 @@ internal static partial class ChamferMeet
         }
         try
         {
-            MakeChamfer nearer = AlongItsEdges(shape, chamfer, specs, referenceFaces);
+            MakeChamfer nearer = AlongItsEdges(shape, chamfer, specs, referenceFaces, guide);
             Look();
             return Built(shape, nearer, specs, referenceFaces, false, ref anyOff, ref offGuide, share, ref unproved);
         }
@@ -427,24 +428,26 @@ internal static partial class ChamferMeet
     private const double GuideOnEdge = 1e-3;
 
     // ChFi3d's chamfer of the same specs, its guides kept to their edges; its stripes are what's wanted, built or not. Kept to
-    // 1e-7 as a length first; where that fails or isn't valid (BRepCheck), kept to 1e-7 per unit of the spine's length past 1,
-    // which a long spine needs (the tube a thousand times the size) and which left the tube ten times the size invalid, where
-    // the length builds it right (lane CHP's review round 2; decision 96905, placeholder)
-    internal static MakeChamfer AlongItsEdges(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces)
+    // the tolerance given (ChamferOptions.Tolerance; Kerf.Modeling gives its rule's, decision 97810) or else 1e-7, as a
+    // length, first; where that fails or isn't valid (BRepCheck), kept to 1e-7 per unit of the spine's length past 1, which
+    // a long spine needs (the tube a thousand times the size) and which left the tube ten times the size invalid, where the
+    // length builds it right (lane CHP's review round 2; decision 96905)
+    internal static MakeChamfer AlongItsEdges(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, double? guide = null)
     {
-        MakeChamfer asLength = Kept(shape, chamfer, specs, referenceFaces, false);
+        double asked = guide ?? GuideOnEdge * chamfer.InternalBuilder()._tolapp3d;
+        MakeChamfer asLength = Kept(shape, chamfer, specs, referenceFaces, asked, false);
         if (asLength.IsDone && new global::Kerf.Engine.Healing.Checks.Analyzer(asLength.Shape()).IsValid())
         {
             return asLength;
         }
-        return Kept(shape, chamfer, specs, referenceFaces, true);
+        return Kept(shape, chamfer, specs, referenceFaces, GuideOnEdge * chamfer.InternalBuilder()._tolapp3d, true);
     }
 
-    private static MakeChamfer Kept(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, bool perLength)
+    private static MakeChamfer Kept(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, double guide, bool perLength)
     {
         var nearer = new MakeChamfer(shape);
         ChBuilder builder = nearer.InternalBuilder();
-        builder._guideTolerance = GuideOnEdge * chamfer.InternalBuilder()._tolapp3d;
+        builder._guideTolerance = guide;
         builder._guidePerLength = perLength;
         for (int i = 0; i < specs.Length; i++)
         {
