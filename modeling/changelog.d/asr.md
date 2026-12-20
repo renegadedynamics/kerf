@@ -20,6 +20,8 @@
   densely reads `Measured`. A figure found understated, or an edge proved further from a face than its tolerance, is
   the warning `modeling.assurance-understated` and makes the class `Unverified`; an edge whose proof spent its budget
   is measured, and every edge left unproved (a near-tangent section, a surface the proof doesn't model, a spent
-  budget) is said in the warning `modeling.assurance-downgraded`. Cancellable.
+  budget) is said in the warning `modeling.assurance-downgraded`. Every edge end is checked against its vertex, and an
+  invalid shape reads `Unverified` (`modeling.assurance-invalid`). A Boolean or import with edges Verify can't audit
+  (wires, mesh faces) keeps its class as made. Cancellable.
 - **`AssuranceOptions.Require`**: in a scope (`AssuranceOptions.Use`), a result weaker than required is refused with
   `modeling.assurance-below-required` (values `class`, `required`), judged on the outermost operation only; a bare constructor isn't judged, its `Make` form is.
