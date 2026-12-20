@@ -273,6 +273,26 @@ public sealed class ShapeAssurance
         return found.ToImmutable();
     }
 
+    /// <summary>
+    /// This assurance for a copy scaled by <paramref name="factor"/> (uniform, positive): the step's face figures and
+    /// tolerances scaled with it, its faces moved by <paramref name="transform"/>; the shapes they were measured against are
+    /// dropped, so Verify can't measure the scaled figures again and they stand as stated (round 3). The class is unchanged.
+    /// </summary>
+    internal ShapeAssurance Scaled(double factor, Transform3D transform)
+    {
+        if (factor == 1)
+            return this;
+        string note = string.Create(CultureInfo.InvariantCulture, $"; scaled by {factor:G6}");
+        return new ShapeAssurance(StepClass, _floor, Reason + note,
+                                  [.. Tolerances.Select(t => t with { Value = t.Value * factor })],
+                                  [.. Faces.Select(f => new FaceFigure(ShapeTransforms.Apply(f.Face, transform).Shape.As<Face>(),
+                                                                       f.Deviation with { Value = f.Deviation.Value * factor }, f.Against))],
+                                  [], Checks, Inputs, SettledByEdges, isVerified: false)
+        {
+            Origin = Origin,
+        };
+    }
+
     /// <summary>A copy as <see cref="ModelShape.Verify"/> found it: its class, faces, edges and the inputs' as re-measured.</summary>
     internal ShapeAssurance Verified(AssuranceClass stepClass, ImmutableArray<FaceFigure> faces, ImmutableArray<EdgeFigure> edges,
                                      ImmutableArray<ShapeAssurance> inputs, string reason) =>
@@ -536,8 +556,11 @@ internal static class Assured
 /// <remarks>
 /// <para>
 /// Per call: open it round the one call (<c>using (AssuranceOptions.Use(new() { Require = AssuranceClass.Measured }))</c>).
-/// It applies to the outermost operation running when the scope is in force, not to the objects that operation makes along
-/// the way, and to constructors called alone (<c>new Patch(…)</c>), which throw the refusal.
+/// It applies to the outermost operation running when the scope is in force (a result-returning operation fails, a
+/// shorthand or operator throws), not to the objects that operation makes along the way. <b>A bare constructor isn't
+/// judged</b> (<c>new Patch(…)</c>): its object isn't complete when its step ends; use its <c>Make</c> form
+/// (<c>Patch.Make(…)</c>), which is. A result holding kernel shapes (a list of wires, a record of edges) carries no class
+/// and is judged Unverified.
 /// </para>
 /// <para>
 /// The scope works as <see cref="Cancellation.Use"/> and <see cref="ModelingTolerances.Use"/>: in force on the flow that
@@ -618,20 +641,57 @@ public sealed record AssuranceOptions
     {
         if (Current.Require is not { } required)
             return null;
-        var model = made switch
-        {
-            ModelShape m => m,
-            LoftedPart lofted => lofted.Part,
-            ISwept swept => swept.Made,
-            _ => null,
-        };
-        if (model is null)
-            return null;
-        var assurance = model.Assurance;
-        if (assurance.Class <= required)
+        if (ClassOfValue(made, 0) is not { } found || found.Class <= required)
             return null;
         return Diagnostic.Error(ModelingDiagnostics.AssuranceBelowRequired,
-                string.Create(CultureInfo.InvariantCulture, $"The result is {assurance.Class} ({assurance.Reason}), weaker than the {required} required."))
-            .WithValue("class", (int)assurance.Class).WithValue("required", (int)required);
+                string.Create(CultureInfo.InvariantCulture, $"The result is {found.Class} ({found.Reason}), weaker than the {required} required."))
+            .WithValue("class", (int)found.Class).WithValue("required", (int)required);
     }
+
+    // The weakest class among the shapes a value holds, or null where it holds none (a measure, a point): an object its own;
+    // a kernel shape none, so Unverified (round 3); a list, or a record's properties (Kerf's own types, two levels deep), the
+    // weakest of their items'
+    private static (AssuranceClass Class, string Reason)? ClassOfValue(object? value, int depth)
+    {
+        switch (value)
+        {
+            case null:
+                return null;
+            case ModelShape model:
+                return (model.Assurance.Class, model.Assurance.Reason);
+            case LoftedPart lofted:
+                return ClassOfValue(lofted.Part, depth);
+            case ISwept swept:
+                return ClassOfValue(swept.Made, depth);
+            case IShape:
+                return (AssuranceClass.Unverified, "a kernel shape, which carries no class");
+            case string:
+                return null;
+        }
+        var type = value.GetType();
+        if (type.IsPrimitive || type.IsEnum || depth > 2)
+            return null;
+        (AssuranceClass Class, string Reason)? weakest = null;
+        void Fold((AssuranceClass Class, string Reason)? found)
+        {
+            if (found is { } f && (weakest is null || f.Class > weakest.Value.Class))
+                weakest = f;
+        }
+        if (value is System.Collections.IEnumerable items)
+        {
+            foreach (var item in items)
+                Fold(ClassOfValue(item, depth + 1));
+            return weakest;
+        }
+        if (type.Namespace?.StartsWith("Kerf", StringComparison.Ordinal) != true)
+            return null;
+        foreach (var property in RecordProperties(type))
+            Fold(ClassOfValue(property.GetValue(value), depth + 1));
+        return weakest;
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Kerf's own result records, read only when a class is required.")]
+    private static IEnumerable<System.Reflection.PropertyInfo> RecordProperties(Type type) =>
+        type.GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)
+            .Where(p => p.GetIndexParameters().Length == 0 && p.CanRead);
 }

@@ -384,6 +384,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 return this;
             var copy = (ModelShape)MemberwiseClone();
             copy._sinceBuilt = null;
+            copy._verified = null;
             return copy;
         }
         based._shape = _shape;
@@ -392,7 +393,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         based._path = _path;
         based._warnings = _warnings;
         based._assurance = _assurance;
-        based._verified = _verified;
+        // A base kind follows a transformation that isn't rigid: the audit of the geometry before it isn't this one's
+        based._verified = null;
         based._sinceBuilt = null;
         based._tags = _tags;
         based._tagSources = _tagSources;

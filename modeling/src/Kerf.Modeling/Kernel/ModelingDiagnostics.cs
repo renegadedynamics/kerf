@@ -1318,4 +1318,10 @@ public static class ModelingDiagnostics
     /// <c>modeling.assurance-downgraded</c>.
     /// </summary>
     public static DiagnosticCode AssuranceDowngraded { get; } = new("modeling.assurance-downgraded");
+
+    /// <summary>
+    /// A warning of <see cref="ModelShape.Verify"/>: the shape isn't valid by the kernel's check (<c>IsValid</c>), so its
+    /// assurance is Unverified whatever its figures say (decision 98603): <c>modeling.assurance-invalid</c>.
+    /// </summary>
+    public static DiagnosticCode AssuranceInvalid { get; } = new("modeling.assurance-invalid");
 }

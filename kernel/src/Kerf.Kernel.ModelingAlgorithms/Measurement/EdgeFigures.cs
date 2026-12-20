@@ -14,7 +14,8 @@ namespace Kerf.Measurement;
 /// (decision 98601): proved, densely measured, or, where the tolerance understates, the distance proved reached.
 /// </summary>
 /// <param name="Edge">The edge.</param>
-/// <param name="Distance">The largest distance between the edge's 3D curve and its curves on its faces:
+/// <param name="Distance">The largest distance between the edge's 3D curve and its curves on its faces (a default figure,
+/// stating nothing, where the edge has nothing to audit: <paramref name="Reason"/> says why):
 /// <see cref="FigureBasis.Proved"/> where every curve on a face was proved within the edge's tolerance (decision 98301; the
 /// bound, at most the tolerance); <see cref="FigureBasis.AtLeast"/> where a point was proved beyond the tolerance (the
 /// distance proved reached there: the tolerance understates); otherwise <see cref="FigureBasis.Measured"/>, the largest
@@ -31,6 +32,8 @@ public sealed record EdgeFigure(Edge Edge, Figure Distance, double Tolerance, st
     /// lies further from a face than the tolerance claims (proved where the basis is <see cref="FigureBasis.AtLeast"/>,
     /// measured where it is <see cref="FigureBasis.Measured"/>).
     /// </summary>
+    /// <remarks>Strict: any excess counts. A caller judging whether a tolerance lies usually allows its own margin for the
+    /// measure's rounding (Kerf.Modeling's audit allows a millionth of the tolerance and 1e-9 of the part's size).</remarks>
     public bool IsUnderstated => Distance.IsStated && (Distance.Basis is FigureBasis.AtLeast or FigureBasis.Measured)
                                  && Distance.Value > Tolerance;
 }
@@ -49,34 +52,57 @@ public static class EdgeFigures
     /// its tolerance by Taylor models (decision 98301) where the curves and surfaces are ones the proof models (lines,
     /// conics, non-periodic B-spline and Bézier curves; planes, quadrics, tori, non-periodic B-spline and Bézier
     /// surfaces); refuted, with the distance proved reached, where a point lies beyond the tolerance; otherwise measured on
-    /// every knot span with every peak refined (decision 97001). Null for an edge with no 3D curve (a degenerated edge) or
-    /// with no face among <paramref name="faces"/>. Hears the cancellation in force (<c>Cancellation.Use</c>) at every face
-    /// and piece.
+    /// every knot span with every peak refined (decision 97001). An edge with nothing to audit (a degenerated edge, one with
+    /// no 3D curve, none of whose faces has a surface, or with no face among <paramref name="faces"/>) gives a figure that
+    /// states nothing (<see cref="Figure.IsStated"/> false) with the reason: never counted as proved. Hears the cancellation
+    /// in force (<c>Cancellation.Use</c>) at every face and piece.
     /// </summary>
     /// <param name="edge">The edge.</param>
     /// <param name="faces">The faces it bounds.</param>
     /// <param name="budget">The most pieces the proof cuts one curve on a face into (<see cref="DefaultBudget"/>); past it
     /// the edge is measured.</param>
-    /// <returns>The figure, or null.</returns>
+    /// <returns>The figure; a failure only where a fit met on the way couldn't be kept (an expected failure, never thrown).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="budget"/> is under 1.</exception>
-    public static EdgeFigure? Of(Edge edge, IEnumerable<Face> faces, int budget = DefaultBudget)
+    public static Result<EdgeFigure> Of(Edge edge, IEnumerable<Face> faces, int budget = DefaultBudget)
     {
         KernelArgumentNullException.ThrowIfNull(faces);
         if (budget < 1)
         {
             throw new KernelArgumentOutOfRangeException(nameof(budget), budget, "The budget is at least one piece.");
         }
+
         var list = faces.ToList();
-        if (list.Count == 0 || edge.IsDefault)
+        return InexactFits.Watched(() => Result<EdgeFigure>.Success(Watched(edge, list, budget)));
+    }
+
+    private static EdgeFigure Watched(Edge edge, List<Face> list, int budget)
+    {
+        if (edge.IsDefault)
         {
-            return null;
+            return new EdgeFigure(edge, default, 0, "no edge");
+        }
+
+        double tolerance = Tool.Tolerance(edge);
+        if (list.Count == 0)
+        {
+            return new EdgeFigure(edge, default, tolerance, "no face");
+        }
+
+        if (Tool.Degenerated(edge))
+        {
+            return new EdgeFigure(edge, default, tolerance, "degenerated: no 3D curve");
         }
 
         EdgeDistance? proved = EdgeDistances.Prove(edge, list, budget);
-        if (proved is null || proved.CurvesOnFaces == 0 && proved.Reason == "no face")
+        if (proved is null)
         {
-            return null;
+            return new EdgeFigure(edge, default, tolerance, "no 3D curve");
+        }
+
+        if (proved.CurvesOnFaces == 0)
+        {
+            return new EdgeFigure(edge, default, tolerance, "no face with a surface");
         }
 
         if (proved.Distance.Basis is FigureBasis.Proved or FigureBasis.AtLeast)

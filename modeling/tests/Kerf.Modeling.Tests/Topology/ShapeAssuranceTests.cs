@@ -350,13 +350,17 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
         Assert.NotEqual(AssuranceClass.Proved, verified.Value.Class);
         Assert.NotEqual(AssuranceClass.Exact, verified.Value.Class);
         // Found (round 2): the Boolean states two of its section edges' tolerances 0.3% under a distance the proof shows
-        // reached (1.07616e-6 against 1.07305e-6): an understatement of the kernel's, made loud and Unverified. Where none
-        // is understated, the unproved edges still make it Measured with the downgraded warning
+        // reached (1.07616e-6 against 1.07305e-6), 3.1e-9 mm: under the margin of round 3 (1e-9 of the part), so it reads
+        // Measured, not Proved, and the downgraded warning says why. Past the margin it would be loud and Unverified
         var understated = verified.Diagnostics.Where(d => d.Code == ModelingDiagnostics.AssuranceUnderstated).ToList();
         if (understated.Count > 0)
         {
             Assert.Equal(AssuranceClass.Unverified, verified.Value.Class);
             Assert.All(understated, d => Assert.True(d.TryGetValue("proved", out double p) && p == 1));
+            // Only the edges past the margin are counted: a measured one past by rounding isn't (round 3)
+            var warning = Assert.Single(understated);
+            Assert.True(warning.TryGetValue("count", out double count));
+            Assert.Equal(verified.Value.Edges.Count(e => e.Distance.Value > e.Tolerance * (1 + 1e-6) + 1e-9 * 40), (int)count);
             Assert.All(unproved.Where(e => e.IsUnderstated), e => Assert.Equal(FigureBasis.AtLeast, e.Distance.Basis));
         }
         else
@@ -378,6 +382,46 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
         var downgraded = Assert.Single(verified.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceDowngraded);
         Assert.True(downgraded.TryGetValue("edges", out double n) && n >= 1);
         Assert.Equal(AssuranceClass.Measured, verified.Value.Class);
+    }
+
+    // ---- Round 3 ----
+
+    [Fact]
+    public void An_edge_past_its_tolerance_by_rounding_is_accepted_and_one_past_the_margin_is_not()
+    {
+        var edge = Line(P(0, 0, 0), P(10, 0, 0));
+        const double tolerance = 1.07305e-6, scale = 40;
+        // The near-tangent fuse's measured edge: 4e-16 over, 2e-11 relative: rounding, accepted (no false warning)
+        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance + 4e-16, FigureBasis.Measured), tolerance), scale));
+        // A refutation by less than the margin likewise
+        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance * (1 + 5e-7), FigureBasis.AtLeast), tolerance), scale));
+        // The fuse's proved excess, 3.1e-9 mm (0.3%), is under 1e-9 of a 40 mm part: accepted, the edge reads Measured
+        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1.07616e-6, FigureBasis.AtLeast), tolerance), scale));
+        // Past the margin: proved or measured, a 1% excess on a 1e-3 tolerance, and 4e-8 over on the fuse's
+        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1.01e-3, FigureBasis.AtLeast), 1e-3), scale));
+        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(1.01e-3, FigureBasis.Measured), 1e-3), scale));
+        Assert.True(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance + 4.1e-8, FigureBasis.AtLeast), tolerance), scale));
+        // A proved figure is never understated
+        Assert.False(AssuranceAudit.Beyond(new EdgeFigure(edge, new Figure(tolerance, FigureBasis.Proved), tolerance), scale));
+    }
+
+    [Fact]
+    public void Verify_reads_no_class_stronger_than_its_audit_supports()
+    {
+        // A wire, imported: no edge on a face to audit, so the import keeps Unverified, saying why
+        var wire = Imported(new Bezier(P(0, 0, 0), P(3, 5, 1), P(7, -2, 2), P(10, 0, 0)));
+        var w = wire.Verify().Value;
+        Assert.Equal(AssuranceClass.Unverified, w.Class);
+        Assert.Contains("no edge on a face", w.Reason);
+        // A curve Boolean keeps its Measured
+        var cut = new Line(P(-10, 0.3, 0.2), P(10, 0.3, 0.2)).Subtract(new Sphere(3)).Value;
+        Assert.Equal(AssuranceClass.Measured, cut.Verify().Value.Class);
+        // A sphere's Boolean: its pole's degenerated edge is audited at its vertex, so the Boolean can still be proved
+        var sphere = new Sphere(5).Subtract(new Box(2, 2, 2).Moved(Placement.Translation(new Vector3D(5, 0, 0)))).Value;
+        var s = sphere.Verify();
+        output.WriteLine($"{s.Value}; {string.Join("; ", s.Diagnostics)}");
+        Assert.DoesNotContain(s.Diagnostics, d => d.Code == ModelingDiagnostics.AssuranceUnderstated);
+        Assert.NotEqual(AssuranceClass.Unverified, s.Value.Class);
     }
 
     [Fact]

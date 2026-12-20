@@ -281,7 +281,12 @@ public static partial class ModelShapeOperations
     {
         // Placed somewhere else: a copy that may be used beside the original, so its sub-shapes are told apart from the
         // original's (decision 2759, round 4), and the positions it keeps moved with it (decision 3120)
-        private T MovedAs(Shape result, in Transform3D delta) => (T)shape.Placed(result).AsMovedCopy().MovedSinceBuilt(delta);
+        // A placement that scales leaves no figure true: the copy states nothing, Unverified (decision 98601, round 3)
+        private T MovedAs(Shape result, in Transform3D delta)
+        {
+            var moved = shape.Placed(result).AsMovedCopy().MovedSinceBuilt(delta);
+            return (T)(Math.Abs(Math.Abs(delta.ScaleFactor) - 1) > 1e-12 ? moved.WithAssurance(null) : moved);
+        }
 
         // Placed at a placement in the absolute sense: moved by the difference from where it is
         private T LocatedAs(Placement placement) =>
@@ -587,7 +592,8 @@ internal static class ModelShapeTransforms
         return Failures.Step(() =>
         {
             Assured.Keeps();
-            return AppliedCore(shape, scale, toBase: true);
+            // Its figures and tolerances scale with it; its verified result is the original's, not this copy's (round 3)
+            return AppliedCore(shape, scale, toBase: true).WithAssurance(shape.AssuranceHeld?.Scaled(Math.Abs(factor), scale));
         });
     }
 

@@ -61,14 +61,14 @@ public class EdgeFiguresTests(ITestOutputHelper output)
         int proved = 0;
         foreach (var (edge, faces) in EdgesAndFaces(Crossed()))
         {
-            EdgeFigure? figure = EdgeFigures.Of(edge, faces);
+            EdgeFigure figure = EdgeFigures.Of(edge, faces).Value;
             if (Tool.Degenerated(edge))
             {
-                Assert.Null(figure);
+                Assert.False(figure.Distance.IsStated);
+                Assert.NotNull(figure.Reason);
                 continue;
             }
 
-            Assert.NotNull(figure);
             output.WriteLine($"{figure.Distance} tol {figure.Tolerance:G6} {figure.Reason}");
             Assert.False(figure.IsUnderstated);
             if (figure.Distance.Basis != FigureBasis.Proved)
@@ -96,7 +96,7 @@ public class EdgeFiguresTests(ITestOutputHelper output)
             .MaxBy(x => x.Faces.Max(f => Dense(x.Edge, f)));
         double measured = faces.Max(f => Dense(edge, f));
         Assert.True(measured > 1e-10, $"a fitted section edge lies {measured:G3} from its faces");
-        Assert.False(EdgeFigures.Of(edge, faces)!.IsUnderstated);
+        Assert.False(EdgeFigures.Of(edge, faces).Value.IsUnderstated);
         // The same curves made again into a new edge whose stated tolerance is a thousandth of its distance, as a producer
         // that understated would leave it (the public factory refuses that: construction.curves-apart)
         Curve3D curve = Tool.Curve(edge, out double first, out double last)!;
@@ -112,7 +112,7 @@ public class EdgeFiguresTests(ITestOutputHelper output)
         builder.SameParameter(lying, true);
         builder.SameRange(lying, true);
         edge = lying;
-        EdgeFigure refuted = EdgeFigures.Of(edge, faces)!;
+        EdgeFigure refuted = EdgeFigures.Of(edge, faces).Value;
         output.WriteLine($"{refuted.Distance} tol {refuted.Tolerance:G6}");
         Assert.True(refuted.IsUnderstated);
         Assert.Equal(FigureBasis.AtLeast, refuted.Distance.Basis);
@@ -129,7 +129,8 @@ public class EdgeFiguresTests(ITestOutputHelper output)
         int measured = 0;
         foreach (var (edge, faces) in EdgesAndFaces(revolved))
         {
-            if (EdgeFigures.Of(edge, faces) is not { } figure)
+            EdgeFigure figure = EdgeFigures.Of(edge, faces).Value;
+            if (!figure.Distance.IsStated)
             {
                 continue;
             }
@@ -145,7 +146,10 @@ public class EdgeFiguresTests(ITestOutputHelper output)
 
         Assert.True(measured > 0);
         Edge line = ShapeFactory.Line(Point3D.Origin, new Point3D(1, 0, 0)).Value;
-        Assert.Null(EdgeFigures.Of(line, []));
+        EdgeFigure none = EdgeFigures.Of(line, []).Value;
+        Assert.False(none.Distance.IsStated);
+        Assert.False(none.IsUnderstated);
+        Assert.Equal("no face", none.Reason);
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => EdgeFigures.Of(line, [], 0));
     }
 }
