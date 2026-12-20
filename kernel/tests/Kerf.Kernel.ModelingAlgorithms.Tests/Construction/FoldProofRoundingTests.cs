@@ -391,9 +391,10 @@ public class FoldProofRoundingTests(ITestOutputHelper output)
 
     // A sheet with a cusp line (S_u vanishes at u = c, the normal turning back across it), its rectangle starting 4e-10
     // before a knot with the cusp between: Segment, cutting at the rectangle, moved the bound onto the knot (inward),
-    // so the strip holding the cusp was never looked at and the sheet was proved; cut at the knots around the rectangle
-    // and down to it by de Casteljau, the strip is covered and it isn't. Beside it, the same sheet from the knot on (the
-    // cusp 2e-10 outside) is proved: no false refusal
+    // so the strip holding the cusp was never looked at. (0.12.1's proof didn't prove this sheet all the same, for other
+    // reasons, RND3 review: what discriminates the fix is that the patches now start at or before the bound, the strip
+    // covered.) Cut at the knots around the rectangle and down to it by de Casteljau, it isn't proved. Beside it, the
+    // same sheet from the knot on (the cusp 2e-10 outside) is proved: no false refusal
     [Fact]
     public void A_cusp_in_the_strip_between_a_bound_and_a_knot_within_Segments_tolerance_is_not_proved()
     {

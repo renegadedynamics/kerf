@@ -5,4 +5,7 @@
   the size: extreme rational weights, deep subdivision and faces far from the origin are covered by the bound. Where the
   bound is wider than the old margin a face is not proved (loud), never proved wrongly.
 - **The whole rectangle asked about is proved.** A rectangle whose bound lay within 1e-9 of a knot was cut at the knot,
-  leaving a strip unproved: a sheet whose cusp lay in that strip was proved free of folds. The proof now covers the strip.
+  leaving a strip that was never looked at. The proof now covers the strip. (No wrong result from it is known: the
+  sheet tried, with a cusp in the strip, was already refused.)
+- **The classifier's ray proof, merging a crossing found twice, keeps the nearer of the two** (decision 98204); it kept
+  whichever was found first.

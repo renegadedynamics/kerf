@@ -207,6 +207,40 @@ internal static partial class ControlledLoft
         // A sphere's, cylinder's or torus's (major) radius; a torus's minor; a cone's half-angle's sine and cosine
         public double Radius, Minor, Sin, Cos;
         public PatchFace? Patch;
+        // Kerf (decision 98204): the constants as the proof uses them, Taylor models holding the exact values the face's doubles
+        // stand for. The axis is the unit A/|A| of the stored direction A (unit only to its rounding): each component
+        // within |A_i|·2δ of the stored, δ bounding |1 − A·A| (|1 − 1/|A|| ≤ δ/(1 − δ), as |A| − 1 = (A·A − 1)/(|A| + 1));
+        // −1/R and −1/r within an ulp's rounding (u relative); a cone's sin α and cos α from Math.Sin and Math.Cos, taken
+        // within 8 ulps (16u relative), as decision 97702 takes atan. Null axis where δ isn't under a half
+        public TaylorVector? AxisModel;
+        public TaylorModel Curvature, MinorCurvature, SinModel, CosModel;
+
+        // A double that rounds an exact value with relative error at most rel: a constant model holding the exact value
+        private static TaylorModel Rounded(double value, double rel) =>
+            TaylorModel.Constant(value).Widened(ProofRounding.MulUp(rel, Math.Abs(value)));
+
+        private ProofFace Modelled()
+        {
+            if (Kind is ProofKind.Plane or ProofKind.Cylinder or ProofKind.Cone or ProofKind.Torus)
+            {
+                var a = Axis;
+                var aa = a.X * a.X + a.Y * a.Y + a.Z * a.Z;
+                // A·A as computed within γ_3 of the exact; 1 − aa near 1 exact (Sterbenz), an ulp allowed all the same
+                var delta = ProofRounding.Up(Math.Abs(1 - aa) + ProofRounding.Gamma(4) * aa + TaylorModel.Unit);
+                if (delta < 0.5)
+                {
+                    var rel = ProofRounding.MulUp(2, delta);
+                    AxisModel = new TaylorVector(Rounded(a.X, rel), Rounded(a.Y, rel), Rounded(a.Z, rel));
+                }
+            }
+            if (Kind is ProofKind.Sphere or ProofKind.Cylinder or ProofKind.Torus && Radius > 0)
+                Curvature = Rounded(-1 / Radius, TaylorModel.Unit);
+            if (Kind == ProofKind.Torus && Minor > 0)
+                MinorCurvature = Rounded(-1 / Minor, TaylorModel.Unit);
+            if (Kind == ProofKind.Cone)
+                (SinModel, CosModel) = (Rounded(Sin, 16 * TaylorModel.Unit), Rounded(Cos, 16 * TaylorModel.Unit));
+            return this;
+        }
 
         public static ProofFace Of(Face face, FaceCache cache, Vector3D origin)
         {
@@ -214,18 +248,18 @@ internal static partial class ControlledLoft
             Vector3D V(Point3D p) => new(p.X - origin.X, p.Y - origin.Y, p.Z - origin.Z);
             static Vector3D D(Direction3D d) => new(d.X, d.Y, d.Z);
             if (surface.TryGetPlane(out var plane))
-                return new() { Kind = ProofKind.Plane, Origin = V(plane.Origin), Axis = D(plane.Axis.Direction) };
+                return new ProofFace { Kind = ProofKind.Plane, Origin = V(plane.Origin), Axis = D(plane.Axis.Direction) }.Modelled();
             if (surface.TryGetSphere(out var sphere))
-                return new() { Kind = ProofKind.Sphere, Origin = V(sphere.Origin), Radius = sphere.Radius };
+                return new ProofFace { Kind = ProofKind.Sphere, Origin = V(sphere.Origin), Radius = sphere.Radius }.Modelled();
             if (surface.TryGetCylinder(out var cylinder))
-                return new() { Kind = ProofKind.Cylinder, Origin = V(cylinder.Axis.Origin), Axis = D(cylinder.Axis.Direction), Radius = cylinder.Radius };
+                return new ProofFace { Kind = ProofKind.Cylinder, Origin = V(cylinder.Axis.Origin), Axis = D(cylinder.Axis.Direction), Radius = cylinder.Radius }.Modelled();
             if (surface.TryGetCone(out var cone))
             {
                 var angle = Math.Abs(cone.SemiAngle.Radians);
-                return new() { Kind = ProofKind.Cone, Origin = V(cone.Apex), Axis = D(cone.Axis.Direction), Sin = Math.Sin(angle), Cos = Math.Cos(angle) };
+                return new ProofFace { Kind = ProofKind.Cone, Origin = V(cone.Apex), Axis = D(cone.Axis.Direction), Sin = Math.Sin(angle), Cos = Math.Cos(angle) }.Modelled();
             }
             if (surface.TryGetTorus(out var torus))
-                return new() { Kind = ProofKind.Torus, Origin = V(torus.Axis.Origin), Axis = D(torus.Axis.Direction), Radius = torus.MajorRadius, Minor = torus.MinorRadius };
+                return new ProofFace { Kind = ProofKind.Torus, Origin = V(torus.Axis.Origin), Axis = D(torus.Axis.Direction), Radius = torus.MajorRadius, Minor = torus.MinorRadius }.Modelled();
             if (face.TryGetSurface(out var basis) && PatchFace.Of(basis, origin) is { } patch)
                 return new() { Kind = ProofKind.Patch, Patch = patch };
             return new() { Kind = ProofKind.Unread };
@@ -345,7 +379,10 @@ internal static partial class ControlledLoft
     {
         var basis = row.Basis;
         var p = basis.Degree;
-        var (centre, half) = ((a + b) / 2, (b - a) / 2);
+        // Kerf (decision 98204): half stepped up past both differences, so centre ± half covers [a, b] whatever the rounding of the
+        // centre (a point stays a point)
+        var centre = (a + b) / 2;
+        var half = a == b ? 0 : ProofRounding.Up(Math.Max(b - centre, centre - a));
         var span = basis.Span(centre);
         // The basis's derivatives at the centre, the rows and the sums as balls holding the exact values (decision 3208):
         // each Taylor coefficient D^(j+k)·half^j/j! rounded to a double, its radius (|λ^j| ≤ 1) into the remainder
@@ -455,8 +492,10 @@ internal static partial class ControlledLoft
         {
             case ProofKind.Plane:
                 {
-                    var facing = loft.N.Dot(face.Axis);
-                    return (new(zero, zero, zero, facing), q.Dot(face.Axis));
+                    if (face.AxisModel is not { } normal)
+                        return null;
+                    var facing = loft.N.Dot(normal);
+                    return (new(zero, zero, zero, facing), q.Dot(normal));
                 }
             case ProofKind.Sphere:
                 {
@@ -464,7 +503,7 @@ internal static partial class ControlledLoft
                     if (!TaylorModel.TryPow(rr, -0.5, out var ir))
                         return null;
                     var (tn, xn) = (t.Dot(q) * ir, x.Dot(q) * ir);
-                    var k = -1 / face.Radius;
+                    var k = face.Curvature;
                     // t·t = x·x = 1 and t·x = 0, exactly
                     var form = new FaceOnPiece(k * (1 - tn * tn), -k * (tn * xn), k * (1 - xn * xn), loft.N.Dot(q) * ir);
                     return (form, rr * ir - face.Radius);
@@ -473,9 +512,10 @@ internal static partial class ControlledLoft
             case ProofKind.Cone:
             case ProofKind.Torus:
                 {
-                    var axis = face.Axis;
+                    if (face.AxisModel is not { } axis)
+                        return null;
                     var height = q.Dot(axis);
-                    var radial = q - height * TaylorVector.Constant(axis.X, axis.Y, axis.Z);
+                    var radial = q - height * axis;
                     var rr = radial.Dot(radial);
                     if (!TaylorModel.TryPow(rr, -0.5, out var ir))
                         return null;
@@ -486,7 +526,7 @@ internal static partial class ControlledLoft
                     var (tc, xc) = (t.Dot(c), x.Dot(c));
                     if (face.Kind == ProofKind.Cylinder)
                     {
-                        var k = -1 / face.Radius;
+                        var k = face.Curvature;
                         return (new(k * (tc * tc), k * (tc * xc), k * (xc * xc), loft.N.Dot(er)), rho - face.Radius);
                     }
                     if (face.Kind == ProofKind.Cone)
@@ -497,13 +537,14 @@ internal static partial class ControlledLoft
                             return null;
                         var side = hlo > 0 ? 1.0 : -1.0;
                         // Along the generator g = sin α e_r + side cos α A: the foot's distance from the apex, and its radius
-                        var along = face.Sin * rho + side * face.Cos * height;
-                        if (!TaylorModel.TryPow(along, -1, out var ia))
+                        var (sin, cos) = (face.SinModel, face.CosModel);
+                        var along = sin * rho + side * (cos * height);
+                        if (!TaylorModel.TryPow(along, -1, out var ia) || !TaylorModel.TryPow(sin, -1, out var isin))
                             return null;
-                        var k = (-face.Cos / face.Sin) * ia;
+                        var k = -(cos * isin) * ia;
                         // The outward normal cos α e_r − side sin α A
-                        var normal = face.Cos * er - TaylorVector.Constant(side * face.Sin * axis.X, side * face.Sin * axis.Y, side * face.Sin * axis.Z);
-                        var gap = face.Cos * rho - side * face.Sin * height;
+                        var normal = cos * er - (side * sin) * axis;
+                        var gap = cos * rho - side * (sin * height);
                         return (new(k * (tc * tc), k * (tc * xc), k * (xc * xc), loft.N.Dot(normal)), gap);
                     }
                     {
@@ -512,13 +553,13 @@ internal static partial class ControlledLoft
                         var dd = off * off + height * height;
                         if (!TaylorModel.TryPow(dd, -0.5, out var id))
                             return null;
-                        var normal = id * (off * er + height * TaylorVector.Constant(axis.X, axis.Y, axis.Z));
+                        var normal = id * (off * er + height * axis);
                         var cos = off * id;
                         if (!TaylorModel.TryPow(face.Minor * cos + face.Radius, -1, out var ip))
                             return null;
                         var m = normal.Cross(c);
                         var (tm, xm) = (t.Dot(m), x.Dot(m));
-                        var km = -1 / face.Minor;
+                        var km = face.MinorCurvature;
                         var kc = -1 * (cos * ip);
                         var form = new FaceOnPiece(km * (tm * tm) + kc * (tc * tc), km * (tm * xm) + kc * (tc * xc), km * (xm * xm) + kc * (xc * xc), loft.N.Dot(normal));
                         return (form, dd * id - face.Minor);

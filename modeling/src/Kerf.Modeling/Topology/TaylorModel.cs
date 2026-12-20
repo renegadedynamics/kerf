@@ -269,13 +269,16 @@ internal struct TaylorModel
         for (int n = Order - 1; n >= 0; n--)
             series = series * y + b[n];
         // The binomial coefficients' own rounding (each within 2n·u), and the series' Lagrange remainder (α − K − 1 < 0, so
-        // (1 + ξ)^(α−K−1) is largest at ξ = −q)
+        // (1 + ξ)^(α−K−1) is largest at ξ = −q); its own rounding (b's 2(K + 1)u, the two Pows' 8u each, two products) is
+        // under 40u, inside the two raises' 256u
         var lagrange = Math.Abs(b[Order + 1]) * Math.Pow(q, Order + 1) * Math.Pow(ProofRounding.Down(1 - q), alpha - Order - 1);
         series.R = Up(series.R + Gamma(2 * Order + 4) * coefficients + Up(Up(lagrange)));
         var scale = alpha == -1 ? 1 / c0 : alpha == -0.5 ? 1 / Math.Sqrt(c0) : alpha == 0.5 ? Math.Sqrt(c0) : Math.Pow(c0, alpha);
         result = scale * series;
-        // The scale's own rounding: within 4u of it
-        result.R = Up(result.R + 4 * Unit * Math.Abs(scale) * (series.Magnitude() + series.R));
+        // The scale's own rounding. Kerf (decision 98204): Math.Pow is taken within 4 ulps of the exact (decision 98203; measured
+        // within 0.503 ulps on .NET 10's Windows runtime, a platform outside 4 voids it), and an ulp is at most 2u of the
+        // value, so 8u; 1/c0, 1/√c0 and √c0 are within 2u
+        result.R = Up(result.R + 8 * Unit * Math.Abs(scale) * (series.Magnitude() + series.R));
         return true;
     }
 

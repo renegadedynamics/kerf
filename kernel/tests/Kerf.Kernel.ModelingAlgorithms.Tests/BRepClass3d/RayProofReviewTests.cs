@@ -198,4 +198,26 @@ public class RayProofReviewTests(Xunit.Abstractions.ITestOutputHelper output)
         _output.WriteLine($"{faces.Count} one-span faces: {best:F1} ms");
         Assert.True(best < 1000, $"{best:F0} ms");
     }
+
+    // Decision 98204: of two crossings the same way merged as one found twice, the nearer is kept, not whichever was found first
+    [Fact]
+    public void Same_way_merge_keeps_the_nearer_crossing()
+    {
+        var add = typeof(RayProof).GetMethod("Add", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var far = new RayProof.Crossing(1000.0000005, 0.5, 0.5, false, 0, 1, 0, 1);
+        var near = new RayProof.Crossing(1000.0, 0.5, 0.5, false, 0, 1, 0, 1);
+        var found = new List<RayProof.Crossing> { far };
+        Assert.True((bool)add.Invoke(null, [found, 0, near])!);
+        Assert.Single(found);
+        Assert.Equal(1000.0, found[0].W);
+        // The nearer found first stays
+        found = [near];
+        Assert.True((bool)add.Invoke(null, [found, 0, far])!);
+        Assert.Single(found);
+        Assert.Equal(1000.0, found[0].W);
+        // Opposite ways: unproved, nothing merged
+        found = [far];
+        Assert.False((bool)add.Invoke(null, [found, 0, near with { Leaving = true }])!);
+        Assert.Equal(1000.0000005, found[0].W);
+    }
 }
