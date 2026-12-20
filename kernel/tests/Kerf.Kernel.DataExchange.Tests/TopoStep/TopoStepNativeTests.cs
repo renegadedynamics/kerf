@@ -105,7 +105,7 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
         global::Kerf.Engine.Healing.ShapeAlgo.Init(); // as STEPControl_Controller does natively
         List<Block> aBlocks = Recording("TopoStep.toporec-s2t.txt.gz");
         Assert.Equal(338, aBlocks.Count);
-        int aRun = 0, aItems = 0, aSame = 0, aAttributed = 0, aRewound = 0;
+        int aRun = 0, aItems = 0, aSame = 0, aAttributed = 0, aRewound = 0, aRestated = 0;
         var aDiffs = new List<string>();
         foreach (Block aBlock in aBlocks)
         {
@@ -133,6 +133,19 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
             List<string> aPort = TopoStepRecorder.ModelLines(aModel, aTexts);
             aItems += aBlock.Lines.Count;
             var aFileDiffs = Diffs(aBlock.Lines, aPort).ToList();
+            HashSet<string>? aRestatedLines = null;
+            if (aFileDiffs.Count > 0)
+            {
+                // Decision 98101: the file translated again with the healing's SameParameter stated as OCCT states it
+                using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();
+                var aRestatedModel = new StepModel();
+                aRestatedModel.SetProtocol(aProtocol);
+                using (FileStream aStream = File.OpenRead(aPath))
+                {
+                    StepFileReader.Read(aPath, aStream, aRestatedModel, aProtocol);
+                }
+                aRestatedLines = [.. TopoStepRecorder.ModelLines(aRestatedModel, new Dictionary<int, string>())];
+            }
             aSame += aBlock.Lines.Count - aFileDiffs.Count;
             foreach (var (aN, aP) in aFileDiffs)
             {
@@ -155,6 +168,12 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
                     continue;
                 }
 
+                if (aRestatedLines is not null && aRestatedLines.Contains(aN))
+                {
+                    aRestated++;
+                    continue;
+                }
+
                 aDiffs.Add($"{aBlock.Name}\n  native: {aN}\n  port:   {aP}");
                 if (aParts.Length > 1 && int.TryParse(aParts[1], out int aNum) && aTexts.TryGetValue(aNum, out string? aText))
                 {
@@ -166,7 +185,8 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
         }
 
         output.WriteLine($"{aRun} of {aBlocks.Count} files compared, {aItems} items, {aSame} identical, {aAttributed} attributed, "
-                         + $"{aRewound} native's but for the winding of strips and fans, {aDiffs.Count} different");
+                         + $"{aRewound} native's but for the winding of strips and fans, {aRestated} native's with OCCT's statement of "
+                         + $"SameParameter, {aDiffs.Count} different");
         foreach (string aDiff in aDiffs.Take(60))
         {
             output.WriteLine(aDiff);
@@ -175,7 +195,14 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
         Assert.Empty(aDiffs);
         Assert.Equal(aRun == aBlocks.Count ? KnownDifferences.Count : aAttributed, aAttributed);
         Assert.Equal(aRun == aBlocks.Count ? RewoundItems : aRewound, aRewound);
+        // Decision 98101: the healing states the curves it keeps by their measure on every knot span, so the items whose
+        // translation carries such tolerances, or curves the healing chose by them, differ; each is native's with OCCT's
+        // statement
+        Assert.Equal(aRun == aBlocks.Count ? RestatedItems : aRestated, aRestated);
     }
+
+    // The corpus's items that are native's only with OCCT's statement of SameParameter (decision 98101)
+    private const int RestatedItems = 84;
 
     // The corpus's items with complex triangulated faces or surface sets, in five of its files (decision 2309)
     private const int RewoundItems = 626;
