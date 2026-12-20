@@ -83,6 +83,11 @@ if (args.Length > 0 && args[0] == "booleans")
     Booleans.Run(aFilter);
     return 0;
 }
+if (args.Length > 0 && args[0] == "booleans-proof")
+{
+    Booleans.ProofCost(aFilter);
+    return 0;
+}
 if (args.Length > 0 && args[0] == "booleans-profile")
 {
     Booleans.Profile(aFilter);
