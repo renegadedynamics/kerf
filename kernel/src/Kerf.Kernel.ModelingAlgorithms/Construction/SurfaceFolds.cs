@@ -1221,9 +1221,7 @@ internal static class SurfaceFolds
                         return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
                     }
 
-                    // Cells whose triangles stand within the tolerance of their surfaces and don't cross can't have
-                    // surfaces crossing by more than it (review 1, F6)
-                    if (cx is null && s.Grid is not null && t.Grid is not null && s.Sag + t.Sag > policy
+                    if (cx is null && s.Grid is not null && t.Grid is not null
                         && Closest(s, t, out Point3D ps, out Point3D pt) is var apart && apart <= reach && Facing(s, t, ps, pt))
                     {
                         near.Add((list[a], list[b], apart, ps, pt));
