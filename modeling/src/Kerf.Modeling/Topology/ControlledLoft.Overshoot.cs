@@ -158,7 +158,7 @@ internal static partial class ControlledLoft
         // Decision 99004: every cell proved, its rounding bounded: the loft strays no further than the bound, Proved. Never
         // below what the dense measure would state there (decision 98701: nothing measured, every cell proved, so its
         // allowance alone): where the proof's bound is under the measure's rounding allowance it is raised to it, so a
-        // Proved figure never reads below the Measured one the same loft would state unproved
+        // Proved figure never reads below the Measured one the same loft would state unproved. Proof: CellBound
         if (proved && double.IsFinite(provedBound))
         {
             double bound = provedBound == 0 ? 0 : ProofRounding.DivUp(provedBound, ProofRounding.Down(scale));

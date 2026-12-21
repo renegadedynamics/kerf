@@ -126,6 +126,8 @@ internal static class EdgeDistances
             }
         }
 
+        // Proof: CurveOnSurfaceProof.Of (Taylor models of |C(t) − S(c(t))| on every curve on a face, their rounding bounded:
+        // decisions 98301 and 3207)
         Figure distance = verdict switch
         {
             CurveOnSurfaceVerdict.Proved when count > 0 => new Figure(bound, FigureBasis.Proved),

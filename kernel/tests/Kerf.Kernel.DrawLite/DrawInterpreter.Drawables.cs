@@ -80,6 +80,10 @@ public sealed partial class DrawInterpreter
         }
 
         theDrawable.Name = theName;
+        if (ShapeBound is { } anObserver && theDrawable is DrawShape { Shape: var aShape } && !aShape.IsDefault)
+        {
+            anObserver(this, theName, aShape);
+        }
     }
 
     /// <summary>Draw::Get(name): the drawable held by the variable of that name in the current frame, or null.</summary>
