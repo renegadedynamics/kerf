@@ -55,7 +55,34 @@ internal static class SameParameterDeviation
     /// <c>EdgeAnalysis.MeasuredSameParameterDeviation</c> say it, +∞ or NaN) leaves the figure.
     /// </summary>
     public static double Covering(double figure, double measured)
-        => IsMeasured(measured) && measured > figure ? Margin * measured : figure;
+        => !NativeStatement.Value && IsMeasured(measured) && measured > figure ? Margin * measured : figure;
+
+    // For tests only: the makers state OCCT's figures (Covering leaves every figure), for the native comparisons, as
+    // NativeSameParameterStatement does for the healing; an AsyncLocal, so parallel tests don't affect each other
+    private static readonly AsyncLocal<bool> NativeStatement = new();
+
+    /// <summary>For tests only: a scope in which <see cref="Covering"/> leaves every figure as the maker states it (OCCT
+    /// 8.0.1's statement), for the native comparisons; dispose it to restore the previous setting.</summary>
+    internal static IDisposable NativeScope()
+    {
+        bool previous = NativeStatement.Value;
+        NativeStatement.Value = true;
+        return new Restore(previous);
+    }
+
+    private sealed class Restore(bool thePrevious) : IDisposable
+    {
+        private bool _isDisposed;
+
+        public void Dispose()
+        {
+            if (!_isDisposed)
+            {
+                NativeStatement.Value = thePrevious;
+                _isDisposed = true;
+            }
+        }
+    }
 
     /// <summary>Whether <paramref name="measured"/> is a measure, not the mark of one that couldn't be made.</summary>
     public static bool IsMeasured(double measured) => measured < global::Kerf.Engine.Foundation.Precision.Infinite();
