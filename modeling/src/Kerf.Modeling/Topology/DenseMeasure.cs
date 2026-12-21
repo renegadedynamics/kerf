@@ -437,11 +437,16 @@ internal static partial class DenseMeasure
         // share of the largest sampled is refined coarsely (CoarseSteps of Brent's), and fully only where it, with its possible
         // rise, climbs past the share of the largest so far (decision 98704: every peak, no share floor)
         var peaks = new List<int>();
+        // A site inside a run of equal samples (a plateau) is looked at too: a bump between equal samples is a peak the
+        // samples can't show (the review of round 2); refined coarsely, fully only where it rises above them
+        var plateau = new HashSet<int>();
         for (int k = 0; k <= n; k++)
         {
             double left = k > 0 ? values[k - 1] : double.NegativeInfinity, right = k < n ? values[k + 1] : double.NegativeInfinity;
-            if (values[k] < left || values[k] < right || (values[k] == left && values[k] == right) || values[k] < floor)
+            if (values[k] < left || values[k] < right || values[k] < floor)
                 continue;
+            if (values[k] == left && values[k] == right)
+                plateau.Add(k);
             peaks.Add(k);
         }
         // In the sites' order (a measure's feet are found from its last: Near), those sampled at or above the share first,
@@ -461,6 +466,12 @@ internal static partial class DenseMeasure
                     slope = Math.Max(slope, Math.Abs(values[k] - values[k - 1]) / (sites[k] - sites[k - 1]));
                 if (k < n && sites[k + 1] > sites[k])
                     slope = Math.Max(slope, Math.Abs(values[k + 1] - values[k]) / (sites[k + 1] - sites[k]));
+                if (plateau.Contains(k))
+                {
+                    var flat = RefinePeak(F, lo, hi, sites[k], values[k], slope, 0, CoarseSteps);
+                    if (!(flat.Value > values[k]))
+                        continue;
+                }
                 if (!upper)
                 {
                     var coarse = RefinePeak(F, lo, hi, sites[k], values[k], slope, 0, CoarseSteps);
@@ -487,7 +498,7 @@ internal static partial class DenseMeasure
     // the square of that, as a smooth largest is flat about its peak
     internal static (double Value, double At) BrentLargestAt(Func<double, double> f, double a, double b, double x, double fx, double absolute = 0)
     {
-        var (value, at, _) = BrentBracket(f, a, b, x, fx, absolute, 60);
+        var (value, at, _, _) = BrentBracket(f, a, b, x, fx, absolute, 60);
         return (value, at);
     }
 
@@ -496,12 +507,16 @@ internal static partial class DenseMeasure
     // the truth by its slope times the bracket); never less than the value sampled
     internal static (double Value, double At) RefinePeak(Func<double, double> f, double a, double b, double x, double fx, double slope, double absolute, int steps)
     {
-        var (value, at, width) = BrentBracket(f, a, b, x, fx, absolute, steps);
-        return (Math.Max(fx, value + (double.IsFinite(slope) ? slope * width : 0)), at);
+        var (value, at, width, near) = BrentBracket(f, a, b, x, fx, absolute, steps);
+        // The steeper of the samples' slope beside the peak and that of Brent's own last points about it: a tent narrower
+        // than the samples' spacing is steeper than their secant (the review of round 2)
+        double steepest = Math.Max(double.IsFinite(slope) ? slope : 0, double.IsFinite(near) ? near : 0);
+        return (Math.Max(fx, value + steepest * width), at);
     }
 
-    // Brent's minimization of -f on [a, b] from x, at most `steps` steps: the largest f seen, where, and the bracket's width left
-    internal static (double Value, double At, double Width) BrentBracket(Func<double, double> f, double a, double b, double x, double fx, double absolute, int steps)
+    // Brent's minimization of -f on [a, b] from x, at most `steps` steps: the largest f seen, where, the bracket's width left,
+    // and the steepest slope from its best point to the other two it keeps (its last points about the peak)
+    internal static (double Value, double At, double Width, double Slope) BrentBracket(Func<double, double> f, double a, double b, double x, double fx, double absolute, int steps)
     {
         const double golden = 0.3819660112501051, relative = 1e-10;
         double w = x, v = x, fw = -fx, fv = -fx, fxm = -fx, d = 0, e = 0, largest = fx, at = x;
@@ -558,7 +573,11 @@ internal static partial class DenseMeasure
                     (v, fv) = (u, fu);
             }
         }
-        return (largest, at, b - a);
+        double slope = 0;
+        foreach (var (p, fp) in new[] { (w, fw), (v, fv) })
+            if (p != x && double.IsFinite(fp))
+                slope = Math.Max(slope, Math.Abs(fp - fxm) / Math.Abs(p - x));
+        return (largest, at, b - a, slope);
     }
 
     internal static double ParameterNear(Curve3D curve, Interval range, Point3D p)

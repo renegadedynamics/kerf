@@ -475,12 +475,78 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void A_kink_narrower_than_the_samples_spacing_is_stated_no_lower_than_its_top()
+    {
+        // The review of round 2's: tents 0.6 of the sample spacing wide, at 199 places across a span: the samples' secant is
+        // shallower than the tent, so the rise is taken from Brent's own last points about the peak too
+        var sites = DenseMeasure.Sites(0, 1, [], 8);
+        double h = 1.0 / 8, worst = 0;
+        for (int pos = 1; pos < 200; pos++)
+        {
+            double c = 3 * h + pos * h / 200.0, width = 0.6 * h;
+            double F(double t) => 1 - Math.Min(1, Math.Abs(t - c) / width);
+            var found = DenseMeasure.LargestAt(F, sites, double.NegativeInfinity, 1e-6, 0.25);
+            if (found.Value > 0.5)
+                worst = Math.Max(worst, 1 - found.Value);
+        }
+        output.WriteLine($"narrow tent: worst shortfall below the top (1) {worst:G3}; rounding allowance at 1: {Figure.RoundingAllowance(1, 1):G3}");
+        Assert.True(worst <= Figure.RoundingAllowance(1, 1), $"{worst:G3}");
+    }
+
+    [Fact]
+    public void A_plateau_of_equal_samples_hiding_bumps_is_refined()
+    {
+        // The review of round 2's: every sample 0.5 exactly, a bump between each two
+        int m = 16;
+        var sites = DenseMeasure.Sites(0, 1, [], m);
+        double F(double t) { double s = Math.Sin(Math.PI * t * m); return 0.5 + Math.Sin(Math.PI * t) * (s * s < 1e-20 ? 0 : s * s); }
+        var found = DenseMeasure.LargestAt(F, sites, double.NegativeInfinity, 1e-6, 0);
+        double truth = 0;
+        for (int i = 0; i <= 2_000_000; i++)
+            truth = Math.Max(truth, F(i / 2_000_000.0));
+        output.WriteLine($"plateau: found {found.Value:G9} truth {truth:G9}");
+        Assert.True(found.Value >= truth * (1 - 1e-9), $"{found.Value} below {truth}");
+    }
+
+    [Fact]
+    public void The_coarse_pass_drops_no_lobe_the_full_pass_finds()
+    {
+        // The review of round 2's sweep: Gaussian, tent and Lorentzian lobes on a span sampled under the share, at 97 places
+        // and six widths: the share's coarse pass finds whatever refining every peak fully finds
+        int each = 8, coarseOnly = 0;
+        var sites = DenseMeasure.Sites(0, 2, [1.0], each);
+        double h = 1.0 / each;
+        foreach (string shape in new[] { "gauss", "tent", "lorentz" })
+            foreach (double w in new[] { 0.05, 0.1, 0.2, 0.35, 0.5, 0.8 })
+                for (int pos = 0; pos < 97; pos++)
+                {
+                    double center = 1 + 2 * h + pos * (2 * h) / 97.0, width = w * h;
+                    double Lobe(double t) => shape switch
+                    {
+                        "gauss" => Math.Exp(-Math.Pow((t - center) / width, 2)),
+                        "tent" => Math.Max(0, 1 - Math.Abs(t - center) / width),
+                        _ => 1 / (1 + Math.Pow((t - center) / width, 2)),
+                    };
+                    double F(double t) => t <= 1 ? 0.2 + 0.8 * Math.Pow(Math.Sin(Math.PI * t), 2) : 0.01 + 1.3 * Lobe(t);
+                    double truth = 1.31;
+                    var full = DenseMeasure.LargestAt(F, sites, double.NegativeInfinity, 1e-6, 0);
+                    var coarse = DenseMeasure.LargestAt(F, sites, double.NegativeInfinity, 1e-6, 0.25);
+                    if (full.Value >= truth * (1 - 1e-9) && !(coarse.Value >= truth * (1 - 1e-9)))
+                        coarseOnly++;
+                }
+        Assert.Equal(0, coarseOnly);
+    }
+
     // ---- The allowance: every measured figure through Figure.Measured ----
 
     // Statements the syntax check allows, each with why: a file and a text the statement contains
     private static readonly (string File, string Contains, string Why)[] Allowed =
     [
         ("KeptVolumes.cs", "new Figure(volume, EdgeStrips.MayNeedClosing", "KeptVolumes' own private record named Figure (a volume and a flag), not Kerf.Figure"),
+        ("CurveTracer.cs", "figure = figure with { Value = settled };", "a section's figure raised to the floor Newton's method settles to, never lowered (decision 98704)"),
+        ("Assurance.cs", "t with { Value = t.Value * factor }", "an applied tolerance (not a figure) scaled with its shape"),
+        ("Assurance.cs", "f.Deviation with { Value = f.Deviation.Value * factor }", "a face figure scaled with its shape by a uniform scale: its allowance scales with its coordinates"),
     ];
 
     /// <summary>
@@ -537,6 +603,19 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
     [InlineData("var g = f with { Basis = b };")]
     [InlineData("var f = new Figure(x, capped ? FigureBasis.AtLeast : FigureBasis.Measured);")]
     [InlineData("var b = FigureBasis\n  .Measured;")]
+    // The review of round 2's: target-typed with a variable basis, an alias, initializers, a raising with, a parse, global::,
+    // qualified, named arguments
+    [InlineData("Figure f = new(x, b);")]
+    [InlineData("Figure Make(double v, FigureBasis kind) => new(v, kind);")]
+    [InlineData("var f = new Figure(x, FigureBasis.Exact) { Basis = b };")]
+    [InlineData("var g = stated with { Value = found };")]
+    [InlineData("var f = new Figure(x, Enum.Parse<FigureBasis>(\"Measured\"));")]
+    [InlineData("using FB = Kerf.FigureBasis; class C { Figure M(double x) => new(x, FB.Measured); }")]
+    [InlineData("class C { Figure M(double x) => new(x, global::Kerf.FigureBasis.Measured); }")]
+    [InlineData("var f = new Kerf.Figure(x, Kerf.FigureBasis.Measured);")]
+    [InlineData("var f = new Figure(Basis: FigureBasis.Measured, Value: x);")]
+    [InlineData("var f = new Figure(Basis: b, Value: x);")]
+    [InlineData("FigureBasis b = default; b++; var f = new Figure(x, FigureBasis.Exact) with { Basis = b };")]
     public void The_source_check_catches_each_bypass(string code)
     {
         var tree = CSharpSyntaxTree.ParseText(code);
@@ -544,13 +623,66 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         Assert.True(caught, code);
     }
 
+    private static string Bare(string text) => text.Replace("global::", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal);
+
+    private static bool IsBasisType(string text) => Bare(text) is "FigureBasis" or "Kerf.FigureBasis";
+
+    private static bool IsFigureType(string text) => Bare(text).TrimEnd('?') is "Figure" or "Kerf.Figure";
+
     private static bool NamedBasis(ExpressionSyntax e) => e switch
     {
-        MemberAccessExpressionSyntax m => m.Expression.ToString() is "FigureBasis" or "Kerf.FigureBasis" && m.Name.Identifier.Text is "Exact" or "Proved" or "AtLeast" or "Estimate",
+        MemberAccessExpressionSyntax m => IsBasisType(m.Expression.ToString()) && m.Name.Identifier.Text is "Exact" or "Proved" or "AtLeast" or "Estimate",
         ConditionalExpressionSyntax c => NamedBasis(c.WhenTrue) && NamedBasis(c.WhenFalse),
         ParenthesizedExpressionSyntax p => NamedBasis(p.Expression),
         _ => false,
     };
+
+    // A Figure's basis argument: the one named Basis, else the second
+    private static ExpressionSyntax? BasisArgument(ArgumentListSyntax? list)
+    {
+        if (list is null)
+            return null;
+        var named = list.Arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.Text == "Basis");
+        if (named is not null)
+            return named.Expression;
+        var positional = list.Arguments.Where(a => a.NameColon is null).ToList();
+        return positional.Count >= 2 ? positional[1].Expression : null;
+    }
+
+    // Whether a target-typed new(...) is made as a Figure, read from its place: a variable, field or property declared a
+    // Figure, a member or local function returning one (by its arrow or a return), a with on a Figure's member is not this
+    private static bool TargetIsFigure(SyntaxNode node)
+    {
+        for (var at = node.Parent; at is not null; at = at.Parent)
+        {
+            switch (at)
+            {
+                case ParenthesizedExpressionSyntax or ConditionalExpressionSyntax or SwitchExpressionArmSyntax or SwitchExpressionSyntax
+                     or CastExpressionSyntax or BinaryExpressionSyntax:
+                    continue;
+                case EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax d } }:
+                    return IsFigureType(d.Type.ToString());
+                case EqualsValueClauseSyntax { Parent: PropertyDeclarationSyntax p }:
+                    return IsFigureType(p.Type.ToString());
+                case EqualsValueClauseSyntax { Parent: ParameterSyntax q }:
+                    return q.Type is { } t && IsFigureType(t.ToString());
+                case ArrowExpressionClauseSyntax or ReturnStatementSyntax:
+                    var member = at.Ancestors().FirstOrDefault(x => x is MethodDeclarationSyntax or PropertyDeclarationSyntax or LocalFunctionStatementSyntax
+                                                                        or IndexerDeclarationSyntax or OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax);
+                    return member switch
+                    {
+                        MethodDeclarationSyntax m => IsFigureType(m.ReturnType.ToString()),
+                        PropertyDeclarationSyntax p => IsFigureType(p.Type.ToString()),
+                        LocalFunctionStatementSyntax l => IsFigureType(l.ReturnType.ToString()),
+                        IndexerDeclarationSyntax i => IsFigureType(i.Type.ToString()),
+                        _ => false,
+                    };
+                default:
+                    return false;
+            }
+        }
+        return false;
+    }
 
     // Every way a source can state a Measured figure other than Figure.Measured (see the test above)
     private static IEnumerable<(SyntaxNode Node, string What)> Bypasses(SyntaxNode root)
@@ -559,10 +691,10 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         {
             switch (node)
             {
-                case UsingDirectiveSyntax u when u.StaticKeyword.Text == "static" && u.Name?.ToString().EndsWith("FigureBasis", StringComparison.Ordinal) == true:
-                    yield return (u, "using static FigureBasis");
+                case UsingDirectiveSyntax u when u.Name is { } name && IsBasisType(name.ToString()) && (u.StaticKeyword.Text == "static" || u.Alias is not null):
+                    yield return (u, u.Alias is not null ? "an alias of FigureBasis" : "using static FigureBasis");
                     break;
-                case MemberAccessExpressionSyntax m when m.Name.Identifier.Text == "Measured" && m.Expression.ToString().Trim() is "FigureBasis" or "Kerf.FigureBasis":
+                case MemberAccessExpressionSyntax m when m.Name.Identifier.Text == "Measured" && IsBasisType(m.Expression.ToString()):
                     {
                         // Allowed only compared: ==, !=, <, <=, >, >=, or a pattern (is, switch arm, relational)
                         var parent = m.Parent;
@@ -576,19 +708,26 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
                             yield return (m, "FigureBasis.Measured stated");
                         break;
                     }
-                case CastExpressionSyntax c when c.Type.ToString() is "FigureBasis" or "Kerf.FigureBasis":
+                case CastExpressionSyntax c when IsBasisType(c.Type.ToString()):
                     yield return (c, "a cast to FigureBasis");
                     break;
-                case ObjectCreationExpressionSyntax o when o.Type.ToString() is "Figure" or "Kerf.Figure":
-                    if (o.ArgumentList is not { Arguments.Count: 2 } args || !NamedBasis(args.Arguments[1].Expression))
+                case ObjectCreationExpressionSyntax o when IsFigureType(o.Type.ToString()):
+                    if (BasisArgument(o.ArgumentList) is not { } basis || !NamedBasis(basis))
                         yield return (o, "a Figure made with a basis that isn't named (nor Measured)");
+                    if (o.Initializer is { } init && init.Expressions.Any(e => e is AssignmentExpressionSyntax a && a.Left.ToString() is "Basis" or "Value"))
+                        yield return (o, "a Figure's initializer setting its Basis or Value");
                     break;
-                case ImplicitObjectCreationExpressionSyntax i when i.ArgumentList.Arguments.Count == 2 && i.ArgumentList.Arguments[1].ToString().Contains("Basis", StringComparison.Ordinal):
-                    if (!NamedBasis(i.ArgumentList.Arguments[1].Expression))
+                case ImplicitObjectCreationExpressionSyntax i when i.ArgumentList.Arguments.Count == 2
+                                                               && (TargetIsFigure(i) || i.ArgumentList.Arguments[1].ToString().Contains("Basis", StringComparison.Ordinal)
+                                                                   || i.ArgumentList.Arguments.Any(a => a.NameColon?.Name.Identifier.Text == "Basis")):
+                    if (BasisArgument(i.ArgumentList) is not { } implicitBasis || !NamedBasis(implicitBasis))
                         yield return (i, "a target-typed Figure made with a basis that isn't named");
                     break;
                 case WithExpressionSyntax w when w.Initializer.Expressions.Any(e => e is AssignmentExpressionSyntax a && a.Left.ToString() == "Basis"):
                     yield return (w, "a with setting Basis");
+                    break;
+                case WithExpressionSyntax w when w.Initializer.Expressions.Any(e => e is AssignmentExpressionSyntax a && a.Left.ToString() == "Value"):
+                    yield return (w, "a with setting Value (allowed only where listed: a figure raised, never lowered)");
                     break;
             }
         }

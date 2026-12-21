@@ -2018,7 +2018,10 @@ about 7e-13 mm); 1e6 mm from the origin it is about 7e-9 mm, the size of the rou
 the origin states a few nanometres, not 0, and another measure of the same thing at the same places, which rounds as
 much, doesn't read more than the figure for rounding alone. (Measured is still not a proof: a feature narrower than the
 samples can be missed.) Your own measures can use the same rule: `Figure.Measured(largest, scale)` states a figure through it, and
-`Figure.RoundingAllowance(largest, scale)` is the allowance alone.
+`Figure.RoundingAllowance(largest, scale)` is the allowance alone. A curvature figure's rounding grows with how short
+its spans are and how slowly its curve runs (a second derivative over a span's length squared, or over the speed squared
+where a short bridge weight crowds its poles), so its allowance is larger there: a bridge with a weight of 0.01 states its
+largest curvature with an allowance of order 1e-10 per mm where a weight of 1 states 1e-11.
 
 ```csharp
 var far = Figure.Measured(0, 1e6);              // 7.1e-09 (Measured): rounding at 1e6 mm from the origin

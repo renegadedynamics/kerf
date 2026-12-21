@@ -561,7 +561,13 @@ internal static partial class ControlledLoft
             if (fb > best.F)
                 best = (b, fb);
             if (i == GoldenSteps)
+            {
+                // The steeper of the start's slope and that of the last two points about the peak (a narrow kink's)
+                foreach (var (x, fx) in new[] { (a, fa), (b, fb) })
+                    if (x != best.X && double.IsFinite(fx))
+                        slope = Math.Max(slope, Math.Abs(fx - best.F) / Math.Abs(x - best.X));
                 return (best.X, best.F + (double.IsFinite(slope) ? slope * (hi - lo) : 0));
+            }
             if (fa > fb)
             {
                 (hi, b, fb) = (b, a, fa);

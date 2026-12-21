@@ -586,11 +586,11 @@ internal static class CurveTracer
         var all = BoxOf(start.Select(source.At).Concat(boxes.SelectMany(b => new[] { b.Minimum, b.Maximum })));
         var size = all.IsEmpty ? 0 : all.Size.Magnitude;
         var applied = Applied(request.Tolerance, all);
-        return ToleranceSizes.Judging(applied, "curve", size, double.PositiveInfinity, () => Projected(request, source, start, size, ToleranceSizes.Of(all).Extent, applied), made => made.Item2.Deviation);
+        return ToleranceSizes.Judging(applied, "curve", size, double.PositiveInfinity, () => Projected(request, source, start, size, ToleranceSizes.Of(all).Extent, applied.Term == ToleranceTerm.Given ? RuleDefault(all) : applied.Value, applied), made => made.Item2.Deviation);
     }
 
     // The projection held to the tolerance applied
-    private static (Edge, ProjectionReport) Projected(ProjectionRequest request, Source source, List<double> start, double size, double extent, AppliedTolerance applied)
+    private static (Edge, ProjectionReport) Projected(ProjectionRequest request, Source source, List<double> start, double size, double extent, double policy, AppliedTolerance applied)
     {
         var token = Cancellation.Current;
         double tolerance = applied.Value;
@@ -640,7 +640,7 @@ internal static class CurveTracer
             {
                 var branch = Chosen(branches.Select(c => c.Select(x => x.H.Point).ToList()).ToList(), request.Near, size, request.Given,
                                     "The curve, projected, falls into");
-                return Finished(fits[branch], branches[branch], branches.Count, source, applied, size, projector.Scale, request.Given);
+                return Finished(fits[branch], branches[branch], branches.Count, source, applied, size, projector.Scale, policy, request.Given);
             }
             if (round >= MostJumps)
                 throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
@@ -703,7 +703,7 @@ internal static class CurveTracer
     }
 
     private static (Edge, ProjectionReport) Finished(Fit fitted, List<(Sample S, Hit H)> chosen, int branches, Source source, AppliedTolerance applied,
-                                                     double size, double scale, Shape[] given)
+                                                     double size, double scale, double policy, Shape[] given)
     {
         double tolerance = applied.Value;
         var (curve, found, worst, pieces) = (fitted.Curve!, fitted.Deviation, fitted.Worst, fitted.Pieces);
@@ -711,12 +711,12 @@ internal static class CurveTracer
         // rounding, and judged against the tolerance as stated
         var figure = Figure.Measured(found, scale);
         double deviation = figure.Value;
-        // Refused where what was found is past the tolerance, or the figure is past it by more than its rounding; where only
-        // the rounding allowance carries it past (a tolerance near what the coordinates resolve, far from the origin), stated
-        // and said (as a section below the numeric floor is: decision 97902)
-        if (found <= tolerance && deviation > tolerance)
+        // Refused where what was found is past the tolerance, or the figure past both the tolerance and the default the rule
+        // would give (as a section is: decision 97804); where only the rounding allowance carries the figure past a tolerance
+        // given tighter than that, within the default, stated and said
+        if (found <= tolerance && deviation > tolerance && deviation <= Math.Max(tolerance, policy))
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.CurveToleranceUnmet, string.Create(CultureInfo.InvariantCulture,
-                    $"The projected curve is within its tolerance of {tolerance:G3} as measured ({found:G3}), but its figure, {deviation:G3}, holds the rounding of coordinates {scale:G3} from the origin ({deviation - found:G3}), which the tolerance is no larger than: it is given, as close as the coordinates resolve.")).WithValue("deviation", deviation).WithValue("tolerance", tolerance));
+                    $"The projected curve was asked within {tolerance:G3} and measured {found:G3} from the true projection, but its figure, {deviation:G3}, adds the rounding of coordinates {scale:G3} from the origin, which passes the tolerance; it is within the default {policy:G3}, so it is given.")).WithValue("deviation", deviation).WithValue("tolerance", tolerance).WithValue("default", policy));
         else if (deviation > tolerance)
             throw Refusal(ModelingDiagnostics.CurveInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The projected curve couldn't be fitted within its tolerance of {tolerance:G3}: it is {deviation:G3} from the true projection at {worst.Describe()}."),
@@ -1319,7 +1319,8 @@ internal static class CurveTracer
     /// the last foot (or the seed given, a neighboring place's), the kernel's projection taken only where that doesn't settle
     /// (or there is no seed) and then the nearer: the kernel's projection can settle on a farther sheet (a narrow ridge's
     /// other flank a hundredth of a mm across), from which the steps bounce and settle far off; the local foot keeps them on
-    /// the sheet the curve lies on. Any foot is a point of the surface, so the figure can only overstate by a foot's choice.
+    /// the sheet the curve lies on. What makes the figure an overstatement is a foot square to its surface (the step's plane
+    /// then the surface's tangent plane there); where none is found, the whole miss to the foot is added.
     /// </summary>
     private static (double D, double Sine, Point2D OnA, Point2D OnB)? Joint(Surface sa, Surface sb, Point3D q, double settled, double tolerance,
                                                                        Point2D? seedA = null, Point2D? seedB = null)
@@ -1337,27 +1338,31 @@ internal static class CurveTracer
                 return null;
             double fa = (x - pa.Point).Dot(ua), fb = (x - pb.Point).Dot(ub);
             double c = ua.Dot(ub), sine = ua.Cross(ub).Magnitude;
+            // What is left of x's distance to each surface: along the normal where the foot is square to the surface, else
+            // the whole miss to the foot (no square foot found: the figure stays an overstatement)
+            double Left() => Math.Max(pa.Square ? Math.Abs(fa) : (x - pa.Point).Magnitude, pb.Square ? Math.Abs(fb) : (x - pb.Point).Magnitude);
             if (Math.Abs(fa) <= settled && Math.Abs(fb) <= settled)
-                return ((x - q).Magnitude + Math.Max(Math.Abs(fa), Math.Abs(fb)), sine, lastA.Value, lastB.Value);
+                return ((x - q).Magnitude + Left(), sine, lastA.Value, lastB.Value);
             double det = 1 - c * c;
             if (!(det > 1e-24))
                 return null;
             double alpha = (-fa + c * fb) / det, beta = (-fb + c * fa) / det;
             x += ua * alpha + ub * beta;
             if (k == 39 && Math.Max(Math.Abs(fa), Math.Abs(fb)) <= 1e-3 * tolerance)
-                return ((x - q).Magnitude + Math.Max(Math.Abs(fa), Math.Abs(fb)), sine, lastA.Value, lastB.Value);
+                return ((x - q).Magnitude + Left(), sine, lastA.Value, lastB.Value);
         }
         return null;
     }
 
     // A foot of x on the surface (see Joint): from a seed, Gauss-Newton's from it, on the sheet the seed is on; without one,
-    // or where Gauss-Newton's steps don't settle, the kernel's projection too and the nearer. A foot is a point of the
-    // surface, so a point Newton's method reaches on both from such feet is a point of the true section: its distance from q
-    // can overstate the deviation there, never understate it
-    private static (double U, double V, Point3D Point)? Foot(Surface s, Point3D x, Point2D? from)
+    // or where Gauss-Newton's steps don't settle, the kernel's projection too and the nearer. Square: the miss is along the
+    // surface's normal there (Gauss-Newton settled, or the kernel's projection), so its normal component is x's distance to
+    // the surface near it and the tangent plane there is the step's; not square (the steps stopped at a bound or seam and
+    // the projection failed), Joint adds the whole miss, so its figure stays an overstatement
+    private static (double U, double V, Point3D Point, bool Square)? Foot(Surface s, Point3D x, Point2D? from)
     {
         if (from is not { } seed)
-            return s.TryProjectNearest(x, out var p0) ? (p0.U, p0.V, p0.Point) : null;
+            return s.TryProjectNearest(x, out var p0) ? (p0.U, p0.V, p0.Point, true) : null;
         var (ub, vb) = s.Bounds;
         double u = seed.X, v = seed.Y;
         var at = s.Evaluate(u, v);
@@ -1385,9 +1390,9 @@ internal static class CurveTracer
             (u, v, at) = (nu, nv, next);
         }
         if (settles)
-            return (u, v, at);
-        (double U, double V, Point3D Point)? global = s.TryProjectNearest(x, out var p) ? (p.U, p.V, p.Point) : null;
-        return global is { } g && g.Point.DistanceTo(x) <= at.DistanceTo(x) ? g : (u, v, at);
+            return (u, v, at, true);
+        (double U, double V, Point3D Point, bool Square)? global = s.TryProjectNearest(x, out var p) ? (p.U, p.V, p.Point, true) : null;
+        return global is { } g && g.Point.DistanceTo(x) <= at.DistanceTo(x) ? g : (u, v, at, false);
     }
 
     private static Vector3D? Normal(Surface s, double u, double v)

@@ -22,11 +22,13 @@
   under a quarter of the largest (a polynomial span can peak far above its samples); a peak's figure also includes what
   it could still rise in its last bracket, so a kink's top isn't understated. Figures can rise slightly.
 - **A section of a narrow ridge on a small part is no longer falsely refused** (decision 98704): the measure's foot on a
-  surface could land on the ridge's other flank; it now keeps to the sheet the curve lies on (the nearer of the kernel's
-  projection and a local foot from the neighboring place). The same misconvergence was latent before this lane.
-- **A projected curve far from the origin, within its tolerance as measured, is given with
-  `modeling.curve-tolerance-unmet` where only its rounding allowance carries its figure past a tolerance that small**,
-  rather than refused; the fit holds the tolerance less the allowance where that leaves at least half of it.
+  surface could land on the ridge's other flank; it now keeps to the sheet the curve lies on: a local foot from the
+  neighboring place's, the kernel's projection only where that doesn't settle square to the surface (then the nearer). The
+  same misconvergence was latent before this lane.
+- **A projected curve far from the origin, within a given tolerance as measured, is given with
+  `modeling.curve-tolerance-unmet` where only its rounding allowance carries its figure past it and the figure is within
+  the default the rule would give** (as a section is), rather than refused; the fit holds the tolerance less the allowance
+  where that leaves at least half of it.
 - **Relative curvature figures' allowances follow the spans** (a short span rounds a second derivative more), and a
   bridge's follows its slowest speed.
 - **Shape assurance:** with their figures measured, a Gordon network reads `Measured` as made, a loft without rails

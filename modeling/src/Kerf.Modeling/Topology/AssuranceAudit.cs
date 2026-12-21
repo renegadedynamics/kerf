@@ -80,7 +80,7 @@ internal static class AssuranceAudit
         var settle = new Settling(audit, gaps.Count > 0, invalid, vertexAudit.Cap);
         // Then every step, once, each with its faces measured again
         var done = new Dictionary<ShapeAssurance, ShapeAssurance>(ReferenceEqualityComparer.Instance);
-        return Step(stated, faces, settle, scale, done, edges);
+        return Step(stated, faces, settle, scale, Extent(shape), done, edges);
     }
 
     // What the edge and vertex audit and the validity check settle: the edges' class (null where they settle nothing: none
@@ -97,7 +97,7 @@ internal static class AssuranceAudit
     }
 
     // A step's assurance as audited, its inputs' before it (iteratively: histories may be thousands of steps deep)
-    private static ShapeAssurance Step(ShapeAssurance root, List<Face> present, Settling settle, double scale,
+    private static ShapeAssurance Step(ShapeAssurance root, List<Face> present, Settling settle, double scale, double extent,
                                        Dictionary<ShapeAssurance, ShapeAssurance> done, ImmutableArray<EdgeFigure> edges)
     {
         var stack = new Stack<(ShapeAssurance Step, bool Expanded)>();
@@ -116,14 +116,14 @@ internal static class AssuranceAudit
                 continue;
             }
             Cancellation.ThrowIfRequested();
-            done[step] = Audited(step, present, settle, scale, done, ReferenceEquals(step, root), ReferenceEquals(step, root) ? edges : []);
+            done[step] = Audited(step, present, settle, scale, extent, done, ReferenceEquals(step, root), ReferenceEquals(step, root) ? edges : []);
         }
         return done[root];
     }
 
     // One step: its faces measured again, its class from them, its floor, and (for a step whose claims are its edges') the
     // edges' class; an object no step stated anything for stays Unverified, as does a step that states no figures
-    private static ShapeAssurance Audited(ShapeAssurance step, List<Face> present, Settling settle, double scale,
+    private static ShapeAssurance Audited(ShapeAssurance step, List<Face> present, Settling settle, double scale, double extent,
                                           Dictionary<ShapeAssurance, ShapeAssurance> done, bool isTop, ImmutableArray<EdgeFigure> edges)
     {
         var inputs = ImmutableArray.CreateRange(step.Inputs, i => done[i]);
@@ -140,8 +140,8 @@ internal static class AssuranceAudit
             if (present.Any(f => Partner(f, figure.Face)) && Measure(figure) is { } raw)
             {
                 // Compared as found (the stated figure already holds its own allowance); stated, if it replaces the figure, through
-                // the shared allowance (decision 98701)
-                var found = raw.Capped ? new Figure(raw.Value, FigureBasis.AtLeast) : Figure.Measured(raw.Value, scale);
+                // the shared allowance (decision 98701), of the shape's largest coordinate (its extent, not its size)
+                var found = raw.Capped ? new Figure(raw.Value, FigureBasis.AtLeast) : Figure.Measured(raw.Value, extent);
                 double allowed = figure.Deviation.Value * (1 + Relative) + 1e-9 * scale;
                 if (figure.Deviation.Basis is FigureBasis.Exact or FigureBasis.Proved or FigureBasis.Measured && raw.Value > allowed)
                 {
@@ -153,7 +153,7 @@ internal static class AssuranceAudit
                 }
                 else if (figure.Deviation.Basis is FigureBasis.AtLeast or FigureBasis.Estimate && !raw.Capped)
                     // A coarser figure measured densely now: the largest of the two, Measured, raised by its rounding
-                    again = figure with { Deviation = Figure.Measured(Math.Max(raw.Value, figure.Deviation.Value), scale) };
+                    again = figure with { Deviation = Figure.Measured(Math.Max(raw.Value, figure.Deviation.Value), extent) };
             }
             faces.Add(again);
             stepClass = ShapeAssurance.Weaker(stepClass, ShapeAssurance.ClassOf(again.Deviation.Basis));
