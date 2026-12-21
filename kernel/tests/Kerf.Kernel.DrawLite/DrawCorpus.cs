@@ -268,8 +268,11 @@ public sealed class DrawCorpus(string theTestsDirectory)
     /// <param name="theDataPath">CSF_TestDataPath: directories of data files, separated by the platform's path separator (';' on Windows, ':' elsewhere), as OCCT's _path_separator splits them.</param>
     /// <param name="theTimeLimit">The time after which the case stops ("Process killed by elapsed limit"), multiplied by <see cref="TimeScale"/>.</param>
     /// <param name="theSetup">Runs on the interpreter before the case (to remove commands, for one).</param>
+    /// <param name="theObserve">Runs on the interpreter before the case, as <paramref name="theSetup"/> does, to observe it
+    /// without changing it (the assurance audit's <see cref="DrawInterpreter.ShapeBound"/>, decision 99301): unlike a setup, it
+    /// leaves a case that reads the process's memory to its own process, where it isn't called.</param>
     public DrawCaseRun RunAndCheck(DrawTestCase theCase, string theResourcesDirectory, string? theDataPath, TimeSpan theTimeLimit,
-                                   Action<DrawInterpreter>? theSetup = null)
+                                   Action<DrawInterpreter>? theSetup = null, Action<DrawInterpreter>? theObserve = null)
     {
         if (theSetup is null && DrawCaseProcess.Own == DrawCaseProcess.Reading.None
             && DrawCaseProcess.ReadingOf(File.ReadAllText(theCase.Path)) is var aReading and not DrawCaseProcess.Reading.None)
@@ -300,6 +303,7 @@ public sealed class DrawCorpus(string theTestsDirectory)
         // _run_test logs the commands and their results (dlog on)
         anInterpreter.DoLog = true;
         theSetup?.Invoke(anInterpreter);
+        theObserve?.Invoke(anInterpreter);
         anInterpreter.Deadline = DateTime.UtcNow + theTimeLimit * TimeScale;
         try
         {

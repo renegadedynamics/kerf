@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -15,7 +16,7 @@ namespace Kerf.Engine.Approximation;
 /// at the proved bound where every curve on a face was proved within the edge's tolerance (decision 98301);
 /// <see cref="FigureBasis.AtLeast"/> at the distance proved reached where a point was proved beyond the tolerance (the
 /// tolerance understates); otherwise the tolerance itself, <see cref="FigureBasis.Measured"/>, as the operation that made
-/// the edge measured it.</param>
+/// the edge measured it, raised by its rounding (<see cref="Figure.Measured"/>, decision 98701).</param>
 /// <param name="Tolerance">The edge's stated tolerance.</param>
 /// <param name="Verdict">The weakest of the curves on faces' verdicts: Refuted over Unsupported over Unproved over Proved.</param>
 /// <param name="CurvesOnFaces">How many curves on faces were checked (a seam counts twice).</param>
@@ -29,6 +30,30 @@ internal sealed record EdgeDistance(Edge Edge, Figure Distance, double Tolerance
 /// <summary>Proves edges' distances from their faces (decision 98302), computed only when asked.</summary>
 internal static class EdgeDistances
 {
+    // The largest coordinate magnitude of the placed curve's points at its ends and middle; 0 where it can't be evaluated
+    internal static double Magnitude(Curve3D curve, in Placement placement, double first, double last)
+    {
+        double most = 0;
+        foreach (double t in new[] { first, 0.5 * (first + last), last })
+        {
+            try
+            {
+                Point3D p = curve.Value(t);
+                if (!placement.IsIdentity)
+                {
+                    p = p.Transformed(placement.Transform);
+                }
+
+                most = Math.Max(most, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+            }
+            catch (Exception caught) when (Refusal.IsFailure(caught))
+            {
+            }
+        }
+
+        return double.IsFinite(most) ? most : 0;
+    }
+
     /// <summary>
     /// The edge's distance from each of <paramref name="faces"/> (the faces it bounds), proved against its tolerance
     /// where it can be (<see cref="CurveOnSurfaceProof"/>); null for an edge without a 3D curve (a degenerated edge).
@@ -47,7 +72,9 @@ internal static class EdgeDistances
         }
 
         double tolerance = Tool.Tolerance(edge);
-        var measured = new Figure(tolerance, FigureBasis.Measured);
+        // The tolerance as the operation that made the edge measured it, raised by its rounding (decision 98701): the
+        // edge's points' magnitude, at its ends and middle
+        var measured = Figure.Measured(tolerance, Magnitude(curve, curvePlacement, first, last));
         if (!Tool.SameParameter(edge))
         {
             return new EdgeDistance(edge, measured, tolerance, CurveOnSurfaceVerdict.Unproved, 0, 0, "not same parameter", 0);
@@ -99,6 +126,8 @@ internal static class EdgeDistances
             }
         }
 
+        // Proof: CurveOnSurfaceProof.Of (Taylor models of |C(t) − S(c(t))| on every curve on a face, their rounding bounded:
+        // decisions 98301 and 3207)
         Figure distance = verdict switch
         {
             CurveOnSurfaceVerdict.Proved when count > 0 => new Figure(bound, FigureBasis.Proved),

@@ -467,8 +467,8 @@ public class ControlledLoftTests
         // Paired within the tolerance, by the loft's measure and by the surfaces' own arc length alike, where the curves as
         // made were paired 'before' apart (the same sections by parameter, whose curves are as made)
         Assert.InRange(made.Report.PairingDeviation.Value, 0, 1e-5);
-        // Sampled evenly across each face, only the largest refined: at least (decision 97601)
-        Assert.Equal(FigureBasis.AtLeast, made.Report.PairingDeviation.Basis);
+        // On every span of the sections' curves across each face, every peak refined: measured (decision 98702)
+        Assert.Equal(FigureBasis.Measured, made.Report.PairingDeviation.Basis);
         // (measured face by face on the loft made split, LoftSplit: a loop joined into one face round, decision 94601, is
         // the same surfaces, its pairing between joined points as theirs)
         Assert.InRange(SurfacePairing(LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w), Throughout)).Value.Part.Solids().Single()), 0, 1e-5);
@@ -499,6 +499,12 @@ public class ControlledLoftTests
             // The part between two joined points it is in, from the seam: a face where the loop is split; counted against
             // the faces made split
             Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Report.LateralFaceCount - 1);
+            // Measured on every span, every peak refined (decision 98702): not below the faces' own arc length's departure,
+            // taken densely on the loft made split (400 cells a face by Gauss), within that measure's integration (1e-9)
+            var surface = SurfacePairing(LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Part.Solids().Single());
+            Console.WriteLine($"pairing: stated {result.Value.Report.PairingDeviation}, the surfaces' {surface:G9}");
+            Assert.Equal(FigureBasis.Measured, result.Value.Report.PairingDeviation.Basis);
+            Assert.True(result.Value.Report.PairingDeviation.Value >= surface - 1e-9, $"{result.Value.Report.PairingDeviation.Value:G17} below {surface:G17}");
         }
         // Lines, circles and a duct of both: within a thousandth, so no warning
         foreach (var name in new[] { "duct, connectors", "twisted rectangles, connectors", "ring, closed", "square to triangle, automatic" })
@@ -672,7 +678,9 @@ public class ControlledLoftTests
         var solid = result.Value.Part.Solids().Single();
         Assert.Equal(hash, PolesHash(solid));
         Assert.Equal(volume, solid.Volume);
-        Assert.Equal(0.2869258027382369, result.Value.Report.PairingDeviation.Value);
+        // The figure as before, raised by its rounding allowance (decision 98701) and what its peak could still rise in its
+        // last bracket (decision 98704)
+        Assert.InRange(result.Value.Report.PairingDeviation.Value, 0.2869258027382369, 0.2869258027382369 + 1e-10);
         var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         Assert.Equal("Between joined points 1 and 2, sections 1 and 2 are paired up to 28.7 % of the width between them from equal arc length: their exact curves don't run evenly together there. Connectors place points exactly where they matter.", warning.Message);
     }

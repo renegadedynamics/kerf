@@ -223,6 +223,13 @@ public class LoftGuidesTests
         // The rails drawn alike but bowed differently reach a height at different places along their own parameters:
         // said and warned
         Assert.Contains(made.Report.Rails, r => r.ParameterSpread.Value > 0.1);
+        // Rail 0's spread not below a dense measure (decision 98702): its height against rail 1's at the same fraction of
+        // their parameters (both cross the sections at their ends), at 4001 places
+        var (a, b) = (Rail(Four[0], z => Bowed(z, 6)).Edges()[0], Rail(Four[1], z => Bowed(z, 4)).Edges()[0]);
+        double Apart(double f) => Math.Abs(a.PositionAt(f, PositionMode.Parameter).Z - b.PositionAt(f, PositionMode.Parameter).Z);
+        var dense = Enumerable.Range(0, 4001).Select(i => i / 4000.0).Max(Apart);
+        Console.WriteLine($"spread: stated {made.Report.Rails[0].ParameterSpread}, dense {dense:G6}");
+        Assert.True(made.Report.Rails[0].ParameterSpread.Value >= dense * (1 - 1e-6), $"{made.Report.Rails[0].ParameterSpread}");
     }
 
     [Fact]
@@ -235,10 +242,44 @@ public class LoftGuidesTests
         Assert.Equal(14, RadiusAt(0), 1e-3);
         Assert.Equal(10, RadiusAt(Math.PI - 1e-3), 1e-2);
         Assert.InRange(made.Report.Rails[0].Strain.Value, 0.5, 1.5);
-        // Each on a fixed grid (decision 97601): the strain, a ratio of two such, an estimate; the rest at least
+        // The strain, a ratio of two figures on a fixed grid, an estimate (decision 97601); the rest measured on every span,
+        // every peak refined (decision 98702)
         var rail = made.Report.Rails[0];
         Assert.Equal(FigureBasis.Estimate, rail.Strain.Basis);
-        Assert.All(new[] { rail.Deviation, rail.ParameterSpread, rail.CurvatureJump }, f => Assert.Equal(FigureBasis.AtLeast, f.Basis));
+        Assert.All(new[] { rail.Deviation, rail.ParameterSpread, rail.CurvatureJump }, f => Assert.Equal(FigureBasis.Measured, f.Basis));
+        // Not below a dense measure (decision 98702): the loft's edge along the rail, at 4001 places each refined by golden
+        // section about the largest, each place's distance from the rail
+        Assert.True(rail.Deviation.Value >= DenseRailDeviation(made, Rail(0, z => Bowed(z))), $"{rail.Deviation}");
+    }
+
+    // The largest distance from the rail of the loft's edge along it (the edge whose middle lies on the rail): 4001 even
+    // places along the edge and every local largest refined by golden section
+    private static double DenseRailDeviation(LoftedPart made, Curve rail)
+    {
+        var railShape = (Shape)rail.Edges()[0];
+        var edge = made.Part.Edges().MinBy(e => railShape.DistanceTo(e.PositionAt(0.5)))!;
+        double Off(double f) => railShape.DistanceTo(edge.PositionAt(f, PositionMode.Parameter));
+        const int n = 4000;
+        var y = Enumerable.Range(0, n + 1).Select(i => Off((double)i / n)).ToArray();
+        double best = y.Max();
+        for (int i = 1; i < n; i++)
+        {
+            if (y[i] < y[i - 1] || y[i] < y[i + 1])
+                continue;
+            double lo = (i - 1.0) / n, hi = (i + 1.0) / n;
+            for (int k = 0; k < 60; k++)
+            {
+                double c = hi - 0.618 * (hi - lo), d = lo + 0.618 * (hi - lo);
+                var (fc, fd) = (Off(c), Off(d));
+                best = Math.Max(best, Math.Max(fc, fd));
+                if (fc >= fd)
+                    hi = d;
+                else
+                    lo = c;
+            }
+        }
+        Console.WriteLine($"rail: the dense measure {best:G6}");
+        return best;
     }
 
     [Fact]

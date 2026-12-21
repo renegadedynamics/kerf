@@ -205,8 +205,8 @@ public class LoftCoverageTests
         }
         var made = Built([Section(0), Section(45), Section(90)], new ModelLoftOptions { Interpolation = rule });
         Assert.InRange(made.Report.Overshoot.Largest.Value, 0, 1e-9);
-        // Proved, its rounding bounded (decision 99004); sampled, at least (decision 97601)
-        Assert.Equal(made.Report.Overshoot.Proved ? FigureBasis.Proved : FigureBasis.AtLeast, made.Report.Overshoot.Largest.Basis);
+        // Proved, its rounding bounded (decision 99004); else sampled on every span, every peak refined: measured (decision 98702)
+        Assert.Equal(made.Report.Overshoot.Proved ? FigureBasis.Proved : FigureBasis.Measured, made.Report.Overshoot.Largest.Basis);
         // Straight down the middle of the bend the hole's off centre: the solid holds the volume of the tube less the hole's
         Assert.Single(made.Report.Holes);
     }
