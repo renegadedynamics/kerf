@@ -44,6 +44,17 @@ internal static class SameParameterDeviation
                             double first, double last)
         => Of(curve, onSurface, surface, first, last, out _);
 
+    /// <summary>The margin a measure is stated with where it is the figure (decision 98103: a measure isn't a bound).</summary>
+    public const double Margin = 1.001;
+
+    /// <summary>
+    /// Kerf (lane KMU): the figure a sampled or optimized distance is stated by: <paramref name="figure"/> itself where the
+    /// measure (<paramref name="measured"/>, this class's) finds no more; else the measure with <see cref="Margin"/>, as the
+    /// samples or the search missed the peak. A measure that couldn't be made (+∞, NaN) leaves the figure.
+    /// </summary>
+    public static double Covering(double figure, double measured)
+        => double.IsFinite(measured) && measured > figure ? Margin * measured : figure;
+
     /// <summary>As <see cref="Of(CurveAdaptorBase, Curve2DAdaptorBase, SurfaceAdaptorBase, double, double)"/>, with the
     /// parameter where the largest distance was found.</summary>
     public static double Of(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,

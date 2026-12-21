@@ -218,6 +218,15 @@ internal class LibraryMakeFace : LibraryMakeShape
         //
         BrepLibrary.SameParameter(_shape, tol, true);
         //
+        // Kerf (lane KMU): an edge on the plane found keeps the tolerance it had, though the plane is a fit through points
+        // sampled on the wire (offset/wire_closed_outside_0_075/H3: offset edges stated 1e-7 lying 3.9e-7 off the plane
+        // mkplane found). Each is measured against the plane on every span (decision 97001) and stated with the house
+        // margin where it lies further (decision 98103), its vertices raised with it
+        if (StatesEdgesOnPlane(ShapeCasts.Face(_shape)))
+        {
+            BrepLibrary.UpdateTolerances(_shape);
+        }
+        //
         if (overlay is not null)
         {
             _shape = overlay.Finish(_shape, null, true);
@@ -913,5 +922,36 @@ internal class LibraryMakeFace : LibraryMakeShape
             }
             _shape = s;
         }
+    }
+
+    // The edges of a face on a plane found through its wire, each raised to the every-span measure of its distance from the
+    // plane where its tolerance understates it (lane KMU); whether any was raised
+    private static bool StatesEdgesOnPlane(in Face face)
+    {
+        if (Tool.Surface(face) is not PlaneSurface)
+        {
+            return false;
+        }
+
+        bool raised = false;
+        var b = new BrepBuilder();
+        for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge e = ShapeCasts.Edge(edges.Current());
+            if (Tool.Degenerated(e))
+            {
+                continue;
+            }
+
+            double stated = Tool.Tolerance(e);
+            double measured = global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.MeasuredSameParameterDeviation(e, face);
+            if (double.IsFinite(measured) && measured > stated)
+            {
+                b.UpdateEdge(e, global::Kerf.Engine.Approximation.SameParameterDeviation.Covering(stated, measured));
+                raised = true;
+            }
+        }
+
+        return raised;
     }
 }
