@@ -461,9 +461,10 @@ internal static class Sewing
                     if (g > largest || where == default)
                         (largest, where) = (g, p);
                 }
-                // Measured, or at least where an edge's sampling was capped (decisions 94510, 97601)
+                // Measured, raised by its rounding (decision 98701, of the opening's edges' extent), or at least where an
+                // edge's sampling was capped (decisions 94510, 97601; the cap is the sewing's time bound, and the message says so)
                 if (double.IsFinite(largest))
-                    (gap, gapAt) = (new Figure(largest, capped ? FigureBasis.AtLeast : FigureBasis.Measured), where);
+                    (gap, gapAt) = (capped ? new Figure(largest, FigureBasis.AtLeast) : Figure.Measured(largest, ToleranceSizes.Of(edges.Select(e => (Shape)(Edge)e)).Extent), where);
             }
             openings.Add(new Opening([.. edges.Select(Given)], loop, gap, gapAt));
         }

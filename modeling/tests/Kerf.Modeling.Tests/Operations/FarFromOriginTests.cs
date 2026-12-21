@@ -156,7 +156,9 @@ public class FarFromOriginTests
         var curve = new Spline([M(o, -6, -3, 20), M(o, -2, 4, 20), M(o, 3, -2, 20), M(o, 7, 3, 20)]).Edges()[0];
         var made = ProjectedCurve.Make(curve, [hemisphere], new ProjectionOptions { Direction = new Vector3D(0, 0, -1), Tolerance = 1e-6 });
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.True(made.Value.Report.Deviation.Value <= 1e-6);
+        // Within the tolerance, or past it by no more than its rounding allowance where that is as large (1e8 from the origin:
+        // 7e-7), said (decision 98704)
+        Assert.True(made.Value.Report.Deviation.Value <= 1e-6 + Figure.RoundingAllowance(1e-6, Math.Abs(o) + 30), $"{made.Value.Report.Deviation}");
         // Independently: points of the result lie on the sphere
         var edge = made.Value.Edges()[0];
         for (int k = 0; k <= 32; k++)

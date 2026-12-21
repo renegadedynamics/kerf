@@ -197,17 +197,14 @@ public class TolerancePolicyTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join(", ", made.Diagnostics.Select(d => d.Code)));
         Assert.Equal(AppliedTolerance.Given(given), made.Value.Report.AppliedTolerance);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge || d.Code == ModelingDiagnostics.ToleranceApplied);
-        // ...and by default it is warned of: the faces' box is over 100 mm, the default past 1e-3, and a section's deviation
-        // is at least what it found (128 points a piece, the largest eight refined), which can't show it held closer
-        // (decision 99101)
+        // ...and by default it isn't warned of either: the faces' box is over 100 mm and the default past 1e-3, but a section's
+        // deviation is measured on every span with every peak refined (decision 98702), which shows it held closer than the
+        // threshold (decision 99101)
         var byDefault = SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = new Point3D(70, 0, 70) });
-        Assert.Equal(FigureBasis.AtLeast, byDefault.Value.Report.Deviation.Basis);
-        var warning = Assert.Single(byDefault.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
-        output.WriteLine(warning.Message);
-        Assert.Equal(byDefault.Value.Report.AppliedTolerance, AppliedTolerance.From(warning));
-        Assert.True(warning.TryGetValue("threshold", out double threshold) && threshold == 1e-3);
-        Assert.True(warning.TryGetValue("deviation", out double said) && said == byDefault.Value.Report.Deviation.Value);
-        Assert.Contains("at least", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(FigureBasis.Measured, byDefault.Value.Report.Deviation.Basis);
+        Assert.True(byDefault.Value.Report.AppliedTolerance.Value > 1e-3, $"{byDefault.Value.Report.AppliedTolerance}");
+        Assert.True(byDefault.Value.Report.Deviation.Value < 1e-3, $"{byDefault.Value.Report.Deviation}");
+        Assert.DoesNotContain(byDefault.Diagnostics, d => d.Code == ModelingDiagnostics.ToleranceLarge);
     }
 
     [Fact]

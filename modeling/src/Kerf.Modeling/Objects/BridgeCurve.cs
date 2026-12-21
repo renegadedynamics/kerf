@@ -71,9 +71,9 @@ public sealed record BridgeEndReport(GeometricContinuity Continuity, bool AtCurv
 /// to G2; 7 for G3 to G3).</param>
 /// <param name="Start">How it meets the start's curve.</param>
 /// <param name="End">How it meets the end's curve.</param>
-/// <param name="MaxCurvature">Its largest curvature, per mm, found by sampling and refining where it turns sharply, its
-/// peaks not refined: <see cref="FigureBasis.AtLeast"/>, the truth may be larger; an <see cref="FigureBasis.Exact"/> 0
-/// for a line (decision 97601).</param>
+/// <param name="MaxCurvature">Its largest curvature, per mm, found by sampling more finely where it turns sharply and
+/// refining every local largest: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702); an
+/// <see cref="FigureBasis.Exact"/> 0 for a line (decision 97601).</param>
 /// <param name="Inflections">How many times it changes the way it bends (its binormal turning over).</param>
 public sealed record BridgeReport(int Degree, BridgeEndReport Start, BridgeEndReport End, Figure MaxCurvature, int Inflections);
 
@@ -244,9 +244,15 @@ internal static class Bridges
         var range = curve.Range;
         var startReport = Measured(start.End, a, MeasuredFrame(curve, range.Minimum, 1), chord, 0);
         var endReport = Measured(end.End, b, MeasuredFrame(curve, range.Maximum, -1), chord, 1);
-        var (most, inflections) = n == 1 ? (0.0, 0) : Shape(curve, chord);
-        // A line's is an exact 0; else sampled, not every peak refined: at least (decision 97601)
-        return (edge, new BridgeReport(n, startReport, endReport, new Figure(most, n == 1 ? FigureBasis.Exact : FigureBasis.AtLeast), inflections));
+        var (most, inflections, slowest) = n == 1 ? (0.0, 0, chord) : Shape(curve, chord);
+        // A line's is an exact 0; else measured (decision 98702), raised by its rounding (decision 98701): a curvature from
+        // the first and second derivatives of a Bézier of degree n on [0, 1] whose poles reach M rounds by about
+        // eps M (n² / v² + 3 n k / v), its derivatives' rounding (n eps M and n² eps M) over their sizes, v its slowest speed
+        // (|r'|, which a short weight makes far less than the chord) and k v² the second derivative's; four times that, for
+        // the differences of poles the derivatives are made of (a second difference reaches 4 M) and the evaluation's own
+        // steps (calibrated: MeasuredRoundingTests' slow Béziers read up to about half the allowance at one times)
+        double scale = 4 * poles.Max(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)))) * n * (n + 3 * most * slowest) / (slowest * slowest);
+        return (edge, new BridgeReport(n, startReport, endReport, n == 1 ? new Figure(0, FigureBasis.Exact) : Figure.Measured(most, scale), inflections));
     }
 
     /// <summary>
@@ -487,7 +493,7 @@ internal static class Bridges
     /// The bridge's shape, sampled: refuses one that crosses or touches itself or stops (a cusp), and gives its largest
     /// curvature (refined about the largest sample) and its inflections.
     /// </summary>
-    private static (double MaxCurvature, int Inflections) Shape(EdgeCurve curve, double chord)
+    private static (double MaxCurvature, int Inflections, double Slowest) Shape(EdgeCurve curve, double chord)
     {
         var range = curve.Range;
         double T(int i, int count) => range.Minimum + (range.Maximum - range.Minimum) * i / count;
@@ -549,7 +555,9 @@ internal static class Bridges
             var p = curve.Evaluate(slowestAt);
             throw Loops(p, (slowestAt - range.Minimum) / (range.Maximum - range.Minimum), "stops and turns back there (a cusp)");
         }
-        var (kt, kv) = Golden(Curvature, mostAt, step * 16, range, minimize: false);
+        // Every local largest of the samples refined by Brent's method between its neighbors (decision 98702): one span (a
+        // Bézier) at 96 points and more where it turns sharply, every peak, not only the largest
+        var (kv, _) = DenseMeasure.LargestAt(Curvature, [.. ts]);
         most = Math.Max(most, kv);
 
         // Crossing or touching itself: segments not next to each other within their sampling error of each other
@@ -574,7 +582,7 @@ internal static class Bridges
                 if (gap <= TouchTolerance * chord)
                     throw Loops(at, (u - range.Minimum) / (range.Maximum - range.Minimum), "crosses or touches itself there");
             }
-        return (most, inflections);
+        return (most, inflections, slowest);
     }
 
     private static ModelingException Loops(Point3D p, double t, string what) =>

@@ -147,7 +147,15 @@ public static class EdgeFigures
             return new EdgeFigure(edge, default, proved.Tolerance, missing);
         }
 
-        return new EdgeFigure(edge, new Figure(measured, FigureBasis.Measured), proved.Tolerance, proved.Reason);
+        // Measured on every knot span, raised by its rounding (decision 98701): the edge's points' magnitude
+        return new EdgeFigure(edge, Figure.Measured(measured, Magnitude(edge)), proved.Tolerance, proved.Reason);
+    }
+
+    // What an edge's measure rounds with (decision 98701): its placed points' magnitude at its ends and middle
+    private static double Magnitude(in Edge edge)
+    {
+        Curve3D? curve = Tool.Curve(edge, out Placement placement, out double first, out double last);
+        return curve is null ? 0 : EdgeDistances.Magnitude(curve, placement, first, last);
     }
 
     // Past this a parameter is at the kernel's infinity (Precision.Infinite, 2e100), a half of it for rounding

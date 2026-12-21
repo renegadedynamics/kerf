@@ -268,12 +268,16 @@ public readonly record struct Kerf.DiagnosticValue : IEquatable<DiagnosticValue>
   public override string ToString()
 public readonly record struct Kerf.Figure : IEquatable<Figure>
   public Figure(double Value, FigureBasis Basis)
+  public const double RoundingRelative = 8
+  public const double RoundingUnits = 32
   public FigureBasis Basis { get; init; }
   public bool IsBound { get; }
   public bool IsStated { get; }
   public double Value { get; init; }
   public Figure Max(Figure other)
   public override string ToString()
+  public static Figure Measured(double largest, double scale)
+  public static double RoundingAllowance(double largest, double scale)
 public enum Kerf.FigureBasis
   Exact = 1
   Proved = 2

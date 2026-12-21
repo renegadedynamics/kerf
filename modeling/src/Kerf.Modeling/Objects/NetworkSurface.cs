@@ -187,18 +187,18 @@ public enum NetworkFit
 /// <param name="Deviation">The largest distance between the surface and any curve, both ways, mm: each curve's points
 /// from the surface, and the surface's own curve along it (its iso-parametric line) from the curve. For a surface fitted
 /// within the tolerance (<see cref="NetworkFit.WithinTolerance"/>), no less than each refitted curve's distance from the
-/// curve given at matched parameters, measured densely and refined about its largest. The curve's points are taken on
-/// its own knot spans, not the surface's; the iso is taken evenly in the surface's parameter, unrefined; and only peaks
-/// above a quarter of the largest are refined: <see cref="FigureBasis.AtLeast"/>, the true largest may be larger
-/// (decisions 97601, 97602). Asked tangent or curvature continuous (the variational fill), each boundary curve's figure
-/// is the patch's and each inner curve's the fill's dense measure: <see cref="FigureBasis.Measured"/>.</param>
+/// curve given at matched parameters, measured densely. Both ways on every knot span of the curve and of the surface
+/// along it, every local largest above rounding's level refined: <see cref="FigureBasis.Measured"/>, raised by its
+/// rounding (decisions 98701, 98702). Asked tangent or curvature continuous (the variational fill), each boundary curve's
+/// figure is the patch's and each inner curve's the fill's dense measure: <see cref="FigureBasis.Measured"/>.</param>
 /// <param name="CornerGap">The largest gap at which a section and a rail were taken to meet, mm.</param>
 /// <param name="SectionsClosed">Whether the sections are closed, so the surface is closed across them (a tube).</param>
 /// <param name="RailsClosed">Whether the rails are closed, so the surface is closed along them.</param>
 /// <param name="PoleCount">The surface's poles.</param>
 /// <param name="Ripple">The largest bulge of a cell of the network from the Coons patch of its own four curves, over the
-/// cell's diagonal: 0 for a cell that is its Coons patch; past 0.25 is warned of. Taken on a 5 x 5 grid inside each cell,
-/// so <see cref="FigureBasis.AtLeast"/>: the truth may be larger (decision 97601). Null for the variational fill.</param>
+/// cell's diagonal: 0 for a cell that is its Coons patch; past 0.25 is warned of. Taken on every knot span of the surface
+/// inside each cell, at its degree plus two points a span each way, every local largest refined:
+/// <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702). Null for the variational fill.</param>
 /// <param name="Sections">Each section, in the order given.</param>
 /// <param name="Rails">Each rail, in the order given.</param>
 /// <param name="TangentAngle">The largest angle between the surface and a face it was asked tangent or curvature continuous

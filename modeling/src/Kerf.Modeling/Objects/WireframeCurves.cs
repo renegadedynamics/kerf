@@ -33,9 +33,9 @@ public sealed record ProjectionOptions
 /// <summary>What a <see cref="ProjectedCurve"/> is, measured after it was made.</summary>
 /// <param name="Deviation">The largest distance found between the curve made and the true projection of the curve given,
 /// in mm: each point checked is compared with the true projection of the given curve's point at the same place, found
-/// afresh (not one the fit passes through), between every two points the fit passes through, the largest few refined to
-/// their peak. Not every knot span of the curve and faces given, nor every peak: <see cref="FigureBasis.AtLeast"/>, the
-/// truth may be larger (decision 97601).</param>
+/// afresh (not one the fit passes through), on every span between two points the fit passes through, of the curve given
+/// and of the face's surface it crosses, every local largest refined to its peak: <see cref="FigureBasis.Measured"/>,
+/// raised by its rounding (<see cref="Figure.Measured"/>; decisions 98701, 98702).</param>
 /// <param name="AppliedTolerance">The tolerance it was held to, in mm, and which term set it.</param>
 /// <param name="Exact">Whether it is the true projection to rounding (a line projected onto a plane); otherwise it is a
 /// fit, and <see cref="ModelingDiagnostics.CurveApproximate"/> warns with the deviation.</param>
@@ -147,12 +147,13 @@ public sealed record SectionCurveOptions
 }
 
 /// <summary>What a <see cref="SectionCurve"/> is, measured after it was made.</summary>
-/// <param name="Deviation">The largest distance found from the curve to the true curve, in mm: from two faces, at 128 points
-/// a piece (the largest eight refined to their peak), the distance from each to a point of the true section that Newton's
+/// <param name="Deviation">The largest distance found from the curve to the true curve, in mm: from two faces, on every
+/// knot span of the curve and wherever the true curve crosses a knot line of either surface, and at 128 points a piece
+/// besides, every local largest refined to its peak, the distance from each to a point of the true section that Newton's
 /// method finds on both surfaces at once from it, so at each point measured an upper bound of its distance to the true
 /// curve (not just to each surface, which understates it where the faces cross at a shallow angle); between those points
-/// it is sampled, not proved, and only the largest few peaks are refined, so <see cref="FigureBasis.AtLeast"/>: the truth
-/// may be larger (decision 97601). From two views, as <see cref="ProjectionReport.Deviation"/>.</param>
+/// it is sampled, not proved: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702). From
+/// two views, as <see cref="ProjectionReport.Deviation"/>.</param>
 /// <param name="AppliedTolerance">The tolerance it was held to, in mm, and which term set it; the
 /// <see cref="Deviation"/> may be more where <see cref="ModelingDiagnostics.CurveToleranceUnmet"/> says so.</param>
 /// <param name="Exact">Whether it is the true curve to rounding (two planes' line, a plane's circle on a sphere); otherwise
