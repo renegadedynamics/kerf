@@ -425,7 +425,9 @@ internal static class Tool
         // of the copy is then read at the edge's own parameter, as every caller reads it, by a curve whose t is the copy's s·t
         // (Kerf, lane KMU; OCCT returns the copy's projection with the edge's range, so the curve on the plane ran twice as
         // fast as the edge under a placement scaled by 0.5, 1.26e-3 off a 1.26e-3 edge in bug26330's thrusections)
-        if (f != sourceFirst || l != sourceLast)
+        // (only under a placement that scales, as Edge.Located reads one: a rigid one's scale factor can differ from 1 in its
+        // last bits, and the copy's parameter is then OCCT's own: offset/wire_closed_inside_0_005/I2's arcs)
+        if ((f != sourceFirst || l != sourceLast) && Math.Abs(Math.Abs(curveLocation.Transform.ScaleFactor) - 1.0) > Placement.ScalePrec())
         {
             Curve2D onCopy = CurveOnPlaneOfCopy(c3D, f, l, gp);
             Curve2D reparametrized = ReparametrizedOnPlane(onCopy, f, l, sourceFirst, sourceLast);

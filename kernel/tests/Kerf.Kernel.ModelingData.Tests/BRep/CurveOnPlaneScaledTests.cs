@@ -74,4 +74,19 @@ public class CurveOnPlaneScaledTests
         var line = new LineCurve3D(new Line3D(new Point3D(1, 0, 3), new Direction3D(0.6, 0, -0.8)));
         Assert.True(Largest(line, -1, 5, rigid, Plane) <= 1e-12);
     }
+
+    [Fact]
+    public void A_rigid_placement_whose_scale_is_one_but_for_rounding_keeps_the_line()
+    {
+        // A rotation composed of many steps can carry a scale factor of 1 ± a few ulps; the curve on the plane stays OCCT's
+        // line (a B-spline in its place moved offset/wire_closed_inside_0_005/I2's offset)
+        Transform3D rigid = Transform3D.Translation(new Vector3D(0, 2, 0)).WithScaleFactor(1.0 + 4.4e-16);
+        Assert.NotEqual(1.0, rigid.ScaleFactor);
+        var builder = new BrepBuilder();
+        Edge edge = new();
+        builder.MakeEdge(ref edge, new LineCurve3D(new Line3D(new Point3D(1, 0, 3), new Direction3D(0.6, 0, -0.8))), 1e-7);
+        builder.Range(edge, 0.5, 5);
+        edge.Location(new Placement(rigid));
+        Assert.IsType<LineCurve2D>(Tool.CurveOnPlane(edge, Plane, new Placement(), out _, out _));
+    }
 }

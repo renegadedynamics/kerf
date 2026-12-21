@@ -708,7 +708,7 @@ internal static partial class IntersectionTools
         // curves further apart, the search missed the peak and the figure is the measure's, with the house margin of a
         // part in a thousand (decision 98103: a measure isn't a bound)
         double measured = global::Kerf.Engine.Approximation.SameParameterDeviation.Of(geomAdaptorCurve, geom2dAdaptorCurve, geomAdaptorSurface, first, last, out double at);
-        if (double.IsFinite(measured) && measured > maxDist)
+        if (global::Kerf.Engine.Approximation.SameParameterDeviation.IsMeasured(measured) && measured > maxDist)
         {
             maxDist = global::Kerf.Engine.Approximation.SameParameterDeviation.Covering(maxDist, measured);
             maxPar = at;

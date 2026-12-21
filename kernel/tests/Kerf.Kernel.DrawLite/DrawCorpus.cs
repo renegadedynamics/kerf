@@ -425,6 +425,12 @@ public sealed class DrawCorpus(string theTestsDirectory)
                                               "Shape faulty_4  on shape faulty_3 :"),
             ["de/step_2/U8"] = ("414 faces for the reference's 415 on the first read, every face valid (decisions 98101, 98103)",
                                 "Current data   - NBSHAPES    : Solid    = 1  ( 1 )  Shell    = 1  ( 1 )  Face     = 414  ( 414 )"),
+            // Lane KMU: OCCT's TODO expects faulty shapes 1 to 10 of mkplane's face on the offset wire: eight are its edges,
+            // stated 1e-7 where they lie 3.9e-7 off the plane FindSurface fitted. The face now states them at their measure
+            // (BRepLib_MakeFace on a found plane), so only the face's own faults (unorientable, a subshape badly oriented: the
+            // offset crosses itself) are reported
+            ["offset/wire_closed_outside_0_075/H3"] = ("faulty 1 to 2 for OCCT's 1 to 10: the face on the offset wire states its edges at their distance from the plane found",
+                                                       "Faulty shapes in variables faulty_1 to faulty_2"),
             ["offset/wire_unclosed_outside_0_025/A9"] = ("refused: the offset crosses itself (OCCT's TODO OCC23068; decision 2422)",
                                                          " offset.crosses-itself: The offset in the plane crosses itself, at (11289.3, 4531.8, -19500)."),
         };

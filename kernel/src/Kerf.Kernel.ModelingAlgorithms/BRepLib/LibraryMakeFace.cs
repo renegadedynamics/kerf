@@ -945,7 +945,7 @@ internal class LibraryMakeFace : LibraryMakeShape
 
             double stated = Tool.Tolerance(e);
             double measured = global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.MeasuredSameParameterDeviation(e, face);
-            if (double.IsFinite(measured) && measured > stated)
+            if (global::Kerf.Engine.Approximation.SameParameterDeviation.IsMeasured(measured) && measured > stated)
             {
                 b.UpdateEdge(e, global::Kerf.Engine.Approximation.SameParameterDeviation.Covering(stated, measured));
                 raised = true;

@@ -50,10 +50,15 @@ internal static class SameParameterDeviation
     /// <summary>
     /// Kerf (lane KMU): the figure a sampled or optimized distance is stated by: <paramref name="figure"/> itself where the
     /// measure (<paramref name="measured"/>, this class's) finds no more; else the measure with <see cref="Margin"/>, as the
-    /// samples or the search missed the peak. A measure that couldn't be made (+∞, NaN) leaves the figure.
+    /// samples or the search missed the peak. A measure that couldn't be made (<c>Precision.Infinite</c> or past it, as
+    /// <see cref="Of(CurveAdaptorBase, Curve2DAdaptorBase, SurfaceAdaptorBase, double, double)"/> and
+    /// <c>EdgeAnalysis.MeasuredSameParameterDeviation</c> say it, +∞ or NaN) leaves the figure.
     /// </summary>
     public static double Covering(double figure, double measured)
-        => double.IsFinite(measured) && measured > figure ? Margin * measured : figure;
+        => IsMeasured(measured) && measured > figure ? Margin * measured : figure;
+
+    /// <summary>Whether <paramref name="measured"/> is a measure, not the mark of one that couldn't be made.</summary>
+    public static bool IsMeasured(double measured) => measured < global::Kerf.Engine.Foundation.Precision.Infinite();
 
     /// <summary>As <see cref="Of(CurveAdaptorBase, Curve2DAdaptorBase, SurfaceAdaptorBase, double, double)"/>, with the
     /// parameter where the largest distance was found.</summary>
