@@ -46,14 +46,14 @@ internal static partial class NetworkBuilder
         {
             CheckPoles(exact.Surface, shapes);
             var measured = Measure(exact.Surface, sections, rails, exact, tolerance, token);
-            if (measured.Deviation <= tolerance)
+            if (measured.Stated <= tolerance)
                 (gordon, measure) = (exact, measured);
         }
         else if (!(made.Error!.TryGetValue("approximate", out var a) && a == 1))
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.NetworkFailed, string.Create(CultureInfo.InvariantCulture,
                     $"The kernel couldn't build the network surface through curves that cross once each, which places them for the variational fill: {made.Error!.Message}"))
                 .WithShapes(shapes), made.Error!]);
-        if (gordon is null && Fitted(sections, rails, tolerance, token) is { } fitted && fitted.Measure.Deviation <= tolerance)
+        if (gordon is null && Fitted(sections, rails, tolerance, token) is { } fitted && fitted.Measure.Stated <= tolerance)
             (gordon, measure) = (fitted.Surface, fitted.Measure);
         if (gordon is null || measure is null)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.NetworkInexact, string.Create(CultureInfo.InvariantCulture,
@@ -147,7 +147,7 @@ internal static partial class NetworkBuilder
             curveReports[s] = measure.Curves[s] with { Deviation = e.Deviation, TangentAngle = e.TangentAngle, CurvatureError = e.CurvatureError };
         }
         for (int i = 0; i < inner.Count; i++)
-            curveReports[inner[i]] = measure.Curves[inner[i]] with { Deviation = new Figure(through.Deviation[i], FigureBasis.Measured) };
+            curveReports[inner[i]] = measure.Curves[inner[i]] with { Deviation = Figure.Measured(through.Deviation[i], Math.Max(measure.Scale, DenseMeasure.ScaleOf(inner[i].Curve, inner[i].MP))) };
         var deviation = curveReports.Values.Aggregate(default(Figure), (most, c) => most.Max(c.Deviation));
         int poles = through.Poles;
         var report = new NetworkSurfaceReport(false, applied, deviation, cornerGap, false, false, poles, null,

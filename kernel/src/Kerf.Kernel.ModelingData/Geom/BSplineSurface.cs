@@ -3569,36 +3569,67 @@ public sealed partial class BSplineSurface : BoundedSurface
         {
             return 0;
         }
+
+        bool rational = _uRational || _vRational;
+        NCollection_Array1<int> mults = inU ? _uMults : _vMults;
+        int deg = inU ? _uDeg : _vDeg;
+        // Kerf (decision 99003): clamped at both ends, the end isolines' poles and weights are the end rows', exactly, and
+        // the bound is computed upward from them (every distance γ_4 over, the ratios outward), so it bounds the exact
+        // distance, not only to nearest; otherwise the isolines are read by SurfaceBSplSLib.Iso, whose de Boor steps round
+        if (mults[mults.Lower()] == deg + 1 && mults[mults.Upper()] == deg + 1)
+        {
+            return EndRowsApart(inU, rational);
+        }
+
         ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         int n = inU ? _poles.RowLength() : _poles.ColLength();
         var p1 = new NCollection_Array1<Point3D>(1, n);
         var p2 = new NCollection_Array1<Point3D>(1, n);
         var w1 = new NCollection_Array1<double>(1, n);
         var w2 = new NCollection_Array1<double>(1, n);
-        bool rational = _uRational || _vRational;
         NCollection_Array2<double>? weights = rational ? InternalWeights() : SurfaceBSplSLib.NoWeights();
         NCollection_Array1<double> flat = inU ? _uFlatKnots : _vFlatKnots;
-        int degree = inU ? _uDeg : _vDeg;
-        SurfaceBSplSLib.Iso(inU ? u1 : v1, inU, _poles, weights, flat, global::Kerf.Engine.Geometry.Splines.BSplCLib.NoMults(), degree, false, p1, w1);
-        SurfaceBSplSLib.Iso(inU ? u2 : v2, inU, _poles, weights, flat, global::Kerf.Engine.Geometry.Splines.BSplCLib.NoMults(), degree, false, p2, w2);
+        SurfaceBSplSLib.Iso(inU ? u1 : v1, inU, _poles, weights, flat, global::Kerf.Engine.Geometry.Splines.BSplCLib.NoMults(), deg, false, p1, w1);
+        SurfaceBSplSLib.Iso(inU ? u2 : v2, inU, _poles, weights, flat, global::Kerf.Engine.Geometry.Splines.BSplCLib.NoMults(), deg, false, p2, w2);
+        return Apart(n, j => (p1[j], w1[j]), j => (p2[j], w2[j]), rational);
+    }
+
+    // Decision 99003: the bound from the end rows themselves (a clamped direction's end isolines' poles and weights)
+    private double EndRowsApart(bool inU, bool rational)
+    {
+        int nEnd = inU ? _poles.ColLength() : _poles.RowLength();
+        int n = inU ? _poles.RowLength() : _poles.ColLength();
+        return Apart(n,
+                     j => inU ? (Pole(1, j), rational ? Weight(1, j) : 1) : (Pole(j, 1), rational ? Weight(j, 1) : 1),
+                     j => inU ? (Pole(nEnd, j), rational ? Weight(nEnd, j) : 1) : (Pole(j, nEnd), rational ? Weight(j, nEnd) : 1),
+                     rational);
+    }
+
+    // The bound of EndIsolinesApart over two isolines' poles and weights (j from 1 to n), each step upward (decision
+    // 99003): max |P' − P| and |P − Q| each γ_4 over their computed lengths (three differences, squares, two sums, a root),
+    // rmax/rmin from the ratios rounded outward, so the bound is never under the exact one for the poles as stored
+    private static double Apart(int n, Func<int, (Point3D P, double W)> first, Func<int, (Point3D P, double W)> second, bool rational)
+    {
         double apart = 0, rmin = double.PositiveInfinity, rmax = 0;
         double xmin = double.PositiveInfinity, ymin = double.PositiveInfinity, zmin = double.PositiveInfinity;
         double xmax = double.NegativeInfinity, ymax = double.NegativeInfinity, zmax = double.NegativeInfinity;
+        double grow = 1 + Kerf.Engine.Numerics.ProofRounding.Gamma(4);
         for (int j = 1; j <= n; j++)
         {
-            apart = Math.Max(apart, p1[j].DistanceTo(p2[j]));
-            Point3D p = p1[j];
+            var (p, wa) = first(j);
+            var (q, wb) = second(j);
+            apart = Math.Max(apart, Kerf.Engine.Numerics.ProofRounding.MulUp(p.DistanceTo(q), grow));
             xmin = Math.Min(xmin, p.X); ymin = Math.Min(ymin, p.Y); zmin = Math.Min(zmin, p.Z);
             xmax = Math.Max(xmax, p.X); ymax = Math.Max(ymax, p.Y); zmax = Math.Max(zmax, p.Z);
             if (rational)
             {
-                if (!(w1[j] > 0) || !(w2[j] > 0))
+                if (!(wa > 0) || !(wb > 0) || !double.IsFinite(wa) || !double.IsFinite(wb))
                 {
                     return double.PositiveInfinity;
                 }
-                double r = w2[j] / w1[j];
-                rmin = Math.Min(rmin, r);
-                rmax = Math.Max(rmax, r);
+
+                rmin = Math.Min(rmin, Kerf.Engine.Numerics.ProofRounding.Down(wb / wa));
+                rmax = Math.Max(rmax, Kerf.Engine.Numerics.ProofRounding.DivUp(wb, wa));
             }
         }
         if (!rational)
@@ -3609,9 +3640,10 @@ public sealed partial class BSplineSurface : BoundedSurface
         double radius = 0;
         for (int j = 1; j <= n; j++)
         {
-            radius = Math.Max(radius, p1[j].DistanceTo(centre));
+            radius = Math.Max(radius, Kerf.Engine.Numerics.ProofRounding.MulUp(first(j).P.DistanceTo(centre), grow));
         }
-        return apart + (rmax / rmin - 1) * radius;
+        double spread = Kerf.Engine.Numerics.ProofRounding.Up(Kerf.Engine.Numerics.ProofRounding.DivUp(rmax, rmin) - 1);
+        return Kerf.Engine.Numerics.ProofRounding.AddUp(apart, Kerf.Engine.Numerics.ProofRounding.MulUp(Math.Max(0, spread), radius));
     }
 
     /// <summary>A copy made U-periodic (see <see cref="SetUPeriodic"/>).</summary>

@@ -1295,10 +1295,12 @@ internal static partial class ControlledLoft
         // Where it is: the part of the side between two neighboring joined points, a face of its own where the loop is
         // split, a part of one face round where it is joined (decision 94601); `face` counts those parts, from the seam
         var between = string.Create(CultureInfo.InvariantCulture, $"Between joined points {departure.Face + 1} and {(sections[0].Open ? departure.Face + 1 : (departure.Face + 1) % parts) + 1}{ofHole}");
+        // The figure as the report states it, raised by its rounding (decision 98701), in the warnings too
+        var stated = Figure.Measured(departure.Largest, departure.Scale).Value;
         if (!throughout && departure.Largest > PairingWarning)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
-                $"{between}, sections {departure.Section + first + 1} and {(departure.Section + 1) % k + first + 1} are paired up to {departure.Largest:P1} of the width between them from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}: their exact curves don't run evenly together there. Connectors place points exactly where they matter."))
-                .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
+                $"{between}, sections {departure.Section + first + 1} and {(departure.Section + 1) % k + first + 1} are paired up to {stated:P1} of the width between them from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}: their exact curves don't run evenly together there. Connectors place points exactly where they matter."))
+                .WithValue("largest", stated).WithValue("face", departure.Face).WithValue("section", departure.Section));
         if (throughout && departure.Largest > PairingTolerance)
         {
             // Why: where the loft paired evenly was refused and this one built in its place, that refusal (decision 3051)
@@ -1307,8 +1309,8 @@ internal static partial class ControlledLoft
                     ? "the loft with their curves made to run evenly together couldn't be proved free of folds and crossings, so it is built with its curves as made"
                     : $"the loft with their curves made to run evenly together was refused ({fellBack}), so it is built with its curves as made";
             var warning = Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
-                $"{between}, sections {departure.Section + first + 1} and {(departure.Section + 1) % k + first + 1} are paired up to {departure.Largest:P3} of the width between them from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}, past {PairingTolerance:G1}: {why}. Connectors place points exactly where they matter."))
-                .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section);
+                $"{between}, sections {departure.Section + first + 1} and {(departure.Section + 1) % k + first + 1} are paired up to {stated:P3} of the width between them from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}, past {PairingTolerance:G1}: {why}. Connectors place points exactly where they matter."))
+                .WithValue("largest", stated).WithValue("face", departure.Face).WithValue("section", departure.Section);
             WarningLog.Raise(fellBack is null ? warning : warning.WithValue("fell-back", 1));
         }
 
@@ -1655,14 +1657,17 @@ internal static partial class ControlledLoft
                 var endSize = sections[s == 0 ? 0 : k - 1].Size;
                 var far = reach.Magnitude > 10 * endSize;
                 var holds = far ? NearLimit * CurvatureTolerance : CurvatureTolerance;
-                if (bent <= holds)
+                // Judged on what the search found: the figure stated adds its rounding allowance (decision 98701), which this
+                // judgment already carries in holding a far loft to half the tolerance (decision 3271)
+                var found = bent - Figure.RoundingAllowance(0, EndCurvatureScale(sections[s == 0 ? 0 : k - 1], allColumns, at));
+                if (found <= holds)
                     continue;
                 var why = far
                     ? string.Create(CultureInfo.InvariantCulture, $" The loft lies {reach.Magnitude:G3} mm from the origin, {reach.Magnitude / endSize:G3} times the section's size, where the rounding of its coordinates moves its curvature this much and the measure is held to {holds:G1}: build it nearer the origin and move the part after.")
                     : "";
                 throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                    $"The loft bends across section {s + 1} unlike its faces near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}): its curvature there differs from theirs by {bent:G3} of theirs, beyond {holds:G1}.{why}"),
-                    [("section", s), ("largest", bent), ("tolerance", holds), ("x", at.X), ("y", at.Y), ("z", at.Z)], given[s]);
+                    $"The loft bends across section {s + 1} unlike its faces near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}): its curvature there differs from theirs by {found:G3} of theirs, beyond {holds:G1}.{why}"),
+                    [("section", s), ("largest", found), ("tolerance", holds), ("x", at.X), ("y", at.Y), ("z", at.Z)], given[s]);
             }
         // Where an end's search was spared, the proof deciding it, the figure reported is the larger of the search's and the
         // proof's bound (decision 3217): the spared search may read far under the true difference (17 times on a face
@@ -1734,13 +1739,14 @@ internal static partial class ControlledLoft
                 // Within the loft's own tolerance along the centerline, max(5e-8 mm, 1e-9 of its size), as the rail's fit
                 // (half) and the bend's (the rest) are held (review 1, S1: an absolute 1e-7 refused fitted rails past
                 // 100 mm that met their fits' own tolerances)
-                var deviation = RailDeviation(centerline, railsAlong[i], loops, first, count, v, size);
+                // Measured on every span, every peak refined (decision 98702), raised by its rounding (decision 98701) and judged so
+                var figure = Figure.Measured(RailDeviation(centerline, railsAlong[i], loops, first, count, v, size), RailScale(railsAlong[i].Rail, loops));
+                var deviation = figure.Value;
                 if (!(deviation <= centerline.Tolerance))
                     throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                         $"The loft strays {deviation:G3} mm from rail {i + 1} along its centerline, beyond {centerline.Tolerance:G3} mm."),
                         [("rail", i), ("largest", deviation), ("tolerance", centerline.Tolerance)]);
-                // At least (decision 97601): eight points a span, its peaks not refined
-                return report with { Crossings = [.. rails[i].Crossings], Deviation = new Figure(deviation, FigureBasis.AtLeast) };
+                return report with { Crossings = [.. rails[i].Crossings], Deviation = figure };
             })];
         var (shape1, record, sides) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface, straight: shape == LoftInterpolation.Straight);
         // What later operations carry: the lateral faces' poles and degrees, from the columns' surfaces as the faces cut them
@@ -1756,8 +1762,9 @@ internal static partial class ControlledLoft
             Seams = [.. Enumerable.Range(0, count).Select(s => IsTip(s) ? centers[s] : sections[s - first].AtFraction(0, pairing))],
             Connectors = [.. c.Connectors.Select(x => first == 0 ? x : x with { Section = x.Section + first })],
             Twists = [.. twists],
-            // At least (decision 97601): even samples across each face, only the largest refined
-            PairingDeviation = new Figure(departure.Largest, FigureBasis.AtLeast),
+            // Measured (decision 98702): on every span of the sections' curves across each face and at 64 even places,
+            // every peak refined; raised by its rounding (decision 98701)
+            PairingDeviation = Figure.Measured(departure.Largest, departure.Scale),
             Start = startReport,
             End = endReport,
             LateralFaceCount = sides[0] == LoftLateralFaces.Split ? columnCount : 1,
@@ -2016,14 +2023,14 @@ internal static partial class ControlledLoft
     /// (the last and the first for a ring), at 65 rulings and refined about the largest. Lines are exact, and a pair of
     /// circular arcs within 1e-5. Returns the largest, the face and the pair's first section.
     /// </summary>
-    private static (double Largest, int Face, int Section) PairingDeparture(List<Section> sections, Column[] columns, LoftPairing pairing, bool closed)
+    private static (double Largest, int Face, int Section, double Scale) PairingDeparture(List<Section> sections, Column[] columns, LoftPairing pairing, bool closed)
     {
-        (double Largest, int Face, int Section) worst = (0, 0, 0);
+        (double Largest, int Face, int Section, double Scale) worst = (0, 0, 0, 0);
         for (int j = 0; j < columns.Length; j++)
         {
             var (most, s) = ColumnDeparture(sections, columns[j], pairing, closed);
             if (most > worst.Largest)
-                worst = (most, j, s);
+                worst = (most, j, s, PairingScale(columns[j], s));
         }
         return worst;
     }
@@ -2044,6 +2051,22 @@ internal static partial class ControlledLoft
         return (piece.CoordinateOf(t, pairing) - c0) / (c1 - c0);
     }
 
+    /// <summary>
+    /// What a pairing departure, a fraction of a face's width, rounds with (decision 98701): its sections' points' magnitude
+    /// (their poles' along the column) over the face's width there, as a point found to rounding on a curve is off by that
+    /// share of the width.
+    /// </summary>
+    private static double PairingScale(Column column, int s)
+    {
+        static double Of(Point3D p) => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)));
+        var curve = column.Curves[s];
+        double most = curve.Poles.Max(h => h.W != 0 ? Of(h.Point) : 0);
+        foreach (var other in column.Curves)
+            most = Math.Max(most, other.Poles.Max(h => h.W != 0 ? Of(h.Point) : 0));
+        double width = curve.PointAt(1).DistanceTo(curve.PointAt(0));
+        return width > 0 ? most / width : most;
+    }
+
     /// <summary>One column's departure (see <see cref="PairingDeparture"/>): the largest, and the pair's first section.</summary>
     private static (double Largest, int Section) ColumnDeparture(List<Section> sections, Column column, LoftPairing pairing, bool closed)
     {
@@ -2056,25 +2079,14 @@ internal static partial class ControlledLoft
             if (even[s] && even[next])
                 continue;
             double Apart(double u) => Math.Abs(Fraction(sections, column, s, u, pairing) - Fraction(sections, column, next, u, pairing));
-            int best = 0;
-            double most = 0;
-            for (int i = 1; i < PairingSamples; i++)
-            {
-                var d = Apart((double)i / PairingSamples);
-                if (d > most)
-                    (most, best) = (d, i);
-            }
-            double lo = (best - 1.0) / PairingSamples, hi = (best + 1.0) / PairingSamples;
-            for (int iteration = 0; iteration < 24; iteration++)
-            {
-                var (a, b) = (hi - 0.618 * (hi - lo), lo + 0.618 * (hi - lo));
-                var (da, db) = (Apart(a), Apart(b));
-                most = Math.Max(most, Math.Max(da, db));
-                if (da > db)
-                    hi = b;
-                else
-                    lo = a;
-            }
+            // Measured (decision 98702): at 64 even places, and on every span of the two sections' curves across the face
+            // (their knots in u), each part at eight places or the degree plus two; every local largest above rounding's
+            // level refined by Brent's method between its neighbors (the review found five a span understated the blob's
+            // 5.08% as 4.89%)
+            var (a, b) = (column.Curves[s], column.Curves[next]);
+            double[] sites = [.. DenseMeasure.Sites(0, 1, a.Knots.Concat(b.Knots), Math.Max(8, Math.Max(a.Degree, b.Degree) + 2))
+                .Concat(Enumerable.Range(1, PairingSamples - 1).Select(i => (double)i / PairingSamples)).Distinct().Order()];
+            var (most, _) = DenseMeasure.LargestAt(Apart, sites, Figure.RoundingAllowance(0, PairingScale(column, s)));
             if (most > worst.Largest)
                 worst = (most, s);
         }
@@ -2365,7 +2377,7 @@ internal static partial class ControlledLoft
 
         // Each Curvature end's largest move of its section onto its faces, by the end's section, and the point given that
         // moved most (decision 3221); none where nothing moved
-        public Dictionary<int, (double Largest, Point3D At)> Moved { get; } = [];
+        public Dictionary<int, (double Largest, Point3D At, double Scale)> Moved { get; } = [];
 
         // Where the questions asked only to compare faces (Quietly) last found each face holding a point, and the point
         public Dictionary<Shape, (Point3D At, (double U, double V) Uv)> Quiet { get; } = new(ShapeComparer.Same);
@@ -3567,20 +3579,61 @@ internal static partial class ControlledLoft
         {
             var (largest, at, alongEdge, alongAt, proved, bound) = CurvatureFromRequested(section, faces, columns, v, band, cache, loopSection);
             // Measured (decision 97601): searched on every span of every face, every local largest refined (decision 3271).
-            // The proved bound is Proved: the Taylor models' rounding is audited (ColumnsProved, decisions 3207 and 98203)
+            // The proved bound is Proved: the Taylor models' rounding is audited (decisions 3207 and 98203). Proof: ColumnsProved
             report = report with
             {
-                CurvatureFromRequested = new Figure(largest, FigureBasis.Measured), CurvatureFromRequestedAt = at,
-                CurvatureAlongSection = new Figure(alongEdge, FigureBasis.Measured), CurvatureAlongSectionAt = alongAt, Proved = proved,
+                // Raised by their rounding (decision 98701): a relative curvature's (EndCurvatureScale)
+                CurvatureFromRequested = Figure.Measured(largest, EndCurvatureScale(section, columns, at)), CurvatureFromRequestedAt = at,
+                CurvatureAlongSection = Figure.Measured(alongEdge, EndCurvatureScale(section, columns, alongAt)), CurvatureAlongSectionAt = alongAt, Proved = proved,
                 CurvatureFromRequestedBound = proved ? new Figure(bound, FigureBasis.Proved) : null,
             };
-            // How far the section was brought onto its faces (decision 3221): found at four places between the fit's sites,
-            // not refined, so at least; nothing moved is an exact 0
+            // How far the section was brought onto its faces (decision 3221): measured on every span of the fit and of the
+            // piece given, every peak refined (decision 98702), raised by its rounding (decision 98701); nothing moved is an
+            // exact 0
             report = cache.Moved.TryGetValue(section.Index, out var moved)
-                ? report with { SectionMoved = new Figure(moved.Largest, FigureBasis.AtLeast), SectionMovedAt = moved.At }
+                ? report with { SectionMoved = Figure.Measured(moved.Largest, moved.Scale), SectionMovedAt = moved.At }
                 : report with { SectionMoved = new Figure(0, FigureBasis.Exact) };
         }
         return (report, fromAsked);
+    }
+
+    /// <summary>
+    /// What a curvature end's relative figure found at <paramref name="at"/> rounds with (decision 98701): the loft's poles'
+    /// magnitude, the section's size, and the shortest span about that place (of the section's pieces and of the loft's
+    /// curves across it, a span counting where the place lies within its chord of either end: rounding of a second
+    /// derivative is a span's own), with the largest degree.
+    /// </summary>
+    private static double EndCurvatureScale(Section section, Column[] columns, Point3D at)
+    {
+        double span = 0;
+        int degree = section.Pieces.Max(p => DenseMeasure.DegreeOf(p.Basis));
+        // A span's length as its polyline through its middle (a whole closed piece's isn't its ends' chord, 0); spans under a
+        // billionth of the size are knots within rounding of one another, inside which nothing is measured
+        void Take(Point3D a, Point3D m, Point3D b)
+        {
+            double length = a.DistanceTo(m) + m.DistanceTo(b);
+            if (length > 1e-9 * section.Size && Math.Min(at.DistanceTo(a), Math.Min(at.DistanceTo(m), at.DistanceTo(b))) <= length)
+                span = span > 0 ? Math.Min(span, length) : length;
+        }
+        foreach (var piece in section.Pieces)
+        {
+            var range = new Interval(Math.Min(piece.T0, piece.T1), Math.Max(piece.T0, piece.T1));
+            var (knots, _) = DenseMeasure.Stretches(piece.Basis, range);
+            double[] ends = [range.Minimum, .. knots, range.Maximum];
+            for (int a = 0; a + 1 < ends.Length; a++)
+                Take(piece.At(ends[a]), piece.At(0.5 * (ends[a] + ends[a + 1])), piece.At(ends[a + 1]));
+        }
+        foreach (var column in columns)
+        {
+            degree = Math.Max(degree, column.VBasis.Degree);
+            foreach (var curve in column.Curves)
+            {
+                var (knots, _) = curve.Basis.Distinct();
+                for (int a = 0; a + 1 < knots.Length; a++)
+                    Take(curve.PointAt(knots[a]), curve.PointAt(0.5 * (knots[a] + knots[a + 1])), curve.PointAt(knots[a + 1]));
+            }
+        }
+        return PatchBuilder.CurvatureScale(ColumnsScale(columns), section.Size, span, degree);
     }
 
     /// <summary>

@@ -147,7 +147,7 @@ public class LoftCenterlineTests
         if (rule == LoftInterpolation.NoOvershoot)
         {
             Assert.True(made.Value.Report.Overshoot.Largest.Value > 0, $"overshoot {made.Value.Report.Overshoot.Largest.Value}");
-            Assert.Equal(FigureBasis.AtLeast, made.Value.Report.Overshoot.Largest.Basis);
+            Assert.Equal(FigureBasis.Measured, made.Value.Report.Overshoot.Largest.Basis);
             Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         }
     }
@@ -603,8 +603,22 @@ public class LoftCenterlineTests
         Assert.True(part.IsValid);
         Assert.True(report.Centerline.Fitted);
         Assert.True(report.Centerline.Deviation.Value <= 4e-7, $"deviation {report.Centerline.Deviation.Value}");
-        // A bound at degree + 3 points a span, its peaks not refined: at least (decision 97601)
-        Assert.Equal(FigureBasis.AtLeast, report.Centerline.Deviation.Basis);
+        // A bound at degree + 3 points a span, every peak refined: measured (decision 98702)
+        Assert.Equal(FigureBasis.Measured, report.Centerline.Deviation.Basis);
+        // Not below a dense measure: the loft as defined is the unit tube about the centerline, so a point of the loft as
+        // made lies off it by no more than its distance from the point as defined; on a 200 x 16 grid of the lateral face
+        var axis = ((IShape)wound).AsShape();
+        var offTube = 0.0;
+        foreach (var face in part.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)))
+        {
+            var surface = face.ToSurface().Value;
+            var (ub, vb) = face.UVBounds().Value;
+            for (int i = 0; i <= 16; i++)
+                for (int j = 0; j <= 200; j++)
+                    offTube = Math.Max(offTube, Math.Abs(axis.DistanceTo(surface.Evaluate(ub.Minimum + ub.Length * i / 16, vb.Minimum + vb.Length * j / 200)) - 1));
+        }
+        Console.WriteLine($"off the tube {offTube:G3}, stated {report.Centerline.Deviation}");
+        Assert.True(report.Centerline.Deviation.Value >= offTube, $"{report.Centerline.Deviation} below {offTube:G17}");
         var expected = Math.PI * length;
         Assert.True(Math.Abs(part.Volume - expected) <= 1e-6 * expected, $"{part.Volume} against {expected}");
         // The ends: each a unit disk centered on the centerline's end, square to it there
