@@ -268,6 +268,28 @@ internal sealed class FilSpine : Spine
         }
     }
 
+    /// <summary>Which of <paramref name="count"/> + 1 even points from <paramref name="wf"/> to <paramref name="wl"/> the walk is
+    /// best started from: 0, the first, unless a law was given that is nothing at the spine's start, and then where the radius
+    /// is greatest.</summary>
+    internal int WidestStart(double wf, double wl, int count)
+    {
+        if (IsPeriodic || Given(FirstParameter(1), LastParameter(EdgeCount)) is not { } law || law.Value(FirstParameter(1)) > 0)
+        {
+            return 0;
+        }
+        int best = 0;
+        double greatest = 0;
+        for (int i = 0; i <= count; i++)
+        {
+            double t = (double)i / count, r = law.Value(wf * (1.0 - t) + wl * t);
+            if (r > greatest)
+            {
+                (best, greatest) = (i, r);
+            }
+        }
+        return best;
+    }
+
     // The law given, over the abscissae first to last; null where none was
     private SpineLaw? Given(double first, double last)
     {
@@ -602,7 +624,10 @@ internal sealed class FilSpine : Spine
             {
                 whole.SetPeriodic();
             }
-            whole.ChangeLaws().Append(given);
+            foreach (SpineLaw piece in given.Pieces())
+            {
+                whole.ChangeLaws().Append(piece);
+            }
             return whole;
         }
         int ideb = Index(deb, true);

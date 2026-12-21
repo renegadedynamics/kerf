@@ -98,6 +98,16 @@ public class VariableFilletTests(ITestOutputHelper output)
         void Try(string name, Func<(double, double)> run)
         {
             output.WriteLine(name);
+            var seen = new HashSet<string>();
+            void Hear(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+            {
+                string trace = string.Join("\n", new System.Diagnostics.StackTrace(1, false).ToString().Split('\n').Where(l => l.Contains("Kerf")).Take(7));
+                if (seen.Count < 6 && seen.Add(e.Exception.Message))
+                {
+                    output.WriteLine($" ! {e.Exception.GetType().Name} {e.Exception.Message}\n{trace}");
+                }
+            }
+            AppDomain.CurrentDomain.FirstChanceException += Hear;
             try
             {
                 run();
@@ -105,6 +115,10 @@ public class VariableFilletTests(ITestOutputHelper output)
             catch (Exception e)
             {
                 output.WriteLine("  " + e.GetType().Name + " " + e.Message[..Math.Min(600, e.Message.Length)]);
+            }
+            finally
+            {
+                AppDomain.CurrentDomain.FirstChanceException -= Hear;
             }
         }
         Try("77", () => Built(box, [new EdgeFillet(edge, 2, 5)], 23888.613525715446));

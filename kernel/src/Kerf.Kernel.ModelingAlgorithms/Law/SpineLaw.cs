@@ -13,6 +13,8 @@ namespace Kerf.Engine.Construction.Laws;
 /// that grows outwards, and decays towards nothing (r0·exp(m·x/r0), which has the same value and slope at the end) where
 /// it shrinks, so a radius never turns negative; a law that ends at nothing stays at nothing. So the law is C1 across an
 /// end, and C0 across an end it reaches nothing at with a slope. On a closed spine the law is read round and round.</para>
+/// <para>Nothing is read as a radius so small that it is nothing in any part (1e-14 of the law's greatest), so that a section
+/// there still has a circle to make its weights from.</para>
 /// <para>Within a hair of either end of the range it is trimmed to, it is read just inside the range, so a piece that
 /// ends on one of the law's own breaks takes that side's values (the nudge is 1e-12 of the range: a radius moves by
 /// that much of its slope).</para>
@@ -27,6 +29,7 @@ internal sealed class SpineLaw : LawsFunction
     private readonly bool _periodic;
     private readonly double _first;
     private readonly double _last;
+    private readonly double _nothing;
 
     /// <summary>The law <paramref name="inner"/> on [<paramref name="a"/>, <paramref name="b"/>] laid on the abscissae
     /// [<paramref name="w0"/>, <paramref name="w1"/>], read over [<paramref name="first"/>, <paramref name="last"/>].</summary>
@@ -40,6 +43,12 @@ internal sealed class SpineLaw : LawsFunction
         _periodic = periodic;
         _first = first;
         _last = last;
+        double greatest = 0;
+        for (int i = 0; i <= 32; i++)
+        {
+            greatest = Math.Max(greatest, inner.Value(a + (b - a) * i / 32));
+        }
+        _nothing = 1e-14 * greatest;
     }
 
     private SpineLaw(SpineLaw other, double first, double last)
@@ -50,8 +59,22 @@ internal sealed class SpineLaw : LawsFunction
         _w0 = other._w0;
         _k = other._k;
         _periodic = other._periodic;
+        _nothing = other._nothing;
         _first = first;
         _last = last;
+    }
+
+    /// <summary>The law cut where it isn't of class C3, each piece reading its own side of a cut, as a composite law tells the
+    /// two sides of a corner apart.</summary>
+    public IEnumerable<SpineLaw> Pieces()
+    {
+        double from = _first;
+        foreach (double at in Breaks(global::Kerf.Geometry.Continuity.C3))
+        {
+            yield return new SpineLaw(this, from, at);
+            from = at;
+        }
+        yield return new SpineLaw(this, from, _last);
     }
 
     // The law's parameter at the abscissa w, an end of the range read just inside it
@@ -114,6 +137,7 @@ internal sealed class SpineLaw : LawsFunction
                 d2 = d * rate;
             }
         }
+        f = Math.Max(f, _nothing);
         d *= _k;
         d2 *= _k * _k;
     }

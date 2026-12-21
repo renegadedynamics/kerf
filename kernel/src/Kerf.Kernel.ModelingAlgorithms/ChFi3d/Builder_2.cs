@@ -283,9 +283,13 @@ internal partial class FilletBuilderBase
         CurvePointExtrema pExt = new();
         pExt.Initialize(els, spine.FirstParameter(1), spine.LastParameter(nbed), global::Kerf.Engine.Foundation.Precision.Confusion());
         Containment pos1 = default, pos2 = default;
+
+        // Kerf (lane VRF): a radius law that is nothing at the start gives no ball to start from there; the points are tried from
+        // the one of the greatest radius on, and round
+        int startAt = spine is FilSpine law ? law.WidestStart(wf, wl, nbessaimax) : 0;
         for (nbessai = 0; nbessai <= nbessaimax; nbessai++)
         {
-            double t = nbessai * unsurnbessaimax;
+            double t = (startAt + nbessai) % (nbessaimax + 1) * unsurnbessaimax;
             double w = wf * (1.0 - t) + wl * t;
             int ie = spine.Index(w);
             if (iedge != ie)
