@@ -116,7 +116,8 @@ the gate does **not** check, plainly:
   audited; nor is a case that reads the process's memory, which runs in a process of its own (decision 1699); both are
   counted in each case's audit summary.
 - **A default run doesn't audit every edge.** It covers what a cheap screen shows (64 even samples of each curve on a face;
-  2,048, the largest refined, for an edge within 5 % of its tolerance, up to 200 edges a case), each flagged edge confirmed
+  2,048, the largest refined, for an edge within 5 % of its tolerance, up to 50 edges a case; the screen
+  itself within 5 % of the case's own time and 10 ms, the edges past it counted as unscreened), each flagged edge confirmed
   by proof (up to 50 a case), plus whatever the time allowance reaches (10 % of the case's own time and 10 ms), nearest the
   tolerance first; the rest is counted (`OverBudget`). An understatement no sample shows, on an edge the allowance doesn't
   reach, can pass a default run, and what the allowance reaches depends on the machine (never a false failure: a row counts

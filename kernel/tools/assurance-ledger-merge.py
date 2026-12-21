@@ -9,7 +9,7 @@
 #                              middle and stated tolerance as an input row);
 #   assurance-inputs.tsv       the edges file reads gave, "input";
 #   assurance-skipped.tsv      each case's count of edges skipped, by the reason;
-# one row an edge (case, command, variable, middle), sorted as AssuranceGateTests expects, and prints the counts to pin in
+# one row a finding (an edge found twice in a run, read twice, is two rows), sorted as AssuranceGateTests expects, and prints the counts to pin in
 # AssuranceGateTests. The ledgers only shrink: raising a pin is the reviewed step. Rebuild rather than edit by hand.
 import os
 import sys
@@ -36,10 +36,13 @@ def same_middle(a, b):
     return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 <= 1e-6 * scale
 
 
+# One row a finding: an edge a case reads twice (the same file restored into the same variable again) is found twice, and
+# rows match findings one to one, so it is two rows (the n-th finding of an edge in a run is its n-th row)
 rows = {}
 skipped = {}
 for d in dirs:
     found = os.path.join(d, 'found.tsv')
+    seen = {}
     for line in open(found, encoding='utf-8').read().split('\n') if os.path.exists(found) else []:
         if not line or line.startswith('#') or line.startswith('case\t'):
             continue
@@ -47,7 +50,9 @@ for d in dirs:
         if cells[8] == 'Infinity':
             continue  # nothing measured: the gate skips these
         middle = tuple(float(v) for v in cells[4:7])
-        rows[(cells[0], cells[1], cells[2], cells[4], cells[5], cells[6])] = (cells, middle)
+        edge = (cells[0], cells[1], cells[2], cells[4], cells[5], cells[6])
+        seen[edge] = seen.get(edge, 0) + 1
+        rows[edge + (seen[edge],)] = (cells, middle)
     skips = os.path.join(d, 'skipped.tsv')
     for line in open(skips, encoding='utf-8').read().split('\n') if os.path.exists(skips) else []:
         if line and not line.startswith('case\t'):

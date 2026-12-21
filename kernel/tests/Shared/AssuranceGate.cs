@@ -54,6 +54,9 @@ internal static class AssuranceGate
     /// </summary>
     public const double AllowanceShare = 0.10;
 
+    /// <summary>The share of a case's own time its screen may take beyond <see cref="AllowanceFloor"/> (round 3).</summary>
+    public const double ScreenShare = 0.05;
+
     /// <summary>The audit time every corpus case is allowed, however quick the case.</summary>
     public static readonly TimeSpan AllowanceFloor = TimeSpan.FromMilliseconds(10);
 
@@ -199,11 +202,30 @@ internal static class AssuranceGate
     /// (<see cref="OverBudget"/>); a flagged edge is always audited.</param>
     /// <param name="theKnown">The ledger's rows of the case: on a default run an edge one of them is of isn't audited again, and is
     /// counted (<see cref="Known"/>), so the known understatements don't use the allowance up (the review's F2).</param>
-    public sealed class Audit(string theCase, Func<TimeSpan>? theRunClock = null, IReadOnlyList<Understatement>? theKnown = null)
+    /// <param name="theShare">The audits' share of the case's time (<see cref="AllowanceShare"/>; a test may give another).</param>
+    public sealed class Audit(string theCase, Func<TimeSpan>? theRunClock = null, IReadOnlyList<Understatement>? theKnown = null,
+                              double theShare = AllowanceShare)
     {
         // The time the always-audits took (flagged, known): outside the allowance
         private TimeSpan myAlwaysTime;
         private int myDense;
+        private TimeSpan myScreenTime;
+        // Each face's placed surface, made once a result (a located face's is a copy: an import's thousands of edges made it
+        // again for every edge)
+        private readonly Dictionary<Shape, Surface?> mySurfaces = new(ShapeComparer.Same);
+
+        private Surface? Surfaces(Face theFace)
+        {
+            if (!mySurfaces.TryGetValue(theFace.AsShape(), out Surface? aSurface))
+            {
+                mySurfaces[theFace.AsShape()] = aSurface = theFace.TryGetSurface(out Surface? anOwn) ? anOwn : null;
+            }
+
+            return aSurface;
+        }
+
+        /// <summary>The edges past the screen's share of the case's time (<see cref="ScreenShare"/>): not screened, counted.</summary>
+        public int Unscreened { get; private set; }
         private readonly Dictionary<(string Command, string Variable), List<Point3D>> myAuditedAt = [];
 
         private readonly HashSet<(Shape Edge, Shape Face)> mySeen = new(PairComparer.Instance);
@@ -255,7 +277,7 @@ internal static class AssuranceGate
         public TimeSpan Time => myClock.Elapsed;
 
         /// <summary>Whether every edge met was audited (none past the limit or the allowance).</summary>
-        public bool IsComplete => Unaudited == 0 && OverBudget == 0 && Known == 0;
+        public bool IsComplete => Unaudited == 0 && OverBudget == 0 && Known == 0 && Unscreened == 0;
 
         /// <summary>Whether the edge (the command and variable that first held it, its index there) was audited: a ledger row of
         /// it not found is gone.</summary>
@@ -346,14 +368,26 @@ internal static class AssuranceGate
                 }
 
                 long aScreening = Stopwatch.GetTimestamp();
-                double aRatio = Screen(anEdge, aNew, aFloor, myDense < DenseLimit);
+                // The screen's own share of the case's time (an import of thousands of edges): past it an edge isn't screened,
+                // and waits, last, for the allowance; counted
+                if (theRunClock is not null && !IsFull
+                    && myScreenTime > ScreenShare * (theRunClock() - myClock.Elapsed) + AllowanceFloor)
+                {
+                    Unscreened++;
+                    aToAudit.Add((i + 1, anEdge, aNew, -1));
+                    continue;
+                }
+
+                double aRatio = Screen(anEdge, aNew, aFloor, myDense < DenseLimit, Surfaces);
                 if (aRatio is >= DenseFrom and <= 1)
                 {
                     myDense++;
                 }
 
-                // the screen is every edge's whatever the time: outside the allowance, as the always-audits are
-                myAlwaysTime += Stopwatch.GetElapsedTime(aScreening);
+                // the screen has its own share: outside the audits' allowance, as the always-audits are
+                TimeSpan aScreen = Stopwatch.GetElapsedTime(aScreening);
+                myAlwaysTime += aScreen;
+                myScreenTime += aScreen;
                 aToAudit.Add((i + 1, anEdge, aNew, aRatio));
             }
 
@@ -390,7 +424,7 @@ internal static class AssuranceGate
                 {
                     // the share of the case's own time so far (its time less the audit's), less what the audit took past the
                     // always-audits (theirs is outside it)
-                    aLeft = AllowanceShare * (theRunClock() - myClock.Elapsed) + AllowanceFloor - (myClock.Elapsed - myAlwaysTime);
+                    aLeft = theShare * (theRunClock() - myClock.Elapsed) + AllowanceFloor - (myClock.Elapsed - myAlwaysTime);
                     if (aLeft <= TimeSpan.Zero)
                     {
                         OverBudget++;
@@ -509,7 +543,7 @@ internal static class AssuranceGate
         public string Summary()
             => string.Create(CultureInfo.InvariantCulture,
                 $"{Results} results, {Edges} edges audited ({Proved} proved, {Flagged} flagged by the screen, {Known} known to the ledger, {Near} near), {myFound.Count} understated, "
-                + $"{OverBudget} past the time allowance, {Unaudited} past the limit of {EdgeLimit}, "
+                + $"{OverBudget} past the time allowance, {Unscreened} unscreened, {Unaudited} past the limit of {EdgeLimit}, "
                 + $"{mySkipped.Values.Sum()} skipped{(mySkipped.Count > 0 ? " (" + string.Join("; ", mySkipped.Select(s => $"{s.Value}: {s.Key}")) + ")" : "")}, "
                 + $"{Time.TotalMilliseconds:F0} ms");
     }
@@ -526,21 +560,21 @@ internal static class AssuranceGate
     /// It decides only the order and what the allowance may leave: the figures are <see cref="EdgeFigures.Of"/>'s.
     /// </summary>
     /// <returns>The ratio; +∞ where a curve couldn't be evaluated (the audit will say why); 0 for nothing to sample.</returns>
-    public static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor)
+    public static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor, Func<Face, Surface?>? theSurfaces = null)
     {
         // An edge the coarse screen finds near its tolerance is sampled again, densely, its largest refined: an
         // understatement by a hair between 64 samples (the review's plants at 0.99 of the distance) is flagged so
-        double aCoarse = Screen(theEdge, theFaces, theFloor, ScreenSamples);
-        return aCoarse is >= DenseFrom and <= 1 ? Math.Max(aCoarse, Screen(theEdge, theFaces, theFloor, DenseSamples)) : aCoarse;
+        double aCoarse = Screen(theEdge, theFaces, theFloor, ScreenSamples, theSurfaces);
+        return aCoarse is >= DenseFrom and <= 1 ? Math.Max(aCoarse, Screen(theEdge, theFaces, theFloor, DenseSamples, theSurfaces)) : aCoarse;
     }
 
     /// <summary>The screen, coarse only where <paramref name="isDense"/> is false.</summary>
-    public static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor, bool isDense) =>
-        isDense ? Screen(theEdge, theFaces, theFloor) : Screen(theEdge, theFaces, theFloor, ScreenSamples);
+    public static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor, bool isDense, Func<Face, Surface?>? theSurfaces = null) =>
+        isDense ? Screen(theEdge, theFaces, theFloor, theSurfaces) : Screen(theEdge, theFaces, theFloor, ScreenSamples, theSurfaces);
 
     /// <summary>The most edges a case's screen samples densely (the screen's own cost bound: an import whose every tolerance is
     /// its measured largest has thousands near); past it the coarse ratio stands.</summary>
-    public const int DenseLimit = 200;
+    public const int DenseLimit = 50;
 
     /// <summary>The screen's samples on an edge whose coarse ratio is from <see cref="DenseFrom"/> to 1, its largest refined.</summary>
     public const int DenseSamples = 2048;
@@ -548,7 +582,7 @@ internal static class AssuranceGate
     /// <summary>The coarse ratio from which the screen samples an edge densely.</summary>
     public const double DenseFrom = 0.95;
 
-    private static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor, int theSamples)
+    private static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor, int theSamples, Func<Face, Surface?>? theSurfaces)
     {
         double aLargest = 0;
         try
@@ -561,7 +595,8 @@ internal static class AssuranceGate
             double aLimit = theEdge.Tolerance * (1 + Relative) + theFloor;
             foreach (Face aFace in theFaces)
             {
-                if (!aFace.TryGetSurface(out Surface? aSurface))
+                Surface? aSurface = theSurfaces is null ? aFace.TryGetSurface(out Surface? anOwn) ? anOwn : null : theSurfaces(aFace);
+                if (aSurface is null)
                 {
                     continue;
                 }

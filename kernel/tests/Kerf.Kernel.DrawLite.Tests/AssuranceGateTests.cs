@@ -23,10 +23,10 @@ public class AssuranceGateTests(ITestOutputHelper output)
     internal const int PinnedRows = 114;
 
     /// <summary>The inputs ledger's rows (<see cref="AssuranceGate.InputsName"/>) when it was last lowered: likewise.</summary>
-    internal const int PinnedInputRows = 1007;
+    internal const int PinnedInputRows = 1011;
 
     [Fact]
-    public void The_ledgers_read_hold_only_understatements_once_each_by_origin_and_only_shrink()
+    public void The_ledgers_read_hold_only_understatements_by_origin_and_only_shrink()
     {
         IReadOnlyList<AssuranceGate.Understatement> aMade = AssuranceGate.Made, anInputs = AssuranceGate.Inputs;
         output.WriteLine($"{aMade.Count(r => r.Origin == "made")} made, {aMade.Count(r => r.Origin == "inherited")} inherited, {anInputs.Count} inputs; "
@@ -40,13 +40,14 @@ public class AssuranceGateTests(ITestOutputHelper output)
         // an inherited row is an input row's edge kept: the same case, middle and stated tolerance; a made row isn't
         Assert.All(aMade, r => Assert.Equal(r.Origin == "inherited",
                                             anInputs.Any(i => i.Case == r.Case && i.SameEdge(r.At) && Math.Abs(i.Stated - r.Stated) <= 1e-9 * r.Stated)));
-        // one row an edge
+        // one row a finding: an edge a case reads twice (a file restored into the same variable again) is two rows, and two rows
+        // of one edge are the same row twice (rows match findings one to one)
         foreach (var aSame in aRows.GroupBy(r => (r.Case, r.Command, r.Variable)))
         {
             List<AssuranceGate.Understatement> aGroup = [.. aSame];
             for (int a = 0; a < aGroup.Count; a++)
             {
-                Assert.False(aGroup.Skip(a + 1).Any(b => b.SameEdge(aGroup[a].At)), "two rows of one edge: " + aGroup[a].ToRow());
+                Assert.All(aGroup.Skip(a + 1).Where(b => b.SameEdge(aGroup[a].At)), b => Assert.Equal(aGroup[a].Edge, b.Edge));
             }
         }
 
@@ -217,9 +218,10 @@ public class AssuranceGateTests(ITestOutputHelper output)
     [Fact]
     public void Past_the_time_allowance_unflagged_edges_are_counted_and_flagged_ones_still_audited()
     {
-        // a run clock that says the case took no time: the allowance is the floor alone, spent at once by the Boolean's edges
+        // a long case (its screen has room) whose audits have no share of it: their allowance is the floor alone, spent at once
+        // by the Boolean's edges
         DrawInterpreter anInterpreter = SharedCorpus.NewInterpreter();
-        var anAudit = new AssuranceGate.Audit("test/gate/allowance", () => TimeSpan.Zero);
+        var anAudit = new AssuranceGate.Audit("test/gate/allowance", () => TimeSpan.FromMinutes(10), theShare: 0);
         anInterpreter.ShapeBound = (i, aName, aShape) => anAudit.Observe(i.CurrentCommand ?? "", aName, aShape);
         anInterpreter.Eval(Fuse + "; settolerance r e 1e-13");
         output.WriteLine(anAudit.Summary());
