@@ -69,4 +69,47 @@ public class VerifySideBySideTests
         using (Cancellation.Use(cancel.Token))
             Assert.ThrowsAny<OperationCanceledException>(() => fused.Verify());
     }
+
+    // One kernel shape verified by many callers at once from a caller's own Parallel.For, each by an object of its own (an
+    // object keeps its audit, so a second call on it does no work, cancelled or not): each gets the audit a lone call
+    // gives; a cancelled caller stops loud, its cancel stops no other, and nothing of it is kept: asked again, uncancelled,
+    // its object gives the audit
+    [Fact]
+    public void Verify_inside_a_parallel_loop_gives_the_same_audit_and_honours_each_callers_cancel()
+    {
+        var shape = Crossed().Shape;
+        var alone = ModelShape.For(shape).Verify();
+        int callers = 2 * Environment.ProcessorCount;
+        var made = new Result<ShapeAssurance>?[callers];
+        var stopped = new bool[callers];
+        ModelShape[] models = [.. Enumerable.Range(0, callers).Select(_ => ModelShape.For(shape))];
+        Parallel.For(0, callers, c =>
+        {
+            using var cancel = new CancellationTokenSource();
+            if (c % 3 == 1)
+                cancel.Cancel();
+            using (Cancellation.Use(cancel.Token))
+            {
+                try
+                {
+                    made[c] = models[c].Verify();
+                }
+                catch (OperationCanceledException)
+                {
+                    stopped[c] = true;
+                }
+            }
+        });
+        Assert.NotEmpty(alone.Value!.Edges);
+        for (int c = 0; c < callers; c++)
+        {
+            Assert.Equal(c % 3 == 1, stopped[c]);
+            var result = made[c] ?? models[c].Verify();
+            Assert.Equal(alone.Value!.Class, result.Value!.Class);
+            Assert.Equal(alone.Value.Reason, result.Value.Reason);
+            Assert.Equal(alone.Value.Edges.Select(e => (e.Distance.Basis, e.Distance.Value, e.Tolerance, e.Reason)),
+                         result.Value.Edges.Select(e => (e.Distance.Basis, e.Distance.Value, e.Tolerance, e.Reason)));
+            Assert.Equal(alone.Diagnostics.Select(d => d.Code.Value + d.Message), result.Diagnostics.Select(d => d.Code.Value + d.Message));
+        }
+    }
 }
