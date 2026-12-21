@@ -122,6 +122,14 @@ public static class FilletDiagnostics
     /// <summary>A warning: the surface of a fillet of changing radius has a crease where the rolling ball's path has a corner: <c>fillet.creased</c>.</summary>
     public static DiagnosticCode Creased { get; } = new("fillet.creased");
 
+    /// <summary>An error: edges of one chain of tangent edges were given different radius laws, or a law and a constant radius: a
+    /// law runs along the whole chain: <c>fillet.conflicting-radii</c>.</summary>
+    public static DiagnosticCode ConflictingRadii { get; } = new("fillet.conflicting-radii");
+
+    /// <summary>An error: a radius law on a closed chain of tangent edges ends at another radius than it starts at, where the
+    /// chain comes back to the same point: <c>fillet.law-not-closed</c>.</summary>
+    public static DiagnosticCode LawNotClosed { get; } = new("fillet.law-not-closed");
+
     /// <summary>An error: no starting point was found for the fillet's surface: <c>fillet.no-starting-solution</c>.</summary>
     public static DiagnosticCode NoStartingSolution { get; } = new("fillet.no-starting-solution");
 

@@ -127,6 +127,22 @@ internal class MakeFillet : LocalOperation
     //=================================================================================================
 
     /// <summary>
+    /// Adds the contour of <paramref name="e"/> with the radius <paramref name="law"/> along the whole of it, by length, in
+    /// the direction of <paramref name="e"/> as it is given; on a closed contour from where it starts (Kerf's own; lane VRF).
+    /// </summary>
+    internal void AddAlong(LawsFunction law, in Edge e)
+    {
+        _builder.Add(e);
+        int ic = _builder.Contains(e);
+        if (ic != 0)
+        {
+            _builder.SetRadiusAlong(law, ic, e);
+        }
+    }
+
+    //=================================================================================================
+
+    /// <summary>
     /// Adds a fillet contour whose radius interpolates the pairs <paramref name="uandR"/>: X a relative parameter on
     /// the spine in [0, 1], Y the radius there.
     /// </summary>

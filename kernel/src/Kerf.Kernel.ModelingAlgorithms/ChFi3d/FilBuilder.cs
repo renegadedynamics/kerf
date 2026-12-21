@@ -206,6 +206,22 @@ internal partial class FilBuilder : FilletBuilderBase
 
     //=================================================================================================
 
+    /// <summary>
+    /// The radius <paramref name="c"/> along the whole contour <paramref name="ic"/>, running the way the edge
+    /// <paramref name="e"/> does as it is given (its orientation), and on a closed contour starting where it starts
+    /// (Kerf's own; lane VRF).
+    /// </summary>
+    internal void SetRadiusAlong(LawsFunction c, int ic, in Edge e)
+    {
+        FilSpine fsp = (FilSpine)Value(ic);
+        int ie = fsp.Index(e);
+        bool backwards = fsp.Edges(ie).Orientation != e.Orientation;
+        double start = !fsp.IsPeriodic ? double.NaN : backwards ? fsp.LastParameter(ie) : fsp.FirstParameter(ie);
+        fsp.SetRadius(c, backwards, start);
+    }
+
+    //=================================================================================================
+
     public bool IsConstant(int ic)
     {
         if (ic <= NbElements())

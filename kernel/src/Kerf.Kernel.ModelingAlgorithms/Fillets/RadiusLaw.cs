@@ -3,7 +3,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Kerf.Engine.Construction.Laws;
-using Kerf.Engine.Foundation;
+using Kerf.Engine;
 
 namespace Kerf.Fillets;
 
@@ -70,6 +70,12 @@ public sealed class RadiusLaw : IEquatable<RadiusLaw>
     /// <exception cref="ArgumentOutOfRangeException">A radius that is negative or not finite, or both zero.</exception>
     public static RadiusLaw Linear(double start, double end) => Spline(1, [0, 0, 1, 1], [start, end]);
 
+    /// <summary>The radius running from <paramref name="start"/> at position 0 to <paramref name="end"/> at 1 in an S-shaped
+    /// curve, level at both ends and steepest in the middle (the cubic start + (end − start)·(3t² − 2t³), OCCT's own law
+    /// between two radii). Either may be zero; not both.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A radius that is negative or not finite, or both zero.</exception>
+    public static RadiusLaw Smooth(double start, double end) => Spline(3, [0, 0, 0, 0, 1, 1, 1, 1], [start, start, end, end]);
+
     /// <summary>
     /// The radius as a clamped B-spline of the position: <paramref name="degree"/> from 1 to <see cref="MaximumDegree"/>,
     /// <paramref name="knots"/> each as often as its multiplicity (the first and last <paramref name="degree"/> + 1 times,
@@ -85,23 +91,23 @@ public sealed class RadiusLaw : IEquatable<RadiusLaw>
         KernelArgumentNullException.ThrowIfNull(radii);
         if (degree < 1 || degree > MaximumDegree)
         {
-            throw new ArgumentOutOfRangeException(nameof(degree), degree, $"A radius law's degree is from 1 to {MaximumDegree}.");
+            throw new KernelArgumentOutOfRangeException(nameof(degree), degree, $"A radius law's degree is from 1 to {MaximumDegree}.");
         }
         ImmutableArray<double> k = [.. knots], r = [.. radii];
         int n = r.Length;
         if (n < degree + 1 || n > MaximumRadii)
         {
-            throw new ArgumentException($"A radius law of degree {degree} takes from {degree + 1} to {MaximumRadii} radii; there are {n}.", nameof(radii));
+            throw new KernelArgumentException($"A radius law of degree {degree} takes from {degree + 1} to {MaximumRadii} radii; there are {n}.", nameof(radii));
         }
         if (k.Length != n + degree + 1)
         {
-            throw new ArgumentException($"A radius law of degree {degree} with {n} radii takes {n + degree + 1} knots; there are {k.Length}.", nameof(knots));
+            throw new KernelArgumentException($"A radius law of degree {degree} with {n} radii takes {n + degree + 1} knots; there are {k.Length}.", nameof(knots));
         }
         for (int i = 0; i < n; i++)
         {
             if (!double.IsFinite(r[i]) || r[i] < 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(radii), r[i], "A radius law's radii are finite and not negative.");
+                throw new KernelArgumentOutOfRangeException(nameof(radii), r[i], "A radius law's radii are finite and not negative.");
             }
         }
         for (int i = 0; i < k.Length; i++)
@@ -109,25 +115,25 @@ public sealed class RadiusLaw : IEquatable<RadiusLaw>
             bool low = i <= degree, high = i >= n;
             if (!double.IsFinite(k[i]) || (low && k[i] != 0) || (high && k[i] != 1) || (i > 0 && k[i] < k[i - 1]))
             {
-                throw new ArgumentException($"A radius law's knots rise from 0, {degree + 1} times, to 1, {degree + 1} times; knot {i} is {k[i].ToString("R", CultureInfo.InvariantCulture)}.", nameof(knots));
+                throw new KernelArgumentException($"A radius law's knots rise from 0, {degree + 1} times, to 1, {degree + 1} times; knot {i} is {k[i].ToString("R", CultureInfo.InvariantCulture)}.", nameof(knots));
             }
             if (!low && !high && (k[i] <= 0 || k[i] >= 1))
             {
-                throw new ArgumentException($"A radius law's knots between its ends are between 0 and 1; knot {i} is {k[i].ToString("R", CultureInfo.InvariantCulture)}.", nameof(knots));
+                throw new KernelArgumentException($"A radius law's knots between its ends are between 0 and 1; knot {i} is {k[i].ToString("R", CultureInfo.InvariantCulture)}.", nameof(knots));
             }
             if (!low && !high && i + degree < k.Length && k[i + degree] == k[i])
             {
-                throw new ArgumentException($"A radius law's knot between its ends is repeated at most {degree} times, so the radius has no jump; {k[i].ToString("R", CultureInfo.InvariantCulture)} is repeated more.", nameof(knots));
+                throw new KernelArgumentException($"A radius law's knot between its ends is repeated at most {degree} times, so the radius has no jump; {k[i].ToString("R", CultureInfo.InvariantCulture)} is repeated more.", nameof(knots));
             }
         }
         var law = new RadiusLaw(RadiusLawKind.Spline, degree, k, r, r.Max());
         if (law.Size <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(radii), 0.0, "A radius law's radii aren't all zero.");
+            throw new KernelArgumentOutOfRangeException(nameof(radii), 0.0, "A radius law's radii aren't all zero.");
         }
         if (law.ZeroInside() is { } at)
         {
-            throw new ArgumentException($"A radius law is zero only at an end, where the round closes to the corner; this one is zero at position {at.ToString("G6", CultureInfo.InvariantCulture)}.", nameof(radii));
+            throw new KernelArgumentException($"A radius law is zero only at an end, where the round closes to the corner; this one is zero at position {at.ToString("G6", CultureInfo.InvariantCulture)}.", nameof(radii));
         }
         return law;
     }
@@ -173,7 +179,7 @@ public sealed class RadiusLaw : IEquatable<RadiusLaw>
     {
         if (!(position >= 0 && position <= 1))
         {
-            throw new ArgumentOutOfRangeException(nameof(position), position, "A position along a radius law is from 0 to 1.");
+            throw new KernelArgumentOutOfRangeException(nameof(position), position, "A position along a radius law is from 0 to 1.");
         }
         return Kind == RadiusLawKind.Spline ? Value(position) : null;
     }
@@ -329,7 +335,7 @@ public sealed class RadiusLaw : IEquatable<RadiusLaw>
     {
         if (!double.IsFinite(value) || value <= 0)
         {
-            throw new ArgumentOutOfRangeException(name, value, "A fillet's size is positive and finite.");
+            throw new KernelArgumentOutOfRangeException(name, value, "A fillet's size is positive and finite.");
         }
     }
 }

@@ -42,7 +42,7 @@ internal static partial class FilletLimits
     {
         bool opened = false, beside = false;
         opens = outside = false;
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies))
         {
             return null;
         }
@@ -202,7 +202,7 @@ internal static partial class FilletLimits
 
     // The fillet's cuts for LostBeside
     private static Func<Blocked, Cutter[]?> FilletCutters(Shape shape, EdgeFillet[] specs, FilletOptions options) =>
-        blocked => options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null) ? null
+        blocked => options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies) ? null
             : StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null, blocked);
 
     // The chamfer's cuts for LostBeside
@@ -261,7 +261,7 @@ internal static partial class FilletLimits
     {
         bool opened = false;
         opens = false;
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies))
         {
             return null;
         }
@@ -308,7 +308,7 @@ internal static partial class FilletLimits
     /// </summary>
     public static bool OffRound(Shape shape, EdgeFillet[] specs, FilletOptions options, IEnumerable<Shape> filletFaces)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies))
         {
             return false;
         }
@@ -441,7 +441,7 @@ internal static partial class FilletLimits
     {
         bool lost = false;
         removesEnd = false;
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies))
         {
             return null;
         }

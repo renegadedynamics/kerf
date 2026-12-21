@@ -52,7 +52,7 @@ internal static partial class FilletLimits
         var reaches = new List<(Edge, double)>();
         foreach ((Edge edge, int[] asked) in chains)
         {
-            double radius = asked.Max(i => Math.Max(given[i].Radius, given[i].EndRadius ?? 0.0));
+            double radius = asked.Max(i => given[i].Largest);
             double sinHalf = Openings(neighbours, edge).Select(static c => Math.Sqrt((1 + c) / 2)).DefaultIfEmpty(1).Min();
 
             // On planes the ball's center is r / sin(α/2) from the edge, α the angle the faces make where the ball is, and its

@@ -63,7 +63,7 @@ internal static partial class FilletLimits
 
     private static EngineOutcome? StagedRims(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> rest)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null)
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies)
             || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
         {
             return null;

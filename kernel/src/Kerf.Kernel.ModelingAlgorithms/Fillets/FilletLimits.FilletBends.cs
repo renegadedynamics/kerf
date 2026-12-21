@@ -153,8 +153,8 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            double radius = own.Max(i => Math.Max(specs[i].Radius, specs[i].EndRadius ?? 0.0));
-            bool constant = own.All(i => specs[i].EndRadius is null && specs[i].Radius == radius);
+            double radius = own.Max(i => specs[i].Largest);
+            bool constant = own.All(i => !specs[i].Varies && specs[i].Radius == radius);
             // A bend beside a wall the ball is nowhere near cutting into can't be the one that limits this radius (decision 3132)
             FilletBend[] binding = [.. contour.Where(b => b.MayReach(radius))];
             if (binding.Length == 0)
@@ -200,7 +200,7 @@ internal static partial class FilletLimits
         string most = limit.ToString("G12", CultureInfo.CurrentCulture);
         string asked = radius.ToString("G6", CultureInfo.CurrentCulture);
         asked = asked == limit.ToString("G6", CultureInfo.CurrentCulture) ? radius.ToString("G15", CultureInfo.CurrentCulture) : asked;
-        bool varies = specs.Any(static s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius);
+        bool varies = specs.Any(static s => s.Varies) || specs.Any(s => s.Radius != specs[0].Radius);
         string size = varies ? $"reaching a radius of {asked}" : $"with a radius of {asked}";
         Shape[] shapes = [.. bends.Where(b => b.Above(radius) || radius > b.Said).Select(static b => b.Edge).DistinctBy(static e => e, ShapeHasher.Instance).Select(static e => (Shape)e)];
         // Where a guard binds, not a proof, the message says what Kerf can confirm, not what fits (decision 3134; the owner,

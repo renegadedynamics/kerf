@@ -45,7 +45,7 @@ internal static partial class FilletLimits
     /// taken if there is one; if there's none, ChFi3d's stands as before.</summary>
     public static EngineOutcome? InsteadOfAlgorithm(Shape shape, EdgeFillet[] specs, FilletOptions options, MakeFillet fillet, Func<Shape> result)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null)
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies)
             || !specs.Any(static s => s.Edge.AllVertices().Length == 2 && new EdgeCurveAdaptor(s.Edge).GetType() == CurveKind.Circle))
         {
             return null;

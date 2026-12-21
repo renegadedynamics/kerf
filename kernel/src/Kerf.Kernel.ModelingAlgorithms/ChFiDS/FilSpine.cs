@@ -258,7 +258,8 @@ internal sealed class FilSpine : Spine
         _given = c;
         _givenBackwards = backwards;
         _givenStart = start;
-        double spineFirst = FirstParameter(), spineLast = LastParameter();
+        // From the first vertex to the last: ChFi3d carries the spine itself on past them (FirstParameter(), LastParameter())
+        double spineFirst = FirstParameter(1), spineLast = LastParameter(EdgeCount);
         SpineLaw law = Given(spineFirst, spineLast)!;
         for (int i = 0; i <= LawSamples; i++)
         {
@@ -275,7 +276,7 @@ internal sealed class FilSpine : Spine
             return null;
         }
         _given.Bounds(out double a, out double b);
-        double spineFirst = FirstParameter(), spineLast = LastParameter();
+        double spineFirst = FirstParameter(1), spineLast = LastParameter(EdgeCount);
         if (IsPeriodic)
         {
             double start = double.IsNaN(_givenStart) ? spineFirst : _givenStart, period = spineLast - spineFirst;
@@ -291,6 +292,11 @@ internal sealed class FilSpine : Spine
     /// <summary>True if the radius is constant all along the spine.</summary>
     public bool IsConstant()
     {
+        if (_given is not null)
+        {
+            return false; // a constant law is given as a radius
+        }
+
         if (_parandrad.IsEmpty())
         {
             return false;
@@ -313,6 +319,11 @@ internal sealed class FilSpine : Spine
     /// <summary>True if the radius is constant all along the edge <paramref name="ie"/>.</summary>
     public bool IsConstant(int ie)
     {
+        if (_given is not null)
+        {
+            return false;
+        }
+
         double uf = FirstParameter(ie);
         double ul = LastParameter(ie);
 

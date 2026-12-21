@@ -205,7 +205,7 @@ internal static partial class FilletLimits
 
     /// <summary>How one radius on all these edges stands, or null if the specs don't give one radius or the edges give no limit.</summary>
     public static Fit? Judge(Shape shape, EdgeFillet[] specs) =>
-        specs.Any(s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius)
+        specs.Any(s => s.Varies) || specs.Any(s => s.Radius != specs[0].Radius)
             ? null
             : Quietly(() => JudgeFillet(shape, [.. specs.Select(s => s.Edge)], specs[0].Radius));
 
@@ -380,7 +380,7 @@ internal static partial class FilletLimits
     /// <summary>The fillet, if each edge is a straight one between planes, the edges share no vertex, and a face just disappears.</summary>
     public static EngineOutcome? Fillet(Shape shape, EdgeFillet[] specs, FilletOptions options)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.Varies))
         {
             return null;
         }
@@ -390,7 +390,7 @@ internal static partial class FilletLimits
     /// <summary>What's built once ChFi3d has failed: the fillet, if the edges are whole circles between surfaces turned about their axes, or straight between planes, meeting or not.</summary>
     public static EngineOutcome? AfterAlgorithm(Shape shape, EdgeFillet[] specs, FilletOptions options)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.Varies))
         {
             return null;
         }
