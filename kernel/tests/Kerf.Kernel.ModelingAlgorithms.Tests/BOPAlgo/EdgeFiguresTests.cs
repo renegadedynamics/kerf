@@ -190,4 +190,53 @@ public class EdgeFiguresTests(ITestOutputHelper output)
         Assert.Equal("no face", none.Reason);
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => EdgeFigures.Of(line, [], 0));
     }
+    // Lane HMV (decision 99802): many edges at once, side by side, give each edge's figure exactly as one at a time does, in
+    // the edges' order, on one thread or many; a cancel stops it loud; the lists are checked
+    [Fact]
+    public void Many_edges_side_by_side_give_the_same_figures_on_any_number_of_threads()
+    {
+        var all = EdgesAndFaces(Crossed());
+        // twice over, so the loop runs side by side (from eight edges) and an edge met twice gives the same figure twice
+        var pairs = all.Concat(all).ToList();
+        Edge[] edges = [.. pairs.Select(p => p.Edge)];
+        IReadOnlyList<Face>[] faces = [.. pairs.Select(p => (IReadOnlyList<Face>)p.Faces)];
+        EdgeFigure[] one = [.. pairs.Select(p => EdgeFigures.Of(p.Edge, p.Faces).Value)];
+        System.Collections.Immutable.ImmutableArray<Result<EdgeFigure>> serial, parallel, two;
+        using (Kerf.Engine.Foundation.OsdParallel.ForceSerialScope())
+        {
+            serial = EdgeFigures.Of(edges, faces);
+        }
+        using (Kerf.Engine.Foundation.OsdParallel.MaxDegreeOfParallelismScope(2))
+        {
+            two = EdgeFigures.Of(edges, faces);
+        }
+        parallel = EdgeFigures.Of(edges, faces);
+        Assert.Equal(edges.Length, parallel.Length);
+        for (int i = 0; i < edges.Length; i++)
+        {
+            foreach (var made in new[] { serial[i], two[i], parallel[i] })
+            {
+                EdgeFigure figure = made.Value;
+                Assert.True(figure.Edge.IsSame(edges[i]));
+                Assert.Equal(one[i].Distance.Basis, figure.Distance.Basis);
+                Assert.Equal(one[i].Distance.Value, figure.Distance.Value);
+                Assert.Equal(one[i].Tolerance, figure.Tolerance);
+                Assert.Equal(one[i].Reason, figure.Reason);
+            }
+        }
+        output.WriteLine($"{edges.Length} figures, {one.Count(f => f.Distance.Basis == FigureBasis.Proved)} proved");
+
+        using (var cancel = new CancellationTokenSource())
+        {
+            cancel.Cancel();
+            using (Cancellation.Use(cancel.Token))
+            {
+                Assert.ThrowsAny<OperationCanceledException>(() => EdgeFigures.Of(edges, faces));
+            }
+        }
+        Assert.ThrowsAny<ArgumentException>(() => EdgeFigures.Of(edges, faces[1..]));
+        Assert.ThrowsAny<ArgumentNullException>(() => EdgeFigures.Of(edges, [.. faces[..^1], null!]));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => EdgeFigures.Of(edges, faces, 0));
+        Assert.Empty(EdgeFigures.Of([], []));
+    }
 }

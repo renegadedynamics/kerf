@@ -2160,7 +2160,10 @@ it settles (a Boolean or an import with every edge proved: `Proved`; a figure st
 densely: `Measured`) and is loud about what it refutes: a figure found understated, or an edge proved further from a face
 than its tolerance, is the warning `modeling.assurance-understated` and makes the class `Unverified`. An operation that
 states no figures stays `Unverified`: its edges being right doesn't show its faces are. It costs about the operations
-that made the shape again, hears `Cancellation.Use`, and is cached on the object; `Assurance` itself never changes.
+that made the shape again, hears `Cancellation.Use`, and is cached on the object; `Assurance` itself never changes. Its
+edges are proved side by side on the machine's threads (each edge's figure in its own place, so the result is the same on
+any number of threads); on a large import most of the time is a few edges whose tolerance is their own largest distance,
+each proved down to rounding before it is read `Measured`.
 
 **Requiring a class.** In an `AssuranceOptions.Use` scope, an operation whose result is weaker than `Require` is refused
 with `modeling.assurance-below-required` (values `class` and `required`) instead of returned; only the outermost
