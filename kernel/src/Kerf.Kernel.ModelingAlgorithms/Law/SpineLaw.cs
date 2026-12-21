@@ -1,0 +1,258 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Foundation;
+using Kerf.Geometry;
+
+namespace Kerf.Engine.Construction.Laws;
+
+/// <summary>
+/// A law given over its own range, read over a fillet spine's: the law itself, with nothing sampled (Kerf's own; lane
+/// VRF). The law's range [a, b] is laid on the spine's abscissae [w0, w1] (w1 below w0 runs it backwards).
+/// </summary>
+/// <remarks>
+/// <para>Past the spine's ends, where ChFi3d carries a contour on to cut it, the law goes on along its end slope where
+/// that grows outwards, and decays towards nothing (r0·exp(m·x/r0), which has the same value and slope at the end) where
+/// it shrinks, so a radius never turns negative; a law that ends at nothing stays at nothing. So the law is C1 across an
+/// end, and C0 across an end it reaches nothing at with a slope. On a closed spine the law is read round and round.</para>
+/// <para>Within a hair of either end of the range it is trimmed to, it is read just inside the range, so a piece that
+/// ends on one of the law's own breaks takes that side's values (the nudge is 1e-12 of the range: a radius moves by
+/// that much of its slope).</para>
+/// </remarks>
+internal sealed class SpineLaw : LawsFunction
+{
+    private readonly LawsFunction _inner;
+    private readonly double _a;
+    private readonly double _b;
+    private readonly double _w0;
+    private readonly double _k;
+    private readonly bool _periodic;
+    private readonly double _first;
+    private readonly double _last;
+
+    /// <summary>The law <paramref name="inner"/> on [<paramref name="a"/>, <paramref name="b"/>] laid on the abscissae
+    /// [<paramref name="w0"/>, <paramref name="w1"/>], read over [<paramref name="first"/>, <paramref name="last"/>].</summary>
+    public SpineLaw(LawsFunction inner, double a, double b, double w0, double w1, bool periodic, double first, double last)
+    {
+        _inner = inner;
+        _a = a;
+        _b = b;
+        _w0 = w0;
+        _k = (b - a) / (w1 - w0);
+        _periodic = periodic;
+        _first = first;
+        _last = last;
+    }
+
+    private SpineLaw(SpineLaw other, double first, double last)
+    {
+        _inner = other._inner;
+        _a = other._a;
+        _b = other._b;
+        _w0 = other._w0;
+        _k = other._k;
+        _periodic = other._periodic;
+        _first = first;
+        _last = last;
+    }
+
+    // The law's parameter at the abscissa w, an end of the range read just inside it
+    private double Parameter(double w)
+    {
+        double span = _last - _first;
+        if (span > 0)
+        {
+            double hair = 1e-12 * span;
+            if (Math.Abs(w - _first) <= hair)
+            {
+                w = _first + hair;
+            }
+            else if (Math.Abs(w - _last) <= hair)
+            {
+                w = _last - hair;
+            }
+        }
+        double t = _a + (w - _w0) * _k;
+        if (_periodic)
+        {
+            double period = _b - _a;
+            t = _a + (t - _a) - Math.Floor((t - _a) / period) * period;
+            if (t >= _b)
+            {
+                t = _a;
+            }
+        }
+        return t;
+    }
+
+    private void Evaluate(double w, out double f, out double d, out double d2)
+    {
+        double t = Parameter(w);
+        if (t >= _a && t <= _b)
+        {
+            _inner.D2(t, out f, out d, out d2);
+        }
+        else
+        {
+            // Past an end: the value and slope there, read from inside
+            bool low = t < _a;
+            double end = low ? _a : _b, x = t - end;
+            _inner.D1(low ? _a : _b, out double r0, out double m);
+            if (r0 <= 0)
+            {
+                f = d = d2 = 0;
+            }
+            else if (m * x >= 0)
+            {
+                f = r0 + m * x;
+                d = m;
+                d2 = 0;
+            }
+            else
+            {
+                double rate = m / r0;
+                f = r0 * Math.Exp(rate * x);
+                d = f * rate;
+                d2 = d * rate;
+            }
+        }
+        d *= _k;
+        d2 *= _k * _k;
+    }
+
+    public override double Value(double x)
+    {
+        Evaluate(x, out double f, out _, out _);
+        return f;
+    }
+
+    public override void D1(double x, out double f, out double d) => Evaluate(x, out f, out d, out _);
+
+    public override void D2(double x, out double f, out double d, out double d2) => Evaluate(x, out f, out d, out d2);
+
+    public override LawsFunction Trim(double pFirst, double pLast, double tol) => new SpineLaw(this, pFirst, pLast);
+
+    public override void Bounds(out double pFirst, out double pLast)
+    {
+        pFirst = _first;
+        pLast = _last;
+    }
+
+    public override Continuity Continuity()
+    {
+        foreach (Continuity c in (ReadOnlySpan<Continuity>)[global::Kerf.Geometry.Continuity.CN, global::Kerf.Geometry.Continuity.C3,
+                     global::Kerf.Geometry.Continuity.C2, global::Kerf.Geometry.Continuity.C1])
+        {
+            if (Breaks(c).Count == 0)
+            {
+                return c;
+            }
+        }
+        return global::Kerf.Geometry.Continuity.C0;
+    }
+
+    public override int NbIntervals(Continuity s) => Breaks(s).Count + 1;
+
+    public override void Intervals(NCollection_Array1<double> t, Continuity s)
+    {
+        List<double> breaks = Breaks(s);
+        int i = t.Lower();
+        t.SetValue(i++, _first);
+        foreach (double w in breaks)
+        {
+            t.SetValue(i++, w);
+        }
+        t.SetValue(i, _last);
+    }
+
+    // The order of derivative a class of continuity holds to
+    private static int Order(Continuity s) => s switch
+    {
+        global::Kerf.Geometry.Continuity.C0 => 0,
+        global::Kerf.Geometry.Continuity.G1 or global::Kerf.Geometry.Continuity.C1 => 1,
+        global::Kerf.Geometry.Continuity.G2 or global::Kerf.Geometry.Continuity.C2 => 2,
+        global::Kerf.Geometry.Continuity.C3 => 3,
+        _ => int.MaxValue,
+    };
+
+    // The abscissae strictly inside the range where the law isn't of class s, in order
+    private List<double> Breaks(Continuity s)
+    {
+        int order = Order(s);
+        var found = new List<double>();
+        if (order == 0)
+        {
+            return found;
+        }
+        // The law's own, which a spline law doesn't answer for the geometric classes
+        Continuity asked = s switch
+        {
+            global::Kerf.Geometry.Continuity.G1 => global::Kerf.Geometry.Continuity.C1,
+            global::Kerf.Geometry.Continuity.G2 => global::Kerf.Geometry.Continuity.C2,
+            _ => s,
+        };
+        var own = new List<double>();
+        int count = _inner.NbIntervals(asked);
+        if (count > 1)
+        {
+            NCollection_Array1<double> knots = new(1, count + 1);
+            _inner.Intervals(knots, asked);
+            for (int i = 2; i <= count; i++)
+            {
+                if (knots[i] > _a && knots[i] < _b)
+                {
+                    own.Add(knots[i]);
+                }
+            }
+        }
+        double period = _b - _a;
+        double hair = 1e-9 * Math.Max(_last - _first, 0);
+        void Add(double t)
+        {
+            double w = _w0 + (t - _a) / _k;
+            if (w > _first + hair && w < _last - hair && !found.Exists(v => Math.Abs(v - w) <= hair))
+            {
+                found.Add(w);
+            }
+        }
+        if (_periodic)
+        {
+            // Where the law closes: of the class only if its two ends agree to that order
+            _inner.D2(_a, out double f0, out double d0, out double s0);
+            _inner.D2(_b, out double f1, out double d1, out double s1);
+            double size = Math.Max(Math.Abs(f0), Math.Abs(f1)) + 1e-300;
+            bool seam = Math.Abs(d0 - d1) * period > 1e-9 * size || (order >= 2 && Math.Abs(s0 - s1) * period * period > 1e-7 * size) || order >= 3;
+            double ta = _a + (_first - _w0) * _k, tb = _a + (_last - _w0) * _k;
+            int from = (int)Math.Floor((Math.Min(ta, tb) - _a) / period) - 1, to = (int)Math.Ceiling((Math.Max(ta, tb) - _a) / period) + 1;
+            for (int turn = from; turn <= to; turn++)
+            {
+                if (seam)
+                {
+                    Add(_a + turn * period);
+                }
+                foreach (double t in own)
+                {
+                    Add(t + turn * period);
+                }
+            }
+        }
+        else
+        {
+            foreach (double t in own)
+            {
+                Add(t);
+            }
+            // The ends, past which the law is carried on: C1 there, and C0 where it reaches nothing with a slope
+            foreach (bool low in (ReadOnlySpan<bool>)[true, false])
+            {
+                _inner.D1(low ? _a : _b, out double r0, out double m);
+                bool pointed = r0 <= 0 && m != 0;
+                if (order >= 2 || pointed)
+                {
+                    Add(low ? _a : _b);
+                }
+            }
+        }
+        found.Sort();
+        return found;
+    }
+}

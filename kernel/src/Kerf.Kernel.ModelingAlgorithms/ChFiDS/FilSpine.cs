@@ -26,6 +26,12 @@ internal sealed class FilSpine : Spine
     private readonly NCollection_Sequence<Xy> _parandrad = new();
     private readonly NCollection_List<LawsFunction> _laws = new();
 
+    // Kerf (lane VRF): the law given for the whole spine, which the radius follows itself; the pairs beside it are only
+    // what the spine's own questions read (is it constant, the greatest radius)
+    private LawsFunction? _given;
+    private bool _givenBackwards;
+    private double _givenStart;
+
     public FilSpine()
     {
     }
@@ -42,6 +48,7 @@ internal sealed class FilSpine : Spine
         if (allData)
         {
             _parandrad.Clear();
+            _given = null;
         }
         else if (_parandrad.Length() > 0) // Complete parandrad; a contour without radii has none (decision 1676)
         {
@@ -82,6 +89,7 @@ internal sealed class FilSpine : Spine
     /// <summary>Removes the constant radius on the edge <paramref name="e"/>.</summary>
     internal void UnSetRadius(in Edge e)
     {
+        _given = null;
         _splitdone = false;
         int ie = Index(e);
 
@@ -118,6 +126,7 @@ internal sealed class FilSpine : Spine
     /// <summary>Sets the constant radius on the whole spine.</summary>
     internal void SetRadius(double radius)
     {
+        _given = null;
         _parandrad.Clear();
         Xy firstUandR = new Xy(FirstParameter(), radius);
         Xy lastUandR = new Xy(LastParameter(), radius);
@@ -130,6 +139,13 @@ internal sealed class FilSpine : Spine
     /// relative position UandR.X() on the edge IinC).
     /// </summary>
     internal void SetRadius(in Xy uandR, int iinC)
+    {
+        // Kerf (lane VRF): a radius set at a place is a pair, so a law given before gives way to the pairs it left
+        _given = null;
+        SetPair(uandR, iinC);
+    }
+
+    private void SetPair(in Xy uandR, int iinC)
     {
         double w;
         if (iinC == 0)
@@ -208,6 +224,7 @@ internal sealed class FilSpine : Spine
     /// <summary>Removes the radius at the vertex <paramref name="v"/>.</summary>
     internal void UnSetRadius(in Vertex v)
     {
+        _given = null;
         double npar = Absc(v);
         for (int i = 1; i <= _parandrad.Length(); i++)
         {
@@ -220,23 +237,52 @@ internal sealed class FilSpine : Spine
     }
 
     /// <summary>
-    /// The law of evolution of the radius on the whole spine: the law's range is mapped onto the spine's, from its
-    /// first vertex to its last, and the radius interpolates the law's values at <see cref="LawSamples"/> + 1 evenly
-    /// spaced points. OCCT built a composite law from <paramref name="c"/>, dropped it and cleared the radii, so a fillet
-    /// by a law failed (decision 1433). <paramref name="iinC"/> is unused, as in OCCT.
+    /// The law of evolution of the radius on the whole spine: the law's range is laid on the spine's, from its first
+    /// vertex to its last, and the radius is the law itself (<see cref="SpineLaw"/>; lane VRF). OCCT built a composite
+    /// law from <paramref name="c"/>, dropped it and cleared the radii, so a fillet by a law failed; decision 1433 had the
+    /// radius interpolate the law's values at <see cref="LawSamples"/> + 1 evenly spaced points, level at both ends,
+    /// which a law with a slope at an end isn't. The pairs are still set, for the spine's own questions.
+    /// <paramref name="iinC"/> is unused, as in OCCT.
     /// </summary>
-    internal void SetRadius(LawsFunction c, int iinC)
+    internal void SetRadius(LawsFunction c, int iinC) => SetRadius(c, false, double.NaN);
+
+    /// <summary>
+    /// As <see cref="SetRadius(LawsFunction, int)"/>, the law laid from the spine's last vertex to its first where
+    /// <paramref name="backwards"/>, and on a closed spine starting at the abscissa <paramref name="start"/> (NaN for
+    /// the spine's own start).
+    /// </summary>
+    internal void SetRadius(LawsFunction c, bool backwards, double start)
     {
-        _ = iinC;
         _splitdone = false;
         _parandrad.Clear();
-        c.Bounds(out double lawFirst, out double lawLast);
+        _given = c;
+        _givenBackwards = backwards;
+        _givenStart = start;
         double spineFirst = FirstParameter(), spineLast = LastParameter();
+        SpineLaw law = Given(spineFirst, spineLast)!;
         for (int i = 0; i <= LawSamples; i++)
         {
-            double t = (double)i / LawSamples;
-            SetRadius(new Xy(spineFirst + t * (spineLast - spineFirst), c.Value(lawFirst + t * (lawLast - lawFirst))), 0);
+            double w = spineFirst + (double)i / LawSamples * (spineLast - spineFirst);
+            SetPair(new Xy(w, law.Value(i == LawSamples && IsPeriodic ? spineFirst : w)), 0);
         }
+    }
+
+    // The law given, over the abscissae first to last; null where none was
+    private SpineLaw? Given(double first, double last)
+    {
+        if (_given is null)
+        {
+            return null;
+        }
+        _given.Bounds(out double a, out double b);
+        double spineFirst = FirstParameter(), spineLast = LastParameter();
+        if (IsPeriodic)
+        {
+            double start = double.IsNaN(_givenStart) ? spineFirst : _givenStart, period = spineLast - spineFirst;
+            return new SpineLaw(_given, a, b, start, _givenBackwards ? start - period : start + period, true, first, last);
+        }
+        return _givenBackwards ? new SpineLaw(_given, a, b, spineLast, spineFirst, false, first, last)
+                               : new SpineLaw(_given, a, b, spineFirst, spineLast, false, first, last);
     }
 
     /// <summary>The intervals in which a radius law is sampled (decision 1433).</summary>
@@ -536,6 +582,18 @@ internal sealed class FilSpine : Spine
         double deb, fin, curdeb, curfin;
         curdeb = deb = els.FirstParameter();
         curfin = fin = els.LastParameter();
+
+        // Kerf (lane VRF): a law given for the spine is the radius, on every piece of it and past its ends
+        if (Given(deb, fin) is { } given)
+        {
+            Composite whole = new();
+            if (els.IsPeriodic)
+            {
+                whole.SetPeriodic();
+            }
+            whole.ChangeLaws().Append(given);
+            return whole;
+        }
         int ideb = Index(deb, true);
         int ifin = Index(fin, false);
         int len = EdgeCount;
