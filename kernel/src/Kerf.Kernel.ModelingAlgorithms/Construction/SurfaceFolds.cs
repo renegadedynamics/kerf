@@ -81,8 +81,33 @@ internal static class SurfaceFolds
     /// <summary>What was found: on which face (from 1), where, and what it does, for the words.</summary>
     internal readonly record struct Finding(int Face, Point3D At, string What, string? Advice = null);
 
+    internal static class P // SFODBG
+    { // SFODBG
+        public static readonly string? File = Environment.GetEnvironmentVariable("SFO_PROF"); // SFODBG
+        public static readonly string? Dbg = Environment.GetEnvironmentVariable("SFO_DBG"); // SFODBG
+        public static readonly long[] T = new long[40]; // SFODBG
+        public static readonly long[] N = new long[40]; // SFODBG
+        public static string Note = ""; // SFODBG
+        public static long Now => System.Diagnostics.Stopwatch.GetTimestamp(); // SFODBG
+        public static void Add(int k, long from) { T[k] += Now - from; N[k]++; } // SFODBG
+        public static void Log(string line) { if (Dbg is not null) System.IO.File.AppendAllText(Dbg, line + "\n"); } // SFODBG
+        public static void Dump(long total) // SFODBG
+        { // SFODBG
+            if (File is null) return; // SFODBG
+            var sb = new System.Text.StringBuilder(); // SFODBG
+            sb.Append(System.FormattableString.Invariant($"find {total * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F1}ms {Note}")); // SFODBG
+            for (int k = 0; k < 40; k++) if (N[k] != 0 || T[k] != 0) sb.Append(System.FormattableString.Invariant($" | {k}:{T[k] * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F1}ms/{N[k]}")); // SFODBG
+            lock (T) System.IO.File.AppendAllText(File, sb.ToString() + "\n"); // SFODBG
+            System.Array.Clear(T); System.Array.Clear(N); Note = ""; // SFODBG
+        } // SFODBG
+    } // SFODBG
     /// <summary>The first fold or crossing found on <paramref name="shape"/>'s faces, or null.</summary>
     public static Finding? Find(in Shape shape)
+    { // SFODBG
+        long t0 = P.Now; // SFODBG
+        try { return Find0(shape); } finally { P.Dump(P.Now - t0); } // SFODBG
+    } // SFODBG
+    public static Finding? Find0(in Shape shape) // SFODBG
     {
         var sampled = new List<Sampled>();
         var flat = new List<(int Face, Point3D A, Point3D B, Point3D C)>();
@@ -129,6 +154,7 @@ internal static class SurfaceFolds
             }
 
             var (closedU, closedV) = Seams(face, own, u0, u1, v0, v1);
+            long tg = P.Now; // SFODBG
             var grid = new Sampled(index, surface, placement, Parameters(basis, true, u0, u1), Parameters(basis, false, v0, v1))
             {
                 Tolerance = Tool.Tolerance(face),
@@ -140,10 +166,16 @@ internal static class SurfaceFolds
             {
                 return new Finding(index, grid.Placed(fold), "turns over");
             }
+            P.Add(1, tg); // SFODBG
+            tg = P.Now; // SFODBG
 
             if (basis is BSplineSurface or BezierSurface)
             {
-                grid = new Sampled(index, surface, placement, Spread(surface, basis, true, u0, u1, v0, v1), Spread(surface, basis, false, v0, v1, u0, u1))
+                var spu = Spread(surface, basis, true, u0, u1, v0, v1); var spv = Spread(surface, basis, false, v0, v1, u0, u1); // SFODBG
+                P.Add(2, tg); tg = P.Now; // SFODBG
+                P.Note += $" g{index}:{spu.Length}x{spv.Length}"; // SFODBG
+                grid = new Sampled(index, surface, placement, spu, spv) // SFODBG
+//SFOORIG:                grid = new Sampled(index, surface, placement, Spread(surface, basis, true, u0, u1, v0, v1), Spread(surface, basis, false, v0, v1, u0, u1))
                 {
                     Tolerance = grid.Tolerance,
                     Outward = grid.Outward,
@@ -152,8 +184,10 @@ internal static class SurfaceFolds
                 };
             }
 
+            P.Add(3, tg); // SFODBG
             sampled.Add(grid);
         }
+        long ta = P.Now; // SFODBG
 
         // Faces that share an edge: their grids' chords can touch along it without the surfaces crossing; and a face's
         // seams, along which it meets itself
@@ -176,7 +210,11 @@ internal static class SurfaceFolds
             }
         }
 
-        return Crossing(sampled, flat, adjacent, Policy(shape));
+        P.Add(4, ta); ta = P.Now; // SFODBG
+        double pol = Policy(shape); // SFODBG
+        P.Add(5, ta); ta = P.Now; // SFODBG
+        try { return Crossing(sampled, flat, adjacent, pol); } finally { P.Add(6, ta); } // SFODBG
+//SFOORIG:        return Crossing(sampled, flat, adjacent, Policy(shape));
     }
 
     /// <summary>For tests: whether the face closes on itself along u and v, and the crossing grid's samples each way.</summary>
@@ -1117,6 +1155,7 @@ internal static class SurfaceFolds
     {
         var cells = new List<Cell>();
         double longest = 0;
+        long tc = P.Now; // SFODBG
         foreach (Sampled g in grids)
         {
             for (int i = 0; i + 1 < g.U.Length; i += Stride)
@@ -1150,6 +1189,7 @@ internal static class SurfaceFolds
             return null;
         }
 
+        P.Add(7, tc); tc = P.Now; P.N[7] = cells.Count; // SFODBG
         var hash = new Dictionary<(long, long, long), List<int>>();
         (long, long, long) Key(double x, double y, double z) => ((long)Math.Floor(x / longest), (long)Math.Floor(y / longest), (long)Math.Floor(z / longest));
         for (int t = 0; t < cells.Count; t++)
@@ -1175,6 +1215,7 @@ internal static class SurfaceFolds
             }
         }
 
+        P.Add(8, tc); tc = P.Now; P.N[8] = hash.Count; // SFODBG
         var tried = new HashSet<long>();
         var near = new List<(int S, int T, double Apart, Point3D P, Point3D Q)>();
         foreach (List<int> list in hash.Values)
@@ -1187,6 +1228,7 @@ internal static class SurfaceFolds
                 for (int b = a + 1; b < list.Count; b++)
                 {
                     Cell s = cells[list[a]], t = cells[list[b]];
+                    P.N[20]++; // SFODBG
                     // Not a cell and its neighbours, nor along a boundary within a face (a closed face's seam) or between faces
                     // that meet there; not two planes' faces
                     bool sameFace = s.Face == t.Face;
@@ -1199,11 +1241,13 @@ internal static class SurfaceFolds
                         continue;
                     }
 
+                    P.N[21]++; // SFODBG
                     double reach = s.Sag + t.Sag + policy;
                     if (!Overlap(s, t, reach))
                     {
                         continue;
                     }
+                    P.N[22]++; // SFODBG
 
                     long pair = list[a] < list[b] ? ((long)list[a] << 32) | (uint)list[b] : ((long)list[b] << 32) | (uint)list[a];
                     if (!tried.Add(pair))
@@ -1215,21 +1259,31 @@ internal static class SurfaceFolds
                     // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 98401, placeholder): every
                     // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
                     // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing
+                    P.N[23]++; // SFODBG
                     var cx = Overlap(s, t, 0) ? Cross(s.A, s.B, s.C, t.A, t.B, t.C) : null;
-                    if (cx is not null && ConfirmedCrossing(s, t) is { } found && Confirms(s, t, ref found, shared, policy))
-                    {
-                        return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
-                    }
+                    if (cx is not null) // SFODBG
+                    { // SFODBG
+                        long tx = P.Now; var cc = ConfirmedCrossing(s, t); P.Add(9, tx); // SFODBG
+                        P.Log(System.FormattableString.Invariant($"cx f{s.Face} ({s.I},{s.J}) f{t.Face} ({t.I},{t.J}) confirmed {cc is not null}")); // SFODBG
+                        if (cc is { } f0) { tx = P.Now; bool ok = Confirms(s, t, ref f0, shared, policy); P.Add(10, tx); P.Log($"  confirms {ok}"); if (ok) return new Finding(s.Face, f0, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}"); } // SFODBG
+                    } // SFODBG
+//SFOORIG:                    if (cx is not null && ConfirmedCrossing(s, t) is { } found && Confirms(s, t, ref found, shared, policy))
+//SFOORIG:                    {
+//SFOORIG:                        return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
+//SFOORIG:                    }
 
+                    long tn = P.Now; // SFODBG
                     if (cx is null && s.Grid is not null && t.Grid is not null
                         && Closest(s, t, out Point3D ps, out Point3D pt) is var apart && apart <= reach && Facing(s, t, ps, pt))
                     {
                         near.Add((list[a], list[b], apart, ps, pt));
                     }
+                    if (cx is null) P.Add(11, tn); // SFODBG
                 }
             }
         }
 
+        P.Add(12, tc); tc = P.Now; P.N[12] = near.Count; // SFODBG
         var asked = new HashSet<(int, int, int, int, int, int)>();
         foreach (var (si, ti, apart, ps, pt) in near.OrderBy(n => n.Apart))
         {
@@ -1241,7 +1295,12 @@ internal static class SurfaceFolds
             }
 
             adjacent.TryGetValue(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face), out List<Edge>? shared);
-            if (Approaches(s, ps, t, pt, shared, policy, out Point3D found))
+            long tap = P.Now; // SFODBG
+            P.Log(System.FormattableString.Invariant($"near f{s.Face} ({s.I},{s.J}){(s.Second ? "b" : "a")} f{t.Face} ({t.I},{t.J}){(t.Second ? "b" : "a")} apart {apart:G4} sags {s.Sag:G4} {t.Sag:G4} ps ({ps.X:G6},{ps.Y:G6},{ps.Z:G6})")); // SFODBG
+            bool app = Approaches(s, ps, t, pt, shared, policy, out Point3D found); // SFODBG
+            P.Add(13, tap); // SFODBG
+            if (app) // SFODBG
+//SFOORIG:            if (Approaches(s, ps, t, pt, shared, policy, out Point3D found))
             {
                 return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
             }
@@ -1334,15 +1393,27 @@ internal static class SurfaceFolds
             Sampled g = swap ? b : a, other = swap ? a : b;
             Cell c = swap ? t : s, near = swap ? s : t;
             double u = swap ? ut : us, v = swap ? vt : vs, fu = swap ? us : ut, fv = swap ? vs : vt;
-            if (Deepest(g, c, ref u, ref v, other, near, ref fu, ref fv) is not { } height)
+            long td = P.Now; // SFODBG
+            double u00 = u, v00 = v; // SFODBG
+            var dd = Deepest(g, c, ref u, ref v, other, near, ref fu, ref fv); // SFODBG
+            P.Add(14, td); // SFODBG
+            P.Log(System.FormattableString.Invariant($"  deepest swap {swap} from ({u00:G8},{v00:G8}) to ({u:G8},{v:G8}) foot ({fu:G8},{fv:G8}) height {(dd is { } hh ? hh.ToString("G6", CultureInfo.InvariantCulture) : "none")} tol {tolerance:G4} box {Neighbourhood(g, c)}")); // SFODBG
+            if (dd is not { } height) // SFODBG
+//SFOORIG:            if (Deepest(g, c, ref u, ref v, other, near, ref fu, ref fv) is not { } height)
             {
                 // No foot settled from this side: from the other
                 continue;
             }
 
-            if (height < -tolerance
-                && (Straddles(g, c, u, v, other, near, fu, fv, Math.Max(-height, tolerance), tolerance)
-                    || Straddles(other, near, fu, fv, g, c, u, v, Math.Max(-height, tolerance), tolerance)))
+            long ts = P.Now; // SFODBG
+            bool str = height < -tolerance // SFODBG
+                && (Straddles(g, c, u, v, other, near, fu, fv, Math.Max(-height, tolerance), tolerance) // SFODBG
+                    || Straddles(other, near, fu, fv, g, c, u, v, Math.Max(-height, tolerance), tolerance)); // SFODBG
+            if (height < -tolerance) { P.Add(15, ts); P.Log($"  straddles {str}"); } // SFODBG
+            if (str) // SFODBG
+//SFOORIG:            if (height < -tolerance
+//SFOORIG:                && (Straddles(g, c, u, v, other, near, fu, fv, Math.Max(-height, tolerance), tolerance)
+//SFOORIG:                    || Straddles(other, near, fu, fv, g, c, u, v, Math.Max(-height, tolerance), tolerance)))
             {
                 at = g.Placed(g.Surface.Value(u, v));
                 return true;
@@ -1668,6 +1739,11 @@ internal static class SurfaceFolds
     // coil stalled 1.6e-3 apart and was taken as apart); there they cross where one passes to the other side of the other,
     // which `Straddles` looks for. True where it can't be told, as the crossing found stands then
     private static bool OnBoth(Cell s, Cell t, ref Point3D at, List<Edge>? shared, double policy)
+    { // SFODBG
+        long t0 = P.Now; // SFODBG
+        try { return OnBoth0(s, t, ref at, shared, policy); } finally { P.Add(16, t0); } // SFODBG
+    } // SFODBG
+    private static bool OnBoth0(Cell s, Cell t, ref Point3D at, List<Edge>? shared, double policy) // SFODBG
     {
         if (s.Grid is not { } a || t.Grid is not { } b)
         {
@@ -1790,6 +1866,12 @@ internal static class SurfaceFolds
     // the surface curves too much for them (q past its centre of curvature) or they don't settle in 30, and (u, v) is kept
     private static bool Foot(Surface surface, Point3D q, (double U0, double U1, double V0, double V1) box, ref double u, ref double v,
                              out Point3D point, out Vector3D normal)
+    { // SFODBG
+        long t0 = P.Now; // SFODBG
+        try { return Foot0(surface, q, box, ref u, ref v, out point, out normal); } finally { P.Add(17, t0); } // SFODBG
+    } // SFODBG
+    private static bool Foot0(Surface surface, Point3D q, (double U0, double U1, double V0, double V1) box, ref double u, ref double v, // SFODBG
+                             out Point3D point, out Vector3D normal) // SFODBG
     {
         double su = 1e-12 * (box.U1 - box.U0), sv = 1e-12 * (box.V1 - box.V0);
         double noise = 64 * 2.220446049250313e-16 * Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z)));
@@ -1797,6 +1879,7 @@ internal static class SurfaceFolds
         for (int k = 0; k < 30; k++)
         {
             var d = surface.EvalD2(wu, wv);
+            P.N[18]++; // SFODBG
             Vector3D r = new(q, d.Point);
             double gu = r.Dot(d.D1U), gv = r.Dot(d.D1V);
             double a = d.D1U.Dot(d.D1U) + r.Dot(d.D2U), b = d.D1U.Dot(d.D1V) + r.Dot(d.D2UV), c = d.D1V.Dot(d.D1V) + r.Dot(d.D2V);
