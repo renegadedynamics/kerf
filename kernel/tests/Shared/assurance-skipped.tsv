@@ -3,3 +3,77 @@
 # the gate (the review's F4). More than pinned fails; fewer fails where the audit was complete (lower the pin). Rebuilt by
 # kernel/tools/assurance-ledger-merge.py.
 case	reason	count
+boolean/bcut_simple/G8	an infinite range: nothing finite to audit	4
+bugs/filling/bug23380	no face with a surface	2
+bugs/heal/bug22602	no face with a surface	6
+bugs/heal/bug22919	no curve on a face to measure	36
+bugs/heal/bug24934	an infinite range: nothing finite to audit	4
+bugs/heal/bug25553_1	no curve on a face to measure	4
+bugs/heal/bug25967	no curve on a face to measure	2
+bugs/heal/bug26052	no curve on a face to measure	8
+bugs/heal/bug26219_gehause_rohteil	no 3D curve	20
+bugs/heal/bug26708	no curve on a face to measure	5
+bugs/heal/bug31202	no face with a surface	3
+bugs/modalg_1/buc60728	no 3D curve	16
+bugs/modalg_1/buc60899_2	an infinite range: nothing finite to audit	13
+bugs/modalg_2/bug23174	no curve on a face to measure	6
+bugs/modalg_2/bug535	no 3D curve	8
+bugs/modalg_5/bug23932_1	an infinite range: nothing finite to audit	4
+bugs/modalg_6/bug28795	an infinite range: nothing finite to audit	4
+bugs/moddata_3/bug25971	no curve on a face to measure	3
+bugs/step/bug30790	no face with a surface	142
+bugs/xde/bug168	no curve on a face to measure	9
+bugs/xde/bug22576	no face with a surface	1
+bugs/xde/bug34	no face with a surface	2
+bugs/xde/bug810	no face with a surface	1
+bugs/xde/bug810_1	no face with a surface	1
+de/step_2/T9	no face with a surface	4
+feat/featdprism/B3	an infinite range: nothing finite to audit	1
+feat/featdprism/B6	an infinite range: nothing finite to audit	1
+feat/featprism/C2	an infinite range: nothing finite to audit	1
+feat/featprism/C3	an infinite range: nothing finite to audit	1
+feat/featprism/C4	an infinite range: nothing finite to audit	1
+feat/featprism/D3	an infinite range: nothing finite to audit	1
+feat/featprism/D9	an infinite range: nothing finite to audit	1
+feat/featprism/R7	an infinite range: nothing finite to audit	1
+feat/featprism/R8	an infinite range: nothing finite to audit	1
+heal/direct_faces/A6	no 3D curve	8
+heal/direct_faces/A7	no 3D curve	2
+heal/fix_face_size/A7	no 3D curve	4
+heal/fix_face_size/A8	no 3D curve	2
+heal/fix_face_size/A9	no 3D curve	8
+heal/fix_shape/C6	no 3D curve	2
+heal/fix_shape/C7	no 3D curve	2
+heal/fix_shape/C8	no 3D curve	11
+heal/fix_shape/C9	no 3D curve	1
+heal/fix_shape/D1	no 3D curve	4
+heal/fix_shape/D2	no 3D curve	2
+heal/fix_shape/D4	no 3D curve	1
+heal/fix_shape/D5	no 3D curve	2
+heal/fix_shape/D6	no 3D curve	2
+heal/fix_shape/D7	no 3D curve	4
+heal/fix_shape/D8	no 3D curve	1
+heal/fix_shape/D9	no 3D curve	4
+heal/fix_shape/F4	no 3D curve	1
+heal/split_angle/C4	no 3D curve	2
+heal/split_angle/C5	no 3D curve	2
+heal/split_angle/C6	no 3D curve	11
+heal/split_angle/C7	no 3D curve	1
+heal/split_angle/C8	no 3D curve	4
+heal/split_angle/C9	no 3D curve	1
+heal/split_angle/D1	no 3D curve	2
+heal/split_angle/D2	no 3D curve	2
+heal/split_angle/D3	no 3D curve	4
+heal/split_angle/D4	no 3D curve	1
+heal/split_angle/D5	no 3D curve	4
+heal/split_angle_advanced/W1	no face with a surface	38
+heal/split_angle_advanced/ZA2	no face with a surface	11
+heal/split_continuity_advanced/W1	no face with a surface	38
+heal/split_continuity_advanced/ZA2	no face with a surface	11
+heal/surface_to_bezier/A4	no face with a surface	2
+heal/surface_to_bezier/A5	no face with a surface	2
+heal/surface_to_bspline/F2	no face with a surface	1
+heal/surface_to_revolution_advanced/W1	no face with a surface	38
+heal/surface_to_revolution_advanced/ZA2	no face with a surface	11
+sewing/tol_0_01/G3	no face with a surface	2
+sewing/tol_0_01/G4	no face with a surface	2
