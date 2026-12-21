@@ -644,8 +644,14 @@ public class LoftEndsProofTests
         var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
         // The straight section is moved to its foot: straight down by the lift
         Assert.InRange(start.SectionMoved!.Value.Value, 0.99 * z, 1.01 * z);
-        // Found at a few places a span, not refined: at least (decision 97601)
-        Assert.Equal(FigureBasis.AtLeast, start.SectionMoved!.Value.Basis);
+        // Measured on every span, every peak refined (decision 98702): not below a dense measure, the loft's edge along the
+        // section at 4001 places, each place's distance from the section given (no more than its move at the same place)
+        Assert.Equal(FigureBasis.Measured, start.SectionMoved!.Value.Basis);
+        var given = (Shape)section;
+        var moved = made.Value.Surface.Edges().MinBy(e => given.DistanceTo(e.PositionAt(0.5)))!;
+        var dense = Enumerable.Range(0, 4001).Max(i => given.DistanceTo(moved.PositionAt(i / 4000.0, PositionMode.Parameter)));
+        Console.WriteLine($"moved: stated {start.SectionMoved}, dense {dense:G6}");
+        Assert.True(start.SectionMoved!.Value.Value >= dense, $"{start.SectionMoved} below {dense:G17}");
         Assert.NotNull(start.SectionMovedAt);
         Assert.Equal(0, start.SectionMovedAt!.Value.Y, 1e-9);
     }

@@ -309,9 +309,9 @@ internal static class NetworkFitting
                     }
                 fitted[i] = [.. Enumerable.Range(0, poles).Select(a => new Point3D(px[a], py[a], pz[a]))];
 
-                // Measured against the curve given at other points: nine to each stretch between the fit's knots and the
-                // given curve's own, the ends among them, and refined about the largest and every other local peak that
-                // counts (a quarter of the largest)
+                // Measured against the curve given at other points (decision 98702): nine to each stretch between the fit's
+                // knots and the given curve's own, the ends among them, and every local largest above rounding's level
+                // (decision 98701, of the fit's poles) refined by Brent's method between its neighbors
                 double Off(double w) => At(w).DistanceTo(Given(i, w));
                 var breaks = new SortedSet<double>(knots);
                 breaks.UnionWith(own[i]);
@@ -324,27 +324,8 @@ internal static class NetworkFitting
                             checks.Add(previous + (next - previous) * g / ChecksPerSpan);
                     previous = next;
                 }
-                var offs = new double[checks.Count];
-                double worst = 0, worstAt = 0;
-                for (int k = 0; k < offs.Length; k++)
-                {
-                    if ((k & 1023) == 1023)
-                        Cancellation.ThrowIfRequested(token);
-                    offs[k] = Off(checks[k]);
-                    if (offs[k] > worst)
-                        (worst, worstAt) = (offs[k], checks[k]);
-                }
-                double sampled = worst;
-                for (int k = 0; k < offs.Length; k++)
-                {
-                    bool peak = (k == 0 || offs[k] >= offs[k - 1]) && (k == offs.Length - 1 || offs[k] >= offs[k + 1]);
-                    if (!peak || !(offs[k] == sampled || offs[k] >= 0.25 * sampled) || !(offs[k] > 0))
-                        continue;
-                    double lo = k == 0 ? checks[k] : checks[k - 1], hi = k == offs.Length - 1 ? checks[k] : checks[k + 1];
-                    var (value, spot) = Peak(Off, lo, hi, checks[k], offs[k]);
-                    if (value > worst)
-                        (worst, worstAt) = (value, spot);
-                }
+                double floor = Figure.RoundingAllowance(0, fitted[i].Max(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)))));
+                var (worst, worstAt) = DenseMeasure.LargestAt(Off, [.. checks], floor);
                 deviation[i] = worst;
                 if (!(worst <= within))
                 {
@@ -357,25 +338,6 @@ internal static class NetworkFitting
                 return (new Family(order, targets, full, poles, cardinal, fitted, deviation), null, null);
         }
         return (null, null, loose);
-    }
-
-    // The largest of f between a and b, by golden section, starting from its value at w: the peak between points checked
-    private static (double Value, double At) Peak(Func<double, double> f, double a, double b, double w, double value)
-    {
-        const double golden = 0.6180339887498949;
-        for (int k = 0; k < 16 && b > a; k++)
-        {
-            double c = b - golden * (b - a), d = a + golden * (b - a), fc = f(c), fd = f(d);
-            if (fc > value)
-                (value, w) = (fc, c);
-            if (fd > value)
-                (value, w) = (fd, d);
-            if (fc > fd)
-                b = d;
-            else
-                a = c;
-        }
-        return (value, w);
     }
 
     // A curve's map from the shared parameter to its own fraction: the spline through the points where that rises all the

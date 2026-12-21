@@ -469,7 +469,8 @@ public class GordonMixedNetworkTests(ITestOutputHelper output)
         ["polylines x arcs 5 x 3"] = () => { var (p, g) = PolylinesAndArcs(5, 3, false); return (p, g, 1e-7, 1e-13); },
         ["arcs x polylines 3 x 5"] = () => { var (p, g) = PolylinesAndArcs(5, 3, true); return (p, g, 1e-7, 1e-13); },
         ["closed polynomial vase x rational guides 3 x 6"] = () => { var (p, g) = Vase(3, 6); return (p, g, 1e-7, 1e-13); },
-        ["F scaled 1e-3"] = () => { var (p, g) = Moved(1e-3, new Vector3D(0, 0, 0)); return (p, g, 1e-9, 1e-16); },
+        // (2e-16: the rounding, 1e-16, plus the measured figure's own allowance, 32 eps of its poles' magnitude, about 1e-2)
+        ["F scaled 1e-3"] = () => { var (p, g) = Moved(1e-3, new Vector3D(0, 0, 0)); return (p, g, 1e-9, 2e-16); },
         ["F scaled 1e4"] = () => { var (p, g) = Moved(1e4, new Vector3D(0, 0, 0)); return (p, g, 1e-5, 1e-9); },
         ["F 1e5 from the origin"] = () => { var (p, g) = Moved(1, new Vector3D(1e5, -2e5, 3e5)); return (p, g, 1e-7, 1e-8); },
     };

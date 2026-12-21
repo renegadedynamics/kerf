@@ -969,14 +969,12 @@ internal static partial class ControlledLoft
                 var column = loop.Columns[Math.Min(j, n - 1)];
                 var side = j == n ? 1.0 : 0.0;
                 var (knots, _) = column.VBasis.Distinct();
-                var values = knots.Concat(along.Knots.Select(k => k.V)).Order().ToList();
-                var places = new List<double>(v.Take(count));
-                for (int a = 0; a + 1 < values.Count; a++)
-                    if (values[a + 1] > values[a])
-                        for (int m = 0; m < 8; m++)
-                            places.Add(values[a] + (values[a + 1] - values[a]) * (m + 0.5) / 8);
-                var deviation = 0.0;
-                foreach (var x in places)
+                // Measured (decision 98702): every span of the faces' basis along the loft and of the rail's own, and the
+                // sections, at eight places a span or the degree plus two, every local largest above rounding's level
+                // refined by Brent's method between its neighbors
+                var sites = DenseMeasure.Sites(0, 1, knots.Concat(along.Knots.Select(k => k.V)).Concat(v.Take(count)),
+                                               Math.Max(8, column.VBasis.Degree + 2));
+                double Off(double x)
                 {
                     var p = EvalH(column.Grid, column.Basis, column.VBasis, side, x).Point;
                     var t = RailParameterAt(path, along, x, FrameAtV(path, x));
@@ -992,8 +990,9 @@ internal static partial class ControlledLoft
                         t = next;
                         best = Math.Min(best, rail.Point(t).DistanceTo(p));
                     }
-                    deviation = Math.Max(deviation, best);
+                    return best;
                 }
+                var deviation = DenseMeasure.LargestAt(Off, sites, Figure.RoundingAllowance(0, RailScale(rail, loops))).Value;
                 for (int s = 0; s < count; s++)
                     deviation = Math.Max(deviation, EvalH(column.Grid, column.Basis, column.VBasis, side, v[s]).Point.DistanceTo(rail.Crossings[s]));
                 return deviation;
