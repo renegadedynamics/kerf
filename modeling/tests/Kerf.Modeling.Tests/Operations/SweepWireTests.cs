@@ -688,6 +688,41 @@ public class SweepWireTests
         Assert.True(clear.IsSuccess, clear.Error?.Message);
     }
 
+    // Lane SCX, review 1: the loop's thin sweeps 1e6 from the origin, diagonally, where every foot now settles within the
+    // coordinates' rounding and the seams' cells are tested: none is refused (five offsets, three tolerances)
+    [Theory]
+    [InlineData("square")]
+    [InlineData("flat")]
+    [InlineData("tall")]
+    [InlineData("hexagon")]
+    [InlineData("triangle")]
+    [InlineData("circle")]
+    [InlineData("ellipse")]
+    public void Thin_sweeps_along_the_loop_far_from_the_origin_build(string profile)
+    {
+        Point3D F(double x, double y, double z) => new(x + 1e6, y - 1e6, z + 1e6);
+        IShape1D loop = new Spline([F(20, 0, 0), F(0, 10, 8), F(-20, 0, 3), F(0, -10, -6), F(5, -3, 10)], periodic: true);
+        Sketch section = profile switch
+        {
+            "square" => new Rectangle(0.2, 0.2),
+            "flat" => new Rectangle(0.3, 0.1),
+            "tall" => new Rectangle(0.1, 0.3),
+            "hexagon" => new RegularPolygon(0.12, 6),
+            "triangle" => new RegularPolygon(0.12, 3),
+            "circle" => new Circle(0.1),
+            _ => new Ellipse(0.15, 0.06),
+        };
+        foreach (double offset in new[] { 0.5, 0.55, 0.6, 0.65, 0.7 })
+        {
+            foreach (double? tolerance in new double?[] { null, 1e-6, 1e-4 })
+            {
+                var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset, 0) * section), loop, new ModelSweepOptions { Tolerance = tolerance });
+                Assert.True(swept.IsSuccess, $"offset {offset} tolerance {tolerance}: {swept.Error?.Message}");
+                Assert.True(swept.Value.Shape.IsValid);
+            }
+        }
+    }
+
     // A thin many-sided section along the loop takes minutes to check for crossings; a limit stops it there, promptly
     [Fact]
     public void A_long_crossing_check_stops_at_a_time_limit()

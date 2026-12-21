@@ -128,10 +128,13 @@ internal static class SurfaceFolds
                                    "is a torus whose tube is wider than its radius about the axis, so it passes through the axis");
             }
 
+            var (closedU, closedV) = Seams(face, own, u0, u1, v0, v1);
             var grid = new Sampled(index, surface, placement, Parameters(basis, true, u0, u1), Parameters(basis, false, v0, v1))
             {
                 Tolerance = Tool.Tolerance(face),
                 Outward = face.Orientation == Orientation.Reversed ? -1 : 1,
+                ClosedU = closedU,
+                ClosedV = closedV,
             };
             if (basis is not ElementarySurface && grid.Fold() is { } fold)
             {
@@ -144,6 +147,8 @@ internal static class SurfaceFolds
                 {
                     Tolerance = grid.Tolerance,
                     Outward = grid.Outward,
+                    ClosedU = closedU,
+                    ClosedV = closedV,
                 };
             }
 
@@ -172,6 +177,44 @@ internal static class SurfaceFolds
         }
 
         return Crossing(sampled, flat, adjacent, Policy(shape));
+    }
+
+    /// <summary>For tests: whether the face closes on itself along u and v, and the crossing grid's samples each way.</summary>
+    internal static (bool ClosedU, bool ClosedV, int SamplesU, int SamplesV) CrossingGrid(in Face face)
+    {
+        var edges = new List<Edge>();
+        for (Explorer it = new(face, ShapeKind.Edge); it.More(); it.Next())
+        {
+            edges.Add(ShapeCasts.Edge(it.Current()));
+        }
+
+        Surface surface = Tool.Surface(face, out _)!;
+        Surface basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        var (closedU, closedV) = Seams(face, edges, u0, u1, v0, v1);
+        return (closedU, closedV, Spread(surface, basis, true, u0, u1, v0, v1).Length, Spread(surface, basis, false, v0, v1, u0, u1).Length);
+    }
+
+    // Kerf (decision 99401, placeholder): along which of its parameters the face closes on itself: where it has a seam (an
+    // edge it has twice, closed on it), whose curve on the face runs along the first or the last u (closed across u) or v.
+    // Review 1 (L1): the grids' first and last columns, inset by 1e-4 of the box each, were taken as meeting only within a
+    // hundredth of a step, which 51 samples or more never are
+    private static (bool U, bool V) Seams(in Face face, List<Edge> edges, double u0, double u1, double v0, double v1)
+    {
+        bool closedU = false, closedV = false;
+        foreach (Edge edge in edges)
+        {
+            if (!Tool.IsClosed(edge, face) || Tool.CurveOnSurface(edge, face, out double first, out double last) is not { } curve)
+            {
+                continue;
+            }
+
+            var at = curve.Value(0.5 * (first + last));
+            closedU |= Math.Min(Math.Abs(at.X - u0), Math.Abs(at.X - u1)) <= 1e-6 * (u1 - u0);
+            closedV |= Math.Min(Math.Abs(at.Y - v0), Math.Abs(at.Y - v1)) <= 1e-6 * (v1 - v0);
+        }
+
+        return (closedU, closedV);
     }
 
     // Kerf (decision 98401, placeholder; the owner's ruling on review 3): the tolerance policy's value for the shape, the
@@ -984,9 +1027,6 @@ internal static class SurfaceFolds
                     Defined[i, j] = Normal(surface, u[i], v[j], out Points[i, j], out Normals[i, j]);
                 }
             }
-
-            ClosedU = u.Length > 1 && v.Length > 0 && Closes(true);
-            ClosedV = v.Length > 1 && u.Length > 0 && Closes(false);
         }
 
         public int Face { get; }
@@ -1005,28 +1045,12 @@ internal static class SurfaceFolds
         public Vector3D[,] Normals { get; }
         public bool[,] Defined { get; }
 
-        // Kerf (decision 99401, placeholder): the cells each way, and whether the grid closes on itself across its first
-        // and last columns (rows), at a seam: there the first and last cells are neighbours
+        // Kerf (decision 99401, placeholder): the cells each way, and whether the face closes on itself across its first and
+        // last columns (rows), at a seam (an edge it has twice): there the first and last cells are neighbours
         public int CellsU => (U.Length - 1 + Stride - 1) / Stride;
         public int CellsV => (V.Length - 1 + Stride - 1) / Stride;
-        public bool ClosedU { get; }
-        public bool ClosedV { get; }
-
-        private bool Closes(bool alongU)
-        {
-            int n = alongU ? V.Length : U.Length;
-            double far = 0, size = 0;
-            for (int k = 0; k < n; k++)
-            {
-                Point3D first = alongU ? Points[0, k] : Points[k, 0], last = alongU ? Points[U.Length - 1, k] : Points[k, V.Length - 1];
-                Point3D next = alongU ? Points[1, k] : Points[k, 1];
-                far = Math.Max(far, first.DistanceTo(last));
-                size = Math.Max(size, first.DistanceTo(next));
-            }
-
-            // Apart by the insets at most: a ten-thousandth of the box at each end, against a sample's step
-            return far <= 0.01 * size;
-        }
+        public bool ClosedU { get; init; }
+        public bool ClosedV { get; init; }
 
         public Point3D Placed(Point3D p) => Placement.IsIdentity ? p : p.Transformed(Placement.Transform);
 
@@ -1197,7 +1221,9 @@ internal static class SurfaceFolds
                         return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
                     }
 
-                    if (cx is null && s.Grid is not null && t.Grid is not null
+                    // Cells whose triangles stand within the tolerance of their surfaces and don't cross can't have
+                    // surfaces crossing by more than it (review 1, F6)
+                    if (cx is null && s.Grid is not null && t.Grid is not null && s.Sag + t.Sag > policy
                         && Closest(s, t, out Point3D ps, out Point3D pt) is var apart && apart <= reach && Facing(s, t, ps, pt))
                     {
                         near.Add((list[a], list[b], apart, ps, pt));
