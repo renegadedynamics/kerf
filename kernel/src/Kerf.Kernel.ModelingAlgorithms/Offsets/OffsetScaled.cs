@@ -30,7 +30,7 @@ public static partial class OffsetOperations
         internal const double Below = 10;
 
         /// <summary>The diagonal (mm) the copy is scaled to at least, by the least power of two that reaches it.</summary>
-        internal const double To = 100;
+        internal const double To = 400;
 
         // The tests' hook: told the exponent as each retry starts, on the flow that set it (none outside the tests)
         private static readonly AsyncLocal<Action<int>?> Hook = new();
@@ -54,7 +54,12 @@ public static partial class OffsetOperations
         /// that isn't optimal, as the tolerance rules measure, decision 97802) to <see cref="To"/> or more; null where the
         /// diagonal is <see cref="Below"/> or more (or the part has no box), as a part of that size isn't retried.
         /// </summary>
-        internal static int? Exponent(Shape input)
+        /// <remarks>
+        /// With <paramref name="anySize"/> (decision 99602, the checked operations after a failure): at every size, the
+        /// power, of either sign, that brings the diagonal to between <see cref="To"/> and twice it; null only where the
+        /// part is already there (the copy would be the part).
+        /// </remarks>
+        internal static int? Exponent(Shape input, bool anySize = false)
         {
             BoundingBox box;
             try
@@ -70,7 +75,7 @@ public static partial class OffsetOperations
                 return null;
             }
             double diagonal = box.Minimum.DistanceTo(box.Maximum);
-            if (!(diagonal > 0) || !double.IsFinite(diagonal) || diagonal >= Below)
+            if (!(diagonal > 0) || !double.IsFinite(diagonal) || (!anySize && diagonal >= Below))
             {
                 return null;
             }
@@ -78,7 +83,7 @@ public static partial class OffsetOperations
             // 100 mm part the kernel's absolute tolerances suit
             double k = Math.Ceiling(Math.Log2(To / diagonal));
             // 2^k and every coordinate times it must stay finite: a part smaller than 1e-290 mm isn't retried
-            return k is >= 1 and <= 960 ? (int)k : null;
+            return k is >= 1 and <= 960 || (anySize && k is <= -1 and >= -960) ? (int)k : null;
         }
 
         /// <summary>
@@ -192,7 +197,7 @@ public static partial class OffsetOperations
 
             var result = new ShapeWithHistory<T>(typed, Carried(local.History, copyOf, resultOf));
             Diagnostic used = Diagnostic.Info(OffsetDiagnostics.Scaled, string.Create(CultureInfo.InvariantCulture,
-                    $"{what} was made on a copy of the part scaled by 2^{k} ({factor:G6}), and scaled back: at its own size the offset failed or wasn't valid, as the kernel's tolerances are absolute and the part is small. The result is checked at the part's own size as any is."))
+                    $"{what} was made on a copy of the part scaled by 2^{k} ({factor:G6}), and scaled back: at its own size the offset failed or wasn't valid, as the kernel's tolerances are absolute and suit a part some hundreds of mm across. The result is checked at the part's own size as any is."))
                 .WithValue("exponent", k).WithValue("factor", factor);
             ImmutableArray<Diagnostic> carried = [used, .. made.Diagnostics.Select(d => Back(d, Home)).OfType<Diagnostic>()];
             return new Attempted<T>(result, carried, fits is { } f ? () => InexactFits.Report(f.Largest * inverse, f.Tolerance * inverse, f.What) : null);
@@ -206,7 +211,7 @@ public static partial class OffsetOperations
         internal static Diagnostic FailedToo(int k, string what, bool invalidKept)
         {
             string message = string.Create(CultureInfo.InvariantCulture,
-                $"{what} was also tried on a copy of the part scaled by 2^{k} ({Math.ScaleB(1.0, k):G6}), as the part is small and the kernel's tolerances absolute; that failed too.");
+                $"{what} was also tried on a copy of the part scaled by 2^{k} ({Math.ScaleB(1.0, k):G6}), as the kernel's tolerances are absolute and suit a part some hundreds of mm across; that failed too.");
             Diagnostic note = invalidKept
                 ? Diagnostic.Warning(OffsetDiagnostics.Scaled, message + " The result given, unchecked as asked, isn't valid: it was checked because the part is small enough to be retried.")
                 : Diagnostic.Info(OffsetDiagnostics.Scaled, message);

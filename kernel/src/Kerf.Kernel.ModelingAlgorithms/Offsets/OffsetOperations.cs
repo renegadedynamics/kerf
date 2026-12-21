@@ -365,7 +365,8 @@ public static partial class OffsetOperations
         // its result scaled back and checked here, at the caller's size, as the first was; where that fails too, the first
         // failure stands, with a note that the retry was made. Not where faces facing each other meet: that is the failure's
         // reason at any scale
-        if (Scaled.Exponent(input) is { } k && Scaled.Retryable(wrong ?? made.Error) && Meet() is null)
+        // Decision 99602: at every size, a large part scaled down as a small one is scaled up
+        if (Scaled.Exponent(input, anySize: true) is { } k && Scaled.Retryable(wrong ?? made.Error) && Meet() is null)
         {
             return ScaledRetry(k, FirstFailure);
         }
@@ -744,8 +745,49 @@ public static partial class OffsetOperations
     private static Diagnostic? GaveItsInput(MakeOffset offset, string what) =>
         offset.GaveItsInput
             ? Diagnostic.Error(OffsetDiagnostics.Failed,
-                $"{what} couldn't be built: the offset of its faces was left out, and what was made was the input itself (as many faces and the same volume), not a wall.")
+                $"{what} couldn't be built: the offset of its faces was left out, and what was made was the input itself (as many faces and the same volume), not a wall.{WithoutLoops(offset)}")
+                .WithValue("faces-without-loops", offset.SourcesWithoutLoops.Count)
             : null;
+
+    // Decision 99603: the offset faces that came out of loop building with no boundary, named in a failure's message by what
+    // they are the offsets of, with a place to look; nothing where there were none
+    internal static string WithoutLoops(MakeOffset offset)
+    {
+        IReadOnlyList<Shape> sources = offset.SourcesWithoutLoops;
+        if (sources.Count == 0)
+        {
+            return "";
+        }
+        int faces = sources.Count(static s => s.Type == ShapeKind.Face), edges = sources.Count(static s => s.Type == ShapeKind.Edge);
+        int vertices = sources.Count - faces - edges;
+        List<string> kinds = [];
+        if (faces > 0)
+        {
+            kinds.Add(FormattableString.Invariant($"the offset{(faces == 1 ? "" : "s")} of {faces} face{(faces == 1 ? "" : "s")}"));
+        }
+        if (edges > 0)
+        {
+            kinds.Add(FormattableString.Invariant($"the round join{(edges == 1 ? "" : "s")} along {edges} edge{(edges == 1 ? "" : "s")}"));
+        }
+        if (vertices > 0)
+        {
+            kinds.Add(FormattableString.Invariant($"the round join{(vertices == 1 ? "" : "s")} at {vertices} corner{(vertices == 1 ? "" : "s")}"));
+        }
+        string near = "";
+        try
+        {
+            BoundingBox box = sources[0].BoundsOrThrow(optimal: false);
+            if (!box.IsEmpty)
+            {
+                Point3D p = new(0.5 * (box.Minimum.X + box.Maximum.X), 0.5 * (box.Minimum.Y + box.Maximum.Y), 0.5 * (box.Minimum.Z + box.Maximum.Z));
+                near = FormattableString.Invariant($", the first near ({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+        {
+        }
+        return FormattableString.Invariant($" {sources.Count} of the offset's faces came out with no boundary and stayed untrimmed ({string.Join(", ", kinds)}{near}).");
+    }
 
     // Decision 2969: a thick solid whose walls and kept faces were glued into a shell that isn't closed, said with its free
     // edges, where OCCT's status says only an unknown error
@@ -762,7 +804,7 @@ public static partial class OffsetOperations
             near = FormattableString.Invariant($", one near ({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
         }
         return Diagnostic.Error(OffsetDiagnostics.ShellOpen, FormattableString.Invariant(
-            $"{what} couldn't be built: the shell its offset walls and kept faces were glued into is open along {open.Count} edge{(open.Count == 1 ? "" : "s")} met by one face{near}, so it doesn't enclose a solid."))
+            $"{what} couldn't be built: the shell its offset walls and kept faces were glued into is open along {open.Count} edge{(open.Count == 1 ? "" : "s")} met by one face{near}, so it doesn't enclose a solid.{WithoutLoops(offset)}"))
             .WithValue("edges", open.Count);
     }
 

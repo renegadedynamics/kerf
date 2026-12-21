@@ -372,6 +372,71 @@ internal static class Inter2d
 
     //=================================================================================================
 
+    // Kerf (decision 99601): the fit the section curves are made to by the intersectors the offset runs (the pave filler's
+    // approximation and IntSS, both the confusion): two fitted copies of one curve differ by up to this each
+    private static double SectionFit => global::Kerf.Engine.Foundation.Precision.Confusion();
+
+    /// <summary>
+    /// Kerf (decision 99601): whether the point the 2D intersection found at <paramref name="t1"/> on <paramref name="e1"/>
+    /// and <paramref name="t2"/> on <paramref name="e2"/> lies on a stretch the two edges have in common, and so is no
+    /// crossing. OCCT makes a vertex of every point <c>Geom2dInt</c> returns, at a fixed 2D tolerance of 1e-7; two section
+    /// edges that lie along each other (a pipe's section with its neighbouring pipe, carried on past that pipe's side edge
+    /// along the next face, and that face's own section with the first pipe: the same curve fitted twice, measured 2e-9 to
+    /// 5e-8 apart on OCCT's CHE900 part) come back as one segment, or as several with points between them, as the fits'
+    /// noise falls; a point there became a vertex in the middle of the edge, the loops of both faces using the edge
+    /// didn't close, and the faces went into the shell untrimmed. Tested by what is there: halfway from the point to
+    /// each end of each edge, whether that edge is still on the other within what the two can be told apart by (the
+    /// offset's tolerance, at least the edges' own tolerances and the two sections' fits, and never less than doubles
+    /// resolve there). A crossing parts by more than that; a probe too near the point to tell isn't read.
+    /// </summary>
+    internal static bool OnASharedStretch(in Edge e1, in Edge e2, EdgeCurveAdaptor ce1, EdgeCurveAdaptor ce2, double t1, double t2, double tol)
+    {
+        double within = Max(tol, Tool.Tolerance(e1) + Tool.Tolerance(e2) + 2 * SectionFit);
+        for (int which = 0; which < 2; which++)
+        {
+            EdgeCurveAdaptor mine = which == 0 ? ce1 : ce2;
+            Edge other = which == 0 ? e2 : e1;
+            double t = which == 0 ? t1 : t2;
+            Curve3D? curve = Tool.Curve(other, out Placement location, out double first, out double last);
+            if (curve is null || global::Kerf.Engine.Foundation.Precision.IsInfinite(t))
+            {
+                return false;
+            }
+            if (!location.IsIdentity)
+            {
+                curve = (Curve3D)curve.Transformed(location.Transform);
+            }
+            Point3D at = mine.Value(t);
+            ProjectPointOnCurve onOther = new();
+            onOther.Init(curve, first, last);
+            Point3D start = curve.Value(first), end = curve.Value(last);
+            for (int side = 0; side < 2; side++)
+            {
+                double limit = side == 0 ? mine.FirstParameter() : mine.LastParameter();
+                Point3D probe = mine.Value(0.5 * (t + limit));
+                // the numeric floor of the size rule (decision 97801): 50 ulps of the largest coordinate
+                double floor = 50 * 2.220446049250313e-16 * Max(Math.Abs(probe.X), Max(Math.Abs(probe.Y), Math.Abs(probe.Z)));
+                double apart = Max(within, floor);
+                if (probe.DistanceTo(at) < 4 * apart)
+                {
+                    // too near the point to tell a crossing from a shared stretch
+                    continue;
+                }
+                onOther.Perform(probe);
+                double distance = Min(probe.DistanceTo(start), probe.DistanceTo(end));
+                if (onOther.NbPoints() > 0)
+                {
+                    distance = Min(distance, onOther.LowerDistance());
+                }
+                if (distance <= apart)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static void EdgeInter(in Face F,
                                   FaceSurfaceAdaptor bAsurf,
                                   in Edge e1,
@@ -441,6 +506,11 @@ internal static class Inter2d
             GInter inter2d = new(gac1, gac2, tolDub, tolDub);
             for (i = 1; i <= inter2d.PointCount; i++)
             {
+                // Kerf (decision 99601): a point on a stretch the two edges share isn't a crossing, and makes no vertex
+                if (!withDegen && OnASharedStretch(e1, e2, ce1, ce2, inter2d.Point(i).ParamOnFirst(), inter2d.Point(i).ParamOnSecond(), tol))
+                {
+                    continue;
+                }
                 Point3D p3d;
                 if (withDegen)
                 {
