@@ -359,6 +359,58 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         Assert.Equal(0, Understated(read.Value.ToShape().Value));
     }
 
+    // Lane HMV (decision 99801): bug33261 read with its healing stated one edge (on a surface of extrusion, its 3D curve a
+    // cubic with knots at 0.25005 and 0.50009) at ShapeAnalysis's 23-point figure, 4.69383e-6, at least the every-span
+    // measure then (4.69377e-6) but under the dense one, 4.69398e-6: the measure's refinement stopped at a knot line's
+    // pair of samples. It states at least the dense figure now, and so does every edge on that edge's faces
+    [Fact]
+    public void Bug33261s_healed_edge_states_at_least_its_dense_distance()
+    {
+        string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "step", "bug33261.stp");
+        if (!File.Exists(path))
+        {
+            return;
+        }
+        Result<ModelNode> read = Step.Read(path);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Shape shape = read.Value.ToShape().Value;
+        int found = 0;
+        var faces = new List<Face>();
+        for (var fx = new Explorer(shape, ShapeKind.Face); fx.More(); fx.Next())
+        {
+            Face face = ShapeCasts.Face(fx.Current());
+            for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
+            {
+                Edge edge = ShapeCasts.Edge(ex.Current());
+                if (Tool.Degenerated(edge) || !Tool.SameParameter(edge) || Tool.Surface(face) is not ExtrusionSurface
+                    || Tool.Curve(edge, out _, out _) is not BSplineCurve3D curve || !curve.Knots.Any(k => Math.Abs(k - 0.500094104387) < 1e-9))
+                {
+                    continue;
+                }
+                var c = new EdgeCurveAdaptor(edge);
+                var p = new EdgeCurve2DAdaptor(edge, face);
+                var s = new FaceSurfaceAdaptor(face, false);
+                double dense = Dense(c, p, s, c.FirstParameter(), c.LastParameter());
+                output.WriteLine($"edge on an extrusion: tolerance {Tool.Tolerance(edge):R}, dense {dense:R}");
+                if (dense > 4.69e-6 && dense < 4.70e-6)
+                {
+                    found++;
+                    Assert.True(Tool.Tolerance(edge) >= dense, $"stated {Tool.Tolerance(edge):R}, dense {dense:R}");
+                    faces.Add(face);
+                }
+            }
+        }
+        Assert.True(found > 0, "bug33261's edge wasn't found");
+        var onThose = new Compound();
+        var builder = new BrepBuilder();
+        builder.MakeCompound(ref onThose);
+        foreach (Face face in faces)
+        {
+            builder.Add(onThose, face);
+        }
+        Assert.Equal(0, Understated(onThose));
+    }
+
     // The edges flagged SameParameter (each once) whose tolerance an independent dense measure finds under the distance of
     // their curves: 4,000 even points and 64 a span of both curves' intervals, the five highest rescanned at 400 points
     private static int Understated(Shape shape)

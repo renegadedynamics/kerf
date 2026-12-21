@@ -83,8 +83,18 @@ internal static class SameParameterDeviation
         int spans = breaks.Count - 1;
         int degree = Degree(curve) + Degree(onSurface) * Math.Max(Degree(surface, true), Degree(surface, false));
         int perSpan = Math.Max(Math.Min(MaxSamplesPerSpan, 2 * degree + 2), Math.Max(MinSamplesPerSpan, (SamplesOverall + spans - 1) / spans));
-        double[]? uKnots = SurfaceBreaks(surface, true);
-        double[]? vKnots = SurfaceBreaks(surface, false);
+        double[]? uKnots = SurfaceBreaks(surface, true, Continuity.CN);
+        double[]? vKnots = SurfaceBreaks(surface, false, Continuity.CN);
+        // Kerf (decision 99801): where the distance may have a kink (a knot where either curve, or a knot line where the
+        // surface, isn't C1), a top just before or after it lies between a sample and the kink, where the kink's own sample
+        // can hide it from the refinement (the distance falling into the kink and rising out of it: neither sample a
+        // peak). Such a kink is sampled a hair's width either side as well, so the top before it, or after it, is a peak
+        // of the samples, refined between its neighbours, the kink one of them
+        var kinks = new HashSet<double>();
+        AddKinks(kinks, curve, first, last);
+        AddKinks(kinks, onSurface, first, last);
+        double[]? uKinks = SurfaceBreaks(surface, true, Continuity.C1);
+        double[]? vKinks = SurfaceBreaks(surface, false, Continuity.C1);
         double lowU = Math.Min(onSurface.FirstParameter(), onSurface.LastParameter());
         double highU = Math.Max(onSurface.FirstParameter(), onSurface.LastParameter());
 
@@ -94,6 +104,19 @@ internal static class SameParameterDeviation
         double best = 0.0;
         at = first;
         (int U, int V) previousCell = default;
+        void Sample(double t)
+        {
+            Point2D uv = onSurface.Value(Math.Clamp(t, lowU, highU));
+            (int U, int V) cell = (Cell(uKnots, uv.X), Cell(vKnots, uv.Y));
+            if (ts.Count > 0 && cell != previousCell)
+            {
+                // Crossed a knot line of the surface since the last sample: a kink of the distance may lie on it
+                AddCrossings(curve, onSurface, surface, uKnots, vKnots, uKinks, vKinks, ts[^1], previousCell, t, lowU, highU, ts, ds);
+            }
+            ts.Add(t);
+            ds.Add(DistanceAt(curve, surface, t, uv));
+            previousCell = cell;
+        }
         for (int span = 0; span < spans; span++)
         {
             if (spans > 64 && (span & 63) == 0)
@@ -101,20 +124,19 @@ internal static class SameParameterDeviation
                 Cancellation.ThrowIfRequested();
             }
             double a = breaks[span], b = breaks[span + 1];
+            double hair = KinkSide * (b - a) / perSpan;
             for (int k = span == 0 ? 0 : 1; k <= perSpan; k++)
             {
                 double t = k == perSpan ? b : a + (b - a) * k / perSpan;
-                Point2D uv = onSurface.Value(Math.Clamp(t, lowU, highU));
-                (int U, int V) cell = (Cell(uKnots, uv.X), Cell(vKnots, uv.Y));
-                if (ts.Count > 0 && cell != previousCell)
+                if (k == 1 && span > 0 && kinks.Contains(a) && a + hair > a && a + hair < t)
                 {
-                    // Crossed a knot line of the surface since the last sample: a kink of the distance may lie on it
-                    AddCrossings(curve, onSurface, surface, uKnots, vKnots, ts[^1], previousCell, t, lowU, highU, ts, ds);
+                    Sample(a + hair);
                 }
-                double d = DistanceAt(curve, surface, t, uv);
-                ts.Add(t);
-                ds.Add(d);
-                previousCell = cell;
+                if (k == perSpan && span + 1 < spans && kinks.Contains(b) && b - hair < b && b - hair > ts[^1])
+                {
+                    Sample(b - hair);
+                }
+                Sample(t);
             }
         }
         for (int i = 0; i < ds.Count; i++)
@@ -137,7 +159,7 @@ internal static class SameParameterDeviation
             {
                 continue;
             }
-            double low = ts[Math.Max(i - 1, 0)], high = ts[Math.Min(i + 1, ds.Count - 1)];
+            double low = ts[Neighbor(ts, i, -1)], high = ts[Neighbor(ts, i, +1)];
             double value = RefinePeak(curve, onSurface, surface, low, high, lowU, highU, out double where);
             if (!double.IsFinite(value))
             {
@@ -152,6 +174,36 @@ internal static class SameParameterDeviation
         }
         return best;
     }
+
+    // Kerf (decision 99801): the sample a peak at i is refined towards on one side: the next one, past any twin of i, a
+    // sample within a few rounding steps of it (a knot line's crossing is placed as a pair of samples bisected to
+    // 1e-15 of t, either side of the line). A peak whose neighbor is its twin was refined only between the two, a bracket
+    // of no width on that side, and a smooth top just past the twin was missed (bug33261: a top 0.0018 before a crossing,
+    // 4.693976e-6, stated at the crossing's 4.693767e-6). The interval skipped is narrower than the refinement's own last
+    // bracket, so nothing the refinement would find is lost by it
+    private static int Neighbor(List<double> ts, int i, int side)
+    {
+        double twin = TwinGap * Math.Max(Math.Abs(ts[i]), 1.0);
+        int j = i;
+        do
+        {
+            int next = j + side;
+            if (next < 0 || next >= ts.Count)
+            {
+                break;
+            }
+            j = next;
+        }
+        while (Math.Abs(ts[j] - ts[i]) <= twin);
+        return j;
+    }
+
+    // How far either side of a kink it is sampled as well: a thousandth of the sample step there
+    private const double KinkSide = 1.0e-3;
+
+    // How close, relative to the parameter (and absolute below 1), a sample is a twin of another: four times the crossing's
+    // bisection limit (1e-15)
+    private const double TwinGap = 4.0e-15;
 
     private static double Distance(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface, double t)
     {
@@ -214,9 +266,16 @@ internal static class SameParameterDeviation
     // The points between two samples where the curve on the surface crosses the surface's knot lines (the first crossing
     // found by bisection, then the next from there; a curve that crosses a line and back between two samples is missed)
     private static void AddCrossings(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
-                                     double[]? uKnots, double[]? vKnots, double from, (int U, int V) fromCell, double to,
-                                     double lowU, double highU, List<double> ts, List<double> ds)
+                                     double[]? uKnots, double[]? vKnots, double[]? uKinks, double[]? vKinks, double from,
+                                     (int U, int V) fromCell, double to, double lowU, double highU, List<double> ts, List<double> ds)
     {
+        double hair = KinkSide * (to - from);
+        double DistanceHere(double t) => DistanceAt(curve, surface, t, onSurface.Value(Math.Clamp(t, lowU, highU)));
+        (int, int) KinkCellAt(double t)
+        {
+            Point2D uv = onSurface.Value(Math.Clamp(t, lowU, highU));
+            return (Cell(uKinks, uv.X), Cell(vKinks, uv.Y));
+        }
         (int, int) CellAt(double t)
         {
             Point2D uv = onSurface.Value(Math.Clamp(t, lowU, highU));
@@ -244,12 +303,14 @@ internal static class SameParameterDeviation
                     high = middle;
                 }
             }
-            foreach (double t in (ReadOnlySpan<double>)[low, high])
+            // A line where the surface isn't C1 is a kink of the distance: sampled a hair's width either side too (99801)
+            bool kink = (uKinks is not null || vKinks is not null) && KinkCellAt(low) != KinkCellAt(high);
+            foreach (double t in kink ? (ReadOnlySpan<double>)[low - hair, low, high, high + hair] : [low, high])
             {
                 if (t > ts[^1] && t < to)
                 {
                     ts.Add(t);
-                    ds.Add(DistanceAt(curve, surface, t, onSurface.Value(Math.Clamp(t, lowU, highU))));
+                    ds.Add(DistanceHere(t));
                 }
             }
             from = high;
@@ -324,6 +385,52 @@ internal static class SameParameterDeviation
         return index >= 0 ? 2 * index + 1 : 2 * ~index;
     }
 
+    // Kerf (decision 99801): the knots inside (first, last) where the curve isn't C1, the places the distance may kink
+    private static void AddKinks(HashSet<double> kinks, CurveAdaptorBase curve, double first, double last)
+    {
+        var found = new List<double>();
+        try
+        {
+            AddIntervals(found, curve.NbIntervals(Continuity.C1), a => curve.Intervals(a, Continuity.C1), first, last);
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return;
+        }
+        kinks.UnionWith(found);
+    }
+
+    private static void AddKinks(HashSet<double> kinks, Curve2DAdaptorBase curve, double first, double last)
+    {
+        var found = new List<double>();
+        try
+        {
+            AddIntervals(found, curve.NbIntervals(Continuity.C1), a => curve.Intervals(a, Continuity.C1), first, last);
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return;
+        }
+        kinks.UnionWith(found);
+    }
+
+    private static void AddIntervals(List<double> found, int count, Action<NCollection_Array1<double>> intervals, double first, double last)
+    {
+        if (count <= 1)
+        {
+            return;
+        }
+        var bounds = new NCollection_Array1<double>(1, count + 1);
+        intervals(bounds);
+        for (int i = 2; i <= count; i++)
+        {
+            if (bounds[i] > first && bounds[i] < last)
+            {
+                found.Add(bounds[i]);
+            }
+        }
+    }
+
     // The 3D curve's knots inside (first, last): every knot of a B-spline (the intervals of continuity CN), or the breaks
     // of a curve built on one
     private static void AddBreaks(List<double> breaks, CurveAdaptorBase curve, double first, double last)
@@ -380,12 +487,13 @@ internal static class SameParameterDeviation
         }
     }
 
-    // The surface's interior knot lines in one direction, sorted, or null where it has none
-    private static double[]? SurfaceBreaks(SurfaceAdaptorBase surface, bool alongU)
+    // The surface's interior knot lines in one direction (where it is less smooth than the continuity given), sorted, or
+    // null where it has none
+    private static double[]? SurfaceBreaks(SurfaceAdaptorBase surface, bool alongU, Continuity continuity)
     {
         try
         {
-            int count = alongU ? surface.NbUIntervals(Continuity.CN) : surface.NbVIntervals(Continuity.CN);
+            int count = alongU ? surface.NbUIntervals(continuity) : surface.NbVIntervals(continuity);
             if (count <= 1)
             {
                 return null;
@@ -393,11 +501,11 @@ internal static class SameParameterDeviation
             var intervals = new NCollection_Array1<double>(1, count + 1);
             if (alongU)
             {
-                surface.UIntervals(intervals, Continuity.CN);
+                surface.UIntervals(intervals, continuity);
             }
             else
             {
-                surface.VIntervals(intervals, Continuity.CN);
+                surface.VIntervals(intervals, continuity);
             }
             var inside = new double[count - 1];
             for (int i = 2; i <= count; i++)

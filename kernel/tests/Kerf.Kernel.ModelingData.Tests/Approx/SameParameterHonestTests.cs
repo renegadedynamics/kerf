@@ -205,4 +205,87 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         output.WriteLine($"scale {scale} shift {shift} weight {weight} tol {tolerance}: stated {sameParameter.TolReached():G6} dense {dense:G6}");
         Assert.True(sameParameter.TolReached() >= dense, $"stated {sameParameter.TolReached():G6}, the curve on the plane {dense:G6} from the curve");
     }
+    // Lane HMV (decision 99801): a smooth top just before a kink of the distance, the distance falling into the kink and
+    // rising out of it to a lower top after: the kink's own sample (or the pair either side of a knot line) is no peak of
+    // the samples, so the refinement passed the first top by (on the base, the lower one after, 0.999944, was stated
+    // for the top 1). The distance is z(t) over the plane z = 0, quadratic either side of the kink at k: 1 - 4 (t - t0)²,
+    // t0 = k - 0.008, before; from there up 0.02 a unit and back down 0.5 a unit² after (its top 0.999944). Mirrored, the
+    // same past the kink, the top after it
+    private const double KinkAt = 0.525;
+
+    private static double Top(double t) => 1 - 4 * (t - (KinkAt - 0.008)) * (t - (KinkAt - 0.008));
+
+    private static double Folded(double t, bool mirrored)
+    {
+        if (mirrored)
+        {
+            t = 1 - t;
+        }
+        double x = t - KinkAt;
+        return x <= 0 ? Top(t) : Top(KinkAt) + 0.02 * x - 0.5 * x * x;
+    }
+
+    // The heights of the poles of the two quadratic pieces of Folded, its kink at k (k = KinkAt, or mirrored 1 - KinkAt):
+    // each piece's ends and the point its end tangent gives at its middle
+    private static double[] FoldedPoles(bool mirrored, out double k)
+    {
+        k = mirrored ? 1 - KinkAt : KinkAt;
+        // each piece's slope at its start: the top's at 0 and the rise's at the kink, or mirrored the rise's at 1 (negated)
+        // and the top's at the kink (negated)
+        double t0 = KinkAt - 0.008;
+        double startFirst = mirrored ? (1 - KinkAt) - 0.02 : 8 * t0;
+        double startSecond = mirrored ? 8 * (KinkAt - t0) : 0.02;
+        return [Folded(0, mirrored), Folded(0, mirrored) + startFirst * k / 2, Folded(k, mirrored),
+                Folded(k, mirrored) + startSecond * (1 - k) / 2, Folded(1, mirrored)];
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_top_beside_a_kink_of_the_curve_is_found(bool mirrored)
+    {
+        double[] z = FoldedPoles(mirrored, out double k);
+        // the 3D curve: x = t, z = Folded(t), C0 at k (a double knot of a quadratic)
+        double[] xs = [0, k / 2, k, (k + 1) / 2, 1];
+        var curve = new BSplineCurve3D(A(new Point3D(xs[0], 0, z[0]), new Point3D(xs[1], 0, z[1]), new Point3D(xs[2], 0, z[2]),
+                                         new Point3D(xs[3], 0, z[3]), new Point3D(xs[4], 0, z[4])),
+                                       A(0.0, k, 1.0), A(3, 2, 3), 2);
+        var onPlane = new BSplineCurve2D(A(new Point2D(0, 0), new Point2D(1, 0)), A(0.0, 1.0), A(2, 2), 1);
+        PlaneSurface plane = XY();
+        double measured = SameParameterDeviation.Of(new CurveAdaptor(curve, 0, 1), new CurveAdaptor2D(onPlane, 0, 1), new SurfaceAdaptor(plane), 0, 1, out double at);
+        double dense = Dense(curve, onPlane, plane, 0, 1, [k]);
+        output.WriteLine($"mirrored {mirrored}: measured {measured:R} at {at:R}, dense {dense:R}");
+        Assert.Equal(1.0, dense, 1e-9);
+        Assert.True(measured >= dense * (1 - 1e-12), $"measured {measured:R}, dense {dense:R}");
+        Assert.Equal(mirrored ? 1 - (KinkAt - 0.008) : KinkAt - 0.008, at, 1e-6);
+    }
+
+    // The same distance across a knot line where the surface isn't C1: a quadratic B-spline surface z = Folded(u), its
+    // double knot at k, under a straight 3D curve at the same parameter along it. The pcurve crosses the line between two
+    // samples, sampled as a pair either side of it; neither was a peak when the second read higher by rounding
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_top_beside_a_kink_line_of_the_surface_is_found(bool mirrored)
+    {
+        double[] z = FoldedPoles(mirrored, out double k);
+        double[] xs = [0, k / 2, k, (k + 1) / 2, 1];
+        var poles = new NCollection_Array2<Point3D>(1, 5, 1, 2);
+        for (int i = 1; i <= 5; i++)
+        {
+            for (int j = 1; j <= 2; j++)
+            {
+                poles[i, j] = new Point3D(xs[i - 1], j - 1, z[i - 1]);
+            }
+        }
+        var surface = new BSplineSurface(poles, A(0.0, k, 1.0), A(0.0, 1.0), A(3, 2, 3), A(2, 2), 2, 1);
+        var curve = new LineCurve3D(new Point3D(0, 0.5, 0), new Direction3D(1, 0, 0));
+        var onSurface = new BSplineCurve2D(A(new Point2D(0, 0.5), new Point2D(1, 0.5)), A(0.0, 1.0), A(2, 2), 1);
+        double measured = SameParameterDeviation.Of(new CurveAdaptor(curve, 0, 1), new CurveAdaptor2D(onSurface, 0, 1), new SurfaceAdaptor(surface), 0, 1, out double at);
+        double dense = Dense(curve, onSurface, surface, 0, 1, [k]);
+        output.WriteLine($"mirrored {mirrored}: measured {measured:R} at {at:R}, dense {dense:R}");
+        Assert.Equal(1.0, dense, 1e-9);
+        Assert.True(measured >= dense * (1 - 1e-12), $"measured {measured:R}, dense {dense:R}");
+        Assert.Equal(mirrored ? 1 - (KinkAt - 0.008) : KinkAt - 0.008, at, 1e-6);
+    }
 }
