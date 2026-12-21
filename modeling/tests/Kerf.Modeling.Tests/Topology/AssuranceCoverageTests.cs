@@ -22,7 +22,7 @@ public class AssuranceCoverageTests(ITestOutputHelper output)
     /// The ledger's rows when it was last lowered: a change that adds a row must raise this, in view of its review. Lower
     /// it as rows go.
     /// </summary>
-    internal const int PinnedRows = 112;
+    internal const int PinnedRows = 280;
 
     private const string Unstated = "unstated";
     private const string NoFigures = "states-no-figures";

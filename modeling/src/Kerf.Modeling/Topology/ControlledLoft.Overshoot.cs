@@ -152,7 +152,8 @@ internal static partial class ControlledLoft
         foreach (var candidate in candidates)
             if (candidate.Excess > candidate.Measure.Floor)
                 each[candidate.Span] = Math.Max(each[candidate.Span], candidate.Excess / scale);
-        // Decision 99004: every cell proved, its rounding bounded: the loft strays no further than the bound, Proved
+        // Decision 99004: every cell proved, its rounding bounded: the loft strays no further than the bound, Proved.
+        // Proof: CellBound
         if (proved && double.IsFinite(provedBound))
             return new LoftReport.OvershootReport { Largest = new Figure(provedBound == 0 ? 0 : ProofRounding.DivUp(provedBound, ProofRounding.Down(scale)), FigureBasis.Proved), Span = 0, At = points[0, 0], Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
         if (best.Measure is not { } worst)

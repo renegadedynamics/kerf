@@ -197,12 +197,13 @@ internal static class AssuranceGate
     /// case's own (<see cref="AllowanceShare"/> of it and <see cref="AllowanceFloor"/>, decision 99301); null (or
     /// <see cref="IsFull"/>) for no bound. Past the allowance, an edge the screen didn't flag isn't audited and is counted
     /// (<see cref="OverBudget"/>); a flagged edge is always audited.</param>
-    /// <param name="theKnown">The ledger's rows of the case: an edge one of them is of is audited whatever the allowance, its time
-    /// outside it, as the flagged edges' is (the review's F2: else the known understatements use the allowance up).</param>
+    /// <param name="theKnown">The ledger's rows of the case: on a default run an edge one of them is of isn't audited again, and is
+    /// counted (<see cref="Known"/>), so the known understatements don't use the allowance up (the review's F2).</param>
     public sealed class Audit(string theCase, Func<TimeSpan>? theRunClock = null, IReadOnlyList<Understatement>? theKnown = null)
     {
         // The time the always-audits took (flagged, known): outside the allowance
         private TimeSpan myAlwaysTime;
+        private int myDense;
         private readonly Dictionary<(string Command, string Variable), List<Point3D>> myAuditedAt = [];
 
         private readonly HashSet<(Shape Edge, Shape Face)> mySeen = new(PairComparer.Instance);
@@ -254,7 +255,7 @@ internal static class AssuranceGate
         public TimeSpan Time => myClock.Elapsed;
 
         /// <summary>Whether every edge met was audited (none past the limit or the allowance).</summary>
-        public bool IsComplete => Unaudited == 0 && OverBudget == 0;
+        public bool IsComplete => Unaudited == 0 && OverBudget == 0 && Known == 0;
 
         /// <summary>Whether the edge (the command and variable that first held it, its index there) was audited: a ledger row of
         /// it not found is gone.</summary>
@@ -266,7 +267,7 @@ internal static class AssuranceGate
         public IReadOnlyList<Point3D> AuditedAt(string theCommand, string theVariable) =>
             myAuditedAt.TryGetValue((theCommand, theVariable), out List<Point3D>? aMiddles) ? aMiddles : [];
 
-        /// <summary>The edges audited whatever the allowance because a ledger row is of them.</summary>
+        /// <summary>The edges a ledger row is of that a default run left unaudited (audited on a full run).</summary>
         public int Known { get; private set; }
 
         /// <summary>
@@ -344,7 +345,16 @@ internal static class AssuranceGate
                     continue;
                 }
 
-                aToAudit.Add((i + 1, anEdge, aNew, Screen(anEdge, aNew, aFloor)));
+                long aScreening = Stopwatch.GetTimestamp();
+                double aRatio = Screen(anEdge, aNew, aFloor, myDense < DenseLimit);
+                if (aRatio is >= DenseFrom and <= 1)
+                {
+                    myDense++;
+                }
+
+                // the screen is every edge's whatever the time: outside the allowance, as the always-audits are
+                myAlwaysTime += Stopwatch.GetElapsedTime(aScreening);
+                aToAudit.Add((i + 1, anEdge, aNew, aRatio));
             }
 
             if (aToAudit.Count == 0)
@@ -360,7 +370,15 @@ internal static class AssuranceGate
             {
                 bool isFlagged = aRatio > 1;
                 bool isKnown = aKnownHere.Count > 0 && Middle(anEdge) is var aMiddle && aKnownHere.Any(r => r.SameEdge(aMiddle));
-                bool isAlways = isKnown || isFlagged && (IsFull || theRunClock is null || Flagged < AlwaysLimit);
+                if (isKnown && theRunClock is not null && !IsFull)
+                {
+                    // An understatement the ledger holds: not audited again on a default run (re-proving OCCT's lying input
+                    // edges cost bug27015 30 s), so the allowance goes to the others; counted, and audited on a full run
+                    Known++;
+                    continue;
+                }
+
+                bool isAlways = isFlagged && (IsFull || theRunClock is null || Flagged < AlwaysLimit);
                 if (!isAlways && myOthers >= EdgeLimit)
                 {
                     Unaudited++;
@@ -380,11 +398,7 @@ internal static class AssuranceGate
                     }
                 }
 
-                if (isKnown)
-                {
-                    Known++;
-                }
-                else if (isAlways)
+                if (isAlways)
                 {
                     Flagged++;
                 }
@@ -514,6 +528,28 @@ internal static class AssuranceGate
     /// <returns>The ratio; +∞ where a curve couldn't be evaluated (the audit will say why); 0 for nothing to sample.</returns>
     public static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor)
     {
+        // An edge the coarse screen finds near its tolerance is sampled again, densely, its largest refined: an
+        // understatement by a hair between 64 samples (the review's plants at 0.99 of the distance) is flagged so
+        double aCoarse = Screen(theEdge, theFaces, theFloor, ScreenSamples);
+        return aCoarse is >= DenseFrom and <= 1 ? Math.Max(aCoarse, Screen(theEdge, theFaces, theFloor, DenseSamples)) : aCoarse;
+    }
+
+    /// <summary>The screen, coarse only where <paramref name="isDense"/> is false.</summary>
+    public static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor, bool isDense) =>
+        isDense ? Screen(theEdge, theFaces, theFloor) : Screen(theEdge, theFaces, theFloor, ScreenSamples);
+
+    /// <summary>The most edges a case's screen samples densely (the screen's own cost bound: an import whose every tolerance is
+    /// its measured largest has thousands near); past it the coarse ratio stands.</summary>
+    public const int DenseLimit = 200;
+
+    /// <summary>The screen's samples on an edge whose coarse ratio is from <see cref="DenseFrom"/> to 1, its largest refined.</summary>
+    public const int DenseSamples = 2048;
+
+    /// <summary>The coarse ratio from which the screen samples an edge densely.</summary>
+    public const double DenseFrom = 0.95;
+
+    private static double Screen(in Edge theEdge, IReadOnlyList<Face> theFaces, double theFloor, int theSamples)
+    {
         double aLargest = 0;
         try
         {
@@ -537,11 +573,42 @@ internal static class AssuranceGate
                         continue;
                     }
 
-                    for (int k = 0; k <= ScreenSamples; k++)
+                    double F(double t)
                     {
-                        double t = aRange.At((double)k / ScreenSamples);
                         Point2D uv = anOn.Curve.Evaluate(t);
-                        aLargest = Math.Max(aLargest, aCurve.Evaluate(t).DistanceTo(aSurface.Evaluate(uv.X, uv.Y)) / aLimit);
+                        return aCurve.Evaluate(t).DistanceTo(aSurface.Evaluate(uv.X, uv.Y)) / aLimit;
+                    }
+
+                    int aBest = 0;
+                    double aBestValue = -1;
+                    for (int k = 0; k <= theSamples; k++)
+                    {
+                        double d = F(aRange.At((double)k / theSamples));
+                        if (d > aBestValue)
+                        {
+                            (aBestValue, aBest) = (d, k);
+                        }
+                    }
+
+                    aLargest = Math.Max(aLargest, aBestValue);
+                    if (theSamples > ScreenSamples)
+                    {
+                        // the largest refined between its neighbours (golden section)
+                        double lo = aRange.At(Math.Max(0, aBest - 1) / (double)theSamples), hi = aRange.At(Math.Min(theSamples, aBest + 1) / (double)theSamples);
+                        for (int it = 0; it < 60; it++)
+                        {
+                            double m1 = lo + ((hi - lo) * 0.382), m2 = lo + ((hi - lo) * 0.618);
+                            if (F(m1) > F(m2))
+                            {
+                                hi = m2;
+                            }
+                            else
+                            {
+                                lo = m1;
+                            }
+                        }
+
+                        aLargest = Math.Max(aLargest, F(0.5 * (lo + hi)));
                     }
                 }
             }

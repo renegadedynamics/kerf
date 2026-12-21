@@ -115,15 +115,20 @@ the gate does **not** check, plainly:
 - **Not every case.** A case that only builds XDE documents (xcaf: as1_motor.step) binds no shapes to variables and isn't
   audited; nor is a case that reads the process's memory, which runs in a process of its own (decision 1699); both are
   counted in each case's audit summary.
-- **Beyond 50 edges a case, coverage depends on time.** The screen's 50 worst edges past their tolerances (a sample
-  beyond it) are audited in every run; the rest nearest-first within 10 % of the case's own time and 10 ms, the rest
-  counted (`OverBudget`), so a slower machine audits more. That never fails a ledgered row (a row counts as gone only
-  where its edge was audited), but a new understatement the screen doesn't flag may be found on one machine and not
-  another. `KERF_ASSURANCE_FULL=1` audits everything.
+- **A default run doesn't audit every edge.** It covers what a cheap screen shows (64 even samples of each curve on a face;
+  2,048, the largest refined, for an edge within 5 % of its tolerance, up to 200 edges a case), each flagged edge confirmed
+  by proof (up to 50 a case), plus whatever the time allowance reaches (10 % of the case's own time and 10 ms), nearest the
+  tolerance first; the rest is counted (`OverBudget`). An understatement no sample shows, on an edge the allowance doesn't
+  reach, can pass a default run, and what the allowance reaches depends on the machine (never a false failure: a row counts
+  as gone only where its edge was audited). Edges the ledger already holds aren't audited again on a default run.
+  `KERF_ASSURANCE_FULL=1` audits everything.
+- **The ratios are lower bounds.** "found" is a distance proved reached (AtLeast), so found/stated bounds the edge's ratio
+  from below; the largest may be larger.
 
-To rebuild the ledger after a change that shrinks it (or, reviewed, grows it): run the corpus tests with
-`KERF_ASSURANCE_FULL=1 KERF_ASSURANCE_OUT=dir`, start the ledger from its comment lines and header, merge with
-`kernel/tools/assurance-ledger-merge.py ledger dir/found.tsv`, and set the pin to the count it prints.
+To rebuild the ledgers after a change that shrinks them (or, reviewed, grows them): run the corpus tests with
+`KERF_ASSURANCE_FULL=1 KERF_ASSURANCE_OUT=dir`, then `kernel/tools/assurance-ledger-merge.py kernel/tests/Shared dir`,
+which rewrites `assurance-understated.tsv` (made and inherited), `assurance-inputs.tsv` and `assurance-skipped.tsv`, and set
+the pins to the counts it prints.
 
 ## Time and runners
 
