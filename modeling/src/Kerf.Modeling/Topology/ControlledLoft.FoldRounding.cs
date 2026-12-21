@@ -14,6 +14,9 @@ internal static partial class ControlledLoft
     // √3 rounded upward: a vector whose coordinates are each within e lies within √3·e
     private const double Root3 = 1.7320508075688774;
 
+    // √2 rounded upward
+    private const double Root2 = 1.4142135623730951;
+
     // A computed unit vector's length (a vector over its computed length; an axis's sum over its own): within 16u of 1
     private const double UnitLength = 1 + (16 * ProofRounding.U);
 
@@ -36,6 +39,35 @@ internal static partial class ControlledLoft
     {
         double ratio = ProofRounding.DivUp(error, ProofRounding.Down(length * (1 - (4 * ProofRounding.U))));
         return ratio <= 0.25 ? ProofRounding.Up(Math.Asin(ratio) * (1 + (8 * ProofRounding.U))) : double.NaN;
+    }
+
+    // Decision 99001: n·x bounded below and above for every exact vector within `each` of x in every coordinate, n taken
+    // as stored (a direction tested needn't be exact, only its products with the exact vectors bounded): the dot's three
+    // products and two sums within γ_3 of Σ|n_i·x_i|, itself computed within γ_3 (so γ_4 of the computed sum), and the
+    // exact vector's offset within ‖n‖₁·each, ‖n‖₁ computed within γ_2
+    private static double DotError(Vector3D n, Vector3D x, double each)
+    {
+        double terms = Math.Abs(n.X * x.X) + Math.Abs(n.Y * x.Y) + Math.Abs(n.Z * x.Z);
+        double l1 = Math.Abs(n.X) + Math.Abs(n.Y) + Math.Abs(n.Z);
+        return ProofRounding.AddUp(ProofRounding.MulUp(ProofRounding.Gamma(4), terms),
+                                   ProofRounding.MulUp(ProofRounding.MulUp(l1, 1 + ProofRounding.Gamma(2)), each));
+    }
+
+    private static double DotLow(Vector3D n, Vector3D x, double each) => ProofRounding.Down(n.Dot(x) - DotError(n, x, each));
+
+    private static double DotHigh(Vector3D n, Vector3D x, double each) => ProofRounding.AddUp(n.Dot(x), DotError(n, x, each));
+
+    // Decision 99001: (p − o)·n bounded below and above for every exact point within `reach` of p in every coordinate: the
+    // difference's roundings (u of each coordinate) and the dot's, as DotError's
+    private static (double Low, double High) Offset(Point3D p, Point3D o, Vector3D n, double reach)
+    {
+        var d = p - o;
+        double terms = Math.Abs(n.X * d.X) + Math.Abs(n.Y * d.Y) + Math.Abs(n.Z * d.Z);
+        double l1 = Math.Abs(n.X) + Math.Abs(n.Y) + Math.Abs(n.Z);
+        double error = ProofRounding.AddUp(ProofRounding.MulUp(ProofRounding.Gamma(5), terms),
+                                           ProofRounding.MulUp(ProofRounding.MulUp(l1, 1 + ProofRounding.Gamma(2)), reach));
+        double dot = n.Dot(d);
+        return (ProofRounding.Down(dot - error), ProofRounding.AddUp(dot, error));
     }
 
     // The bound, each coordinate, on a Bézier product's control vectors Σ c·w·d − Σ c′·g·h against the exact ones (each
@@ -97,6 +129,25 @@ internal static partial class ControlledLoft
         var (fixedError, perLength) = patch.VectorBound(inU, rational);
         return (vectors, fixedError, perLength);
     }
+
+    /// <summary>
+    /// For tests (decision 99001): a Bézier patch's directions from a tip, X − W·T of its poles (the row v = 1 left out
+    /// where it reaches the tip there), with each one's bound, the poles within <paramref name="error"/> of the exact
+    /// relative to their weights, <paramref name="scale"/> bounding the exact points.
+    /// </summary>
+    internal static (Vector3D[] Vectors, double[] Errors) DirectionsOf(H4[,] poles, double error, double scale, Point3D tip, bool reaches)
+    {
+        var patch = new Patch
+        {
+            P = poles.GetLength(0) - 1, Q = poles.GetLength(1) - 1, Poles = poles, U0 = 0, U1 = 1, V0 = 0, V1 = 1, Error = error, Scale = scale,
+            EndTip = reaches ? tip : null,
+        };
+        return patch.DirectionsFrom(tip, reaches)!.Value;
+    }
+
+    /// <summary>For tests (decision 99001): the bounds on a point's distance from a chord a cap's outline reads.</summary>
+    internal static (double Low, double High) ChordDistanceOf((double X, double Y) p, double ax, double ay, double bx, double by) =>
+        CapOutline.ChordDistance(p, ax, ay, bx, by);
 
     private sealed partial class Patch
     {

@@ -274,6 +274,41 @@ internal static partial class ControlledLoft
 
         public void FactoredFor(Span<Vector3D> hh) => Factored(hh);
 
+        /// <summary>
+        /// Decision 99001: the patch's directions from a point T, X − W·T of each of its homogeneous poles, with a bound,
+        /// each coordinate, on each one's distance from the exact pole's: the poles' own (E_X + E_W·|T|, decision 98205's
+        /// ρ and S) and the vector's two roundings (γ_2 of |X| + W·|T|). Where the patch reaches T (<paramref name="reaches"/>)
+        /// its row there is left out: those vanish, and the rest are Hh's control vectors (decision 3252) over their
+        /// positive factors q/(q − j), so span the same cone. Null where the patch can't be read.
+        /// </summary>
+        internal (Vector3D[] Vectors, double[] Errors)? DirectionsFrom(Point3D tip, bool reaches)
+        {
+            if (!Sizes(out var heaviest, out _))
+                return null;
+            var (ew, ex) = Bounds(heaviest);
+            if (!double.IsFinite(ex))
+                return null;
+            var t = tip - new Point3D(0, 0, 0);
+            var tipSize = Math.Max(Math.Abs(t.X), Math.Max(Math.Abs(t.Y), Math.Abs(t.Z)));
+            var data = ProofRounding.AddUp(ex, ProofRounding.MulUp(ew, tipSize));
+            // The tip's row: v = 1 at an end tip, v = 0 at a start
+            int skip = !reaches ? -1 : EndTip == tip ? Q : 0;
+            var vectors = new Vector3D[(P + 1) * (skip < 0 ? Q + 1 : Q)];
+            var errors = new double[vectors.Length];
+            int k = 0;
+            for (int i = 0; i <= P; i++)
+                for (int j = 0; j <= Q; j++)
+                {
+                    if (j == skip)
+                        continue;
+                    var h = Poles[i, j];
+                    vectors[k] = h.Spatial - h.W * t;
+                    var size = Math.Max(Math.Abs(h.X), Math.Max(Math.Abs(h.Y), Math.Abs(h.Z)));
+                    errors[k++] = ProofRounding.AddUp(data, ProofRounding.MulUp(ProofRounding.Gamma(2), ProofRounding.AddUp(size, ProofRounding.MulUp(h.W, tipSize))));
+                }
+            return (vectors, errors);
+        }
+
         // Hh's control vectors, (P + 1) by Q, row by row: the tip's factor taken out
         private void Factored(Span<Vector3D> hh)
         {
@@ -354,48 +389,69 @@ internal static partial class ControlledLoft
     /// the tip, else w·(P − T) of its poles), so where the two cones are disjoint (their axes further apart than their
     /// spreads, or a plane through T square to the axes' difference between them) no point but T is common, and T is the
     /// tip every patch there meets at. Otherwise, the patch whose directions spread more and the side that spreads them
-    /// most, to be halved.
+    /// most, to be halved. Decision 99001: each test bounds its rounding, every vector taken within its bound of the
+    /// exact (the cones' spreads widened by each vector's slack, the axes' angle bounded below, each plane's side bounded
+    /// by <see cref="DotLow"/> and <see cref="DotHigh"/>); 0.12.1's tests are kept as floors.
     /// </summary>
     private static (bool Parted, Patch Halve, bool InU) ApartFromTip(Patch a, Patch b, Point3D tip)
     {
-        var (ca, va) = DirectionCone(a, tip);
-        var (cb, vb) = DirectionCone(b, tip);
-        if (ca is { } x && cb is { } y)
+        var da = DirectionCone(a, tip);
+        var db = DirectionCone(b, tip);
+        if (da.Cone is { } x && db.Cone is { } y)
         {
-            if (Angle(x.Axis, y.Axis) > x.Spread + y.Spread + 1e-9)
+            if (Angle(x.Axis, y.Axis) > x.Spread + y.Spread + 1e-9
+                && ProofRounding.Down(ProofRounding.Down(AngleDown(x.Axis, y.Axis) - x.Spread) - y.Spread) > 1e-9)
                 return (true, a, true);
             var normal = x.Axis - y.Axis;
             if (normal.Magnitude > 0)
             {
                 normal = normal.Normalized();
                 double lowA = double.MaxValue, highB = double.MinValue;
-                foreach (var h in va!)
+                foreach (var h in da.Vectors!)
                     lowA = Math.Min(lowA, h.Dot(normal) / h.Magnitude);
-                foreach (var h in vb!)
+                foreach (var h in db.Vectors!)
                     highB = Math.Max(highB, h.Dot(normal) / h.Magnitude);
-                if (lowA > 1e-12 && highB < -1e-12)
+                if (lowA > 1e-12 && highB < -1e-12 && Parts(normal, da, db))
                     return (true, a, true);
             }
             // Beside a column closed to a point the two meet it from either side of that column's narrow fan, where
             // neither the axes nor their difference part them: a plane through T holding one direction of each (or two of
             // either) does, where any does, the cones being polyhedral (review 2)
-            if ((a.Corner == tip || b.Corner == tip) && Separated(va!, vb!))
+            if ((a.Corner == tip || b.Corner == tip) && Separated(da, db))
                 return (true, a, true);
         }
-        var wider = (ca?.Spread ?? Math.PI) >= (cb?.Spread ?? Math.PI) ? a : b;
+        var wider = (da.Cone?.Spread ?? Math.PI) >= (db.Cone?.Spread ?? Math.PI) ? a : b;
         var (u0, u1) = wider.Split(true);
         var (v0, v1) = wider.Split(false);
         double Spread(Patch p) => DirectionCone(p, tip).Cone?.Spread ?? Math.PI;
         return (false, wider, Math.Max(Spread(u0), Spread(u1)) <= Math.Max(Spread(v0), Spread(v1)));
     }
 
+    // Decision 99001: whether n parts the two sets' exact vectors strictly, every one of a's on its positive side and every
+    // one of b's on its negative, each within its bound of the computed: the exact cones then meet only at the origin
+    private static bool Parts(Vector3D n, TipDirections a, TipDirections b)
+    {
+        for (int k = 0; k < a.Vectors!.Length; k++)
+            if (!(DotLow(n, a.Vectors[k], a.Errors![k]) > 0))
+                return false;
+        for (int k = 0; k < b.Vectors!.Length; k++)
+            if (!(DotHigh(n, b.Vectors[k], b.Errors![k]) < 0))
+                return false;
+        return true;
+    }
+
     // Whether the cones the two sets span meet only at the origin: some plane through it has one set on one side and the
     // other on the other. Two polyhedral cones so parted are parted by a plane spanned by two of their vectors, on which
     // only those lie; so each such plane is tried, the vectors on it allowed where they leave the cones apart there (all
-    // from one set, or one direction from each, not the same).
-    private static bool Separated(Vector3D[] a, Vector3D[] b)
+    // from one set, or one direction from each, not the same). Decision 99001: a plane found so is then tilted, by a few
+    // small multiples of the difference of the two sets' units on it, until it parts the exact vectors strictly (Parts):
+    // the plane itself, holding vectors to rounding, parts nothing for sure. Two pointed polyhedral cones that meet only at
+    // the origin are always parted strictly so (A − B is then a pointed cone), so the tilt loses nothing but slivers
+    // under the rounding.
+    private static bool Separated(TipDirections da, TipDirections db)
     {
         const double on = 1e-12;
+        var (a, b) = (da.Vectors!, db.Vectors!);
         var ua = a.Select(x => x / x.Magnitude).ToArray();
         var ub = b.Select(x => x / x.Magnitude).ToArray();
         var all = ua.Concat(ub).ToArray();
@@ -431,48 +487,71 @@ internal static partial class ControlledLoft
                     // On the plane: where both sets have vectors, one ray of each, not the same ray
                     bool OneRay(List<Vector3D> list) => list.All(x => x.Cross(list[0]).Magnitude <= 1e-9 && x.Dot(list[0]) > 0);
                     if (onA.Count == 0 || onB.Count == 0 || (OneRay(onA) && OneRay(onB) && !(onA[0].Cross(onB[0]).Magnitude <= 1e-9 && onA[0].Dot(onB[0]) > 0)))
-                        return true;
+                    {
+                        var tilt = new Vector3D(0, 0, 0);
+                        foreach (var x in onA)
+                            tilt += x;
+                        foreach (var x in onB)
+                            tilt -= x;
+                        var normal = sign * n;
+                        if (Parts(normal, da, db))
+                            return true;
+                        if (tilt.Magnitude > 0)
+                            foreach (var by in (ReadOnlySpan<double>)[1e-9, 1e-7, 1e-5, 1e-3])
+                                if (Parts(normal + by * tilt, da, db))
+                                    return true;
+                    }
                 }
             }
         return false;
     }
 
-    // A patch's directions from a tip and the cone they span (no right-angle limit but a half turn's); null where one vanishes
-    private static ((Vector3D Axis, double Spread)? Cone, Vector3D[]? Vectors) DirectionCone(Patch p, Point3D tip)
+    /// <summary>A patch's directions from a tip, each with its bound (decision 99001), and the cone they span.</summary>
+    private readonly record struct TipDirections((Vector3D Axis, double Spread)? Cone, Vector3D[]? Vectors, double[]? Errors);
+
+    // A patch's directions from a tip and the cone they span (no right-angle limit but a half turn's); null where one vanishes.
+    // Decision 99001: each vector within its bound of the exact (DirectionsFrom), the spread widened by each one's slack and
+    // bounded upward (0.12.1's own spread a floor), no cone where a vector's bound reaches a quarter of its length (its
+    // direction unknown). Beside a column closed to a point, a pole within 1e-12 of the largest direction of the point is
+    // the point, identified so as the topology has it (the faces meet there), and adds no direction: a stated step of the
+    // model (as decision 98201's pole rows), not a rounding.
+    private static TipDirections DirectionCone(Patch p, Point3D tip)
     {
-        Vector3D[] vectors;
         if (p.StartTip is not null && p.EndTip is not null)
-            return (null, null);
-        if (p.EndTip == tip || p.StartTip == tip)
-        {
-            var hh = new Vector3D[(p.P + 1) * p.Q];
-            p.FactoredFor(hh);
-            vectors = hh;
-        }
-        else
-        {
-            var t = tip - new Point3D(0, 0, 0);
-            vectors = [.. p.Poles.Cast<H4>().Select(h => h.Spatial - h.W * t)];
-        }
+            return default;
+        var reaches = p.EndTip == tip || p.StartTip == tip;
+        if (p.DirectionsFrom(tip, reaches) is not { } made)
+            return default;
+        var (vectors, errors) = made;
         // A pole at the point itself (a corner of a patch beside a column closed to it) adds no direction: it is left out
         var largest = 0.0;
         foreach (var x in vectors)
             largest = Math.Max(largest, x.Magnitude);
-        if (p.EndTip != tip && p.StartTip != tip)
-            vectors = [.. vectors.Where(x => !(x.Magnitude <= 1e-12 * largest))];
+        if (!reaches)
+        {
+            var kept = Enumerable.Range(0, vectors.Length).Where(k => !(vectors[k].Magnitude <= 1e-12 * largest)).ToArray();
+            (vectors, errors) = ([.. kept.Select(k => vectors[k])], [.. kept.Select(k => errors[k])]);
+        }
         var sum = new Vector3D(0, 0, 0);
         foreach (var x in vectors)
         {
             if (!(x.Magnitude > 0))
-                return (null, null);
+                return default;
             sum += x / x.Magnitude;
         }
         if (!(sum.Magnitude > 0))
-            return (null, null);
+            return new TipDirections(null, vectors, errors);
         var axis = sum / sum.Magnitude;
         double spread = 0;
-        foreach (var x in vectors)
-            spread = Math.Max(spread, Angle(axis, x));
-        return (spread < Math.PI / 2 ? (axis, spread) : null, vectors);
+        for (int k = 0; k < vectors.Length; k++)
+        {
+            var length = vectors[k].Magnitude;
+            // The vector's bound (√3 its coordinates') and its unit's rounding (2u of its length)
+            var slack = Slack(ProofRounding.AddUp(ProofRounding.MulUp(Root3, errors[k]), ProofRounding.MulUp(2 * ProofRounding.U, length)), length);
+            if (!(slack >= 0))
+                return new TipDirections(null, vectors, errors);
+            spread = Math.Max(spread, Math.Max(Angle(axis, vectors[k]), ProofRounding.AddUp(AngleUp(axis, vectors[k] / length), slack)));
+        }
+        return new TipDirections(spread < Math.PI / 2 ? (axis, spread) : null, vectors, errors);
     }
 }

@@ -9,7 +9,7 @@ namespace Kerf.Modeling.Tests;
 
 using Kerf.Modeling;
 
-public class LoftRulesTests
+public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static Point3D P(double x, double y, double z) => new(x, y, z);
 
@@ -483,6 +483,46 @@ public class LoftRulesTests
         Assert.Equal(0.0366, result.Value.Report.Overshoot.Largest.Value, 1e-3);
         Assert.Equal(1, result.Value.Report.Overshoot.Span);
         Assert.False(result.Value.Report.Overshoot.Proved);
+    }
+
+    [Theory]
+    // Decision 99004: a Proved overshoot bounds the dense grid of the faces themselves, every time; where the grid finds
+    // the loft past its sections by more than the figure (a thousandth more, or any), the figure isn't Proved. Where it is
+    // Proved, the grid finds nothing past a millionth of the figure's own size above it (the measure's rounding)
+    [InlineData("vase", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("vase", LoftInterpolation.Straight, 0)]
+    [InlineData("vase", LoftInterpolation.Smooth, 0)]
+    [InlineData("bulge", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("bulge", LoftInterpolation.Smooth, 0)]
+    [InlineData("moving while growing", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("twisted ellipses", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("circle to square", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("circle to square", LoftInterpolation.Straight, 0)]
+    [InlineData("three circles", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("triangle, square, pentagon", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("vase", LoftInterpolation.NoOvershoot, 5)]
+    public void A_proved_overshoot_bounds_a_dense_grid_and_a_loft_past_its_sections_is_never_proved(string name, LoftInterpolation rule, double weight)
+    {
+        List<Wire> sections = name switch
+        {
+            "vase" => Vase(),
+            "bulge" => [Circle(10, 0), Circle(10.5, 0.5), Circle(10, 30)],
+            "moving while growing" => [Circle(10, 0, 0), Circle(20, 10, 5), Circle(20, 20, -3), Circle(10, 30, 2)],
+            _ => Variant(name).Sections,
+        };
+        var options = new ModelLoftOptions { Interpolation = rule, Start = weight > 0 ? new SectionCondition.Perpendicular(weight) : new SectionCondition.Free() };
+        var made = Built(sections, options);
+        var dense = DenseOvershoot(made, sections);
+        var figure = made.Report.Overshoot.Largest;
+        output.WriteLine($"{name}, {rule}: {figure.Basis} {figure.Value:G3}, dense grid {dense:G3}");
+        if (figure.Basis == FigureBasis.Proved)
+        {
+            Assert.True(made.Report.Overshoot.Proved);
+            Assert.True(dense <= figure.Value + 1e-12, $"proved {figure.Value:G3}, the grid finds {dense:G3}");
+        }
+        else if (dense > 1e-9)
+            Assert.NotEqual(FigureBasis.Proved, figure.Basis);
+        Assert.Equal(made.Report.Overshoot.Proved, figure.Basis == FigureBasis.Proved);
     }
 
     [Theory]
