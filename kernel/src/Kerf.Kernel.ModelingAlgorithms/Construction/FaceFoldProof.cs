@@ -257,38 +257,57 @@ internal sealed partial class FaceFoldProof
         // points of the surface (all of it, round that direction), proved whole
         var (ka, kb, wholeU) = KnotsAround(given.UKnots, given.IsUPeriodic, u0, u1);
         var (kc, kd, wholeV) = KnotsAround(given.VKnots, given.IsVPeriodic, v0, v1);
-        var s = new BSplineSurface(given);
-        s.Segment(ka, kb, kc, kd);
-        if (s.IsUPeriodic || s.IsVPeriodic)
+        int p, q, nu, nv;
+        double[] ku, kv;
+        Func<int, int, (Point3D Point, double W)> at;
+        double read;
+        // Decision 99002: a non-periodic surface is cut by Kerf's own insertion, each pole's bound carried beside it (as
+        // the loft's, decision 98205), instead of OCCT's Segment and InsertUKnot bounded by a level for every knot
+        if (!wholeU && !wholeV && CarriedPatches(given, ka, kb, kc, kd, cancellation) is { } carried)
         {
-            refused = "the surface couldn't be cut into its Bézier patches";
-            return null;
+            (p, q) = (given.UDegree, given.VDegree);
+            (ku, kv) = (carried.Ku, carried.Kv);
+            (nu, nv) = (carried.Points.GetLength(0), carried.Points.GetLength(1));
+            at = (i, j) => (new Point3D(carried.Points[i, j].X, carried.Points[i, j].Y, carried.Points[i, j].Z), carried.Weights[i, j]);
+            read = carried.Error;
         }
-        var (p, q) = (s.UDegree, s.VDegree);
-        // Each insertion copies every pole, so a surface of many knots takes seconds here: the caller's cancellation is
-        // heard at each (decision 95902)
-        Cancellation.ThrowIfRequested(cancellation);
-        for (int i = 1; i + 1 < s.UKnots.Count; i++)
-            if (s.UMultiplicities[i] < p)
-            {
-                Cancellation.ThrowIfRequested(cancellation);
-                s.InsertUKnot(s.UKnots[i], p, 0, false);
-            }
-        for (int j = 1; j + 1 < s.VKnots.Count; j++)
-            if (s.VMultiplicities[j] < q)
-            {
-                Cancellation.ThrowIfRequested(cancellation);
-                s.InsertVKnot(s.VKnots[j], q, 0, false);
-            }
-        var (ku, kv) = (s.UKnots.ToArray(), s.VKnots.ToArray());
-        if (s.UMultiplicities[0] != p + 1 || s.UMultiplicities[^1] != p + 1 || s.VMultiplicities[0] != q + 1 || s.VMultiplicities[^1] != q + 1)
+        else
         {
-            refused = "the surface couldn't be cut into its Bézier patches";
-            return null;
+            var s = new BSplineSurface(given);
+            s.Segment(ka, kb, kc, kd);
+            if (s.IsUPeriodic || s.IsVPeriodic)
+            {
+                refused = "the surface couldn't be cut into its Bézier patches";
+                return null;
+            }
+            (p, q) = (s.UDegree, s.VDegree);
+            // Each insertion copies every pole, so a surface of many knots takes seconds here: the caller's cancellation is
+            // heard at each (decision 95902)
+            Cancellation.ThrowIfRequested(cancellation);
+            for (int i = 1; i + 1 < s.UKnots.Count; i++)
+                if (s.UMultiplicities[i] < p)
+                {
+                    Cancellation.ThrowIfRequested(cancellation);
+                    s.InsertUKnot(s.UKnots[i], p, 0, false);
+                }
+            for (int j = 1; j + 1 < s.VKnots.Count; j++)
+                if (s.VMultiplicities[j] < q)
+                {
+                    Cancellation.ThrowIfRequested(cancellation);
+                    s.InsertVKnot(s.VKnots[j], q, 0, false);
+                }
+            (ku, kv) = (s.UKnots.ToArray(), s.VKnots.ToArray());
+            if (s.UMultiplicities[0] != p + 1 || s.UMultiplicities[^1] != p + 1 || s.VMultiplicities[0] != q + 1 || s.VMultiplicities[^1] != q + 1)
+            {
+                refused = "the surface couldn't be cut into its Bézier patches";
+                return null;
+            }
+            var points = s.ControlPoints;
+            var weights = s.Weights;
+            (nu, nv) = (s.UControlPointCount, s.VControlPointCount);
+            at = (i, j) => (points[i, j], weights[i, j]);
+            read = conversion;
         }
-        var points = s.ControlPoints;
-        var weights = s.Weights;
-        var (nu, nv) = (s.UControlPointCount, s.VControlPointCount);
         if (nu != (ku.Length - 1) * p + 1 || nv != (kv.Length - 1) * q + 1)
         {
             refused = "the surface couldn't be cut into its Bézier patches";
@@ -304,8 +323,7 @@ internal sealed partial class FaceFoldProof
         for (int i = 0; i < nu; i++)
             for (int j = 0; j < nv; j++)
             {
-                var pt = points[i, j];
-                var w = weights[i, j];
+                var (pt, w) = at(i, j);
                 if (!(w > 0) || !double.IsFinite(w) || !double.IsFinite(pt.X) || !double.IsFinite(pt.Y) || !double.IsFinite(pt.Z))
                 {
                     refused = "a weight isn't positive or a pole isn't finite";
@@ -316,7 +334,7 @@ internal sealed partial class FaceFoldProof
             }
         // Kerf (decision 98201): the poles' relative bound as read (ReadRelative); then the end spans cut down to the
         // rectangle, each cut's t stepped outward until the exact cut is at or past the bound, its pieces' bound the cut's
-        var error = ReadRelative(conversion, poleScale, largestPoint);
+        var error = ReadRelative(read, poleScale, largestPoint);
         if (!wholeU && Narrowed(true, p, ku, u0, u1) is { } refusedU)
         {
             refused = refusedU;
