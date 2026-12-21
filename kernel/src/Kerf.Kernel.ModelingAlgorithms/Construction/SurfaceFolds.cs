@@ -25,13 +25,17 @@ namespace Kerf.Construction;
 /// more than 60° are halved, the half that turns more kept, fifteen times: a surface that only bends hard turns by less and
 /// less as the samples close in, one that folds turns over at the last. A point between them where the
 /// derivatives vanish is a pinch. A plane, a cylinder, a cone, a sphere and a torus don't fold.</item>
-/// <item>A crossing: the grids' cells two samples each way as triangles, and the planes' faces as triangles, each tested against the others' for
+/// <item>A crossing: a grid of each face spread by its shape (decision 99401, placeholder: by its normal's turning, not its
+/// knots, so that a face is sampled alike at every size and place), its cells two samples each way as triangles, and the
+/// planes' faces as triangles, each tested against the others' for
 /// an edge passing through. A cell's neighbours are left out, and between faces that meet (a face and itself among them, at
 /// a closed face's seam) the cells along their boundaries, where their chords touch without the surfaces crossing. A crossing found is confirmed on both cells sampled six times finer, so a crossing
 /// of chords that the surfaces don't make (two walls closer than a cell's sag) isn't taken, and then on the surfaces
 /// themselves (decision 98401, placeholder): they must meet near it inside both faces, off the edges the faces share, or
 /// one must pass from one side of the other to the other there, or along the band where the two nearly touch, by more than
-/// the tolerance policy's value for the shape and the faces' and those edges' tolerances.</item>
+/// the tolerance policy's value for the shape and the faces' and those edges' tolerances. Cells whose triangles come within
+/// their sags of each other without crossing, facing, are asked too, by the least height of one surface above the other
+/// (decision 99401, placeholder): triangles of tubes overlapping by less than their sag don't cross.</item>
 /// <item>For a ruled loft, whose planes and ruled patches mesh cheaply, a coarse mesh of it (2% of its size, an angle of 1)
 /// tested for triangles that cross and share no point: a ruled ring of five hexagons crossed itself where no grid saw.</item>
 /// <item>After these and the loft's other checks, for a loft they all pass, its sections as it matched them
