@@ -11,7 +11,7 @@ namespace Kerf.Kernel.DrawLite.Tests;
 
 /// <summary>
 /// Lane KMU: OCCT corpus cases whose results Kerf makes stated edges closer to their faces than they are (the assurance
-/// gate's ledger, decision 99301). Each result's every edge on a face is now within its tolerance by the every-span measure
+/// gate's ledger, lane GATE). Each result's every edge on a face is now within its tolerance by the every-span measure
 /// (decision 97001) and by the proof where it decides (<see cref="EdgeFigures.Of"/>: never AtLeast, a point proved past
 /// the tolerance), the case's status unchanged or recorded.
 /// </summary>
