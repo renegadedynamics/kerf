@@ -31,7 +31,8 @@ internal static class Gate
         string? aFailure = s_audited.GetOrAdd(theCase, _ => new Lazy<string?>(() =>
         {
             AssuranceGate.Audit anAudit = null!;
-            anAudit = new AssuranceGate.Audit("reliability/" + theCase, theTime is { } aTime ? () => aTime + anAudit.Time : null);
+            anAudit = new AssuranceGate.Audit("reliability/" + theCase, theTime is { } aTime ? () => aTime + anAudit.Time : null,
+                                              AssuranceGate.RowsOf("reliability/" + theCase));
             anAudit.Observe(theOperation, "result", theResult);
             return AssuranceGate.Failure(anAudit);
         })).Value;

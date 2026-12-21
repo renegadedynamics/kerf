@@ -79,51 +79,103 @@ internal static class AssuranceGate
     /// <param name="Command">The command (or operation) that made the result the edge was first audited in.</param>
     /// <param name="Variable">The variable (or result's name) it was bound to.</param>
     /// <param name="Edge">The edge's index (1-based) among the result's edges that bound faces.</param>
-    /// <param name="At">The middle of its 3D curve, to know it again where indices shift.</param>
-    public sealed record Understatement(string Case, string Command, string Variable, int Edge, Point3D At, double Stated, double Found, string Basis)
+    /// <param name="At">The middle of its 3D curve: the edge's identity in the ledger (the index is only a hint).</param>
+    /// <param name="Found">The distance found: for AtLeast, a point proved that far (a lower bound of the largest, not the
+    /// largest); for Measured, the largest found on every knot span.</param>
+    /// <param name="Origin">Where the row comes from (<see cref="Origins"/>): "input", an edge as a file read gave it;
+    /// "inherited", an edge a later result kept from a read (the same middle and stated tolerance as an input row of the
+    /// case); "made", an edge of a result Kerf made. Empty in an audit's findings.</param>
+    public sealed record Understatement(string Case, string Command, string Variable, int Edge, Point3D At, double Stated, double Found, string Basis,
+                                        string Origin = "")
     {
-        /// <summary>How many times its tolerance the edge's distance is.</summary>
+        /// <summary>How many times its tolerance the distance found is: a proved lower bound where the basis is AtLeast.</summary>
         public double Ratio => Found / Math.Max(Stated, double.Epsilon);
 
         public string ToRow() => string.Join('\t', Case, Command, Variable, Edge.ToString(CultureInfo.InvariantCulture),
             At.X.ToString("G9", CultureInfo.InvariantCulture), At.Y.ToString("G9", CultureInfo.InvariantCulture), At.Z.ToString("G9", CultureInfo.InvariantCulture),
-            Stated.ToString("R", CultureInfo.InvariantCulture), Found.ToString("R", CultureInfo.InvariantCulture), Basis);
+            Stated.ToString("R", CultureInfo.InvariantCulture), Found.ToString("R", CultureInfo.InvariantCulture), Basis, Origin);
 
         public static Understatement FromRow(string theRow)
         {
             string[] f = theRow.Split('\t');
-            if (f.Length != 10)
+            if (f.Length != 11)
             {
-                throw new FormatException($"{LedgerName}: a row has {f.Length} columns, not 10: {theRow}");
+                throw new FormatException($"{LedgerName}: a row has {f.Length} columns, not 11: {theRow}");
             }
 
             static double D(string s) => double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
-            return new Understatement(f[0], f[1], f[2], int.Parse(f[3], CultureInfo.InvariantCulture), new Point3D(D(f[4]), D(f[5]), D(f[6])), D(f[7]), D(f[8]), f[9]);
+            return new Understatement(f[0], f[1], f[2], int.Parse(f[3], CultureInfo.InvariantCulture), new Point3D(D(f[4]), D(f[5]), D(f[6])), D(f[7]), D(f[8]), f[9], f[10]);
         }
 
+        /// <summary>Whether <paramref name="theOther"/>'s middle is this row's, within a millionth of its size (the G9 of the file).</summary>
+        public bool SameEdge(Point3D theOther) => SameMiddle(At, theOther);
+
+        /// <summary>Whether this row is of <paramref name="theFound"/>'s edge: the same case, command and variable (a variable a
+        /// shape-fix command rebinds holds another result), and the same middle; the index alone never makes the same edge.</summary>
+        public bool IsOf(Understatement theFound) =>
+            Case == theFound.Case && Command == theFound.Command && Variable == theFound.Variable && SameEdge(theFound.At);
+
         /// <summary>
-        /// Whether this row of the ledger covers <paramref name="theFound"/>: the same case, command and variable (a variable
-        /// rebound by a shape-fix command names another result), the same edge (by
-        /// index, or by its middle within a millionth of its size where indices shift), and no worse (its ratio at most this
-        /// row's, by a millionth for rounding). A change that raises a stated tolerance honestly or finds a smaller distance
-        /// only lowers the ratio; one that finds a larger distance (a denser measure) is a finding, not covered.
+        /// Whether this row of the ledger covers <paramref name="theFound"/>: of its edge (<see cref="IsOf"/>) and no worse (its
+        /// ratio at most this row's, by a millionth for rounding). A change that raises a stated tolerance honestly or finds a
+        /// smaller distance only lowers the ratio; one that finds a larger distance (a denser measure) is a finding, not covered.
+        /// <see cref="Judge"/> matches rows to findings one to one.
         /// </summary>
-        public bool Covers(Understatement theFound) =>
-            Case == theFound.Case && Command == theFound.Command && Variable == theFound.Variable
-            && (Edge == theFound.Edge || At.DistanceTo(theFound.At) <= 1e-6 * Math.Max(1, Math.Max(Math.Abs(At.X), Math.Max(Math.Abs(At.Y), Math.Abs(At.Z)))))
-            && theFound.Ratio <= Ratio * (1 + 1e-6);
+        public bool Covers(Understatement theFound) => IsOf(theFound) && theFound.Ratio <= Ratio * (1 + 1e-6);
     }
 
-    public const string Header = "case\tcommand\tvariable\tedge\tx\ty\tz\tstated\tfound\tbasis";
+    /// <summary>The origins of ledger rows: "input" (in <see cref="InputsName"/>), "inherited" and "made".</summary>
+    public static readonly string[] Origins = ["input", "inherited", "made"];
 
-    private static readonly Lazy<IReadOnlyList<Understatement>> s_ledger = new(() =>
+    // Two middles of one edge: within a millionth of the larger coordinate (the ledger's G9, with room)
+    private static bool SameMiddle(Point3D a, Point3D b) =>
+        a.DistanceTo(b) <= 1e-6 * Math.Max(1, Math.Max(Math.Abs(a.X), Math.Max(Math.Abs(a.Y), Math.Abs(a.Z))));
+
+    public const string Header = "case\tcommand\tvariable\tedge\tx\ty\tz\tstated\tfound\tbasis\torigin";
+
+    /// <summary>The ledger of the edges file reads gave (origin "input"), apart: what Kerf makes is <see cref="LedgerName"/>'s.</summary>
+    public const string InputsName = "assurance-inputs.tsv";
+
+    /// <summary>The pinned counts of edges each case's audit skips, by the reason (decision 99301, the review's F4).</summary>
+    public const string SkippedName = "assurance-skipped.tsv";
+
+    private static IReadOnlyList<Understatement> ReadFile(string theName)
     {
-        string aPath = Path.Combine(AppContext.BaseDirectory, LedgerName);
-        return File.Exists(aPath) ? Read(File.ReadAllLines(aPath)) : throw new FileNotFoundException($"No {LedgerName} beside the tests", aPath);
+        string aPath = Path.Combine(AppContext.BaseDirectory, theName);
+        return File.Exists(aPath) ? Read(File.ReadAllLines(aPath)) : throw new FileNotFoundException($"No {theName} beside the tests", aPath);
+    }
+
+    private static readonly Lazy<IReadOnlyList<Understatement>> s_made = new(() => ReadFile(LedgerName));
+    private static readonly Lazy<IReadOnlyList<Understatement>> s_inputs = new(() => ReadFile(InputsName));
+    private static readonly Lazy<ILookup<string, Understatement>> s_byCase = new(() => Ledger.ToLookup(r => r.Case, StringComparer.Ordinal));
+
+    /// <summary>The rows of what Kerf made and kept (origins "made" and "inherited": kernel/tests/Shared/assurance-understated.tsv).</summary>
+    public static IReadOnlyList<Understatement> Made => s_made.Value;
+
+    /// <summary>The rows of what file reads gave (origin "input": kernel/tests/Shared/assurance-inputs.tsv).</summary>
+    public static IReadOnlyList<Understatement> Inputs => s_inputs.Value;
+
+    /// <summary>The ledger: every understatement known, one row each, both files.</summary>
+    public static IReadOnlyList<Understatement> Ledger => [.. Made, .. Inputs];
+
+    /// <summary>The ledger's rows of a case.</summary>
+    public static IReadOnlyList<Understatement> RowsOf(string theCase) => [.. s_byCase.Value[theCase]];
+
+    private static readonly Lazy<IReadOnlyDictionary<(string Case, string Reason), int>> s_skipped = new(() =>
+    {
+        string aPath = Path.Combine(AppContext.BaseDirectory, SkippedName);
+        var aPins = new Dictionary<(string, string), int>();
+        foreach (string aLine in File.ReadAllLines(aPath).Where(l => l.Length > 0 && !l.StartsWith('#')).Skip(1))
+        {
+            string[] f = aLine.Split('\t');
+            aPins[(f[0], f[1])] = int.Parse(f[2], CultureInfo.InvariantCulture);
+        }
+
+        return aPins;
     });
 
-    /// <summary>The ledger: every understatement known, one row each (kernel/tests/Shared/assurance-understated.tsv).</summary>
-    public static IReadOnlyList<Understatement> Ledger => s_ledger.Value;
+    /// <summary>The pinned skip counts, by case and reason (<see cref="SkippedName"/>).</summary>
+    public static IReadOnlyDictionary<(string Case, string Reason), int> SkippedPins => s_skipped.Value;
 
     /// <summary>The ledger's rows of <paramref name="theLines"/> (its header first, '#' lines comments).</summary>
     public static IReadOnlyList<Understatement> Read(IEnumerable<string> theLines)
@@ -145,13 +197,17 @@ internal static class AssuranceGate
     /// case's own (<see cref="AllowanceShare"/> of it and <see cref="AllowanceFloor"/>, decision 99301); null (or
     /// <see cref="IsFull"/>) for no bound. Past the allowance, an edge the screen didn't flag isn't audited and is counted
     /// (<see cref="OverBudget"/>); a flagged edge is always audited.</param>
-    public sealed class Audit(string theCase, Func<TimeSpan>? theRunClock = null)
+    /// <param name="theKnown">The ledger's rows of the case: an edge one of them is of is audited whatever the allowance, its time
+    /// outside it, as the flagged edges' is (the review's F2: else the known understatements use the allowance up).</param>
+    public sealed class Audit(string theCase, Func<TimeSpan>? theRunClock = null, IReadOnlyList<Understatement>? theKnown = null)
     {
+        // The time the always-audits took (flagged, known): outside the allowance
+        private TimeSpan myAlwaysTime;
+        private readonly Dictionary<(string Command, string Variable), List<Point3D>> myAuditedAt = [];
 
         private readonly HashSet<(Shape Edge, Shape Face)> mySeen = new(PairComparer.Instance);
         private readonly List<Understatement> myFound = [];
         private readonly List<(Edge Edge, List<Face> Faces)> myFoundEdges = [];
-        private readonly HashSet<(string Command, string Variable, int Edge)> myAudited = [];
         private readonly Dictionary<string, int> mySkipped = new(StringComparer.Ordinal);
         private readonly Stopwatch myClock = new();
         // The edges the screen passed whose audit was begun: what EdgeLimit counts
@@ -202,7 +258,16 @@ internal static class AssuranceGate
 
         /// <summary>Whether the edge (the command and variable that first held it, its index there) was audited: a ledger row of
         /// it not found is gone.</summary>
-        public bool WasAudited(string theCommand, string theVariable, int theEdge) => myAudited.Contains((theCommand, theVariable, theEdge));
+        public bool WasAudited(string theCommand, string theVariable, Point3D theMiddle) =>
+            myAuditedAt.TryGetValue((theCommand, theVariable), out List<Point3D>? aMiddles) && aMiddles.Any(m => SameMiddle(m, theMiddle));
+
+        /// <summary>The middles of the edges audited (given a figure) in what <paramref name="theCommand"/> bound to
+        /// <paramref name="theVariable"/>.</summary>
+        public IReadOnlyList<Point3D> AuditedAt(string theCommand, string theVariable) =>
+            myAuditedAt.TryGetValue((theCommand, theVariable), out List<Point3D>? aMiddles) ? aMiddles : [];
+
+        /// <summary>The edges audited whatever the allowance because a ledger row is of them.</summary>
+        public int Known { get; private set; }
 
         /// <summary>
         /// Audits <paramref name="theShape"/>, the result <paramref name="theCommand"/> bound to <paramref name="theVariable"/>:
@@ -290,10 +355,12 @@ internal static class AssuranceGate
             Results++;
             // The screen's worst first (stable, so the order is the same on any run): the flagged, up to AlwaysLimit of them a
             // case, whatever the time; then the rest, nearest their tolerance first, while the allowance lasts
+            List<Understatement> aKnownHere = theKnown is null ? [] : [.. theKnown.Where(r => r.Command == theCommand && r.Variable == theVariable)];
             foreach (var (anIndex, anEdge, aFaces, aRatio) in aToAudit.OrderByDescending(e => e.Ratio))
             {
                 bool isFlagged = aRatio > 1;
-                bool isAlways = isFlagged && (IsFull || theRunClock is null || Flagged < AlwaysLimit);
+                bool isKnown = aKnownHere.Count > 0 && Middle(anEdge) is var aMiddle && aKnownHere.Any(r => r.SameEdge(aMiddle));
+                bool isAlways = isKnown || isFlagged && (IsFull || theRunClock is null || Flagged < AlwaysLimit);
                 if (!isAlways && myOthers >= EdgeLimit)
                 {
                     Unaudited++;
@@ -303,8 +370,9 @@ internal static class AssuranceGate
                 TimeSpan? aLeft = null;
                 if (!isAlways && theRunClock is not null && !IsFull)
                 {
-                    // the share of the case's own time so far (its time less the audit's), less what the audit took
-                    aLeft = AllowanceShare * (theRunClock() - myClock.Elapsed) + AllowanceFloor - myClock.Elapsed;
+                    // the share of the case's own time so far (its time less the audit's), less what the audit took past the
+                    // always-audits (theirs is outside it)
+                    aLeft = AllowanceShare * (theRunClock() - myClock.Elapsed) + AllowanceFloor - (myClock.Elapsed - myAlwaysTime);
                     if (aLeft <= TimeSpan.Zero)
                     {
                         OverBudget++;
@@ -312,7 +380,11 @@ internal static class AssuranceGate
                     }
                 }
 
-                if (isAlways)
+                if (isKnown)
+                {
+                    Known++;
+                }
+                else if (isAlways)
                 {
                     Flagged++;
                 }
@@ -328,6 +400,7 @@ internal static class AssuranceGate
 
                 Result<EdgeFigure> aMade;
                 long aStart = Stopwatch.GetTimestamp();
+                using var anAlways = new AlwaysTimer(this, isAlways, aStart);
                 using var aLimit = aLeft is { } aRemaining ? new CancellationTokenSource(aRemaining) : null;
                 try
                 {
@@ -381,7 +454,12 @@ internal static class AssuranceGate
                 }
 
                 Edges++;
-                myAudited.Add((theCommand, theVariable, anIndex));
+                if (!myAuditedAt.TryGetValue((theCommand, theVariable), out List<Point3D>? anAt))
+                {
+                    myAuditedAt[(theCommand, theVariable)] = anAt = [];
+                }
+
+                anAt.Add(Middle(anEdge));
                 if (Stopwatch.GetElapsedTime(aStart) is { TotalMilliseconds: > SlowMilliseconds } aSlow)
                 {
                     mySlow.Add((theCommand, theVariable, anIndex, aSlow, aFigure.Distance.Basis.ToString(), aFigure.Reason ?? ""));
@@ -401,10 +479,22 @@ internal static class AssuranceGate
             }
         }
 
+        // Adds an always-audit's time to myAlwaysTime when it ends, however it ends
+        private readonly struct AlwaysTimer(Audit theAudit, bool isAlways, long theStart) : IDisposable
+        {
+            public void Dispose()
+            {
+                if (isAlways)
+                {
+                    theAudit.myAlwaysTime += Stopwatch.GetElapsedTime(theStart);
+                }
+            }
+        }
+
         /// <summary>A line of the audit's counts.</summary>
         public string Summary()
             => string.Create(CultureInfo.InvariantCulture,
-                $"{Results} results, {Edges} edges audited ({Proved} proved, {Flagged} flagged by the screen, {Near} near), {myFound.Count} understated, "
+                $"{Results} results, {Edges} edges audited ({Proved} proved, {Flagged} flagged by the screen, {Known} known to the ledger, {Near} near), {myFound.Count} understated, "
                 + $"{OverBudget} past the time allowance, {Unaudited} past the limit of {EdgeLimit}, "
                 + $"{mySkipped.Values.Sum()} skipped{(mySkipped.Count > 0 ? " (" + string.Join("; ", mySkipped.Select(s => $"{s.Value}: {s.Key}")) + ")" : "")}, "
                 + $"{Time.TotalMilliseconds:F0} ms");
@@ -490,17 +580,80 @@ internal static class AssuranceGate
 
     /// <summary>
     /// The ledger's verdict on an audit: the understatements it found that no row covers (new, or worse than their rows), and
-    /// the rows of its case whose edges it audited and didn't find understated (gone: the ledger is to shrink).
+    /// the rows of its case whose edges it audited and didn't find understated (gone: the ledger is to shrink). Rows are matched
+    /// to findings one to one, by edge (<see cref="Understatement.IsOf"/>: its middle; the index breaks ties), so one row never
+    /// covers two edges.
     /// </summary>
     public static (List<Understatement> Uncovered, List<Understatement> Gone) Judge(Audit theAudit, IReadOnlyList<Understatement>? theLedger = null,
                                                                                    bool theGoneCounts = true)
     {
-        List<Understatement> aRows = [.. (theLedger ?? Ledger).Where(r => r.Case == theAudit.Case)];
-        List<Understatement> anUncovered = [.. theAudit.Found.Where(f => !aRows.Any(r => r.Covers(f)))];
+        List<Understatement> aRows = [.. theLedger is null ? RowsOf(theAudit.Case) : theLedger.Where(r => r.Case == theAudit.Case)];
+        return Judge(theAudit.Found, theAudit.WasAudited, aRows, theGoneCounts);
+    }
+
+    /// <summary><see cref="Judge(Audit, IReadOnlyList{Understatement}?, bool)"/> on findings and rows given.</summary>
+    public static (List<Understatement> Uncovered, List<Understatement> Gone) Judge(IReadOnlyList<Understatement> theFound,
+        Func<string, string, Point3D, bool> theWasAudited, IReadOnlyList<Understatement> aRows, bool theGoneCounts = true)
+    {
+        bool[] isUsed = new bool[aRows.Count];
+        var anUncovered = new List<Understatement>();
+        foreach (Understatement f in theFound)
+        {
+            int aMatch = -1;
+            for (int k = 0; k < aRows.Count; k++)
+            {
+                if (!isUsed[k] && aRows[k].IsOf(f) && (aMatch < 0 || aRows[k].Edge == f.Edge && aRows[aMatch].Edge != f.Edge))
+                {
+                    aMatch = k;
+                }
+            }
+
+            if (aMatch < 0)
+            {
+                anUncovered.Add(f);
+                continue;
+            }
+
+            isUsed[aMatch] = true;
+            if (!aRows[aMatch].Covers(f))
+            {
+                anUncovered.Add(f);
+            }
+        }
+
         List<Understatement> aGone = theGoneCounts
-            ? [.. aRows.Where(r => theAudit.WasAudited(r.Command, r.Variable, r.Edge) && !theAudit.Found.Any(f => f.Command == r.Command && f.Variable == r.Variable && (f.Edge == r.Edge || r.Covers(f))))]
+            ? [.. aRows.Where((r, k) => !isUsed[k] && theWasAudited(r.Command, r.Variable, r.At))]
             : [];
         return (anUncovered, aGone);
+    }
+
+    /// <summary>
+    /// The skips the pins don't allow: a reason a case's audit skipped more edges for than <see cref="SkippedName"/> pins (a
+    /// change that makes a figure fail or throw, or drops a curve on a face, fails the gate), or, where the audit was complete,
+    /// fewer (the pin is to come down).
+    /// </summary>
+    public static List<string> SkipsBeyondPins(Audit theAudit, IReadOnlyDictionary<(string Case, string Reason), int>? thePins = null)
+    {
+        IReadOnlyDictionary<(string Case, string Reason), int> aPins = thePins ?? SkippedPins;
+        var aWrong = new List<string>();
+        foreach ((string aReason, int aCount) in theAudit.Skipped)
+        {
+            int aPinned = aPins.GetValueOrDefault((theAudit.Case, aReason));
+            if (aCount > aPinned || aCount < aPinned && theAudit.IsComplete)
+            {
+                aWrong.Add($"{theAudit.Case}\t{aReason}\t{aCount} (pinned {aPinned})");
+            }
+        }
+
+        if (theAudit.IsComplete)
+        {
+            foreach (KeyValuePair<(string Case, string Reason), int> aPin in aPins.Where(p => p.Key.Case == theAudit.Case && !theAudit.Skipped.ContainsKey(p.Key.Reason)))
+            {
+                aWrong.Add($"{aPin.Key.Case}\t{aPin.Key.Reason}\t0 (pinned {aPin.Value})");
+            }
+        }
+
+        return aWrong;
     }
 
     /// <summary>The verdict in words, or null where the ledger covers the audit exactly.</summary>
@@ -510,7 +663,8 @@ internal static class AssuranceGate
     public static string? Failure(Audit theAudit, IReadOnlyList<Understatement>? theLedger = null, bool theGoneCounts = true)
     {
         (List<Understatement> anUncovered, List<Understatement> aGone) = Judge(theAudit, theLedger, theGoneCounts);
-        if (anUncovered.Count == 0 && aGone.Count == 0)
+        List<string> aSkips = theLedger is null ? SkipsBeyondPins(theAudit) : [];
+        if (anUncovered.Count == 0 && aGone.Count == 0 && aSkips.Count == 0)
         {
             return null;
         }
@@ -531,6 +685,15 @@ internal static class AssuranceGate
             foreach (Understatement r in aGone.Take(20))
             {
                 aText.Append(CultureInfo.InvariantCulture, $"  {r.ToRow()}\n");
+            }
+        }
+
+        if (aSkips.Count > 0)
+        {
+            aText.Append(CultureInfo.InvariantCulture, $"edges skipped other than {SkippedName} pins (case, reason, count): a figure that fails, throws or finds no curve on a face is no audit:\n");
+            foreach (string aSkip in aSkips.Take(20))
+            {
+                aText.Append(CultureInfo.InvariantCulture, $"  {aSkip}\n");
             }
         }
 

@@ -26,6 +26,8 @@ public class AssuranceCoverageTests(ITestOutputHelper output)
 
     private const string Unstated = "unstated";
     private const string NoFigures = "states-no-figures";
+    // A member the sweep couldn't call with its stand-ins, or whose every call failed: not judged (the review's F5)
+    private const string Unjudged = "unjudged";
 
     private static string LedgerPath => Path.Combine(AppContext.BaseDirectory, "Reference", "Assurance", "assurance-missing.tsv");
 
@@ -126,9 +128,13 @@ public class AssuranceCoverageTests(ITestOutputHelper output)
                 found.Add((name, kind));
         }
 
+        // The members never judged are listed too: a new member the sweep can't judge fails until it is judged or listed
+        foreach (string member in members.Where(m => !judged.Contains(m)))
+            found.Add((member, Unjudged));
+
         var ledger = Ledger();
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"{members.Count} members, {judged.Count} judged in {calls} calls; {found.Count(f => f.Kind == Unstated)} read unstated, {found.Count(f => f.Kind == NoFigures)} state no figures; ledger {ledger.Count} rows"));
+            $"{members.Count} members, {judged.Count} judged in {calls} calls; {found.Count(f => f.Kind == Unstated)} read unstated, {found.Count(f => f.Kind == NoFigures)} state no figures, {found.Count(f => f.Kind == Unjudged)} unjudged; ledger {ledger.Count} rows"));
         if (Environment.GetEnvironmentVariable("KERF_COVERAGE_LIST") is { Length: > 0 })
             foreach (var (member, kind) in found)
                 output.WriteLine($"{member}\t{kind}");
@@ -142,7 +148,7 @@ public class AssuranceCoverageTests(ITestOutputHelper output)
         Assert.True(missing.Count == 0, "Objects made with no assurance a step stated, not in assurance-missing.tsv:" + (char)10
                                         + string.Join((char)10, missing.Select(m => $"{m.Member}\t{m.Kind}")));
         // Rows of members judged that no longer read so: the ledger only shrinks, take them out
-        var gone = ledger.Where(r => judged.Contains(r.Member) && !found.Contains(r)).ToList();
+        var gone = ledger.Where(r => !found.Contains(r) && (judged.Contains(r.Member) || !members.Contains(r.Member))).ToList();
         Assert.True(gone.Count == 0, "Rows of assurance-missing.tsv whose members now state their assurance (take them out):" + (char)10
                                      + string.Join((char)10, gone.Select(m => $"{m.Member}\t{m.Kind}")));
         Assert.True(ledger.Count <= PinnedRows, $"assurance-missing.tsv has {ledger.Count} rows, more than the {PinnedRows} pinned: it only shrinks");

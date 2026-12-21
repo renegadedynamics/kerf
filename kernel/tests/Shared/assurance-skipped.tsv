@@ -1,0 +1,5 @@
+# Each case's count of edges its audit skipped, by the reason (nothing to audit, a figure that failed or threw, no curve on a
+# face to measure, an infinite range): pinned so that a change making EdgeFigures fail, throw or lose a curve on a face fails
+# the gate (the review's F4). More than pinned fails; fewer fails where the audit was complete (lower the pin). Rebuilt by
+# kernel/tools/assurance-ledger-merge.py.
+case	reason	count

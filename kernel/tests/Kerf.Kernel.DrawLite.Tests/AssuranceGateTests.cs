@@ -20,20 +20,43 @@ public class AssuranceGateTests(ITestOutputHelper output)
     /// The ledger's rows when this was last lowered: the ledger only shrinks, so a change that adds a row must raise this,
     /// in view of its review. Lower it as rows go.
     /// </summary>
-    internal const int PinnedRows = 1121;
+    internal const int PinnedRows = 114;
+
+    /// <summary>The inputs ledger's rows (<see cref="AssuranceGate.InputsName"/>) when it was last lowered: likewise.</summary>
+    internal const int PinnedInputRows = 1007;
 
     [Fact]
-    public void The_ledger_reads_holds_only_understatements_once_each_and_only_shrinks()
+    public void The_ledgers_read_hold_only_understatements_once_each_by_origin_and_only_shrink()
     {
+        IReadOnlyList<AssuranceGate.Understatement> aMade = AssuranceGate.Made, anInputs = AssuranceGate.Inputs;
+        output.WriteLine($"{aMade.Count(r => r.Origin == "made")} made, {aMade.Count(r => r.Origin == "inherited")} inherited, {anInputs.Count} inputs; "
+                         + $"{AssuranceGate.SkippedPins.Count} skip pins");
+        Assert.True(aMade.Count <= PinnedRows, $"{AssuranceGate.LedgerName} has {aMade.Count} rows, more than the {PinnedRows} pinned: it only shrinks");
+        Assert.True(anInputs.Count <= PinnedInputRows, $"{AssuranceGate.InputsName} has {anInputs.Count} rows, more than the {PinnedInputRows} pinned: it only shrinks");
         IReadOnlyList<AssuranceGate.Understatement> aRows = AssuranceGate.Ledger;
-        output.WriteLine($"{aRows.Count} rows, {aRows.Select(r => r.Case).Distinct().Count()} cases");
-        Assert.True(aRows.Count <= PinnedRows, $"{AssuranceGate.LedgerName} has {aRows.Count} rows, more than the {PinnedRows} pinned: it only shrinks");
         Assert.All(aRows, r => Assert.True(r.Found > r.Stated && r.Stated >= 0 && r.Basis is "AtLeast" or "Measured", r.ToRow()));
-        Assert.Equal(aRows.Count, aRows.Select(r => (r.Case, r.Command, r.Variable, r.Edge)).Distinct().Count());
+        Assert.All(aMade, r => Assert.Contains(r.Origin, new[] { "made", "inherited" }));
+        Assert.All(anInputs, r => Assert.Equal("input", r.Origin));
+        // an inherited row is an input row's edge kept: the same case, middle and stated tolerance; a made row isn't
+        Assert.All(aMade, r => Assert.Equal(r.Origin == "inherited",
+                                            anInputs.Any(i => i.Case == r.Case && i.SameEdge(r.At) && Math.Abs(i.Stated - r.Stated) <= 1e-9 * r.Stated)));
+        // one row an edge
+        foreach (var aSame in aRows.GroupBy(r => (r.Case, r.Command, r.Variable)))
+        {
+            List<AssuranceGate.Understatement> aGroup = [.. aSame];
+            for (int a = 0; a < aGroup.Count; a++)
+            {
+                Assert.False(aGroup.Skip(a + 1).Any(b => b.SameEdge(aGroup[a].At)), "two rows of one edge: " + aGroup[a].ToRow());
+            }
+        }
+
         // in order, so that a change to it reads as the rows it adds or takes out
-        Assert.Equal(aRows.Select(r => r.ToRow()),
-                     aRows.OrderBy(r => r.Case, StringComparer.Ordinal).ThenBy(r => r.Variable, StringComparer.Ordinal).ThenBy(r => r.Edge)
-                          .ThenBy(r => r.Command, StringComparer.Ordinal).Select(r => r.ToRow()));
+        foreach (IReadOnlyList<AssuranceGate.Understatement> aFile in new[] { aMade, anInputs })
+        {
+            Assert.Equal(aFile.Select(r => r.ToRow()),
+                         aFile.OrderBy(r => r.Case, StringComparer.Ordinal).ThenBy(r => r.Variable, StringComparer.Ordinal).ThenBy(r => r.Edge)
+                              .ThenBy(r => r.Command, StringComparer.Ordinal).Select(r => r.ToRow()));
+        }
     }
 
     // Two crossed cylinders fused: fitted section edges (EdgeFiguresTests' Crossed), in Draw's words
@@ -99,14 +122,15 @@ public class AssuranceGateTests(ITestOutputHelper output)
         Assert.Null(AssuranceGate.Failure(anAudit, aLedger));
 
         // a row of an edge the audit audited and found within its tolerance is gone: the ledger is to shrink
-        int anHonest = Enumerable.Range(1, 200).First(k => anAudit.WasAudited("bfuse", "r", k) && !anAudit.Found.Any(f => f.Edge == k));
-        AssuranceGate.Understatement aStale = aLedger[0] with { Command = "bfuse", Edge = anHonest, At = new Point3D(1e6, 0, 0) };
+        Point3D anHonest = anAudit.AuditedAt("bfuse", "r").First(m => !anAudit.Found.Any(f => f.At.DistanceTo(m) < 1e-6));
+        AssuranceGate.Understatement aStale = aLedger[0] with { Command = "bfuse", Edge = 999, At = anHonest };
         string? aGone = AssuranceGate.Failure(anAudit, [.. aLedger, aStale]);
         Assert.NotNull(aGone);
         Assert.Contains("no longer found", aGone, StringComparison.Ordinal);
         // unless the run was stopped part way; and a row of an edge not audited (past the allowance, another variable) isn't
         Assert.Null(AssuranceGate.Failure(anAudit, [.. aLedger, aStale], theGoneCounts: false));
         Assert.Null(AssuranceGate.Failure(anAudit, [.. aLedger, aStale with { Variable = "unaudited" }]));
+        Assert.Null(AssuranceGate.Failure(anAudit, [.. aLedger, aStale with { At = new Point3D(1e6, 0, 0) }]));
     }
 
     [Fact]
@@ -117,8 +141,10 @@ public class AssuranceGateTests(ITestOutputHelper output)
         Assert.True(aRow.Covers(aRow));
         // indices shifted (healing that splits an edge before it), the same middle
         Assert.True(aRow.Covers(aRow with { Edge = 9 }));
-        // another edge, elsewhere
+        // another edge, elsewhere, at another index or the same one (the review's F1: bug27015's row n 13 covered an edge 50 mm
+        // away by its index)
         Assert.False(aRow.Covers(aRow with { Edge = 9, At = new Point3D(10, 20, 31) }));
+        Assert.False(aRow.Covers(aRow with { At = new Point3D(60, -30, 80), Stated = 1e-5, Found = 2e-5 }));
         // a tolerance raised honestly (lane SFX) or a distance found smaller: the ratio falls
         Assert.True(aRow.Covers(aRow with { Stated = 2e-7 }));
         Assert.True(aRow.Covers(aRow with { Found = 2e-7, Basis = "Measured" }));
@@ -263,5 +289,49 @@ public class AssuranceGateTests(ITestOutputHelper output)
         }
 
         return aLargest;
+    }
+
+    [Fact]
+    public void Rows_match_findings_one_to_one_by_middle_and_an_index_collision_is_a_new_edge()
+    {
+        // the review's collision: a row of bug27015's kind, and a new edge at its index 50 mm away
+        var aRow = new AssuranceGate.Understatement("bugs/modalg_6/bug27015", "brestore", "n", 13, new Point3D(1, 2, 3), 1e-7, 1e-5, "AtLeast", "input");
+        AssuranceGate.Understatement anElsewhere = aRow with { At = new Point3D(51, -48, 53), Stated = 1e-5, Found = 2e-5, Origin = "" };
+        static bool None(string c, string v, Point3D m) => false;
+        (List<AssuranceGate.Understatement> anUncovered, _) = AssuranceGate.Judge([anElsewhere], None, [aRow]);
+        Assert.Single(anUncovered);
+        // the row's own edge, and a second finding at the same middle: one row covers one of them only
+        AssuranceGate.Understatement anOwn = aRow with { Origin = "" };
+        (anUncovered, _) = AssuranceGate.Judge([anOwn, anOwn with { Edge = 14 }], None, [aRow]);
+        Assert.Single(anUncovered);
+        // two rows, two findings: both covered, the index breaking the tie
+        (anUncovered, List<AssuranceGate.Understatement> aGone) = AssuranceGate.Judge([anOwn, anOwn with { Edge = 14 }], (c, v, m) => true,
+                                                                                    [aRow, aRow with { Edge = 14 }]);
+        Assert.Empty(anUncovered);
+        Assert.Empty(aGone);
+    }
+
+    [Fact]
+    public void Skips_past_their_pins_fail_and_fewer_fail_only_where_the_audit_was_complete()
+    {
+        // an edge with no curve on its face is skipped: bug25971's restored face, three edges
+        DrawInterpreter anInterpreter = SharedCorpus.NewInterpreter();
+        var anAudit = new AssuranceGate.Audit("test/gate/skips");
+        anInterpreter.ShapeBound = (i, aName, aShape) => anAudit.Observe(i.CurrentCommand ?? "", aName, aShape);
+        string aPath = Directory.EnumerateFiles(DrawResourcesTests.OcctTestDataDirectory, "bug25971_a_328_1.brep", SearchOption.AllDirectories).First();
+        anInterpreter.Eval($"brestore {TclList.Quote(aPath.Replace('\\', '/'))} a");
+        output.WriteLine(anAudit.Summary());
+        Assert.Equal(3, anAudit.Skipped["no curve on a face to measure"]);
+        var aPinned = new Dictionary<(string, string), int> { [("test/gate/skips", "no curve on a face to measure")] = 3 };
+        Assert.Empty(AssuranceGate.SkipsBeyondPins(anAudit, aPinned));
+        // more than pinned: a change that loses a curve on a face
+        aPinned[("test/gate/skips", "no curve on a face to measure")] = 2;
+        Assert.Single(AssuranceGate.SkipsBeyondPins(anAudit, aPinned));
+        // fewer than pinned, the audit complete: lower the pin; a reason pinned but not met likewise
+        aPinned[("test/gate/skips", "no curve on a face to measure")] = 4;
+        Assert.Single(AssuranceGate.SkipsBeyondPins(anAudit, aPinned));
+        aPinned[("test/gate/skips", "no curve on a face to measure")] = 3;
+        aPinned[("test/gate/skips", "its figure threw: NullReferenceException")] = 1;
+        Assert.Single(AssuranceGate.SkipsBeyondPins(anAudit, aPinned));
     }
 }

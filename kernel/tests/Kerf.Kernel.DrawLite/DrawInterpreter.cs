@@ -474,7 +474,8 @@ public sealed partial class DrawInterpreter
         catch (Exception anError) when (anError is not (DrawException or TclFlowException or DrawExitException or DrawTimeoutException))
         {
             throw new DrawException($"{theArgs[0]}: {Refusal.Unwrapped(anError).Message}", theLine);
-        }        finally
+        }
+        finally
         {
             CurrentCommand = aCaller;
         }

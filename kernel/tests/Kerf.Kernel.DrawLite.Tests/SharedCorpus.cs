@@ -94,14 +94,14 @@ internal static class SharedCorpus
     /// The case run (<see cref="Timed"/>) with its assurance audit (decision 99301): every result the case binds to a
     /// variable, each edge on a face given its figure as it is bound (<see cref="DrawInterpreter.ShapeBound"/>; the case's
     /// time limit moved on by the audit's time). Null where the gate is off (<c>KERF_ASSURANCE_GATE=0</c>) or the case ran in
-    /// a process of its own (one that reads the process's memory, decision 1699): not audited, and counted so
-    /// (<see cref="AssuranceFailure"/>'s callers report it).
+    /// a process of its own (one that reads the process's memory, decision 1699): not audited, which the shard row's output
+    /// says ("not made").
     /// </summary>
     public static (DrawCaseRun Run, TimeSpan Time, AssuranceGate.Audit? Audit) Audited(DrawTestCase theCase)
         => s_runs.GetOrAdd(theCase.Id, _ => new Lazy<(DrawCaseRun, TimeSpan, AssuranceGate.Audit?)>(() =>
         {
             var aClock = Stopwatch.StartNew();
-            AssuranceGate.Audit? anAudit = AssuranceGate.IsOn ? new AssuranceGate.Audit(theCase.Id, () => aClock.Elapsed) : null;
+            AssuranceGate.Audit? anAudit = AssuranceGate.IsOn ? new AssuranceGate.Audit(theCase.Id, () => aClock.Elapsed, AssuranceGate.RowsOf(theCase.Id)) : null;
             bool isAttached = false;
             DrawCaseRun aRun = Corpus.RunAndCheck(theCase, DrawResourcesTests.ResourcesDirectory, DrawCorpusTests.DataPath,
                                                   TimeSpan.FromSeconds(DrawCorpusTests.CorpusTimeLimitSeconds), null,
@@ -124,9 +124,10 @@ internal static class SharedCorpus
         })).Value;
 
     /// <summary>
-    /// The assurance gate's verdict on the case's run (decision 99301): null where its audit found what
-    /// <c>assurance-understated.tsv</c> lists for the case and nothing more, or wasn't made; otherwise what to put right.
-    /// Rows the audit no longer finds count only where it was complete and the case wasn't stopped at its time limit.
+    /// The assurance gate's verdict on the case's run (decision 99301): null where the audit wasn't made, or where each
+    /// understatement it found is covered by a ledger row (matched one to one, by its middle), no row whose edge it audited is
+    /// left unmatched, and its skips are within the pinned counts; otherwise what to put right. A row whose edge wasn't
+    /// audited (past the allowance) is never "gone", nor is any where the case was stopped at its time limit.
     /// </summary>
     public static string? AssuranceFailure(DrawTestCase theCase)
     {
@@ -180,6 +181,12 @@ internal static class SharedCorpus
             if (theAudit is { Found.Count: > 0 })
             {
                 File.AppendAllLines(aFound, theAudit.Found.Select(f => f.ToRow()));
+            }
+
+            if (theAudit is { Skipped.Count: > 0 })
+            {
+                File.AppendAllLines(Path.Combine(aDirectory, "skipped.tsv"),
+                                    theAudit.Skipped.Select(k => string.Join('\t', theRun.Case.Id, k.Key, k.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))));
             }
 
             if (theAudit is { Slow.Count: > 0 })

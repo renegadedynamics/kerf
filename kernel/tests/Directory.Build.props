@@ -52,5 +52,7 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.Reliability.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.DrawLite.Tests'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/AssuranceGate.cs" Link="Shared/AssuranceGate.cs" />
     <None Include="$(MSBuildThisFileDirectory)Shared/assurance-understated.tsv" Link="assurance-understated.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)Shared/assurance-inputs.tsv" Link="assurance-inputs.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)Shared/assurance-skipped.tsv" Link="assurance-skipped.tsv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

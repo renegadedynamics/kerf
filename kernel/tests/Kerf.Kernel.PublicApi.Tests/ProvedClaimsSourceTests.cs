@@ -23,11 +23,20 @@ public partial class ProvedClaimsSourceTests(ITestOutputHelper output)
     [GeneratedRegex(@"FigureBasis\.Proved\b")]
     private static partial Regex Token();
 
+    // Under "using static …FigureBasis;", Proved alone: not a member of something else (AssuranceClass.Proved, x.Proved)
+    [GeneratedRegex(@"(?<![\w.])Proved\b")]
+    private static partial Regex BareToken();
+
+    [GeneratedRegex(@"^\s*using\s+static\s+(global::)?(Kerf\.)?FigureBasis\s*;")]
+    private static partial Regex UsingStatic();
+
     // Reading a basis, not claiming one: compared, or a pattern
     [GeneratedRegex(@"(\bis|\bor|\band|\bnot|\bcase|==|!=)\s*(\(\s*)?$")]
     private static partial Regex ReadBefore();
 
-    [GeneratedRegex(@"^\s*(=>|when\b|or\b|and\b|:)")]
+    // A pattern goes on with "=>", "when", "or" or "and" (a switch arm, a property pattern); a ternary's ":" goes on with
+    // its other branch, and "case X:" is read before (the review's F3)
+    [GeneratedRegex(@"^\s*(=>|when\b|or\b|and\b)")]
     private static partial Regex PatternAfter();
 
     [GeneratedRegex(@"//.*\bProof:\s*([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*)")]
@@ -55,10 +64,11 @@ public partial class ProvedClaimsSourceTests(ITestOutputHelper output)
     internal static List<(int Line, string Why)> Unnamed(string[] lines, Func<string, bool> isRoutine)
     {
         var found = new List<(int, string)>();
+        bool bare = lines.Any(l => UsingStatic().IsMatch(l));
         for (int i = 0; i < lines.Length; i++)
         {
             string code = Code(lines[i]);
-            foreach (Match m in Token().Matches(code))
+            foreach (Match m in Claims(code, bare))
             {
                 if (ReadBefore().IsMatch(code[..m.Index]) || PatternAfter().IsMatch(code[(m.Index + m.Length)..]))
                 {
@@ -88,6 +98,10 @@ public partial class ProvedClaimsSourceTests(ITestOutputHelper output)
         return found;
     }
 
+    // The tokens of a line that name the basis Proved: FigureBasis.Proved, and Proved alone under "using static FigureBasis"
+    private static IEnumerable<Match> Claims(string code, bool bare) =>
+        bare ? Token().Matches(code).Concat(BareToken().Matches(code)) : Token().Matches(code);
+
     [Fact]
     public void Every_Proved_figure_in_the_source_names_its_proof_routine()
     {
@@ -109,8 +123,9 @@ public partial class ProvedClaimsSourceTests(ITestOutputHelper output)
         var wrong = new List<string>();
         foreach ((string path, string[] lines) in sources)
         {
-            claims += lines.Count(l => Token().Matches(Code(l)).Any(m => !ReadBefore().IsMatch(Code(l)[..m.Index])
-                                                                          && !PatternAfter().IsMatch(Code(l)[(m.Index + m.Length)..])));
+            bool bare = lines.Any(l => UsingStatic().IsMatch(l));
+            claims += lines.Count(l => Claims(Code(l), bare).Any(m => !ReadBefore().IsMatch(Code(l)[..m.Index])
+                                                                       && !PatternAfter().IsMatch(Code(l)[(m.Index + m.Length)..])));
             wrong.AddRange(Unnamed(lines, names.Contains).Select(u => $"{path}:{u.Line}: {u.Why}"));
         }
 
@@ -135,6 +150,14 @@ public partial class ProvedClaimsSourceTests(ITestOutputHelper output)
         // accepted: named above or on the line, with its type
         Assert.Empty(Unnamed(["// Proof: CurveOnSurfaceProof.Of (Taylor models)", "var f = new Figure(b, FigureBasis.Proved);"], Known));
         Assert.Empty(Unnamed(["var f = new Figure(b, FigureBasis.Proved); // Proof: CurveOnSurfaceProof"], Known));
+        // a ternary's branches are claims, either side (the review's F3); "case X:" isn't
+        Assert.Single(Unnamed(["var b = ok ? FigureBasis.Proved : FigureBasis.Measured;"], Known));
+        Assert.Single(Unnamed(["var b = ok ? FigureBasis.Measured : FigureBasis.Proved;"], Known));
+        Assert.Empty(Unnamed(["switch (b) { case FigureBasis.Proved: break; }"], Known));
+        // under "using static FigureBasis", Proved alone is a claim; another type's Proved isn't
+        Assert.Single(Unnamed(["using static Kerf.FigureBasis;", "var f = new Figure(b, Proved);"], Known));
+        Assert.Empty(Unnamed(["using static Kerf.FigureBasis;", "// Proof: CurveOnSurfaceProof", "var f = new Figure(b, Proved);"], Known));
+        Assert.Empty(Unnamed(["var c = AssuranceClass.Proved;", "var f = new Figure(b, Proved);"], Known));
         // no claim: compared, a pattern, a doc comment
         Assert.Empty(Unnamed(["if (f.Basis is FigureBasis.Proved or FigureBasis.Exact) { }", "bool p = f.Basis == FigureBasis.Proved;",
                               "x = b switch { FigureBasis.Proved => 1, _ => 0 };", "/// <see cref=\"FigureBasis.Proved\"/>",

@@ -18,7 +18,8 @@ namespace Kerf.Measurement;
 /// stating nothing, where the edge has nothing to audit: <paramref name="Reason"/> says why):
 /// <see cref="FigureBasis.Proved"/> where every curve on a face was proved within the edge's tolerance (decision 98301; the
 /// bound, at most the tolerance); <see cref="FigureBasis.AtLeast"/> where a point was proved beyond the tolerance (the
-/// distance proved reached there: the tolerance understates); otherwise <see cref="FigureBasis.Measured"/>, the largest
+/// distance proved reached there: the tolerance understates), or where a curve on one of its faces is missing and the others
+/// were measured (the largest they reach: decision 99304); otherwise <see cref="FigureBasis.Measured"/>, the largest
 /// found on every knot span of both curves and at the surface's knot lines, every peak refined (decision 97001), which may
 /// itself pass the tolerance; <see cref="FigureBasis.Estimate"/> at the tolerance for an edge not flagged same parameter,
 /// whose curves are not meant to agree at one parameter and so were not measured.</param>
@@ -131,7 +132,14 @@ public static class EdgeFigures
             return new EdgeFigure(edge, new Figure(proved.Tolerance, FigureBasis.Estimate), proved.Tolerance, proved.Reason);
         }
 
-        double measured = Measured(edge, list, out string? missing);
+        double measured = Measured(edge, list, out string? missing, out bool measuredAny);
+        if (missing is not null && measuredAny)
+        {
+            // Some curves on faces measured, one missing (or not evaluable): the others' largest is a distance the edge reaches,
+            // so at least that (an understatement where it passes the tolerance), never a figure of the whole edge
+            return new EdgeFigure(edge, new Figure(measured, FigureBasis.AtLeast), proved.Tolerance, missing + "; the others measured");
+        }
+
         if (missing is not null)
         {
             // Nothing measured (a curve on a face not there, a point that can't be evaluated): no figure, with why, never an
@@ -146,9 +154,10 @@ public static class EdgeFigures
     private const double InfiniteRange = 1e100;
 
     // The largest |C(t) − S(c(t))| over every curve on a face (a seam's two), measured on every knot span (decision 97001)
-    private static double Measured(in Edge edge, List<Face> faces, out string? missing)
+    private static double Measured(in Edge edge, List<Face> faces, out string? missing, out bool measuredAny)
     {
         missing = null;
+        measuredAny = false;
         Curve3D? curve = Tool.Curve(edge, out double first, out double last);
         if (curve is null)
         {
@@ -158,6 +167,7 @@ public static class EdgeFigures
 
         var onCurve = new CurveAdaptor(curve, first, last);
         double largest = 0;
+        bool any = false;
         foreach (Face face in faces)
         {
             Cancellation.ThrowIfRequested();
@@ -175,20 +185,24 @@ public static class EdgeFigures
                 if (pcurve is null)
                 {
                     missing = "no curve on a face to measure";
-                    return 0;
+                    continue;
                 }
 
                 double measured = SameParameterDeviation.Of(onCurve, new CurveAdaptor2D(pcurve, f2, l2), onSurface, first, last);
                 if (!(measured < InfiniteRange))
                 {
                     missing = "a point of a curve on a face couldn't be evaluated";
-                    return 0;
+                    continue;
                 }
 
                 largest = Math.Max(largest, measured);
+                any = true;
             }
         }
 
+        // Every curve on a face measured but where one is missing: the largest of those measured, the caller told what was
+        // missing; nothing measured at all: nothing to state
+        measuredAny = any;
         return largest;
     }
 }
