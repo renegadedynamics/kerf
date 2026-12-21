@@ -214,7 +214,8 @@ public class EdgeFiguresTests(ITestOutputHelper output)
             for (int i = 0; i < all.Count; i++)
             {
                 using var source = new CancellationTokenSource();
-                using var timer = new System.Threading.Timer(_ => source.Cancel(), null, (round * 7 + i) % 5, Timeout.Infinite);
+                // The source's own timer: one of ours could fire after the source was disposed, and took the test host down
+                source.CancelAfter((round * 7 + i) % 5);
                 try
                 {
                     using (Cancellation.Use(source.Token))
