@@ -9,7 +9,7 @@ namespace Kerf.Modeling.Tests;
 
 using Kerf.Modeling;
 
-public class LoftRulesTests
+public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static Point3D P(double x, double y, double z) => new(x, y, z);
 
@@ -124,7 +124,7 @@ public class LoftRulesTests
             Assert.InRange(figures.SectionDeviation.Max(), 0, 1e-7);
             var overshoot = made.Report.Overshoot;
             if (rule == LoftInterpolation.Straight)
-                Assert.True(overshoot.Proved && overshoot.Largest.Value == 0, $"{name}: Straight {overshoot}");
+                Assert.True(overshoot.Proved && overshoot.Largest.Value <= 1e-12, $"{name}: Straight {overshoot}");
             if (rule == LoftInterpolation.NoOvershoot)
             {
                 Assert.Equal(proved, overshoot.Proved);
@@ -167,7 +167,8 @@ public class LoftRulesTests
         foreach (var rule in new[] { LoftInterpolation.Straight, LoftInterpolation.NoOvershoot })
             Assert.Equal(ControlledLoftTests.PolesHash(smooth.Part.Solids().Single()), ControlledLoftTests.PolesHash(Built([Circle(10, 0), Rectangle(16, 16, Level(20))], Rule(rule)).Part.Solids().Single()));
         Assert.True(smooth.Report.Overshoot.Proved);
-        Assert.Equal(0, smooth.Report.Overshoot.Largest.Value);
+        // Proved none: 0, raised by its rounding allowance (decision 98701)
+        Assert.InRange(smooth.Report.Overshoot.Largest.Value, 0, 1e-12);
     }
 
     // ---- NoOvershoot's frame and guarantee ----
@@ -485,6 +486,46 @@ public class LoftRulesTests
     }
 
     [Theory]
+    // Decision 99004: a Proved overshoot bounds the dense grid of the faces themselves, every time; where the grid finds
+    // the loft past its sections by more than the figure (a thousandth more, or any), the figure isn't Proved. Where it is
+    // Proved, the grid finds nothing past a millionth of the figure's own size above it (the measure's rounding)
+    [InlineData("vase", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("vase", LoftInterpolation.Straight, 0)]
+    [InlineData("vase", LoftInterpolation.Smooth, 0)]
+    [InlineData("bulge", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("bulge", LoftInterpolation.Smooth, 0)]
+    [InlineData("moving while growing", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("twisted ellipses", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("circle to square", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("circle to square", LoftInterpolation.Straight, 0)]
+    [InlineData("three circles", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("triangle, square, pentagon", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("vase", LoftInterpolation.NoOvershoot, 5)]
+    public void A_proved_overshoot_bounds_a_dense_grid_and_a_loft_past_its_sections_is_never_proved(string name, LoftInterpolation rule, double weight)
+    {
+        List<Wire> sections = name switch
+        {
+            "vase" => Vase(),
+            "bulge" => [Circle(10, 0), Circle(10.5, 0.5), Circle(10, 30)],
+            "moving while growing" => [Circle(10, 0, 0), Circle(20, 10, 5), Circle(20, 20, -3), Circle(10, 30, 2)],
+            _ => Variant(name).Sections,
+        };
+        var options = new ModelLoftOptions { Interpolation = rule, Start = weight > 0 ? new SectionCondition.Perpendicular(weight) : new SectionCondition.Free() };
+        var made = Built(sections, options);
+        var dense = DenseOvershoot(made, sections);
+        var figure = made.Report.Overshoot.Largest;
+        output.WriteLine($"{name}, {rule}: {figure.Basis} {figure.Value:G3}, dense grid {dense:G3}");
+        if (figure.Basis == FigureBasis.Proved)
+        {
+            Assert.True(made.Report.Overshoot.Proved);
+            Assert.True(dense <= figure.Value + 1e-12, $"proved {figure.Value:G3}, the grid finds {dense:G3}");
+        }
+        else if (dense > 1e-9)
+            Assert.NotEqual(FigureBasis.Proved, figure.Basis);
+        Assert.Equal(made.Report.Overshoot.Proved, figure.Basis == FigureBasis.Proved);
+    }
+
+    [Theory]
     // sections, rule, start weight (0 free): the measure within 5% of a dense grid of the faces themselves
     [InlineData("vase", LoftInterpolation.Smooth, 0)]
     [InlineData("bulge", LoftInterpolation.Smooth, 0.1)]
@@ -509,6 +550,10 @@ public class LoftRulesTests
         var measured = made.Report.Overshoot.Largest.Value;
         Assert.True(dense > 1e-6, $"{dense}");
         Assert.InRange(measured, 0.95 * dense, 1.05 * dense);
+        // Measured on every span with every peak refined (decision 98702): never below the dense grid, which is the same
+        // figure taken knowing nothing of the loft's cells
+        Assert.Equal(FigureBasis.Measured, made.Report.Overshoot.Largest.Basis);
+        Assert.True(measured >= dense * (1 - 1e-9), $"measured {measured:G17} below the dense grid's {dense:G17}");
     }
 
     // The sections' centres (by arc length) and normals, the size of the largest (its furthest point from its centre)

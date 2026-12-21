@@ -1111,7 +1111,7 @@ var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(new Point3D(0, 
 var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(new Point3D(x, 0, 0), new Point3D(x, 10, x)));
 Result<NetworkSurface> made = NetworkSurface.Make(sections, rails);
 if (made.TryGetValue(out var surface))
-    Console.WriteLine(surface.Report.Deviation);   // the largest distance found from any curve, "… (AtLeast)": rounding level here
+    Console.WriteLine(surface.Report.Deviation);   // the largest distance found from any curve, "… (Measured)": rounding level here
 ```
 
 Closed sections (circles, say) make a tube, closed across with a seam; capped with `Patch` faces, it sews into a solid
@@ -1202,7 +1202,7 @@ if (made.TryGetValue(out var network))
 - Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
   surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
   about 50 ms, against 48 x 48 of degree 3 in about 0.15 s built exactly).
-- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`AtLeast`: the truth may be larger),
+- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`Measured`: on every span of every curve and of the surface, every peak refined, its rounding included),
   `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
 - Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
   point), never built exactly in its place. A `Tolerance` you give is used as given: for a preview, a looser one
@@ -1745,6 +1745,23 @@ var made = Operations.Hollow(loft, 0.3, new ModelOffsetOptions { Openings = [top
 // made.IsSuccess is false, or (where the offset builds the shell valid) made.Value.Volume is about 849.59
 ```
 
+**A small part's shell.** The kernel's tolerances are absolute (its confusion, 1e-7, above all), so a part a tenth of a
+millimetre across is worked on far more coarsely, for its size, than one of 100 mm. Where a `Hollow`, a `Shell` or an
+`Offset` of a part under 10 across (its box's diagonal) fails for a reason of accuracy, or comes out not valid, it is
+made again on a copy scaled up by the least power of two that brings it to 100 or more, the thickness and the tolerance
+scaled with it, and the result scaled back: exactly, as a power of two changes only the exponents. It is checked at the
+part's own size as any shell is, its history refers to the part's own faces, and the info `offset.scaled` among the
+step's warnings says so, with the power (`exponent`) and `factor`. A failure of principle (faces that meet) isn't
+retried, and where the copy fails too the first failure stands, the info after it saying the retry failed too:
+
+```csharp
+// A box 1e-3 across, its top open, hollowed by 1e-4: failed at its own size, built on a copy scaled by 2^16
+var box = new Part(new Box(10, 10, 10).Shape.Transformed(Transform3D.Scale(new Point3D(0, 0, 0), 1e-4), copyGeometry: true).Value.Shape);
+var top = box.Faces().MaxBy(f => f.Center().Z)!;
+var made = Operations.Hollow(box, -1e-4, new ModelOffsetOptions { Openings = [top] });
+// made.Value.Volume is 4.24e-10 (424 at 10); made.Diagnostics holds offset.scaled, exponent 16
+```
+
 **An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
 valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along
 it, 4 below the middle, shrunk by 9, came back as the box shrunk to 22 × 12 × 2 with no hole, where the grown hole takes
@@ -1994,6 +2011,29 @@ patch's `PointDeviations`), stays a `double`: there is nothing to sample, and it
 smallest figure (a sweep's `TightestRadius`) stays a `double` too, as `Proved` and `AtLeast` read the other way round
 for it.
 
+**A measured figure covers its own rounding** (decision 98701). Every `Measured` figure is the largest the measure found
+plus an allowance for the rounding of the points it was taken between: 32 ε of the largest coordinate of what was
+measured (its poles, or its box) plus 8 ε of the figure itself, ε = 2⁻⁵². Near the origin that is invisible (a 100 mm part:
+about 7e-13 mm); 1e6 mm from the origin it is about 7e-9 mm, the size of the rounding there. So an exact result far from
+the origin states a few nanometres, not 0, and another measure of the same thing at the same places, which rounds as
+much, doesn't read more than the figure for rounding alone. (Measured is still not a proof: a feature narrower than the
+samples can be missed.) Your own measures can use the same rule: `Figure.Measured(largest, scale)` states a figure through it, and
+`Figure.RoundingAllowance(largest, scale)` is the allowance alone. A curvature figure's rounding grows with how short
+its spans are and how slowly its curve runs (a second derivative over a span's length squared, or over the speed squared
+where a short bridge weight crowds its poles), so its allowance is larger there: a bridge with a weight of 0.01 states its
+largest curvature with an allowance of order 1e-10 per mm where a weight of 1 states 1e-11.
+
+```csharp
+var far = Figure.Measured(0, 1e6);              // 7.1e-09 (Measured): rounding at 1e6 mm from the origin
+double near = Figure.RoundingAllowance(0, 100); // 7.1e-13 mm for a part within 100 mm of the origin
+```
+
+Since 0.13.0 every figure that was `AtLeast` because its sampling was coarse is `Measured` (decision 98702): projected and
+section curves, the loft's pairing, rail, centerline, overshoot and moved-section figures, a bridge's largest curvature
+and a network surface's deviations and ripple. Two stay `AtLeast`, and say so: an opening's gap where sewing's sampling of
+an edge was capped (its message says "at least: its sampling was capped"), and an edge's distance from its faces where a
+point was proved beyond its tolerance (the distance proved reached, a lower bound by nature).
+
 ### Tolerances: the size rule, scopes and overrides
 
 Every default tolerance in Kerf.Modeling comes from one rule per type of operation (decision 97801):
@@ -2010,9 +2050,9 @@ part tightens that. The **floor** keeps small parts above what the kernel resolv
 10 m part's default is large, and a default over 1e-3 mm comes with the warning `modeling.tolerance-large`
 (`ModelingTolerances.WarningThreshold`), unless the result shows it didn't need it (decision 99101). A patch states a
 `Measured` deviation, so a large patch is warned of only where its deviation is past 1e-3 mm too: a 200 mm plane patch,
-given 2.8e-3 mm, reaches 2.8e-14 and says nothing. A network, projected or section curve states an `AtLeast` figure,
-which can't show the result held closer than its tolerance, so it is warned of past the threshold as before; so is every
-operation that states no deviation (fillet, chamfer, sweep, loft, offset, sewing) and any failure. A tolerance given is
+given 2.8e-3 mm, reaches 2.8e-14 and says nothing. A network, projected or section curve states a `Measured` figure too
+(since decision 98702), so it is judged the same way. Every operation that states no deviation (fillet, chamfer, sweep,
+loft, offset, sewing) is warned of past the threshold as before, and so is any failure. A tolerance given is
 never warned of. The warning names the deviation reached, and carries it as the value `deviation`.
 
 ```csharp
@@ -2020,7 +2060,7 @@ var large = Patch.Make(square200);                       // a plane, 200 mm acro
 // large.Value.Report.AppliedTolerance: 2.83e-3 mm (the feature term), over the threshold
 // large.Value.Report.Deviation: 2.8e-14 (Measured): no modeling.tolerance-large
 var curve = SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = near });   // faces over 100 mm
-// curve.Diagnostics: modeling.tolerance-large, "... its result's deviation is at least 5.37e-08 mm (AtLeast), ..."
+// curve.Report.Deviation: about 5.4e-08 (Measured): no modeling.tolerance-large
 ```
 
 | Rule (`ModelingTolerances.…`) | Used by | Feature / part | Factors (feature, part), floor |
@@ -2084,8 +2124,8 @@ Reading it costs nothing.
 |---|---|---|
 | `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an untapered, unfused extrusion along a line (a tapered one, one up to a shape, or two halves fused, state nothing: Unverified); a revolution; rigid moves and a uniform scale (its figures scaled) |
 | `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean or an import whose edges it proves |
-| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches |
-| `Unverified` | a figure coarser than that, or none stated | Gordon networks and most lofts (their figures are "at least"), imports until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
+| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches, Gordon networks, lofts without rails (their figures measured on every span, decision 98702) |
+| `Unverified` | a figure coarser than that, or none stated | lofts with rails (a rail's `Strain` is an estimate), imports until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
 
 The class is the weakest of the step's own (`StepClass`, with its `Reason`) and its inputs' (`Inputs`): a Boolean of an
 imported part reads `Unverified`. A step's figures are in `Faces` (a `FaceFigure` per face that isn't exact: its

@@ -403,6 +403,33 @@ public class ClosedSplineSolidRoundTripTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void The_end_isolines_bound_holds_far_from_the_origin_and_with_weights_far_apart()
+    {
+        // Decision 99003: the bound computed upward from the end rows; 1e6 out, where a bound to nearest can lose its last
+        // place, and with the end weights 6561 apart (c = 3), it still holds the dense measure, and a torus whose ends are
+        // one curve still closes (under Precision::Confusion())
+        var random = new Random(17);
+        var shift = new Vector3D(1e6, -1e6, 1e6);
+        foreach (var c in new[] { 0.7, 3.0 })
+        {
+            BSplineSurface far = Moved(Torus(c, 1 / c), (i, j, p) => p + shift, (i, j, w) => w);
+            Assert.True(far.EndIsolinesApart(true) <= 1e-7, $"{c}: {far.EndIsolinesApart(true)}");
+            // the measure evaluates the isolines 1e6 out, within a few hundred ulps there (1e-9): its own rounding
+            Assert.True(far.EndIsolinesApart(true) + 1e-9 >= MeasuredApart(far, true));
+        }
+        for (int trial = 0; trial < 60; trial++)
+        {
+            double c = 0.5 + random.NextDouble();
+            double move = Math.Pow(10, -9 + 8 * random.NextDouble());
+            double skew = random.Next(3) == 0 ? 0 : Math.Pow(10, -10 + 9 * random.NextDouble());
+            BSplineSurface torus = Moved(Torus(c, 1.0 / c), (i, j, p) => (i == 9 ? new Point3D(p.X + move * random.NextDouble(), p.Y - move * random.NextDouble(), p.Z + move * random.NextDouble()) : p) + shift,
+                                         (i, j, w) => i == 9 ? w * (1 + skew * random.NextDouble()) : w);
+            double bound = torus.EndIsolinesApart(true), measured = MeasuredApart(torus, true);
+            Assert.True(bound + 1e-9 >= measured, $"trial {trial}: bound {bound} measured {measured}");
+        }
+    }
+
     [Theory]
     [InlineData(5e-8, true)]
     [InlineData(2e-7, false)]

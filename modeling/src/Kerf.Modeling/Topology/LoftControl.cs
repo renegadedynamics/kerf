@@ -526,9 +526,10 @@ public sealed record LoftReport
         public required ImmutableArray<Point3D> Crossings { get; init; }
 
         /// <summary>
-        /// The largest distance between the loft's edge along the rail and the rail, measured: at five points of every span
-        /// of the edge, each found on the rail by Newton's method, and at every crossing. Past 1e-7 mm the loft is refused.
-        /// Its peaks aren't refined, so <see cref="FigureBasis.AtLeast"/>: the truth may be larger (decision 97601).
+        /// The largest distance between the loft's edge along the rail and the rail, measured: on every span of the edge and
+        /// of the rail, at the degree plus two points a span (eight at least), each found on the rail by Newton's method,
+        /// every local largest refined, and at every crossing. Past 1e-7 mm the loft is refused.
+        /// <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702).
         /// </summary>
         public required Figure Deviation { get; init; }
 
@@ -551,7 +552,8 @@ public sealed record LoftReport
         /// their difference at the sections): rails drawn with their points spaced differently. Past 1e-7 of the loft's size the
             /// loft warns with <see cref="ModelingDiagnostics.LoftRailParametersDiffer"/>, as rails of one shape then shape it
         /// as rails that differ, with many more poles; rails drawn on one parameter don't. Taken at 201 even places along
-        /// the loft: <see cref="FigureBasis.AtLeast"/> (decision 97601).
+        /// the loft and on every span of both rails, every local largest refined: <see cref="FigureBasis.Measured"/>, raised
+        /// by its rounding (decisions 98701, 98702).
         /// </summary>
         public required Figure ParameterSpread { get; init; }
 
@@ -559,8 +561,9 @@ public sealed record LoftReport
         /// The largest jump in curvature (relative to the curvature there) across a middle section of the loft's surface
         /// beside the rail, where the rail's crossings aren't spaced as the sections are and the loft can only be made
         /// slope-continuous there (decision 3283); 0 elsewhere. A <see cref="LoftInterpolation.Smooth"/> loft warns of any
-        /// with <see cref="ModelingDiagnostics.LoftRailCurvatureBreak"/>. Taken at five places across each face beside the
-        /// rail: <see cref="FigureBasis.AtLeast"/> (decision 97601).
+        /// with <see cref="ModelingDiagnostics.LoftRailCurvatureBreak"/>. Taken on every span across each face beside the
+        /// rail, every local largest refined: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701,
+        /// 98702).
         /// </summary>
         public required Figure CurvatureJump { get; init; }
 
@@ -654,8 +657,9 @@ public sealed record LoftReport
         /// hold, and never further than the hold from the edge given), so its curvature can be proved there (decision
         /// 3221). The largest such move, over the section and its holes; 0 where nothing moved (a section on its faces,
         /// or on planes, spheres, cylinders, cones and tori, which are proved wherever it lies within the hold); null for
-        /// the other conditions. A move found at four places between the fit's sites and at the moved vertex, not refined:
-        /// <see cref="FigureBasis.AtLeast"/>; where nothing moved, an <see cref="FigureBasis.Exact"/> 0 (decision 97601).
+        /// the other conditions. Measured on every span of the fit and of the piece given, every local largest refined, and
+        /// at the moved vertex: <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702); where
+        /// nothing moved, an <see cref="FigureBasis.Exact"/> 0 (decision 97601).
         /// </summary>
         public Figure? SectionMoved { get; init; }
 
@@ -712,7 +716,8 @@ public sealed record LoftReport
         /// <summary>
         /// The furthest, as a share of the largest section's size (its furthest point from its center); 0 where none is
         /// found. Where <see cref="Proved"/>, 0 on <see cref="FigureBasis.Measured"/> until the proof's rounding is audited;
-        /// otherwise sampled with only the largest few refined, <see cref="FigureBasis.AtLeast"/> (decision 97601).
+        /// otherwise sampled on every span of every unproved cell, every local largest refined (past rounding's floor, 1e-12
+        /// of the size): <see cref="FigureBasis.Measured"/>; either way raised by its rounding (decisions 98701, 98702).
         /// </summary>
         public required Figure Largest { get; init; }
 
@@ -765,7 +770,8 @@ public sealed record LoftReport
     /// ellipses a quarter turn apart: 0.287). Past 1e-3 the loft warns, with
     /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. By <see cref="LoftPairing.ArcLengthThroughout"/>, under
     /// 1e-5 where the curves can be reparametrized (the two ellipses: 2.4e-6), and the loft warns past 1e-5. Sampled
-    /// evenly across each face, the largest refined: <see cref="FigureBasis.AtLeast"/> (decision 97601).
+    /// at 64 even places and on every span of the sections' curves across each face, every local largest refined:
+    /// <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions 98701, 98702).
     /// </summary>
     public required Figure PairingDeviation { get; init; }
 
@@ -837,9 +843,10 @@ public sealed record LoftReport
 
         /// <summary>
         /// The largest distance between the loft as made and the loft as defined (its sections carried along the
-        /// centerline), measured at eight places along each span from its poles: rounding where exact, at most the
-        /// tolerance (1e-9 of the loft's size, at least 5e-8 mm) where fitted, or the loft is refused. Its peaks aren't
-        /// refined: <see cref="FigureBasis.AtLeast"/> (decision 97601).
+        /// centerline), measured at the degree plus three places along each span from its poles, every local largest
+        /// refined: rounding where exact, at most the tolerance (1e-9 of the loft's size, at least 5e-8 mm) where fitted, or
+        /// the loft is refined further or refused. <see cref="FigureBasis.Measured"/>, raised by its rounding (decisions
+        /// 98701, 98702).
         /// </summary>
         public required Figure Deviation { get; init; }
 

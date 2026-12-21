@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Numerics;
+using Kerf.Geometry;
 
 namespace Kerf.Construction;
 
@@ -173,5 +174,169 @@ internal sealed partial class FaceFoldProof
         if (!double.IsFinite(below) || !double.IsFinite(above) || above - below > period)
             return (below, below + period, true);
         return (below, above, false);
+    }
+
+    /// <summary>
+    /// Decision 99002: a non-periodic surface's Bézier patches over [ka, kb] × [kc, kd] (knots of its own), made by Kerf's
+    /// own Boehm insertion on homogeneous poles with each pole's rounding bound carried beside it (as the loft's,
+    /// decision 98205: <see cref="BlendBound"/>), not OCCT's Segment and InsertUKnot bounded by a level for every knot
+    /// (SplinePatches.ConversionError, decision 97701). The poles' points and weights, the distinct knots, and
+    /// the largest bound of the poles kept (relative to their weights, S the surface's poles' points' size); null where
+    /// the surface is periodic, a knot's multiplicity passes the degree, or the bounds can't be carried (the caller then
+    /// converts as before).
+    /// </summary>
+    internal static (V[,] Points, double[,] Weights, double[] Ku, double[] Kv, double Error)? CarriedPatches(
+        BSplineSurface given, double ka, double kb, double kc, double kd, CancellationToken cancellation)
+    {
+        if (given.IsUPeriodic || given.IsVPeriodic)
+            return null;
+        var (p, q) = (given.UDegree, given.VDegree);
+        var (nu, nv) = (given.UControlPointCount, given.VControlPointCount);
+        var flatU = Flat(given.UKnots, given.UMultiplicities);
+        var flatV = Flat(given.VKnots, given.VMultiplicities);
+        if (flatU.Count != nu + p + 1 || flatV.Count != nv + q + 1)
+            return null;
+        var points = given.ControlPoints;
+        var weights = given.Weights;
+        // The stored poles times their weights: each coordinate within u·W·|P| ≤ u·S·W of the exact product, so 2u
+        var grid = new H[nu, nv];
+        var rho = new double[nu, nv];
+        for (int i = 0; i < nu; i++)
+            for (int j = 0; j < nv; j++)
+            {
+                var pt = points[i, j];
+                var w = weights[i, j];
+                if (!(w > 0) || !double.IsFinite(w))
+                    return null;
+                grid[i, j] = H.Of(new V(pt.X, pt.Y, pt.Z), w);
+                rho[i, j] = 2 * ProofRounding.U;
+            }
+        // Along u (each column of poles a curve), then along v
+        if (Converted(grid, rho, flatU, p, ka, kb, true, cancellation) is not { } alongU)
+            return null;
+        if (Converted(alongU.Grid, alongU.Rho, flatV, q, kc, kd, false, cancellation) is not { } both)
+            return null;
+        var (mu, mv) = (both.Grid.GetLength(0), both.Grid.GetLength(1));
+        var outPoints = new V[mu, mv];
+        var outWeights = new double[mu, mv];
+        double error = 0;
+        for (int i = 0; i < mu; i++)
+            for (int j = 0; j < mv; j++)
+            {
+                var h = both.Grid[i, j];
+                (outPoints[i, j], outWeights[i, j]) = (h.Point, h.W);
+                error = Math.Max(error, both.Rho[i, j]);
+            }
+        if (!(error < 0.25))
+            return null;
+        return (outPoints, outWeights, alongU.Distinct, both.Distinct, error);
+    }
+
+    private static List<double> Flat(IReadOnlyList<double> knots, IReadOnlyList<int> multiplicities)
+    {
+        var flat = new List<double>();
+        for (int k = 0; k < knots.Count; k++)
+            for (int m = 0; m < multiplicities[k]; m++)
+                flat.Add(knots[k]);
+        return flat;
+    }
+
+    // One direction of CarriedPatches: every distinct knot in [a, b] inside the range raised to the degree, by Boehm's
+    // insertion on each line of poles with its bounds, and the poles of the spans over [a, b] kept
+    private static (H[,] Grid, double[,] Rho, double[] Distinct)? Converted(H[,] grid, double[,] rho, List<double> flat, int degree,
+                                                                           double a, double b, bool inU, CancellationToken cancellation)
+    {
+        var (first, last) = (flat[0], flat[^1]);
+        var distinct = flat.Where(k => k >= a && k <= b).Distinct().ToArray();
+        if (distinct.Length < 2 || distinct[0] != a || distinct[^1] != b)
+            return null;
+        var inserted = new List<double>();
+        foreach (var k in distinct)
+        {
+            var times = flat.Count(x => x == k);
+            var target = k == first || k == last ? degree + 1 : degree;
+            if (times > target)
+                return null;
+            for (int t = times; t < target; t++)
+                inserted.Add(k);
+        }
+        var lines = inU ? grid.GetLength(1) : grid.GetLength(0);
+        var count = inU ? grid.GetLength(0) : grid.GetLength(1);
+        var kept = (distinct.Length - 1) * degree + 1;
+        var outGrid = inU ? new H[kept, lines] : new H[lines, kept];
+        var outRho = inU ? new double[kept, lines] : new double[lines, kept];
+        int start = -1;
+        for (int line = 0; line < lines; line++)
+        {
+            Cancellation.ThrowIfRequested(cancellation);
+            var poles = new List<H>(count + inserted.Count);
+            var bounds = new List<double>(count + inserted.Count);
+            for (int i = 0; i < count; i++)
+            {
+                poles.Add(inU ? grid[i, line] : grid[line, i]);
+                bounds.Add(inU ? rho[i, line] : rho[line, i]);
+            }
+            var knots = new List<double>(flat);
+            foreach (var u in inserted)
+                if (!InsertCarried(poles, bounds, knots, degree, u))
+                    return null;
+            // The first span over [a, b]: its index the last knot equal to a; its poles from that less the degree
+            if (start < 0)
+                start = knots.LastIndexOf(a) - degree;
+            if (start < 0 || start + kept > poles.Count)
+                return null;
+            for (int i = 0; i < kept; i++)
+                if (inU)
+                    (outGrid[i, line], outRho[i, line]) = (poles[start + i], bounds[start + i]);
+                else
+                    (outGrid[line, i], outRho[line, i]) = (poles[start + i], bounds[start + i]);
+        }
+        return (outGrid, outRho, distinct);
+    }
+
+    // Boehm's insertion of one knot u (inside the range), each blend's bound BlendBound of its two poles'; false where a
+    // bound can't be carried
+    private static bool InsertCarried(List<H> poles, List<double> bounds, List<double> knots, int p, double u)
+    {
+        // The span k: knots[k] ≤ u < knots[k + 1]
+        int k = knots.FindLastIndex(x => x <= u);
+        if (k < p || k >= poles.Count)
+            return false;
+        var newPoles = new H[poles.Count + 1];
+        var newBounds = new double[poles.Count + 1];
+        for (int i = 0; i <= k - p; i++)
+            (newPoles[i], newBounds[i]) = (poles[i], bounds[i]);
+        for (int i = k - p + 1; i <= k; i++)
+        {
+            var alpha = (u - knots[i]) / (knots[i + p] - knots[i]);
+            newBounds[i] = BlendBound(alpha, poles[i], poles[i - 1], bounds[i], bounds[i - 1]);
+            if (!double.IsFinite(newBounds[i]))
+                return false;
+            newPoles[i] = alpha * poles[i] + (1 - alpha) * poles[i - 1];
+        }
+        for (int i = k + 1; i <= poles.Count; i++)
+            (newPoles[i], newBounds[i]) = (poles[i - 1], bounds[i - 1]);
+        poles.Clear();
+        poles.AddRange(newPoles);
+        bounds.Clear();
+        bounds.AddRange(newBounds);
+        knots.Insert(k + 1, u);
+        return true;
+    }
+
+    /// <summary>
+    /// The bound on a Boehm blend α̃·a + fl(1 − α̃)·c of two computed poles, each within its ρ of the exact (decision 98205's
+    /// <c>HCurve.BlendBound</c>, the same derivation): ρ_max + 8u·(1 + σ), σ the two poles' exact weights' ratio, at most
+    /// the computed ratio times (1 + ρ_max)/(1 − ρ_max); infinite where ρ_max isn't under a quarter, α̃ isn't in [0, 1] or
+    /// a weight isn't positive and finite.
+    /// </summary>
+    internal static double BlendBound(double alpha, H a, H c, double rhoA, double rhoC)
+    {
+        var most = Math.Max(rhoA, rhoC);
+        if (!(most < 0.25) || !(alpha >= 0 && alpha <= 1) || !(a.W > 0 && c.W > 0) || !double.IsFinite(a.W) || !double.IsFinite(c.W))
+            return double.PositiveInfinity;
+        var ratio = ProofRounding.DivUp(Math.Max(a.W, c.W), Math.Min(a.W, c.W));
+        var sigma = ProofRounding.MulUp(ratio, ProofRounding.DivUp(ProofRounding.AddUp(1, most), ProofRounding.Down(1 - most)));
+        return ProofRounding.AddUp(most, ProofRounding.MulUp(8 * ProofRounding.U, ProofRounding.AddUp(1, sigma)));
     }
 }

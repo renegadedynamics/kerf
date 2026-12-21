@@ -101,6 +101,47 @@ public readonly record struct Figure(double Value, FigureBasis Basis)
         return new Figure(Math.Max(Value, other.Value), (FigureBasis)Math.Max((int)Basis, (int)other.Basis));
     }
 
+    /// <summary>
+    /// A densely measured figure (<see cref="FigureBasis.Measured"/>): the largest a measure found, raised by its
+    /// evaluation's rounding (<see cref="RoundingAllowance"/>), so that the figure covers what rounding may have hidden at
+    /// the points it was found and stands above any other measure of the same thing that rounds as much (decision 98701).
+    /// Every producer of a measured figure states it through this, so the allowance is one rule.
+    /// </summary>
+    /// <param name="largest">The largest the measure found, in the figure's unit; never negative. Not finite (infinity
+    /// where the measure couldn't be taken) is kept as it is.</param>
+    /// <param name="scale">The magnitude the measure's rounding scales with, in the figure's unit: for a distance, the
+    /// largest coordinate magnitude (of the poles, or of the box, not optimal, of the geometry measured), since a B-spline's
+    /// point is a convex combination of its poles and rounds in proportion to them, not to the distance; for a figure
+    /// relative to a size, that magnitude over the size. Never negative; 0 leaves only the relative term.</param>
+    /// <returns>The figure, its value <paramref name="largest"/> plus the allowance, its basis Measured.</returns>
+    public static Figure Measured(double largest, double scale) =>
+        new(double.IsFinite(largest) ? largest + RoundingAllowance(largest, scale) : largest, FigureBasis.Measured);
+
+    /// <summary>
+    /// The rounding a dense measure's largest may carry (decision 98701): <see cref="RoundingUnits"/> machine epsilons
+    /// (2^-52) of <paramref name="scale"/> plus <see cref="RoundingRelative"/> of <paramref name="largest"/> itself. The
+    /// first covers the evaluation of the points a distance is taken between, twice over: each point of a curve or surface
+    /// of ordinary degree (de Boor's recurrence, every step a convex combination) rounds by a few epsilons of its poles'
+    /// magnitude in each coordinate, so a distance computed between two of them by at most about sixteen, and a figure
+    /// raised by twice that stands above both the true distance at its point and any other measure's rounding there. The
+    /// second covers the distance's own arithmetic (a difference, squares, a root) and a ratio's division.
+    /// </summary>
+    /// <param name="largest">The figure found, in its unit.</param>
+    /// <param name="scale">The magnitude its rounding scales with (see <see cref="Measured"/>).</param>
+    /// <returns>The allowance, in the figure's unit: never negative.</returns>
+    public static double RoundingAllowance(double largest, double scale) =>
+        RoundingUnits * Epsilon * Math.Abs(double.IsFinite(scale) ? scale : 0) + RoundingRelative * Epsilon * Math.Abs(double.IsFinite(largest) ? largest : 0);
+
+    /// <summary>The allowance's epsilons of the scale (decision 98701): twice the sixteen a distance between two evaluated
+    /// points of ordinary degree may round by.</summary>
+    public const double RoundingUnits = 32;
+
+    /// <summary>The allowance's epsilons of the figure itself (decision 98701): the distance's or ratio's own arithmetic.</summary>
+    public const double RoundingRelative = 8;
+
+    // The machine epsilon, 2^-52: the spacing of doubles at 1
+    private const double Epsilon = 2.220446049250313e-16;
+
     /// <summary>The value and its basis, as <c>"1.2E-06 (Measured)"</c>; <c>"(no figure)"</c> for <c>default</c>.</summary>
     /// <returns>The text.</returns>
     public override string ToString() =>

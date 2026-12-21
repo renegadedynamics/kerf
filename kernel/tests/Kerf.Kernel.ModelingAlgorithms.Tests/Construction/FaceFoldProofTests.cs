@@ -316,15 +316,18 @@ public class FaceFoldProofTests(ITestOutputHelper output)
     }
 
     // N = 10·(t, 0.3·t·(t − 0.5)²), w = 0.16 + t² (LoftFoldProofTests' RationalLoop): N's control vectors lie within 21°
-    // of +x, yet S = N/w passes through (10, 0.27) at t = 0.2 and 0.8; here along u, ruled straight up z
-    private static BSplineSurface RationalLoop(double[] knots)
+    // of +x, yet S = N/w passes through (10, 0.27) at t = 0.2 and 0.8; here along u, ruled straight up z (5 high). A gap
+    // lifts the sheet by h·t, h = (5 + gap)/0.6 (z's numerator h·t·w, of Bernstein coefficients h·(0, 0.16/3, 0.32/3,
+    // 1.16)), so the strip through the first pass ends the gap below the second's: a near miss, not a crossing
+    private static BSplineSurface RationalLoop(double[] knots, double gap = double.NaN)
     {
-        double[] x = [0, 1.0 / 3, 2.0 / 3, 1], y = [0, 0.025, -0.05, 0.075], w = [0.16, 0.16, 0.16 + 1.0 / 3, 1.16];
+        double[] x = [0, 1.0 / 3, 2.0 / 3, 1], y = [0, 0.025, -0.05, 0.075], w = [0.16, 0.16, 0.16 + 1.0 / 3, 1.16], tw = [0, 0.16 / 3, 0.32 / 3, 1.16];
+        var lift = double.IsNaN(gap) ? 0 : (5 + gap) / 0.6;
         var poles = new Point3D[4, 2];
         var weights = new double[4, 2];
         for (int i = 0; i < 4; i++)
             for (int j = 0; j < 2; j++)
-                (poles[i, j], weights[i, j]) = (P(10 * x[i] / w[i], 10 * y[i] / w[i], 5 * j), w[i]);
+                (poles[i, j], weights[i, j]) = (P(10 * x[i] / w[i], 10 * y[i] / w[i], 5 * j + lift * tw[i] / w[i]), w[i]);
         var s = Spline(poles, 3, 1, weights);
         foreach (var k in knots)
             s.InsertUKnot(k, 1, 0, true);
@@ -335,22 +338,33 @@ public class FaceFoldProofTests(ITestOutputHelper output)
     [InlineData(new double[0])]
     [InlineData(new double[] { 0.1, 0.3, 0.5, 0.7, 0.9 })]
     [InlineData(new double[] { 0.1, 0.2, 0.2 + 1e-10, 0.5, 0.8, 0.8 + 1e-10, 0.9 })]
+    [InlineData(new double[] { 0.1, 0.2 - 1e-10, 0.2, 0.2 + 1e-10, 0.5, 0.8 - 2.6e-9, 0.8, 0.9 })]
     public void A_rational_face_whose_numerator_cone_is_narrow_but_which_crosses_itself_is_found_crossing(double[] knots)
     {
         var s = RationalLoop(knots);
         // Checked by the formula: N(0.2) = (2, 0.054), w = 0.2, at either t
         Assert.True(s.Value(0.2, 0.5).DistanceTo(P(10, 0.27, 2.5)) < 1e-12 && s.Value(0.8, 0.5).DistanceTo(P(10, 0.27, 2.5)) < 1e-12);
         var found = Prove(s);
-        // Kerf (decision 98201): with two knots 1e-10 apart either side, the rigorous bounds leave the slivers' leaves
-        // unproved past the work limit before the crossing is found: still refused (loud), at the crossing, never proved
-        if (knots.Length > 5 && found.Outcome == SurfaceFoldOutcome.NotProved)
-        {
-            Assert.True(Math.Abs(found.At!.Value.X - 10) < 1e-6 && Math.Abs(found.At!.Value.Y - 0.27) < 1e-6, $"{found.At}");
-            return;
-        }
+        // Kerf (decision 99002): strict again, knots 1e-10 apart either side of the crossing too: the patches' bound is
+        // carried pole by pole (decision 98201's count, a level for every knot, left the slivers' leaves unproved past the
+        // work limit before the crossing was found)
         Assert.Equal(SurfaceFoldOutcome.CrossesItself, found.Outcome);
         var at = found.At!.Value;
         Assert.True(Math.Abs(at.X - 10) < 1e-6 && Math.Abs(at.Y - 0.27) < 1e-6, $"{at}");
+    }
+
+    [Theory]
+    [InlineData(new double[0], 1e-3)]
+    [InlineData(new double[] { 0.1, 0.2, 0.2 + 1e-10, 0.5, 0.8, 0.8 + 1e-10, 0.9 }, 1e-3)]
+    public void The_same_face_with_its_two_passes_apart_is_proved_one_to_one(double[] knots, double gap)
+    {
+        // Decision 99002: the near miss: the strip through the first pass ends the gap below the second's, measured here
+        // (1e-4 of the sheet's size, far past the rounding's bound; with three knots 1e-10 apart at the pass the crossing
+        // search can't part the slivers from the other pass, "too near to tell apart": its depth, not the rounding, an open item)
+        var s = RationalLoop(knots, gap);
+        Assert.Equal(gap, s.Value(0.8, 0).DistanceTo(s.Value(0.2, 1)), 1e-9);
+        var found = Prove(s);
+        Assert.True(found.Outcome == SurfaceFoldOutcome.Proved, $"{found.Outcome} at {found.At}: {found.Reason}");
     }
 
     [Fact]

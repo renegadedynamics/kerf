@@ -102,15 +102,17 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_Gordon_network_stated_at_least_reads_unverified_honestly()
+    public void A_Gordon_network_measured_on_every_span_reads_measured()
     {
+        // Its figure measured on every span of the curves and the surface, every peak refined (decision 98702): Measured
+        // as made, not Unverified as when it was stated at least
         var network = Network();
         var a = network.Assurance;
         Say("network", a);
         var face = Assert.Single(a.Faces);
         Assert.Equal(FigureReference.Curves, face.Against);
-        Assert.Equal(FigureBasis.AtLeast, face.Deviation.Basis);
-        Assert.Equal(AssuranceClass.Unverified, a.Class);
+        Assert.Equal(FigureBasis.Measured, face.Deviation.Basis);
+        Assert.Equal(AssuranceClass.Measured, a.Class);
     }
 
     [Fact]
@@ -237,6 +239,32 @@ public class ShapeAssuranceTests(ITestOutputHelper output)
         Assert.Equal(AssuranceClass.Exact, box.Verify().Value.Class);
         var filleted = Fillet(box, box.Edges().Take(1), 1).Value.Verify();
         Assert.Equal(AssuranceClass.Unverified, filleted.Value.Class);
+    }
+
+    [Fact]
+    public void A_figure_verify_measures_again_takes_the_allowance_of_the_shapes_extent_far_from_the_origin()
+    {
+        // A patch 1e6 from the origin, its face figure planted coarser (AtLeast): Verify measures it again and states it
+        // Measured through the shared allowance, of the shape's largest coordinate (1e6), not its size (about 14): the
+        // allowance there is 7e-9, a hundred thousand times the size's (MSR review of round 2)
+        const double o = 1e6;
+        IShape[] loop =
+        [
+            new Line(P(o, o, 0), P(o + 10, o, 0)),
+            new ThreePointArc(P(o + 10, o, 0), P(o + 10, o + 5, 2), P(o + 10, o + 10, 0)),
+            new Line(P(o + 10, o + 10, 0), P(o, o + 10, 0)),
+            new ThreePointArc(P(o, o + 10, 0), P(o, o + 5, -2), P(o, o, 0)),
+        ];
+        var patch = Patch.Make(loop).Value;
+        var stated = patch.Assurance;
+        var coarse = stated.Faces[0] with { Deviation = new Figure(1e-12, FigureBasis.AtLeast) };
+        var planted = new ShapeAssurance(stated.StepClass, stated.Floor, stated.Reason, stated.Tolerances, [coarse], [], stated.Checks,
+                                         stated.Inputs, false, false);
+        var verified = patch.WithAssurance(planted).Verify();
+        var face = Assert.Single(verified.Value.Faces);
+        output.WriteLine($"verified: {face.Deviation}; the allowance at 1e6: {Figure.RoundingAllowance(0, o):G3}");
+        Assert.Equal(FigureBasis.Measured, face.Deviation.Basis);
+        Assert.True(face.Deviation.Value >= Figure.RoundingAllowance(0, o), $"{face.Deviation}");
     }
 
     [Fact]
