@@ -323,7 +323,7 @@ internal static class LocalFrame
     /// those are paired in the order an explorer meets them, each pair proved by its children: the copies of a wire's edges
     /// in order are the copy's edges, with their orientations. One that can't be proved is left out (no copy).
     /// </summary>
-    private static Dictionary<Shape, Shape> Copies(Shape input, ShapeWithHistory<Shape> there)
+    internal static Dictionary<Shape, Shape> Copies(Shape input, ShapeWithHistory<Shape> there)
     {
         var copyOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
         foreach (Shape sub in SubShapes(input))
@@ -411,7 +411,7 @@ internal static class LocalFrame
     private static readonly ImmutableArray<ShapeKind> Kinds =
         [ShapeKind.CompositeSolid, ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Wire, ShapeKind.Edge, ShapeKind.Vertex];
 
-    private static IEnumerable<Shape> SubShapes(Shape shape)
+    internal static IEnumerable<Shape> SubShapes(Shape shape)
     {
         var seen = new HashSet<Shape>(ShapeComparer.Same);
         foreach (ShapeKind kind in Kinds)

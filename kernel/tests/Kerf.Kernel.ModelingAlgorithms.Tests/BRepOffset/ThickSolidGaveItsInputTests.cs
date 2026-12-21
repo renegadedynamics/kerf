@@ -157,12 +157,23 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
         if (scale < 1)
         {
             // Scaled down, the engine makes one solid of two shells, not valid (0.0107 where the wall is 0.00213), not the part
-            // given back: the public Hollow refuses it when it checks, and returns it unchecked (a known limit, decision 98502;
-            // a refusal of more shells than the input would also refuse offset/compshape/A3, which passes)
+            // given back (a known limit, decision 98502); the public Hollow, checked or not, makes it again on a copy scaled by
+            // 2^8 (decision 99201), which at 1e-4 (2.56e-2 there) gives the wall, and at 5e-8 (1.28e-5 there) isn't valid
+            // either: unchecked, the first invalid solid is given as before, now with the warning that it isn't valid
             Result<ShapeWithHistory<Solid>> unchecked_ = ((Solid)scaled.AllSolids()[0]).Hollow([scaledOpening], -5 * scale,
                                                                                                new OffsetOptions { Tolerance = tolerance, CheckResult = false });
             Assert.True(unchecked_.IsSuccess);
-            Assert.False(new Analyzer(unchecked_.Value.Shape).IsValid());
+            if (tolerance > 1e-6)
+            {
+                Assert.Equal(OffsetDiagnostics.Scaled, unchecked_.Diagnostics[0].Code);
+                AssertTheWall(scaled, scaledOpening, unchecked_.Value.Shape, scale);
+            }
+            else
+            {
+                Assert.False(new Analyzer(unchecked_.Value.Shape).IsValid());
+                Assert.Equal(OffsetDiagnostics.Scaled, unchecked_.Diagnostics[^1].Code);
+                Assert.Equal(Severity.Warning, unchecked_.Diagnostics[^1].Severity);
+            }
         }
         if (maker.IsDone)
         {
