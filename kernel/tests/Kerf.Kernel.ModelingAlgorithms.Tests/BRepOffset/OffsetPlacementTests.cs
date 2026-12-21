@@ -19,7 +19,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// first face open, hollowed by 5 at its own size, was built or refused by the part's place: moved by 0.1 a 6 m copy of it was
 /// refused, and from a hundredth to ten thousand times its size 12 of 21 places built (lane OFX's report). The cause was a
 /// point of the 2D intersection on a stretch two section edges share, taken for a crossing by the fits' noise; with such
-/// points told from crossings, and a failure made again on a copy scaled to about 100 mm at every size, the wall is built
+/// points told from crossings, and a failure made again on a copy scaled to between 400 and 800 mm at every size, the wall is built
 /// from a ten-thousandth of the size to a hundred thousand times it, at the origin, 0.1 from it and ten sizes away.
 /// </summary>
 public class OffsetPlacementTests(Xunit.Abstractions.ITestOutputHelper output)
@@ -31,11 +31,57 @@ public class OffsetPlacementTests(Xunit.Abstractions.ITestOutputHelper output)
         return BrepTools.Read(out Shape shape, path) ? shape : throw new InvalidOperationException("OCCT's test data is missing: run tools/get-occt-testdata.ps1");
     }
 
-    private static double Area(in Shape shape)
+    // Areas and volumes by Kerf's adaptive measure, to a relative 1e-6. Not OCCT's fixed Gauss points (decision 1879): on the
+    // wall made 6e5 from the origin at a hundred times the size those read one torus face 0.6% too large and the volume
+    // 3.3e-4 short, as the edge between two round joins is unevenly parametrized there, where the adaptive measure at 1e-3,
+    // 1e-6 and 1e-9, a mesh of the face and its edges' measured distances all give the wall made at the origin
+    private static double Area(in Shape shape) => shape.IntegrateAreaOrThrow();
+
+    private static double Volume(in Shape shape) => shape.IntegrateVolumeOrThrow();
+
+    // How far, at most, a point of an edge of the wall is from where it must be: on the part's kept faces, or 5 from them
+    // (the edges of the faces the offset made, and the rim's inner edges), measured at nine points of every edge by
+    // Kerf's proved distance, the distance's own allowance taken off, in units of the part's own size. A face trimmed
+    // wrongly has an edge elsewhere. Measured on copies of the part and the wall brought back to the part's own size and
+    // place: at a hundred thousand times the size the distance itself misreads a point (5 read as 1.64 to a cylinder
+    // face, with no warning, where the same point 1e-7 of the size away reads 5: lane OFX's hand-back)
+    internal static double EdgesOff(Solid part, Face opening, Shape wall, double scale, double shift = 0)
     {
-        var properties = new Properties();
-        MassPropertiesBuilder.SurfaceProperties(shape, properties);
-        return properties.Mass();
+        Shape kept = Builder.MakeCompound(BRepOffset_MakeOffsetTests.SubShapes(part, ShapeKind.Face).Where(f => !f.IsSame(opening))).AsShape();
+        if (shift != 0)
+        {
+            Transform3D back = Transform3D.Translation(new Vector3D(-shift, -shift, -shift));
+            kept = kept.Transformed(back, copyGeometry: true).Value.Shape;
+            wall = wall.Transformed(back, copyGeometry: true).Value.Shape;
+        }
+        if (scale != 1)
+        {
+            Transform3D back = Transform3D.Scale(new Point3D(0, 0, 0), 1 / scale);
+            kept = kept.Transformed(back, copyGeometry: true).Value.Shape;
+            wall = wall.Transformed(back, copyGeometry: true).Value.Shape;
+        }
+        double most = 0;
+        foreach (Shape e in BRepOffset_MakeOffsetTests.SubShapes(wall, ShapeKind.Edge))
+        {
+            Edge edge = (Edge)e;
+            if (Kerf.Engine.Topology.Brep.Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            var curve = new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(edge);
+            for (int i = 0; i <= 8; i++)
+            {
+                Point3D p = curve.Value(curve.FirstParameter() + i / 8.0 * (curve.LastParameter() - curve.FirstParameter()));
+                Result<DistanceResult> measured = kept.Distance(Vertex.VertexAt(p));
+                if (!measured.IsSuccess || !measured.Diagnostics.IsEmpty)
+                {
+                    return double.PositiveInfinity;
+                }
+                double d = measured.Value.Value;
+                most = Math.Max(most, Math.Min(d, Math.Abs(d - 5)) - measured.Value.Uncertainty);
+            }
+        }
+        return most;
     }
 
     internal static (Solid Part, Face Opening) Placed(double scale, double shift)
@@ -53,8 +99,9 @@ public class OffsetPlacementTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     // Why the result isn't the wall asked for, or null: valid; 20 faces; its volume the 5 mm wall's (2.12816e6 at the part's own
-    // size) and between 5 times its inner faces' area and 5 times the kept faces'; and all of it inside the part
-    internal static string? NotTheWall(Solid part, Face opening, Shape wall, double scale)
+    // size) and between 5 times its inner faces' area and 5 times the kept faces'; all of it inside the part; and every edge
+    // of it on the part or 5 from it, measured
+    internal static string? NotTheWall(Solid part, Face opening, Shape wall, double scale, double shift = 0)
     {
         if (wall.Type != ShapeKind.Solid || !new Analyzer(wall).IsValid())
         {
@@ -65,7 +112,7 @@ public class OffsetPlacementTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             return $"{faces} faces";
         }
-        double cube = scale * scale * scale, volume = BRepOffset_MakeOffsetTests.Volume(wall);
+        double cube = scale * scale * scale, volume = Volume(wall);
         if (!(Math.Abs(volume - 2.12816e6 * cube) <= 2.12816e6 * cube * 2e-5))
         {
             return string.Create(CultureInfo.InvariantCulture, $"volume {volume / cube:G7} at the part's size");
@@ -76,8 +123,14 @@ public class OffsetPlacementTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             return "volume outside its bounds";
         }
-        double common = BRepOffset_MakeOffsetTests.Volume(part.Intersect(wall).Value.Shape);
-        return Math.Abs(common - volume) <= volume * 1e-4 ? null : string.Create(CultureInfo.InvariantCulture, $"only {common / volume:G5} of it inside the part");
+        double common = Volume(part.Intersect(wall).Value.Shape);
+        if (!(Math.Abs(common - volume) <= volume * 1e-4))
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"only {common / volume:G5} of it inside the part");
+        }
+        // every edge on the part or 5 from it, to the tolerance asked (5e-5 of the size; the floor of 1e-6 where the part is small)
+        double off = EdgesOff(part, opening, wall, scale, shift);
+        return off <= Math.Max(1e-6 / scale, 5e-5) ? null : string.Create(CultureInfo.InvariantCulture, $"an edge {off:G3} (at the part's size) from where it must be");
     }
 
     public static IEnumerable<object[]> Placements()
@@ -101,21 +154,10 @@ public class OffsetPlacementTests(Xunit.Abstractions.ITestOutputHelper output)
         (Solid part, Face opening) = Placed(scale, Shift(scale, place));
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Result<ShapeWithHistory<Solid>> wall = part.Hollow([opening], -5 * scale, new OffsetOptions { Tolerance = Math.Max(1e-6, 5e-5 * scale) });
-        string outcome = wall.IsSuccess ? NotTheWall(part, opening, wall.Value.Shape, scale) ?? "WALL" : "refused " + wall.Error!.Code;
+        string outcome = wall.IsSuccess ? NotTheWall(part, opening, wall.Value.Shape, scale, Shift(scale, place)) ?? "WALL" : "refused " + wall.Error!.Code;
         Diagnostic? scaled = wall.Diagnostics.FirstOrDefault(d => d.Code == OffsetDiagnostics.Scaled);
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"OFX placement x{scale:G3} place {place}: {outcome}{(scaled is not null && scaled.TryGetValue("exponent", out double k) ? $" (scaled 2^{k})" : "")} {watch.ElapsedMilliseconds} ms"));
-        if (scale == 100 && place == 2)
-        {
-            // A KNOWN LIMIT, not the wall (lane OFX's report, 4.4; for the intersector's own lane): 6e5 from the origin the
-            // section of two pipes stops 0.015 short of their corner, and the wall comes out valid, of 20 faces, inside the
-            // part, with one face 0.6% too large there: its volume 3.3e-4 under the wall's. Pinned so that it is seen when
-            // it moves; the public checks don't catch it
-            Assert.True(wall.IsSuccess);
-            Assert.True(new Analyzer(wall.Value.Shape).IsValid());
-            Assert.Equal(2.12816e6, BRepOffset_MakeOffsetTests.Volume(wall.Value.Shape) / (scale * scale * scale), 2.12816e6 * 5e-4);
-            return;
-        }
         // the wall, checked: never another result, and here never a refusal
         Assert.True(wall.IsSuccess, string.Join(" | ", wall.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
         Assert.Equal("WALL", outcome);

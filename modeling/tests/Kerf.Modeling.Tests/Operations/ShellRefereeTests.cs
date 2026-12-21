@@ -94,15 +94,20 @@ public class ShellRefereeTests
         var up = h.NormalAt().Normalized();
         var origin = h.OuterWire().Value.Edges()[0].PositionAt(0);
         var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
-        // Held to 1e-4, the default before: the offset rule's default (decision 97805) fits the arc join's pipes
-        // to it too (decision 97811), and the kernel's offset then fails earlier, offset.failed; refused either way
-        var shelled = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc, Tolerance = 1e-4 });
-        Assert.False(shelled.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.OffsetFailed, shelled.Error!.Code);
-        Assert.Contains("the shell its offset walls and kept faces were glued into is open along", shelled.Error.Message);
-        Assert.Contains(shelled.Diagnostics, d => d.Code == OffsetDiagnostics.ShellOpen && d.TryGetValue("edges", out double edges) && edges > 0);
-        var byRule = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });
-        Assert.Equal(ModelingDiagnostics.OffsetFailed, byRule.Error!.Code);
+        // Held to 1e-4, the default before, and by the offset rule's default (decision 97805). Refused either way, and
+        // since kernel decision 99601 one step later: a point on a stretch two section edges share no longer cuts an
+        // edge short, so the walls are no longer left in an open shell (offset.shell-open, as decision 2969 said it);
+        // the solid they close isn't valid, the validity check says so, and the copy scaled by 2^6 (decision 99602)
+        // fails the same way
+        foreach (var options in new[] { new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc, Tolerance = 1e-4 },
+                                        new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc } })
+        {
+            var shelled = Offset(part, -0.1, options);
+            Assert.False(shelled.IsSuccess);
+            Assert.Equal(DiagnosticCode.InvalidResult, shelled.Error!.Code);
+            Assert.Contains("isn't valid", shelled.Error.Message);
+            Assert.Contains(shelled.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
+        }
     }
 
     [Fact]
