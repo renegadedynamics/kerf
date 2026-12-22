@@ -56,6 +56,11 @@ internal sealed class CacheParams
     }
 
     /// <summary>Brings the parameter into the period of a periodic B-spline.</summary>
+    /// <remarks>
+    /// Kerf (decision 83104): never past either end of the period. OCCT's sum can round to just below the first knot or just
+    /// above the last, where the span is looked for with the parameter brought round once more: the span at the other end of
+    /// the period was then evaluated there, far off the curve.
+    /// </remarks>
     public double PeriodicNormalization(double parameter)
     {
         if (IsPeriodic)
@@ -64,12 +69,12 @@ internal sealed class CacheParams
             if (parameter < FirstParameter)
             {
                 double scale = Math.Truncate((FirstParameter - parameter) / period);
-                return parameter + period * (scale + 1.0);
+                return Math.Clamp(parameter + period * (scale + 1.0), FirstParameter, LastParameter);
             }
             if (parameter > LastParameter)
             {
                 double scale = Math.Truncate((parameter - LastParameter) / period);
-                return parameter - period * (scale + 1.0);
+                return Math.Clamp(parameter - period * (scale + 1.0), FirstParameter, LastParameter);
             }
         }
         return parameter;

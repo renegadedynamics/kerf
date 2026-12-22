@@ -205,4 +205,99 @@ public class PeriodicRangeTests
             Assert.True(p.DistanceTo(flat.Evaluate(t)) < 1e-9);
         }
     }
+
+    // Decision 83104: the parameter came round to 4.4e-16 below the first knot, and the last span's polynomial gave
+    // (-2110, 920, 0) there. The distance was then measured to it, and said to be proved
+    [Fact]
+    public void TheSeamOfACurveManyPeriodsUpIsOnTheCurve()
+    {
+        double[] knots = [-3.7, -3.5, -3.3, -3.1, -2.9, -2.7];
+        Point3D[] poles = [new(100, 0, 0), new(30, 90, 0), new(-80, 60, 0), new(-80, -60, 0), new(30, -90, 0)];
+        var curve = new BSplineCurve3D(poles, knots, [1, 1, 1, 1, 1, 1], 3, true);
+        Assert.True(new CurveAdaptor(curve, 46.5, 47.5).Value(47.3).DistanceTo(new Point3D(70.0 / 3, 70, 0)) < 1e-9);
+
+        // Where the wild point was: the curve is 100 across
+        var far = Vertex.VertexAt(new Point3D(-2110, 920, 0));
+        double right = Least(t => curve.Evaluate(-3.7 + t).DistanceTo(new Point3D(-2110, 920, 0)), 0, 1);
+        var result = far.Distance(EdgeOf(curve, 46.5, 47.5));
+        Assert.True(Math.Abs(result.Value.Value - right) < 1e-6, $"{result.Value.Value} for {right}");
+        Assert.Empty(result.Diagnostics);
+    }
+
+    public static TheoryData<int, bool> Degrees()
+    {
+        var data = new TheoryData<int, bool>();
+        for (int degree = 1; degree <= 9; degree++)
+        {
+            data.Add(degree, false);
+            data.Add(degree, true);
+        }
+
+        return data;
+    }
+
+    // Decision 83104: at the seam of any period, and one rounding to either side, the parameter could come round to just
+    // outside the first period: below the first knot from above, or above the last from below
+    [Theory]
+    [MemberData(nameof(Degrees))]
+    public void TheAdaptorsAreOnTheirCurvesAndSurfacesAtEverySeam(int degree, bool rational)
+    {
+        int[] periods = [-1000, -51, -50, -16, -7, -3, -2, -1, 0, 1, 2, 3, 7, 16, 50, 51, 1000];
+        for (int seed = 0; seed < 12; seed++)
+        {
+            var random = new Random((degree * 100) + seed);
+            double first = seed % 3 == 0 ? 0 : Math.Round(20 * (random.NextDouble() - 0.5), 1 + (seed % 3));
+            double period = seed % 4 == 0 ? 2 * Math.PI : Math.Round(0.5 + (20 * random.NextDouble()), 2);
+            int spans = degree + 3, across = 1 + ((degree + seed) % 4), rows = across + 3;
+            double[] along = [.. Enumerable.Range(0, spans + 1).Select(i => first + (period * i / spans))];
+            double[] over = [.. Enumerable.Range(0, rows + 1).Select(i => (0.6 * period * i / rows) - first)];
+            double Weight() => rational ? Math.Pow(10, random.NextDouble() - 0.5) : 1;
+            Point3D Pole(int i, int j)
+            {
+                double u = 2 * Math.PI * i / spans, v = 2 * Math.PI * j / rows, r = 60 + (20 * Math.Cos(v)) + (5 * random.NextDouble());
+                return new Point3D(r * Math.Cos(u), r * Math.Sin(u), 20 * Math.Sin(v));
+            }
+
+            Point3D[] poles = [.. Enumerable.Range(0, spans).Select(i => Pole(i, 0))];
+            double[] weights = [.. poles.Select(_ => Weight())];
+            int[] ones = [.. along.Select(_ => 1)];
+            var curve = rational ? new BSplineCurve3D(poles, along, ones, degree, true, weights) : new BSplineCurve3D(poles, along, ones, degree, true);
+            Point2D[] flatPoles = [.. poles.Select(p => new Point2D(p.X, p.Y))];
+            var flat = rational ? new BSplineCurve2D(flatPoles, along, ones, degree, true, weights) : new BSplineCurve2D(flatPoles, along, ones, degree, true);
+            var net = new Grid<Point3D>(Enumerable.Range(0, spans * rows).Select(k => Pole(k / rows, k % rows)).ToArray(), spans, rows);
+            var surface = rational
+                ? new BSplineSurface(net, along, over, ones, [.. over.Select(_ => 1)], degree, across, true, true,
+                    new Grid<double>(Enumerable.Range(0, spans * rows).Select(_ => Weight()).ToArray(), spans, rows))
+                : new BSplineSurface(net, along, over, ones, [.. over.Select(_ => 1)], degree, across, true, true);
+
+            var space = new CurveAdaptor(curve);
+            var plane = new CurveAdaptor2D(flat);
+            var sheet = new SurfaceAdaptor(surface);
+            double tolerance = 1e-6, middle = over[0] + (0.45 * (over[^1] - over[0])), centre = first + (0.45 * period);
+            foreach (int k in periods)
+            {
+                double u = first + (k * period), v = over[0] + (k * (over[^1] - over[0]));
+                foreach (int side in new[] { -1, 0, 1 })
+                {
+                    double at = Beside(u, side), beside = Beside(v, side);
+                    string where = $"seed {seed}, period {k}, side {side}";
+                    Assert.True(space.Value(at).DistanceTo(curve.Evaluate(first)) < tolerance, where);
+                    Assert.True(plane.Value(at).DistanceTo(flat.Evaluate(first)) < tolerance, where);
+                    Assert.True(sheet.Value(at, middle).DistanceTo(surface.Evaluate(first, middle)) < tolerance, where + " in u");
+                    Assert.True(sheet.Value(centre, beside).DistanceTo(surface.Evaluate(centre, over[0])) < tolerance, where + " in v");
+                    Assert.True(sheet.Value(at, beside).DistanceTo(surface.Evaluate(first, over[0])) < tolerance, where + " in both");
+                    sheet.D1(at, beside, out Point3D p, out _, out _);
+                    Assert.True(p.DistanceTo(surface.Evaluate(first, over[0])) < tolerance, where + " with derivatives");
+
+                    // And as the start and the end of a range (decision 83103)
+                    Assert.True(new CurveAdaptor(curve, at, at + (0.4 * period)).Value(at).DistanceTo(curve.Evaluate(first)) < tolerance, where + " start");
+                    Assert.True(new CurveAdaptor(curve, at - (0.4 * period), at).Value(at).DistanceTo(curve.Evaluate(first)) < tolerance, where + " end");
+                    Assert.True(new CurveAdaptor2D(flat, at, at + (0.4 * period)).Value(at).DistanceTo(flat.Evaluate(first)) < tolerance, where + " start, flat");
+                    Assert.True(new CurveAdaptor2D(flat, at - (0.4 * period), at).Value(at).DistanceTo(flat.Evaluate(first)) < tolerance, where + " end, flat");
+                }
+            }
+        }
+
+        static double Beside(double t, int side) => side < 0 ? Math.BitDecrement(t) : side > 0 ? Math.BitIncrement(t) : t;
+    }
 }
