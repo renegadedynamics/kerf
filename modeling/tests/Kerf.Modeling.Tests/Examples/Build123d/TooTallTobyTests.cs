@@ -66,7 +66,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         // The handle: an elliptical section swept round a half circle on the XZ plane
         Sketch section = Frame3D.YZ.Offset(-15) * (Placement.Translation(0, 40.0 / 2 - 17) * new Ellipse(10.0 / 2, 4.0 / 2));
         Curve path = Frame3D.XZ * new CenterArc(P(-15, 40.0 / 2), 17, Angle.FromDegrees(90), Angle.FromDegrees(180));
-        p += Sweep(section, path).Value;
+        p += Sweep(section, path).Value.Shape;
         p = Fillet(p, p.Edges().WhereNot(GeometryKind.Circle).GroupBy(Axis3D.XAxis)[0], 1).Value;
 
         // The cavity: a construction line at 94 degrees gives the top of its side
@@ -122,8 +122,11 @@ public class TooTallTobyTests(ITestOutputHelper output)
     {
         Sketch bottomOuter = Offset(new SlotOverall(45, 38), 3).Value;
         Sketch topOuter = Placement.Translation(0, 0, 133 - 30) * Offset(new SlotOverall(60, 4), 3).Value;
-        Part p = Loft([bottomOuter, topOuter]).Value;
-        p -= Loft([new SlotOverall(45, 38), Placement.Translation(0, 0, 133 - 30) * new SlotOverall(60, 4)]).Value;
+        // Edge for edge, as build123d's loft joins them: a slot has no corners, so the loft's own pairing would join the
+        // two slots by arc length, and its sections between would not be slots (decision 3310)
+        var drawn = new ModelLoftOptions { CornerPairing = CornerPairing.DrawingOrder };
+        Part p = Loft([bottomOuter, topOuter], drawn).Value.Part;
+        p -= Loft([new SlotOverall(45, 38), Placement.Translation(0, 0, 133 - 30) * new SlotOverall(60, 4)], drawn).Value.Part;
         p += Extrude(p.Faces().OrderBy(Axis3D.ZAxis)[0], 30).Value;
         return p;
     }
@@ -383,10 +386,11 @@ public class TooTallTobyTests(ITestOutputHelper output)
     public void PartyPack0104AngleBracket() =>
         Check("ppp0104", AngleBracket(), Independent.AngleBracket(), Steel, 310, 23, 62, (-19, -19, -23), (61, 19, 28));
 
-    // The tutorial's answer is 57.08 g; the script's part, and Kerf's, are 56.73 g, inside its ±1 g
+    // The tutorial's answer is 57.08 g; the script's part, and Kerf's, are 56.73 g, inside its ±1 g. Kerf's loft, joining
+    // the slots as drawn (decision 3310), makes 20 faces and 46 edges where ThruSections made 18 and 40
     [Fact]
     public void PartyPack0105PasteSleeve() =>
-        Check("ppp0105", PasteSleeve(), Independent.PasteSleeve(), Abs, 57.08, 18, 40, (-33, -22, -30), (33, 22, 103));
+        Check("ppp0105", PasteSleeve(), Independent.PasteSleeve(), Abs, 57.08, 20, 46, (-33, -22, -30), (33, 22, 103));
 
     [Fact]
     public void PartyPack0106BearingJig()

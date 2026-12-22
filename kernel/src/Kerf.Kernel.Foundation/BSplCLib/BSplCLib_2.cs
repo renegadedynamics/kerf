@@ -138,7 +138,8 @@ internal static partial class BSplCLib
         Span<double> dc_knots = stackalloc double[DataContainer1_KnotsSize];
         Span<double> dc_ders = stackalloc double[DataContainer1_DersSize];
         PrepareEval(ref u, ref index, out dim, out rational, degree, periodic, poles, weights, knots, mults, dc_poles, dc_knots);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 1, dc_knots, dim, dc_poles);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, rational, dc_poles, degree + 1, dim);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 1, dc_knots, dim, dc_poles, spread);
         Span<double> result = dc_poles;
         if (rational)
         {
@@ -162,7 +163,8 @@ internal static partial class BSplCLib
         Span<double> dc_knots = stackalloc double[DataContainer1_KnotsSize];
         Span<double> dc_ders = stackalloc double[DataContainer1_DersSize];
         PrepareEval(ref u, ref index, out dim, out rational, degree, periodic, poles, weights, knots, mults, dc_poles, dc_knots);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 2, dc_knots, dim, dc_poles);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, rational, dc_poles, degree + 1, dim);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 2, dc_knots, dim, dc_poles, spread);
         Span<double> result = dc_poles;
         if (rational)
         {
@@ -194,7 +196,8 @@ internal static partial class BSplCLib
         Span<double> dc_knots = stackalloc double[DataContainer1_KnotsSize];
         Span<double> dc_ders = stackalloc double[DataContainer1_DersSize];
         PrepareEval(ref u, ref index, out dim, out rational, degree, periodic, poles, weights, knots, mults, dc_poles, dc_knots);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 3, dc_knots, dim, dc_poles);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, rational, dc_poles, degree + 1, dim);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 3, dc_knots, dim, dc_poles, spread);
         Span<double> result = dc_poles;
         if (rational)
         {
@@ -233,7 +236,8 @@ internal static partial class BSplCLib
         Span<double> dc_poles = stackalloc double[DataContainer1_PolesSize];
         Span<double> dc_knots = stackalloc double[DataContainer1_KnotsSize];
         PrepareEval(ref u, ref index, out dim, out rational, degree, periodic, poles, weights, knots, mults, dc_poles, dc_knots);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, n, dc_knots, dim, dc_poles);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, rational, dc_poles, degree + 1, dim);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, n, dc_knots, dim, dc_poles, spread);
         if (rational)
         {
             Span<double> v = stackalloc double[1];

@@ -75,7 +75,7 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
     /// <summary>A known box: <paramref name="box"/>, finite or empty.</summary>
     /// <exception cref="ArgumentException"><paramref name="box"/> isn't finite.</exception>
     internal static ShapeBox Known(BoundingBox box) =>
-        IsFinite(box) ? new(ShapeBoxKind.Known, box, null) : throw new KernelArgumentException("A known box is finite.", nameof(box));
+        IsFinite(box) ? new(ShapeBoxKind.Known, box, null) : throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("A known box is finite.", nameof(box)));
 
     /// <summary>A finite box that holds the shape but may be larger than it, and why.</summary>
     /// <exception cref="ArgumentException"><paramref name="box"/> is empty or isn't finite, or <paramref name="reason"/> isn't a
@@ -85,7 +85,7 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
     {
         if (box.IsEmpty || !IsFinite(box))
         {
-            throw new KernelArgumentException("An enclosure is a finite box that isn't empty.", nameof(box));
+            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("An enclosure is a finite box that isn't empty.", nameof(box)));
         }
 
         return new(ShapeBoxKind.Enclosure, box, Checked(reason));
@@ -100,12 +100,12 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
     {
         if (box.IsEmpty || !IsFinite(box))
         {
-            throw new KernelArgumentException("A measured box is a finite box that isn't empty.", nameof(box));
+            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("A measured box is a finite box that isn't empty.", nameof(box)));
         }
 
         if (!(tolerance > 0 && double.IsFinite(tolerance)))
         {
-            throw new KernelArgumentException("A measured box's tolerance is a finite number more than zero.", nameof(tolerance));
+            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("A measured box's tolerance is a finite number more than zero.", nameof(tolerance)));
         }
 
         return new(ShapeBoxKind.Measured, box, Checked(note), tolerance);
@@ -223,8 +223,8 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
 
     private static Diagnostic Checked(Diagnostic reason)
     {
-        KernelArgumentNullException.ThrowIfNull(reason);
-        return reason.IsError ? throw new KernelArgumentException("The reason is a warning.", nameof(reason)) : reason;
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(reason);
+        return reason.IsError ? throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("The reason is a warning.", nameof(reason))) : reason;
     }
 
     private BoxUnknownException NotKnown(string what) =>

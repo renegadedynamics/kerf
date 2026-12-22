@@ -58,7 +58,7 @@ public sealed record SketchSpline : SketchEntity
     public Point2D Evaluate(double parameter)
     {
         if (!(parameter >= 0 && parameter <= Spans))
-            throw new ArgumentOutOfRangeException(nameof(parameter), parameter, $"A spline's parameter runs from 0 to its spans ({Spans}).");
+            throw new LayerArgumentOutOfRangeException(nameof(parameter), parameter, $"A spline's parameter runs from 0 to its spans ({Spans}).");
         var c = Coordinates();
         var (x, _, _) = SplineBasis.Curve(c, 0, ControlPoints.Length, Degree, parameter);
         var (y, _, _) = SplineBasis.Curve(c, 1, ControlPoints.Length, Degree, parameter);

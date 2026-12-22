@@ -57,8 +57,8 @@ internal static class MeshExtraction
                                       IReadOnlyList<Shape> edges, double deflection, double angle,
                                       out Triangulation?[] triangulations, out Placement[] placements, Transform3D? last = null)
     {
-        KernelArgumentNullException.ThrowIfNull(faces);
-        KernelArgumentNullException.ThrowIfNull(edges);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(faces);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(edges);
 
         var edgeFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
         Exploration.MapShapesAndAncestors(root, ShapeKind.Edge, ShapeKind.Face, edgeFaces);

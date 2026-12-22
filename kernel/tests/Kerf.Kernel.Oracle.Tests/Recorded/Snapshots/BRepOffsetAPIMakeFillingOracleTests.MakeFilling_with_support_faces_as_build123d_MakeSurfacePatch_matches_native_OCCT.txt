@@ -1,0 +1,586 @@
+# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	box hole 0
+	box hole 0 (8.51 x 14.1 x 3.96, G1), build 1: Add index: port 1
+	box hole 0 (8.51 x 14.1 x 3.96, G1), build 1: Add index: port 2
+	box hole 0 (8.51 x 14.1 x 3.96, G1), build 1: Add index: port 3
+	box hole 0 (8.51 x 14.1 x 3.96, G1), build 1: Add index: port 4
+	box hole 0 (8.51 x 14.1 x 3.96, G1), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 234; the arguments' running check 87522C53
+item	box hole 1
+	box hole 1 (19.4 x 1.91 x 16.4, G1), build 1: Add index: port 1
+	box hole 1 (19.4 x 1.91 x 16.4, G1), build 1: Add index: port 2
+	box hole 1 (19.4 x 1.91 x 16.4, G1), build 1: Add index: port 3
+	box hole 1 (19.4 x 1.91 x 16.4, G1), build 1: Add index: port 4
+	box hole 1 (19.4 x 1.91 x 16.4, G1), build 1: Add index: port 5
+	box hole 1 (19.4 x 1.91 x 16.4, G1), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 950; the arguments' running check EDCBED24
+item	box hole 2
+	box hole 2 (20.1 x 12.5 x 24.3, G2), build 1: Add index: port 1
+	box hole 2 (20.1 x 12.5 x 24.3, G2), build 1: Add index: port 2
+	box hole 2 (20.1 x 12.5 x 24.3, G2), build 1: Add index: port 3
+	box hole 2 (20.1 x 12.5 x 24.3, G2), build 1: Add index: port 4
+	box hole 2 (20.1 x 12.5 x 24.3, G2), build 1: outcome: port not done; native Standard_Failure
+	tape: replays as recorded, to step 1662
+item	box hole 4
+	box hole 4 (28 x 16.8 x 19.6, G1), build 1: Add index: port 1
+	box hole 4 (28 x 16.8 x 19.6, G1), build 1: Add index: port 2
+	box hole 4 (28 x 16.8 x 19.6, G1), build 1: Add index: port 3
+	box hole 4 (28 x 16.8 x 19.6, G1), build 1: Add index: port 4
+	box hole 4 (28 x 16.8 x 19.6, G1), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 2129; the arguments' running check 7B983F8D
+item	box hole 5
+	box hole 5 (3.64 x 9.96 x 23.8, G2), build 1: Add index: port 1
+	box hole 5 (3.64 x 9.96 x 23.8, G2), build 1: Add index: port 2
+	box hole 5 (3.64 x 9.96 x 23.8, G2), build 1: Add index: port 3
+	box hole 5 (3.64 x 9.96 x 23.8, G2), build 1: Add index: port 4
+	box hole 5 (3.64 x 9.96 x 23.8, G2), build 1: Add index: port 5
+	box hole 5 (3.64 x 9.96 x 23.8, G2), build 1: outcome: port not done; native Standard_Failure
+	tape: replays as recorded, to step 2843
+item	box hole 6
+	box hole 6 (22.9 x 15.8 x 11.6, G1), build 1: Add index: port 1
+	box hole 6 (22.9 x 15.8 x 11.6, G1), build 1: Add index: port 2
+	box hole 6 (22.9 x 15.8 x 11.6, G1), build 1: Add index: port 3
+	box hole 6 (22.9 x 15.8 x 11.6, G1), build 1: Add index: port 4
+	box hole 6 (22.9 x 15.8 x 11.6, G1), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 3077; the arguments' running check D4A8813B
+item	cylinder cap 0
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Add index: port 1
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: outcome: port done
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: result: port 62 lines, SHA-256 3E9DFC48BFC2EB6A; native 
+	tape: diverges at step 3625, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 039CBC02
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: G0Error: port 3F44E41D19E6AC13 (0.0006375448318086694)
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: G1Error: port 3FF8C566E6DFE794 (1.5481938379802829)
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 5669DB990B17A0D2
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 C63D149EF6F5D6F4
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 C63D149EF6F5D6F4
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 C63D149EF6F5D6F4
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 C63D149EF6F5D6F4
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 5669DB990B17A0D2
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 C63D149EF6F5D6F4
+	cylinder cap 0 (R 16.7, H 11, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 C63D149EF6F5D6F4
+	tape: its body ends after 3 calls past its divergence; the arguments' running check A8AA0FB0
+item	cylinder cap 1
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Add index: port 1
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: outcome: port done
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: result: port 62 lines, SHA-256 25EA1F1CC30911AF; native 
+	tape: diverges at step 3796, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check C9B6979C
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: G0Error: port 3F11DA8ED48B9AAE (6.810662047094615E-05)
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 86B5AC409B4D9E4E
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 F22B3E89FF4140C5
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 F22B3E89FF4140C5
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 F22B3E89FF4140C5
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 F22B3E89FF4140C5
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 86B5AC409B4D9E4E
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 F22B3E89FF4140C5
+	cylinder cap 1 (R 15.8, H 2.15, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 F22B3E89FF4140C5
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 253B11B8
+item	cylinder cap 2
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Add index: port 1
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: outcome: port done
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: result: port 62 lines, SHA-256 F793C5F7CDF29F11; native 
+	tape: diverges at step 3967, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 8DF32236
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: G0Error: port 3F20C62037428F38 (0.00012797492275239976)
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: G1Error: port 3FF921D5FF89100F (1.5707607251979459)
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 D2732F43C495854C
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 EBF7E2A5F51858D2
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 EBF7E2A5F51858D2
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 EBF7E2A5F51858D2
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 EBF7E2A5F51858D2
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 D2732F43C495854C
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 EBF7E2A5F51858D2
+	cylinder cap 2 (R 2.16, H 6.84, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 EBF7E2A5F51858D2
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 991C4366
+item	cylinder cap 3
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Add index: port 1
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: outcome: port done
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: result: port 62 lines, SHA-256 E9D89088ABBABD23; native 
+	tape: diverges at step 4138, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 7C32DA9A
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: G0Error: port 3F125678149614C9 (6.99530402440029E-05)
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 DA2644DD835A3815
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 416A62FA1FBAB1BD
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 416A62FA1FBAB1BD
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 416A62FA1FBAB1BD
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 416A62FA1FBAB1BD
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 DA2644DD835A3815
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 416A62FA1FBAB1BD
+	cylinder cap 3 (R 16.2, H 9.05, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 416A62FA1FBAB1BD
+	tape: its body ends after 3 calls past its divergence; the arguments' running check C0030D00
+item	cylinder cap 4
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Add index: port 1
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: outcome: port done
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: result: port 62 lines, SHA-256 68C999E39246D52B; native 
+	tape: diverges at step 4309, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 590CC107
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: G0Error: port 3F23192635B773EC (0.00014570800236315907)
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: G1Error: port 3FF921F8D6A86407 (1.5707939515180003)
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 252B30445C9DA99E
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 9AC377F647927F24
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 9AC377F647927F24
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 9AC377F647927F24
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 9AC377F647927F24
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 252B30445C9DA99E
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 9AC377F647927F24
+	cylinder cap 4 (R 2.93, H 4.25, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 9AC377F647927F24
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 18BF5647
+item	cylinder cap 5
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Add index: port 1
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: outcome: port done
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: result: port 60 lines, SHA-256 76D936CFAECB13C0; native 
+	tape: diverges at step 4480, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 1D3BED71
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: G0Error: port 3EB98824A1294B96 (1.5218144012909448E-06)
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 0: port 51 lines, SHA-256 C02356DD2B74EF36
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 04A5B91D3A610C11
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 04A5B91D3A610C11
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 04A5B91D3A610C11
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 04A5B91D3A610C11
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 1 sub-shape 0: port 51 lines, SHA-256 C02356DD2B74EF36
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 04A5B91D3A610C11
+	cylinder cap 5 (R 3.01, H 8.86, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 04A5B91D3A610C11
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 17530499
+item	cylinder cap 6
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Add index: port 1
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: outcome: port done
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: result: port 62 lines, SHA-256 47821F14491DF14E; native 
+	tape: diverges at step 4651, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check CB1B2629
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: G0Error: port 3F431C0845EFCB0D (0.0005831756969868221)
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: G1Error: port 3FF921858113AAEA (1.5706839601577323)
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 91BC40FE43685832
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 18D5EE8BA6359DBF
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 18D5EE8BA6359DBF
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 18D5EE8BA6359DBF
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 18D5EE8BA6359DBF
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 91BC40FE43685832
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 18D5EE8BA6359DBF
+	cylinder cap 6 (R 15.3, H 2.49, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 18D5EE8BA6359DBF
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 43A18677
+item	cylinder cap 7
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Add index: port 1
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: outcome: port done
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: result: port 60 lines, SHA-256 A2ECBAE5F08087EF; native 
+	tape: diverges at step 4822, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 18A051F3
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: G0Error: port 3F02B1BF34956275 (3.56565929659534E-05)
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 0: port 51 lines, SHA-256 CFFAE26CA74841D3
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 3197772C570A7891
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 3197772C570A7891
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 3197772C570A7891
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 3197772C570A7891
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 1 sub-shape 0: port 51 lines, SHA-256 CFFAE26CA74841D3
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 3197772C570A7891
+	cylinder cap 7 (R 8.28, H 14.1, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 3197772C570A7891
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 669C6D33
+item	cylinder cap 8
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Add index: port 1
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: outcome: port done
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: result: port 62 lines, SHA-256 32DB6F02C24BC964; native 
+	tape: diverges at step 4993, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 9B2D89B9
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: G0Error: port 3F34FF7A5721A358 (0.00032040345025179584)
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: G1Error: port 3FF921E914336D3F (1.5707789219948862)
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 5AFA8007842DFEED
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 3F3D8BAABE13EE19
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 3F3D8BAABE13EE19
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 3F3D8BAABE13EE19
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 3F3D8BAABE13EE19
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 5AFA8007842DFEED
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 3F3D8BAABE13EE19
+	cylinder cap 8 (R 8.39, H 6.26, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 3F3D8BAABE13EE19
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 09110B8B
+item	cylinder cap 9
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Add index: port 1
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: outcome: port done
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: result: port 61 lines, SHA-256 3BCB26A246571C03; native 
+	tape: diverges at step 5164, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 7A340F27
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: G0Error: port 3EB5736BF0ACAA45 (1.2785712352839806E-06)
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 0: port 52 lines, SHA-256 CBF46199FBB68F3B
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 8D0336867C7A7832
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 8D0336867C7A7832
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 8D0336867C7A7832
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 8D0336867C7A7832
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 1 sub-shape 0: port 52 lines, SHA-256 CBF46199FBB68F3B
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 8D0336867C7A7832
+	cylinder cap 9 (R 2.52, H 15.3, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 8D0336867C7A7832
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 7139CE39
+item	cylinder cap 10
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Add index: port 1
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: outcome: port done
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: result: port 62 lines, SHA-256 0321ED0A47224100; native 
+	tape: diverges at step 5335, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 04612C29
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: G0Error: port 3F47066FDD5EF9F5 (0.0007026716436867019)
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: G1Error: port 3FF7687D89183DC4 (1.4630103450070786)
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 9F5FF603EF502375
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 176C46E7965177AA
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 176C46E7965177AA
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 176C46E7965177AA
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 176C46E7965177AA
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 9F5FF603EF502375
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 176C46E7965177AA
+	cylinder cap 10 (R 18.4, H 18.8, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 176C46E7965177AA
+	tape: its body ends after 3 calls past its divergence; the arguments' running check E24931C9
+item	cylinder cap 11
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Add index: port 1
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: outcome: port done
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: result: port 59 lines, SHA-256 308E8DE27011F881; native 
+	tape: diverges at step 5506, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 7375AA26
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: G0Error: port 3EFCA86D828CE94F (2.7330323209209553E-05)
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 0: port 50 lines, SHA-256 EBC3FAE62EA7FA9F
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 D54B948757E084BF
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 D54B948757E084BF
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 D54B948757E084BF
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 D54B948757E084BF
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 1 sub-shape 0: port 50 lines, SHA-256 EBC3FAE62EA7FA9F
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 D54B948757E084BF
+	cylinder cap 11 (R 6.35, H 18.7, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 D54B948757E084BF
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 0220EC5C
+item	cylinder cap 12
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Add index: port 1
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: outcome: port done
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: result: port 62 lines, SHA-256 A1076C7C1F4F5A6E; native 
+	tape: diverges at step 5677, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check EE52AD9C
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: G0Error: port 3F46BA8775740177 (0.0006936227245262623)
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: G1Error: port 3FF84CC2BE636CA9 (1.5187404095693557)
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 D2254A6116B79660
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 AF9EA9F46FFBDC20
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 AF9EA9F46FFBDC20
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 AF9EA9F46FFBDC20
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 AF9EA9F46FFBDC20
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 D2254A6116B79660
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 AF9EA9F46FFBDC20
+	cylinder cap 12 (R 18.1, H 19.5, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 AF9EA9F46FFBDC20
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 2970DECA
+item	cylinder cap 13
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Add index: port 1
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: outcome: port done
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: result: port 60 lines, SHA-256 AEE29E896F36ED0E; native 
+	tape: diverges at step 5848, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check B2A32572
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: G0Error: port 3F083220DC866FED (4.614985261072722E-05)
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 0: port 51 lines, SHA-256 59E93E2DEF6CEA9C
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 C5C652C062AA2941
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 C5C652C062AA2941
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 C5C652C062AA2941
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 C5C652C062AA2941
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 1 sub-shape 0: port 51 lines, SHA-256 59E93E2DEF6CEA9C
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 C5C652C062AA2941
+	cylinder cap 13 (R 10.7, H 19.3, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 C5C652C062AA2941
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 31B6B516
+item	cylinder cap 14
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Add index: port 1
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: outcome: port done
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: result: port 62 lines, SHA-256 3BCA7A94C2768617; native 
+	tape: diverges at step 6019, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check D6548A9B
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: G0Error: port 3F490032BF4635C5 (0.0007629630841152138)
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: G1Error: port 3FF85B8F8B3E2743 (1.522353691022048)
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 EE0AF642C0EEC1C0
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 DD1EF1B87E1C33F6
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 DD1EF1B87E1C33F6
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 DD1EF1B87E1C33F6
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 DD1EF1B87E1C33F6
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 EE0AF642C0EEC1C0
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 DD1EF1B87E1C33F6
+	cylinder cap 14 (R 19.9, H 19.2, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 DD1EF1B87E1C33F6
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 00A6AD3D
+item	cylinder cap 15
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Add index: port 1
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: outcome: port done
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: result: port 60 lines, SHA-256 9A13EC6BEC56C948; native 
+	tape: diverges at step 6190, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 6A0F16BA
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: G0Error: port 3F032DCA09B3600C (3.6580780226891455E-05)
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 0: port 51 lines, SHA-256 636E5836A51934F4
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 6B441649069CC442
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 6B441649069CC442
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 6B441649069CC442
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 6B441649069CC442
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 1 sub-shape 0: port 51 lines, SHA-256 636E5836A51934F4
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 6B441649069CC442
+	cylinder cap 15 (R 8.5, H 3.26, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 6B441649069CC442
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 5BA17A20
+item	cylinder cap 16
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Add index: port 1
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: outcome: port done
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: result: port 62 lines, SHA-256 1852F96C1002B8F2; native 
+	tape: diverges at step 6361, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 9E74F0A5
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: G0Error: port 3F27C6C7AA95946C (0.00018140017827331394)
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: G1Error: port 3FF921ECAF272A9B (1.5707823602594206)
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 E52B702F928C8F3D
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 DCC963923EEAB70B
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 DCC963923EEAB70B
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 DCC963923EEAB70B
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 DCC963923EEAB70B
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 E52B702F928C8F3D
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 DCC963923EEAB70B
+	cylinder cap 16 (R 4.75, H 3.52, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 DCC963923EEAB70B
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 6CCD3F85
+item	cylinder cap 17
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Add index: port 1
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: outcome: port done
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: result: port 60 lines, SHA-256 1E3808CEE93F9251; native 
+	tape: diverges at step 6532, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check B7E9186F
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: G0Error: port 3EFECEBA727D308A (2.9380352457850557E-05)
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 0: port 51 lines, SHA-256 29E05F3D1F9BE1F1
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 C5B666CC4F5DC214
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 C5B666CC4F5DC214
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 C5B666CC4F5DC214
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 C5B666CC4F5DC214
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 1 sub-shape 0: port 51 lines, SHA-256 29E05F3D1F9BE1F1
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 C5B666CC4F5DC214
+	cylinder cap 17 (R 6.82, H 16.7, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 C5B666CC4F5DC214
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 495CC765
+item	cylinder cap 18
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Add index: port 1
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: outcome: port done
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: result: port 62 lines, SHA-256 AFCD7A1F33C814CB; native 
+	tape: diverges at step 6703, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 057787C0
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: G0Error: port 3F4419DFD43025AC (0.0006134360231736988)
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: G1Error: port 3FF921A72F33A1FA (1.5707160800758388)
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 0: port 53 lines, SHA-256 8D6F3983BCBBA789
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 613B479BAB29377C
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 613B479BAB29377C
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 613B479BAB29377C
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 613B479BAB29377C
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 1 sub-shape 0: port 53 lines, SHA-256 8D6F3983BCBBA789
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 613B479BAB29377C
+	cylinder cap 18 (R 16.1, H 9.56, G1), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 613B479BAB29377C
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 6CD1D618
+item	cylinder cap 19
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Add index: port 1
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: outcome: port done
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: result: port 60 lines, SHA-256 8893B41186823EDE; native 
+	tape: diverges at step 6874, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 0D87002B
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: G0Error: port 3F02B00B1BF6DD89 (3.5643900896993484E-05)
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: G1Error: port 0000000000000000 (0)
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: G2Error: port 0000000000000000 (0)
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: G0Error(1): port Standard_OutOfRange
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: G1Error(1): port Standard_OutOfRange
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: G2Error(1): port Standard_OutOfRange
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 0: port 51 lines, SHA-256 889F27CFDC246495
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 1: port 
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 2: port 
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 3: port 
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 2B57E691EFCF4E0E
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 5: port 20 lines, SHA-256 2B57E691EFCF4E0E
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 2B57E691EFCF4E0E
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 7: port 
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 8: port 
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 9: port 
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 10: port 20 lines, SHA-256 2B57E691EFCF4E0E
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 0 sub-shape 11: port 
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 1 sub-shape 0: port 51 lines, SHA-256 889F27CFDC246495
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 2B57E691EFCF4E0E
+	cylinder cap 19 (R 8.28, H 12.1, C0), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 2B57E691EFCF4E0E
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 1A4FDC3B

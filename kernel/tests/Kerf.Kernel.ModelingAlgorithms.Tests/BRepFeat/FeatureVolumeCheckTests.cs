@@ -15,7 +15,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The draft's, the extrusion's and the face split's results checked by volume (decision 3139, placeholder), and the
+/// The draft's, the extrusion's and the face split's results checked by volume (decision 3139), and the
 /// extrusion that reaches past the shape (decision 3138): lane volchk. The right results built, the false-refusal traps
 /// passed (a tangent chain drafted whole from one face asked, a seam on an edge, a hole widening), and a wrong result refused.
 /// </summary>
@@ -350,9 +350,8 @@ public class FeatureVolumeCheckTests
         // −6.5, −6)), tapered: the prism's cut took nothing (888.26), with OCCT's height as with the reach, valid. The Boolean's
         // check refuses it, and Kerf's own Boolean of the same prism is the figure given (lane volchk's p5 and p6), saying its
         // history lacks the profile's generated faces (review 1, F5). At the top tapered −4° and below the inner side the engine's
-        // own cut is right now (decision 3017, placeholder: the line round the slender cone keeps its first point's parameter);
-        // below the inner side through all and to the end were refused, as the prism was read half written (decision 3018,
-        // placeholder), and are right
+        // own cut is right now (decision 3017: the line round the slender cone keeps its first point's parameter);
+        // below the inner side through all and to the end were refused, as the prism was read half written (decision 3018), and are right
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
         Face disc = at > 0 ? Disc(0, -10.400000079999998, 3.0000001, r, up) : Disc(7.80000006, -6.500000049999999, -6.000000099999999, r, up);
         var made = torus.ExtrudeUntil(disc, new Face(), Angle.FromDegrees(taper), new ExtrudeUntilOptions { Until = until, AddMaterial = false, Height = 4 });
@@ -377,7 +376,7 @@ public class FeatureVolumeCheckTests
         // torus, extruded up 4 degrees to any height past the torus's underside, came back as the torus and the whole prism
         // (889.82 to 890.13), valid, every Boolean with the prism agreeing. The line round the cone, its first point's
         // parameter taken from its second (OCCT's ToSmooth), was approximated 0.035 off, and the fuse took the two as apart
-        // (decision 3017, placeholder). Right is the Boolean with a cone primitive of the same shape, 889.7722 at every
+        // (decision 3017). Right is the Boolean with a cone primitive of the same shape, 889.7722 at every
         // height (the frustum's common part with the torus integrated apart: 889.7721 to 889.7726), made by the engine itself
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
         var center = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);
@@ -397,7 +396,7 @@ public class FeatureVolumeCheckTests
         // The feature's Boolean writes into the prism in its working overlay; read as it stood after, its shell was open (not
         // closed, unorientable), so Kerf's own Boolean with it took the torus and the prism as apart (888.26, the torus alone,
         // passing its check) and their common part came back empty, and the feature's fallback and check, which run those, refused
-        // the right cuts through all and to the end at (7.8, −6.5, −6) (decision 3018, placeholder). Assembled out of the overlay,
+        // the right cuts through all and to the end at (7.8, −6.5, −6) (decision 3018). Assembled out of the overlay,
         // it is the solid valid, its common part with the torus the cone primitive's
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
         var center = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);

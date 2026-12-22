@@ -16,7 +16,7 @@ Console.WriteLine($"2 cut: {rim.Count} new edge, a {rim[0].GeometryKind} of radi
 Part rounded = Fillet(holed, rim, 1).Value;
 Console.WriteLine($"3 filleted: {rounded.Faces().Count} faces, volume {rounded.Volume:F3}");
 Console.WriteLine($"4 mirrored: {Mirror(block, Frame3D.YZ.Offset(30)).Faces(Select.New).Value.Count} new");
-Part swept = Sweep(new Circle(2), new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10))).Value;
+Part swept = Sweep(new Circle(2), new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10))).Value.Shape;
 var sweptNew = swept.Faces(Select.New);
 Console.WriteLine($"5 swept: history {(swept.History is null ? "none" : "kept")}, {(sweptNew.IsSuccess ? $"{sweptNew.Value.Count} new" : $"unknown ({sweptNew.Error!.Code})")}");
 // "What a step made, through the steps after it"

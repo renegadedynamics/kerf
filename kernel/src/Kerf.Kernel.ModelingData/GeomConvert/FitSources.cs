@@ -42,7 +42,7 @@ internal static class BezierPieces
         int p = degree, n = poles.Length / stride;
         if (flat.Count != n + p + 1)
         {
-            throw new KernelArgumentException("The knots don't match the poles.", nameof(flat));
+            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("The knots don't match the poles.", nameof(flat)));
         }
 
         var pieces = new List<CurvePiece>();
@@ -77,7 +77,7 @@ internal static class BezierPieces
     {
         if (flatU.Count != nu + pu + 1 || flatV.Count != nv + pv + 1 || poles.Length != nu * nv * stride)
         {
-            throw new KernelArgumentException("The knots don't match the poles.", nameof(poles));
+            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("The knots don't match the poles.", nameof(poles)));
         }
 
         var pieces = new List<SurfacePiece>();

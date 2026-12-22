@@ -29,7 +29,7 @@ public sealed record DxfWriteOptions
         get;
         init => field = value is DxfVersion.R12 or DxfVersion.R2013
             ? value
-            : throw new ArgumentException($"{value} isn't a DXF version Kerf writes.", nameof(Version));
+            : throw new LayerArgumentException($"{value} isn't a DXF version Kerf writes.", nameof(Version));
     } = DxfVersion.R2013;
 
     /// <summary>The unit the header gives for the coordinates: micrometres, millimetres (the default), centimetres,
@@ -58,9 +58,9 @@ public sealed record DxfWriteOptions
         get;
         init
         {
-            ArgumentNullException.ThrowIfNull(value, nameof(DefaultLayer));
+            LayerArgumentNullException.ThrowIfNull(value, nameof(DefaultLayer));
             if (value.Name != "0")
-                throw new ArgumentException(
+                throw new LayerArgumentException(
                     $"The default layer is named \"0\" in every DXF file, so it can't be named \"{value.Name}\": add another layer with WithLayer.",
                     nameof(DefaultLayer));
             field = ExportDxf.Layer("0", value.Color, value.LineWeight, value.LineType, nameof(DefaultLayer), nameof(DefaultLayer));
@@ -74,7 +74,7 @@ public sealed record DxfWriteOptions
         get;
         init => field = value > 0 && !double.IsInfinity(value)
             ? value
-            : throw new ArgumentException("The tolerance must be more than zero.", nameof(Tolerance));
+            : throw new LayerArgumentException("The tolerance must be more than zero.", nameof(Tolerance));
     } = 1e-3;
 
     /// <summary>How notes are written: as their outlines (the default), or as text.</summary>
@@ -82,7 +82,7 @@ public sealed record DxfWriteOptions
     public TextOutput TextOutput
     {
         get;
-        init => field = Enum.IsDefined(value) ? value : throw new ArgumentException($"{value} isn't a way of writing text.", nameof(TextOutput));
+        init => field = Enum.IsDefined(value) ? value : throw new LayerArgumentException($"{value} isn't a way of writing text.", nameof(TextOutput));
     } = TextOutput.Outlines;
 
     /// <summary>Whether notes written as outlines are filled, in DXF 2013, as the SVG fills them (the default); false for
@@ -188,10 +188,10 @@ public sealed class ExportDxf : Export2D
     [Pure]
     public ExportDxf WithLayer(string name, ColorIndex? color = null, double? lineWeight = null, LineType? lineType = null)
     {
-        ArgumentNullException.ThrowIfNull(name);
+        LayerArgumentNullException.ThrowIfNull(name);
         CheckName(name, Version);
         if (FindLayer(name) is not null)
-            throw new ArgumentException($"There is already a layer named {name}.", nameof(name));
+            throw new LayerArgumentException($"There is already a layer named {name}.", nameof(name));
         return new ExportDxf(this, _layers.Add(Layer(name, color, lineWeight, lineType, nameof(lineWeight))), _entities, _notPlanar);
     }
 
@@ -202,7 +202,7 @@ public sealed class ExportDxf : Export2D
     [Pure]
     public ExportDxf WithShape(IShape shape, string layer = "")
     {
-        ArgumentNullException.ThrowIfNull(shape);
+        LayerArgumentNullException.ThrowIfNull(shape);
         string name = LayerName(layer);
         var entities = _entities.ToBuilder();
         int notPlanar = _notPlanar;
@@ -214,14 +214,14 @@ public sealed class ExportDxf : Export2D
     /// <inheritdoc cref="WithShape(IShape, string)"/>
     public ExportDxf WithShape<T>(IEnumerable<T> shapes, string layer = "") where T : IShape
     {
-        ArgumentNullException.ThrowIfNull(shapes);
+        LayerArgumentNullException.ThrowIfNull(shapes);
         string name = LayerName(layer);
         var entities = _entities.ToBuilder();
         int notPlanar = _notPlanar;
         foreach (T shape in shapes)
         {
             if (shape is null)
-                throw new ArgumentNullException(nameof(shapes), "A shape is null.");
+                throw new LayerArgumentNullException(nameof(shapes), "A shape is null.");
             AddEdges(shape, name, entities, ref notPlanar);
         }
         return new ExportDxf(this, _layers, entities.ToImmutable(), notPlanar);
@@ -243,8 +243,8 @@ public sealed class ExportDxf : Export2D
     public ExportDxf WithDrawing(LineDrawing drawing, string visibleLayer = "visible", string? hiddenLayer = "hidden",
                                 string? notesLayer = "notes")
     {
-        ArgumentNullException.ThrowIfNull(drawing);
-        ArgumentNullException.ThrowIfNull(visibleLayer);
+        LayerArgumentNullException.ThrowIfNull(drawing);
+        LayerArgumentNullException.ThrowIfNull(visibleLayer);
         var layers = _layers;
         string visible = EnsureLayer(ref layers, visibleLayer, null, 0.35, null);
         string? hidden = hiddenLayer is null ? null : EnsureLayer(ref layers, hiddenLayer, ColorIndex.Gray, 0.18, LineType.Hidden2);
@@ -275,14 +275,14 @@ public sealed class ExportDxf : Export2D
     [Pure]
     public ExportDxf WithNotes(IEnumerable<DrawingNote> notes, string layer = "")
     {
-        ArgumentNullException.ThrowIfNull(notes);
+        LayerArgumentNullException.ThrowIfNull(notes);
         string name = LayerName(layer);
         var entities = _entities.ToBuilder();
         int asOutlines = _asOutlines;
         foreach (DrawingNote note in notes)
         {
             if (note is null)
-                throw new ArgumentNullException(nameof(notes), "A note is null.");
+                throw new LayerArgumentNullException(nameof(notes), "A note is null.");
             AddNote(note, name, entities, ref asOutlines);
         }
         return new ExportDxf(this, _layers, entities.ToImmutable(), _notPlanar, asOutlines);
@@ -422,7 +422,7 @@ public sealed class ExportDxf : Export2D
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public Result Write(Stream stream, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         byte[] bytes = DxfWriter.Encode(WriteToString(cancellationToken), Version);
         try
         {
@@ -450,7 +450,7 @@ public sealed class ExportDxf : Export2D
     /// <inheritdoc cref="Write(Stream, CancellationToken)"/>
     public Task<Result> WriteAsync(Stream stream, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         return WriteBytes();
 
         async Task<Result> WriteBytes()
@@ -543,11 +543,11 @@ public sealed class ExportDxf : Export2D
 
     private string LayerName(string layer)
     {
-        ArgumentNullException.ThrowIfNull(layer);
+        LayerArgumentNullException.ThrowIfNull(layer);
         if (layer.Length == 0)
             return "0";
         return FindLayer(layer)?.Name
-               ?? throw new ArgumentException($"There is no layer named {layer}: add it first with AddLayer.", nameof(layer));
+               ?? throw new LayerArgumentException($"There is no layer named {layer}: add it first with AddLayer.", nameof(layer));
     }
 
     private DxfLayer? FindLayer(string name) => FindLayer(_layers, name);
@@ -572,13 +572,13 @@ public sealed class ExportDxf : Export2D
                                    string? allParameter = null)
     {
         if (color is { } c && !Enum.IsDefined(c))
-            throw new ArgumentException($"{c} isn't a colour of the index.", allParameter ?? nameof(color));
+            throw new LayerArgumentException($"{c} isn't a colour of the index.", allParameter ?? nameof(color));
         if (lineType is { } t && !Enum.IsDefined(t))
-            throw new ArgumentOutOfRangeException(allParameter ?? nameof(lineType), t, "Not a line type.");
+            throw new LayerArgumentOutOfRangeException(allParameter ?? nameof(lineType), t, "Not a line type.");
         if (lineType is { } known)
             _ = LineTypeDefinition(known);
         if (lineWeight is { } w && DxfWriter.LineWeight(w) is null)
-            throw new ArgumentException(
+            throw new LayerArgumentException(
                 $"{w} mm isn't one of DXF's line weights: {string.Join(", ", DxfWriter.LineWeights.Where(v => v > 0).Select(v => (v / 100.0).ToString(System.Globalization.CultureInfo.InvariantCulture)))}.",
                 weightParameter);
         return new DxfLayer(name, color, lineWeight, lineType);
@@ -588,17 +588,17 @@ public sealed class ExportDxf : Export2D
     private static void CheckName(string name, DxfVersion version)
     {
         if (name.Length == 0)
-            throw new ArgumentException("A layer's name can't be empty.", nameof(name));
+            throw new LayerArgumentException("A layer's name can't be empty.", nameof(name));
         if (name.Length > 255)
-            throw new ArgumentException("A layer's name can't be longer than 255 characters.", nameof(name));
+            throw new LayerArgumentException("A layer's name can't be longer than 255 characters.", nameof(name));
         foreach (char c in name)
         {
             if (c < ' ' || c == '\u007f' || "<>/\\\":;?*|=`".Contains(c))
-                throw new ArgumentException($"A layer's name can't contain '{(c < ' ' ? $"\\u{(int)c:x4}" : c)}': {name}", nameof(name));
+                throw new LayerArgumentException($"A layer's name can't contain '{(c < ' ' ? $"\\u{(int)c:x4}" : c)}': {name}", nameof(name));
             if (version == DxfVersion.R12 && c > '~')
-                throw new ArgumentException($"An R12 file's layer names are ASCII: {name}", nameof(name));
+                throw new LayerArgumentException($"An R12 file's layer names are ASCII: {name}", nameof(name));
         }
         if (name != name.Trim())
-            throw new ArgumentException($"A layer's name can't start or end with a space: '{name}'", nameof(name));
+            throw new LayerArgumentException($"A layer's name can't start or end with a space: '{name}'", nameof(name));
     }
 }

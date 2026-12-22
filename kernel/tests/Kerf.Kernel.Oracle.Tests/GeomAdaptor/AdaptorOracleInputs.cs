@@ -461,7 +461,7 @@ internal static class AdaptorOracleInputs
     /// <summary>
     /// The offset to give the port for native's <paramref name="theOffset"/>, so that the frozen recordings can still be
     /// compared. Native's offset of an indirect plane reduces to a plane on the wrong side (upstream 71658f6c8f, decision
-    /// 20601), which Kerf's doesn't, so the same geometry as native's is the opposite offset on the port's side.
+    /// 1811), which Kerf's doesn't, so the same geometry as native's is the opposite offset on the port's side.
     /// <c>Geom_OffsetSurface_ThreeWay</c> holds the right answer by law.
     /// </summary>
     internal static double PortOffset(Surface theBasis, double theOffset) => IsOnIndirectPlane(theBasis) ? -theOffset : theOffset;

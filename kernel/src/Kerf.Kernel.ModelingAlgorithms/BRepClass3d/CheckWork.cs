@@ -1,5 +1,4 @@
-// Kerf: the faces' classifiers one operation's Boolean checks hand on to the next (not a port of an OCCT file; decision 3124,
-// placeholder).
+// Kerf: the faces' classifiers one operation's Boolean checks hand on to the next (not a port of an OCCT file; decision 3124).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Geometry.Properties;
@@ -13,7 +12,7 @@ namespace Kerf.Engine.Classification;
 
 /// <summary>
 /// The faces' intersectors and 2D classifiers that one operation's Boolean checks hand on, each check to the next, for as
-/// long as the operation's scope is open (<see cref="Kerf.Booleans.BooleanChecks.Use"/>, decision 3124, placeholder). A
+/// long as the operation's scope is open (<see cref="Kerf.Booleans.BooleanChecks.Use"/>, decision 3124). A
 /// check that remakes a Boolean asks the same inputs again, and a result that is made again keeps many of the first one's
 /// faces, so the next check would otherwise make each of those faces' work again.
 /// </summary>

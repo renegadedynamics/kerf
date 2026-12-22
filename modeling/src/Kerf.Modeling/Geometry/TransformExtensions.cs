@@ -133,9 +133,9 @@ public static class TransformExtensions
     {
         int rows = values.GetLength(0), cols = values.GetLength(1);
         if (cols != 4 || rows is not (3 or 4))
-            throw new ArgumentException($"Matrix constructor requires 2d list of 4x3 or 4x4, but got {rows}x{cols}", nameof(values));
+            throw new LayerArgumentException($"Matrix constructor requires 2d list of 4x3 or 4x4, but got {rows}x{cols}", nameof(values));
         if (rows == 4 && (values[3, 0], values[3, 1], values[3, 2], values[3, 3]) != (0, 0, 0, 1))
-            throw new ArgumentException(
+            throw new LayerArgumentException(
                 $"Expected the last row to be [0,0,0,1], but got: [{values[3, 0]}, {values[3, 1]}, {values[3, 2]}, {values[3, 3]}]",
                 nameof(values));
 

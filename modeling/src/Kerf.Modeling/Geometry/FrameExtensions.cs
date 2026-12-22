@@ -72,14 +72,14 @@ public static class FrameExtensions
         public static Frame3D FromXAndYDirections(Point3D origin, Vector3D xDirection, Vector3D yDirection)
         {
             if (xDirection.Magnitude == 0.0)
-                throw new ArgumentException("The X direction can't be null.", nameof(xDirection));
+                throw new LayerArgumentException("The X direction can't be null.", nameof(xDirection));
             if (yDirection.Magnitude == 0.0)
-                throw new ArgumentException("The Y direction can't be null.", nameof(yDirection));
+                throw new LayerArgumentException("The Y direction can't be null.", nameof(yDirection));
             var x = xDirection.Normalized();
             var yInput = yDirection.Normalized();
             var zFromXy = x.Cross(yInput);
             if (zFromXy.Magnitude == 0.0)
-                throw new ArgumentException("The X and Y directions can't be parallel.", nameof(yDirection));
+                throw new LayerArgumentException("The X and Y directions can't be parallel.", nameof(yDirection));
             var z = zFromXy.Normalized();
             var y = z.Cross(x).Normalized();
             x = y.Cross(z).Normalized();
@@ -113,7 +113,7 @@ public static class FrameExtensions
         public Frame3D ShiftOrigin(Point3D point)
         {
             if (!frame.Contains(point))
-                throw new ArgumentException($"{point.Describe()} is not located within plane", nameof(point));
+                throw new LayerArgumentException($"{point.Describe()} is not located within plane", nameof(point));
             return Create(point, frame.XDirection, frame.ZDirection);
         }
 
@@ -123,7 +123,7 @@ public static class FrameExtensions
         {
             var point = vertex.Point;
             if (!frame.Contains(point))
-                throw new ArgumentException($"The vertex at {Formatting.Point(point)} isn't in the plane, so the plane's origin can't be moved to it.", nameof(vertex));
+                throw new LayerArgumentException($"The vertex at {Formatting.Point(point)} isn't in the plane, so the plane's origin can't be moved to it.", nameof(vertex));
             return Create(point, frame.XDirection, frame.ZDirection);
         }
 
@@ -132,7 +132,7 @@ public static class FrameExtensions
         public Frame3D ShiftOrigin(Axis3D axis)
         {
             if (frame.Intersect(axis) is not Point3D point)
-                throw new ArgumentException($"{axis} doesn't intersect the plane", nameof(axis));
+                throw new LayerArgumentException($"{axis} doesn't intersect the plane", nameof(axis));
             return Create(point, frame.XDirection, frame.ZDirection);
         }
 
@@ -280,7 +280,7 @@ public static class FrameExtensions
     static (Vector3D X, Vector3D Z) FaceDirections(Face face, Vector3D? xDirection)
     {
         if (!face.TryGetPlane(out _))
-            throw new ArgumentException("Planes can only be created from planar faces");
+            throw new LayerArgumentException("Planes can only be created from planar faces");
         face.TryGetSurface(out var surface);
         Vector3D faceX;
         if (surface is BoundedSurface bounded)
@@ -311,14 +311,14 @@ public static class FrameExtensions
         }
         catch (InvalidOperationException ex)
         {
-            throw new ArgumentException("A plane's directions can't have zero length", ex);
+            throw new LayerArgumentException("A plane's directions can't have zero length", ex);
         }
     }
 
     static Frame3D Build(Point3D origin, Vector3D? xDirection, Vector3D zDirection)
     {
         if (zDirection.Magnitude == 0.0)
-            throw new ArgumentException("The Z direction can't be null.", nameof(zDirection));
+            throw new LayerArgumentException("The Z direction can't be null.", nameof(zDirection));
         var z = zDirection.Normalized();
         Vector3D x;
         if (xDirection is null)
@@ -329,7 +329,7 @@ public static class FrameExtensions
         else
         {
             if (xDirection.Value.Magnitude == 0.0)
-                throw new ArgumentException("The X direction can't be null.", nameof(xDirection));
+                throw new LayerArgumentException("The X direction can't be null.", nameof(xDirection));
             x = xDirection.Value.Normalized();
         }
         return Make(origin, z, x);

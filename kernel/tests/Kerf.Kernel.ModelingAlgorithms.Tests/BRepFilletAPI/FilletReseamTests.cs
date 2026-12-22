@@ -265,7 +265,7 @@ public class FilletReseamTests
     {
         // The cut end's eight edges alone: four of them end on the top, where a fillet's end isn't tangent to the face it ends on.
         // The proof asked that, and refused it; it now asks tangency only where a new face meets the faces the ball rolls on
-        // (decision 3086, placeholder), so it's built, and it's what ChFi3d makes with the seam elsewhere
+        // (decision 3086), so it's built, and it's what ChFi3d makes with the seam elsewhere
         Shape input = Other("ends", 0);
         Edge[] edges = Asked("ends", input);
         Assert.Equal(8, edges.Length);

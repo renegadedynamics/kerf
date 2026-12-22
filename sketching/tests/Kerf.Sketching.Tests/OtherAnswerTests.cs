@@ -283,8 +283,8 @@ public class OtherAnswerTests
     [Fact]
     public void A_distance_that_isn_t_a_finite_length_is_refused()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Hole(6, 1).Solve(new SketchSolveOptions { AlternativeSolutionDistance = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Hole(6, 1).Solve(new SketchSolveOptions { AlternativeSolutionDistance = double.NaN }));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Hole(6, 1).Solve(new SketchSolveOptions { AlternativeSolutionDistance = -1 }));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Hole(6, 1).Solve(new SketchSolveOptions { AlternativeSolutionDistance = double.NaN }));
     }
 
     [Fact]

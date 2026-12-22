@@ -57,7 +57,10 @@ public class FilletTests
         Assert.Contains("the most that fits is 10", tooLarge.Error.Message, StringComparison.Ordinal);
         Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([edge], 11).Error!.Code);
         Assert.Equal(5, box.Chamfer([edge], 10).Value.Shape.AllFaces().Length);
-        Assert.Contains("10 wide", box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]).Error!.Message, StringComparison.Ordinal);
+        // Two lengths, the longer past its face's end, the other kept: built as if the face went on, saying what fits (decision 3183)
+        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]);
+        Assert.Equal(1000 - 10 * 120.0 / 11, two.Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Contains(two.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }
 
     [Fact]

@@ -8,7 +8,7 @@ namespace Kerf.Engine.Construction.Constraints.Analytic;
 /// <summary>
 /// An argument a solution circle must touch: a qualified circle, a qualified line, or a point to pass through. It
 /// decides from the geometry whether a candidate circle touches it as its qualifier asks, and where (Kerf decision
-/// 17101: GccAna's solvers check their candidates and fill their tangency data through it, in place of OCCT's
+/// 1540: GccAna's solvers check their candidates and fill their tangency data through it, in place of OCCT's
 /// per-case code, which got qualifiers, tangency points and filtering wrong).
 /// </summary>
 internal readonly struct CircleContact

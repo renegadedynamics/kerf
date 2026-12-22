@@ -64,7 +64,7 @@ internal static class Failures
     /// Whether an exception is a failure (<see cref="Failed"/>): what the layer's best-effort paths catch. Since 0.11 the
     /// kernel throws no expected failure (its members return results, kernel decisions 3008 and 3010) and an argument
     /// exception is the caller's broken precondition, so the kernel's refusals of arguments are no longer read here (decision
-    /// 60004). The kernel's own failures a few of its members still let out where the geometry can't be made (unit MOB's
+    /// 3034). The kernel's own failures a few of its members still let out where the geometry can't be made (unit MOB's
     /// list) are Kerf's bugs (<see cref="Diagnostic.Whose(Exception)"/>) and reach the caller as they were thrown.
     /// </summary>
     internal static bool IsFailure(Exception e) => e is ModelingException;
@@ -105,19 +105,26 @@ internal static class Failures
     }
 
     /// <summary>
-    /// As <see cref="Get{T}"/>, for a kernel sweep: its word that the frame asked failed and another was used
-    /// (<c>construction.swept-with-frenet</c>, <c>construction.swept-with-discrete</c>) is raised as the layer's
-    /// <see cref="ModelingDiagnostics.SweepFrameChanged"/>, keeping its words, shapes and values, and its other warnings as
-    /// they are: each warning under one code (decision 3033).
+    /// Where a kernel operation failed with a bug in the port met while the kernel turned its inputs' seams or spheres before a
+    /// Boolean (<c>kerf.engine-fault</c> carrying the value <c>turning</c>), the failure to throw, as <see cref="Get{T}"/>
+    /// would; null otherwise. For a route that reads any other failure as "keep what was made" or "try another way": a
+    /// turning's fault is never read so, as what was made can be wrong where the fault stopped the check or the retry (the
+    /// split lane's review 5, M1). Any other failure, a bug met in a Boolean itself too, is read as the route always read it
+    /// (review 6, S1): there what the route falls back on doesn't hang on the Boolean that faulted.
     /// </summary>
-    internal static T GetSwept<T>(Result<T> result, Func<string> what)
-    {
-        static bool IsFrame(Diagnostic d) =>
-            !d.IsError && (d.Code == global::Kerf.Construction.ConstructionDiagnostics.SweptWithFrenet || d.Code == global::Kerf.Construction.ConstructionDiagnostics.SweptWithDiscrete);
-        if (result.TryGetValue(out var value) && result.Diagnostics.Any(IsFrame))
-            result = Result<T>.Success(value, [.. result.Diagnostics.Select(d => IsFrame(d) ? d with { Code = ModelingDiagnostics.SweepFrameChanged } : d)]);
-        return Get(result, what);
-    }
+    internal static ModelingException? Faulted<T>(Result<T> result, Func<string> what) =>
+        result.IsFailure && result.Diagnostics.Any(IsTurningFault)
+            ? In(what(), Failed(result.Diagnostics).Carrying(result))
+            : null;
+
+    /// <summary>Whether a diagnostic is a fault met turning a Boolean's inputs' seams or spheres: an error,
+    /// <c>kerf.engine-fault</c>, carrying <c>turning</c> (kernel/docs/api/diagnostics.md; the kernel's <c>TurnedSeams.Fault</c>
+    /// sets it).</summary>
+    internal static bool IsTurningFault(Diagnostic d) => d.IsError && d.Code == DiagnosticCode.EngineFault && d.TryGetValue("turning", out _);
+
+    /// <summary>As <see cref="Get{T}"/>, for a kernel sweep, which the layer runs in the frame asked and no other (kernel
+    /// decision 3383), so it has no word of another frame to raise.</summary>
+    internal static T GetSwept<T>(Result<T> result, Func<string> what) => Get(result, what);
 
     /// <summary>
     /// A kernel result's value, if it succeeded, its warnings raised for the step running as <see cref="Get{T}"/> raises
@@ -439,11 +446,15 @@ internal static class Failures
         // FOLDPROOF: its part carried none of the loft's warnings)
         if (value is LoftedPart lofted)
             return (T)(object)(lofted with { Part = Carried(lofted.Part, log) });
+        // A sweep's shape, given with its report, likewise
+        if (value is ISwept swept)
+            return (T)swept.Carrying(shape => Carried(shape, log));
         if (value is not ModelShape made)
             return value;
         // What the object already carries came from the step too (a copy of an input, an object made inside it)
         var history = WarningHistory.Of(log.Raised, [.. log.Inputs, made.WarningsHeld], log.Met);
-        return (T)(object)made.WithWarnings(history);
+        // Its tags as the step leaves them: carried only where it is what it was given, placed or not (decision 3402)
+        return (T)(object)made.WithWarnings(history).TagsAfterStep(log.Tagged);
     }
 
     // Warnings, then a failure's diagnostics, each once
@@ -488,7 +499,7 @@ internal static class Failures
         WarningLog.Collector log;
         using (log = WarningLog.Open())
             made = WarningsOnFailure(log, operation);
-        if (made is not ModelShape && !outer && log.Raised.Count > 0)
+        if (made is not ModelShape && !outer && WarningLog.NeedAttention(log.Raised))
             throw WarningLog.NotCarried(log.Raised);
         return Carried(made, log);
     }
@@ -507,7 +518,7 @@ internal static class Failures
         WarningLog.Collector log;
         using (log = WarningLog.Open())
             made = WarningsOnFailure(log, operation);
-        if (log.Raised.Count > 0)
+        if (WarningLog.NeedAttention(log.Raised))
             throw WarningLog.NotCarried(log.Raised);
         return made;
     }
@@ -515,8 +526,7 @@ internal static class Failures
     // The operation's value, or its failure as a result
     private static Result<T> TryCore<T>(Func<T> operation)
     {
-        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 3124,
-        // placeholder)
+        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 3124)
         using var checks = BooleanChecks.Use();
         try
         {

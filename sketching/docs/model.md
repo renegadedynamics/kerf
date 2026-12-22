@@ -115,6 +115,14 @@ entity where a point is wanted.
 The solution keeps the ids: `SketchSolution.Entity(id)`, `.Position("bottom.start")`, `.Edges()` (each edge with its
 entity's id), `.Measure(dimensionId)`.
 
+## Tags (decision 3405)
+
+A tag names points and curves for later features, where an id only keys one: `Tag("seam", "bottom.start")`,
+`Tag("base", "bottom")`; `Untag` removes it; `Tags` lists each tagged point or curve with its tags. A tag is 1 to 32
+letters, digits, `-` and `_`, starting with a letter; it may be on many points and curves, and the same tag on a point of
+each of several sketches says those points correspond. Tags change nothing in the solve. Every change keeps them, and
+removing an entity removes its own and its points' tags. Tagging a constraint, or what isn't in the sketch, throws.
+
 ## Constraints
 
 Each is added by a method of the sketch named for it, taking its id first, then the entities or points it concerns.
@@ -230,7 +238,8 @@ does: a null; an id that is empty, has a `.` or is taken; a reference to no enti
 (a circle where a line is needed, a circle's "ends", a spline where only lines, circles or arcs are taken: `Equal`,
 `Concentric`, `Midpoint`, `Length`, `Radius` and the other dimensions, `Tangent` along a spline, or at a spline's inner
 control point); a constraint between a thing and itself; a spline of a degree outside 1 to 9 or with too few control points; a value that isn't finite,
-a negative length, a sweep outside (0°, 360°); removing an entity that constraints still name (`Remove` them first).
+a negative length, a sweep outside (0°, 360°); removing an entity that constraints or derived points still name (`Remove` them first); a constraint naming a derived
+point; a derived point's fraction outside 0 to 1.
 
 Anything a maker's sketch can cause is the `Result<SketchSolution>` of `Solve()`, never an exception.
 
@@ -244,6 +253,17 @@ A success carries a `SketchSolution`:
 - `Edges()`: the lines, circles, arcs, ellipses, elliptical arcs and splines as Kerf edges in the plane, in the order
   added, each with its id, for `Operations.FillOutline` and `Operations.FindRegions`, reference geometry left out
   (`Edges(true)` includes it); `Edge(id)` for one; `GlobalPoint(point)` for a point in space;
+- `ToCurve()`: the same edges as one Kerf.Modeling `Curve` carrying the sketch's tags, each curve's on its edge and
+  each point's on the vertices of every end at it or joined to it by `Coincident`, for `FindRegions` to carry on to the
+  faces; `ToCurve(ids)` for some curves; made once, so asked again it is the same object. A tag with nothing to be on
+  is a warning, `sketching.tag-not-on-curve`; `SketchEdge.Tags` gives an edge's own, only to read: `Edges()` carry
+  no tags into `FindRegions`, so give it `ToCurve(ids)`; a tagged derived point (below) is a tagged point of its
+  curve's edge there;
+- `Position(id)` and `GlobalPoint(id)` of a derived point (`PointAlong`, `PointBetween`): where it was found on the
+  solution's edge for its curve, by arc length, after the solve and taking no part in it (decision 3417); one not
+  found (an end of a `PointBetween` off the curve) throws `InvalidOperationException` saying why, and the solve warned
+  `sketching.derived-point-failed`; `DerivedPosition(id)` gives it as a `Result<Point2D>`, its failure the reason, without
+  throwing;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaximumResidual`,
   `Iterations`;

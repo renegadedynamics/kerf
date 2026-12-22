@@ -16,7 +16,7 @@ namespace Kerf.Engine.Healing.Process;
 /// The resource file <c>rscName</c> is OCCT's own of that name, compiled in (<c>IGES</c>, <c>STEP</c>), unless the
 /// caller gives the directories to read it from (the optional arguments, an addition of the port: OCCT reads the
 /// directories from the environment variables <c>CSF_rscNameDefaults</c> and <c>CSF_rscNameUserDefaults</c>; decision
-/// 8703). The shape is never changed (decision 1022); <see cref="PrepareShape"/>'s result and <see cref="Map"/>'s values
+/// 1023). The shape is never changed (decision 1022); <see cref="PrepareShape"/>'s result and <see cref="Map"/>'s values
 /// are frozen. A working object (decision 21).
 /// </remarks>
 internal class ApplySequence

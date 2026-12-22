@@ -11,8 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Features;
 
-// The draft's, the extrusion's (BRepFeat_MakeDPrism) and the face split's results checked by volume (decision 3139,
-// placeholder), as a fillet's are (decision 3085): each operation changes the solid only where its geometry reaches, so a
+// The draft's, the extrusion's (BRepFeat_MakeDPrism) and the face split's results checked by volume (decision 3139), as a fillet's are (decision 3085): each operation changes the solid only where its geometry reaches, so a
 // result whose volume changed by more than that region can hold is wrong, valid or not. Each bound is loose on purpose, to
 // catch a result wrong by a large part of the body and never refuse a right one:
 // - a draft changes the solid only between each drafted face's surface and its new one: the solid near the face is, locally,
@@ -135,11 +134,19 @@ internal static class FeatureVolumes
     /// own check can still be wrong with the evolved prism: a fuse of a halved torus and a prism tapered 12 degrees came back the
     /// torus alone, which this refuses (decision 3139).
     /// </summary>
-    internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind)
+    internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind) => AgreesWithCommon(shape, tool, made, kind, out _);
+
+    /// <summary>As <see cref="AgreesWithCommon(Shape, Shape, Shape, BooleanKind)"/>; where the common failed with a bug in the
+    /// port met turning its inputs' seams or spheres (<c>kerf.engine-fault</c> carrying <c>turning</c>), false with that error
+    /// in <paramref name="fault"/>, for the caller to fail with (the split lane's review 5, M1); any other failure, a bug met in
+    /// the common itself too, leaves it null, as before (review 6, S1).</summary>
+    internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind, out Diagnostic? fault)
     {
+        fault = null;
         Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([shape], [tool]);
         if (!common.TryGetValue(out ShapeWithHistory<Shape>? both))
         {
+            fault = common.Diagnostics.FirstOrDefault(TurnedSeams.IsFault);
             return false;
         }
         // An empty common proves nothing where the shape and the prism may meet: it is what a Boolean that took them as apart

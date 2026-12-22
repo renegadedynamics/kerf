@@ -12,7 +12,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// The fillet's and the chamfer's result check by volume (decision 3085, placeholder): rounding or cutting an edge changes the
+// The fillet's and the chamfer's result check by volume (decision 3085): rounding or cutting an edge changes the
 // solid only near the edge, between it and where the ball or the chamfer meets its faces. However a result was built, by ChFi3d
 // or beside it, a volume that changed by far more than a loose estimate of what lies within that reach of the edges is wrong,
 // whatever the validity check says (the hollow sphere's floor rim, review 3 of lane splinebends: valid, and a fifth of the body).

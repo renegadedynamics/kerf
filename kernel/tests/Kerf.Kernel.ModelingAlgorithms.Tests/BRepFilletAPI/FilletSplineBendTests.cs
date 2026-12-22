@@ -206,7 +206,7 @@ public class FilletSplineBendTests
     {
         // FilletSphereTests' tilted foot: a block's upright edges rounded 3, its foot cut on a slope, so each corner of the foot is
         // an ellipse beside a cylinder whose axis isn't square to it. The ball's contact is judged on the cylinder (decision
-        // 56103), whose curvature is 1/3 everywhere: the limit is 3 exactly, the sphere corner, which builds. The first form of
+        // 3132), whose curvature is 1/3 everywhere: the limit is 3 exactly, the sphere corner, which builds. The first form of
         // the judge stopped its search at its first guess, ρ/k (2.376 at 12°), and refused it
         const double r = 3, w = 40, d = 30, h = 20;
         double beta = degrees * Math.PI / 180;

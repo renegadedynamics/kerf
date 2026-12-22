@@ -558,7 +558,7 @@ public partial class ExchangeTests
         var face = Importers.ImportStl(stream, LengthUnit.Meter).Value.SingleFace();
         var (min, max) = Extent(face);
         Check.AlmostEqual(3000, max.Z - min.Z, 3);
-        Assert.Throws<ArgumentException>(() => Importers.ImportStl(new MemoryStream(), (LengthUnit)999));
+        KerfAssert.Throws<ArgumentException>(() => Importers.ImportStl(new MemoryStream(), (LengthUnit)999));
     }
 
     [Fact]

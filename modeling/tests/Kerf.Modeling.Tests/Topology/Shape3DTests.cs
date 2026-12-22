@@ -56,7 +56,7 @@ public class FilletFailuresTests
         Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error!.Code);
         Assert.Contains("the most that fits is 10,", failed.Error.Message, StringComparison.Ordinal);
         Assert.False(failed.TryGetInvalid(out _));
-        Assert.Throws<InvalidOperationException>(() => failed.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => failed.Value);
         Assert.False(Assert.Throws<ModelingException>(() => box.FilletedOrThrow(11, box.Edges())).TryGetInvalid(out _));
         Assert.True(box.FilletedOrThrow(9.99, box.Edges()).IsValid);
     }
@@ -224,7 +224,7 @@ public class Shape3DTests
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var edge = box.Edges().OrderBy(Axis3D.ZAxis)[^1..];
         var face = box.Faces().OrderBy(Axis3D.ZAxis)[0];
-        Assert.Throws<ArgumentException>(() => box.ChamferedOrThrow(0.1, null, null, edge, face: face));
+        KerfAssert.Throws<ArgumentException>(() => box.ChamferedOrThrow(0.1, null, null, edge, face: face));
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public class Shape3DTests
         shellBox = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Hollow([], thickness: 0.1, kind: JoinKind.Intersection);
         Check.AlmostEqual(Math.Pow(1.2, 3) - 1, shellBox.Volume, 5);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Hollow([], thickness: 0.1, kind: JoinKind.Tangent));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Hollow([], thickness: 0.1, kind: JoinKind.Tangent));
     }
 
     [Fact]

@@ -90,12 +90,14 @@ public class BaseKindTransformTests
     public void Every_field_of_an_object_is_kept_in_its_base_kind()
     {
         var fields = typeof(ModelShape).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly);
-        string[] known = ["_shape", "_historyAt", "_lineage", "_path", "_warnings", "_sinceBuilt", "<Label>k__BackingField", "<Color>k__BackingField",
+        string[] known = ["_shape", "_historyAt", "_lineage", "_path", "_warnings", "_sinceBuilt", "_tags", "_tagSources", "<Label>k__BackingField", "<Color>k__BackingField",
                           "<ForConstruction>k__BackingField", "<FileUnits>k__BackingField", "<History>k__BackingField"];
         Assert.Equal(known.Order(), fields.Select(f => f.Name).Order());
 
         var polygon = (Polygon)Warned(new Polygon(new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(1, 2, 0)))
             .WithLabel("p").WithColor(new Color(0, 1, 0)).WithForConstruction().Moved(Placement.Translation(1, 2, 3));
+        polygon = polygon.WithTag("corner", polygon.Vertices()[0]);
+        Assert.NotEmpty(polygon.Tags);
         var based = polygon.AsBaseKind();
         Assert.Equal(typeof(Sketch), based.GetType());
         foreach (var field in fields)
@@ -103,7 +105,7 @@ public class BaseKindTransformTests
             if (field.Name == "_sinceBuilt")
                 Assert.Null(field.GetValue(based));
             else
-                Assert.Equal(field.GetValue(polygon), field.GetValue(based));
+                Assert.True(Equals(field.GetValue(polygon), field.GetValue(based)), field.Name);   // the same reference, or value
         }
         var part = new Part(new Box(1, 1, 1).Shape);
         Assert.Same(part, part.AsBaseKind());

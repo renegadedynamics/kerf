@@ -21,7 +21,7 @@ internal static class OneD
         if (topoSummands.Count == 0)
             return self;
         if (topoSummands.Any(s => TopoUtil.Dim(s) != 1))
-            throw new ArgumentException("Only shapes with the same dimension can be added");
+            throw new LayerArgumentException("Only shapes with the same dimension can be added");
         var summands = topoSummands;
         var summandEdges = summands.SelectMany(s => s.Edges()).ToList();
         var brought = summands;
@@ -73,9 +73,9 @@ internal static class OneD
     {
         ContinuityLevels.Checked(continuity, nameof(continuity));
         if (parent.IsEmpty)
-            throw new ArgumentException("edge has no valid parent");
+            throw new LayerArgumentException("edge has no valid parent");
         if (edge.IsEmpty)
-            throw new ArgumentException("edge is empty");
+            throw new LayerArgumentException("edge is empty");
         var topoEdges = parent.Edges().Where(e => !e.IsEmpty).Select(e => (Shape)e).ToList();
         // Work with the parent's own copy of the edge so vertices match
         var parentEdge = TopoUtil.FindSame(edge, topoEdges);
@@ -125,9 +125,9 @@ internal static class OneD
     internal static bool MeetsSmoothly(Edge a, Edge b)
     {
         if (a.IsEmpty || b.IsEmpty)
-            throw new ArgumentException("An edge is empty: there is nothing to meet.");
+            throw new LayerArgumentException("An edge is empty: there is nothing to meet.");
         if (a.IsSame(b))
-            throw new ArgumentException("The two edges are the same edge.");
+            throw new LayerArgumentException("The two edges are the same edge.");
         bool shared = false;
         foreach (var va in a.SubShapes<Vertex>())
         {
@@ -165,7 +165,7 @@ internal static class OneD
     internal static List<Face> ConnectedFaces(IShape1D edge, Shape parent)
     {
         if (edge.IsEmpty)
-            throw new ArgumentException("Can't explore from an empty edge");
+            throw new LayerArgumentException("Can't explore from an empty edge");
         if (parent.IsEmpty)
             throw new InvalidOperationException("edge has no valid parent");
         var graph = ShapeGraph.Of(parent);
@@ -195,7 +195,7 @@ internal static class OneD
         foreach (var current in face.SubShapes<Edge>())
             if (current.IsSame(edge))
                 return current;
-        throw new ArgumentException("edge is not on the face");
+        throw new LayerArgumentException("edge is not on the face");
     }
 
     /// <summary>
@@ -331,7 +331,7 @@ internal static class OneD
         {
             JoinKind.Arc => JoinKind.Arc,
             JoinKind.Intersection => JoinKind.Intersection,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection."),
+            _ => throw new LayerArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection."),
         };
         var line = TopoUtil.AsWire(self);
         var lineEdges = line.Edges();
@@ -435,7 +435,7 @@ internal static class OneD
                     return (besideStart - start).Dot(toTheLeft) > 0 == (side == Side.Left);
                 }).ToList();
                 if (onSide.Count == 0)
-                    throw new ArgumentException(
+                    throw new LayerArgumentException(
                         $"Nothing is left of an offset of {distance} on the {side.ToString().ToUpperInvariant()} side - "
                         + "reduce the distance or use the other side");
                 offsetWire = onSide[0];
@@ -541,5 +541,5 @@ internal static class ContinuityLevels
     internal static Continuity Checked(Continuity continuity, string name) =>
         continuity is Continuity.C0 or Continuity.C1 or Continuity.C2
             ? continuity
-            : throw new ArgumentOutOfRangeException(name, continuity, "The modeling layer takes C0, C1 or C2 here.");
+            : throw new LayerArgumentOutOfRangeException(name, continuity, "The modeling layer takes C0, C1 or C2 here.");
 }

@@ -27,24 +27,34 @@ public class IntroductoryExamplesTests
         [6] = (188495.55921538753, 7),
         [7] = (21401.923788646673, 18),
         [8] = (5799.999999999997, 14),
-        [9] = (45706.9022894405, 14),
+        // 9, 11 and 18: worked out by hand (decision 3407). 9 is the chamfered box cut to the rounded rectangle, the
+        // integral of its height over the outline; 11 less the hole, its rim's Pappus ring and four pentagons; 18 less 1000.
+        // Native OCCT (and Kerf before the edge strips) read 45706.9022894405, 36177.365057283976 and 44706.90228944052,
+        // 9.66e-5 short: the eight edges where the fillets meet the chamfers grew to 2.97e-6, and the faces close on their
+        // curves on the surfaces, off the edges' own. Closed on the edges' curves: 45706.90238610455 (2.1e-12 from the hand)
+        [9] = (45706.90238600835, 14),
         [10] = (40848.10405858136, 8),
-        [11] = (36177.365057283976, 36),
+        [11] = (36177.36515385183, 36),
         // 12 and 30: their base face's area times the height, at 1e-12; the integration put 2.9e-8 and 3.2e-9 on them before
         // it broke at every knot of the extruded spline (decision 2978)
         [12] = (14628.059973873573, 6),
         [13] = (70872.25969468076, 23),
-        [14] = (91398.2236861551, 10),
+        // 14: build123d's transformed corner of 45° gives 91398.2236861551 (10 faces), 6.8% short; the corner is now refused
+        // unless a rule is chosen (kernel decision 3385). Mitered it holds 98018.448, 7.2 under the section's area times the
+        // path's length (98025.641): a miter is exact between straight edges, and here the corner joins an arc of radius 20
+        // to the line, so the wedges either side of the miter plane don't cancel
+        [14] = (98018.447953408613, 10),
         [15] = (79999.99999999999, 10),
         [16] = (1297854.872805332, 75),
         [17] = (85595.08646656378, 10),
-        [18] = (44706.90228944052, 18),
+        [18] = (44706.90238600835, 18),
         [19] = (41538.56826564553, 11),
         [20] = (123398.22368615503, 9),
         [21] = (9091.444627430465, 5),
         [22] = (46778.13736363046, 10),
         [23] = (88619.09277001217, 7),
-        [24] = (102969.87958520795, 12),
+        // Kerf's one loft (decision 3309), not the kernel's ThruSections that build123d's loft is: build123d made 102969.880
+        [24] = (102987.05532342188, 12),
         [25] = (24387.59273282052, 26),
         [26] = (13952, 11),
         [27] = (20465.708264711477, 8),
@@ -213,7 +223,7 @@ public class IntroductoryExamplesTests
         var l3 = new Line(l2.PositionAt(1), l2.PositionAt(1) + new Vector3D(-a, a, 0));
         var path = l1 + l2 + l3;
         var sk14 = Frame3D.XZ * new Rectangle(b, b);
-        return Sweep(sk14, path).Value;
+        return Sweep(sk14, path, new ModelSweepOptions { Corners = SweepCorners.Mitered }).Value.Shape;
     }
 
     // 15. Mirroring symmetric geometry
@@ -324,7 +334,7 @@ public class IntroductoryExamplesTests
         Shape ex24 = new Box(Length, Length, Thickness);
         var plane = Frame3D.Of(ex24.Faces().OrderBy(Axis3D.ZAxis).Last());
         var faces = new Sketch().Add([plane * new Circle(Length / 3), plane.Offset(Length / 2) * new Rectangle(Length / 6, Width / 6)]).Value;
-        ex24 += Loft([faces]).Value;
+        ex24 += Loft([faces]).Value.Part;
         return ex24;
     }
 

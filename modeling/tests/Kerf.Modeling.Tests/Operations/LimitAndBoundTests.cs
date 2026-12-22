@@ -26,6 +26,21 @@ public class LimitAndBoundTests
         return value;
     }
 
+    // Past one face's end, where the next face turns away, a size beyond the limit is built as if the face went on, with a warning
+    // carrying the limit instead (Kerf decision 3183): either way the limit is said, and a thousandth under it builds without one
+    private static void IsTheLimitOrPast<T>(Func<double, Result<T>> make, double limit)
+    {
+        Result<T> over = make(limit * Over);
+        Diagnostic said = over.IsSuccess
+            ? over.Diagnostics.First(d => d.Code == FilletDiagnostics.PastFaceEnd)
+            : over.Diagnostics.First(d => d.Code == FilletDiagnostics.TooLarge);
+        Assert.True(said.TryGetValue(DiagnosticValue.Limit, out double value), $"{said.Code} carries no limit: {said.Message}");
+        Assert.Equal(limit, value, 9 - (int)Math.Ceiling(Math.Log10(Math.Max(limit, 1))));
+        Result<T> under = make(limit * Under);
+        Assert.True(under.IsSuccess, under.Error?.Message);
+        Assert.DoesNotContain(under.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+    }
+
     // A size beyond the limit fails saying the limit; a thousandth under it builds
     private static void IsTheLimit<T>(Func<double, Result<T>> make, double limit, DiagnosticCode code)
     {
@@ -48,7 +63,7 @@ public class LimitAndBoundTests
         IsTheLimit(r => Chamfer(cube, [edge], r), 10 * s, FilletDiagnostics.TooLarge);
         // Two lengths: the one on the reference face against that face's width
         Face reference = cube.Faces().First(f => f.Edges().Any(e => e.IsSame(edge)));
-        IsTheLimit(r => Chamfer(cube, [edge], r, 2 * s, reference), 10 * s, FilletDiagnostics.TooLarge);
+        IsTheLimitOrPast(r => Chamfer(cube, [edge], r, 2 * s, reference), 10 * s);
         // Every edge of a box 40 × 30 × 20: the 20-high sides, both edges of each
         Part box = new Box(40 * s, 30 * s, 20 * s);
         IsTheLimit(r => Fillet(box, box.Edges(), r), 10 * s, FilletDiagnostics.TooLarge);

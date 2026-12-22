@@ -79,7 +79,7 @@ public class OneWayToFailTests
         Result<Sketch> section = Section(sphere, Frame3D.XY);
         Assert.Equal(100 * Math.PI, section.Value.Area, 5);
         Assert.True(Section(new Part(), Frame3D.XY).Value.IsEmpty);
-        Assert.Throws<ArgumentNullException>(() => Section(sphere, (IEnumerable<Frame3D>)null!));
+        KerfAssert.Throws<ArgumentNullException>(() => Section(sphere, (IEnumerable<Frame3D>)null!));
         Result<Sketch> traced = Trace(global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value, 1);
         Assert.Equal(10, traced.Value.Area, 5);
     }
@@ -102,7 +102,7 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.ForeignSelection,
                      Hollow(box, -2, new ModelOffsetOptions { Openings = [copy.Faces().OrderBy(Axis3D.ZAxis).Last()] }).Error!.Code);
         // Misuse still throws
-        Assert.Throws<ArgumentNullException>(() => Hollow(null!, -2));
+        KerfAssert.Throws<ArgumentNullException>(() => Hollow(null!, -2));
     }
 
     [Fact]
@@ -214,12 +214,12 @@ public class OneWayToFailTests
     public void Misuse_throws_and_failures_are_results()
     {
         var box = new Box(20, 20, 20);
-        Assert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, double.NaN));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, 0));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, double.NaN));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, 0));
         Assert.Throws<InvalidOperationException>(() => Hollow(new Part(), -1));
         var line = global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value;
-        Assert.Throws<ArgumentOutOfRangeException>(() => Trace(line, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Trace(line, -1));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Trace(line, 0));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Trace(line, -1));
         // Another copy's edges are the selection's failure, as Fillet's are
         var copy = new Box(20, 20, 20);
         Assert.Equal(ModelingDiagnostics.ForeignSelection, Assert.Throws<ModelingException>(() => box.FilletRadiusBound(copy.Edges())).Error.Code);
@@ -234,7 +234,7 @@ public class OneWayToFailTests
     [Fact]
     public void Edges_that_dont_join_fail_the_same_in_every_form()
     {
-        Shape gapped = Gapped;
+        Curve gapped = Gapped;
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], gapped).Error!.Code);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep(new Circle(1), gapped).Error!.Code);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], Gapped.Edges()).Error!.Code);
@@ -301,16 +301,16 @@ public class OneWayToFailTests
     public void Quiet_results_are_loud()
     {
         var box = new Box(20, 20, 20);
-        Assert.Throws<ArgumentException>(() => box.FindMaximumFilletRadius([]));
-        Assert.Throws<ArgumentException>(() => box.FindMaximumChamferDistance([]));
+        KerfAssert.Throws<ArgumentException>(() => box.FindMaximumFilletRadius([]));
+        KerfAssert.Throws<ArgumentException>(() => box.FindMaximumChamferDistance([]));
         // A sphere of radius 5 hollowed by 6: the kernel's reason, with the most that fits
         var hollowed = Hollow(new Sphere(5), -6);
         Assert.Equal(OffsetDiagnostics.TooLarge, hollowed.Error!.Code);
         Assert.True(hollowed.Error.TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(5, most, 6);
         Assert.Contains("to or past its centre", hollowed.Error.Message, StringComparison.Ordinal);
-        Assert.Throws<ArgumentOutOfRangeException>(() => Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Operations.Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, double.NaN).Value.Solids()[0]);
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, 0));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Operations.Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, double.NaN).Value.Solids()[0]);
     }
 
     [Fact]
@@ -383,18 +383,17 @@ public class OneWayToFailTests
     // ---- round 6: closed splitters, loose shapes in a hollow ----
 
     [Fact]
-    public void A_closed_splitter_has_no_top_or_bottom_to_keep()
+    public void A_closed_splitter_keeps_its_inside_beneath_and_its_outside_on_top()
     {
-        // A sphere's face wholly inside a box divides it, but every piece is on one side: Bottom gave nothing, quietly. Which
-        // side each lies on can't be told; Keep.All, which needs no sides, returns them (decision 3087, placeholder)
+        // A sphere's face wholly inside a box divides it. Its half-space put every piece on one side: Bottom gave nothing,
+        // quietly, and then Top, Bottom and Both failed modeling.not-split (decision 3087). The pieces' own faces on
+        // it tell their sides (decision 3358): the ball is beneath its outward normal, the rest on top
         var box = new Box(10, 10, 10);
         var sphere = new Sphere(4).Faces()[0];
-        foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both })
-        {
-            var split = Split(box, sphere, keep);
-            Assert.Equal(ModelingDiagnostics.NotSplit, split.Error!.Code);
-            Assert.Contains("which side of it each lies on can't be told", split.Error.Message, StringComparison.Ordinal);
-        }
+        double ball = 4.0 / 3.0 * Math.PI * 64;
+        Assert.Equal(ball, Split(box, sphere, Keep.Bottom).Value.Volume, 6);
+        Assert.Equal(1000 - ball, Split(box, sphere, Keep.Top).Value.Volume, 6);
+        Assert.Equal(2, Split(box, sphere, Keep.Both).Value.Solids().Count);
         Assert.Equal(1000, Split(box, sphere, Keep.All).Value.Volume, 6);
         Assert.Equal(2, Split(box, sphere, Keep.All).Value.Solids().Count);
         // A sphere cutting the box's corners, and a cylinder right through, still split

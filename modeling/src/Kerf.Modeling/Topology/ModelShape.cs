@@ -43,6 +43,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // (decision 3120). Reset by AsBaseKind, after a transformation that isn't rigid, as a base kind keeps no positions
     private Transform3D? _sinceBuilt;
 
+    // The tags on this object's vertices, edges and faces, answering only while its shape is the one they were put on or a
+    // placement of it (TagTable.AnswersFor); null for none (decision 3401)
+    private TagTable? _tags;
+    // The tag tables of the tagged objects this one was made from by operations that didn't carry them, so asking it for
+    // one of their tags is refused as not carried rather than not found; default for none (decision 3402)
+    private ImmutableArray<TagTable> _tagSources;
+
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
     {
         _shape = shape is { } s ? TopoUtil.Downcast(s) : TopoUtil.EmptyCompound();
@@ -64,6 +71,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         Label = label;
         Color = color;
         _warnings = WarningHistory.Of(log.Raised, log.Inputs, log.Met);
+        TagsAfter(log.Tagged);
     }
 
     /// <summary>
@@ -83,6 +91,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 own.Add(warning);
             _warnings = WarningHistory.Of(own.Raised, [.. _warnings?.Inputs ?? [], .. log.Inputs], [.. own.Met, .. log.Met]);
         }
+        TagsAfter(log.Tagged);
     }
 
     /// <summary>The kernel shape this object holds.</summary>
@@ -102,7 +111,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
     public static implicit operator Shape(ModelShape model)
     {
-        ArgumentNullException.ThrowIfNull(model);
+        LayerArgumentNullException.ThrowIfNull(model);
         return model.Shape;
     }
 
@@ -115,14 +124,19 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         if (_warnings is { } warnings)
             WarningLog.Read(warnings);
+        // A tagged object, or one made from tagged ones: what the step makes knows it (decision 3402)
+        if (_tags is { IsBare: false } || !_tagSources.IsDefault)
+            WarningLog.ReadTagged(this);
     }
 
     /// <summary>
     /// The warnings of the step that made this object and of the steps before it, by the objects each took in, earlier
     /// steps' first, each once (<see cref="WarningHistory"/>): a Boolean retried with a fuzzy value, an offset that left a
-    /// face out, a font put in for one that isn't installed. Empty where none warned.
+    /// face out, a font put in for one that isn't installed, and any info, a diagnostic of <see cref="Severity.Info"/> that
+    /// needs no attention (a Boolean made again and closed exactly). Empty where none warned.
     /// </summary>
     /// <remarks>
+    /// Each warning is the same <see cref="Diagnostic"/> instance on every object that carries it (decision 3372).
     /// The warnings of the step that made it are the same, in the same order, as those of the result of that step, where
     /// it returned one (<c>Operations.Fillet(…).Diagnostics</c>): a caller reading both meets them twice, so it reads one.
     /// They don't affect equality: two objects of the same shape are equal whatever they warn of. A warning's
@@ -313,6 +327,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         based._path = _path;
         based._warnings = _warnings;
         based._sinceBuilt = null;
+        based._tags = _tags;
+        based._tagSources = _tagSources;
         based.Label = Label;
         based.Color = Color;
         based.ForConstruction = ForConstruction;
@@ -602,8 +618,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var typedCopy = (T)CopyAttributesTo(wrapped).WithRecord(History);
         typedCopy._lineage = _lineage;
         typedCopy._path = _path;
-        // The same object in another class: its warnings are its own still
+        // The same object in another class: its warnings are its own still, and its tags, on the same sub-shapes in the
+        // compound round them
         typedCopy._warnings = _warnings;
+        typedCopy._tags = TagsHere is { } tags ? tags.Rerooted(_shape, typedCopy._shape) : _tags;
+        typedCopy._tagSources = _tagSources;
         return typedCopy;
     }
 
@@ -615,7 +634,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var inner = _shape.ChildShapes()[0];
         if (!inner.IsCompound())
             return this;
-        return Placed(inner).Unwrapped();
+        var unwrapped = Placed(inner);
+        // The same sub-shapes, so the same tags
+        if (TagsHere is { } tags)
+            unwrapped._tags = tags.Rerooted(_shape, inner);
+        return unwrapped.Unwrapped();
     }
 
     // ---- Selection ----
@@ -688,7 +711,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         // default(Select) is no selection: misuse, said before anything else
         if (select is not (Select.Last or Select.New))
-            throw new ArgumentOutOfRangeException(nameof(select), select, "Select.Last or Select.New; all of an object's faces is Faces().");
+            throw new LayerArgumentOutOfRangeException(nameof(select), select, "Select.Last or Select.New; all of an object's faces is Faces().");
         if (History is not { } record)
         {
             // Unknown, not none: a failure, which an empty list would hide (decision 1742; the owner, 24 November 2026)
@@ -702,7 +725,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         {
             Select.Last => Result<ShapeList<T>>.Success(shapes.Where(s => record.IsLast(KeyOf(s.AsShape())))),
             Select.New => Result<ShapeList<T>>.Success(shapes.Where(s => record.IsNew(KeyOf(s.AsShape())))),
-            _ => throw new ArgumentOutOfRangeException(nameof(select)),
+            _ => throw new LayerArgumentOutOfRangeException(nameof(select)),
         };
     }
 
@@ -785,9 +808,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// sub-shapes of many makers rather than come from one.</exception>
     public Result<ShapeList<T>> Trace<T>(T subShape, ModelShape maker) where T : struct, IShape<T>
     {
-        ArgumentNullException.ThrowIfNull(maker);
+        LayerArgumentNullException.ThrowIfNull(maker);
         if (!subShape.AsShape().IsDefault && subShape.AsShape().Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
-            throw new ArgumentException($"Trace follows a vertex, edge or face, not a {subShape.AsShape().Type}.", nameof(subShape));
+            throw new LayerArgumentException($"Trace follows a vertex, edge or face, not a {subShape.AsShape().Type}.", nameof(subShape));
         if (Unanswerable(_lineage, [maker], out var asked, out var before) is { } failure)
             return Result<ShapeList<T>>.Failure(failure);
         var lineage = _lineage!;
@@ -885,10 +908,10 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <exception cref="ArgumentException"><paramref name="subShape"/> is a solid, shell, wire or compound.</exception>
     public Result<ShapeList<Shape>> ParentsOf<T>(T subShape, ModelShape source, DerivationKind? kind = null) where T : struct, IShape<T>
     {
-        ArgumentNullException.ThrowIfNull(source);
+        LayerArgumentNullException.ThrowIfNull(source);
         var sub = subShape.AsShape();
         if (!sub.IsDefault && sub.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
-            throw new ArgumentException($"ParentsOf follows a vertex, edge or face, not a {sub.Type}.", nameof(subShape));
+            throw new LayerArgumentException($"ParentsOf follows a vertex, edge or face, not a {sub.Type}.", nameof(subShape));
         if (Unanswerable(_lineage, [source], out _, out _) is { } failure)
             return Result<ShapeList<Shape>>.Failure(failure);
         if (sub.IsDefault || !TopoUtil.Unique(_shape, sub.Type).Any(s => s.IsSame(sub)))
@@ -1067,13 +1090,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     private Result<ShapeList<T>> DerivedFromCore<T, TParent>(ShapeList<T> shapes, IEnumerable<TParent> parents, ModelShape source, bool directly, string kind)
         where T : IShape where TParent : IShape
     {
-        ArgumentNullException.ThrowIfNull(parents);
-        ArgumentNullException.ThrowIfNull(source);
+        LayerArgumentNullException.ThrowIfNull(parents);
+        LayerArgumentNullException.ThrowIfNull(source);
         var parentList = parents.Select(p => p.AsShape()).ToList();
         if (parentList.Count == 0)
-            throw new ArgumentException("No parents are given: name the sub-shapes of the source to find what was derived from.", nameof(parents));
+            throw new LayerArgumentException("No parents are given: name the sub-shapes of the source to find what was derived from.", nameof(parents));
         if (parentList.FirstOrDefault(p => !p.IsDefault && p.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face)) is { IsDefault: false } bad)
-            throw new ArgumentException($"A parent is a vertex, edge or face, not a {bad.Type}.", nameof(parents));
+            throw new LayerArgumentException($"A parent is a vertex, edge or face, not a {bad.Type}.", nameof(parents));
         if (Unanswerable(_lineage, [source], out _, out _) is { } failure)
             return Result<ShapeList<T>>.Failure(failure);
         if (Failures.Foreign(ModelHistory.TrackedSubshapes([source._shape]), parentList, "sub-shape", "to find what was derived from") is { } foreign)
@@ -1218,12 +1241,12 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     private Result<ShapeList<T>> MadeByCore<T>(ShapeList<T> shapes, IEnumerable<ModelShape> steps, MadeByIncluding including, string kind)
         where T : IShape
     {
-        ArgumentNullException.ThrowIfNull(steps);
+        LayerArgumentNullException.ThrowIfNull(steps);
         var stepList = steps.ToList();
         if (stepList.Count == 0)
-            throw new ArgumentException("No step is given: name the object the step made.", nameof(steps));
+            throw new LayerArgumentException("No step is given: name the object the step made.", nameof(steps));
         if (stepList.Any(s => s is null))
-            throw new ArgumentNullException(nameof(steps), "A step is null.");
+            throw new LayerArgumentNullException(nameof(steps), "A step is null.");
         if (Unanswerable(_lineage, stepList, out var asked, out var before) is { } failure)
             return Result<ShapeList<T>>.Failure(failure);
         var read = _lineage!.SetReader();
@@ -1502,11 +1525,11 @@ public partial class Part : ModelShape
     // The edges, checked as Fillet checks them: another copy's are the selection's failure, not the kernel's argument error
     private List<Edge> OwnEdges(IEnumerable<Edge> edges, string purpose)
     {
-        ArgumentNullException.ThrowIfNull(edges);
+        LayerArgumentNullException.ThrowIfNull(edges);
         this.NeedsGeometry("edges");
         var list = edges.ToList();
         if (list.Count == 0)
-            throw new ArgumentException("No edges are given.", nameof(edges));
+            throw new LayerArgumentException("No edges are given.", nameof(edges));
         if (Failures.Foreign(Edges().Select(e => (Shape)e), list, "edge", purpose) is { } foreign)
             throw foreign;
         return list;
@@ -1540,7 +1563,12 @@ public class Assembly : ModelShape
     public Assembly(IEnumerable<ModelShape> children, string label = "", Color? color = null) : this(children.ToList(), label, color) { }
 
     private Assembly(List<ModelShape> children, string label, Color? color)
-        : base(TopoUtil.MakeCompoundOf(children.Select(c => c.Shape)), label, color) => Children = children;
+        : base(TopoUtil.MakeCompoundOf(children.Select(c => c.Shape)), label, color)
+    {
+        Children = children;
+        // Its own tags only; its children's are asked of them (decision 3402)
+        TagsAfter(children);
+    }
 
     /// <summary>An assembly with no children around a kernel shape: an assembly's node of any kind of shape.</summary>
     public Assembly(Shape shape, string label = "", Color? color = null) : base(shape, label, color) => Children = [];
@@ -1557,6 +1585,7 @@ public class Assembly : ModelShape
         var rebuilt = TopoUtil.MakeCompound(list.Select(c => c.Shape)).Located(Shape.Placement);
         var copy = (Assembly)Rewrapped(rebuilt);
         copy.Children = list;
+        copy.TagsAfter(list);
         return copy;
     }
 

@@ -363,7 +363,7 @@ public static partial class ShapeExtensions
                     return (sum * (1.0 / list.Count)).ToPoint();
                 }
                 default:
-                    throw new ArgumentException("CenterOf.Geometry not implemented");
+                    throw new LayerArgumentException("CenterOf.Geometry not implemented");
             }
         }
     }

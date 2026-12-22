@@ -1,7 +1,8 @@
-// A split by a curved face or shell (K-15's G1 and G2; decision 3087, placeholder; offline/k15-check.md, whose probe found
+// A split by a curved face or shell (K-15's G1 and G2; decision 3087; offline/k15-check.md, whose probe found
 // them). G1: Keep.Inside and Keep.Outside, which aren't sides of a split, returned every piece silently, where a plane refuses
 // them. G2: Keep.All, which needs no sides, refused where the kernel's pieces were right and only their sorting into top and
 // bottom had failed: a closed splitter, or one touching the solid tangentially (Swarf's Up to a face).
+using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -22,11 +23,11 @@ public class SplitByCurvedFaceTests
     public void Inside_and_outside_are_refused_by_a_face_as_by_a_plane(Keep keep)
     {
         var box = new Box(20, 20, 20);
-        var byFace = Assert.Throws<ArgumentException>(() => Split(box, Arc(), keep));
+        var byFace = KerfAssert.Throws<ArgumentException>(() => Split(box, Arc(), keep));
         Assert.Contains($"{keep} is invalid", byFace.Message, StringComparison.Ordinal);
-        var byShell = Assert.Throws<ArgumentException>(() => Split(box, Shell.Create([Arc()]), keep));
+        var byShell = KerfAssert.Throws<ArgumentException>(() => Split(box, Shell.Create([Arc()]), keep));
         Assert.Contains($"{keep} is invalid", byShell.Message, StringComparison.Ordinal);
-        Assert.Throws<ArgumentException>(() => Split(box, Frame3D.XY, keep));
+        KerfAssert.Throws<ArgumentException>(() => Split(box, Frame3D.XY, keep));
 
         // The sides it has are still kept: top and bottom sum to the box, and All is both
         double top = Split(box, Arc(), Keep.Top).Value.Volume, bottom = Split(box, Arc(), Keep.Bottom).Value.Volume;
@@ -39,7 +40,7 @@ public class SplitByCurvedFaceTests
     [Fact]
     public void All_returns_the_pieces_of_a_sphere_inside_a_box()
     {
-        // k15 2c: the sphere's face divides the box, but its half-space puts both pieces on one side
+        // k15 2c: the sphere's face divides the box; its half-space put both pieces on one side (before decision 3358)
         var box = new Box(20, 20, 20);
         var sphere = new Sphere(4).Faces()[0];
         var all = Split(box, sphere, Keep.All).Value;
@@ -49,14 +50,13 @@ public class SplitByCurvedFaceTests
         Assert.Equal(8000 - Ball(4), volumes[1], 6);
         Assert.True(all.IsValid);
 
-        // The sides can't be told, and that's what Top, Bottom and Both say
-        foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both })
-        {
-            var split = Split(box, sphere, keep);
-            Assert.Equal(ModelingDiagnostics.NotSplit, split.Error!.Code);
-            Assert.Contains("into 2 pieces, but which side of it each lies on can't be told", split.Error.Message, StringComparison.Ordinal);
-            Assert.Contains("Keep.All returns the pieces", split.Error.Message, StringComparison.Ordinal);
-        }
+        // Its sides are told by the pieces' faces on it (decision 3358): the ball is beneath the sphere's outward
+        // normal and the rest of the box on top. Top, Bottom and Both failed modeling.not-split, its half-space having put both
+        // pieces on top
+        Assert.Equal(8000 - Ball(4), Split(box, sphere, Keep.Top).Value.Volume, 6);
+        Assert.Equal(Ball(4), Split(box, sphere, Keep.Bottom).Value.Volume, 6);
+        Assert.Equal(2, Split(box, sphere, Keep.Both).Value.Solids().Count);
+        Assert.Equal(Ball(4), Split(box, sphere.WithComplementedOrientation(), Keep.Top).Value.Volume, 6);
     }
 
     [Fact]
@@ -68,13 +68,21 @@ public class SplitByCurvedFaceTests
         var volumes = all.Solids().Select(s => s.Volume).Order().ToArray();
         Assert.Equal(3, volumes.Length);
         double cap = (2000 * Math.PI - Ball(10)) / 2;
-        Assert.Equal(cap, volumes[0], 6);
-        Assert.Equal(cap, volumes[1], 6);
+        // The seams, the sphere's and the cylinder's in one half-plane, are moved first (kernel decision 3350), which grows the
+        // equator the caps share with the ball to 1.12e-7; closed across it (decision 3407) at the default tolerance, 1e-6, a
+        // cap reads 2.2e-9 of itself off, and at 1e-12 it is the analytic cap to 6e-12 about every point (the split lane's round 8)
+        Assert.Equal(cap, volumes[0], cap * 1e-8);
+        Assert.Equal(cap, volumes[1], cap * 1e-8);
         Assert.Equal(Ball(10), volumes[2], 6);
-        Assert.Equal(2000 * Math.PI, volumes.Sum(), 6);
-        var both = Split(cylinder, new Sphere(10).Faces()[0], Keep.Both);
-        Assert.Equal(ModelingDiagnostics.NotSplit, both.Error!.Code);
-        Assert.Contains("into 3 pieces, but which side of it each lies on can't be told", both.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(2000 * Math.PI, volumes.Sum(), 2000 * Math.PI * 1e-8);
+        Assert.All(all.Solids().Select(s => ((ModelShape)s).Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }).Value).Order().Take(2),
+                   v => Assert.Equal(cap, v, cap * 1e-10));
+        // The ball beneath the sphere's outward normal, the two caps on top (decision 3358; Both failed
+        // modeling.not-split)
+        var top = Split(cylinder, new Sphere(10).Faces()[0], Keep.Top).Value.Solids().Select(s => s.Volume).ToArray();
+        Assert.Equal(2, top.Length);
+        Assert.All(top, v => Assert.Equal(cap, v, cap * 1e-8));
+        Assert.Equal(Ball(10), Split(cylinder, new Sphere(10).Faces()[0], Keep.Bottom).Value.Volume, 6);
     }
 
     [Fact]

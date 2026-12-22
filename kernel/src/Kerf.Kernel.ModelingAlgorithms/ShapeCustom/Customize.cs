@@ -105,7 +105,7 @@ internal static class Customize
 
     /// <summary>
     /// <see cref="ApplyModifier"/> without freezing the result, for ported code that goes on building on it (decision
-    /// 8101). The shapes it returns, binds in the context and records in the reshaper are frozen once the caller
+    /// 973). The shapes it returns, binds in the context and records in the reshaper are frozen once the caller
     /// freezes the result.
     /// </summary>
     internal static Shape InternalApplyModifier(in Shape s,

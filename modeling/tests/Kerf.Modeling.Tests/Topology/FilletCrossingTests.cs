@@ -76,4 +76,43 @@ public class FilletCrossingTests
         }
         Assert.Equal(expected, part.Volume, 0.01);
     }
+
+    // A box 104 x 64 x 42 hollowed to 2 mm walls, its cavity open at the bottom, and its outer top edge at y = 32
+    private static (Part Shell, List<Edge> Edge) Shelled()
+    {
+        var min = new Alignment(Align.Minimum, Align.Minimum, Align.Minimum);
+        Part shell = Placement.Translation(-52, -32, 0) * new Box(104, 64, 42, align: min) - Placement.Translation(-50, -30, -1) * new Box(100, 60, 41, align: min);
+        return (shell, [.. shell.Edges().Where(e => e.GeometryKind == GeometryKind.Line && Math.Abs(e.Center().Y - 32) < 1e-9 && Math.Abs(e.Center().Z - 42) < 1e-9)]);
+    }
+
+    [Fact]
+    public void The_largest_fillet_keeps_a_wall_beside_the_edge_closed()
+    {
+        // A round wider than 4 + 2√2 = 6.828 cuts through the 2 mm wall, which builds with a warning (kernel decision 3179): the
+        // largest found is under that, not the whole side, 42, as before lane FF round 2 (review 1's N4)
+        var (shell, edge) = Shelled();
+        double largest = shell.FindMaximumFilletRadius(edge).Value;
+        Assert.InRange(largest, 6.828427 - 0.1, 6.828427);
+        Result<Part> rounded = Fillet(shell, edge, largest);
+        Assert.True(rounded.IsSuccess);
+        Assert.DoesNotContain(rounded.Diagnostics, d => d.Code == FilletDiagnostics.ThroughWall);
+        double chamfer = shell.FindMaximumChamferDistance(edge).Value;
+        Assert.InRange(chamfer, 4 - 0.1, 4);
+    }
+
+    [Fact]
+    public void A_contact_tangent_to_a_hole_in_the_reference_block_is_silent()
+    {
+        // Review 2's S1: block.step's edges 4 and 5 at 2, their contacts tangent to its hole, were right and warned through-wall;
+        // nothing is cut through, and they're as ChFi3d made them, silent, as before lane FF round 2 (708.672588)
+        Part block = new(Importers.ImportStep(Path.Combine(AppContext.BaseDirectory, "Reference", "Exchange", "block.step")).Value.Solids().First());
+        var edges = block.Edges().ToList();
+        foreach (int i in new[] { 4, 5 })
+        {
+            Result<Part> made = Fillet(block, [edges[i]], 2);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(708.672588, made.Value.Volume, 1e-5);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == FilletDiagnostics.ThroughWall);
+        }
+    }
 }

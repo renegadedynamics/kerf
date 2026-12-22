@@ -57,8 +57,7 @@ internal sealed class MakeDraftPrism : Form
     /// <summary>
     /// Kerf: through all (<see cref="PerformThruAll"/>), up to the end (<see cref="PerformUntilEnd"/>) and up to a face
     /// (<see cref="Perform(in Shape)"/>) reach past the shape, the sketch face, the profile and the face, each way as far as the
-    /// box of them lies from the profile's plane, a tenth of the box's diagonal more, along the tapered side (decision 3138,
-    /// placeholder). OCCT's height, the shape's largest box extent, is
+    /// box of them lies from the profile's plane, a tenth of the box's diagonal more, along the tapered side (decision 3138). OCCT's height, the shape's largest box extent, is
     /// along the side, so a tapered prism stops short of the far side by the cosine of its taper (a skin is left under the
     /// hole), and neither the profile nor the profile's normal is in it, so a profile off the shape's box, or a shape across
     /// a tilted profile's normal, is cut short or not at all; each result is valid. Off by default, as OCCT, for the DRAW
@@ -71,7 +70,7 @@ internal sealed class MakeDraftPrism : Form
     }
 
     /// <summary>
-    /// Kerf: the Boolean of the shape and <see cref="Prism"/> the result is, where it is one (decision 3139, placeholder): a
+    /// Kerf: the Boolean of the shape and <see cref="Prism"/> the result is, where it is one (decision 3139): a
     /// pocket through all or to the end is the shape less the prism, and a pocket or boss of a height, with no face glued,
     /// the shape less or with it; null where the result is made otherwise (up to a face, a glued face, a boss through all or to
     /// the end, which keep parts of the prism). Set before the Boolean runs, so it stands where that failed too: Kerf's
@@ -81,7 +80,7 @@ internal sealed class MakeDraftPrism : Form
 
     /// <summary>
     /// Kerf: the prism the feature added or took away (OCCT's generated shape), once performed, frozen. Assembled out of the
-    /// feature's working overlay with its result (decision 3018, placeholder): the feature's Boolean writes into the prism
+    /// feature's working overlay with its result (decision 3018): the feature's Boolean writes into the prism
     /// there, and read as it stood, its shell was open (not closed, unorientable), so Kerf's own Boolean with it and their
     /// common part, which the feature's fallback and check run (decision 3139), took a torus and a drafted rod as apart.
     /// </summary>

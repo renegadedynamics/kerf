@@ -262,7 +262,7 @@ internal class SurfaceFilling
     // on the face the sweep made, and the constraint would read a null pcurve (OCCT's comment below). For a frozen edge
     // without a pcurve on the support, the support's edge on the same 3D curve, location and range stands for it, as it
     // is OCCT's edge itself (decision 1103).
-    private static Edge EdgeOnSupport(in Edge edge, in Face support)
+    internal static Edge EdgeOnSupport(in Edge edge, in Face support)
     {
         if (!edge.TShape()!.IsFrozen || Tool.CurveOnSurface(edge, support, out _, out _) is not null)
         {

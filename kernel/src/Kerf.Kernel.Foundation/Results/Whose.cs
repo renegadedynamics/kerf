@@ -9,21 +9,38 @@ namespace Kerf;
 public enum Whose
 {
     /// <summary>
-    /// Not Kerf's: the caller's own, or one Kerf doesn't mark as its own. An argument exception Kerf threw is this: the
-    /// caller broke a precondition it could have checked (a null, a count, a value out of range), as is reading a failed
-    /// result's value, cancellation, and what a caller's callback threw inside Kerf.
+    /// Not one Kerf marks: the caller's own code, what a caller's callback threw inside Kerf (a selector's predicate),
+    /// cancellation, and an exception .NET's own code threw inside Kerf (a list indexed past its end), which Kerf doesn't yet
+    /// mark as its fault where it leaves it. A precondition Kerf itself checked is <see cref="Caller"/>.
     /// </summary>
     NotKerfs,
 
     /// <summary>
     /// Kerf refusing what it was asked, because the geometry can't be made as asked (a fillet too large, a Boolean that
-    /// failed, a shape that isn't valid): a failure, a <see cref="ResultFailureException"/> with the diagnostics a result
-    /// would carry. Not a bug: the words say what to change.
+    /// failed, a shape that isn't valid, a measure Kerf couldn't confirm): a failure with the diagnostics a result would
+    /// carry (a <see cref="ResultFailureException"/>), or one of the kernel's expected failures, which carries its error
+    /// (decision 3367). Not a bug: the words say what to change. Reading the value of a failed result is read as that
+    /// result's error says, a failed result the caller built itself included (so a caller's own <c>Result.Failure</c> read
+    /// as a value is a refusal here, as Kerf's are).
     /// </summary>
     Refusal,
 
-    /// <summary>A bug in Kerf: one it met and said (<c>kerf.engine-fault</c>), or an exception it marked as its own fault.</summary>
+    /// <summary>
+    /// A bug in Kerf: one it met and said (<c>kerf.engine-fault</c>), an exception it marked as its own fault (a check of data
+    /// only Kerf makes, decision 3369), or a layer's broken internal invariant (decision 3375).
+    /// </summary>
     Bug,
+
+    /// <summary>
+    /// The caller's: an argument Kerf refused, the caller's input. Usually a precondition the caller could have checked
+    /// without the geometry (a null, a count, a size out of range, a NaN): <c>new Box(-1, 1, 1)</c>, <c>new Color(2, 0, 0)</c>,
+    /// a polyline of one point; sometimes one only the geometry decides, from a constructor or plain method that can't
+    /// return a failed result (three collinear points for an arc, a point off the curve given to <c>ParameterAtPoint</c>):
+    /// decisions 3034 and 3374 list them. The exception is .NET's <see cref="ArgumentException"/>,
+    /// <see cref="ArgumentOutOfRangeException"/> or <see cref="ArgumentNullException"/> to a caller catching it; this
+    /// tells it from the same types thrown by anyone else (decision 3368).
+    /// </summary>
+    Caller,
 }
 
 /// <summary>
@@ -53,6 +70,14 @@ public abstract class ResultFailureException : InvalidOperationException
     /// <summary>The error (or errors), and any warnings met before it, as a failed result's <see cref="Result{T}.Diagnostics"/>.</summary>
     public ImmutableArray<Diagnostic> Diagnostics { get; }
 }
+
+/// <summary>
+/// Reading a failed result's value (<see cref="Result{T}.Value"/>), a programmer's error: an
+/// <see cref="InvalidOperationException"/>, as it always was, carrying the result's diagnostics, so
+/// <see cref="Diagnostic.Whose(Exception)"/> reads it as its error says (decision 3370).
+/// </summary>
+internal sealed class FailedResultValueException(string message, ImmutableArray<Diagnostic> diagnostics)
+    : ResultFailureException(message, diagnostics, null);
 
 /// <summary>
 /// The mark Kerf puts on an exception of a bug's kind as it leaves Kerf (unit MOB places them), read by

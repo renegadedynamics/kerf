@@ -53,9 +53,9 @@ public class ModelingLayerApiTests
     public void A_refusal_is_dotnets_argument_exception_and_the_callers()
     {
         // An argument refused is the caller's, checkable without the geometry (decision 3034): Whose says so of it, as of
-        // any exception Kerf didn't mark as its own (decision 3035)
+        // any exception Kerf didn't mark as its own (decision 3035), told from those by Whose.Caller (decision 3368)
         Exception e = KernelAssert.Throws<ArgumentException>(() => new Direction3D(0, 0, 0));
-        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(e));
+        Assert.Equal(Whose.Caller, Diagnostic.Whose(e));
         Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(new InvalidOperationException()));
     }
 
@@ -192,7 +192,7 @@ public class ModelingLayerApiTests
         Assert.NotEmpty(eight.SelfIntersections().Value);
 
         EdgeCurve helixLike = Edge.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value.ToCurve();
-        ImmutableArray<CurveFrame> frames = helixLike.Frames([0.1, 1.0, 2.0], CurveFrameMode.CorrectedFrenet);
+        ImmutableArray<CurveFrame> frames = helixLike.Frames([0.1, 1.0, 2.0], CurveFrameMode.MinimalTwist);
         Assert.Equal(3, frames.Length);
         foreach (CurveFrame frame in frames)
         {

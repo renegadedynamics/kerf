@@ -267,7 +267,8 @@ internal sealed class BSplineSurfaceGrid : GeomGridEvalGrid.ISurfaceEvaluator
                 }
 
                 ref TResult result = ref grid.ChangeValue(ui + 1, vi + 1);
-                if (useCache)
+                // Kerf (decision 3169): a parameter off the domain is not extrapolated on a stable-path (Bernstein) cache (as the adaptors, decision 3168)
+                if (useCache && !cache.ExtrapolatesBernstein(adjU, adjV))
                 {
                     double localU = (adjU - uSpanMid) / uSpanHalfLen;
                     double localV = (adjV - vSpanMid) / vSpanHalfLen;

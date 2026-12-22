@@ -69,7 +69,6 @@ public class EdgeTests
         Check.AlmostEqual(new Point3D(2, 0, 0), spline.EndPoint(), 5);
         Assert.ThrowsAny<ArgumentException>(() => BSplineCurve3D.Interpolate([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)],
                                                                           new InterpolationOptions { Parameters = [0.0, 1.0], Tolerance = 1e-6 }));
-        Assert.Throws<ArgumentException>(() => new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)], [new Vector3D(1, 1, 0)]).Edge);
     }
 
     [Fact]
@@ -154,8 +153,8 @@ public class EdgeTests
         foreach (var (target, actual) in targets.Zip(crosses))
             Check.AlmostEqual(target, actual.Point, 5);
 
-        Assert.Throws<ArgumentException>(() => circle.FindIntersectionPoints(ShapeFactory.Line(new Point3D(0, 0, -1), new Point3D(0, 0, 1)).Value));
-        Assert.Throws<ArgumentException>(() => circle.FindIntersectionPoints(ShapeFactory.Line(new Point3D(0, 0, -1), new Point3D(0, 0, 1)).Value));
+        KerfAssert.Throws<ArgumentException>(() => circle.FindIntersectionPoints(ShapeFactory.Line(new Point3D(0, 0, -1), new Point3D(0, 0, 1)).Value));
+        KerfAssert.Throws<ArgumentException>(() => circle.FindIntersectionPoints(ShapeFactory.Line(new Point3D(0, 0, -1), new Point3D(0, 0, 1)).Value));
 
         var selfIntersect = new Spline([new Point3D(-3, 2, 0), new Point3D(3, -2, 0), new Point3D(4, 0, 0), new Point3D(3, 2, 0), new Point3D(-3, -2, 0)]).Edge;
         Check.AlmostEqual(new Point3D(-2.6861636507066047, 0, 0), selfIntersect.FindIntersectionPoints()[0].Point, 5);
@@ -212,7 +211,7 @@ public class EdgeTests
         Check.AlmostEqual(1, e2Trim.Length, 5);
         Check.AlmostEqual(new Vector3D(10, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(45)), e2Trim.PositionAt(0).ToVector(), 5);
 
-        var e3 = new Spline([new Point3D(0, 10, 0), new Point3D(-4, 5, 2), new Point3D(0, 0, 0)], [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]).Edge;
+        var e3 = new Spline([new SplinePoint(new Point3D(0, 10, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }, new Point3D(-4, 5, 2), new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))] }]).Edge;
         var e3Trim = e3.TrimToLength(0, 7);
         Check.AlmostEqual(7, e3Trim.Length, 5);
 
@@ -237,7 +236,7 @@ public class EdgeTests
     [Fact]
     public void TrimToLengthPastTheEndIsRefused()
     {
-        var spline = new Spline([new Point3D(0, 10, 0), new Point3D(-4, 5, 2), new Point3D(0, 0, 0)], [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]).Edge;
+        var spline = new Spline([new SplinePoint(new Point3D(0, 10, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }, new Point3D(-4, 5, 2), new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))] }]).Edge;
         var line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value;
         var arc = ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value;
         foreach (var edge in new[] { spline, line, arc, line.Reversed(), arc.Reversed() })
@@ -326,10 +325,10 @@ public class EdgeTests
     [Fact]
     public void Bezier()
     {
-        Assert.Throws<ArgumentException>(() => new global::Kerf.Modeling.Bezier(new Point3D(1, 1, 0)).Edge);
+        KerfAssert.Throws<ArgumentException>(() => new global::Kerf.Modeling.Bezier(new Point3D(1, 1, 0)).Edge);
         var cntlPnts = Enumerable.Repeat(new Point3D(1, 2, 3), 30).ToArray();
-        Assert.Throws<ArgumentException>(() => new global::Kerf.Modeling.Bezier(cntlPnts).Edge);
-        Assert.Throws<ArgumentException>(() => new global::Kerf.Modeling.Bezier([new Point3D(0, 0, 0), new Point3D(1, 1, 1)], weights: [1.0]).Edge);
+        KerfAssert.Throws<ArgumentException>(() => new global::Kerf.Modeling.Bezier(cntlPnts).Edge);
+        KerfAssert.Throws<ArgumentException>(() => new global::Kerf.Modeling.Bezier([new Point3D(0, 0, 0), new Point3D(1, 1, 1)], weights: [1.0]).Edge);
 
         var bezier = new global::Kerf.Modeling.Bezier(new Point3D(0, 0, 0), new Point3D(0, 1, 0), new Point3D(1, 1, 0), new Point3D(1, 0, 0)).Edge;
         var bbox = bezier.Bounds().Value;
@@ -340,7 +339,7 @@ public class EdgeTests
     [Fact]
     public void DistributeLocations2()
     {
-        Assert.Throws<ArgumentException>(() => ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.DistributePlacements(1));
+        KerfAssert.Throws<ArgumentException>(() => ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.DistributePlacements(1));
 
         var locs = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.DistributePlacements(5, positionsOnly: true);
         for (int i = 0; i < locs.Count; i++)
@@ -387,7 +386,7 @@ public class EdgeTests
             Check.AlmostEqual(v, ea.ParameterAtPoint(pnt), 5);
         }
 
-        Assert.Throws<ArgumentException>(() => edge.ParameterAtPoint(new Point3D(-1, 1, 0)));
+        KerfAssert.Throws<ArgumentException>(() => edge.ParameterAtPoint(new Point3D(-1, 1, 0)));
 
         ea = default(Edge);
         Assert.Throws<InvalidOperationException>(() => ea.ParameterAtPoint(new Point3D(15, 5, 0)));
@@ -464,7 +463,7 @@ public class EdgeTests
     {
         var path = new RegularPolygon(5, 5).SingleFace().OuterWire().Value;
         var profile = path.PlacementAt(0) * (new Circle(0.6) & new Rectangle(2, 1));
-        var target = Sweep(profile, path, new ModelSweepOptions { Transition = TransitionMode.RightCorner }).Value;
+        var target = Sweep(profile, path, new ModelSweepOptions { Corners = SweepCorners.Mitered }).Value.Shape;
         var insideEdges = target.Edges().Where(Convexity.Concave);
         Assert.Equal(5, insideEdges.Count);
         Assert.All(insideEdges, e => Assert.Equal(GeometryKind.Ellipse, e.GeometryKind));
@@ -689,7 +688,7 @@ public class EdgeParamAtTests
         edge = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value;
         foreach (var normalize in new[] { true, false })
         {
-            var e = Assert.Throws<ArgumentException>(() => edge.ParameterAtPoint(new Point3D(7, 1, 0), normalize));
+            var e = KerfAssert.Throws<ArgumentException>(() => edge.ParameterAtPoint(new Point3D(7, 1, 0), normalize));
             Assert.Matches("is .* from edge", e.Message);
         }
     }

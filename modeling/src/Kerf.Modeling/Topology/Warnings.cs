@@ -40,9 +40,15 @@ public sealed class WarningHistory
 
     /// <summary>
     /// The warnings of the step that made the object, in the order raised, each a <see cref="Diagnostic"/> of
-    /// <see cref="Severity.Warning"/> with its code, words and shapes: the warnings of that step's result, where it returned
-    /// one.
+    /// <see cref="Severity.Warning"/>, or <see cref="Severity.Info"/> for one that needs no attention, with its code, words
+    /// and shapes: the warnings of that step's result, where it returned one.
     /// </summary>
+    /// <remarks>
+    /// Each is the same <see cref="Diagnostic"/> instance wherever it is carried (decision 3372): the result's, this
+    /// history's, and every later object's <see cref="ModelShape.Warnings"/> that holds this history, so a caller may tell
+    /// "the same warning" by reference. A later step that raises a warning alike to one it carries raises its own, a new
+    /// instance.
+    /// </remarks>
     public ImmutableArray<Diagnostic> Own { get; }
 
     /// <summary>The histories of the objects the step took in that warned, or whose inputs did, in the order taken in.</summary>
@@ -156,14 +162,32 @@ internal static class WarningLog
     /// running; with none, throws it as a failure (decision 3031).
     /// </summary>
     /// <exception cref="ModelingException">No step is running to carry it.</exception>
+    /// <remarks>
+    /// An info (<see cref="Severity.Info"/>) is raised as it is, and carried as a warning is; with no step running it is
+    /// written to the trace alone, never thrown: it needs no attention, so the figure it goes with isn't wrong without it
+    /// (decision 3371).
+    /// </remarks>
     internal static void Raise(Diagnostic warning)
     {
         if (warning.IsError)
             warning = warning with { Severity = Severity.Warning };
-        Trace.TraceWarning(warning.Message);
+        if (warning.Severity == Severity.Info)
+            Trace.TraceInformation(warning.Message);
+        else
+            Trace.TraceWarning(warning.Message);
         if (Collector.Live(Current.Value) is not { } step || !step.Add(warning))
+        {
+            if (warning.Severity == Severity.Info)
+                return;
             throw NotCarried(warning);
+        }
     }
+
+    /// <summary>
+    /// Whether any of <paramref name="raised"/> needs attention: a warning, not an info. Only those make a value that can't
+    /// carry them a failure (decisions 3031 and 3371).
+    /// </summary>
+    internal static bool NeedAttention(IReadOnlyList<Diagnostic> raised) => raised.Any(d => d.Severity != Severity.Info);
 
     /// <summary>As <see cref="Raise(Diagnostic)"/>, a warning of <paramref name="code"/> with <paramref name="message"/>.</summary>
     internal static void Raise(DiagnosticCode code, string message) => Raise(Diagnostic.Warning(code, message));
@@ -179,14 +203,31 @@ internal static class WarningLog
     }
 
     /// <summary>
+    /// Notes that the step running took in <paramref name="tagged"/>, an object with tags or made from tagged ones, so what
+    /// the step makes knows it (decision 3402): called as its shape is read.
+    /// </summary>
+    internal static void ReadTagged(ModelShape tagged)
+    {
+        if (Collector.Live(Current.Value) is { } step)
+            step.AddTagged(tagged);
+    }
+
+    /// <summary>
     /// The failure for a warning raised where nothing carries it: an error with the warning's code, words and shapes, so the
     /// figure or shape it qualifies is never given without it.
     /// </summary>
     internal static ModelingException NotCarried(Diagnostic warning) => NotCarried([warning]);
 
-    /// <summary>As <see cref="NotCarried(Diagnostic)"/>, for every warning a member raised: each an error.</summary>
-    internal static ModelingException NotCarried(IReadOnlyList<Diagnostic> warnings) =>
-        Failures.Failed([.. warnings.Select(w => w with { Severity = Severity.Error })]);
+    /// <summary>As <see cref="NotCarried(Diagnostic)"/>, for every warning a member raised: each an error, any info left out.</summary>
+    /// <remarks>Infos alone are never a failure (decision 3371): each caller asks <see cref="NeedAttention"/> first, and a
+    /// call with none that needs it is Kerf's bug, said as one rather than made a failure with no error.</remarks>
+    internal static ModelingException NotCarried(IReadOnlyList<Diagnostic> warnings)
+    {
+        ImmutableArray<Diagnostic> errors = [.. warnings.Where(w => w.Severity != Severity.Info).Select(w => w with { Severity = Severity.Error })];
+        return errors.IsEmpty
+            ? throw new LayerFaultException("Only infos were raised, and an info is never a failure: nothing to say as one.")
+            : Failures.Failed(errors);
+    }
 
     /// <summary>Whether a step is running to carry a warning raised now.</summary>
     internal static bool IsCarried => Collector.Live(Current.Value) is not null;
@@ -204,6 +245,8 @@ internal static class WarningLog
         // Every warning added, as given, and each made by merging: what the step's warnings stand for
         private readonly HashSet<Diagnostic> _met = new(ReferenceEqualityComparer.Instance);
         private readonly List<WarningHistory> _inputs = [];
+        // The tagged objects taken in, each once (by reference)
+        private List<ModelShape>? _tagged;
         private bool _handOn;
         // A trial kept (Stands): its warnings must reach a step round it
         private bool _stands;
@@ -311,6 +354,23 @@ internal static class WarningLog
                 _handOn = _stands = true;
         }
 
+        /// <summary>The objects with tags, or made from tagged ones, taken in so far, each once.</summary>
+        internal IReadOnlyList<ModelShape> Tagged
+        {
+            get
+            {
+                lock (_raised)
+                    return _tagged is null ? [] : [.. _tagged];
+            }
+        }
+
+        internal void AddTagged(ModelShape tagged)
+        {
+            lock (_raised)
+                if (!_ended && !(_tagged ??= []).Contains(tagged, ReferenceEqualityComparer.Instance))
+                    _tagged.Add(tagged);
+        }
+
         internal void AddInput(WarningHistory history)
         {
             lock (_raised)
@@ -326,6 +386,7 @@ internal static class WarningLog
         {
             List<Diagnostic> raised;
             List<WarningHistory> inputs;
+            List<ModelShape>? tagged;
             lock (_raised)
             {
                 if (_ended)
@@ -333,9 +394,10 @@ internal static class WarningLog
                 _ended = true;
                 raised = [.. _raised];
                 inputs = [.. _inputs];
+                tagged = _tagged is null ? null : [.. _tagged];
             }
             Ended(this);
-            if (_stands && raised.Count > 0 && Live(Parent) is null)
+            if (_stands && NeedAttention(raised) && Live(Parent) is null)
                 throw WarningLog.NotCarried(raised);
             if (_handOn && Live(Parent) is { } outer)
             {
@@ -344,6 +406,11 @@ internal static class WarningLog
                 foreach (var input in inputs)
                     outer.AddInput(input);
             }
+            // Tagged objects are handed on even from a trial: what the step makes may come of them, and saying so can only
+            // refuse a tag, never give a wrong one
+            if (tagged is not null && Live(Parent) is { } around)
+                foreach (var t in tagged)
+                    around.AddTagged(t);
         }
     }
 }

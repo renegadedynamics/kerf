@@ -20,10 +20,10 @@ public class PeriodicSeamCornerTests
 {
     private static readonly MassOptions Measured = new() { Tolerance = 1e-9 };
 
-    private static BSplineCurve3D Periodic() =>
+    internal static BSplineCurve3D Periodic() =>
         new([new(0, 0, 0), new(4, 0, 0), new(4, 4, 0), new(0, 4, 0)], [0.0, 1.0, 2.0, 3.0], [2, 1, 1, 2], 2, true);
 
-    private static Face FaceOf(BSplineCurve3D theCurve) =>
+    internal static Face FaceOf(BSplineCurve3D theCurve) =>
         ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.FromCurve(theCurve).Value]).Value).Value;
 
     private static double Length(Result<ShapeWithHistory<Shape>> theResult)

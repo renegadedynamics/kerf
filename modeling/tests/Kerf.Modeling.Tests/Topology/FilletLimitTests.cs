@@ -208,12 +208,16 @@ public class FilletLimitTests
     }
 
     [Fact]
-    public void A_result_that_differs_from_the_geometrys_answer_is_refused()
+    public void A_hole_through_the_face_cut_back_is_drilled_through_the_round()
     {
-        // A hole in the face being cut back: the cut would run into it, so the section isn't what's taken away. ChFi3d's failure stands
+        // A hole in the face used up at the limit: ChFi3d fails, and the round cut through builds it (kernel decision 3188), the
+        // rounded block drilled, as rounding and drilling commute. The hole, along y about x = 3, z = 12, runs from y = -10 to the
+        // round (x + 5)^2 + y^2 = 100: over its disc, 10 + sqrt(100 - (8 + u)^2), 50.0768642665139 by scipy's dblquad
         Part holed = (Part)(new Box(10, 20, 30) - Placement.Translation(3, 0, 12) * Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * new Cylinder(1, 40));
-        var failed = Fillet(holed, [At(holed, 5, 10, 0)], 10);
-        Assert.True(failed.IsFailure);
+        var made = Fillet(holed, [At(holed, 5, 10, 0)], 10);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.IsValid);
+        Assert.Equal(30 * (200 - 100 * (1 - Math.PI / 4)) - 50.0768642665139, made.Value.Volume, 1e-6);
     }
 
     [Theory]

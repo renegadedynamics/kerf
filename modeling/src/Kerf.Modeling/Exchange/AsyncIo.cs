@@ -33,7 +33,7 @@ internal static class AsyncIo
     /// </summary>
     internal static Task<T> ReadFileAsync<T>(string fileName, Func<Stream, Task<T>> read)
     {
-        ArgumentNullException.ThrowIfNull(fileName);
+        LayerArgumentNullException.ThrowIfNull(fileName);
         if (!File.Exists(fileName))
             throw new FileNotFoundException($"No such file: {fileName}", fileName);
         var file = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -87,7 +87,7 @@ internal static class AsyncIo
     /// </summary>
     internal static void CheckFolder(string filePath)
     {
-        ArgumentNullException.ThrowIfNull(filePath);
+        LayerArgumentNullException.ThrowIfNull(filePath);
         var folder = Path.GetDirectoryName(Path.GetFullPath(filePath));
         if (folder is not null && !Directory.Exists(folder))
             throw new DirectoryNotFoundException($"No such folder: {folder}");

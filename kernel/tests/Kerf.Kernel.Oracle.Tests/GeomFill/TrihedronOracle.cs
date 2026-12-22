@@ -64,7 +64,7 @@ internal static class TrihedronOracle
                                  N.GeomAdaptor_Curve theNC, CurveAdaptor thePC, string theWhat)
     {
         // Plan 3.2's third level on an offset spine (occt-issues.md, the offset curves' CalculateD3; Kerf decision
-        // 16804): the laws' D1 and D2 use the spine's D3, whose D2 and D3 OCCT got wrong, so there only D0 is compared,
+        // 1487): the laws' D1 and D2 use the spine's D3, whose D2 and D3 OCCT got wrong, so there only D0 is compared,
         // native's D1 and D2 read as recorded (GeomFill_TrihedronLawTests checks them against finite differences); and
         // CorrectedFrenet's angle law, built from them, turns its normal otherwise: D0's tangent is compared, and its
         // normal and binormal checked to complete it to an orthonormal frame.

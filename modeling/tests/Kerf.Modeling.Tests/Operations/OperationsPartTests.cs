@@ -71,7 +71,7 @@ public class OperationsPartTests
         var part = new Part().Add(_box, Placement.Translation(10) * box2).Value;
         Face[] mixed = [part.Faces().OrderBy(Axis3D.XAxis)[0], part.Faces().OrderBy(Axis3D.XAxis)[^1]];
         // Two solids aren't one solid to draft: misuse
-        Assert.Throws<ArgumentException>(() => Draft(part, mixed, NeutralPlane, Angle.FromDegrees(5)));
+        KerfAssert.Throws<ArgumentException>(() => Draft(part, mixed, NeutralPlane, Angle.FromDegrees(5)));
     }
 
     [Fact]
@@ -215,29 +215,33 @@ public class OperationsPartTests
     public void NonPlanarFaceWithoutDir()
     {
         var side = new Cylinder(1, 2).Faces().Where(GeometryKind.Cylinder)[0];
-        var e = Assert.Throws<ArgumentException>(() => Extrude(side, 0.5));
-        Assert.Contains("A direction is needed", e.Message);
+        // The geometry decides it: a failed result, not a thrown one (decision 3374)
+        var extruded = Extrude(side, 0.5);
+        Assert.False(extruded.IsSuccess);
+        var error = extruded.Diagnostics.Single(d => d.IsError);
+        Assert.Equal(ModelingDiagnostics.NotPlanar, error.Code);
+        Assert.Contains("A direction is needed", error.Message);
     }
 
     [Fact]
     public void NoAmountOrUntil()
     {
         // An extrusion takes an amount or an Until and a target by its overload (unit 10M2); nothing to extrude is refused
-        var e = Assert.Throws<ArgumentNullException>(() => Extrude((ModelShape)null!, 1));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Extrude((ModelShape)null!, 1));
         Assert.Equal("profile", e.ParamName);   // the null object, refused as the argument it is
     }
 
     [Fact]
     public void UntilWithoutTarget()
     {
-        var e = Assert.Throws<ArgumentNullException>(() => Extrude(new Rectangle(1, 1).SingleFace(), Until.Next, (ModelShape)null!));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Extrude(new Rectangle(1, 1).SingleFace(), Until.Next, (ModelShape)null!));
         Assert.Equal("model", e.ParamName);   // the null object; a kernel shape is never null
     }
 
     [Fact]
     public void UntilWithEmptyTarget()
     {
-        var e = Assert.Throws<ArgumentException>(() => Extrude(new Rectangle(1, 1), Until.Next, new Part()));
+        var e = KerfAssert.Throws<ArgumentException>(() => Extrude(new Rectangle(1, 1), Until.Next, new Part()));
         Assert.Contains("The target to extrude up to is empty", e.Message);
     }
 
@@ -252,8 +256,9 @@ public class OperationsPartTests
             ShapeFactory.FromWire(ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 1, 0), new Point3D(0, 1, 0)], closed: true).Value).Value,
             Placement.Translation(0, 0, 1) * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(1, 0.5, 0))))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value,
         ];
-        Assert.Equal(6, Loft(sections).Value.Faces().Count);
-        Assert.Equal(7, Loft(sections, clean: false).Value.Faces().Count);
+        // The loft (decision 3309) keeps a face for each pair of neighboring vertices, the collinear one's too, and merges
+        // nothing after: 7 faces, where the old loft's clean merged the two coplanar ones into 6
+        Assert.Equal(7, Loft(sections).Value.Part.Faces().Count);
     }
 
     [Fact]
@@ -262,7 +267,7 @@ public class OperationsPartTests
         const int sliceCount = 10;
         var sections = Enumerable.Range(0, sliceCount + 1).Select(i =>
             (Shape)ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10 * Math.Sin(i * Math.PI / sliceCount) + 5)).Value.Moved(Placement.At(new Point3D(0, 0, i * 3)))]).Value).Value);
-        var test = Loft(sections).Value;
+        var test = Loft(sections).Value.Part;
         Assert.True(test.Volume < 225 * Math.PI * 30);
         Assert.True(test.Volume > 25 * Math.PI * 30);
         Assert.NotNull(test.History);
@@ -271,14 +276,14 @@ public class OperationsPartTests
     [Fact]
     public void LoftVertex()
     {
-        Check.AlmostEqual(1, Loft([new Rectangle(1, 1), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], ruled: true).Value.Volume, 5);
-        Check.AlmostEqual(1, Loft([new Rectangle(1, 1).SingleFace(), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], ruled: true).Value.Volume, 5);
+        Check.AlmostEqual(1, Loft([new Rectangle(1, 1), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part.Volume, 5);
+        Check.AlmostEqual(1, Loft([new Rectangle(1, 1).SingleFace(), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part.Volume, 5);
     }
 
     [Fact]
     public void LoftVertices()
     {
-        var test = Loft([ShapeFactory.VertexAt(new Point3D(0, 0, -3)), new Rectangle(1, 1), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], ruled: true).Value;
+        var test = Loft([ShapeFactory.VertexAt(new Point3D(0, 0, -3)), new Rectangle(1, 1), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
         Check.AlmostEqual(2, test.Volume, 5);
     }
 
@@ -287,26 +292,27 @@ public class OperationsPartTests
     {
         var lowerSection = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value - ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-8 * 0.5, 8 * 0.5), new Interval(-8 * 0.5, 8 * 0.5)), checkResult: true).Value;
         var upperSection = Placement.Translation(0, 0, 5) * lowerSection;
-        Assert.Throws<ArgumentException>(() => Loft([lowerSection, ShapeFactory.VertexAt(new Point3D(0, 0, 2.5)), upperSection]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([lowerSection, ShapeFactory.VertexAt(new Point3D(0, 0, 2.5)), upperSection]));
     }
 
     [Fact]
     public void LoftNoSections()
     {
         Assert.ThrowsAny<ArgumentException>(() => Loft([(ModelShape)null!]));
-        Assert.Throws<ArgumentException>(() => Loft([]));
+        KerfAssert.Throws<ArgumentException>(() => Loft(Array.Empty<Shape>()));
     }
 
     [Fact]
     public void LoftNothing()
     {
-        Assert.True(Loft([default(Face)]).Value.IsEmpty);
+        // The loft refuses a null section, where the kernel's loft (0.11's Loft) built nothing from it
+        KerfAssert.Throws<ArgumentException>(() => Loft([default(Face)]));
     }
 
     [Fact]
     public void LoftVertexMiddle()
     {
-        Assert.Throws<ArgumentException>(() => Loft([ShapeFactory.VertexAt(new Point3D(0, 0, -1)), ShapeFactory.VertexAt(new Point3D(0, 0, 2)), new Circle(1)]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([ShapeFactory.VertexAt(new Point3D(0, 0, -1)), ShapeFactory.VertexAt(new Point3D(0, 0, 2)), new Circle(1)]));
     }
 
     [Fact]
@@ -314,7 +320,7 @@ public class OperationsPartTests
     {
         var lowerSection = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value - ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-8 * 0.5, 8 * 0.5), new Interval(-8 * 0.5, 8 * 0.5)), checkResult: true).Value;
         var upperSection = Placement.Translation(0, 0, 5) * lowerSection;
-        Check.AlmostEqual(10 * 10 * 5 - 8 * 8 * 5, Loft([lowerSection, upperSection]).Value.Volume, 5);
+        Check.AlmostEqual(10 * 10 * 5 - 8 * 8 * 5, Loft([lowerSection, upperSection]).Value.Part.Volume, 5);
     }
 
     [Fact]
@@ -323,7 +329,7 @@ public class OperationsPartTests
         var lowerSection = new Rectangle(10, 10) - Placement.Translation(-2.5) * new Circle(1) - Placement.Translation(2.5) * new Circle(1.5);
         // The holes swap places in the order of the upper section's inner wires, which matching undoes
         var upperSection = Placement.Translation(0, 0, 5) * (new Rectangle(10, 10) - Placement.Translation(2.5) * new Circle(1.5) - Placement.Translation(-2.5) * new Circle(1));
-        var test = Loft([lowerSection, upperSection]).Value;
+        var test = Loft([lowerSection, upperSection]).Value.Part;
         Assert.True(test.IsValid);
         Check.AlmostEqual(5 * (100 - Math.PI * (1 + 1.5 * 1.5)), test.Volume, 3);
     }
@@ -401,10 +407,9 @@ public class OperationsPartTests
     {
         var l1 = new Line(new Point3D(0, 0, 0), new Point3D(12, 0, 0));
         var l2 = new RadiusArc(l1.PositionAt(1), new Point3D(15, 20, 0), 50);
-        var l3 = new Spline([l2.PositionAt(1), new Point3D(22, 40, 0), new Point3D(20, 50, 0)], tangents: [l2.TangentAt(1), new Vector3D(-0.75, 1, 0)]);
+        var l3 = new Spline([new SplinePoint(l2.PositionAt(1)) { Tangents = [new SplineTangent.Along(l2.TangentAt(1))] }, new Point3D(22, 40, 0), new SplinePoint(new Point3D(20, 50, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-0.75, 1, 0))] }]);
         var l4 = new RadiusArc(l3.PositionAt(1), l3.PositionAt(1) + new Vector3D(0, 5, 0), 5);
-        var l5 = new Spline([l4.PositionAt(1), l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), l4.PositionAt(1) + new Vector3D(0, 5, 0)],
-                            tangents: [l4.TangentAt(1), new Vector3D(-1, 0, 0)]);
+        var l5 = new Spline([new SplinePoint(l4.PositionAt(1)) { Tangents = [new SplineTangent.Along(l4.TangentAt(1))] }, l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), new SplinePoint(l4.PositionAt(1) + new Vector3D(0, 5, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }]);
         var l6 = new Polyline(l5.PositionAt(1), l5.PositionAt(1) + new Vector3D(0, 1, 0), new Point3D(0, l5.PositionAt(1).Y + 1, 0), l1.PositionAt(0));
         var test = Revolve(FillOutline([l1, l2, l3, l4, l5, l6]).Value, axis: Axis3D.YAxis).Value;
         Assert.True(test.Volume < 22 * 22 * Math.PI * 50);
@@ -426,7 +431,7 @@ public class OperationsPartTests
     [Fact]
     public void RevolveNoProfiles()
     {
-        var e = Assert.Throws<ArgumentException>(() => Revolve(Array.Empty<Shape>(), Axis3D.ZAxis));
+        var e = KerfAssert.Throws<ArgumentException>(() => Revolve(Array.Empty<Shape>(), Axis3D.ZAxis));
         Assert.Contains("No profiles provided", e.Message);
     }
 
@@ -491,7 +496,7 @@ public class OperationsPartTests
     [Fact]
     public void SplitNoObjects()
     {
-        var e = Assert.Throws<ArgumentNullException>(() => Split((IEnumerable<Shape>)null!, Frame3D.XZ));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Split((IEnumerable<Shape>)null!, Frame3D.XZ));
         Assert.Equal("shapes", e.ParamName);
     }
 
@@ -513,11 +518,11 @@ public class OperationsPartTests
     {
         var wire = (IShape1D)(new TangentRadiusArc(new Point3D(0, -2, 0), new Vector3D(-1, 0, 0), 1, Angle.FromDegrees(-180)) + new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, Angle.FromDegrees(-90)));
 
-        var surface = Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value;
+        var surface = Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire).Value.Shape;
         var part = Thicken(surface, 0.4).Value;
         Check.AlmostEqual(2.241583787221904, part.Volume, 5);
 
-        part = Thicken(Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value, 0.4, new ModelThickenOptions { BothDirections = true }).Value;
+        part = Thicken(Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire).Value.Shape, 0.4, new ModelThickenOptions { BothDirections = true }).Value;
         Check.AlmostEqual(4.711747154435256, part.Volume, 5);
     }
 
@@ -533,14 +538,14 @@ public class OperationsPartTests
     public void ThickenNoAmount()
     {
         // The amount is required by the signature (unit 10M2); no faces to thicken is refused
-        var e = Assert.Throws<ArgumentNullException>(() => Thicken((IEnumerable<Face>)null!, 1));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Thicken((IEnumerable<Face>)null!, 1));
         Assert.Equal("faces", e.ParamName);
     }
 
     [Fact]
     public void ThickenNoFace()
     {
-        var e = Assert.Throws<ArgumentNullException>(() => Thicken((ModelShape)null!, 1));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Thicken((ModelShape)null!, 1));
         Assert.Equal("sheet", e.ParamName);   // the null object, refused as the argument it is
     }
 }

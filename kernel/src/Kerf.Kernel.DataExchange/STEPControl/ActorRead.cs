@@ -2132,6 +2132,8 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             _precision = stepModel.InternalParameters.ReadPrecisionVal;
         }
         _maxTol = Math.Max(_precision, stepModel.InternalParameters.ReadMaxPrecisionVal);
+        // Kerf (decision 3380): the largest a read's healing was allowed, for the warning of tolerances grown past it
+        LargestMaxTolerance = Math.Max(LargestMaxTolerance, _maxTol);
         // Assign uncertainty
         // TRANSLOG
         if (tp.TraceLevel() > 1)
@@ -2447,6 +2449,12 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
     private NMTool _nmTool = new NMTool();
     private double _precision;
     private double _maxTol;
+
+    /// <summary>
+    /// Kerf (decision 3380): the largest tolerance any representation's healing was allowed in this read: the larger of
+    /// its file's uncertainty and <c>read.maxprecision.val</c>, in millimeters; 0 before any.
+    /// </summary>
+    internal double LargestMaxTolerance { get; private set; }
     private StepRepresentation _srContext;
     private InterfaceModel _model;
 }

@@ -1,9 +1,0 @@
-modeling.spline-failed
-tri False error modeling.no-solution: No such triangle
-arc False error modeling.no-solution: Arc radius is not large enough to reach the end point.
-Triangle ctor: ModelingException modeling.no-solution, is IOE True, diags 1
-RadiusArc ctor: modeling.no-solution
-one-point spline: ArgumentException
-negative circle: ArgumentOutOfRangeException
-RectangleRounded.Make(-1): ArgumentException
-exit 0

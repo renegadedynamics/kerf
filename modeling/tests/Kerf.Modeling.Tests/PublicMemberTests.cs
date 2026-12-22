@@ -242,8 +242,8 @@ public class PublicMemberTests
         Assert.Equal(2, Split(vertical, cutter, Keep.Top).Value.Area, 6);
 
         Edge path = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 4)).Value;
-        Assert.Equal(4 * 4, Sweep((Shape)new Rectangle(2, 2), path, new ModelSweepOptions { IsFrenet = true }).Value.Volume, 3);
-        Assert.Equal(2 * 4, Sweep(new Curve([global::Kerf.Construction.ShapeFactory.Line(new Point3D(-1, 0, 0), new Point3D(1, 0, 0)).Value]), path).Value.Area, 3);
+        Assert.Equal(4 * 4, Sweep((Shape)new Rectangle(2, 2), path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(1, 0, 0)) }).Value.Shape.Volume, 3);
+        Assert.Equal(2 * 4, Sweep(new Curve([global::Kerf.Construction.ShapeFactory.Line(new Point3D(-1, 0, 0), new Point3D(1, 0, 0)).Value]), path).Value.Shape.Area, 3);
 
         Check.Near(new Point3D(1, 1, 0), ProjectPoints([global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 1, 5))], Frame3D.XY)[0]);
         Frame3D projected = ProjectWorkplane(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 0, 0)), new Vector3D(0, 0, 1), 5);

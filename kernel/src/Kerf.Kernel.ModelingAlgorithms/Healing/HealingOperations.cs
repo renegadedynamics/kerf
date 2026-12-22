@@ -154,6 +154,11 @@ public static class HealingOperations
             {
                 var unify = new UnifySameDomain(input, options.MergeEdges, options.MergeFaces, options.ConcatBSplines);
                 unify.AllowInternalEdges(options.AllowInternalEdges);
+                foreach (var kept in options.KeptShapes.IsDefault ? [] : options.KeptShapes)
+                {
+                    unify.KeepShape(kept);
+                }
+
                 if (options.LinearTolerance != SimplifyOptions.Default.LinearTolerance)
                 {
                     unify.SetLinearTolerance(options.LinearTolerance);

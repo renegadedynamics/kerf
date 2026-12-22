@@ -42,8 +42,8 @@ public static partial class WireExtensions
         /// <summary>The edges sorted along the wire, each turned to run the way the wire does.</summary>
         public ShapeList<Edge> OrderEdges()
         {
-            // Sorting by a reversed wire runs against the orientation of its edges
-            var sorted = (self.IsForward ? self.Edges().OrderBy(self) : self.Edges().OrderByDescending(self));
+            // Positions along a wire follow its orientation, as its edges do, reversed or not (decision 3418)
+            var sorted = self.Edges().OrderBy(self);
             var ordered = new List<Edge> { sorted[0] };
             foreach (var edge in sorted.Skip(1))
                 ordered.Add((ordered[^1].PositionAt(1) - edge.PositionAt(0)).Magnitude < Constants.Tolerance ? edge : edge.Reversed());
@@ -70,12 +70,35 @@ public static partial class WireExtensions
             var pnt = target;
             // The extrema of the distance, nearest first
             var extrema = curve.Project(pnt);
-            if (extrema.IsEmpty)
-                throw new InvalidOperationException("Failed to find point on curve");
+            if (extrema.IsEmpty || (extrema[0].Point - target).Magnitude > Constants.Tolerance)
+                return ParamAtByLengthOfWire(curve, position, target);
             var closest = extrema[0].Point;
-            if ((closest - target).Magnitude > Constants.Tolerance)
-                throw new InvalidOperationException("Failed to find point on curve");
+            // A closed wire's start and end are one point, which the projection gives as the start: the end of the wire is
+            // the last parameter, so a frame there has the tangent the wire ends with (decision 3418)
+            var range = curve.Range;
+            if (curve.IsClosed && position > 0.5 && Math.Abs(extrema[0].Parameter - range.Minimum) <= Tolerances.Parametric)
+                return range.Maximum;
             return extrema[0].Parameter;
+        }
+
+        /// <summary>
+        /// The wire curve's parameter at a position, by its own arc length, where the projection of the position's point
+        /// missed (decision 3202): the projection seeds from samples evenly spread in the parameter, and on knots crowded
+        /// at one place (k⁸ toward 0, or toward 0.5) most of the curve lies between two samples, so the search never reaches
+        /// it. The parameter is kept only where it gives the point within tolerance.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Neither the projection nor the arc length finds the point.</exception>
+        private static double ParamAtByLengthOfWire(WireCurve curve, double position, Point3D target)
+        {
+            var range = curve.Range;
+            double param = position <= 0 ? range.Minimum : position >= 1 ? range.Maximum : double.NaN;
+            if (double.IsNaN(param) && curve.ParameterAtLength(position * curve.Length, range.Minimum).TryKeep(out var found))
+                param = found;
+            if (double.IsFinite(param) && (curve.Evaluate(param) - target).Magnitude <= Constants.Tolerance)
+                return param;
+            throw new InvalidOperationException(
+                $"Failed to find point on curve: the point at position {position} ({target.Describe()}) could be found on the wire's " +
+                "curve neither by projection nor by arc length");
         }
 
         /// <inheritdoc/>
@@ -87,10 +110,10 @@ public static partial class WireExtensions
             var vertex = Vertex.VertexAt(point);
             var separation = self.DistanceTo(point);
             if (!TopologyUtils.IsCloseB(separation, 0, absTol: Constants.Tolerance))
-                throw new ArgumentException($"point ({point.Describe()}) is {separation} from wire");
+                throw new LayerArgumentException($"point ({point.Describe()}) is {separation} from wire");
             var distance = MeasureOperations.Distance(vertex, self);
             if (!distance.TryKeep(out var extrema) || extrema.Solutions.IsEmpty)
-                throw new ArgumentException("point is not on Wire");
+                throw new LayerArgumentException("point is not on Wire");
 
             Edge closestEdge;
             double closestParam;
@@ -110,7 +133,7 @@ public static partial class WireExtensions
                     break;
                 }
                 default:
-                    throw new ArgumentException("point is not on Wire");
+                    throw new LayerArgumentException("point is not on Wire");
             }
 
             double distanceAlongWire;
@@ -132,20 +155,21 @@ public static partial class WireExtensions
                     break;
                 distanceAlongWire += edge.ToCurve().Length;
             }
-            // The explorer follows the wire's orientation while positions measure a reversed wire from its other end
-            var u = distanceAlongWire / self.Length;
-            var normalized = self.IsForward ? u : 1 - u;
+            // The explorer follows the wire's orientation, as positions do (decision 3418)
+            var length = self.Length;
+            // A closed wire's start is its end too: given as 0, whichever end of the edge the point was found at
+            if (self.IsClosed && Math.Abs(length - distanceAlongWire) <= Constants.Tolerance)
+                distanceAlongWire = 0;
+            var normalized = distanceAlongWire / length;
             return normalize ? normalized : self.ParameterAt(normalized);
         }
 
         internal (EdgeCurve Curve, double Param, bool Forward) OcctParamAtOfWire(double position, PositionMode mode = PositionMode.Parameter)
         {
-            // The absolute distance along the wire
-            double distance;
-            if (mode == PositionMode.Parameter)
-                distance = (self.IsForward ? position : 1.0 - position) * self.Length;
-            else
-                distance = self.IsForward ? position : self.Length - position;
+            // The absolute distance along the wire, walking its edges as Edges() gives them, each the way it runs in the
+            // wire: a reversed wire's edges come in the other order, each reversed, so it is walked from its other end
+            // (decision 3418)
+            double distance = mode == PositionMode.Parameter ? position * self.Length : position;
 
             var edges = self.Edges();
             var lengths = edges.Select(e => e.Length).ToList();
@@ -156,10 +180,16 @@ public static partial class WireExtensions
 
             int index;
             double local;
+            // The ends are those of the first and last edges with a length: a degenerate edge there (a cone's apex) has no
+            // curve to evaluate, and gave NaN or a zero tangent at 0 or 1
             if (distance <= 0.0)
-                (index, local) = (0, 0.0);
+                (index, local) = (Math.Max(0, lengths.FindIndex(l => l > 0)), 0.0);
             else if (distance >= total)
-                (index, local) = (edges.Count - 1, lengths[^1]);
+            {
+                index = lengths.FindLastIndex(l => l > 0);
+                index = index < 0 ? edges.Count - 1 : index;
+                local = lengths[index];
+            }
             else
             {
                 // bisect_right
@@ -283,10 +313,8 @@ public static partial class WireExtensions
             var startU = start.ToParam(self);
             var endU = end.ToParam(self);
             (startU, endU) = (Math.Min(startU, endU), Math.Max(startU, endU));
+            // The edges run the way the wire's positions do, a reversed wire's too (decision 3418)
             var ordered = self.Edges().OrderBy(self);
-            if (!self.IsForward)
-                // The edges of a reversed wire run against its positions, so turn each around
-                ordered = new ShapeList<Edge>(ordered.Select(e => e.Reversed()));
             if (ordered.Count == 1)
                 return WireExtensions.MakeWireOrEmpty([ordered[0].Trim(startU, endU)]);
 
@@ -346,7 +374,7 @@ public static partial class WireExtensions
             else if (center is { } c && direction is null)
                 (directionVector, centerPoint) = (null, c);
             else
-                throw new ArgumentException("Provide exactly one of direction or center");
+                throw new LayerArgumentException("Provide exactly one of direction or center");
 
             var projection = directionVector is { } dv
                 ? ShapeProjections.Project(self, targetObject, dv.ToDirection())

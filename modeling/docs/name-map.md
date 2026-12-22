@@ -110,6 +110,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `group_by(Axis.Z)`, `group_by(SortBy.LENGTH)`, `group_by(lambda)` | `GroupBy(Axis3D.ZAxis)`, `GroupBy(ShapeKey.Length)`, `GroupByValue(e => …)`: a `ShapeGroups<T, TKey>`; `GroupByConvexity()` for the enum |
 | `list > Axis.Z`, `list < Axis.Z`, `list | GeomType.LINE`, `list >> Axis.Z`, `list << Axis.Z` | `OrderBy(Axis3D.ZAxis)`, `OrderByDescending(Axis3D.ZAxis)`, `Where(GeometryKind.Line)`, `GroupBy(Axis3D.ZAxis).Last()`, `GroupBy(Axis3D.ZAxis).First()` |
 | (none: a Kerf addition) | `Selector`, a selection as a value (`Edges().GroupBy(Axis3D.ZAxis).Last()`) that applies to a changed model; `Selector.For(shape, picked)` finds selectors for a picked face, edge or vertex, or a set of them (the guide's section 4) |
+| (none: a Kerf addition) | Tags: `part.WithTag("lid", face)` names vertices, edges or faces of an object, kept by its placed copies; `Tagged("lid")`, `TaggedFace("lid")` and kin find them, `list.Tagged("lid")` in a selection, `Selector.Tagged` as a selector step; a constrained sketch's `Tag`, carried by `ToCurve` and `FindRegions` (the guide's section 4, "Tags"; decisions 3400 to 3405) |
 | `list + list`, `list - list`, `list & list` | `AddRange`, `Except`, `Intersect` (a `ShapeList`) |
 | `compound.get_type(Solid)` | `ElementsOfType<Solid>()` |
 | `Compound(children=[…])` | `new Assembly([…])`; children hold no parent link |
@@ -272,5 +273,12 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
   where build123d's 2D one leaves those corners as they were and its 1D one finds them by position (Swarf's request 14).
 - A 1D `fillet` or `chamfer` of a curve of several separate pieces edits each piece at its own vertices; build123d
   edits the first wire and drops the others (decision 2471).
+- Positions along a reversed wire follow its orientation (decision 3418): `PositionAt`, `TangentAt`, `PlacementAt`,
+  `ParameterAt`, `ParameterAtPoint`, `StartPoint`, `EndPoint`, `Trim` and kin walk a wire as `Edges()` gives its edges,
+  each the way it runs in the wire, so a reversed open wire starts at its other end and a reversed closed one runs the
+  other way round. build123d's `position_at`, `start_point` and kin turn a reversed wire's position round and then walk
+  edges that already run reversed, so its reversed open wire starts where the forward one does, and its reversed closed
+  wire starts at another corner but runs the same way round, against its own `edges()`. Forward wires and edges agree
+  with build123d.
 - A `Vertex` given as a constrained-arc target or centre is its point. build123d adds the vertex's
   position to its point, which counts the position twice for a moved vertex.

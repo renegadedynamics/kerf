@@ -43,14 +43,14 @@ public class ConstrainedArcsTests
     [Fact]
     public void AsGccArgEmptyEdge()
     {
-        var e = Assert.Throws<ArgumentException>(() => new ConstrainedArcs(default(Edge), new Point3D(1, 0, 0), radius: 0.5).Edges());
+        var e = KerfAssert.Throws<ArgumentException>(() => new ConstrainedArcs(default(Edge), new Point3D(1, 0, 0), radius: 0.5).Edges());
         Assert.Contains("Can't create a qualified curve from empty edge", e.Message);
     }
 
     [Fact]
     public void ArgProcessing()
     {
-        Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(0, 0.5, 0), radius: -0.5).Edges());
+        KerfAssert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(0, 0.5, 0), radius: -0.5).Edges());
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public class ConstrainedArcsTests
     {
         // The centre on a point rather than a curve (Python passes a Face, a TypeError)
         var c1 = new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(-20), lengthMode: LengthMode.Horizontal);
-        Assert.Throws<ArgumentException>(() => new ConstrainedArcs(c1, radius: 1, centerOn: new Point3D(0, 0, 0)).Edges());
+        KerfAssert.Throws<ArgumentException>(() => new ConstrainedArcs(c1, radius: 1, centerOn: new Point3D(0, 0, 0)).Edges());
     }
 
     [Fact]
@@ -415,7 +415,7 @@ public class ConstrainedArcsTests
         var selected = new ConstrainedArcs(unitCircle, Axis3D.YAxis, radius: 1, selector: a => a.GroupBy(Axis3D.YAxis)[^1]);
         Assert.Equal(2, selected.Edges().Count);
 
-        Assert.Throws<ArgumentException>(() => new ConstrainedArcs(unitCircle, Axis3D.YAxis, radius: 1, selector: l => l.Where(GeometryKind.Line)));
+        KerfAssert.Throws<ArgumentException>(() => new ConstrainedArcs(unitCircle, Axis3D.YAxis, radius: 1, selector: l => l.Where(GeometryKind.Line)));
     }
 }
 
@@ -531,9 +531,9 @@ public class ConstrainedLinesTests
     [Fact]
     public void InvalidOrientedTangentRaises()
     {
-        var e = Assert.Throws<ArgumentException>(() => ConstrainedSolvers.TanOrientedLines(UnitCircle(), Axis3D.ZAxis, 1));
+        var e = KerfAssert.Throws<ArgumentException>(() => ConstrainedSolvers.TanOrientedLines(UnitCircle(), Axis3D.ZAxis, 1));
         Assert.Contains("reference Axis can't be perpendicular to Frame3D.XY", e.Message);
-        e = Assert.Throws<ArgumentException>(() => ConstrainedSolvers.TanOrientedLines(UnitCircle(), Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, -1)), 1));
+        e = KerfAssert.Throws<ArgumentException>(() => ConstrainedSolvers.TanOrientedLines(UnitCircle(), Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, -1)), 1));
         Assert.Contains("reference Axis can't be perpendicular to Frame3D.XY", e.Message);
     }
 
@@ -629,6 +629,6 @@ public class ConstrainedLinesTests
         var selected = new ConstrainedLines(unitCircle, Axis3D.YAxis, direction: new Vector3D(1, 1, 0), selector: l => [l.OrderBy(Axis3D.YAxis)[^1]]);
         Assert.Single(selected.Edges());
 
-        Assert.Throws<ArgumentException>(() => new ConstrainedLines(unitCircle, Axis3D.YAxis, direction: new Vector3D(1, 1, 0), selector: l => l.Where(GeometryKind.Circle)));
+        KerfAssert.Throws<ArgumentException>(() => new ConstrainedLines(unitCircle, Axis3D.YAxis, direction: new Vector3D(1, 1, 0), selector: l => l.Where(GeometryKind.Circle)));
     }
 }

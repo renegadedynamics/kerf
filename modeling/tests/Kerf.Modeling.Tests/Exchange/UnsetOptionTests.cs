@@ -154,7 +154,7 @@ public class UnsetOptionTests
     [Fact]
     public void A_modelling_gltf_refuses_a_unit_for_its_shapes_as_step_and_3mf_do()
     {
-        Assert.Throws<ArgumentException>(() => Exporters3D.ExportGltf(Model, new MemoryStream(), new GltfWriteOptions { Unit = LengthUnit.Inch }));
+        KerfAssert.Throws<ArgumentException>(() => Exporters3D.ExportGltf(Model, new MemoryStream(), new GltfWriteOptions { Unit = LengthUnit.Inch }));
     }
 
     [Fact]
@@ -167,6 +167,6 @@ public class UnsetOptionTests
         Assert.Equal(own with { AngularDeflection = Angle.FromRadians(0.3) }, Model.Triangulate(new MeshOptions { AngularDeflection = Angle.FromRadians(0.3) }).Options);
         Assert.Equal(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.2) }, Model.Triangulate(new MeshOptions { LinearDeflection = 0.05 }).Options);
         // A relative deflection must be given, the default being a distance
-        Assert.Throws<ArgumentException>(() => Model.Triangulate(new MeshOptions { IsRelative = true }));
+        KerfAssert.Throws<ArgumentException>(() => Model.Triangulate(new MeshOptions { IsRelative = true }));
     }
 }

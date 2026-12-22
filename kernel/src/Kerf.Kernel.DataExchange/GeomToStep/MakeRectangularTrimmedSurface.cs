@@ -46,7 +46,7 @@ internal sealed class MakeRectangularTrimmedSurface : GeometryRoot
         // -----------------------------------------
 
         // in the plane angle unit, which StepToGeom reads them with (OCCT wrote degrees whatever the unit; Kerf decision
-        // 16826)
+        // 1510)
         double angleFact = 1.0 / localFactors.PlaneAngleFactor();
         double uFact = 1.0;
         double vFact = 1.0;

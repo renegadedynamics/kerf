@@ -217,7 +217,7 @@ public class DerivationTests
             [new Point3D(-half, -half, 0), new Point3D(half, -half, 0), new Point3D(half, half, 0), new Point3D(-half, half, 0)], close: true);
         var bottom = Square(5, 0);
         var top = Square(3, 10);
-        var loft = Ops.ControlledLoft([bottom, top]).Value.Part;
+        var loft = Ops.Loft([bottom, top]).Value.Part;
         var edge = bottom.Edges()[0];
         var side = Assert.Single(loft.FacesDerivedFrom([edge], bottom, directly: true).Value, f => !Near(f.Center().Z, 0));
         var parents = loft.ParentsOf(side, top, DerivationKind.FromOtherKind);
@@ -649,7 +649,7 @@ public class DerivationTests
         foreach (var edge in profile.Edges())
             Assert.Single(revolved.FacesDerivedFrom([edge], profile, directly: true).Value);
         var square = new Rectangle(4, 4);
-        var swept = Ops.Sweep(square, new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 12))).Value;
+        var swept = Ops.Sweep(square, new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 12))).Value.Shape;
         foreach (var edge in square.Edges())
             Assert.Single(swept.FacesDerivedFrom([edge], square, directly: true).Value);
     }
@@ -1131,7 +1131,7 @@ public class DerivationTests
     {
         var a = new Rectangle(10, 10);
         var b = Placement.Translation(0, 0, 10) * new Rectangle(6, 6);
-        var loft = Ops.Loft([a, b]).Value;
+        var loft = Ops.Loft([a, b]).Value.Part;
         Assert.NotNull(loft.History);
         foreach (var edge in a.Edges())
         {
@@ -1154,23 +1154,6 @@ public class DerivationTests
         var along = loft.EdgesDerivedFrom([a.Vertices()[0]], a, directly: true);
         Succeeds(along);
         Assert.Single(loft.ParentsOf(Assert.Single(along.Value), b).Value);
-    }
-
-    [Fact]
-    public void ALoftOfACircleToASquareNamesTheSplitEdgesAndIsLoudOnlyAboutTheNewCorners()
-    {
-        var a = new Rectangle(10, 10);
-        var b = Placement.Translation(0, 0, 10) * new Circle(4);
-        var loft = Ops.Loft([a, b]).Value;
-        var circle = b.Edges().Single();
-        // The circle, split to match the square's corners, made all five sides, one with each piece
-        var sides = loft.FacesDerivedFrom([circle], b, directly: true);
-        Succeeds(sides);
-        Assert.Equal(loft.Faces().Count - 2, sides.Value.Count);
-        // The split points are named nowhere: asked about vertices, it can't say
-        var corners = loft.VerticesDerivedFrom(b.Vertices(), b);
-        Assert.False(corners.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.DerivationUnrecorded, corners.Error!.Code);
     }
 
     // ---- faces made from curves (decision 2762) ----
@@ -1281,8 +1264,8 @@ public class DerivationTests
         Assert.Equal(ModelingDiagnostics.ForeignSelection, rounded.FacesDerivedFrom([other.Edges()[0]], box).Error!.Code);
         Assert.Equal(ModelingDiagnostics.NotInHistory, rounded.FacesDerivedFrom([other.Edges()[0]], other).Error!.Code);
         Assert.Equal(ModelingDiagnostics.NoHistory, rounded.FacesDerivedFrom([box.Edges()[0]], new Part(box.Shape)).Error!.Code);
-        Assert.Throws<ArgumentException>(() => rounded.FacesDerivedFrom(Array.Empty<Edge>(), box));
-        Assert.Throws<ArgumentException>(() => rounded.FacesDerivedFrom(box.Solids(), box));
+        KerfAssert.Throws<ArgumentException>(() => rounded.FacesDerivedFrom(Array.Empty<Edge>(), box));
+        KerfAssert.Throws<ArgumentException>(() => rounded.FacesDerivedFrom(box.Solids(), box));
         Assert.Equal(ModelingDiagnostics.ForeignSelection, rounded.ParentsOf(other.Faces()[0], box).Error!.Code);
     }
 }

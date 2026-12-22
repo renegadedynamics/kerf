@@ -164,13 +164,15 @@ public class FilletLimitsTests
         // A chamfer of one length has the same limit
         Assert.True(box.Chamfer([box.AllEdges()[0]], 11).Error!.TryGetValue(DiagnosticValue.Limit, out limit));
         Assert.Equal(10, limit);
-        // Two lengths: the width of the face the longer is measured on
+        // Two lengths: the width of the face the longer is measured on. 11 on it runs past its end, the other face kept: built as if
+        // it went on, the warning carrying that width (lane FF round 3, review 2's S3; decision 3183). The chamfer's line from 11 on
+        // the face to 2 on the other leaves a trapezoid of 10 (2 + 2/11) / 2 = 120/11 of the section
         Edge edge = box.AllEdges()[0];
         Face face = box.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)));
-        Diagnostic two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2, face)]).Error!;
-        Assert.Equal(FilletDiagnostics.TooLarge, two.Code);
-        Assert.Contains("is 10 wide", two.Message, StringComparison.Ordinal);
-        Assert.True(two.TryGetValue(DiagnosticValue.Limit, out limit));
+        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2, face)]);
+        Assert.True(two.IsSuccess, two.Error?.Message);
+        Assert.Equal(1000 - 10 * 120.0 / 11, two.Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.True(Assert.Single(two.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd).TryGetValue(DiagnosticValue.Limit, out limit));
         Assert.Equal(10, limit);
     }
 

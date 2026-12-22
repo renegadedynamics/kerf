@@ -64,9 +64,9 @@ public class NoFacesTests
         // The loose point beside the faces is left out, as build123d leaves it
         Assert.Equal(500, Extrude(Mixed(), 5).Value.Volume, 6);
         Assert.Equal(1000, Thicken(Mixed(), 10).Value.Volume, 6);
-        Assert.Equal(1000, ((Part)Sweep(Mixed(), s_path).Value).Volume, 6);
+        Assert.Equal(1000, ((Part)Sweep(Mixed(), s_path).Value.Shape).Volume, 6);
         // A curve sweeps into a face, and nothing still gives nothing
-        Assert.Equal(10, ((Sketch)Sweep((Shape)s_curve, s_path).Value).Area, 6);
+        Assert.Equal(10, ((Sketch)Sweep((Shape)s_curve, s_path).Value.Shape).Area, 6);
         Assert.True(Extrude(new Sketch(), 5).Value.IsEmpty);
         Assert.True(Extrude(ShapeList<Face>.Empty, 5).Value.IsEmpty);
         Assert.True(Revolve([new Sketch()], Axis3D.YAxis).Value.IsEmpty);

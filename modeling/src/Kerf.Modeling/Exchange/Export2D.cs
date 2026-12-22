@@ -185,7 +185,7 @@ public abstract class Export2D
     public static LineTypeDefinition LineTypeDefinition(LineType lineType)
         => (int)lineType >= 0 && (int)lineType < Definitions.Length
             ? Definitions[(int)lineType]
-            : throw new ArgumentOutOfRangeException(nameof(lineType), lineType, "Not a line type.");
+            : throw new LayerArgumentOutOfRangeException(nameof(lineType), lineType, "Not a line type.");
 
     /// <summary>
     /// The drawing units in a tenth of an inch, which line type patterns are given in: 2.54 for millimetres, 0.1 for
@@ -200,7 +200,7 @@ public abstract class Export2D
         LengthUnit.Meter => 0.00254,
         LengthUnit.Inch => 0.1,
         LengthUnit.Foot => 0.1 / 12,
-        _ => throw new ArgumentException($"{unit} isn't a unit of length.", nameof(unit)),
+        _ => throw new LayerArgumentException($"{unit} isn't a unit of length.", nameof(unit)),
     };
 
     // A pattern in inches as tenths of an inch, its total length first (build123d's ansi_pattern)

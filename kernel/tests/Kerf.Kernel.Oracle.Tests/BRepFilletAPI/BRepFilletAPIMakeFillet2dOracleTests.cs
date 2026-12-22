@@ -395,7 +395,7 @@ public class BRepFilletAPIMakeFillet2dOracleTests(ITestOutputHelper output) : ID
                      && Count(aNP, ShapeKind.Edge) == Count(aPRes, ShapeKind.Edge) && Math.Abs(Area(aNP) - Area(aPRes)) <= 1e-9 * Area(aNP))
             {
                 // Plan 3.2's third level (occt-issues.md, unit 5R's ChFi2d_Builder BuildNewWire row; Kerf decision
-                // 16717): native put the outer and inner edges of a face with a hole into one wire, the port keeps its
+                // 1474): native put the outer and inner edges of a face with a hole into one wire, the port keeps its
                 // two wires, with as many edges and the same area; the edges' order, so the history's indices, follow
                 // the wires
                 isHoleKept = true;

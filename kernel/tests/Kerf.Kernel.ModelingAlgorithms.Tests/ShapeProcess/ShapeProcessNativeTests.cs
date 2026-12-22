@@ -454,7 +454,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
     };
 
     // Plan 3.2's third level (occt-issues.md, unit 7A's ShapeCustom_SweptToElementary rows; Kerf unit 10K1, decision
-    // 16510): the operator, which failed natively with an access violation in NewCurve2d (status 0), succeeds (status
+    // 1437): the operator, which failed natively with an access violation in NewCurve2d (status 0), succeeds (status
     // 1) on these heal inputs.
     private static readonly HashSet<string> s_sweptToElementaryNowSucceeds = new(StringComparer.Ordinal)
     {

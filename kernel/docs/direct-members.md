@@ -610,22 +610,6 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `get_Section()`
 - `get_To()`
 
-## `Kerf.Modeling.LoftEnd.Free`
-
-- `.ctor()`
-
-## `Kerf.Modeling.LoftEnd.Normal`
-
-- `get_Weight()`
-- `set_Weight(Double)`
-
-## `Kerf.Modeling.LoftEnd.Tangent`
-
-- `get_Faces()`
-- `get_Weight()`
-- `set_Faces(ImmutableArray<Face>)`
-- `set_Weight(Double)`
-
 ## `Kerf.Modeling.LoftReport`
 
 - `.ctor()`
@@ -645,7 +629,7 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 
 ## `Kerf.Modeling.LoftReport.EndReport`
 
-- `.ctor(LoftEnd, Double, Double?)`
+- `.ctor(SectionCondition, Double, Double?)`
 
 ## `Kerf.Modeling.LoftedPart`
 
@@ -744,6 +728,25 @@ Measured: 5,256 members; called directly 4,802; of them checked 4,791; no direct
 - `MakeThreePointArc(Point3D, Point3D, Point3D)`
 - `MakeTorus(Double, Double, Double, Double, Double, Rotation, Alignment?)`
 - `MakeTriangle(Double?, Double?, Double?, Double?, Double?, Double?, Alignment?, Double)`
+
+## `Kerf.Modeling.SectionCondition.Along`
+
+- `get_Direction()`
+- `get_Weight()`
+- `set_Direction(Vector3D)`
+- `set_Weight(Double)`
+
+## `Kerf.Modeling.SectionCondition.Perpendicular`
+
+- `get_Weight()`
+- `set_Weight(Double)`
+
+## `Kerf.Modeling.SectionCondition.Tangent`
+
+- `get_Faces()`
+- `get_Weight()`
+- `set_Faces(ImmutableArray<Face>)`
+- `set_Weight(Double)`
 
 ## `Kerf.Modeling.SectionPoint.Near`
 

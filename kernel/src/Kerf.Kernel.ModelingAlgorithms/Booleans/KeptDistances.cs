@@ -12,7 +12,7 @@ namespace Kerf.Booleans;
 /// <summary>
 /// The distances from points to frozen shells that the Boolean check measures (<c>BooleanVolumes.Deep</c>), kept for as long as a
 /// scope is open (<see cref="Keep"/>): a check made again of the same inputs asks the same points of them, and each figure is
-/// then read rather than searched for again (decision 3046, placeholder).
+/// then read rather than searched for again (decision 3046).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,7 +30,7 @@ namespace Kerf.Booleans;
 /// the way (a fit kept past its tolerance, a box fallen back, a walk at its bound) isn't kept, so each search of it says it
 /// again, as it did; nor is one that threw, nor one whose result carried a warning (a distance it couldn't prove the least,
 /// <c>measurement.distance-unproven</c>), so it too is searched for afresh each time. What is kept is what the check reads: the
-/// distance found and the least it is proved to be (decision 3030, placeholder), or that there was none.
+/// distance found and the least it is proved to be (decision 3030), or that there was none.
 /// </para>
 /// <para>Threads: a scope flows into the parallel loops and tasks started inside it; its table is locked, and two threads
 /// searching one distance at once both search, and keep the same bits.</para>
@@ -105,8 +105,7 @@ internal static class KeptDistances
 
     /// <summary>
     /// A distance as its search found it (<see cref="Found"/>, the value) and the least it is proved to be (<see cref="Least"/>):
-    /// the value less its uncertainty, and no more than the bound a warning that it isn't proved gives (decision 3030,
-    /// placeholder). The truth lies between the two.
+    /// the value less its uncertainty, and no more than the bound a warning that it isn't proved gives (decision 3030). The truth lies between the two.
     /// </summary>
     internal readonly record struct Reach(double Found, double Least)
     {

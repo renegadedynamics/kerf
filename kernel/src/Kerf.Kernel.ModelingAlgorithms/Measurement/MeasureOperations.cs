@@ -39,7 +39,23 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateVolume(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
-                (a.shape.IntegrateVolumeOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Volume))));
+                (a.shape.IntegrateClosedVolumeOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Volume))));
+
+        // The public figure (decision 3407): the faces' volume, kept for the Boolean check as before, and what
+        // closes them across their edges' tolerances, about the same points; failing where the faces don't close at all
+        internal double IntegrateClosedVolumeOrThrow(MassOptions? options = null)
+        {
+            Shape s = NotNull(shape.AsShape());
+            double faces = s.IntegrateVolumeOrThrow(options);
+            // Most parts' faces close as they are: told at a fraction of their measure's cost, kept with it where it's kept
+            bool atHome = KeptVolumes.Keeps(options) && !ParallelVolumes.Current && s.Placement.IsIdentity && s.Orientation == Orientation.Forward;
+            if (!(atHome ? KeptVolumes.MayNeedClosingAtHome(s, faces) : EdgeStrips.MayNeedClosing(s, faces, options?.UseTriangulation ?? false)))
+            {
+                return faces;
+            }
+
+            return faces + (atHome ? KeptVolumes.ClosureAtHome(s, options, faces, VolumeClosure) : VolumeClosure(s, options, faces));
+        }
 
         // The throwing form, for the engine's own callers, which catch its failure or run inside an operation's boundary
         // (decision 3008)
@@ -61,7 +77,8 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateArea(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
-                (a.shape.IntegrateAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area))));
+                (Integrate(NotNull(a.shape.AsShape()), Dimension.Area, a.options, massOnly: true, closed: true).Mass(),
+                 UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area))));
 
         // The throwing form, for the engine's own callers (decision 3008)
         internal double IntegrateAreaOrThrow(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Area, options, massOnly: true).Mass();
@@ -76,10 +93,11 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<Point3D> CenterOfArea(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
-                (a.shape.CenterOfAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area, "center of area"))));
+                (a.shape.CenterOfAreaOrThrow(a.options, closed: true), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area, "center of area"))));
 
-        // The throwing form, for the engine's own callers (decision 3008)
-        internal Point3D CenterOfAreaOrThrow(MassOptions? options = null)
+        // The throwing form, for the engine's own callers (decision 3008); the public form closes the faces where edges grew
+        // (decision 3408), the engine's callers' figures are as before
+        internal Point3D CenterOfAreaOrThrow(MassOptions? options = null, bool closed = false)
         {
             Shape s = NotNull(shape.AsShape());
             options ??= Moments;
@@ -89,7 +107,7 @@ public static class MeasureOperations
                 return centre;
             }
 
-            return Integrate(s, Dimension.Area, options).CentreOfMass();
+            return Integrate(s, Dimension.Area, options, closed: closed).CentreOfMass();
         }
 
         /// <summary>The length of the shape's edges (<c>BRepGProp::LinearProperties</c>).</summary>
@@ -118,7 +136,7 @@ public static class MeasureOperations
                 return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
             }
 
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
         }
 
         /// <summary>
@@ -140,8 +158,10 @@ public static class MeasureOperations
 
         /// <summary>
         /// A box aligned with the axes containing the shape: tight by default (OCCT's <c>BRepBndLib::AddOptimal</c>), loose
-        /// and faster when <paramref name="optimal"/> is false (<c>BRepBndLib::Add</c>), enlarged by the shape's tolerances
-        /// either way. Before 0.11 the default was the loose box.
+        /// and faster when <paramref name="optimal"/> is false (<c>BRepBndLib::Add</c>), which is enlarged by the shape's
+        /// tolerances. The tight box isn't: it holds the faces' surfaces and the edges' 3D curves, so a face may pass it by up
+        /// to its edges' tolerance where its surface, over its pcurves, strays past their curves (kernel decision 3170).
+        /// Before 0.11 the default was the loose box.
         /// A stored mesh is used where a face or edge has one only with <paramref name="useTriangulation"/>, or where the
         /// shape has nothing else to bound (faces holding only triangles, as STL and glTF are read); a shape with nothing to
         /// bound gives the empty box.
@@ -408,7 +428,7 @@ public static class MeasureOperations
 
             try
             {
-                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
                 return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
             }
             catch (UnconfirmedMeasureException e)
@@ -419,7 +439,7 @@ public static class MeasureOperations
 
         try
         {
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -449,15 +469,21 @@ public static class MeasureOperations
     {
         /// <summary>
         /// Whether <paramref name="point"/> lies on one of the shape's faces, its boundary included, within
-        /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>, its <c>IsOnAFace</c>): for faces and shells
-        /// as well as solids.
+        /// <paramref name="tolerance"/>: for faces and shells as well as solids. The faces of a shell or solid are OCCT's
+        /// <c>BRepClass3d_SolidClassifier</c>'s (its <c>IsOnAFace</c>); a face no shell holds (a face alone, a compound's loose
+        /// faces) is Kerf's own test, the distance from the point to the face against the tolerance (decision 3336), as the
+        /// classifier walks only shells' faces; a point within an edge's or a vertex's own tolerance of the boundary is on too,
+        /// as the classifier has it, so the reach there is the larger of the two. Before 0.12 a point more than 1e-12 off a
+        /// loose face was off it, whatever the tolerance; build123d's <c>Face.is_inside</c> still is, and so is a face held in
+        /// a shell of its own. On a face no shell holds an infinite tolerance holds every point at a finite distance, and a NaN
+        /// one throws.
         /// </summary>
         /// <returns>
         /// Whether it does, or where the classifier couldn't decide, a failure with <see cref="MeasurementDiagnostics.ClassificationUnknown"/> naming
         /// the point and why (decision 2941): every line it tried touched a B-spline or Bézier face too closely to prove where
         /// it crosses, or the proof's work for the point ran out. Never a guess.
         /// </returns>
-        /// <exception cref="ArgumentException">The shape is null.</exception>
+        /// <exception cref="ArgumentException">The shape is null, or the tolerance is NaN and the shape has a face no shell holds.</exception>
         /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
         public Result<bool> IsOnFace(Point3D point, double tolerance = Tolerances.Linear)
         {
@@ -471,7 +497,7 @@ public static class MeasureOperations
             try
             {
                 // Kerf (decision 3010): watched for approximations kept past their tolerance, as every public boundary is
-                return InexactFits.Watched(() => Result<bool>.Success(KeptClassifiers.Decided(s, point, tolerance) == Containment.On));
+                return InexactFits.Watched(() => Result<bool>.Success(StateWithLooseFaces(s, point, tolerance, decided: true) == Containment.On));
             }
             catch (UndecidedPointException undecided)
             {
@@ -557,6 +583,64 @@ public static class MeasureOperations
         }
     }
 
+    extension(Edge edge)
+    {
+        /// <summary>
+        /// Every place where the edge meets the face (the face as trimmed, its edges included) within
+        /// <see cref="MeetingOptions.Tolerance"/> T (1e-7 unless the options say otherwise): where it crosses, touches or
+        /// runs along it, each with its extent (decision 3223). Certified, not sampled: every place of the edge within T of
+        /// the face is in a meeting, and every meeting lies within 1.1 T of the face (or, as
+        /// <see cref="MeetingOptions.CountEdgeTolerances"/> has it by default, within an edge's or vertex's own larger
+        /// tolerance, flagged <see cref="MeetingFlags.OnBoundary"/>). A run longer than
+        /// <see cref="MeetingOptions.StretchLength"/> is a stretch; a shorter one is split at each sign change of the
+        /// signed distance that can be proved, one crossing each, and with none it is a touch. Two crossings within rounding
+        /// of each other (about 1e-13 apart in depth at unit scale) read as one tangent touch, with its measured extent.
+        /// In order of the edge curve's parameter; a closed edge's meeting across its seam is one. Named apart from the
+        /// Boolean <c>Intersect</c>, which makes a shape (review 1's S3).
+        /// </summary>
+        /// <returns>
+        /// The meetings, with the warning <see cref="MeasurementDiagnostics.IntersectionMayBeTwo"/> where a touch may be two
+        /// crossings not told apart; or a failure: <see cref="MeasurementDiagnostics.IntersectionUnsettled"/> where the work
+        /// or depth limit was reached (never a partial answer), <see cref="MeasurementDiagnostics.IntersectionUndecided"/>
+        /// where the point classifier couldn't say whether a run near the surface is near the face, or
+        /// <see cref="MeasurementDiagnostics.IntersectionUnsupported"/> for a curve or surface of a kind not yet certified.
+        /// </returns>
+        /// <exception cref="ArgumentException">The edge or face is null; the edge is degenerate or has no 3D curve; the face has
+        /// no surface; the tolerance isn't finite and positive, the stretch length is negative or not finite, or the work limit
+        /// is less than 1.</exception>
+        public Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(Face face, MeetingOptions? options = null)
+        {
+            MakerOutcome.NotNull(edge, nameof(edge));
+            MakerOutcome.NotNull(face, nameof(face));
+            options ??= new MeetingOptions();
+            double tolerance = options.Tolerance ?? Tolerances.Linear;
+            if (!(double.IsFinite(tolerance) && tolerance > 0))
+            {
+                throw new KernelArgumentException("The tolerance must be finite and positive.", nameof(options));
+            }
+
+            if (options.StretchLength is { } length && !(double.IsFinite(length) && length >= 0))
+            {
+                throw new KernelArgumentException("The stretch length must be finite and not negative.", nameof(options));
+            }
+
+            if (options.WorkLimit is < 1)
+            {
+                throw new KernelArgumentException("The work limit must be at least 1.", nameof(options));
+            }
+
+            if (Engine.Topology.Brep.Tool.Degenerated(edge))
+            {
+                throw new KernelArgumentException("The edge is degenerate: it has no curve to intersect.", nameof(edge));
+            }
+
+            // Watched, as every public boundary is (decision 3010): a fit the face's parameter bounds reach reports here, and
+            // an expected failure is the result's error (review 1's M4)
+            MeetingOptions asked = options;
+            return InexactFits.Watched(() => Engine.Intersection.EdgeFace.EdgeFaceIntersector.Run(edge, face, asked, tolerance));
+        }
+    }
+
     extension(Face face)
     {
         /// <summary>
@@ -580,7 +664,7 @@ public static class MeasureOperations
         /// <summary>
         /// A classifier of the face's points by their parameters, for many points: each gets what
         /// <see cref="Classify(Face, Point2D, double)"/> gives it, and the face's wires are sampled once for them all (decision
-        /// 7802). Only its holder keeps it: a caller asking many points of a face holds one while it asks them.
+        /// 3025). Only its holder keeps it: a caller asking many points of a face holds one while it asks them.
         /// </summary>
         /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh).</exception>
         public FaceParameterClassifier ParameterClassifier(double tolerance = Tolerances.Linear)
@@ -629,9 +713,12 @@ public static class MeasureOperations
         /// <summary>
         /// Whether <paramref name="point"/> is inside the shape, outside it, or on its boundary within
         /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>, which treats a compound's solids as one):
-        /// <c>Classify</c> for any shape.
+        /// <c>Classify</c> for any shape. A point on a face no shell holds (a face alone, a compound's loose faces) within the
+        /// tolerance, or within an edge's or a vertex's own tolerance of its boundary, is <see cref="Containment.On"/>, by its
+        /// distance from the face (decision 3336); a shape of such faces alone bounds nothing, so any other point is
+        /// <see cref="Containment.Out"/> of it.
         /// </summary>
-        /// <exception cref="ArgumentException">The shape is null.</exception>
+        /// <exception cref="ArgumentException">The shape is null, or the tolerance is NaN and the shape has a face no shell holds.</exception>
         /// <remarks>
         /// A frozen shape's classifier is kept for the next point asked of it (unit 15C). The classifier reads the nearest
         /// crossing of a line from the point with the shape's faces; where a face is a B-spline or Bézier surface, the
@@ -648,7 +735,7 @@ public static class MeasureOperations
             Shape s = NotNull(shape.AsShape());
             // A mesh is classified as the solid it bounds (decision 2809), or fails saying why it bounds none
             return ExpectedFailures.Run((s, point, tolerance), static a =>
-                KeptClassifiers.State(MeshSolids.OrThrow(a.s, "A point's classification"), a.point, a.tolerance));
+                StateWithLooseFaces(MeshSolids.OrThrow(a.s, "A point's classification"), a.point, a.tolerance, decided: false));
         }
     }
 
@@ -659,13 +746,13 @@ public static class MeasureOperations
     // A centre and moments follow a face's mass less closely than the mass does: 4e-6 out on a cylinder at 1e-6, exact from 1e-8 (decision 1808)
     private static readonly MassOptions Moments = new() { Tolerance = 1e-9 };
 
-    private static Properties Integrate(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly = false)
+    private static Properties Integrate(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly = false, bool closed = false)
     {
         // A mesh's triangles are measured as they are, in closed form, never integrated (decision 2807); wherever a shape
         // holds one, at any depth, it counts by them, the rest of the shape integrated beside it (decision 2808)
         if (dimension != Dimension.Length && MeshParts.Of(shape) is { HasMesh: true } parts)
         {
-            return parts.PropertiesOf(dimension, rest => Integrate(rest, dimension, options, massOnly));
+            return parts.PropertiesOf(dimension, rest => Integrate(rest, dimension, options, massOnly, closed));
         }
 
         options ??= MassOptions.Default;
@@ -698,7 +785,133 @@ public static class MeasureOperations
                 throw new KernelArgumentOutOfRangeException(nameof(dimension), dimension, "Not a dimension.");
         }
 
+        // The public measures close the faces across their edges' tolerances (decisions 3407 and 3408)
+        if (closed && dimension == Dimension.Volume)
+        {
+            AddVolumeClosure(shape, props, options, moments: !massOnly);
+        }
+        else if (closed && dimension == Dimension.Area)
+        {
+            AddAreaClosure(shape, props, options, moments: !massOnly);
+        }
+
         return props;
+    }
+
+    // The relative tolerance the closure is held to: the options', or the default's for OCCT's fixed points (Tolerance = 0) and
+    // coarser than the default
+    private static double ClosureTolerance(MassOptions options) =>
+        options.Tolerance > 0 && options.Tolerance < MassOptions.Default.Tolerance ? options.Tolerance : MassOptions.Default.Tolerance;
+
+    // What closes a shape's faces across their edges' tolerances, its volume only, for the public IntegrateVolume: about the
+    // points the faces were taken about, so the faces' figure (given, kept for the Boolean check) and this add up
+    internal static double VolumeClosure(Shape shape, MassOptions? options, double faces)
+    {
+        options ??= MassOptions.Default;
+        if (MeshParts.Of(shape) is { HasMesh: true } parts)
+        {
+            // The meshes close by their triangles; only the rest is integrated, and so closed
+            if (parts.Remainder.IsDefault)
+            {
+                return 0.0;
+            }
+
+            shape = parts.Remainder;
+            faces = IntegratedVolume(shape, options);
+        }
+
+        var props = new Properties();
+        props.AddMass(faces);
+        double before = props.Mass();
+        if (!AddVolumeClosure(shape, props, options, moments: false, partsKnown: false))
+        {
+            // Its strips couldn't be integrated to the whole's tolerance: judged against the faces' figures, which only the
+            // faces' integration gives, measured again (a sliver; rare)
+            return Integrate(shape, Dimension.Volume, options, massOnly: true, closed: true).Mass() - faces;
+        }
+
+        return props.Mass() - before;
+    }
+
+    // False, where the strips' doubt passes the tolerance of the whole and the faces' figures weren't given to judge it by
+    // (partsKnown false: only their sum); otherwise it throws there
+    private static bool AddVolumeClosure(in Shape shape, Properties props, MassOptions? options, bool moments, bool partsKnown = true)
+    {
+        if (!EdgeStrips.MayNeedClosing(shape, props.Mass(), options?.UseTriangulation ?? false))
+        {
+            return true;
+        }
+
+        options ??= MassOptions.Default;
+        double tolerance = ClosureTolerance(options);
+        // The faces' figures added, as the whole is judged against them where it is near nought (decision 2980)
+        double whole = Math.Abs(props.Mass()), scale = Math.Max(whole, props.Parts);
+        // The strips are held to a tenth of the tolerance of the whole, the faces having the rest: a tighter share (a hundredth)
+        // halved their spans past what any figure here moves by, at four times the cost on a section's B-splines
+        var closure = new EdgeClosure(scale > 0 ? 0.1 * tolerance * scale : double.PositiveInfinity, moments);
+        MassPropertiesBuilder.VolumeClosure(shape, props, closure, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, options.UseTriangulation);
+        double total = Math.Abs(props.Mass());
+        // Faces that don't close bound no volume. Where the shape is only open faces or shells, its figure is OCCT's, by
+        // convention: their cones' volume about the origin of the shape's frame, as before. Where it holds a solid or a
+        // closed shell, faces left open beside or in it are counted by that convention too, so the solid's volume is
+        // moved by the point it's taken about (NIST's CTC-05 with its loose face, 1.06%): not measured (decision 3409)
+        // Below 1e-12 of the extent cubed the spread is the arithmetic's: a flat solid of no volume, its faces open, measures
+        // nought about any point
+        double noise = 1e-12 * closure.Extent * closure.Extent * closure.Extent;
+        if (closure.FreeEdges > 0 && closure.Spread > Math.Max(tolerance * total, noise) && HoldsClosedPart(shape))
+        {
+            throw new UnconfirmedMeasureException(Diagnostic.Error(MeasurementDiagnostics.AccuracyUnconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The volume couldn't be confirmed to {tolerance:G3}: the faces don't close ({closure.FreeEdges} edge{(closure.FreeEdges == 1 ? " is" : "s are")} used by one face and not by another), so they bound no volume, and the figure, {props.Mass():G9}, depends on the point it's taken about, by up to {closure.Spread:G3} over the faces' extent.")));
+        }
+
+        // Judged against the strips' own figures too, as a face is against its own (decision 2456): a sliver's strips, about a
+        // point as far as the shape is wide, are far larger than it, and its faces were confirmed against theirs likewise
+        if (closure.Doubt > 0.5 * tolerance * Math.Max(Math.Max(total, scale), closure.Parts))
+        {
+            if (!partsKnown)
+            {
+                return false;
+            }
+
+            throw new UnconfirmedMeasureException(Diagnostic.Error(MeasurementDiagnostics.AccuracyUnconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The volume couldn't be confirmed to {tolerance:G3}: what closes the faces across their edges' tolerances ({closure.Joined} edge uses) couldn't be integrated to it ({closure.Doubt:G3} out).")));
+        }
+
+        return true;
+    }
+
+    private static bool HoldsClosedPart(in Shape shape)
+    {
+        if (new Explorer(shape, ShapeKind.Solid).More())
+        {
+            return true;
+        }
+
+        for (var shells = new Explorer(shape, ShapeKind.Shell); shells.More(); shells.Next())
+        {
+            if (Engine.Topology.Brep.Tool.IsClosed(shells.Current()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void AddAreaClosure(in Shape shape, Properties props, MassOptions? options, bool moments)
+    {
+        options ??= MassOptions.Default;
+        // As the volume's is gated (decision 3408): where no edge grew and the faces are 1 across, or a lone
+        // face uses no edge twice, no strip is joined and its area is the faces'
+        if (!EdgeStrips.MayNeedAreaClosing(shape, options.UseTriangulation))
+        {
+            return;
+        }
+
+        double tolerance = ClosureTolerance(options), whole = Math.Abs(props.Mass());
+        EdgeStrips strips = EdgeStrips.Of(shape, props.CentreOfMass(), whole > 0 ? 0.01 * tolerance * whole : double.PositiveInfinity,
+                                          options.CountSharedSubShapesOnce, options.UseTriangulation, moments, forArea: true);
+        strips.AddAreaTo(props);
     }
 
     // How many times finer than asked the whole may be measured again (decision 2980): ten, a hundred, a thousand
@@ -871,6 +1084,36 @@ public static class MeasureOperations
 
     // The share of a distance its searches prove it to (PairNearest's; a point's from a face is proved closer)
     private const double AllowanceShare = 1e-3;
+
+    /// <summary>The distance between two shapes with the default options, as <c>Distance</c> gives it (for LooseFaces).</summary>
+    internal static Result<DistanceResult> DistanceBetween(in Shape a, in Shape b) => DistanceCore(a, b, DistanceOptions.Default, CancellationToken.None);
+
+    // Kerf (decision 3336): a point's state with the shape's loose faces (those no shell holds) tested by LooseFaces, which
+    // the classifier never walks: ON on one of them; with no shell, OUT off them, or undecided where their test couldn't
+    // be made (an UndecidedPointException where decided, Unknown otherwise); with shells too, the classifier's state
+    private static Containment StateWithLooseFaces(in Shape s, in Point3D point, double tolerance, bool decided)
+    {
+        if (LooseFaces.Of(s) is { } loose)
+        {
+            bool? on = LooseFaces.IsOnAny(loose, point, tolerance);
+            if (on == true)
+            {
+                return Containment.On;
+            }
+            if (!LooseFaces.HasShells(s))
+            {
+                if (on == false)
+                {
+                    return Containment.Out;
+                }
+                Diagnostic why = Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is on the face couldn't be decided: the search of the face for a point within the tolerance couldn't finish."));
+                return decided ? throw new UndecidedPointException(why) : Containment.Unknown;
+            }
+        }
+
+        return decided ? KeptClassifiers.Decided(s, point, tolerance) : KeptClassifiers.State(s, point, tolerance);
+    }
 
     private static Result<DistanceResult> DistanceCore(in Shape a, in Shape b, DistanceOptions options, CancellationToken cancellationToken)
     {

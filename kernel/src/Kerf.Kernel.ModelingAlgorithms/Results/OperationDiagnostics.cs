@@ -19,7 +19,7 @@ internal static class OperationDiagnostics
     /// </summary>
     public static ImmutableArray<Diagnostic> FromException(Exception exception)
     {
-        KernelArgumentNullException.ThrowIfNull(exception);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(exception);
         if (exception is BooleanFailureException boolean)
         {
             var alerts = AlertDiagnostics.ToDiagnostics(boolean.Report());
@@ -35,8 +35,8 @@ internal static class OperationDiagnostics
     /// </summary>
     public static ImmutableArray<Diagnostic> FromReport(Report report, Diagnostic fallback)
     {
-        KernelArgumentNullException.ThrowIfNull(report);
-        KernelArgumentNullException.ThrowIfNull(fallback);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(report);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(fallback);
         var alerts = AlertDiagnostics.ToDiagnostics(report);
         return alerts.Any(d => d.IsError) ? alerts : [.. alerts, fallback];
     }

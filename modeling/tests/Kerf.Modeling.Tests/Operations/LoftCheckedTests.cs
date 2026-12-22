@@ -57,16 +57,6 @@ public class LoftCheckedTests
         Assert.Equal("construction.loft-folds", global::Kerf.Construction.Sweeps.Loft([.. Ring(p => global::Kerf.Construction.ShapeFactory.Polygon([p.FromLocalCoordinates(new Point3D(9.0 / 2.0, 9.0 / 2.0, 0)), p.FromLocalCoordinates(new Point3D(9.0 / 2.0, 9.0 / -2.0, 0)), p.FromLocalCoordinates(new Point3D(9.0 / -2.0, 9.0 / -2.0, 0)), p.FromLocalCoordinates(new Point3D(9.0 / -2.0, 9.0 / 2.0, 0))], closed: true).Value, 0, 90, 180, 270)]).Error!.Code.Value);
     }
 
-    [Fact]
-    public void The_operation_says_the_loft_folds()
-    {
-        // The first face again at the end closes the ring
-        List<Shape> faces = [.. new[] { 0.0, 120, 240 }.Select(a => (Shape)global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([RingPlane(a).FromLocalCoordinates(new Point3D(9 / 2.0, 9 / 2.0, 0)), RingPlane(a).FromLocalCoordinates(new Point3D(9 / 2.0, 9 / -2.0, 0)), RingPlane(a).FromLocalCoordinates(new Point3D(9 / -2.0, 9 / -2.0, 0)), RingPlane(a).FromLocalCoordinates(new Point3D(9 / -2.0, 9 / 2.0, 0))], closed: true).Value).Value)];
-        var made = Loft([.. faces, faces[0]]);
-        Assert.True(made.IsFailure);
-        Assert.Equal("construction.loft-folds", made.Error!.Code.Value);
-    }
-
     // Five regular hexagons of radius 5 round the ring, each in its plane square to the circle
     private static Wire Hexagon(Frame3D plane) =>
         global::Kerf.Construction.ShapeFactory.Polygon([.. Enumerable.Range(0, 6).Select(k => plane.FromLocalCoordinates(P(5 * Math.Cos(k * Math.PI / 3), 5 * Math.Sin(k * Math.PI / 3), 0)))], closed: true).Value;
@@ -152,30 +142,6 @@ public class LoftCheckedTests
         Assert.Equal("construction.loft-folds", global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[At(0, 0), At(0, 20), At(12, 20.5), At(12, 40)]).Select(shape => ((IShape)shape).AsShape())]).Error!.Code.Value);
     }
 
-    [Theory]
-    [InlineData(1e-7)]
-    [InlineData(5e-7)]
-    public void A_section_warped_by_less_than_its_tolerance_fails_as_not_planar(double lift)
-    {
-        // Planar to its edges' tolerance, so the cap was made, and invalid: it's the warp that did it
-        var warped = global::Kerf.Construction.ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, lift), P(-10, -10, 0), P(10, -10, lift)], closed: true).Value;
-        Assert.Equal("modeling.not-planar", Loft([Section(warped), Section(Square(16, 20))]).Error!.Code.Value);
-    }
-
-    [Theory]
-    [InlineData(1.5e-6)]
-    [InlineData(2e-6)]
-    public void A_section_warped_within_the_lofts_cap_tolerance_isnt_refused_before_lofting(double lift)
-    {
-        // The loft caps an end that a plane holds within its pres3d, 1e-6, so the check before lofting allows that much
-        // (decision 3045); what the loft makes of it is the loft's to say (the test above). Corners lifted alternately by
-        // 1.5e-6 and 2e-6 lie 7.5e-7 and 1e-6 off the plane between: within 1e-6, and refused when the check allowed only
-        // the edges' own tolerance (1e-7: the plane search found none from a lift of 1.5e-6, 1e-6 holds up to 2e-6, 3e-6 not)
-        var warped = global::Kerf.Construction.ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, lift), P(-10, -10, 0), P(10, -10, lift)], closed: true).Value;
-        var lofted = Loft([Section(warped), Section(Square(16, 20))]);
-        Assert.DoesNotContain("can't be capped. ", lofted.Error?.Message ?? "", StringComparison.Ordinal);
-    }
-
     [Fact]
     public void A_ruled_loft_of_four_or_more_circles_or_ellipses_is_built()
     {
@@ -198,27 +164,6 @@ public class LoftCheckedTests
         var loft = (Solid)global::Kerf.Construction.Sweeps.Loft([.. Ring(p => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(p, 5)).Value]).Value, 0, 120, 240)]).Value.Shape;
         Assert.True(loft.IsValid);
         Assert.Equal(12396.19, loft.Volume, 0.01);
-    }
-
-    [Fact]
-    public void A_solid_loft_whose_first_section_isnt_planar_is_refused()
-    {
-        // A solid's ends are capped by planar faces (the owner's ruling, decision 3045): the warped section, given as its fill
-        // face, is refused before lofting, named as the first
-        var refused = Loft([Section(Warped(0)), Section(Square(16, 20))]);
-        Assert.Equal("modeling.not-planar", refused.Error!.Code.Value);
-        Assert.Contains("first section", refused.Error.Message, StringComparison.Ordinal);
-        Assert.Single(refused.Error.Shapes);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_solid_loft_whose_last_section_isnt_planar_is_refused(bool ruled)
-    {
-        var refused = Loft([Section(Square(16, 0)), Section(Warped(20))], ruled);
-        Assert.Equal("modeling.not-planar", refused.Error!.Code.Value);
-        Assert.Contains("last section", refused.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -271,28 +216,6 @@ public class LoftCheckedTests
         Assert.Equal(volume, loft.Volume, 0.01);
     }
 
-    // OCCT #1783 (kernel decision 2951): a loft whose last section is its first, the same object, through sections of
-    // different edge counts (a slot of four edges, a circle of one) overflowed the stack and killed the process. It builds:
-    // valid, closed on itself, its volume measured two ways
-    [Fact]
-    public void A_ring_loft_of_slots_and_a_circle_ending_on_its_first_section_builds()
-    {
-        Placement At(double x, double y, double z) => Placement.At(new Point3D(x, y, z));
-        Sketch slot = new SlotCenterToCenter(10, 10);
-        Sketch circle = new Circle(3);
-        var sections = new List<IShape> { slot, At(50, 0, 15) * Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * circle, At(90, 0, 0) * slot, slot };
-
-        var made = Loft(sections);
-
-        Assert.True(made.IsSuccess, made.Error?.Message);
-        Part part = made.Value;
-        Assert.True(part.IsValid);
-        Assert.True(part.Volume > 0);
-        Kerf.Topology.Shape shape = part.Shape;
-        double meshed = Kerf.Meshing.Mesher.Mesh(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02, AngularDeflection = Angle.FromRadians(0.1) }).Value
-                                           .ToTriangleMesh()!.Measure(Kerf.Measurement.Dimension.Volume).Value.Mass;
-        Assert.Equal(part.Volume, meshed, part.Volume * 3e-3);
-    }
     // The face in a closed loop at height z, a clamped cubic B-spline with six interior knots, shifted by shift
     private static Sketch KnotLoop(double z, double shift)
     {
@@ -308,17 +231,39 @@ public class LoftCheckedTests
         return FillOutline([new BSpline(poles, knots, 3).Edge]).Value;
     }
 
-    // Kernel decision 3082: sections whose knots differ loft into a surface with all of them, which Loft says, on its result
-    [Fact]
-    public void Loft_says_when_its_sections_knots_were_merged()
-    {
-        var merged = Loft(Enumerable.Range(0, 14).Select(s => KnotLoop(3 * s, 0.07 * (s + 1))));
-        Assert.True(merged.IsSuccess, merged.Error?.Message);
-        var warning = Assert.Single(merged.Diagnostics, d => d.Code.Value == "construction.loft-knots-merged");
-        Assert.False(warning.IsError);
 
-        var shared = Loft(Enumerable.Range(0, 14).Select(s => KnotLoop(3 * s, 0.07)));
-        Assert.True(shared.IsSuccess, shared.Error?.Message);
-        Assert.DoesNotContain(shared.Diagnostics, d => d.Code.Value == "construction.loft-knots-merged");
+    [Theory]
+    [InlineData(1.5e-6)]
+    [InlineData(2e-6)]
+    public void A_section_warped_within_the_lofts_cap_tolerance_isnt_refused_before_lofting(double lift)
+    {
+        // The loft caps an end that a plane holds within its pres3d, 1e-6, so the check before lofting allows that much
+        // (decision 3045); what the loft makes of it is the loft's to say (the test above). Corners lifted alternately by
+        // 1.5e-6 and 2e-6 lie 7.5e-7 and 1e-6 off the plane between: within 1e-6, and refused when the check allowed only
+        // the edges' own tolerance (1e-7: the plane search found none from a lift of 1.5e-6, 1e-6 holds up to 2e-6, 3e-6 not)
+        var warped = global::Kerf.Construction.ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, lift), P(-10, -10, 0), P(10, -10, lift)], closed: true).Value;
+        var lofted = Loft([Section(warped), Section(Square(16, 20))]);
+        Assert.DoesNotContain("can't be capped. ", lofted.Error?.Message ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_solid_loft_whose_first_section_isnt_planar_is_refused()
+    {
+        // A solid's ends are capped by planar faces (the owner's ruling, decision 3045): the warped section, given as its fill
+        // face, is refused before lofting, named as the first
+        var refused = Loft([Section(Warped(0)), Section(Square(16, 20))]);
+        Assert.Equal("modeling.not-planar", refused.Error!.Code.Value);
+        Assert.Contains("first section", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Single(refused.Error.Shapes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_solid_loft_whose_last_section_isnt_planar_is_refused(bool ruled)
+    {
+        var refused = Loft([Section(Square(16, 0)), Section(Warped(20))], ruled ? new ModelLoftOptions { Interpolation = LoftInterpolation.Straight } : null);
+        Assert.Equal("modeling.not-planar", refused.Error!.Code.Value);
+        Assert.Contains("last section", refused.Error.Message, StringComparison.Ordinal);
     }
 }

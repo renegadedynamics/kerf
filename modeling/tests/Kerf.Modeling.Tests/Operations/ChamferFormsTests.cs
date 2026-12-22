@@ -28,7 +28,7 @@ public class ChamferFormsTests
         yield return ("box", box, box.Edges().GroupBy(Axis3D.ZAxis).Last());
         var cylinder = new Cylinder(5, 10);
         yield return ("cylinder", cylinder, cylinder.Edges().GroupBy(Axis3D.ZAxis).Last());
-        var loft = Loft([new Rectangle(10, 10), Placement.Translation(0, 0, 10) * new Circle(4)]).Value;
+        var loft = Loft([new Rectangle(10, 10), Placement.Translation(0, 0, 10) * new Circle(4)]).Value.Part;
         yield return ("loft", loft, loft.Edges().GroupBy(Axis3D.ZAxis).First());
     }
 
@@ -85,27 +85,27 @@ public class ChamferFormsTests
         var edges = box.Edges();
         foreach (double bad in new[] { 0, -1, double.NaN, double.PositiveInfinity })
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, bad));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, 1, bad));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, bad, 1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, bad, Angle.FromDegrees(30)));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Fillet(box, edges, bad));
-            Assert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(edges, bad));
-            Assert.Throws<ArgumentOutOfRangeException>(() => box.Fillet(edges, bad));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, bad));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, 1, bad));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, bad, 1));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, bad, Angle.FromDegrees(30)));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => Fillet(box, edges, bad));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(edges, bad));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => box.Fillet(edges, bad));
         }
         foreach (Angle bad in new[] { Angle.Zero, Angle.FromDegrees(-30), Angle.RightAngle, Angle.FromRadians(Math.PI / 2), Angle.FromDegrees(135) })
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, 1, bad));
-            Assert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(edges, 1, bad));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, edges, 1, bad));
+            KerfAssert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(edges, 1, bad));
         }
-        Assert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, Array.Empty<Edge>(), 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Fillet(box, Array.Empty<Edge>(), 1));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Chamfer(box, Array.Empty<Edge>(), 1));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Fillet(box, Array.Empty<Edge>(), 1));
         var rectangle = new Rectangle(10, 6);
-        Assert.Throws<ArgumentOutOfRangeException>(() => Chamfer(rectangle, Array.Empty<Vertex>(), 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Fillet(rectangle, Array.Empty<Vertex>(), 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Chamfer(rectangle, rectangle.Vertices(), 1, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => rectangle.Chamfer2D(rectangle.Vertices(), 1, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => rectangle.Fillet2D(rectangle.Vertices(), -1));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Chamfer(rectangle, Array.Empty<Vertex>(), 1));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Fillet(rectangle, Array.Empty<Vertex>(), 1));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Chamfer(rectangle, rectangle.Vertices(), 1, 0));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => rectangle.Chamfer2D(rectangle.Vertices(), 1, 0));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => rectangle.Fillet2D(rectangle.Vertices(), -1));
     }
 
     [Fact]

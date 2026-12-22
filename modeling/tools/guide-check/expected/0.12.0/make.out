@@ -1,0 +1,9 @@
+modeling.spline-points-coincident
+tri False error modeling.no-solution: No such triangle
+arc False error modeling.no-solution: Arc radius is not large enough to reach the end point.
+Triangle ctor: ModelingException modeling.no-solution, is IOE True, diags 1
+RadiusArc ctor: modeling.no-solution
+one-point spline: LayerArgumentException
+negative circle: LayerArgumentOutOfRangeException
+RectangleRounded.Make(-1): LayerArgumentException
+exit 0

@@ -739,7 +739,10 @@ internal static class SurfaceFolds
                         continue;
                     }
 
-                    if (Cross(s.A, s.B, s.C, t.A, t.B, t.C) is not null && ConfirmedCrossing(s, t) is { } at)
+                    // Two faces that meet elsewhere are confirmed on their surfaces themselves (review 1, S2): a thin section
+                    // twisting along a path crossed its neighbour's cells in triangles where the surfaces don't meet
+                    if (Cross(s.A, s.B, s.C, t.A, t.B, t.C) is not null && ConfirmedCrossing(s, t) is { } at
+                        && (!meet || sameFace || OnBoth(s, t, at)))
                     {
                         return new Finding(s.Face, at, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
                     }
@@ -748,6 +751,76 @@ internal static class SurfaceFolds
         }
 
         return null;
+    }
+
+    // Whether the two cells' surfaces meet near the point, inside both faces: points projected onto each in turn, over the
+    // cells and their neighbours, until they meet (within a millionth of the cells' size) or stop closing; true where it
+    // can't be told, as the crossing found stands then
+    private static bool OnBoth(Cell s, Cell t, Point3D at)
+    {
+        if (s.Grid is not { } a || t.Grid is not { } b)
+        {
+            return true;
+        }
+
+        double size = Math.Max(s.A.DistanceTo(s.B) + s.B.DistanceTo(s.C), t.A.DistanceTo(t.B) + t.B.DistanceTo(t.C));
+        double meetWithin = Math.Max(1e-9, 1e-6 * size);
+        Point3D x = at;
+        double previous = double.PositiveInfinity, step = double.PositiveInfinity;
+        for (int k = 0; k < 500; k++)
+        {
+            if (Nearest(a, s, x) is not { } pa || Nearest(b, t, x) is not { } pb)
+            {
+                return true;
+            }
+
+            double gap = pa.Point.DistanceTo(pb.Point);
+            if (gap <= meetWithin)
+            {
+                return pa.Inside && pb.Inside;
+            }
+
+            if (gap >= previous)
+            {
+                // No longer closing: the nearest the surfaces come here, apart
+                return false;
+            }
+
+            double closed = previous - gap;
+            if (closed < 1e-3 * gap && double.IsFinite(step))
+            {
+                // Closing slowly, by a ratio r a step: the gap tends to gap − closed·r/(1 − r); apart if that is past
+                // what meeting allows, else (nearly tangent surfaces meeting) left standing
+                double r = closed / step;
+                double limit = r < 1 ? gap - closed * r / (1 - r) : 0;
+                return !(limit > 10 * meetWithin);
+            }
+
+            (previous, step) = (gap, closed);
+            x = new Point3D(0.5 * (pa.Point.X + pb.Point.X), 0.5 * (pa.Point.Y + pb.Point.Y), 0.5 * (pa.Point.Z + pb.Point.Z));
+        }
+
+        return true;
+    }
+
+    // The cell's surface's nearest point to x, over the cell and its neighbours, placed, and whether it is inside the face
+    // (off its parameter bounds)
+    private static (Point3D Point, bool Inside)? Nearest(Sampled g, Cell c, Point3D x)
+    {
+        int i0 = Math.Max(0, (c.I - 1) * Stride), j0 = Math.Max(0, (c.J - 1) * Stride);
+        int i1 = Math.Min(g.U.Length - 1, (c.I + 2) * Stride), j1 = Math.Min(g.V.Length - 1, (c.J + 2) * Stride);
+        double u0 = g.U[i0], u1 = g.U[i1], v0 = g.V[j0], v1 = g.V[j1];
+        Point3D local = g.Placement.IsIdentity ? x : x.Transformed(g.Placement.Transform.Inverted());
+        var projection = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface(local, new TrimmedSurface(g.Surface, u0, u1, v0, v1));
+        if (projection.NbPoints() == 0)
+        {
+            return null;
+        }
+
+        projection.LowerDistanceParameters(out double u, out double v);
+        double du = 1e-9 * (g.U[^1] - g.U[0]), dv = 1e-9 * (g.V[^1] - g.V[0]);
+        bool inside = u > g.U[0] + du && u < g.U[^1] - du && v > g.V[0] + dv && v < g.V[^1] - dv;
+        return (g.Placed(g.Surface.Value(u, v)), inside);
     }
 
     // Whether two triangles' boxes overlap: most pairs in a bucket don't, and this is cheaper than the test

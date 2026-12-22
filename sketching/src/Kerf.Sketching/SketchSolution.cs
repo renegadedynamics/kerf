@@ -49,7 +49,32 @@ public sealed record SketchResidual(string Id, double Residual);
 /// <summary>A solved curve as a Kerf edge, with the id of the entity it is.</summary>
 /// <param name="Id">The entity's id.</param>
 /// <param name="Edge">The edge, in the sketch's plane in space.</param>
-public sealed record SketchEdge(string Id, Edge Edge);
+public sealed record SketchEdge(string Id, Edge Edge)
+{
+    /// <summary>
+    /// The curve's tags (<see cref="ConstrainedSketch.Tags"/>), in ordinal order; none if it has none. Only to read: the edge
+    /// itself carries no tags, so edges given to <c>Operations.FindRegions</c> or <c>FillOutline</c> take none to the faces.
+    /// For that, give them <see cref="SketchSolution.ToCurve(IEnumerable{string})"/> of the ids wanted (or
+    /// <see cref="SketchSolution.ToCurve(bool)"/>), a <c>Curve</c> that carries them. Compared by value.
+    /// </summary>
+    public ImmutableArray<string> Tags { get; init; } = [];
+
+    /// <summary>Whether the two are the same: the same id, the same edge (as <see cref="Kerf.Topology.Edge"/> compares) and the same tags.</summary>
+    public bool Equals(SketchEdge? other) =>
+        other is not null && Id == other.Id && Edge.Equals(other.Edge)
+        && (Tags.IsDefault ? [] : Tags).SequenceEqual(other.Tags.IsDefault ? [] : other.Tags, StringComparer.Ordinal);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Id);
+        hash.Add(Edge);
+        foreach (var tag in Tags.IsDefault ? [] : Tags)
+            hash.Add(tag, StringComparer.Ordinal);
+        return hash.ToHashCode();
+    }
+}
 
 /// <summary>
 /// A solved sketch: every entity where the solve put it, as numbers (<see cref="Entities"/>, <see cref="Position"/>) and
@@ -117,13 +142,22 @@ public sealed partial class SketchSolution
     /// <exception cref="ArgumentException">No entity has the id <paramref name="id"/>.</exception>
     public SketchEntity Entity(string id) => Sketch.Entity(id);
 
-    /// <summary>A point's solved position: a point entity's id, or an entity's point (<c>"bottom.start"</c>).</summary>
+    /// <summary>
+    /// A point's solved position: a point entity's id, an entity's point (<c>"bottom.start"</c>), or a derived point's id
+    /// (<see cref="ConstrainedSketch.PointAlong"/>; <see cref="DerivedPosition"/> asks without throwing).
+    /// </summary>
     /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
-    public Point2D Position(string point) => Sketch.Position(point);
+    /// <exception cref="InvalidOperationException"><paramref name="point"/> is a derived point that wasn't found (an end of
+    /// its <c>PointBetween</c> off its curve once solved); the message says why, as the solve's
+    /// <see cref="SketchingDiagnostics.DerivedPointFailed"/> warning did.</exception>
+    public Point2D Position(string point) =>
+        DerivedGlobal(point) is { } derived ? Local(Frame, derived) : Sketch.Position(point);
 
-    /// <summary>A point's solved position in space, on the sketch's plane.</summary>
+    /// <summary>A point's solved position in space, on the sketch's plane; for a derived point as <see cref="Position"/>.</summary>
     /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
-    public Point3D GlobalPoint(string point) => Global(Frame, Sketch.Position(point));
+    /// <exception cref="InvalidOperationException"><paramref name="point"/> is a derived point that wasn't found; the
+    /// message says why.</exception>
+    public Point3D GlobalPoint(string point) => DerivedGlobal(point) ?? Global(Frame, Sketch.Position(point));
 
     /// <summary>
     /// A dimension's value measured on the solved geometry, driving or driven: a distance, length, radius or diameter in
@@ -135,7 +169,7 @@ public sealed partial class SketchSolution
     {
         var constraint = Sketch.Constraint(dimension);
         if (!constraint.IsDimension)
-            throw new ArgumentException($"'{dimension}' is a {constraint.Kind} constraint, not a dimension.", nameof(dimension));
+            throw new LayerArgumentException($"'{dimension}' is a {constraint.Kind} constraint, not a dimension.", nameof(dimension));
         return SketchMeasure.Of(constraint, Solving.Measures.Of(constraint, Sketch));
     }
 
@@ -163,7 +197,7 @@ public sealed partial class SketchSolution
         foreach (var entity in Entities)
         {
             if (entity is not SketchPoint && (includeReferences || !entity.IsReference) && !Solving.SketchSolver.IsDegenerate(entity, out _))
-                edges.Add(new SketchEdge(entity.Id, MakeEdge(entity)));
+                edges.Add(new SketchEdge(entity.Id, MakeEdge(entity)) { Tags = Sketch.TagsOf(entity.Id) });
         }
 
         return edges.ToImmutable();
@@ -176,27 +210,29 @@ public sealed partial class SketchSolution
     {
         var entity = Sketch.Entity(curve);
         if (entity is SketchPoint)
-            throw new ArgumentException($"'{curve}' is a point; a point has no edge (see GlobalPoint).", nameof(curve));
+            throw new LayerArgumentException($"'{curve}' is a point; a point has no edge (see GlobalPoint).", nameof(curve));
         if (Solving.SketchSolver.IsDegenerate(entity, out string why))
             throw new InvalidOperationException($"'{curve}' has collapsed ({why}), so no edge can be made of it.");
         return MakeEdge(entity);
     }
 
-    private Edge MakeEdge(SketchEntity entity)
+    private Edge MakeEdge(SketchEntity entity) => MakeEdge(Frame, entity);
+
+    private static Edge MakeEdge(Frame3D frame, SketchEntity entity)
     {
         switch (entity)
         {
             case SketchLine line:
-                return global::Kerf.Construction.ShapeFactory.Line(Global(Frame, line.Start), Global(Frame, line.End)).Value;
+                return global::Kerf.Construction.ShapeFactory.Line(Global(frame, line.Start), Global(frame, line.End)).Value;
             case SketchCircle circle:
-                return global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame.WithOrigin(Global(Frame, circle.Center)), circle.Radius)).Value;
+                return global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(frame.WithOrigin(Global(frame, circle.Center)), circle.Radius)).Value;
             case SketchEllipse ellipse:
-                return MakeEllipse(ellipse, null);
+                return MakeEllipse(frame, ellipse, null);
             case SketchEllipseArc ellipseArc:
-                return MakeEllipse(ellipseArc, ellipseArc);
+                return MakeEllipse(frame, ellipseArc, ellipseArc);
             case SketchSpline spline:
                 // The kernel's B-spline of the same control points, knots and degree: the same curve (unit 19D2)
-                return new BSpline(spline.ControlPoints.Select(p => Global(Frame, p)), spline.Knots, spline.Degree).Edge;
+                return new BSpline(spline.ControlPoints.Select(p => Global(frame, p)), spline.Knots, spline.Degree).Edge;
             default:
             {
                 // Through the middle of the counter-clockwise arc: the centre plus the radius along the chord's clockwise
@@ -205,7 +241,7 @@ public sealed partial class SketchSolution
                 double qx = arc.End.X - arc.Start.X, qy = arc.End.Y - arc.Start.Y;
                 double chord = Math.Sqrt(qx * qx + qy * qy), r = arc.Radius;
                 var middle = new Point2D(arc.Center.X + r * qy / chord, arc.Center.Y - r * qx / chord);
-                return new ThreePointArc(Global(Frame, arc.Start), Global(Frame, middle), Global(Frame, arc.End)).Edge;
+                return new ThreePointArc(Global(frame, arc.Start), Global(frame, middle), Global(frame, arc.End)).Edge;
             }
         }
     }
@@ -218,12 +254,12 @@ public sealed partial class SketchSolution
     // end's, counter-clockwise, the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes.
     // Before D3 this was Kerf.Modeling's Edge.MakeEllipse, which D3 deleted (decision 3039): the same steps, in the
     // kernel's public calls, so the same edge to the bit.
-    private Edge MakeEllipse(IEllipse ellipse, SketchEllipseArc? arc)
+    private static Edge MakeEllipse(Frame3D frame, IEllipse ellipse, SketchEllipseArc? arc)
     {
         double mx = ellipse.MajorAxisEnd.X - ellipse.Center.X, my = ellipse.MajorAxisEnd.Y - ellipse.Center.Y;
         double a = Math.Sqrt(mx * mx + my * my), b = ellipse.MinorRadius;
-        var xDir = Frame.XDirection * (mx / a) + Frame.YDirection * (my / a);
-        var plane = Frame3D.At(Global(Frame, ellipse.Center), xDir, Frame.ZDirection);
+        var xDir = frame.XDirection * (mx / a) + frame.YDirection * (my / a);
+        var plane = Frame3D.At(Global(frame, ellipse.Center), xDir, frame.ZDirection);
         double correction = b > a ? 90.0 * DegToRad : 0.0;
         var curve = Ellipse3D.FromRadii(plane, a, b);   // turned a quarter where b is the larger: angles on it less the correction
         // A full ellipse, as the factory made one where the arc's ends are at one parameter
@@ -243,4 +279,10 @@ public sealed partial class SketchSolution
     }
 
     private static Point3D Global(Frame3D plane, Point2D p) => plane.FromLocalCoordinates(new Point3D(p.X, p.Y, 0));
+
+    private static Point2D Local(Frame3D plane, Point3D p)
+    {
+        var local = plane.ToLocalCoordinates(p);
+        return new Point2D(local.X, local.Y);
+    }
 }

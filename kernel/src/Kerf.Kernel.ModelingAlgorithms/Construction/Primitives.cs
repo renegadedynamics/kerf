@@ -151,6 +151,15 @@ public static class Primitives
             options ??= TorusOptions.Default;
             MakerOutcome.Positive(majorRadius, nameof(majorRadius));
             MakerOutcome.Positive(minorRadius, nameof(minorRadius));
+            // Kerf (decision 3171): the minor arc runs from its start to its end, more than nothing and at most a whole turn.
+            // An end at or before the start (a start of 360° with the end left at 360°) made an empty solid, silently, and one
+            // past a whole turn a tube wound over itself (0° to 720°: twice the volume)
+            double minorSpan = options.MinorEndAngle.Radians - options.MinorStartAngle.Radians;
+            if (!(minorSpan > Tolerances.AngularRadians) || minorSpan > 2 * Math.PI + Tolerances.AngularRadians)
+            {
+                throw new KernelArgumentOutOfRangeException(nameof(options), minorSpan,
+                    $"The torus's minor arc must end after it starts, by at most a whole turn (2π): it runs from {options.MinorStartAngle.Radians:G6} to {options.MinorEndAngle.Radians:G6} radians. A whole tube starting at 2π ends at 4π.");
+            }
             if (majorRadius + minorRadius * LeastCosine(options.MinorStartAngle.Radians, options.MinorEndAngle.Radians) <= Tolerances.Linear)
             {
                 throw new KernelArgumentException("The torus's minor circle reaches its axis, so the solid would pass through itself.", nameof(minorRadius));

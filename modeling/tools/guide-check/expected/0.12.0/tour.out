@@ -1,0 +1,17 @@
+1 block 24000.000, with hole 22429.204
+2 bar True 7597.876
+3 rounded True 8900.059
+4 too big: False error modeling.fillet-failed: The fillet with a radius of 20 is too large for these 4 edges: the most that fits is 10, where it uses up the whole width of a face beside the edge. It failed on 4 of 4 edges (too large: [0] at (-15, 0, 5), [1] at (15, 0, 5), [2] at (0, -15, 5), [3] at (0, 15, 5)).
+5 chamfered True 8955.000
+6 cup True 2803.500
+7 ring True 3926.991
+8 loft True 7291.732
+9 plate 29151.770 faces 12
+10 mesh 180 triangles, 10 faces
+11 step Success, stl Success
+12 import True volume 8900.059 valid True
+13 warnings:  | result diagnostics: 
+14 kernel mesh True 132 triangles, 10 faces, diagnostics []
+15 handled the failure
+16 sphere 10150 triangles
+exit 0

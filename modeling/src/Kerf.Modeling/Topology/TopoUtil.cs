@@ -86,7 +86,7 @@ internal static partial class TopoUtil
         ShapeKind.Solid => ShapeKind.Solid,
         ShapeKind.CompositeSolid => ShapeKind.CompositeSolid,
         ShapeKind.Compound => ShapeKind.Compound,
-        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+        _ => throw new LayerFaultException($"No shape is of kind {type}."),
     };
 
     internal static ShapeKind FromTopAbs(ShapeKind type) => type switch
@@ -99,14 +99,14 @@ internal static partial class TopoUtil
         ShapeKind.Solid => ShapeKind.Solid,
         ShapeKind.CompositeSolid => ShapeKind.CompositeSolid,
         ShapeKind.Compound => ShapeKind.Compound,
-        _ => throw new ArgumentException($"Unable to cast {type}"),
+        _ => throw new LayerFaultException($"No shape is of kind {type}."),
     };
 
     /// <summary>The shape's TopAbs type; a null shape has none.</summary>
     internal static ShapeKind ShapeTypeOf(Shape obj)
     {
         if (obj.IsDefault)
-            throw new ArgumentException("The shape is null");
+            throw new LayerArgumentException("The shape is null");
         return obj.Type;
     }
 
@@ -135,7 +135,7 @@ internal static partial class TopoUtil
         ShapeKind.Solid => [.. shape.SubShapes<Solid>(avoid).Select(s => s.AsShape())],
         ShapeKind.CompositeSolid => [.. shape.SubShapes<CompositeSolid>(avoid).Select(s => s.AsShape())],
         ShapeKind.Compound => [.. shape.SubShapes<Compound>(avoid).Select(s => s.AsShape())],
-        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+        _ => throw new LayerFaultException($"No shape is of kind {type}."),
     };
 
     /// <summary>The distinct sub-shapes of a type (by <c>IsSame</c>), in the order exploration first reaches them.</summary>
@@ -401,8 +401,27 @@ internal static partial class TopoUtil
             BooleanKind.Common => BooleanOperations.Intersect(args, tools, o),
             BooleanKind.Section => BooleanOperations.Section(args, tools, o),
             BooleanKind.Split => BooleanOperations.Split(args, tools, o),
-            _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+            _ => throw new LayerFaultException($"No Boolean is {operation}."),
         };
+        // A result that lost an edge where its inputs cross is made again as the kernel makes a wrong checked one, its first
+        // attempt's warnings carried with the retry's, and fails with that error if none of those ways keeps it: every
+        // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 3343)
+        if (result.Error?.Code == BooleanDiagnostics.SectionEdgeLost && operation is BooleanKind.Fuse or BooleanKind.Cut or BooleanKind.Common)
+        {
+            var again = BooleanOperations.RetryWithVolumeCheck(operation switch
+            {
+                BooleanKind.Fuse => global::Kerf.Booleans.BooleanKind.Fuse,
+                BooleanKind.Cut => global::Kerf.Booleans.BooleanKind.Cut,
+                _ => global::Kerf.Booleans.BooleanKind.Intersect,
+            }, args, tools, o with { CheckResult = true });
+            if (again.TryGetValue(out var remade))
+                result = Result<ShapeWithHistory<Shape>>.Success(remade, [.. result.Diagnostics.Where(d => !d.IsError), .. again.Diagnostics]);
+            // A bug met turning the seams or spheres making it again (kerf.engine-fault carrying turning) is the failure
+            // given, not the first one's error (the split lane's review 5, M1); any other failure leaves the first one's, as
+            // before (review 6, S1)
+            else if (again.Diagnostics.Any(Failures.IsTurningFault))
+                result = Result<ShapeWithHistory<Shape>>.Failure([.. result.Diagnostics.Where(d => !d.IsError), .. again.Diagnostics]);
+        }
         // The kernel's boolean.empty-result restates the value: the layer gives an empty result as what it is (a typed zero,
         // an empty list, "these don't meet"), so it is read as the value says it, not raised (decision 3033)
         return result.TryGetValue(out var built) && result.Diagnostics.Any(d => d.Code == BooleanDiagnostics.EmptyResult)

@@ -17,7 +17,7 @@ namespace Kerf;
 /// not an operation; the public ones that give a box (<c>CheckedBounds</c>, modeling's <c>Bounds()</c>) and every
 /// engine operation (<c>EngineOperation.Run</c>) open a scope. A face's box is bounded inside <see cref="About"/> that face,
 /// so the reports made for one face, at whatever depth, count it once; the face being bounded is the thread's (decision
-/// 46006), as a face is bounded on one thread from end to end.
+/// 3074), as a face is bounded on one thread from end to end.
 /// </remarks>
 internal static class BoxFallbacks
 {

@@ -60,7 +60,9 @@ public class TopologyReferenceTests
             ["loft"] = () => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(5), 1)).Value]).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape,
             ["loft_ruled"] = () => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.Offset(3).FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.Offset(3).FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.Offset(3).FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.Offset(3).FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape,
             ["loft_to_vertex"] = () => (Solid)global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 3))]).Value.Shape,
-            ["sweep_circle"] = () => global::Kerf.Construction.Sweeps.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.5)).Value]).Value, path).Value.Shape,
+            // build123d's transition is transformed; the kernel's default right corner can't meet the arc after the 11.3° corner
+            ["sweep_circle"] = () => global::Kerf.Construction.Sweeps.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.5)).Value]).Value, path,
+                                                 new global::Kerf.Construction.SweepOptions { Transition = global::Kerf.Construction.TransitionMode.Transformed }).Value.Shape,
             ["sweep_helix"] = () => global::Kerf.Construction.Sweeps.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(3, 0, 0), zDirection: new Vector3D(0, 1, 0)), 0.2)).Value]).Value,
                                                 global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Helix(2, 6, 3).Edge]).Value,
                                                 new global::Kerf.Construction.SweepOptions { Frame = global::Kerf.Construction.SweepFrame.Frenet }).Value.Shape,
@@ -73,7 +75,7 @@ public class TopologyReferenceTests
             ["ellipse"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 3, 1))).Value,
             ["ellipse_arc"] = () => global::Kerf.Construction.ShapeFactory.Arc(Ellipse3D.FromRadii(Frame3D.XY, 1, 3), Angle.FromDegrees(10 - 90), Angle.FromDegrees(250 - 90)).Value,   // from the major axis, y
             ["spline"] = () => new Spline(splinePoints).Edge,
-            ["spline_tangents"] = () => new Spline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, 0, 0)], [new Vector3D(0, 1, 0), new Vector3D(0, -1, 0)]).Edge,
+            ["spline_tangents"] = () => new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 1, 0))] }, new Point3D(2, 1, 0), new SplinePoint(new Point3D(4, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, -1, 0))] }]).Edge,
             ["bezier"] = () => new Bezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(3, 2, 0), new Point3D(4, 0, 0)).Edge,
             ["helix"] = () => new Helix(1, 4, 2).Edge,
             ["conical_helix"] = () => new Helix(1, 4, 2, coneAngle: Angle.FromDegrees(15)).Edge,
@@ -111,13 +113,11 @@ public class TopologyReferenceTests
             throw new XunitException($"{what}: expected {expected:R} got {actual:R}");
     }
 
-    // Kerf (decision 2977): boxes larger than build123d's until the face oracle proves a cut. box_and_sphere: its sphere face
-    // is the sphere with six holes the box's faces cut, and the sphere's points furthest along x and y lie in the holes, so
-    // no cut of those sides is proved, and they stay the sphere's, ±2.5, where the face reaches ±2
-    static readonly Dictionary<string, (Vector3D Min, Vector3D Max)> LooserUntilProved = new()
-    {
-        ["box_and_sphere"] = (new Vector3D(-2.5, -2.5, -2.0000000000000004), new Vector3D(2.5, 2.5, 2.0000000000000107)),
-    };
+    // Kerf (decision 2977): boxes larger than build123d's until the face oracle proves a cut. None now: box_and_sphere (a
+    // 4 mm cube at the origin and a sphere of radius 2.5) was ±2.5 in x and y, the sphere's points furthest along them lying
+    // in the holes the cube's faces cut, until decision 3170 proved them out of the face. Its true extent is ±2 each way
+    // (the cube's faces, which the solid reaches: (±2, 0, 0) is inside the sphere), build123d's box, compared below
+    static readonly Dictionary<string, (Vector3D Min, Vector3D Max)> LooserUntilProved = new();
 
     static void CloseVector(Vector3D expected, Vector3D actual, string what, double tolerance)
     {

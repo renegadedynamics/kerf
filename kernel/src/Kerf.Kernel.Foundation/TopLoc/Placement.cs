@@ -19,7 +19,7 @@ namespace Kerf.Topology;
 /// <para>
 /// <see cref="Equals(Placement)"/>, <see cref="GetHashCode"/>, <c>==</c> and <c>!=</c> compare the transformations' values,
 /// exactly: the same scale, matrix and translation, however each was built (a zero rotation equals the identity; decision
-/// 45011), with a hash that agrees. The engine compares locations as OCCT does, by the <b>identity</b> of their
+/// 3063), with a hash that agrees. The engine compares locations as OCCT does, by the <b>identity</b> of their
 /// datums (<see cref="IsEqual"/>, <see cref="HashCode"/>, <see cref="PlacementIdentityComparer"/>): two locations built
 /// separately from the same <see cref="Transform3D"/> are different there, and whether two shapes are the same
 /// (<c>Shape.IsSame</c>) depends on it.

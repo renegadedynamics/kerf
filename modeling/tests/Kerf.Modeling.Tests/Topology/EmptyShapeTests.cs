@@ -426,8 +426,7 @@ public class EmptyShapeOperationsTests
             ("project", () => Ops.Project(default(Face), Frame3D.XY).Value, typeof(Assembly)),   // a null shape has no dimension
             ("section", () => Ops.Section(new Part(), Frame3D.XY).Value, typeof(Sketch)),
             ("thicken", () => Ops.Thicken(new Sketch(), 1).Value, typeof(Part)),
-            ("sweep", () => Ops.Sweep(new Sketch(), line).Value, typeof(Part)),
-            ("loft", () => Ops.Loft([default(Face), default(Face)]).Value, typeof(Part)),
+            ("sweep", () => Ops.Sweep(new Sketch(), line).Value.Shape, typeof(Part)),
             ("make_face", () => Ops.FillOutline(new Curve()).Value, typeof(Sketch)),
             ("make_hull", () => Ops.ConvexHull(new Curve().Edges()).Value, typeof(Sketch)),
             ("trace", () => Ops.Trace(new Curve(), 1).Value, typeof(Sketch)),
@@ -444,17 +443,17 @@ public class EmptyShapeOperationsTests
     [Fact]
     public void AnEmptySectionIsNoSection()
     {
-        // a loft through one real section and one empty one has one section
-        var e = Assert.Throws<ArgumentException>(() => Ops.Loft([new Rectangle(1, 1), default(Face)]));
-        Assert.Contains("More than one", e.Message);
+        // a loft through one real section and one empty one is refused as given a null section (decision 3309)
+        var e = KerfAssert.Throws<ArgumentException>(() => Ops.Loft([new Rectangle(1, 1), default(Face)]));
+        Assert.Contains("null shape", e.Message);
     }
 
     [Fact]
     public void OperationsThatNeedSomething()
     {
-        Assert.Contains("empty path", Assert.Throws<ArgumentException>(() => Ops.Sweep(new Rectangle(1, 1), new Curve())).Message);
+        Assert.Contains("empty path", KerfAssert.Throws<ArgumentException>(() => Ops.Sweep(new Rectangle(1, 1), new Curve())).Message);
         Assert.Contains("empty tool",
-                        Assert.Throws<ArgumentException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Split(default(Face))).Message);
+                        KerfAssert.Throws<ArgumentException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Split(default(Face))).Message);
     }
 
     [Fact]

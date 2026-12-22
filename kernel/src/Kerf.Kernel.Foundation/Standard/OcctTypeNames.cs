@@ -24,7 +24,7 @@ internal static partial class OcctTypeNames
     /// </summary>
     public static string Of(Type type)
     {
-        KernelArgumentNullException.ThrowIfNull(type);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(type);
         if (typeof(IKernelArgumentError).IsAssignableFrom(type) && type.BaseType is { } dotnet)
             type = dotnet;
         Type definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
@@ -37,7 +37,7 @@ internal static partial class OcctTypeNames
     /// </summary>
     public static string Of(Enum value)
     {
-        KernelArgumentNullException.ThrowIfNull(value);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(value);
         string name = value.ToString();
         return value.GetType().FullName is { } type && MemberNames.TryGetValue(type + "." + name, out string? occt) ? occt : name;
     }

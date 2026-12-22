@@ -10,7 +10,7 @@ namespace Kerf.Tests;
 
 /// <summary>
 /// Which of the engine's expected failures can escape each method of the kernel's four assemblies (unit A1b-K, decision
-/// 42003): a call graph read from their IL, metadata only, with each method's catch regions and filters.
+/// 3010): a call graph read from their IL, metadata only, with each method's catch regions and filters.
 /// </summary>
 /// <remarks>
 /// <para>

@@ -12,10 +12,11 @@ All new, over the engine's `BRepPrimAPI`, `BRepBuilderAPI`, `BRepOffsetAPI_MakeP
 - `ShapeFactory`: edges, wires, faces, shells and solids from geometry, as static extension members on the shape types
   (`Edge.Line`, `Wire.FromEdges`, `Face.FromWire`), checked and connected, unlike Topology's raw `Create`.
 - `ShapeTransforms`: `Transformed`, `Mirrored`, `Scaled` (copying geometry where a placement can't express it).
-- `Projections`: wires projected onto shapes. `Surfaces`: `Fill` (plate surfaces through boundary curves).
+- `Projections`: wires projected onto shapes. `Surfaces`: `Fill` (plate surfaces through boundary curves, measured
+  against what was asked: decision 3311) and `Coons` (the Coons patch of two to four sides, its boundary exact: decision 3312).
 - Options: `BoxOptions`… where a primitive has more than its sizes, `ExtrudeOptions`, `RevolveOptions`, `SweepOptions`,
   `LoftOptions`, `FillOptions`; enums `Transition` (Transformed, RightCorner, RoundCorner), `SweepFrame` (Frenet,
-  CorrectedFrenet, Fixed, Binormal, Auxiliary).
+  CorrectedFrenet, Fixed, Binormal, Auxiliary, and MinimalTwist, rotation-minimizing off a plane too, decision 3381).
 
 ```csharp
 public static class Primitives
@@ -102,8 +103,30 @@ public static class Surfaces
 {
     public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = null, …);
     // FillConstraint: an Edge with a Continuity (C0, G1, G2) and an optional support Face; FillOptions: degree, points on curve, iterations, tolerances
+    // A tangency missed past AngularTolerance fails (construction.fill-not-tangent, carrying the face); a boundary strayed
+    // from past Tolerance3D warns (construction.fill-inexact, its figure): OCCT said both were done
+    public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, …);
+    // two, three or four sides in loop order, meeting within 1e-7: GeomFill_BSplineCurves' Stretch style; three collapse a corner, two make a ruled patch
 }
 ```
+
+`Fill` fails `construction.fill-undetermined`, carrying the face, where its plate isn't determined by what it was given
+(decision 3330): a plate of degree d minimises a bending energy that leaves every polynomial of degree d - 1 free, and
+where the boundary lies on or near a curve on which such a polynomial vanishes (a circle or other conic at the default
+degree 3, a line at degree 2), another plate as smooth, meeting every constraint within `Tolerance3D`, can lie far from
+the one returned (`spread`, at least; decision 3329). `Fill` fails where the face leans on such a polynomial by more
+than ten times `Tolerance3D` (`allowed`) across itself (`realized`); a flat loop, or a symmetric one, doesn't pull the
+plate that way and fills. OCCT returns such a plate as done; a saddle ring's middle came out 12.7 below the ring where
+symmetry puts it at 0. Degree 2 (`FillOptions.Degree = 2`) is determined by any boundary that isn't straight; a tangency along an edge or a
+point inside also determines degree 3.
+
+The plate's bending energy doesn't depend on how its parameter plane is turned (decision 3333): OCCT stretched it to
+the points' box, so a long or turned fill differs from OCCT's. `Fill` also fails `construction.fill-ill-conditioned`
+where the plate is singular to working precision and its regularised solution misses the boundary past `Tolerance3D`
+(decision 3334), and, at degree 3, `construction.fill-slope-kink` at a joint of C0 edges that goes on straight in the
+plate's parameters while the edges bend apart, where a smooth plate has no finite-energy answer (decision 3335). Where
+the plate can't be measured for how well its boundary determines it, the fill stands with the warning
+`construction.fill-unmeasured`.
 
 ## Examples
 
@@ -148,6 +171,7 @@ IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what
 | `BRepOffsetAPI_ThruSections` | `Sweeps.Loft` |
 | `BRepFill.Face`, `BRepFill.Shell` | `Sweeps.Ruled` |
 | `BRepOffsetAPI_MakeFilling` | `Surfaces.Fill` |
+| `GeomFill_BSplineCurves` (Stretch style) | `Surfaces.Coons` |
 | `BRepBuilderAPI_MakeVertex/Edge/Wire/Polygon/Face/Solid` | `Vertex.At`, `Edge.Line`/`FromCurve`, `Wire.FromEdges`/`Polygon`, `Face.FromWire`/`FromSurface`, `Solid.FromShells` |
 | `BRepBuilderAPI_WireError`, `FaceError`, `EdgeError` | Diagnostics (`construction.wire-not-connected`, `construction.non-manifold-wire`…) |
 | `BRepBuilderAPI_Transform`, `GTransform` | `ShapeTransforms.Transformed` |

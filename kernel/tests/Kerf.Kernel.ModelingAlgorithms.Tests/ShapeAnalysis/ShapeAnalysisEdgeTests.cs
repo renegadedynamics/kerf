@@ -363,7 +363,7 @@ public class ShapeAnalysisEdgeTests
     /// <summary>
     /// A zero-length edge whose vertex lies on the other edge: OCCT sampled the shorter edge with a step of half its
     /// length, 0 here, and never left the loop (occt-issues.md, unit 4S's ShapeAnalysis_Edge row; Kerf unit 10K1, decision
-    /// 16504). The edge's one point is checked: it overlaps.
+    /// 1431). The edge's one point is checked: it overlaps.
     /// </summary>
     [Fact]
     public void CheckOverlapping_with_a_zero_length_edge_returns()

@@ -992,8 +992,8 @@ public class HoleTests
     [Fact]
     public void Nulls_are_argument_errors()
     {
-        Assert.Throws<ArgumentNullException>(() => CutHole(null!, [Top], 2));
-        Assert.Throws<ArgumentNullException>(() => CutHole(Plate, null!, 2));
+        KerfAssert.Throws<ArgumentNullException>(() => CutHole(null!, [Top], 2));
+        KerfAssert.Throws<ArgumentNullException>(() => CutHole(Plate, null!, 2));
     }
 
     [Fact]

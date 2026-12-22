@@ -13,7 +13,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// IntPolyh on B-spline pairs: the couples of interfering triangles and the start points are real contacts and points
 /// of both surfaces, and are the same every run, serially and with the BVH builder's parallel loops (decisions 490,
-/// 5503). The oracle is indirect (units 5D and 5G).
+/// 593). The oracle is indirect (units 5D and 5G).
 /// </summary>
 public class IntPolyhTests
 {

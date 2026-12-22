@@ -15,7 +15,7 @@ internal sealed class BernsteinPatch
     {
         if (coefficients.Length != (nu + 1) * (nv + 1) * stride)
         {
-            throw new KernelArgumentException("The coefficients don't fill the patch.", nameof(coefficients));
+            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("The coefficients don't fill the patch.", nameof(coefficients)));
         }
 
         Nu = nu;
@@ -199,7 +199,7 @@ internal sealed class BernsteinPatch
     {
         if (g.Stride != 1)
         {
-            throw new KernelArgumentException("The factor must be scalar.", nameof(g));
+            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("The factor must be scalar.", nameof(g)));
         }
 
         int nu = Nu + g.Nu, nv = Nv + g.Nv, s = Stride;

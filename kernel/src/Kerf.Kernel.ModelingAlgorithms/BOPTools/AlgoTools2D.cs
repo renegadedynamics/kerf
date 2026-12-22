@@ -766,6 +766,24 @@ internal static class AlgoTools2D
         bb.Transfert(e1T, aE1);
         // update tolerance of vertices
         double newTol = Tool.Tolerance(e1T);
+        // Kerf (decision 3366): the edge's tolerance covers the pcurve attached, as the exact check measures it. SameParameter
+        // sets the temporary edge's tolerance from the distance at sample points, which can be below the distance between them:
+        // the fuse of a spline prism's two pieces kept an edge 8.158e-7 off its face at 7.665e-7, invalid to the exact check,
+        // where tolSP above, measured on the same pcurve, was 8.158e-7 (with its margin). Where SameParameter kept that pcurve
+        // and there's no second one (a seam), tolSP is its distance; otherwise the edge is measured on the face again
+        // tolSP carries IntersectionTools.ComputeTolerance's margin of 1e-5 (review 2's N1): the distance is tolSP without it
+        double covered = tolSP / 1.00001;
+        if (bIsClosed || !ReferenceEquals(Tool.CurveOnSurface(e1T, aF, out _, out _), c2DT))
+        {
+            covered = AlgoTools.ComputeTolerance(aF, aE1, out double measured, out _) ? measured : 0.0;
+        }
+        // Raised only where understated, to the distance with ValidateEdge's relative 1e-5 over it; a tolerance SameParameter
+        // set at or above the distance is left as it is (as native OCCT leaves it)
+        if (covered > Tool.Tolerance(aE1))
+        {
+            bb.UpdateEdge(aE1, covered * 1.00001);
+            newTol = Math.Max(newTol, covered * 1.00001);
+        }
         Iterator it = new(aE1);
         for (; it.More(); it.Next())
         {

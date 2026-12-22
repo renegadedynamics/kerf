@@ -60,8 +60,11 @@ internal static class FaceNearest
     /// (a distance already found, to this face or to another sub-shape, and no greater than the distance to the face's
     /// boundary), to within <paramref name="tolerance"/>. The distance from the point to the face's box,
     /// <paramref name="boxDistance"/>, is the bound given where the face's surface can't be searched.
+    /// <paramref name="inFace"/>, where given, tells whether a point of the face's parameters is in the face, in place of
+    /// the face classifier (whose band and sag can be wider than the search's tolerance near a boundary).
     /// </summary>
-    public static Outcome Search(in Face face, in Point3D point, double limit, double tolerance, double boxDistance)
+    public static Outcome Search(in Face face, in Point3D point, double limit, double tolerance, double boxDistance,
+        Func<double, double, Containment>? inFace = null)
     {
         State? search = null;
         try
@@ -79,7 +82,7 @@ internal static class FaceNearest
                 (poles, offset) = (basisPoles, new Offset(new TransformedSurface(basis, location.Transform), distance));
             }
 
-            search = new State(face, point, limit, tolerance, poles, offset);
+            search = new State(face, point, limit, tolerance, poles, offset, inFace);
             var (dULo, dUHi, dVLo, dVHi) = poles.Domain;
             double slack = 1e-9 * (1 + Math.Max(Math.Abs(search.U1), Math.Abs(search.V1)));
             if (search.U0 < dULo - slack || search.U1 > dUHi + slack || search.V0 < dVLo - slack || search.V1 > dVHi + slack)
@@ -131,6 +134,7 @@ internal static class FaceNearest
         // The searched surface's axis where it is a revolution, whose poles' box holds only its curve
         private readonly Axis3D? _axis;
         private readonly FaceClassifier _classifier = new();
+        private readonly Func<double, double, Containment>? _inFace;
         private int _boxes;
 
         public readonly double U0, U1, V0, V1;
@@ -139,8 +143,10 @@ internal static class FaceNearest
         public double Unsettled = double.PositiveInfinity;
         public Foot? Found;
 
-        public State(in Face face, in Point3D point, double limit, double tolerance, PoleBounds poles, Offset? offset)
+        public State(in Face face, in Point3D point, double limit, double tolerance, PoleBounds poles, Offset? offset,
+            Func<double, double, Containment>? inFace)
         {
+            _inFace = inFace;
             _offset = offset;
             _face = face;
             _surface = new FaceSurfaceAdaptor(face, false);
@@ -600,6 +606,11 @@ internal static class FaceNearest
             {
                 double su = 1e-12 * (1 + Math.Abs(U0) + Math.Abs(U1)), sv = 1e-12 * (1 + Math.Abs(V0) + Math.Abs(V1));
                 return u > U0 + su && u < U1 - su && v > V0 + sv && v < V1 - sv ? Containment.In : Containment.On;
+            }
+
+            if (_inFace is not null)
+            {
+                return _inFace(u, v);
             }
 
             // One explorer for the search: it keeps the face's bounds, and each classification starts it again

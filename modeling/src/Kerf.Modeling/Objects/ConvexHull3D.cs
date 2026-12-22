@@ -53,10 +53,10 @@ internal static class ConvexHull3D
     /// <exception cref="ArgumentException">A coordinate isn't finite, or the hull has no volume.</exception>
     internal static Hull Sides(IEnumerable<Point3D> points)
     {
-        ArgumentNullException.ThrowIfNull(points);
+        LayerArgumentNullException.ThrowIfNull(points);
         var all = points.ToList();
         if (all.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)))
-            throw new ArgumentException("The points of a convex polyhedron must have finite coordinates");
+            throw new LayerArgumentException("The points of a convex polyhedron must have finite coordinates");
         var pts = Merge(all, MergeDistance);
         var removed = new bool[pts.Count];
         while (true)
@@ -114,7 +114,7 @@ internal static class ConvexHull3D
     {
         var live = Enumerable.Range(0, pts.Count).Where(i => !removed[i]).ToList();
         if (live.Count < 4)
-            throw new ArgumentException(
+            throw new LayerArgumentException(
                 $"A convex polyhedron needs at least four distinct points (points closer than {MergeDistance:G} are one); there are {live.Count}");
         var (a, b, c, d) = InitialTetrahedron(pts, live);
 
@@ -227,7 +227,7 @@ internal static class ConvexHull3D
         var ab = pts[b] - pts[a];
         int c = live.MaxBy(i => ab.Cross(pts[i] - pts[a]).Magnitude);
         if (ab.Cross(pts[c] - pts[a]).Magnitude / ab.Magnitude <= MergeDistance)
-            throw new ArgumentException($"The points of a convex polyhedron all lie on one line (to within {MergeDistance:G}), so their hull has no volume");
+            throw new LayerArgumentException($"The points of a convex polyhedron all lie on one line (to within {MergeDistance:G}), so their hull has no volume");
         var normal = ab.Cross(pts[c] - pts[a]).Normalized();
         int d = live.MaxBy(i => Math.Abs(normal.Dot(pts[i] - pts[a])));
         if (Math.Abs(normal.Dot(pts[d] - pts[a])) <= MergeDistance)
@@ -254,7 +254,7 @@ internal static class ConvexHull3D
     }
 
     private static ArgumentException NoVolume() =>
-        new($"The points of a convex polyhedron all lie in one plane (to within {MergeDistance:G}), so their hull has no volume");
+        new LayerArgumentException($"The points of a convex polyhedron all lie in one plane (to within {MergeDistance:G}), so their hull has no volume");
 
     // ---- 3. Thin triangles ----
 

@@ -46,7 +46,7 @@ public class Text : BaseSketchObject
     /// <exception cref="FileNotFoundException"><see cref="ModelTextOptions.FontPath"/> doesn't exist.</exception>
     public static Result<Text> Make(string text, double fontSize, ModelTextOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        LayerArgumentNullException.ThrowIfNull(text);
         // The warnings raised while it is made (font.substituted) on the result, as the constructor raises them
         return Failures.Try(() => new Text(text, fontSize, options));
     }
@@ -125,16 +125,16 @@ public class Text : BaseSketchObject
 
     private static Made BuildShape(string txt, double fontSize, ModelTextOptions o)
     {
-        ArgumentNullException.ThrowIfNull(txt);
+        LayerArgumentNullException.ThrowIfNull(txt);
         var (font, fontPath, style, align, path, positionOnPath, singleLineWidth) = (o.Font, o.FontPath, o.FontStyle, o.Align, o.Path, o.PositionOnPath, o.SingleLineWidth);
         var textAlign = (H: o.HorizontalAlignment, V: o.VerticalAlignment);
         double width = singleLineWidth ?? 0.04 * fontSize;
         if (singleLineWidth is { } w && !(w > 0.0))
-            throw new ArgumentException($"single_line_width ({w}) must be greater than 0", nameof(ModelTextOptions.SingleLineWidth));
+            throw new LayerArgumentException($"single_line_width ({w}) must be greater than 0", nameof(ModelTextOptions.SingleLineWidth));
         if (textAlign.H is not (Kerf.Fonts.TextAlign.Left or Kerf.Fonts.TextAlign.Center or Kerf.Fonts.TextAlign.Right))
-            throw new ArgumentException($"Horizontal TextAlign must be Left, Center, or Right. Got {textAlign.H}", nameof(ModelTextOptions.HorizontalAlignment));
+            throw new LayerArgumentException($"Horizontal TextAlign must be Left, Center, or Right. Got {textAlign.H}", nameof(ModelTextOptions.HorizontalAlignment));
         if (textAlign.V is not (Kerf.Fonts.TextAlign.Bottom or Kerf.Fonts.TextAlign.Center or Kerf.Fonts.TextAlign.Top or Kerf.Fonts.TextAlign.TopFirstLine))
-            throw new ArgumentException($"Vertical TextAlign must be Bottom, Center, Top, or TopFirstLine. Got {textAlign.V}", nameof(ModelTextOptions.VerticalAlignment));
+            throw new LayerArgumentException($"Vertical TextAlign must be Bottom, Center, Top, or TopFirstLine. Got {textAlign.V}", nameof(ModelTextOptions.VerticalAlignment));
 
         var (resolved, entryPath) = Resolve(font, fontPath, style);
         bool slanted = style is FontStyle.Italic or FontStyle.BoldItalic && resolved.Style is not (FontStyle.Italic or FontStyle.BoldItalic);
@@ -256,7 +256,7 @@ public sealed record ModelTextOptions
     public string Font
     {
         get;
-        init => field = value ?? throw new ArgumentNullException(nameof(Font), "A font's family is needed: Liberation Sans is the default.");
+        init => field = value ?? throw new LayerArgumentNullException(nameof(Font), "A font's family is needed: Liberation Sans is the default.");
     } = "Liberation Sans";
 
     /// <summary>A font file (<c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>) to read the font from; null to find it installed.</summary>

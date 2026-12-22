@@ -34,6 +34,9 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     // The same for many points of one face, its wires sampled once for them all (decision 3025); safe between threads, and
     // kept only by its holder: hold one while asking a face many points, then let it go
     public static FaceParameterClassifier ParameterClassifier(Face face, double tolerance = Tolerances.Linear);
+    // Kerf (decisions 3223 to 3228): every place an edge meets a face within T, each a crossing, touch or stretch with
+    // its extent, certified by subdivision on the tolerance band, not sampled; never a partial answer (see below)
+    public static Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(Edge edge, Face face, MeetingOptions? options = null);
     // BRepIntCurveSurface_Inter: where a line meets the faces, sorted along the line
     public static ImmutableArray<LineHit> Intersect(Shape shape, in Line3D line, double tolerance = Tolerances.Linear);
     // How far along an edge, from one of its vertices, the point of its curve nearest a point lies, along the curve
@@ -129,6 +132,17 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   cone, sphere or torus too, is confirmed there by an adaptive pass ten times finer (at 9e-4 at the coarsest), and the
   adaptive figure is kept where the two agree: a torus's volume at 0.1 was 12.7% out, a plane bounded by a Bézier's area
   at 0.1 nought, and an extruded ellipse's area from 0.05 up 20.6% out, silently (decision 3094).
+- Volume, area, centre and moments are those the faces bound with every edge closed across its tolerance (decisions
+  3407, 3408): a face is integrated within its curves on its surface, and where an edge's tolerance grew (above 1e-7,
+  used by two faces) the ruled strip from each face's boundary along it to the edge's curve in space, and the tetrahedra
+  at its ends to its vertices, are added, integrated to a hundredth of the tolerance of the whole. So the figure is the
+  same about every point; the faces alone moved with it (a plate of holes at a scale of 1e-3 split by a tilted plane,
+  edges 1.85e-5, measured 5e-4 to 9e-4 low). Edges within 1e-7 add nothing, and such shapes measure as before. A shape
+  holding a solid or a closed shell beside faces that don't close (an edge one face uses and no other) fails
+  `measurement.accuracy-unconfirmed` where they move the volume by more than the tolerance over its extent (decision
+  3409: NIST's CTC-05 and its loose face, 1.06%); open faces or shells alone keep OCCT's convention, their cones about
+  the origin of the shape's frame. The engine's own callers (the Boolean check, `IntegrateVolumeOrThrow`) read the faces'
+  figure, as before.
 - A frozen shape's volume with the default options, at no placement, is kept with its shape and read back by the next
   `IntegrateVolume` of it with those options, and by the Boolean check (decision 3020): the same integration of the same
   faces, so the same bits, and a Boolean's result, which its check measured, isn't integrated again. The check takes a
@@ -144,6 +158,93 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   what the edge has beyond its start refuses with `measurement.length-past-end`, naming both lengths (decision 2970),
   where it gave the edge's whole rest, shorter than asked. From outside the range, or along a periodic curve, it walks as
   OCCT does.
+
+## Where an edge meets a face (decisions 3223 to 3228, 3230 and 3231)
+
+`edge.FindMeetings(face, options)` gives every place where the edge's curve comes within `MeetingOptions.Tolerance`
+T of the face as trimmed, its edges included. Left unset, T is the caller's default: 1e-7 here, 1e-6 for Kerf.Modeling's
+`ReferencePoints.Intersections`. The name keeps it apart from the Boolean `Intersect`, which makes a shape.
+
+- **Complete and bounded.** Every place within T is in a meeting; no meeting reaches further than 1.1T from the face,
+  except where `CountEdgeTolerances` (the default) lets the face reach an edge's or vertex's own larger tolerance, as the
+  point classifier and the solid classifier take it: such a meeting is flagged `OnBoundary`. `CountEdgeTolerances = false`
+  keeps strictly to T; then a run near the surface within such a tolerance of its edge fails `-undecided`, as the point
+  classifier can't answer strictly there.
+- **Distance.** A `MeetingEnd.Distance` is the surface's where the point's nearest place on it is in the face (inside a
+  run the classifier put in the face, or, near the face's edges, where the classifier puts the point on the face within
+  1% of T of that distance), else the nearest edge's or vertex's, which bounds it above. `NearTolerance` says no place
+  of the meeting was found within T.
+- **Kinds.** A run longer than `StretchLength` (1000 × T, measured along the curve) is a `Stretch`, with its nearest
+  place and its side at its two ends: within T throughout, crossings inside it mean nothing. A shorter run is cut at
+  each sign change of the signed distance that can be proved, one `Crossing` each; with none it is a `Touch`. An exact
+  tangency, the signed distance within rounding of nought, is a `Touch` with its measured extent: two crossings less
+  than about 1e-13 of the curve's size deep (1e-16 at a size of 1e-3; the rounding) can't be told from it. Where the depth limit stops
+  the separation first, the touch carries `MayBeTwoCrossings` and the warning `measurement.intersection-may-be-two`.
+  Where it stops with certain signs of opposite kinds at the two ends, the run crosses an odd number of times, and it is
+  one plain `Crossing` with no warning: three or more crossings within the rounding read as one.
+  `OnBoundary` is for the edges and vertices that bound the face: a seam, with the face on both sides, cuts a run but
+  doesn't bound it.
+- **How.** The curve is cut into exact rational Bézier pieces (lines, conics, Bézier and B-spline curves, a periodic
+  one's range past its period included), each taken from a point of its own, so the rounding is that of its size, not
+  of its distance from the origin. Each "within x of the surface" is a sign condition on polynomials of the piece's
+  homogeneous coordinates (plane, cylinder, sphere, cone, ring torus), decided over the whole piece from its Bernstein
+  coefficients, with their rounding bounded; a piece not yet decided is clipped to where its polynomials' hulls may still
+  change sign, or halved. The face's edges and vertices give tubes the same way (an edge with only a curve on a plane
+  by that curve's exact 3D form); between them, a run near the surface is wholly in the face or wholly out, and one call
+  of the point classifier says which. A run along one of the face's own edges (or an edge shared with it) is in at
+  once. Nothing is sampled, and OCCT's curve–surface intersection isn't used.
+- **Freeform faces and offset curves** (decisions 3230 and 3231). B-spline, Bézier, extrusion and revolution faces
+  and offset faces over them are taken as exact rational Bézier patches over the face's parameter box; a piece is out
+  where every patch part is further than T from its hull, in where a straight track between its ends' feet on the
+  surface keeps it within 1.03T by a second-order bound. Seams and poles are handled (a part at a pole is halved only
+  across it). On a trimmed face, the classifier's one call per run needs the surface within 1.06T of the run to be one
+  sheet: shown by convexity of the distance over the near parameters, else `-undecided` (a pole, crease or fold within
+  about T inside a trimmed face). An offset curve is taken as rational approximations with a certified distance bound,
+  made again closer for each halved part. Kinds are read by judging each piece apart from the surface (one sign) or
+  transversal to it (one crossing at most); each run judges at most 256 pieces, so a curve lying along the surface (an
+  iso curve) ends in milliseconds rather than at the work limit.
+  Distances and sides here are from the nearest point found on the surface (Newton from the nearest patches): its
+  distance is an upper bound. Freeform steps are counted at what they cost, and a freeform face's default work limit
+  starts from 200,000 (about a quarter of a second on a small face) in place of 20,000, plus 200 per patch, still at
+  most 2,000,000, which a call reaches in 2 to 3 s (a curve lying along a face of 30 × 30 to 60 × 60 bumpy patches may
+  be refused at the default limit in about a second and answer at the most; one along 120 × 120 or more is refused there).
+  The default limit ended within 2.5 s in every case tried; a limit of 2,000,000 set by the caller can take about 20 s (a curve beside a
+  bicubic face far from the origin), so a UI thread should keep the default.
+  A depth limit on a freeform face within the precision envelope says so: the surface there turns back on itself, comes
+  to a point or lies along the curve within about T, or the curve runs beside one of the face's edges within that edge's
+  own larger tolerance (named). A side is never read from a part of the surface not shown to be one sheet (the tip of a
+  fold, or a part lying over itself): the call fails `-undecided` there, as it does, natural face or trimmed, where the
+  curve passes between two sheets within about 2T of each other. **A known limit:** a surface that winds round an axis
+  within a few T of the curve (a feature about 1T to 3.5T across, such as a ramp of that radius with its turns within
+  about 2T) can give a wrong answer, and is not refused: one crossing reported as a `Touch`, or two as one `Crossing`,
+  with no flag. See decision 3230 for the detail; the fix is planned for 0.13.0. A
+  `Crossing` away from the face's bounding edges and vertices is never `NearTolerance`, and its distance is no more than
+  its located crossing's reach. A curve lying along the surface is a `Stretch` where its run is longer than `StretchLength`; a shorter one,
+  or one whose walk runs out of its budget, is a `Touch` with `MayBeTwoCrossings` and the warning.
+- **Failures, never partial answers.** `measurement.intersection-unsettled` where the work limit (20,000 + 200 per
+  piece, edge and vertex, at most 2,000,000, a few seconds; `WorkLimit`) or the depth limit (a tolerance finer than
+  double precision can tell at the coordinates' size, past the precision envelope below) is reached, each named as
+  such; `-undecided` where the point classifier can't decide (or, on a freeform face, where the surface near the
+  curve can't be shown to be one sheet); `-unsupported` for a curve or surface not yet certified (a cone face across
+  its apex; spindle tori; offsets of offsets; a face edge with no 3D curve on a face that isn't a plane; a freeform face
+  whose edges' curves on it have no exact form).
+- **Work.** Everything is counted: reading the face's edges and vertices (each once, even on a face of 40,000 holes),
+  every halving or clipping, every lookup of the tubes a place is in, each call of the point classifier, which counts
+  what it looked at (4 units and one for every 8 edges, vertices, polygon points and tree nodes: about 20 units, 3 to
+  10 µs, for a point inside a plate of 40,000 holes, its trees finding those near the point; about a quarter of the
+  edges inside a face bounded by one wire of many edges, each of whose polygon's points it tests), the classifier's
+  making, once a call (a unit an edge and vertex, whether it was made in the call or kept), and each exact distance from
+  the face, which counts in proportion to its edges (4 + a third of them), as its time is. So the default limit bounds a
+  call to a few seconds, and a face of many holes costs its reading and a little a run: with the default limit,
+  wobbles of 2,000 to 4,000 spans (1,001 to 2,001 runs inside the face) over plates of 4,900, 10,000, 19,881 and
+  40,000 holes answer in 0.3 to 1.3 s, and a wobble inside a 50,000-gon or a 200,000-gon fails in 2 s or less. A
+  call that reaches the limit fails, `-unsettled`, and the message says raising `WorkLimit` may let it answer.
+- **Precision envelope.** Doubles decide where the coordinates of the curve and of the face's edges near it stay below
+  about 1.5e13 T (T = 1e-7: coordinates to 1.5e6) and the curve and those edges are shorter than about 5e11 T (T = 1e-7: a
+  length of 5e4). This is guidance, not a refusal: past it many cases still decide (a curve far from anything hard), and
+  the rest reach the depth limit in milliseconds, `-unsettled`. The depth limit's message gives both ratios, and past the
+  envelope names the cause, with values `tolerance` and `needed` (the least tolerance within it): "the tolerance 1E-07 is
+  too fine for coordinates of size 3.89E+06 (…; T ≥ 2.6E-07 is within, or the shapes moved nearer the origin)".
 
 ## Examples
 

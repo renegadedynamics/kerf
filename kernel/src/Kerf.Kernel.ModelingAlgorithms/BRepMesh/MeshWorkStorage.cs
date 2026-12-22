@@ -161,7 +161,8 @@ internal sealed class MeshWorkList<T>(int capacity, int largestKept = 1 << 13)
     {
         get
         {
-            KernelArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_count, nameof(index));
+            if ((uint)index >= (uint)_count)
+                Kerf.Engine.Foundation.KernelFaults.IndexPast((uint)index, (uint)_count, nameof(index));
             return ref _items[index];
         }
     }

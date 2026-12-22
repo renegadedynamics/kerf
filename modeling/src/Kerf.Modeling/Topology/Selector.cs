@@ -7,7 +7,7 @@ namespace Kerf.Modeling;
 /// applied again to a changed model, where a picked face itself would be lost.
 /// </summary>
 /// <remarks>
-/// <see cref="For(Shape, IEnumerable{Shape}, int, int)"/> finds selectors for faces, edges or vertices picked in a
+/// <see cref="For(IShape, IEnumerable{Shape}, int, int)"/> finds selectors for faces, edges or vertices picked in a
 /// viewer, one or several, cheapest first. Each is checked against the shape it was found for: applied to it, it gives
 /// exactly the picked sub-shapes.
 /// </remarks>
@@ -18,7 +18,7 @@ public sealed class Selector : IEquatable<Selector>
     public Selector(ShapeKind of, IEnumerable<Stage> steps)
     {
         if (of is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
-            throw new ArgumentException($"A selector selects faces, edges or vertices, not {of}", nameof(of));
+            throw new LayerArgumentException($"A selector selects faces, edges or vertices, not {of}", nameof(of));
         ShapeKind = of;
         Steps = [.. steps];
     }
@@ -34,11 +34,20 @@ public sealed class Selector : IEquatable<Selector>
     /// The sub-shapes, or a failure where a step can't be applied to the shapes it was given
     /// (<see cref="ModelingDiagnostics.SelectorNotApplicable"/>): a group by radius over straight edges, say, as when the model
     /// a selector was kept for has changed. The error names the step, as its <see cref="DiagnosticValue.Step"/> value (from 0)
-    /// and in words, and carries the shapes the step couldn't measure.
+    /// and in words, and carries the shapes the step couldn't measure. A <see cref="Tagged"/> step that finds nothing fails
+    /// with the tag's own code (<see cref="ModelingDiagnostics.TagNotFound"/>, <see cref="ModelingDiagnostics.TagNotCarried"/>),
+    /// with the step's value too.
     /// </returns>
-    public Result<ShapeList<Shape>> Apply(Shape shape) => Failures.Carrying(() => ApplyCore(shape));
+    /// <remarks>Give the object itself (<c>Apply(part)</c>), not its kernel shape (<c>Apply(part.Shape)</c>): tags are the
+    /// object's, and a kernel shape carries none.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="shape"/> is null.</exception>
+    public Result<ShapeList<Shape>> Apply(IShape shape)
+    {
+        LayerArgumentNullException.ThrowIfNull(shape);
+        return Failures.Carrying(() => ApplyCore(shape));
+    }
 
-    private Result<ShapeList<Shape>> ApplyCore(Shape shape)
+    private Result<ShapeList<Shape>> ApplyCore(IShape shape)
     {
         var selected = ShapeKind switch
         {
@@ -48,6 +57,15 @@ public sealed class Selector : IEquatable<Selector>
         };
         for (int i = 0; i < Steps.Count; i++)
         {
+            // A tag that finds nothing is the tag's failure, not a step that can't be applied (decision 3403)
+            if (Steps[i] is Tagged tagged)
+            {
+                if (!ShapeSelection.TaggedIn(shape, tagged.Tag, ShapeKind, out var found, out var error))
+                    return Result<ShapeList<Shape>>.Failure(error.WithValue(DiagnosticValue.Step, i));
+                var set = new HashSet<Shape>(found, ShapeComparer.Same);
+                selected = selected.Where(set.Contains);
+                continue;
+            }
             try
             {
                 selected = Steps[i].Apply(selected);
@@ -417,6 +435,32 @@ public sealed class Selector : IEquatable<Selector>
         public override string ToString() => $"WithoutValue(ShapeKey.{Key}, {Name(Value)}{Named("tolerance", Tolerance, Constants.Tolerance)})";
     }
 
+    // ---- Tags ----
+
+    /// <summary>
+    /// The shapes carrying a tag on the object selected from: <c>Tagged("A")</c> (decision 3403). A filter, keeping the order
+    /// it is given; two in a selector keep what carries both tags. Whether the tag finds anything is asked of the whole
+    /// object, of the selector's kind: none of its faces carrying it fails (<see cref="ModelingDiagnostics.TagNotFound"/>, or
+    /// <see cref="ModelingDiagnostics.TagNotCarried"/> where the tag is on an object this one was made from), while earlier
+    /// steps that narrowed the shapes to none of them simply leave none.
+    /// </summary>
+    public sealed record Tagged : Stage
+    {
+        /// <summary>The step for <paramref name="tag"/>.</summary>
+        /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text (1 to 32 letters, digits, '-' and
+        /// '_', starting with a letter).</exception>
+        public Tagged(string tag) => Tag = TagTable.Checked(tag, nameof(tag));
+
+        /// <summary>The tag.</summary>
+        public string Tag { get; }
+
+        // Applied by Selector.Apply, which has the object; on a list alone, through the list's origin
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.Tagged(Tag);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"Tagged(\"{Tag}\")";
+    }
+
     // ---- Sorts ----
 
     /// <summary>
@@ -513,12 +557,13 @@ public sealed class Selector : IEquatable<Selector>
 
     /// <summary>
     /// Selectors that pick exactly <paramref name="picked"/>, a face, edge or vertex of <paramref name="shape"/>: up to
-    /// <paramref name="count"/>, cheapest first, as <see cref="For(Shape, IEnumerable{Shape}, int, int)"/> ranks them
+    /// <paramref name="count"/>, cheapest first, as <see cref="For(IShape, IEnumerable{Shape}, int, int)"/> ranks them
     /// for a set of one. Empty if nothing of up to <paramref name="maxSteps"/> steps picks it alone.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="picked"/> isn't a face, edge or vertex of the shape.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1, or <paramref name="maxSteps"/> is negative.</exception>
-    public static IReadOnlyList<Selector> For(Shape shape, Shape picked, int count = 3, int maxSteps = 3) =>
+    /// <exception cref="ArgumentNullException"><paramref name="shape"/> is null.</exception>
+    public static IReadOnlyList<Selector> For(IShape shape, Shape picked, int count = 3, int maxSteps = 3) =>
         Find(shape, [picked], count, maxSteps);
 
     /// <summary>
@@ -536,6 +581,8 @@ public sealed class Selector : IEquatable<Selector>
     /// <item>a group further in along an axis, 5 plus its place from the nearer end (6 for the second group);</item>
     /// <item>the nearest or furthest from the origin (<see cref="ShapeKey.Distance"/>), 12.</item>
     /// </list>
+    /// <para>Where <paramref name="shape"/> is an object and one of its tags is on exactly the picks, <c>Tagged</c> of it
+    /// comes first, at no cost: a tag is what the model's maker named, and stays as the model changes (decision 3403).</para>
     /// <para>So two end groups (8) come before one inner group (10 at least), and a selector of end groups and filters
     /// within three steps before one by distance (16), which moving the part changes. A selector holding a simpler one
     /// already given (a filter that changes nothing for the pick's sake) is left out. Each selector is applied to the
@@ -545,27 +592,28 @@ public sealed class Selector : IEquatable<Selector>
     /// <exception cref="ArgumentException"><paramref name="picked"/> is empty, mixes faces, edges and vertices, or holds
     /// something that isn't a face, edge or vertex of the shape.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1, or <paramref name="maxSteps"/> is negative.</exception>
-    public static IReadOnlyList<Selector> For(Shape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
+    public static IReadOnlyList<Selector> For(IShape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
     {
-        ArgumentNullException.ThrowIfNull(picked);
+        LayerArgumentNullException.ThrowIfNull(picked);
         return Find(shape, [.. picked], count, maxSteps);
     }
 
-    private static List<Selector> Find(Shape shape, List<Shape> picked, int count, int maxSteps)
+    private static List<Selector> Find(IShape shape, List<Shape> picked, int count, int maxSteps)
     {
+        LayerArgumentNullException.ThrowIfNull(shape);
         if (picked.Count == 0)
-            throw new ArgumentException("Nothing was picked", nameof(picked));
+            throw new LayerArgumentException("Nothing was picked", nameof(picked));
         foreach (var pick in picked)
             if (pick.IsDefault || pick.Type is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
-                throw new ArgumentException($"Only a face, edge or vertex can be picked, not a {TopoUtil.KindName(pick)}", nameof(picked));
+                throw new LayerArgumentException($"Only a face, edge or vertex can be picked, not a {TopoUtil.KindName(pick)}", nameof(picked));
         var of = picked[0].Type;
         int mixed = picked.FindIndex(p => p.Type != of);
         if (mixed >= 0)
-            throw new ArgumentException(
+            throw new LayerArgumentException(
                 $"The picks must be all faces, all edges or all vertices, not both a {of.ToString().ToLowerInvariant()} and a {picked[mixed].Type.ToString().ToLowerInvariant()}",
                 nameof(picked));
-        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
-        ArgumentOutOfRangeException.ThrowIfNegative(maxSteps);
+        LayerArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        LayerArgumentOutOfRangeException.ThrowIfNegative(maxSteps);
 
         var all = new Selector(of, []).Apply(shape).Value;
         var index = new Dictionary<Shape, int>(all.Count, ShapeComparer.Same);
@@ -577,10 +625,18 @@ public sealed class Selector : IEquatable<Selector>
         foreach (var pick in wanted)
             targets[t++] = index.TryGetValue(pick, out int at)
                 ? at
-                : throw new ArgumentException($"The {of.ToString().ToLowerInvariant()} isn't one of the shape's", nameof(picked));
+                : throw new LayerArgumentException($"The {of.ToString().ToLowerInvariant()} isn't one of the shape's", nameof(picked));
         Array.Sort(targets);
 
         var found = new List<Selector>();
+        // A tag on exactly the picks first (decision 3403); never one the object would refuse
+        if (shape is ModelShape model && model.TagsHere is { } tags)
+            foreach (var tag in tags.Placed.Keys)
+                if (found.Count < count && model.TryTagged(tag, of, out var tagged, out _)
+                    && tagged.Count == wanted.Count && wanted.SetEquals(tagged))
+                    found.Add(new Selector(of, [new Tagged(tag)]));
+        if (found.Count == count)
+            return found;
         foreach (var steps in new Search(all, targets).Run(maxSteps))
         {
             var selector = new Selector(of, steps);

@@ -36,6 +36,6 @@ public class KernelTests
         Assert.True(Kerf.Engine.Foundation.Refusal.IsFailure(e!));
         Assert.Equal("engine.construction-error", Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e!).Code.Value);
         // An argument refused is the caller's (decision 3034)
-        Assert.Equal(Whose.NotKerfs, Kerf.Diagnostic.Whose(e!));
+        Assert.Equal(Whose.Caller, Kerf.Diagnostic.Whose(e!));
     }
 }

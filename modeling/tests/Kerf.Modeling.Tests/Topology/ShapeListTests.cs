@@ -402,7 +402,7 @@ public class ShapeListTests
     public void TopologicalDistanceRequiresTopoParent()
     {
         var faces = TwoRects();
-        Assert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(default(Compound), faces[0]));
+        KerfAssert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(default(Compound), faces[0]));
     }
 
     [Fact]
@@ -410,7 +410,7 @@ public class ShapeListTests
     {
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var orphan = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
-        Assert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box, [box.Faces()[0], orphan]));
+        KerfAssert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box, [box.Faces()[0], orphan]));
     }
 
     [Fact]
@@ -418,7 +418,7 @@ public class ShapeListTests
     {
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         ShapeList<Shape> mixed = [box.Faces()[0], box.Edges()[0]];
-        Assert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box, mixed));
+        KerfAssert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box, mixed));
     }
 
     [Fact]
@@ -427,13 +427,13 @@ public class ShapeListTests
         var box1 = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var box2 = global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(2, 0, 0))).Value.Shape;
 
-        var e = Assert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box1, Array.Empty<Face>()));
+        var e = KerfAssert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box1, Array.Empty<Face>()));
         Assert.Contains("empty object", e.Message);
 
-        e = Assert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box1, Compound.Create(((IEnumerable<Solid>)[box1, box2]).Select(shape => ((IShape)shape).AsShape()))));
+        e = KerfAssert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box1, Compound.Create(((IEnumerable<Solid>)[box1, box2]).Select(shape => ((IShape)shape).AsShape()))));
         Assert.Contains("not supported", e.Message);
 
-        e = Assert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box1, [box1.Faces()[0], box2.Faces()[0]]));
+        e = KerfAssert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box1, [box1.Faces()[0], box2.Faces()[0]]));
         Assert.Contains("the parent shape", e.Message);
     }
 
@@ -444,13 +444,13 @@ public class ShapeListTests
         var box2 = global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(2, 0, 0))).Value.Shape;
         var key = TopologyUtils.TopoDistanceTo(box1, [(Shape)box1.Faces()[0]]);
 
-        var e = Assert.Throws<ArgumentException>(() => key(box1.Edges()[0]));
+        var e = KerfAssert.Throws<ArgumentException>(() => key(box1.Edges()[0]));
         Assert.Contains("same type", e.Message);
 
-        e = Assert.Throws<ArgumentException>(() => key(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value));
+        e = KerfAssert.Throws<ArgumentException>(() => key(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value));
         Assert.Contains("the parent shape", e.Message);
 
-        e = Assert.Throws<ArgumentException>(() => key(box2.Faces()[0]));
+        e = KerfAssert.Throws<ArgumentException>(() => key(box2.Faces()[0]));
         Assert.Contains("the parent shape", e.Message);
     }
 

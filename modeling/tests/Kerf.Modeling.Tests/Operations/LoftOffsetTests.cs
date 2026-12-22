@@ -10,7 +10,7 @@ using Kerf.Modeling;
 public class LoftOffsetTests
 {
     private static Part SquareToCircle() =>
-        Loft([(Kerf.Topology.Shape)(Frame3D.XY * new Rectangle(10, 10)), (Kerf.Topology.Shape)(Frame3D.XY.Offset(10) * new Circle(4))]).Value;
+        Loft([(Kerf.Topology.Shape)(Frame3D.XY * new Rectangle(10, 10)), (Kerf.Topology.Shape)(Frame3D.XY.Offset(10) * new Circle(4))]).Value.Part;
 
     [Theory]
     [InlineData(0.02)]

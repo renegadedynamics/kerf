@@ -30,7 +30,7 @@ public class CurveObjectTests
         var l5 = new Polyline(new Point3D(0.2469, 0.6267, 0), new Point3D(0.225, 0.6781, 0), new Point3D(0.1369, 0.5835, 0));
         var a4 = new ThreePointArc(l4.PositionAt(1), ((l4.PositionAt(1).ToVector() + l5.PositionAt(0).ToVector()) * 0.5 + V(-0.002, -0.002)).ToPoint(), l5.PositionAt(0));
         var l6 = new Polyline(new Point3D(0.1138, 0.5954, 0), new Point3D(0.1562, 0.8146, 0), new Point3D(0.0881, 0.7752, 0));
-        var s1 = new Spline([l5.PositionAt(1), l6.PositionAt(0)], tangents: [l5.TangentAt(1), l6.TangentAt(0)], tangentScalars: [2, 2]);
+        var s1 = new Spline([new SplinePoint(l5.PositionAt(1)) { Tangents = [new SplineTangent.Along(l5.TangentAt(1))], Weight = 2 }, new SplinePoint(l6.PositionAt(0)) { Tangents = [new SplineTangent.Along(l6.TangentAt(0))], Weight = 2 }]);
         var l7 = new Line(new Point3D(0.0692, 0.7808, 0), new Point3D(0.0000, 0.9167, 0));
         var a5 = new TangentArc(l6.PositionAt(1), l7.PositionAt(0), tangent: l6.TangentAt(1));
         Shape[] outline = [l1, l2, a1, l3, a2, l4, a3, l5, a4, l6, s1, l7, a5];
@@ -44,11 +44,11 @@ public class CurveObjectTests
     public void ThreeD()
     {
         // 3D lines with a helix
-        var powerup = new Spline([new Point3D(0, 0, 0), new Point3D(50, 0, 50), new Point3D(100, 0, 0)], tangents: [new Vector3D(1, 0, 0), new Vector3D(1, 0, 0)], tangentScalars: [0.5, 2]);
+        var powerup = new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))], Weight = 0.5 }, new Point3D(50, 0, 50), new SplinePoint(new Point3D(100, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))], Weight = 2 }]);
         var corner = new RadiusArc(powerup.PositionAt(1), new Point3D(100, 60, 0), -30);
         var screw = new Helix(75, 150, 15, center: new Point3D(75, 40, 15), direction: new Vector3D(-1, 0, 0));
-        var s1 = new Spline([corner.PositionAt(1), screw.PositionAt(0)], tangents: [corner.TangentAt(1), screw.TangentAt(0)]);
-        var s2 = new Spline([screw.PositionAt(1), new Point3D(-100, 30, 10), powerup.PositionAt(0)], tangents: [screw.TangentAt(1), powerup.TangentAt(0)]);
+        var s1 = new Spline([new SplinePoint(corner.PositionAt(1)) { Tangents = [new SplineTangent.Along(corner.TangentAt(1))] }, new SplinePoint(screw.PositionAt(0)) { Tangents = [new SplineTangent.Along(screw.TangentAt(0))] }]);
+        var s2 = new Spline([new SplinePoint(screw.PositionAt(1)) { Tangents = [new SplineTangent.Along(screw.TangentAt(1))] }, new Point3D(-100, 30, 10), new SplinePoint(powerup.PositionAt(0)) { Tangents = [new SplineTangent.Along(powerup.TangentAt(0))] }]);
         var rollerCoaster = Operations.ConnectEdges([powerup, corner, screw, s1, s2]).Value[0];
         // Python's 678.9785865257071 is of the objects built in a BuildLine, and agrees; built directly, Python gave 678.99108, too few Gauss points (decision 1768)
         Check.AlmostEqual(678.9785864926869, rollerCoaster.Length, 5);
@@ -75,7 +75,7 @@ public class CurveObjectTests
         Assert.Single(spline.Edges());
         Check.AlmostEqual(new Point3D(0, 0, 0), spline.StartPoint(), 5);
         Check.AlmostEqual(new Point3D(2, 0, 0), spline.EndPoint(), 5);
-        Assert.Throws<ArgumentException>(() => new BSpline(controlPoints, knots: [], degree: 2));
+        KerfAssert.Throws<ArgumentException>(() => new BSpline(controlPoints, knots: [], degree: 2));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class CurveObjectTests
         Check.AlmostEqual(l5.TangentAt(p1), l6.TangentAt(p2) * -1, 5);
 
         var l9 = new EllipticalCenterArc(new Point3D(15, 0, 0), 10, 5, startAngle: Angle.FromDegrees(90), sweepAngle: Angle.FromDegrees(180));
-        Assert.Throws<ArgumentException>(() => new DoubleTangentArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), l9, keep: Keep.Both));
+        KerfAssert.Throws<ArgumentException>(() => new DoubleTangentArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), l9, keep: Keep.Both));
         Assert.Throws<ModelingException>(() => new DoubleTangentArc(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), l9));
 
         var l11 = new Line(new Point3D(10, 0, 0), new Point3D(20, 0, 0));
@@ -120,7 +120,7 @@ public class CurveObjectTests
         Check.AlmostEqual(new Point3D(0, 0, 0), b.Edge.ArcCenter!.Value, 5);
         Check.AlmostEqual(new Point3D(0, -1, 0), b.PositionAt(1), 5);
 
-        var e = Assert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 5, 3, Angle.FromDegrees(90)));
+        var e = KerfAssert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 5, 3, Angle.FromDegrees(90)));
         Assert.Contains("a start angle or a major axis direction", e.Message);
 
         var c = new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, Angle.FromDegrees(-45), startAngle: Angle.FromDegrees(45));
@@ -338,9 +338,9 @@ public class CurveObjectTests
         Assert.Equal(3, p.Edges().Where(GeometryKind.Circle).Count);
         Assert.Equal(4, p.Edges().Where(GeometryKind.Line).Count);
 
-        Assert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], radii: [1, 2, 3, 4], close: false));
-        Assert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], radius: -1, close: true));
-        Assert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], radii: [1, 2], close: true));
+        KerfAssert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], radii: [1, 2, 3, 4], close: false));
+        KerfAssert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], radius: -1, close: true));
+        KerfAssert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], radii: [1, 2], close: true));
 
         p = new FilletPolyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], radii: [1, 2, 3, 4], close: true);
         Assert.Equal(8, p.Edges().Count);
@@ -353,8 +353,8 @@ public class CurveObjectTests
         Assert.Equal(4, p.Edges().Where(GeometryKind.Line).Count);
         Check.IsShape(p);
 
-        Assert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0)], radius: 0.1));
-        Assert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], radius: -1));
+        KerfAssert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0)], radius: 0.1));
+        KerfAssert.Throws<ArgumentException>(() => new FilletPolyline([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], radius: -1));
 
         // Middle corner radius 0: the current fillet is null
         p = new FilletPolyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(20, 10, 0)], radii: [0, 1], close: false);
@@ -485,7 +485,7 @@ public class CurveObjectTests
         Check.AlmostEqual(a5.PositionAt(1), d5.PositionAt(1), 5);
         Check.AlmostEqual(new Point3D(Math.Sqrt(3), 0, 1), (Frame3D.XZ * a5).PositionAt(1), 5);
 
-        Assert.Throws<ArgumentException>(() => new PolarLine(new Point3D(0, 0, 0), 1));
+        KerfAssert.Throws<ArgumentException>(() => new PolarLine(new Point3D(0, 0, 0), 1));
     }
 
     [Fact]
@@ -621,11 +621,11 @@ public class CurveObjectTests
     [Fact]
     public void ErrorConditions()
     {
-        Assert.Throws<ArgumentException>(() => new Line([new Point3D(0, 0, 0)]));   // two points needed
-        Assert.Throws<ArgumentException>(() => new Polyline(new Point3D(0, 0, 0)));   // two points needed
+        KerfAssert.Throws<ArgumentException>(() => new Line([new Point3D(0, 0, 0)]));   // two points needed
+        KerfAssert.Throws<ArgumentException>(() => new Polyline(new Point3D(0, 0, 0)));   // two points needed
         Assert.Throws<ModelingException>(() => new RadiusArc(new Point3D(0, 0, 0), new Point3D(1, 0, 0), 0.1));   // radius too small
-        Assert.Throws<ArgumentException>(() => new TangentArc([new Point3D(0, 0, 0)], tangent: new Vector3D(1, 1, 0)));   // two points needed
-        Assert.Throws<ArgumentException>(() => new ThreePointArc([new Point3D(0, 0, 0), new Point3D(1, 1, 0)]));   // three points needed
+        KerfAssert.Throws<ArgumentException>(() => new TangentArc([new Point3D(0, 0, 0)], tangent: new Vector3D(1, 1, 0)));   // two points needed
+        KerfAssert.Throws<ArgumentException>(() => new ThreePointArc([new Point3D(0, 0, 0), new Point3D(1, 1, 0)]));   // three points needed
     }
 
     // ---- test_algebra.py ----
@@ -698,6 +698,6 @@ public class CurveObjectTests
         Assert.Equal(2, vertices.Count);
         Check.TupleAlmostEqual([0.5, 0.5, 0.0], Check.Of(vertices[0].Point), 6);
         Check.TupleAlmostEqual([1.0, 1.0, 0.0], Check.Of(vertices[1].Point), 6);
-        Assert.Throws<ArgumentException>(() => rectangle - line);
+        KerfAssert.Throws<ArgumentException>(() => rectangle - line);
     }
 }

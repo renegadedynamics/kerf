@@ -47,7 +47,9 @@ public class ReliabilityTests
     // 2179); a 2D intersection there lost its crossings after one failed solve (upstream 3270746444), most likely a solve
     // that failed on Windows' arithmetic alone. Since kernel decision 2964 ChFi3d builds it itself on all three, valid, its contacts at the length:
     // 740.85236, the figure Linux and macOS gave. The limit is raised as the construction may still run on a loaded machine
-    // (kernel decision 2185)
+    // (kernel decision 2185). That figure was the faces' alone: ChFi3d's edges at the top corners grew to 3.9e-4 (40 of 57
+    // past 1e-7), and the faces' figure moved by 7.3e-4 with the point it was taken about. Closed on the edges' curves
+    // (kernel decision 3407) it is 740.85258 about every point, as Kerf's own construction made it (740.8526)
     [Fact]
     public void A_lofts_chamfer_is_built_by_ChFi3d_on_every_platform()
     {
@@ -56,7 +58,7 @@ public class ReliabilityTests
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Kerf.Topology.Shape chamfered = (Kerf.Topology.Shape)made.Value!;
         Assert.True(Kerf.Healing.HealingOperations.Validate(chamfered).IsValid);
-        Assert.Equal(740.85236, chamfered.Volume, 5);
+        Assert.Equal(740.85258, chamfered.Volume, 5);
     }
 
     // The loft's chamfer at 0.0105, with a limit of a second: the layer's failure names the limit and how to change it, and
@@ -90,23 +92,23 @@ public class ReliabilityTests
     {
         Part box = new Box(10, 10, 10);
         Kerf.Topology.Shape shape = box;
-        Assert.Throws<ArgumentOutOfRangeException>(() => Ops.Chamfer(shape, shape.Edges(), 1, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Ops.Chamfer(shape, shape.Edges(), 1, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
     }
 
     private static Kerf.Topology.Shape Loft() =>
-        Ops.Loft([(Kerf.Topology.Shape)(Frame3D.XY * new Rectangle(10, 10)), (Kerf.Topology.Shape)(Frame3D.XY.Offset(10) * new Circle(4))]).Value;
+        KernelLoft.Of([Frame3D.XY * new Rectangle(10, 10), Frame3D.XY.Offset(10) * new Circle(4)]);
 
     [Theory]
     [InlineData(2_000_000_000)]
     [InlineData(PlacementList.MaxCount + 1)]
     public void APatternTooLargeToBeMeantIsRefused(int count) =>
-        Assert.Throws<ArgumentException>(() => new PolarPlacements(10, count));
+        KerfAssert.Throws<ArgumentException>(() => new PolarPlacements(10, count));
 
     [Fact]
     public void APatternOfManyRowsIsRefusedBeforeItsCountOverflows()
     {
-        Assert.Throws<ArgumentException>(() => new GridPlacements(1, 1, 100_000, 100_000));
-        Assert.Throws<ArgumentException>(() => new HexPlacements(1, 100_000, 100_000));
+        KerfAssert.Throws<ArgumentException>(() => new GridPlacements(1, 1, 100_000, 100_000));
+        KerfAssert.Throws<ArgumentException>(() => new HexPlacements(1, 100_000, 100_000));
         Assert.Equal(100, new GridPlacements(1, 1, 10, 10).Count);
     }
 
@@ -115,7 +117,7 @@ public class ReliabilityTests
     public void A_fillet_that_cannot_fit_a_pipe_still_fails_and_a_small_one_works()
     {
         var path = new Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 10), new Point3D(20, 10, 20), new Point3D(20, 20, 30));
-        Shape pipe = Ops.Sweep(Frame3D.XY * new Circle(1), (Shape)path).Value;
+        Shape pipe = Ops.Sweep(Frame3D.XY * new Circle(1), path).Value.Shape;
         Assert.False(Ops.Fillet(pipe, pipe.Edges(), 0.72).IsSuccess);
         Assert.True(Ops.Fillet(pipe, pipe.Edges(), 0.1).IsSuccess);
     }

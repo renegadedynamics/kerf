@@ -14,7 +14,7 @@ namespace Kerf.Engine.Booleans.Api;
 /// <para>
 /// OCCT derives from BRepBuilderAPI_MakeShape and, protected, from BOPAlgo_Options, and re-exposes the options with
 /// <c>using</c>. C# has one base class, so the algorithm holds a <see cref="Options"/> (decisions 627,
-/// 6182) and forwards OCCT's re-exposed members to it; the derived classes reach the fields through
+/// 639) and forwards OCCT's re-exposed members to it; the derived classes reach the fields through
 /// <see cref="_options"/>.
 /// </para>
 /// <para>

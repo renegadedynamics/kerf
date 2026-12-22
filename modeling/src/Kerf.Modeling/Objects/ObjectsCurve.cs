@@ -26,7 +26,7 @@ public abstract class BaseWireObject : Curve
     /// <exception cref="ArgumentNullException"><paramref name="line"/> is null.</exception>
     public static implicit operator Wire(BaseWireObject line)
     {
-        ArgumentNullException.ThrowIfNull(line);
+        LayerArgumentNullException.ThrowIfNull(line);
         return line.Wire;
     }
 }
@@ -47,7 +47,7 @@ public abstract class BaseEdgeObject : Curve
     /// <exception cref="ArgumentNullException"><paramref name="line"/> is null.</exception>
     public static implicit operator Edge(BaseEdgeObject line)
     {
-        ArgumentNullException.ThrowIfNull(line);
+        LayerArgumentNullException.ThrowIfNull(line);
         return line.Edge;
     }
 }
@@ -62,6 +62,11 @@ public readonly struct CurveExtent
 
     // The shape, axis, placement, plane or point; read outside Kerf through Kind and TryGet (decision 3112)
     internal object Target { get; }
+
+    /// <summary>The limit, refusing a <c>default</c> extent, which holds none: the caller's to check, as <see cref="Kind"/> says.</summary>
+    /// <exception cref="ArgumentException">The extent is <c>default</c>.</exception>
+    internal object Held(string paramName) =>
+        Target ?? throw new LayerArgumentException("This CurveExtent is default and holds no limit: make one from a shape, point, placement, plane or axis.", paramName);
 
     /// <summary>What the limit is: a shape (an object's too), a point, a placement, a plane or an axis.</summary>
     /// <exception cref="InvalidOperationException">The extent is <c>default</c>, which holds nothing.</exception>
@@ -164,6 +169,7 @@ internal static class CurveObjects
     internal static Edge? OpenConicToLimit(Func<double, double, Edge> makeArc, Func<double, (double Low, double High)> angleRange,
                                            Point3D origin, double size, double startAngle, CurveExtent limit)
     {
+        limit.Held("arcExtent");
         if (limit.Target is Axis3D or Frame3D)
         {
             // Neither has an extent, so stand-ins of growing size are searched
@@ -295,7 +301,7 @@ public class Airfoil : BaseWireObject
         var s = value.Replace("NACA", "", StringComparison.OrdinalIgnoreCase).Trim();
         if (s.Split('.', 2)[0] is not { Length: 4 } digits || !digits.All(char.IsAsciiDigit)
             || s.Contains('.') && (s.Split('.', 2)[1] is not { Length: > 0 } fraction || !fraction.All(char.IsAsciiDigit)))
-            throw new ArgumentException($"\"{value}\" isn't a NACA 4-digit code, such as 2412 or 2412.5.", nameof(value));
+            throw new LayerArgumentException($"\"{value}\" isn't a NACA 4-digit code, such as 2412 or 2412.5.", nameof(value));
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         if (s.Contains('.'))
         {
@@ -370,11 +376,11 @@ public class Bezier : BaseEdgeObject
     private static Edge BezierEdge(IReadOnlyList<Point3D> controlPoints, IReadOnlyList<double>? weights = null)
     {
         if (controlPoints.Count < 2)
-            throw new ArgumentException("Give at least two control points, the start and the end.");
+            throw new LayerArgumentException("Give at least two control points, the start and the end.");
         if (controlPoints.Count > 25)
-            throw new ArgumentException("The maximum number of control points is 25");
+            throw new LayerArgumentException("The maximum number of control points is 25");
         if (weights is { Count: > 0 } && weights.Count != controlPoints.Count)
-            throw new ArgumentException("Give a weight for each control point.");
+            throw new LayerArgumentException("Give a weight for each control point.");
         var poles = EdgeExtensions.PointArray(controlPoints);
         BezierCurve3D curve;
         if (weights is { Count: > 0 })
@@ -405,11 +411,11 @@ public class Bezier : BaseEdgeObject
     {
         // The kernel's checks, made before building, so they stay argument errors (decision 2008)
         if (controlPoints.Count < 2)
-            throw new ArgumentException("Give at least two control points, the start and the end.");
+            throw new LayerArgumentException("Give at least two control points, the start and the end.");
         if (controlPoints.Count > 25)
-            throw new ArgumentException("The maximum number of control points is 25");
+            throw new LayerArgumentException("The maximum number of control points is 25");
         if (weights is { Count: > 0 } && weights.Count != controlPoints.Count)
-            throw new ArgumentException("Give a weight for each control point.");
+            throw new LayerArgumentException("Give a weight for each control point.");
         return Failures.Building(() => "Bézier curve", () => BezierEdge(controlPoints, weights));
     }
 
@@ -441,21 +447,23 @@ public class BlendCurve : BaseEdgeObject
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
-                                          (double Start, double End)? tangentScalars = null) =>
-        Failures.Try(() => new BlendCurve(curve0, curve1, continuity, endPoints, tangentScalars));
+                                          (double Start, double End)? weights = null) =>
+        Failures.Try(() => new BlendCurve(curve0, curve1, continuity, endPoints, weights));
 
     /// <summary>
     /// A blend from <paramref name="curve0"/> to <paramref name="curve1"/>, joining <paramref name="endPoints"/> (each the
     /// start or end of its curve; by default the closest pair of ends) with the first derivatives scaled by
-    /// <paramref name="tangentScalars"/> (by default 1) to adjust the blend's tension.
+    /// <paramref name="weights"/> (by default 1) to adjust the blend's tension. A weight here is a tangent's length scale,
+    /// as <see cref="SplinePoint.Weight"/> is: it multiplies the edge's derivative at that end. It is not a NURBS
+    /// (rational) weight, as <see cref="Bezier"/>'s and <see cref="BSpline"/>'s weights are.
     /// </summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: an end point isn't at the start or end of its curve; or the blend
     /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
-                      (double Start, double End)? tangentScalars = null)
-        : base(() => Failures.Building(() => "blend curve", Blend(curve0, curve1, ContinuityLevels.Checked(continuity, nameof(continuity)), endPoints, tangentScalars ?? (1.0, 1.0))))
+                      (double Start, double End)? weights = null)
+        : base(() => Failures.Building(() => "blend curve", Blend(curve0, curve1, ContinuityLevels.Checked(continuity, nameof(continuity)), endPoints, weights ?? (1.0, 1.0))))
     {
     }
 
@@ -529,7 +537,7 @@ public class BSpline : BaseEdgeObject
     {
         var knotList = knots.ToList();
         if (knotList.Count == 0)
-            throw new ArgumentException("B-spline requires at least one knot");
+            throw new LayerArgumentException("B-spline requires at least one knot");
         var uniqueKnots = new List<double> { knotList[0] };
         var multiplicities = new List<int> { 1 };
         foreach (var knot in knotList.Skip(1))
@@ -573,7 +581,7 @@ public class BSpline : BaseEdgeObject
         // A count, checked before building so it stays an argument error; whether the knots, degree and poles agree is
         // found while building (knots within the tolerance are one), so that is a ModelingException (decision 2008)
         if (knots.Count == 0)
-            throw new ArgumentException("B-spline requires at least one knot");
+            throw new LayerArgumentException("B-spline requires at least one knot");
         return Failures.Building(() => "B-spline", () => BSplineEdge(controlPoints, knots, degree, weights, periodic));
     }
 }
@@ -616,7 +624,7 @@ public class CenterArc : BaseEdgeObject
     /// (<see cref="Make(Point3D, double, Angle, CurveExtent)"/> gives the same as a result).
     /// </exception>
     public CenterArc(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent)
-        : base(() => Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, arcExtent)))
+        : base(() => { arcExtent.Held("arcExtent"); return Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, arcExtent)); })
     {
     }
 
@@ -660,7 +668,7 @@ public class ConstrainedArcs : BaseCurveObject
     private static ShapeList<Edge> Arcs(Tangent first, double radius, Tangent centerOn)
     {
         if (radius <= 0)
-            throw new ArgumentException("radius must be > 0.0");
+            throw new LayerArgumentException("radius must be > 0.0");
         return ConstrainedSolvers.TanOnRadArcs(first.Resolved(), centerOn.Resolved(), radius);
     }
 
@@ -684,7 +692,7 @@ public class ConstrainedArcs : BaseCurveObject
     private static ShapeList<Edge> Arcs(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short)
     {
         if (radius <= 0)
-            throw new ArgumentException("radius must be > 0.0");
+            throw new LayerArgumentException("radius must be > 0.0");
         return ConstrainedSolvers.TwoTanRadArcs(EdgeExtensions.Sorted(first, second), radius, sagitta);
     }
 
@@ -778,7 +786,7 @@ public class ConstrainedArcs : BaseCurveObject
     {
         var selected = selector is null ? [.. edges] : selector(edges)?.ToList();
         if (selected is null || !selected.Any())
-            throw new ArgumentException("The selector must return edges, not null.");
+            throw new LayerArgumentException("The selector must return edges, not null.");
         return new Curve(selected);
     }
 }
@@ -805,7 +813,7 @@ public class ConstrainedLines : BaseCurveObject
     {
         var sorted = EdgeExtensions.Sorted(first, second);
         if (sorted[0].IsPoint)
-            throw new ArgumentException("Internal error - 1st tangency can't be an Axis | point");
+            throw new LayerArgumentException("A line tangent to two things needs at least one of them to be a curve: two points give a line through them, not a tangent one.", "first");
         return ConstrainedSolvers.TwoTanLines(sorted[0], sorted[1]);
     }
 
@@ -820,6 +828,7 @@ public class ConstrainedLines : BaseCurveObject
         Failures.Try(() => new ConstrainedLines(first, second, selector));
 
     /// <summary>The lines tangent to two curves, or to a curve and through a point.</summary>
+    /// <exception cref="ArgumentException">Both are points: there is no curve to be tangent to.</exception>
     public ConstrainedLines(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
         : base(() => ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, second)), selector))
     {
@@ -890,9 +899,9 @@ public class DoubleTangentArc : BaseEdgeObject
 
     private static Edge BuildShape(Point3D arcPoint, Vector3D tangent, IShape1D other, Keep keep)
     {
-        ArgumentNullException.ThrowIfNull(other);
+        LayerArgumentNullException.ThrowIfNull(other);
         if (keep is not (Keep.Top or Keep.Bottom))
-            throw new ArgumentException($"Only the TOP or BOTTOM options are supported not {keep}");
+            throw new LayerArgumentException($"Only the TOP or BOTTOM options are supported not {keep}");
         return Failures.Building(() => "double tangent arc", () => Build(arcPoint, tangent, other, keep));
     }
 
@@ -977,7 +986,7 @@ public class EllipticalCenterArc : BaseEdgeObject
     /// as a result).
     /// </exception>
     public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(() => Failures.Building(() => "elliptical arc", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(() => { arcExtent.Held("arcExtent"); return Failures.Building(() => "elliptical arc", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)); })
     {
     }
 
@@ -1024,7 +1033,7 @@ public class EllipticalStartArc : BaseEdgeObject
                              Vector3D? majorAxisDir)
     {
         if (startAngle is null && majorAxisDir is null)
-            throw new ArgumentException("Give a start angle or a major axis direction.");
+            throw new LayerArgumentException("Give a start angle or a major axis direction.");
         return Failures.Building(() => "elliptical arc", () => Build(startPoint, startTangent, xRadius, yRadius, arcSize, startAngle, majorAxisDir));
     }
 
@@ -1064,7 +1073,7 @@ public class EllipticalStartArc : BaseEdgeObject
             angle = rad * Constants.RadToDeg;
         }
         else
-            throw new ArgumentException("Give a start angle or a major axis direction.");
+            throw new LayerArgumentException("Give a start angle or a major axis direction.");
 
         var plane = Frame3D.At(origin, xDir, normal);
         return ShapeBuilders.EllipticalEdge(xRadius, yRadius, plane, Angle.FromDegrees(angle), Angle.FromDegrees(angle + arcSize), CurveObjects.DirectionOf(arcSize));
@@ -1127,7 +1136,7 @@ public class ParabolicCenterArc : BaseEdgeObject
     /// result).
     /// </exception>
     public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(() => Failures.Building(() => "arc of parabola", () => BuildShape(vertex, focalLength, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(() => { arcExtent.Held("arcExtent"); return Failures.Building(() => "arc of parabola", () => BuildShape(vertex, focalLength, startAngle.Degrees, arcExtent, rotation.Degrees)); })
     {
     }
 
@@ -1219,7 +1228,7 @@ public class HyperbolicCenterArc : BaseEdgeObject
     /// as a result).
     /// </exception>
     public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(() => Failures.Building(() => "arc of hyperbola", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(() => { arcExtent.Held("arcExtent"); return Failures.Building(() => "arc of hyperbola", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)); })
     {
     }
 
@@ -1276,11 +1285,11 @@ public class Helix : BaseEdgeObject
     private static Edge? Checked(double pitch, double height, double radius, Angle coneAngle)
     {
         if (!(pitch > 0) || !double.IsFinite(pitch))
-            throw new ArgumentOutOfRangeException(nameof(pitch), pitch, $"A helix's pitch must be above 0 and finite; it was {pitch}.");
+            throw new LayerArgumentOutOfRangeException(nameof(pitch), pitch, $"A helix's pitch must be above 0 and finite; it was {pitch}.");
         if (!(height > 0) || !double.IsFinite(height))
-            throw new ArgumentOutOfRangeException(nameof(height), height, $"A helix's height must be above 0 and finite; it was {height}.");
+            throw new LayerArgumentOutOfRangeException(nameof(height), height, $"A helix's height must be above 0 and finite; it was {height}.");
         if (!double.IsFinite(radius) || radius < 0 || (radius == 0 && coneAngle.Degrees == 0))
-            throw new ArgumentOutOfRangeException(nameof(radius), radius,
+            throw new LayerArgumentOutOfRangeException(nameof(radius), radius,
                 $"A helix's radius must be finite and above 0 (at least 0 on a cone, which grows from it); it was {radius}.");
         return null;
     }
@@ -1335,16 +1344,16 @@ public class FilletPolyline : BaseWireObject
             points.RemoveAt(points.Count - 1);
         }
         if (points.Count < 2)
-            throw new ArgumentException("FilletPolyline requires two or more pts");
+            throw new LayerArgumentException("A filleted polyline needs at least two points.", nameof(points));
 
         var openEnds = close ? 0 : 1;
         if (radii is null)
             radii = [.. Enumerable.Repeat(radius, points.Count)];
         else if (radii.Count != points.Count - openEnds * 2)
-            throw new ArgumentException($"radius list length ({radii.Count}) must match angle count ({points.Count - openEnds * 2})");
+            throw new LayerArgumentException($"radius list length ({radii.Count}) must match angle count ({points.Count - openEnds * 2})");
         foreach (var r in radii)
             if (r < 0)
-                throw new ArgumentException($"radius {r} must be non-negative");
+                throw new LayerArgumentException($"radius {r} must be non-negative");
         return Failures.Building(() => "fillet polyline", () => Build(points, radii, close, openEnds));
     }
 
@@ -1460,7 +1469,7 @@ public class TangentRadiusArc : BaseEdgeObject
     /// (<see cref="Make(Point3D, Vector3D, double, CurveExtent)"/> gives the same as a result).
     /// </exception>
     public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent)
-        : this(start, () => Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, 360, arcExtent)))
+        : this(start, () => { arcExtent.Held("arcExtent"); return Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, 360, arcExtent)); })
     {
     }
 
@@ -1554,7 +1563,7 @@ public class Line : BaseEdgeObject
     private static (Point3D, Point3D) TwoPoints(IEnumerable<Point3D> points)
     {
         var list = points.ToList();
-        return list.Count == 2 ? (list[0], list[1]) : throw new ArgumentException("Line requires two pts");
+        return list.Count == 2 ? (list[0], list[1]) : throw new LayerArgumentException($"A line through points needs exactly two, not {list.Count}.", nameof(points));
     }
 }
 
@@ -1647,13 +1656,13 @@ public class PolarLine : BaseEdgeObject
         }
         if (angle is { } a)
             return (new Vector3D(1, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(a)), a);
-        throw new ArgumentException("Give an angle or a direction.");
+        throw new LayerArgumentException("Give an angle or a direction.");
     }
 
     private static Edge BuildShape(Point3D start, double length, double? angle, Vector3D? direction, LengthMode lengthMode)
     {
         if (angle is null && direction is null)
-            throw new ArgumentException("Give an angle or a direction.");
+            throw new LayerArgumentException("Give an angle or a direction.");
         return Failures.Building(() => "line", () => Build(start, length, angle, direction, lengthMode));
     }
 
@@ -1672,12 +1681,15 @@ public class PolarLine : BaseEdgeObject
     private static Edge BuildShape(Point3D start, CurveExtent limit, double? angle, Vector3D? direction)
     {
         if (angle is null && direction is null)
-            throw new ArgumentException("Give an angle or a direction.");
+            throw new LayerArgumentException("Give an angle or a direction.");
+        // Refused before the build, which makes the layer's argument exceptions its failure
+        limit.Held("lengthExtent");
         return Failures.Building(() => "line", () => Build(start, limit, angle, direction));
     }
 
     private static Edge Build(Point3D start, CurveExtent limit, double? angle, Vector3D? direction)
     {
+        limit.Held("lengthExtent");
         var (dir, _) = Direction(angle, direction);
         if (limit.Target is Shape shape)
         {
@@ -1733,7 +1745,7 @@ public class Polyline : BaseWireObject
     private static Wire BuildShape(List<Point3D> points, bool close)
     {
         if (points.Count < 2)
-            throw new ArgumentException("Polyline requires two or more pts");
+            throw new LayerArgumentException("A polyline needs at least two points.", nameof(points));
         return Failures.Building(() => "polyline", () => Build(points, close));
     }
 
@@ -1813,63 +1825,6 @@ public class SagittaArc : BaseEdgeObject
     }
 }
 
-/// <summary>
-/// A spline through points, optionally constrained by tangents (at the ends only, or at every point) with optional
-/// scalars for their magnitude.
-/// </summary>
-public class Spline : BaseEdgeObject
-{
-    /// <summary>
-    /// <see cref="Spline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
-    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
-    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Spline&gt;</c> holds only a Spline, so
-    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
-    /// </summary>
-    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Spline> Make(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = null,
-                                      IEnumerable<double>? tangentScalars = null, bool periodic = false) =>
-        Failures.Try(() => new Spline(points, tangents, tangentScalars, periodic));
-
-    /// <summary>A spline through the points, periodic (closed) if <paramref name="periodic"/>.</summary>
-    public Spline(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = null, IEnumerable<double>? tangentScalars = null,
-                  bool periodic = false)
-        : base(() => BuildShape([.. points], tangents?.ToList(), tangentScalars?.ToList(), periodic))
-    {
-    }
-
-    /// <summary>
-    /// <see cref="Spline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
-    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
-    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Spline&gt;</c> holds only a Spline, so
-    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
-    /// </summary>
-    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Spline> Make(params Point3D[] points) =>
-        Failures.Try(() => new Spline(points));
-
-    /// <summary>A spline through the points.</summary>
-    public Spline(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
-
-    private static Edge BuildShape(List<Point3D> points, List<Vector3D>? tangents, List<double>? scalars, bool periodic)
-    {
-        // The kernel's checks of the counts, made before building, so they stay argument errors (decision 2008)
-        if (points.Count < 2)
-            throw new ArgumentException("Interpolation needs at least two points.", nameof(points));
-        if (tangents is { Count: > 0 } && !(tangents.Count == 2 && points.Count != 2) && tangents.Count != points.Count)
-            throw new ArgumentException("There must be one tangent for each interpolation point, or just two end point tangents. "
-                                        + $"Tangent count: {tangents.Count}, point count: {points.Count}");
-        return Failures.Building(() => "spline", () => Build(points, tangents, scalars, periodic));
-    }
-
-    private static Edge Build(List<Point3D> points, List<Vector3D>? tangents, List<double>? scalars, bool periodic)
-    {
-        var unitTangents = tangents is { Count: > 0 } ? tangents.Select(t => t.Normalized()).ToList() : null;
-        var tangentScalars = tangents is not null && scalars is null ? [.. Enumerable.Repeat(1.0, tangents.Count)] : scalars ?? [];
-        List<Vector3D?>? scaled = unitTangents is null ? null : [.. unitTangents.Zip(tangentScalars, (t, s) => (Vector3D?)(t * s))];
-        return ShapeBuilders.SplineEdge(points, scaled, periodic, scale: scalars is null);
-    }
-}
-
 /// <summary>A circular arc between two points with a tangent at the first (or, flipping the arc, at the last).</summary>
 public class TangentArc : BaseEdgeObject
 {
@@ -1915,7 +1870,7 @@ public class TangentArc : BaseEdgeObject
     internal static List<Point3D> Points(IEnumerable<Point3D> points, int count, string message)
     {
         var list = points.ToList();
-        return list.Count == count ? list : throw new ArgumentException(message);
+        return list.Count == count ? list : throw new LayerArgumentException(message);
     }
 }
 
