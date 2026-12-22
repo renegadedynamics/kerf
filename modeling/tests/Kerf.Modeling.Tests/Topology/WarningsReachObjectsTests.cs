@@ -51,7 +51,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
     private static readonly string[] MustJudge =
         ["Revolve", "Loft", "Sweep", "Extrude", "CutHole", "CutCounterBoreHole", "CutCounterSinkHole", "Draft", "MeshToSolid", "Project",
          "FindRegions", "op_Addition", "op_Subtraction", "op_BitwiseAnd", "op_Multiply", "Add", "Subtract", "Intersect", "Split",
-         "BoundingBox", "Offset", "Mirror", "Scale", "Fillet", "Chamfer"];
+         "BoundingBox", "Offset", "Mirror", "Scale", "Fillet", "Chamfer", "Rib", "Web", "Pipe"];
 
     // A stand-in a member needs to make anything, where the plain one would fail: by the member's name and the parameter's
     private static bool TryOwn(MethodBase member, ParameterInfo parameter, ModelShape given, out object? value)
@@ -62,6 +62,13 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
         {
             // About an axis in the profile's plane, clear of it
             ("Revolve", "axis") => new Axis3D(new Point3D(30, 0, 0), Direction3D.UnitY),
+            // Up to a slab the profile meets half a turn round
+            ("Revolve", "target") => (Shape)(Placement.Translation(60, 0, 0) * new Box(40, 60, 2)).Shape,
+            // A line over the box given, or over a slab under the line given, filled down to it
+            ("Rib" or "Web", "part") => (Part)(Placement.Translation(0, 0, -10) * new Box(40, 40, 4)),
+            ("Rib" or "Web", "direction") => new Vector3D(0, 0, -1),
+            ("Rib", "line") => new Line(new Point3D(-3, 0, 8), new Point3D(3, 0, 8)),
+            ("Web", "lines") => new List<IShape> { new Line(new Point3D(-3, 0, 8), new Point3D(3, 0, 8)) },
             // Along a line up from the profile's plane
             ("Sweep", "path") when type == typeof(Shape) => (Shape)new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges()[0],
             ("Sweep", "path") => new List<Edge> { new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges()[0] },

@@ -41,7 +41,7 @@ public static partial class Operations
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
     public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : struct, IShape => BoundingBoxOf(Shapes(shapes));
 
-    private static Result<ModelShape> BoundingBoxOf(IEnumerable<Shape> shapes) =>
+    private static Result<ModelShape> BoundingBoxOf(IEnumerable<Shape> shapes, double? margin = null, IEnumerable<IShape>? given = null) =>
         Failures.Carrying(() =>
         {
             // Phase 5: in builder mode the objects default to the builder's object and the boxes are combined with mode
@@ -59,6 +59,7 @@ public static partial class Operations
             // back; where the geometry itself is unbounded it is misuse
             var boxes = new BoundingBox?[objectList.Count];
             var notes = new List<Diagnostic>();
+            double measured = 0;
             for (int i = 0; i < objectList.Count; i++)
             {
                 var obj = objectList[i];
@@ -68,7 +69,7 @@ public static partial class Operations
                     boxes[i] = obj.BoxWithWarnings();
                     continue;
                 }
-                if (obj.TryAs<Vertex>(out _))
+                if (margin is null && obj.TryAs<Vertex>(out _))
                     continue;
                 var box = obj.CheckedBox();
                 switch (box.Kind)
@@ -77,6 +78,7 @@ public static partial class Operations
                         break;
                     case ShapeBoxKind.Measured:
                         notes.Add(box.Reason!.WithShapes(obj));
+                        measured = Math.Max(measured, box.Tolerance);
                         break;
                     case ShapeBoxKind.Enclosure:
                         return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotKnown,
@@ -89,10 +91,21 @@ public static partial class Operations
                             $"A box needs a finite extent, and this {obj.ShapeType}'s geometry is unbounded, so its box is infinite by what it is.").WithShapes(obj));
                 }
                 boxes[i] = box.Box;
+                if (margin is { } by)
+                {
+                    // Moved in by half its least size or more, a box closes up
+                    var least = Math.Min(box.Box.Size.X, Math.Min(box.Box.Size.Y, box.Box.Size.Z));
+                    if (least + 2 * by <= Constants.Tolerance)
+                        return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.ConstructionFailed, string.Create(CultureInfo.InvariantCulture,
+                            $"A margin of {by:G6} leaves nothing of this {obj.ShapeType}'s box, {box.Box.Size.X:G6} x {box.Box.Size.Y:G6} x {box.Box.Size.Z:G6}: it must be more than {-least / 2:G6}."))
+                            .WithShapes(obj).WithValue(DiagnosticValue.Limit, -least / 2));
+                    var grow = new Vector3D(by, by, by);
+                    boxes[i] = new BoundingBox(box.Box.Minimum - grow, box.Box.Maximum + grow);
+                }
             }
 
             ModelShape built;
-            if (objectList.All(o => o.Dim == 2) && boxes.All(b => b is { } box && IsFlat(box)))
+            if (margin is null && objectList.All(o => o.Dim == 2) && boxes.All(b => b is { } box && IsFlat(box)))
                 built = new Sketch(boxes.Select(b => (Shape)FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(BoundsRectangle(b!.Value)), null, null)).ToList());
             else
             {
@@ -112,6 +125,14 @@ public static partial class Operations
                     newObjects.Add(ShapeBuilders.BoxSolid(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, Frame3D.At(bbox.Minimum)));
                 }
                 built = new Part(newObjects);
+            }
+            if (margin is not null)
+            {
+                // The box is exact, and as near the shape as the box it was measured from (decision 81211)
+                Assured.Exact("a bounding box moved out by a margin: a box");
+                if (measured > 0)
+                    Assured.Figure(new Figure(measured, FigureBasis.Measured));
+                Assured.Inputs(given);
             }
             return Result<ModelShape>.Success(built, [.. notes]);
         });
@@ -157,6 +178,25 @@ public static partial class Operations
     {
         LayerArgumentNullException.ThrowIfNull(shape);
         return shape.IsEmpty ? new Part() : BoundingBoxOf(Shapes<Part>([shape])).Narrowed<Part>();
+    }
+
+    /// <summary>
+    /// The shape's bounding box, along the world's axes, moved out by <paramref name="margin"/> on every side, as a box in a Part: stock to cut
+    /// a part from, or the space to keep clear round it. A negative margin moves the sides in. An empty shape gives an empty Part.
+    /// </summary>
+    /// <remarks>It is always a box: a flat shape's is as thick as twice the margin.</remarks>
+    /// <returns>The box, or a failure: <see cref="ModelingDiagnostics.ConstructionFailed"/> where a margin moves the sides in past each other, with the
+    /// margin it must be more than as its <see cref="DiagnosticValue.Limit"/>, and as <see cref="BoundingBox(Part)"/> fails.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="shape"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The margin isn't finite.</exception>
+    public static Result<Part> BoundingBox(IShape shape, double margin)
+    {
+        LayerArgumentNullException.ThrowIfNull(shape);
+        if (!double.IsFinite(margin))
+            throw new LayerArgumentOutOfRangeException(nameof(margin), margin, "A margin must be finite.");
+        if (shape.IsEmpty)
+            return new Part();
+        return BoundingBoxOf(Shapes<IShape>([shape]), margin, [shape]).Narrowed<Part>();
     }
 
     /// <summary>
@@ -268,7 +308,7 @@ public static partial class Operations
     public static Result<Part> Revolve(IEnumerable<IShape> profiles, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {
         var given = Listed(profiles);
-        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean, given));
+        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), options ?? ModelRevolveOptions.Default, given));
     }
 
     // What an operation that consumes what it is given (a sweep, a loft, a revolution) was given, as objects where they are,

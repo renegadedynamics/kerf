@@ -15,8 +15,56 @@ public sealed record ModelExtrudeOptions
     /// <summary>The direction to extrude in, instead of each face's normal; non-planar faces need it.</summary>
     public Vector3D? Direction { get; init; }
 
-    /// <summary>Extrude both ways from the faces.</summary>
+    /// <summary>Extrude both ways from the faces, the same each way; <see cref="SecondAmount"/> gives the second side a length of its own.</summary>
     public bool BothDirections { get; init; }
+
+    /// <summary>
+    /// How far the extrusion also runs the other way from the faces, away from its first side; null (the default) for one side only.
+    /// The two sides are one solid. With an extrusion up to a target, the second side is this distance.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The length isn't a finite distance of zero or more.</exception>
+    public double? SecondAmount
+    {
+        get;
+        init => field = value is not { } second || double.IsFinite(second) && second >= 0 ? value
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "The second side's length must be a distance of zero or more: it already runs the other way.");
+    }
+
+    /// <summary>
+    /// The second side's taper, with <see cref="SecondAmount"/> or <see cref="BothDirections"/>: positive narrows it away from the
+    /// face, as <see cref="Taper"/> does the first; null (the default) for the first's.
+    /// </summary>
+    public Angle? SecondTaper { get; init; }
+
+    /// <summary>
+    /// How far from the faces the extrusion starts, along each face's normal (or <see cref="Direction"/>); negative behind them. Each
+    /// side's length is from there, and an extrusion up to a target looks for it from there.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The offset isn't finite.</exception>
+    public double StartOffset
+    {
+        get;
+        init => field = double.IsFinite(value) ? value : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A start offset must be finite.");
+    }
+
+    /// <summary>
+    /// For an extrusion up to a target, how far past the face reached it ends, measured along the extrusion: the face's own shape
+    /// moved on (positive) or stopped short of (negative). Zero, the default, ends on it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The offset isn't finite.</exception>
+    public double EndOffset
+    {
+        get;
+        init => field = double.IsFinite(value) ? value : throw new LayerArgumentOutOfRangeException(nameof(value), value, "An end offset must be finite.");
+    }
+
+    /// <summary>
+    /// Extrude a wall along the profile's curves instead of filling them, the profile then being open or closed curves in a plane, or
+    /// faces, whose outlines are walled; null (the default) to extrude the faces. Curves are extruded along the normal of their plane, on
+    /// the side of their own placement's Z (or +Z), or along <see cref="Direction"/>, which curves in a plane seen from either side need.
+    /// Walls of separate curves that meet are joined.
+    /// </summary>
+    public ThinWall? Thin { get; init; }
 
     /// <summary>
     /// A taper angle: positive narrows the extrusion away from the face, negative widens it. The sides are
@@ -172,11 +220,83 @@ public sealed record ModelFilletOptions
 /// change to its signature.</remarks>
 public sealed record ModelRevolveOptions
 {
-    /// <summary>The defaults: cleaned.</summary>
+    /// <summary>The defaults: one way from the profile, cleaned.</summary>
     public static ModelRevolveOptions Default { get; } = new();
+
+    /// <summary>
+    /// Revolve both ways from the profile, the angle given each way: twice it in all, which mustn't pass a full turn. Up to a target,
+    /// both ways up to it. <see cref="SecondAngle"/> gives the second side an angle of its own.
+    /// </summary>
+    public bool BothDirections { get; init; }
+
+    /// <summary>
+    /// How far the revolution also turns the other way from the profile, away from its first side; null (the default) for one side
+    /// only. The two sides are one solid, and together mustn't pass a full turn. With a revolution up to a target, the second side is
+    /// this angle.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The angle isn't from zero to a full turn.</exception>
+    public Angle? SecondAngle
+    {
+        get;
+        init => field = value is not { } second || second.Degrees is >= 0 and <= 360 ? value
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "The second side's angle must be from zero to a full turn: it already turns the other way.");
+    }
 
     /// <summary>Remove extraneous internal structure.</summary>
     public bool Clean { get; init; } = true;
+}
+
+/// <summary>How a hole ends: <see cref="Operations.CutHole"/>, <see cref="Operations.CutCounterBoreHole"/> and
+/// <see cref="Operations.CutCounterSinkHole"/>.</summary>
+public sealed record ModelHoleOptions
+{
+    /// <summary>The defaults: a flat floor, and the head where the hole starts.</summary>
+    public static ModelHoleOptions Default { get; } = new();
+
+    /// <summary>
+    /// The included angle of the point a drill leaves at the bottom of a blind hole, 118° (<see cref="UsualDrillPoint"/>) for most drills
+    /// and 135° for hard metals; null (the default) for a flat floor. The hole's depth is to the end of its full width, as drawings give it, and the point goes
+    /// on beyond it by the radius over the tangent of half the angle: 0.6 of the radius at 118°.
+    /// </summary>
+    public Angle? DrillPoint { get; init; }
+
+    /// <summary>
+    /// Put the counterbore or countersink on the far side, where the hole's axis last leaves the part, instead of where it starts. For
+    /// holes right through the part.
+    /// </summary>
+    public bool FarSide { get; init; }
+
+    /// <summary>The point of most drills: 118°.</summary>
+    public static Angle UsualDrillPoint => Angle.FromDegrees(118);
+}
+
+/// <summary>How <see cref="Operations.Rib"/> and <see cref="Operations.Web"/> fill.</summary>
+public sealed record ModelRibOptions
+{
+    /// <summary>The defaults: one way from the line, to the part's faces, ending where the line does.</summary>
+    public static ModelRibOptions Default { get; } = new();
+
+    /// <summary>Fill both ways from the line, each to the part's faces: a wall between two others, its line drawn between them. Both must
+    /// meet the part.</summary>
+    public bool BothDirections { get; init; }
+
+    /// <summary>
+    /// The farthest the rib fills from its line, ending flat there where the part hasn't stopped it; null (the default) to fill to the part's
+    /// faces. The rib must still join the part.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The depth isn't finite and more than zero.</exception>
+    public double? Depth
+    {
+        get;
+        init => field = value is not { } depth || double.IsFinite(depth) && depth > 0 ? value
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A rib's depth must be finite and more than zero.");
+    }
+
+    /// <summary>
+    /// Run the line's ends on, straight, to the part's next faces, for a line that stops short of them or ends on a curved or slanting one. An
+    /// end that meets nothing is refused.
+    /// </summary>
+    public bool ExtendEnds { get; init; }
 }
 
 /// <summary>How <see cref="Operations.Offset{T}(IEnumerable{T}, double, ModelOffsetOptions?)"/> offsets.</summary>

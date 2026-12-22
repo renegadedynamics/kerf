@@ -521,6 +521,51 @@ Result<Part> above = CutHole(plate, [Placement.Translation(0, 0, 20)], 2);      
 Result<Part> deep = CutCounterBoreHole(plate, [top], 2, 4, 11, depth: 15);  // modeling.hole-failed: only 10 thick
 ```
 
+**A drill's point, and heads on the far side.** The last argument of all three is a `ModelHoleOptions`. `DrillPoint` gives
+a blind hole the point its drill leaves, an included angle (`ModelHoleOptions.UsualDrillPoint` is 118°); the depth is to
+the end of the full width, as drawings give it, and the point goes on past it. Where only the point comes out of the part, or into
+a hole in it, the result carries the warning `modeling.hole-point-breaks-through`, its `limit` the depth that keeps the point in.
+`FarSide` puts a counterbore or countersink where the hole's axis last leaves the part, for holes right through:
+
+```csharp
+var drill = new ModelHoleOptions { DrillPoint = ModelHoleOptions.UsualDrillPoint };
+Result<Part> pointed = CutHole(plate, [top], 2, 4, drill);          // the point 1.2 longer than the 4
+Result<Part> below = CutCounterBoreHole(plate, [top], 2, 4, 3, options: new ModelHoleOptions { FarSide = true });
+```
+
+**Ribs: `Rib` and `Web`.** A rib is a wall along an open line, filled out from it to the part's faces. The direction says how
+it stands: in the line's plane (a gusset, its line drawn across the corner), the line is the rib's edge and the thickness is across
+the plane, half each side; square to that plane (a divider in a tray, its line drawn at the rim), the wall stands on the line. `Web`
+makes several at once, which may cross.
+
+```csharp
+Part bracket = Placement.Translation(22.5, 0, -2.5) * new Box(55, 40, 5) + Placement.Translation(-2.5, 0, 25) * new Box(5, 40, 50);
+var edge = new Line(new Point3D(0, 0, 30), new Point3D(20, 0, 0));
+Result<Part> gusset = Rib(bracket, edge, new Vector3D(-1, 0, -1), thickness: 4);          // 1200 more
+```
+
+Every part of a rib must meet the part. One that hangs past an edge, or over a hole right through, fails with
+`modeling.rib-not-reached` rather than stop short; a blind hole in its way is filled to its floor. The rib ends square where its line does.
+Where the wall it runs into is round or slanting, or the line stops short, `ModelRibOptions.ExtendEnds` runs the ends on to the
+part's faces; an end that stops within the rib's own thickness of the part is warned of (`modeling.rib-end-short`).
+`BothDirections` fills both ways, and `Depth` ends the rib at a distance.
+
+**Pipes and boxes.** `Pipe(path, radius, wall)` sweeps a tube along a path (a rod with no wall), with the sweep's own refusals
+at bends and corners. `BoundingBox(shape, margin)` is the shape's box moved out on every side: stock to cut it from.
+
+**Placements along a curve.** `CurvePlacements.ByCount(curve, 6)` and `BySpacing(curve, 12.5)` place along a curve by length, each
+turned to follow it (`rotate: false` leaves them unturned). An open curve's go from end to end; a closed one's don't repeat the
+first. A pattern is its placements and one Boolean:
+
+```csharp
+var bolts = CurvePlacements.ByCount(new CenterArc(new Point3D(0, 0, 0), 12, Angle.Zero, Angle.FromDegrees(360)), 6).Value;
+Part flange = new Cylinder(20, 5) - bolts * new Cylinder(2, 10);
+```
+
+**Datum planes.** `Frame3D.TangentTo(face, point)` is the plane that touches a face at a point on it, and `Frame3D.Between(a, b)` the one
+midway between two flat faces, parallel or not. Both return a `Result`: a point off the face is refused
+(`modeling.datum-failed`), not moved to it.
+
 Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`, `RegularPolygon`, `Trapezoid`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
@@ -566,6 +611,36 @@ Edge path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges().First(
 // The path runs along z, so up is x: an up direction along the path fails (modeling.sweep-up-along-path).
 Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(1, 0, 0)), Corners = SweepCorners.Mitered });
 ```
+
+**An extrusion's sides.** `SecondAmount` also runs it the other way, with `SecondTaper` its own taper; `StartOffset` starts it
+off the face, along the normal; up to a target, `EndOffset` ends it past the face reached, or short of it if negative.
+A revolution takes a `SecondAngle` or `BothDirections`, and stops at a target as an extrusion does:
+
+```csharp
+Extrude(face, 10, new ModelExtrudeOptions { SecondAmount = 4, SecondTaper = Angle.FromDegrees(3), StartOffset = 1 });
+Extrude(face, Until.Next, target, new ModelExtrudeOptions { EndOffset = -2 });      // 2 short of it
+Revolve(face, axis, Angle.FromDegrees(30), new ModelRevolveOptions { SecondAngle = Angle.FromDegrees(50) });
+Revolve(face, axis, Until.Next, target);
+```
+
+`Extrude` with an offset or a second side, and `Revolve`, fail with `modeling.extent-not-reached` where the target stops only part of the
+profile. A plain `Extrude(face, Until.Next, target)` doesn't look, and the uncovered part runs on past the target: check that
+the target covers the profile.
+
+**Thin walls.** `Thin` extrudes a wall along the profile's curves instead of filling them. The profile is open or closed curves in
+a plane, or a face, whose outlines are walled:
+
+```csharp
+var line = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 30, 0)]);
+Extrude(line, 5, new ModelExtrudeOptions { Thin = ThinWall.Centered(2) });                    // 70 long, 2 thick, 5 high: 700
+Extrude(new Rectangle(40, 30), 5, new ModelExtrudeOptions { Thin = ThinWall.Inside(2) });     // a frame, 1320
+```
+
+Inside is the side a closed curve encloses; for an open one, the left of someone walking it with the extrusion pointing up; for a
+face, its own side of its outlines, holes too. Corners are sharp (a free-form curve carried on along its tangent), or rounded on their open side with `Join = JoinKind.Arc`, and an
+open wall ends square. A wall that would meet itself, or that a bend is too tight for, fails with `modeling.thin-wall-failed`, its `limit` the
+thickest of the same proportions that builds. Curves that stand upright, with no placement to say which way they face, need a
+`Direction`.
 
 A sweep returns its shape with a report (`Sweep(…).Value.Shape`, `.Value.Report`), measured before it is built: the
 largest twist of the frame, the closing twist round a closed path, the tightest bend against the section's reach, and

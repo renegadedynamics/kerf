@@ -708,8 +708,13 @@ public static partial class SolidExtensions
         return images;
     }
 
-    internal static Solid ExtrudeUntilCore(Face profile, Shape target, Vector3D direction, Until until)
+    // The profile extruded up to a surface of the target. endOffset: how far past the surface reached to end, along the extrusion
+    // (negative short of it). whole: the surface must stop the whole of the profile; a target that covers part of it leaves the
+    // piece returned running past it to the end of the extrusion made to find it, which without this is returned as it always was
+    // (decision 81204)
+    internal static Solid ExtrudeUntilCore(Face profile, Shape target, Vector3D direction, Until until, double endOffset = 0, bool whole = false)
     {
+        whole |= endOffset != 0;
         if (until is Until.Previous or Until.First)
         {
             direction = -direction;
@@ -717,7 +722,9 @@ public static partial class SolidExtensions
         }
         // 1: an extrusion as long as the profile and target are far apart
         var maxDimension = TopologyUtils.FindMaxDimension([profile, target]);
-        var extrusion = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * maxDimension));
+        // Twice as long where a piece that runs past the target must be told from one the target stops
+        var length = whole ? 2 * maxDimension + Math.Max(0, endOffset) : maxDimension;
+        var extrusion = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * length));
 
         // 2: the target's faces the extrusion modified
         // Non-destructive, so the target's tolerances are left alone
@@ -740,11 +747,60 @@ public static partial class SolidExtensions
                                      $"Where the extrusion meets the target it made a {TopoUtil.TypeName(s)}, not faces it could stop at.", shapes: s)).ToList();
         var limit = SolidExtensions.SurfaceReached(surfaces, profile, until == Until.Next);
 
+        if (endOffset == 0)
+        {
+            var reached = PieceStoppedAt(extrusion, limit.AsShape(), profile, whole);
+            if (whole)
+                StopsWholly(reached);
+            return reached;
+        }
+
+        // Short of the surface, no further than the profile. The box is about the surface, so the room found is never more than there is
+        if (endOffset < 0 && profile.TryGetPlane(out _))
+        {
+            var frame = Frame3D.Of(profile);
+            var along = direction.Normalized().Dot(frame.ZDirection.ToVector());
+            var box = frame.ToLocalCoordinates(limit.AsShape()).BoxWithWarnings();
+            var room = (along > 0 ? box.Minimum.Z : -box.Maximum.Z) / Math.Abs(along);
+            if (-endOffset >= room)
+                throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.ExtentNotReached,
+                    $"The extrusion can't end {N(-endOffset)} short of the target: the target is only {N(room)} from the profile "
+                    + $"at its nearest. An EndOffset above {N(-room)} builds.").WithShapes([target]).WithValue(DiagnosticValue.Limit, -room)]);
+        }
+        // The surface moved along the extrusion still spans it, so what it stops is longer by the offset all over: its volume says so
+        var onto = PieceStoppedAt(extrusion, limit.AsShape(), profile, whole);
+        StopsWholly(onto);
+        var moved = PieceStoppedAt(extrusion, limit.AsShape().Moved(Placement.Translation(direction.Normalized() * endOffset)), profile, whole);
+        StopsWholly(moved);
+        var expected = onto.Volume + endOffset * extrusion.Volume / (length * direction.Magnitude);
+        if (!(Math.Abs(moved.Volume - expected) <= 1e-6 * Math.Max(expected, onto.Volume)))
+            throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, $"The extrusion ending {N(endOffset)} from the target came out wrong: it holds "
+                                    + $"{N(moved.Volume)}, and should hold {N(expected)}.", shapes: target);
+        return moved;
+
+        static string N(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
+
+        // Nothing of a piece that is stopped is near the extrusion's far end, as every part of the target is within the first half
+        void StopsWholly(Solid piece)
+        {
+            var d = direction.Normalized();
+            var start = profile.Center().ToVector().Dot(d);
+            if (piece.Vertices().Any(v => v.Point.ToVector().Dot(d) - start > (1.5 * maxDimension + Math.Max(0, endOffset)) * direction.Magnitude))
+                throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, "The target stops only part of the extrusion: the rest of the profile passes beside "
+                                        + "it, or through a hole in it, with nothing to end on. Extrude to a face that covers the whole profile, or by an amount.",
+                                        shapes: target);
+        }
+    }
+
+    // The piece of an extrusion that holds the profile once split by the surface that stops it
+    private static Solid PieceStoppedAt(Solid extrusion, Shape limit, Face profile, bool whole)
+    {
         // 4: split the extrusion by that surface
-        var pieces = extrusion.Split(limit.AsShape(), Keep.All);
+        var pieces = extrusion.Split(limit, Keep.All);
         if (pieces.Count < 2)
-            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached,
-                                    "The surface the extrusion reaches doesn't cut it: the profile lies in it, or only touches it.", shapes: limit.AsShape());
+            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, whole
+                                    ? "The surface the extrusion reaches doesn't stop it: it covers only part of the profile, or has a hole in it, or the profile lies in it."
+                                    : "The surface the extrusion reaches doesn't cut it: the profile lies in it, or only touches it.", shapes: limit);
 
         // 5: the profile is the extrusion's own base face and survives the split, so return the piece that holds it, its
         // record the extrusion's then the split's
