@@ -573,7 +573,7 @@ internal static partial class FilletLimits
     }
 
     // One chain's round to measure: its radius over the chain's stations, and what it is called
-    private readonly record struct Rolled(RollingChain Chain, IReadOnlyList<Edge> Edges, Edge Named, Func<double, (double Radius, double Slope)> Radius, double Size, string What, double? WidthOff = null, double Width = 0);
+    private readonly record struct Rolled(RollingChain Chain, IReadOnlyList<Edge> Edges, Edge Named, Func<double, (double Radius, double Slope)> Radius, double Size, string What, IReadOnlyList<double> Cuts, double? WidthOff = null, double Width = 0);
 
     // The chains to measure: those with laws, and where asked, the others by the radii ChFi3d gave them
     private static IEnumerable<Rolled> ToMeasure(Shape solid, Settled settled, FilletOptions options)
@@ -583,7 +583,7 @@ internal static partial class FilletLimits
             if (chain.Chain is { } rolling)
             {
                 SpineLaw law = chain.Over(chain.Law);
-                yield return new Rolled(rolling, chain.Edges, chain.Given, Of(law), chain.Law.Size, $"radius law {chain.Law}", chain.WidthOff, chain.Asked.Size);
+                yield return new Rolled(rolling, chain.Edges, chain.Given, Of(law), chain.Law.Size, $"radius law {chain.Law}", law.Cuts(), chain.WidthOff, chain.Asked.Size);
             }
         }
         if (!options.MeasureRounds || settled.Built is not { } fillet)
@@ -602,7 +602,7 @@ internal static partial class FilletLimits
             if (spine.IsConstant())
             {
                 double radius = spine.Radius();
-                yield return new Rolled(rolling, edges, edges[0], _ => (radius, 0), radius, $"radius {RadiusLaw.Text(radius)}");
+                yield return new Rolled(rolling, edges, edges[0], _ => (radius, 0), radius, $"radius {RadiusLaw.Text(radius)}", []);
                 continue;
             }
             // Edges of unlike radii on one chain: each its own, and between them the law ChFi3d joined them by
@@ -633,7 +633,7 @@ internal static partial class FilletLimits
                 }
                 spine.Law(spine.ElSpine(j)!)!.D1(at, out double r, out double slope);
                 return (r, slope);
-            }, spine.MaxRadFromSeqAndLaws(), "radii as given");
+            }, spine.MaxRadFromSeqAndLaws(), "radii as given", []);
         }
 
         static Func<double, (double, double)> Of(LawsFunction law) => station =>
@@ -663,7 +663,7 @@ internal static partial class FilletLimits
                     faces.Add((Face)face);
                 }
             }
-            var figure = new RollingFigure(chain.Chain, chain.Radius, 64);
+            var figure = new RollingFigure(chain.Chain, chain.Radius, chain.Cuts, 64);
             if (faces.Count == 0 || !figure.IsReady)
             {
                 continue;
@@ -671,7 +671,7 @@ internal static partial class FilletLimits
             // Ten times the fit's tolerance, within a hundredth of the radius; never under twice the tolerance, which a corner of
             // the ball's path met within it needs, nor what a fit between curved faces comes to however fine it is asked
             double limit = Math.Max(Math.Max(2 * fit, 1e-5 * chain.Size), Math.Min(10 * fit, 1e-2 * chain.Size));
-            (double largest, double scale, Point3D at) = figure.Measure(faces, limit);
+            (double largest, double scale, Point3D at) = figure.Measure(faces);
             if (!(largest <= limit) && options.CheckResult)
             {
                 return ([], Diagnostic.Error(FilletDiagnostics.OffRound, string.Create(CultureInfo.InvariantCulture,

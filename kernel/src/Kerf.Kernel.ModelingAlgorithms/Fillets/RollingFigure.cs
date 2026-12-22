@@ -21,24 +21,39 @@ internal sealed class RollingFigure
 
     private readonly RollingChain _chain;
     private readonly Func<double, (double Radius, double Slope)> _law;
-    private readonly List<(double Station, RollingChain.Link Link, RollingChain.Ball Ball, double Radius)> _table = [];
+    private readonly List<(double Station, Part Part, RollingChain.Ball Ball, double Radius)> _table = [];
 
-    public RollingFigure(RollingChain chain, Func<double, (double Radius, double Slope)> law, int positions)
+    // A part of one edge along which the law is smooth: the balls' path has no corner inside it
+    private sealed record Part(RollingChain.Link Link, double First, double Last);
+
+    /// <param name="chain">The chain.</param>
+    /// <param name="law">The radius at each station, and its slope.</param>
+    /// <param name="cuts">The stations where the law isn't smooth.</param>
+    /// <param name="positions">How many balls to keep along the chain, at the least four for each part between cuts.</param>
+    public RollingFigure(RollingChain chain, Func<double, (double Radius, double Slope)> law, IEnumerable<double> cuts, int positions)
     {
         _chain = chain;
         _law = law;
+        double hair = 1e-9 * chain.Length;
+        double[] at = [.. cuts.Order()];
         foreach (RollingChain.Link link in chain.Links)
         {
-            int count = Math.Clamp((int)Math.Ceiling(positions * link.Length / chain.Length), 8, 512);
+            double from = link.First;
             RollingChain.Ball? near = null;
-            for (int i = 0; i <= count; i++)
+            foreach (double to in at.Where(c => c > link.First + hair && c < link.Last - hair).Append(link.Last))
             {
-                double station = link.First + link.Length * i / count;
-                if (Ball(link, station, near) is { } ball)
+                var part = new Part(link, from, to);
+                int count = Math.Max((int)Math.Ceiling(positions * (to - from) / chain.Length), 4);
+                for (int i = 0; i <= count; i++)
                 {
-                    _table.Add((station, link, ball, law(station).Radius));
-                    near = ball;
+                    double station = i == count ? to : from + (to - from) * i / count;
+                    if (Ball(part, station, near, out double radius, out _) is { } ball)
+                    {
+                        _table.Add((station, part, ball, radius));
+                        near = ball;
+                    }
                 }
+                from = to;
             }
         }
     }
@@ -46,17 +61,26 @@ internal sealed class RollingFigure
     /// <summary>Whether the balls could be solved all along.</summary>
     public bool IsReady => _table.Count > 0;
 
-    private RollingChain.Ball? Ball(RollingChain.Link link, double station, RollingChain.Ball? near)
+    // The ball at a station of a part, the law read on the part's side of its ends
+    private RollingChain.Ball? Ball(Part part, double station, RollingChain.Ball? near, out double r, out double slope)
     {
-        (double r, double slope) = _law(station);
-        return RollingChain.Solve(link, station, r, slope, near);
+        double hair = 1e-9 * (part.Last - part.First);
+        double inside = Math.Abs(station - part.First) <= hair ? part.First + hair : Math.Abs(station - part.Last) <= hair ? part.Last - hair : station;
+        r = _law(station).Radius;
+        slope = _law(inside).Slope;
+        if (r <= 1e-12 * _chain.Length)
+        {
+            // Run down to nothing: a point of the edge
+            RollingChain.Frame(part.Link, station, out Point3D point, out Vector3D way, out _);
+            return new RollingChain.Ball(point, point, point, default, default, default, default, way, way);
+        }
+        return RollingChain.Solve(part.Link, station, r, slope, near is { } b && b.Normal1 != default ? near : null);
     }
 
     /// <summary>The largest distance found of the faces from the balls' union, infinite where a ball couldn't be solved at a point of
     /// them; and the largest coordinate read, which its rounding goes with.</summary>
     /// <param name="faces">The round's faces.</param>
-    /// <param name="limit">What a point off a face's own boundary is asked about past: a surface goes on past its face there.</param>
-    public (double Largest, double Scale, Point3D At) Measure(IEnumerable<Face> faces, double limit)
+    public (double Largest, double Scale, Point3D At) Measure(IEnumerable<Face> faces)
     {
         double largest = 0, scale = 0;
         Point3D worst = Point3D.Origin;
@@ -67,7 +91,6 @@ internal sealed class RollingFigure
             BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
             double[] us = Knots(surface, true, u1, u2, Across), vs = Knots(surface, false, v1, v2, Along);
             var off = new double[us.Length, vs.Length];
-            var at = new int[us.Length, vs.Length];
             for (int j = 0; j < vs.Length; j++)
             {
                 Cancellation.ThrowIfRequested();
@@ -75,19 +98,22 @@ internal sealed class RollingFigure
                 {
                     Point3D p = surface.Value(us[i], vs[j]);
                     scale = Math.Max(scale, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
-                    off[i, j] = Off(p, i > 0 ? at[i - 1, j] : j > 0 ? at[i, j - 1] : -1, out at[i, j]);
+                    off[i, j] = Off(p);
                 }
             }
+            // Only the face counts: its surface goes on past its boundary, and leaves the balls there past a crease. The greatest on it
+            // first, then the rest within half of that
+            var within = new bool[us.Length, vs.Length];
             double most = 0;
-            for (int i = 0; i < us.Length; i++)
+            foreach ((int i, int j) in Enumerable.Range(0, us.Length).SelectMany(i => Enumerable.Range(0, vs.Length).Select(j => (i, j))).OrderByDescending(at => off[at.i, at.j]))
             {
-                for (int j = 0; j < vs.Length; j++)
+                if (off[i, j] < 0.5 * most)
                 {
-                    // Past the limit, only where the face is: its surface goes on past its boundary, and may leave the balls there
-                    if (off[i, j] > limit && !Within(face, new Point2D(us[i], vs[j])))
-                    {
-                        off[i, j] = 0;
-                    }
+                    break;
+                }
+                within[i, j] = Within(face, new Point2D(us[i], vs[j]));
+                if (within[i, j])
+                {
                     most = Math.Max(most, off[i, j]);
                 }
             }
@@ -97,31 +123,26 @@ internal sealed class RollingFigure
                 for (int j = 0; j < vs.Length; j++)
                 {
                     double here = off[i, j];
-                    bool peak = here >= 0.5 * most && here > 0;
+                    bool peak = within[i, j] && here >= 0.5 * most && here > 0;
                     for (int a = Math.Max(i - 1, 0); a <= Math.Min(i + 1, us.Length - 1) && peak; a++)
                     {
                         for (int b = Math.Max(j - 1, 0); b <= Math.Min(j + 1, vs.Length - 1) && peak; b++)
                         {
-                            peak = off[a, b] <= here;
+                            peak = !within[a, b] || off[a, b] <= here;
                         }
                     }
                     if (peak)
                     {
-                        peaks.Add(Refined(surface, us, vs, i, j, here, at[i, j]));
+                        peaks.Add(Refined(face, surface, us, vs, i, j, here));
                     }
                 }
             }
-            foreach ((double d, double u, double v) in peaks.OrderByDescending(static p => p.Off))
+            foreach ((double d, double u, double v) in peaks)
             {
-                if (d <= largest)
-                {
-                    break;
-                }
-                if (d <= limit || Within(face, new Point2D(u, v)))
+                if (d > largest)
                 {
                     largest = d;
                     worst = surface.Value(u, v);
-                    break;
                 }
             }
         }
@@ -131,8 +152,8 @@ internal sealed class RollingFigure
     private static bool Within(Face face, in Point2D uv) =>
         new Kerf.Engine.Classification.FaceClassifier(face, uv, 1e-9).State() is Containment.In or Containment.On;
 
-    // A peak followed up: steps halved about it
-    private (double Off, double U, double V) Refined(FaceSurfaceAdaptor surface, double[] us, double[] vs, int i, int j, double here, int near)
+    // A peak followed up: steps halved about it, on the face
+    private (double Off, double U, double V) Refined(Face face, FaceSurfaceAdaptor surface, double[] us, double[] vs, int i, int j, double here)
     {
         double u = us[i], v = vs[j], du = Step(us, i), dv = Step(vs, j);
         for (int k = 0; k < 24; k++)
@@ -141,10 +162,10 @@ internal sealed class RollingFigure
             foreach ((double a, double b) in (ReadOnlySpan<(double, double)>)[(-1, 0), (1, 0), (0, -1), (0, 1)])
             {
                 double nu = Math.Clamp(u + a * du, us[0], us[^1]), nv = Math.Clamp(v + b * dv, vs[0], vs[^1]);
-                double d = Off(surface.Value(nu, nv), near, out int at);
-                if (d > here)
+                double d = Off(surface.Value(nu, nv));
+                if (d > here && Within(face, new Point2D(nu, nv)))
                 {
-                    (here, u, v, near, moved) = (d, nu, nv, at, true);
+                    (here, u, v, moved) = (d, nu, nv, true);
                 }
             }
             if (!moved)
@@ -191,66 +212,54 @@ internal sealed class RollingFigure
         return [.. all];
     }
 
-    // How far a point is from the boundary of the balls' union: the least of |x - c| - r over the stations about where the
-    // table's is least. hint: the table's place for the point before
-    private double Off(in Point3D p, int hint, out int at)
+    // How far a point is from the boundary of the balls' union: the least of |x - c| - r over the stations. Beside a corner of the
+    // balls' path there are two places it is least at, one on each side, so every one of the table's lows that may be it is followed
+    private double Off(in Point3D p)
     {
-        at = 0;
+        Span<double> gaps = _table.Count <= 1024 ? stackalloc double[_table.Count] : new double[_table.Count];
         double least = double.PositiveInfinity;
-        if (hint >= 0)
+        for (int i = 0; i < gaps.Length; i++)
         {
-            // Downhill along the table from the last point's place
-            at = hint;
-            least = Gap(p, at);
-            foreach (int way in (ReadOnlySpan<int>)[-1, 1])
+            gaps[i] = Gap(p, i);
+            least = Math.Min(least, gaps[i]);
+        }
+        for (int i = 0; i < gaps.Length; i++)
+        {
+            double before = i > 0 ? gaps[i - 1] - gaps[i] : 0, after = i + 1 < gaps.Length ? gaps[i + 1] - gaps[i] : 0;
+            // Between its neighbours a low goes down by no more than a quarter of the greater rise to one of them. Where one part gives way
+            // to the next the table has the one ball twice, equal but for rounding
+            double hair = 1e-9 * _table[i].Radius;
+            if (before >= -hair && after >= -hair && gaps[i] - Math.Max(before, after) <= least)
             {
-                for (int i = at + way, stuck = 0; i >= 0 && i < _table.Count && stuck < 3; i += way)
-                {
-                    double d = Gap(p, i);
-                    if (d < least)
-                    {
-                        (least, at, stuck) = (d, i, 0);
-                    }
-                    else
-                    {
-                        stuck++;
-                    }
-                }
+                least = Math.Min(least, Low(p, i));
             }
         }
-        if (hint < 0 || Math.Abs(least) > 0.2 * _table[at].Radius)
+        return Math.Abs(least);
+    }
+
+    // The gap where it is least about the table's place i: where g = ((|x - c|^2 - r^2) / 2)' = 0, a step as if the ball's path were
+    // straight, then by the line through the last two, kept between the place's neighbours on its part and halving that where it is slow
+    private double Low(in Point3D p, int i)
+    {
+        (double w, Part part, RollingChain.Ball ball, double r) = _table[i];
+        bool begins = i == 0 || !ReferenceEquals(_table[i - 1].Part, part), ends = i + 1 == _table.Count || !ReferenceEquals(_table[i + 1].Part, part);
+        // Past an open chain's ends the balls go on
+        double low = !begins ? _table[i - 1].Station : i == 0 && part.Link.OpensStart ? double.NegativeInfinity : w;
+        double high = !ends ? _table[i + 1].Station : i + 1 == _table.Count && part.Link.OpensEnd ? double.PositiveInfinity : w;
+        double least = double.PositiveInfinity, lastW = double.NaN, lastG = double.NaN, width = double.PositiveInfinity;
+        (_, double slope) = _law(w);
+        for (int k = 0; k < 80; k++)
         {
-            for (int i = 0; i < _table.Count; i++)
+            if (k > 0 || begins || ends)
             {
-                double d = Gap(p, i);
-                if (d < least)
-                {
-                    (least, at) = (d, i);
-                }
-            }
-        }
-        // The station where the gap is least: g = (|x - c|^2 - r^2)' = 0, by Newton's method kept inside a bracket
-        (double w, RollingChain.Link link, RollingChain.Ball ball, _) = _table[at];
-        double low = double.NegativeInfinity, high = double.PositiveInfinity, best = Math.Abs(least), bestGap = least;
-        for (int k = 0; k < 60; k++)
-        {
-            (double r, double slope) = _law(w);
-            if (k > 0)
-            {
-                RollingChain.Link now = _chain.At(w);
-                double station = _chain.IsClosed ? _chain.Wrapped(w) : w;
-                if (RollingChain.Solve(now, station, r, slope, ReferenceEquals(now, link) ? ball : null) is not { } next)
+                if (Ball(part, w, ball, out r, out slope) is not { } next)
                 {
                     break;
                 }
-                (ball, link) = (next, now);
+                ball = next;
             }
             Vector3D to = new(ball.Center, p);
-            double gap = to.Magnitude - r;
-            if (gap < bestGap)
-            {
-                (bestGap, best) = (gap, Math.Abs(gap));
-            }
+            least = Math.Min(least, to.Magnitude - r);
             double g = -to.Dot(ball.Speed) - r * slope, h = ball.Speed.MagnitudeSquared - slope * slope;
             if (g > 0)
             {
@@ -260,16 +269,24 @@ internal sealed class RollingFigure
             {
                 low = w;
             }
-            double step = h > 1e-12 * ball.Speed.MagnitudeSquared ? -g / h : -Math.Sign(g) * 0.1 * _chain.Length / _table.Count;
+            double secant = (g - lastG) / (w - lastW);
+            double rate = secant > 0 ? secant : h > 1e-12 * ball.Speed.MagnitudeSquared ? h : double.NaN;
+            double step = double.IsNaN(rate) ? -Math.Sign(g) * 0.1 * _chain.Length / _table.Count : -g / rate;
             // A change of the gap too small to say: about g step / (2 r)
-            if (Math.Abs(g * step) <= 1e-13 * r * (r + 1e-300) || Math.Abs(step) <= 1e-13 * _chain.Length || high - low <= 1e-13 * _chain.Length)
+            if (g == 0 || Math.Abs(g * step) <= 1e-13 * r * r || Math.Abs(step) <= 1e-13 * _chain.Length || high - low <= 1e-13 * _chain.Length)
             {
                 break;
             }
-            double to1 = w + step;
-            w = to1 <= low || to1 >= high ? (double.IsFinite(low) && double.IsFinite(high) ? (low + high) / 2 : w + step / 2) : to1;
+            (lastW, lastG) = (w, g);
+            bool bracketed = double.IsFinite(low) && double.IsFinite(high), slow = bracketed && k % 3 == 2 && high - low > 0.5 * width;
+            if (bracketed && k % 3 == 2)
+            {
+                width = high - low;
+            }
+            double ahead = w + step;
+            w = ahead > low && ahead < high && !slow ? ahead : bracketed ? (low + high) / 2 : w + step / 2;
         }
-        return best;
+        return least;
     }
 
     private double Gap(in Point3D p, int i) => p.DistanceTo(_table[i].Ball.Center) - _table[i].Radius;

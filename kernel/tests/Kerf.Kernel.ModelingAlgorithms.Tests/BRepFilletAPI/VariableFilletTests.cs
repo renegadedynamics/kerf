@@ -260,6 +260,21 @@ public class VariableFilletTests(ITestOutputHelper output)
         Assert.Contains("Linear(1, 2)", refused.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Round_a_closed_rim_a_law_with_corners()
+    {
+        // A cone's rim, the radius rising straight half way round and falling back: a crease at the far side, and at the start, where
+        // the law's slope turns too, a piece of the ball (SolidCore's rig case 22816 before its hole)
+        Shape frustum = Solid.Cone(2, 1, 3).Value.Shape;
+        RadiusLaw law = RadiusLaw.Spline(1, [0, 0, 0.5, 1, 1], [0.14, 0.28, 0.14]);
+        (Shape made, Result<ShapeWithHistory<Shape>> result) = Built(frustum, EdgeFillet.Along(EdgeAt(frustum, new Point3D(1, 0, 3), new Vector3D(0, 1, 0)), law));
+        // Between the rounds of the least radius and the greatest, by Pappus (the rig's own bounds)
+        Assert.InRange(Volume(made), 7 * Math.PI - 0.04600476, 7 * Math.PI - 0.01167637);
+        Assert.Contains(result.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured);
+        // The same body whichever way round the law is run
+        Assert.Equal(Volume(made), Volume(Built(frustum, EdgeFillet.Along(EdgeAt(frustum, new Point3D(1, 0, 3), new Vector3D(0, -1, 0)), law)).Shape), 1e-6);
+    }
+
     // A box 20 by 15 by 10 with one upright edge rounded at 5: its top's chain there runs along y = 15, round the arc, and back along x = 20
     private static Shape RoundedBox()
     {
@@ -296,32 +311,6 @@ public class VariableFilletTests(ITestOutputHelper output)
         Check(rounded, expected, 2e-3, 5e-5, new EdgeFillet(EdgeAt(rounded, new Point3D(20, 5, 10), new Vector3D(0, 1, 0)), to, from));
         Edge arc = EdgeAt(rounded, new Point3D(15 + 5 * Math.Sqrt(0.5), 10 + 5 * Math.Sqrt(0.5), 10), new Vector3D(1, -1, 0));
         Check(rounded, expected, 2e-3, 5e-5, new EdgeFillet(arc, from, to));
-    }
-
-    [Fact]
-    public void Probe()
-    {
-        Shape rounded = RoundedBox();
-        Edge near = EdgeAt(rounded, new Point3D(7.5, 15, 10)), far = EdgeAt(rounded, new Point3D(20, 5, 10), new Vector3D(0, 1, 0));
-        Edge arc = EdgeAt(rounded, new Point3D(15 + 5 * Math.Sqrt(0.5), 10 + 5 * Math.Sqrt(0.5), 10), new Vector3D(1, -1, 0));
-        foreach ((double a, double b) in new[] { (1.0, 1.2), (1, 2), (1, 4), (4, 1), (3, 0), (0, 3) })
-        {
-            foreach ((string name, EdgeFillet spec) in new[] { ("near", new EdgeFillet(near, a, b)), ("far", new EdgeFillet(far, b, a)), ("arc", new EdgeFillet(arc, a, b)) })
-            {
-                var seen = new HashSet<string>();
-                void Hear(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
-                {
-                    if (seen.Count < 4 && seen.Add(e.Exception.Message))
-                    {
-                        output.WriteLine($"PROBE   ! {e.Exception.GetType().Name} {e.Exception.Message} {string.Join(" < ", new System.Diagnostics.StackTrace(1, false).ToString().Split('\n').Where(l => l.Contains("Kerf")).Take(3).Select(l => l.Trim()[..Math.Min(90, l.Trim().Length)]))}");
-                    }
-                }
-                AppDomain.CurrentDomain.FirstChanceException += Hear;
-                Result<ShapeWithHistory<Shape>> r = rounded.Fillet([spec]);
-                AppDomain.CurrentDomain.FirstChanceException -= Hear;
-                output.WriteLine($"PROBE {name} {a} {b}: {r.IsSuccess} {string.Join(";", r.Diagnostics.Select(d => d.Code + " " + d.Message[..Math.Min(d.Message.Length, 260)]))}");
-            }
-        }
     }
 
     [Fact]

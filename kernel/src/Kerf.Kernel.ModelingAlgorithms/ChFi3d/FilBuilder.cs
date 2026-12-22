@@ -1609,7 +1609,7 @@ internal partial class FilBuilder : FilletBuilderBase
                 }
                 else if (turns && EnvelopeEndsMeet)
                 {
-                    func.TiltEnd(point.Parameter(), (oend.DCentre - end.DCentre).Dot(across), length);
+                    func.TiltEnd(point.Parameter(), (end.SpeedAs(oend) - end.DCentre).Dot(across), length);
                 }
             }
 

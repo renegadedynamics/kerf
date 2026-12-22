@@ -197,9 +197,16 @@ internal sealed class GuideLaw : LawsFunction
             // Followed where the piece was made, so only far outside it: the station moves on as the parameter does
             return (w - _shift, 1, 0);
         }
-        // The second derivative by differences, kept to the piece's own side of its ends
-        double h = 1e-5 * _chain.Length, a = Math.Max(w - h, Math.Min(_first, w)), b = Math.Min(w + h, Math.Max(_last, w));
-        double second = b > a && Follow(a) is { } before && Follow(b) is { } after ? (after.Slope - before.Slope) / (b - a) : 0;
+        // Differentiated twice: F(w, s) = (M(s) − G(w)) . G'(w) = 0. M'' is by differences over the stations, along one edge's own
+        // surfaces, where it is smooth; the guide, which bends sharply where it is smoothed between two edges, by its own derivatives
+        _guide.D3(w, out Point3D g, out Vector3D g1, out Vector3D g2, out Vector3D g3);
+        double h = 1e-4 * _link.Length, second = 0;
+        if (Middle(here.Station) is { } at && Middle(here.Station - h) is { } before && Middle(here.Station + h) is { } after)
+        {
+            Vector3D to = new(g, at.Middle), bend = (after.Speed - before.Speed) / (2 * h);
+            double s1 = here.Slope;
+            second = (3 * g1.Dot(g2) - to.Dot(g3) - 2 * s1 * at.Speed.Dot(g2) - s1 * s1 * bend.Dot(g1)) / at.Speed.Dot(g1);
+        }
         _known = (here.Station, here.Slope, second);
         _at = w;
         return _known;

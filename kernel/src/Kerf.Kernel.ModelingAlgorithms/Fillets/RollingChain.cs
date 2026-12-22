@@ -38,6 +38,13 @@ internal sealed class RollingChain
     public sealed record Link(Edge Edge, EdgeCurveAdaptor Curve, bool Forward, double First, double Last, Side One, Side Two, double Into)
     {
         public double Length => Last - First;
+
+        /// <summary>Whether it starts at an open chain's start, past which the chain goes on along its tangent; between two edges each
+        /// goes on along its own curve, so that it is as smooth past its end as before it.</summary>
+        public bool OpensStart { get; init; }
+
+        /// <summary>Whether it ends at an open chain's end.</summary>
+        public bool OpensEnd { get; init; }
     }
 
     /// <summary>A ball at rest on both faces.</summary>
@@ -97,7 +104,11 @@ internal sealed class RollingChain
                 return null;
             }
             double turn = into.Dot(n2);
-            links.Add(new Link(edge, curve, edge.Orientation != Orientation.Reversed, at, at + length, one, two, turn < 0 ? -1 : 1));
+            links.Add(new Link(edge, curve, edge.Orientation != Orientation.Reversed, at, at + length, one, two, turn < 0 ? -1 : 1)
+            {
+                OpensStart = i == 1 && !spine.IsPeriodic,
+                OpensEnd = i == spine.EdgeCount && !spine.IsPeriodic,
+            });
             at += length;
         }
         return links.Count == 0 ? null : new RollingChain(links, spine.IsPeriodic);
@@ -171,13 +182,17 @@ internal sealed class RollingChain
     /// <summary>The chain's point at a station, its unit way on and its curvature vector; past an open end, along the tangent.</summary>
     public static void Frame(Link link, double station, out Point3D point, out Vector3D way, out Vector3D bend)
     {
-        double t = Parameter(link, station);
+        double t = Parameter(link, station), past = station - Math.Clamp(station, link.First, link.Last);
         link.Curve.D2(t, out point, out Vector3D d1, out Vector3D d2);
+        bool open = past < 0 ? link.OpensStart : link.OpensEnd;
+        if (past != 0 && !open)
+        {
+            link.Curve.D2(t + (link.Forward ? past : -past) / d1.Magnitude, out point, out d1, out d2);
+        }
         double speed = d1.Magnitude;
         way = (link.Forward ? 1 : -1) / speed * d1;
         bend = (d2 - d2.Dot(way) * way) / (speed * speed);
-        double past = station - Math.Clamp(station, link.First, link.Last);
-        if (past != 0)
+        if (past != 0 && open)
         {
             point = point.Translated(past * way);
             bend = default;

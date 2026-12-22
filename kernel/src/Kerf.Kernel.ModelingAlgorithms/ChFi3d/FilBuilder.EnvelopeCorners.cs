@@ -341,7 +341,8 @@ internal partial class FilBuilder
                 double s1 = (b1 * a22 - b2 * a12) / det, s2 = (a11 * b2 - a12 * b1) / det;
                 along += s1;
                 across += s2;
-                if (s1 * s1 * a11 + s2 * s2 * a22 < 1.0e-24)
+                // A step can be all rounding, some 1e-10 on a surface with high powers: the height's error is its square (lane VRF)
+                if (s1 * s1 * a11 + s2 * s2 * a22 < (i < 6 ? 1.0e-24 : 1.0e-16))
                 {
                     D1(along, across, out q, out d1, out d2);
                     Vector3D normal = d1.Cross(d2);
@@ -421,6 +422,13 @@ internal partial class FilBuilder
             double wHi = w, sHi = s;
             if (!first.Height(last.Value(walkLast - hi, across), ref wHi, ref sHi, out double heightHi) || heightLo * heightHi >= 0.0)
             {
+                // Beside a contact, where the two are nearer each other than each is to the surface it was fitted to, which is above the
+                // other says nothing (lane VRF): between its neighbours', as above
+                if (Math.Abs(high) < 0.5 * _tolapp3d)
+                {
+                    continue;
+                }
+
                 return Unbuilt("the two surfaces don't cross between their circles");
             }
 
