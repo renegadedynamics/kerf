@@ -112,35 +112,38 @@ public class SameParameterProvedPiecesTests(ITestOutputHelper output)
         }
     }
 
-    // The cost of the supplement beside the base pass's, in evaluations: a distance (a point of each curve and of the
-    // surface) counts 1, a point of the curve on the surface alone a half, a point read from a span's poles a third
+    // The cost of the supplement beside the base pass's, in evaluations, each weighed by about what it takes: a distance
+    // (a point of each curve and of the surface) counts 1, a point of the curve on the surface alone a third, a point
+    // read from a span's poles two thirds, a step of arithmetic on a piece's polynomial a seventieth
     private static double Cost(SameParameterDeviation.WorkDone work)
-        => (work.Distances + 0.5 * work.Locations + work.Locals / 3.0) / (work.BaseDistances + 0.5 * work.BaseLocations);
+        => (work.Distances + work.Locations / 3.0 + 2.0 * work.Locals / 3.0 + work.Arithmetic / 70.0) / (work.BaseDistances + work.BaseLocations / 3.0);
 
     // The cost can't creep back: each class of the review's shapes, the supplement's evaluations against the base pass's.
     // Review 3 measured the supplement at 0.4 to 2.1 times the base pass on the patches, 0.4 to 4.5 times on the helixes
     // and up to 10.6 times on the curve along a knot line (1.4 to 3.1, 1.4 to 5.5 and 11.6 times in all); the limits
-    // here are what it costs now with a fifth to spare
+    // here are what it costs now with a fifth to spare (the weighed count of Cost, not time: 0.06 to 0.15 of the base pass
+    // on the patches and the curve along a line, 0.08 to 0.80 on the helixes, the dearest the coarse curve of 200 turns
+    // over a tube of 40 lines)
     [Theory]
-    [InlineData("patch", 10, 1, 1, 1, 0.20)]
-    [InlineData("patch", 10, 3, 20, 7, 0.15)]
-    [InlineData("patch", 50, 1, 1, 3, 0.20)]
-    [InlineData("patch", 50, 3, 20, 7, 0.20)]
-    [InlineData("patch", 200, 1, 1, 1, 0.20)]
-    [InlineData("patch", 200, 1, 20, 3, 0.20)]
-    [InlineData("patch", 200, 1, 20, 7, 0.20)]
-    [InlineData("patch", 200, 3, 200, 3, 0.25)]
-    [InlineData("helix", 1, 8, 8, 0, 0.35)]
-    [InlineData("helix", 1, 40, 160, 0, 0.20)]
-    [InlineData("helix", 10, 8, 8, 0, 0.45)]
-    [InlineData("helix", 10, 40, 8, 0, 0.90)]
-    [InlineData("helix", 10, 40, 160, 0, 0.30)]
-    [InlineData("helix", 200, 8, 8, 0, 0.45)]
-    [InlineData("helix", 200, 40, 8, 0, 0.90)]
-    [InlineData("helix", 200, 40, 160, 0, 0.30)]
-    [InlineData("flick", 5, 0, 0, 0, 0.15)]
-    [InlineData("flick", 100, 0, 0, 0, 0.30)]
-    [InlineData("flick", 1000, 0, 0, 0, 0.30)]
+    [InlineData("patch", 10, 1, 1, 1, 0.18)]
+    [InlineData("patch", 10, 3, 20, 7, 0.10)]
+    [InlineData("patch", 50, 1, 1, 3, 0.13)]
+    [InlineData("patch", 50, 3, 20, 7, 0.14)]
+    [InlineData("patch", 200, 1, 1, 1, 0.12)]
+    [InlineData("patch", 200, 1, 20, 3, 0.12)]
+    [InlineData("patch", 200, 1, 20, 7, 0.13)]
+    [InlineData("patch", 200, 3, 200, 3, 0.18)]
+    [InlineData("helix", 1, 8, 8, 0, 0.15)]
+    [InlineData("helix", 1, 40, 160, 0, 0.10)]
+    [InlineData("helix", 10, 8, 8, 0, 0.32)]
+    [InlineData("helix", 10, 40, 8, 0, 0.75)]
+    [InlineData("helix", 10, 40, 160, 0, 0.15)]
+    [InlineData("helix", 200, 8, 8, 0, 0.37)]
+    [InlineData("helix", 200, 40, 8, 0, 0.97)]
+    [InlineData("helix", 200, 40, 160, 0, 0.18)]
+    [InlineData("flick", 5, 0, 0, 0, 0.08)]
+    [InlineData("flick", 100, 0, 0, 0, 0.17)]
+    [InlineData("flick", 1000, 0, 0, 0, 0.14)]
     public void The_supplement_costs_a_fraction_of_the_base_pass(string kind, int a, int b, int c, int d, double limit)
     {
         var of = Shape(kind, a, b, c, d);
