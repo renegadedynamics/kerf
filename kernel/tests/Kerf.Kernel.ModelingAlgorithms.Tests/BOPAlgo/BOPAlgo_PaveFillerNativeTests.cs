@@ -89,6 +89,16 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
         ["C371FE417E4D6440"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 451 occ/Ball.brep-turn mode 0 line 271:",
         // case 451 occ/Ball.brep-turn mode 1 line 271:: the curve/surface extrema's nearer pair (lane GCS)
         ["6E41E9E59904B9A1"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 451 occ/Ball.brep-turn mode 1 line 271:",
+        // case 425 random/box-cone-1 mode 0 line 59: native s 55 7 0 sub tol 3e825deafba5e6a2 p bfe56001cb47d2e6 3feccc1f28494e7f
+        // bfdc747d4c2c5c9c port s 55 7 0 sub tol 3e8262f819128994 p bfe56001cb47d2e6 3feccc1f28494e7f bfdc747d4c2c5c9c: the end
+        // vertex of a section edge OCCT states 1.36844e-7 and which lies 1.36854e-7 from the plane; the edge (line 77) and the
+        // curve (line 179) state 1.36991e-7 too (Case_425_differs_in_one_section_edges_tolerance_alone)
+        ["5B94A4415FC661E9"] = "lane KMU's covered section tolerances (fix/understated-made-tolerances): case 425 random/box-cone-1 mode 0 line 59:",
+        // case 425 random/box-cone-1 mode 1 line 59: native s 55 7 0 sub tol 3e825deafba5e6a2 p bfe56001cb47d2e6 3feccc1f28494e7f
+        // bfdc747d4c2c5c9c port s 55 7 0 sub tol 3e8262f819128994 p bfe56001cb47d2e6 3feccc1f28494e7f bfdc747d4c2c5c9c: the end
+        // vertex of a section edge OCCT states 1.36844e-7 and which lies 1.36854e-7 from the plane; the edge (line 77) and the
+        // curve (line 179) state 1.36991e-7 too (Case_425_differs_in_one_section_edges_tolerance_alone)
+        ["C96CA36A89C0BDC0"] = "lane KMU's covered section tolerances (fix/understated-made-tolerances): case 425 random/box-cone-1 mode 1 line 59:",
     };
 
     internal sealed record Case(int Id, string Name, string ShapesText, double Fuzzy, string[] Native);
@@ -288,6 +298,40 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
             output.WriteLine(aD);
         }
         KnownDifferences.Check(output, aDiffs, Known);
+    }
+
+    /// <summary>
+    /// Case 425's difference is one section edge's tolerance, on its curve, on the edge and on the end vertex it raises: those
+    /// three figures differ from native's and nothing else in the record, and with the section's tolerance stated as OCCT's
+    /// search finds it the whole record is native's.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Case_425_differs_in_one_section_edges_tolerance_alone(int theMode)
+    {
+        Case aCase = Cases.Value.Single(c => c.Id == 425);
+        using (global::Kerf.Engine.Approximation.SameParameterDeviation.NativeScope())
+        {
+            Assert.Equal(aCase.Native[theMode], Run(Arguments(aCase, theMode == 1), false, false, aCase.Fuzzy));
+        }
+        string[] aN = aCase.Native[theMode].Split('\n'), aP = Run(Arguments(aCase, theMode == 1), false, false, aCase.Fuzzy).Split('\n');
+        Assert.Equal(aN.Length, aP.Length);
+        List<string> aMoved = [];
+        for (int i = 0; i < aN.Length; ++i)
+        {
+            string[] aTN = aN[i].Split(' '), aTP = aP[i].Split(' ');
+            Assert.Equal(aTN.Length, aTP.Length);
+            for (int j = 0; j < aTN.Length; ++j)
+            {
+                if (aTN[j] != aTP[j])
+                {
+                    aMoved.Add($"{i + 1}: {aTN[j]} {aTP[j]}");
+                }
+            }
+        }
+        Assert.Equal(["59: 3e825deafba5e6a2 3e8262f819128994", "77: 3e825deafaabf911 3e8262f818189c03", "179: 3e825deafaabf911 3e8262f818189c03"],
+                     aMoved);
     }
 
     private static string Text(NCollection_List<Shape> theArgs)

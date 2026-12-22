@@ -361,6 +361,13 @@ internal static partial class BrepLibrary
                 {
                     return false;
                 }
+                // Kerf (lane KMU, decision 99504): OCCT's patch states the tolerance asked of the fit, whatever the fit
+                // reached (a fit cut at its degree or its segments ends further off, and the edge with one curve on a surface
+                // is then flagged same-parameter at the tolerance asked). The curve made is measured against the curve on
+                // the surface on every span (decision 97001) and stated with the house margin where it lies further
+                max_deviation = global::Kerf.Engine.Approximation.SameParameterDeviation.Covering(
+                    max_deviation,
+                    global::Kerf.Engine.Approximation.SameParameterDeviation.Of(new CurveAdaptor(newCurvePtr, f, l), anAdaptor3dCurve2dPtr, anAdaptor3dSurfacePtr, f, l));
                 b.UpdateEdge(anEdge, newCurvePtr, L[0], max_deviation);
                 if (jj == 1)
                 {

@@ -261,12 +261,19 @@ internal sealed class Sweep
             tolreached = Max(tolreached, d2);
         }
         tolreached = Math.Sqrt(tolreached);
-        if (tolreached > tol3d)
+        // Kerf (lane KMU): 45 even points miss a peak between them; the every-span measure (decision 97001, with 98103's
+        // margin) is what is held to the tolerance, and is stated where twice the points' figure, OCCT's allowance for
+        // such a miss, doesn't reach it
+        double measured = SameParameterDeviation.Of(c3d, new CurveAdaptor2D(pcurv, c3d.FirstParameter(), c3d.LastParameter()), s,
+                                                    c3d.FirstParameter(), c3d.LastParameter());
+        double covered = SameParameterDeviation.Covering(tolreached, measured);
+        if (covered > tol3d)
         {
-            tolreached *= 2.0;
+            // What the reparameterized curve must better (SameParameter): doubled, clear of the measures' rounding
+            tolreached = 2.0 * covered;
             return false;
         }
-        tolreached *= 2.0;
+        tolreached = SameParameterDeviation.Covering(2.0 * tolreached, measured);
         tolreached = Max(tolreached, global::Kerf.Engine.Foundation.Precision.Confusion());
         return true;
     }
@@ -286,6 +293,11 @@ internal sealed class Sweep
         checkCurveOnSurface.Perform(curveOnSurface);
 
         tolreached = checkCurveOnSurface.MaxDistance();
+        if (curveOnSurface?.GetCurve() is { } onSurface && curveOnSurface.GetSurface() is { } surface)
+        {
+            // Kerf (lane KMU): the optimizer's largest is a local search; the every-span measure where it finds more
+            tolreached = SameParameterDeviation.Covering(tolreached, SameParameterDeviation.Of(c3d, onSurface, surface, c3d.FirstParameter(), c3d.LastParameter()));
+        }
 
         if (tolreached > tol3d)
         {
@@ -367,6 +379,9 @@ internal sealed class Sweep
             {
                 pcurv = sp.Curve2d()!;
             }
+            // Kerf (lane KMU): the curve on the surface kept, measured on every span against the 3D curve (the exact
+            // check above measures nothing where SameParameter had no curve on the surface to give back)
+            tolreached = SameParameterDeviation.Covering(tolreached, SameParameterDeviation.Of(hc3d, new CurveAdaptor2D(pcurv, f, l), s, f, l));
         }
         return true;
     }
@@ -421,6 +436,18 @@ internal sealed class Sweep
         }
 
         double tol = Math.Sqrt(maxSqDist);
+        // Kerf (lane KMU): 24 even points miss a peak between them (bug23706_3's pipe: an edge stated 0.079 lying 0.23
+        // from its face); the every-span measure is the figure where it finds more (decision 97001, 98103's margin)
+        double measured = 0.0;
+        for (int j = 0; j < 2; j++)
+        {
+            Face face = j == 0 ? face1 : face2;
+            if (pCurveExists[j] && !face.IsDefault)
+            {
+                measured = Max(measured, global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.MeasuredSameParameterDeviation(edge, face));
+            }
+        }
+        tol = SameParameterDeviation.Covering(tol, measured);
         BrepBuilder bb = new();
         bb.UpdateEdge(edge, tol);
     }

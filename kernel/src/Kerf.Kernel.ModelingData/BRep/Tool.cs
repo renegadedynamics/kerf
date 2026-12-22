@@ -421,6 +421,24 @@ internal static class Tool
             return null;
         }
 
+        // A placement that scales a line or a parabola changes its parameter (t becomes s·t on the placed copy): the projection
+        // of the copy is then read at the edge's own parameter, as every caller reads it, by a curve whose t is the copy's s·t
+        // (Kerf, lane KMU; OCCT returns the copy's projection with the edge's range, so the curve on the plane ran twice as
+        // fast as the edge under a placement scaled by 0.5, 1.26e-3 off a 1.26e-3 edge in bug26330's thrusections)
+        // (only under a placement that scales, as Edge.Located reads one: a rigid one's scale factor can differ from 1 in its
+        // last bits, and the copy's parameter is then OCCT's own: offset/wire_closed_inside_0_005/I2's arcs)
+        if ((f != sourceFirst || l != sourceLast) && Math.Abs(Math.Abs(curveLocation.Transform.ScaleFactor) - 1.0) > Placement.ScalePrec())
+        {
+            Curve2D onCopy = CurveOnPlaneOfCopy(c3D, f, l, gp);
+            Curve2D reparametrized = ReparametrizedOnPlane(onCopy, f, l, sourceFirst, sourceLast);
+            if (canKeep)
+            {
+                reparametrized.Freeze();
+                PlaneCurves.Add(sourceCurve, gp, curveLocation, sourceFirst, sourceLast, reparametrized);
+            }
+            return reparametrized;
+        }
+
         // A line in the plane, nearly every edge asking this (unit 11B): the same arithmetic as the projection below, in
         // the same order, without its dozen objects. A line that isn't in the plane is left to the projection, which makes
         // it a B-spline; so is a reversed range, for which the trimmed curve reverses the line.
@@ -508,6 +526,43 @@ internal static class Tool
                 Curve = curve, Plane = plane, Location = location, First = first, Last = last, Result = result,
             };
         }
+    }
+
+    // The projection on the plane of a placed copy of an edge's curve, over the copy's range [f, l]
+    private static Curve2D CurveOnPlaneOfCopy(Curve3D c3D, double f, double l, PlaneSurface gp)
+        => f < l && c3D is LineCurve3D lineCurve
+           && global::Kerf.Engine.Geometry.Projection.ProjectOnPlane.TryProjectLineKeepingParameters(gp.CoordinateSystem, gp.CoordinateSystem.ZDirection, lineCurve.Line, out Line3D lineOnPlane)
+            ? new LineCurve2D(global::Kerf.Engine.Geometry.Projection.PlaneProjector.ProjectLine(gp.Plane, lineOnPlane))
+            : CurveOnPlaneByProjection(c3D, f, l, gp);
+
+    // onCopy over [copyFirst, copyLast] read over [first, last] instead, the parameter mapped linearly (the placed copy's
+    // parameter is the edge's times the placement's scale): exactly, a line as a two-pole B-spline, any other curve as its
+    // B-spline with the knots mapped
+    private static Curve2D ReparametrizedOnPlane(Curve2D onCopy, double copyFirst, double copyLast, double first, double last)
+    {
+        if (onCopy is LineCurve2D line)
+        {
+            var poles = new NCollection_Array1<Point2D>(1, 2);
+            poles.SetValue(1, line.Evaluate(copyFirst));
+            poles.SetValue(2, line.Evaluate(copyLast));
+            var knots = new NCollection_Array1<double>(1, 2);
+            knots.SetValue(1, first);
+            knots.SetValue(2, last);
+            var multiplicities = new NCollection_Array1<int>(1, 2);
+            multiplicities.SetValue(1, 2);
+            multiplicities.SetValue(2, 2);
+            return new BSplineCurve2D(poles, knots, multiplicities, 1);
+        }
+
+        BSplineCurve2D spline = global::Kerf.Engine.Geometry.Conversion.Geom2dConvert2D.CurveToBSplineCurve(new TrimmedCurve2D(onCopy, copyFirst, copyLast));
+        var mapped = new NCollection_Array1<double>(1, spline.Knots.Count);
+        for (int i = 0; i < spline.Knots.Count; i++)
+        {
+            mapped.SetValue(i + 1, spline.Knots[i]);
+        }
+
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Reparametrize(first, last, mapped);
+        return spline.WithKnots(mapped);
     }
 
     // OCCT's route, for any curve on a plane; f and l have been checked by IsValidTrimRange

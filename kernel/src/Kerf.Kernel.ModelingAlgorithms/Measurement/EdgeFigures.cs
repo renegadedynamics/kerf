@@ -166,26 +166,28 @@ public static class EdgeFigures
     {
         missing = null;
         measuredAny = false;
-        Curve3D? curve = Tool.Curve(edge, out double first, out double last);
+        // Each placed point by point (BRepAdaptor's reading), at its own parameter: a placed copy of a line or a plane runs at
+        // another parameter under a placement that scales (lane KMU)
+        Curve3D? curve = Tool.Curve(edge, out Placement curvePlacement, out double first, out double last);
         if (curve is null)
         {
             missing = "no 3D curve";
             return 0;
         }
 
-        var onCurve = new CurveAdaptor(curve, first, last);
+        CurveAdaptorBase onCurve = global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.Placed(curve, first, last, curvePlacement);
         double largest = 0;
         bool any = false;
         foreach (Face face in faces)
         {
             Cancellation.ThrowIfRequested();
-            Surface? surface = Tool.Surface(face);
+            Surface? surface = Tool.Surface(face, out Placement surfacePlacement);
             if (surface is null)
             {
                 continue;
             }
 
-            var onSurface = new SurfaceAdaptor(surface);
+            SurfaceAdaptorBase onSurface = global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.Placed(surface, surfacePlacement);
             bool closed = Tool.IsClosed(edge, face);
             for (int side = 0; side < (closed ? 2 : 1); side++)
             {

@@ -142,6 +142,9 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
 
     private static string PortRecord(Case theCase, bool theToRunParallel = false)
     {
+        // Native's statement: the section edges' TolReached as OCCT's optimizer states it (lane KMU's Covering, which
+        // states the every-span measure where it finds more, is left out of the comparison)
+        using IDisposable aNative = global::Kerf.Engine.Approximation.SameParameterDeviation.NativeScope();
         (Face aF1, Face aF2) = CaseFaces(theCase);
         Variant aV = Variants[theCase.Variant];
         StringBuilder aRec = new();

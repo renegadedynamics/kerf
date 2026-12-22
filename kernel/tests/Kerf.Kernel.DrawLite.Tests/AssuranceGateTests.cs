@@ -20,7 +20,7 @@ public class AssuranceGateTests(ITestOutputHelper output)
     /// The ledger's rows when this was last lowered: the ledger only shrinks, so a change that adds a row must raise this,
     /// in view of its review. Lower it as rows go.
     /// </summary>
-    internal const int PinnedRows = 114;
+    internal const int PinnedRows = 45;
 
     /// <summary>The inputs ledger's rows (<see cref="AssuranceGate.InputsName"/>) when it was last lowered: likewise.</summary>
     internal const int PinnedInputRows = 1011;

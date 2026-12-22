@@ -864,6 +864,33 @@ internal class Frenet : TrihedronLaw
         return new Direction3D(new Vector3D(x, y, z));
     }
 
+    // For tests only: the side probe as OCCT 8.0.1 steps it (past the curve's end where the interval is short), for the
+    // native comparisons; an AsyncLocal, so parallel tests don't affect each other
+    private static readonly AsyncLocal<bool> NativeEndProbe = new();
+
+    /// <summary>For tests only: a scope in which a singular point's side probe steps as OCCT 8.0.1's does (decision 99505);
+    /// dispose it to restore the previous setting.</summary>
+    internal static IDisposable NativeEndProbeScope()
+    {
+        bool previous = NativeEndProbe.Value;
+        NativeEndProbe.Value = true;
+        return new RestoreEndProbe(previous);
+    }
+
+    private sealed class RestoreEndProbe(bool thePrevious) : IDisposable
+    {
+        private bool _isDisposed;
+
+        public void Dispose()
+        {
+            if (!_isDisposed)
+            {
+                NativeEndProbe.Value = thePrevious;
+                _isDisposed = true;
+            }
+        }
+    }
+
     private bool IsSingular(double u, out int index)
     {
         index = 0; // OCCT leaves it unwritten when false; callers then don't read it
@@ -898,6 +925,25 @@ internal class Frenet : TrihedronLaw
         if (u >= (a + b) / 2)
         {
             h = -h;
+        }
+        // Kerf (lane KMU, decision 99505): the side probe stays on the curve. OCCT steps towards the middle of the interval
+        // being evaluated, which for a point in the first half of a short interval at the curve's end is past the end: there
+        // the curve is its extension, and a curve that comes to rest at its end (its last two poles one point) runs back
+        // along itself, so the probe's tangent is the reverse and the trihedron was turned about. The frame then depended
+        // on the interval set, the law the sweep approximates broke inside its pieces near the end, and the fit spent its
+        // segments there (bug23706_3's pipe: a surface 0.23 off within 1e-5 of the end, its fit error stated 0.079). A
+        // periodic curve has no end to step past
+        if (!NativeEndProbe.Value && _curve is { IsPeriodic: false })
+        {
+            double size = Math.Abs(h);
+            if (u + h > _curve.LastParameter() && u - size >= _curve.FirstParameter())
+            {
+                h = -size;
+            }
+            else if (u + h < _curve.FirstParameter() && u + size <= _curve.LastParameter())
+            {
+                h = size;
+            }
         }
         for (i = 1; i <= maxN; i++)
         {

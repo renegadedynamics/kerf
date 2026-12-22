@@ -46,11 +46,6 @@ internal static class MassReferenceCases
         ["bugs/modalg_2/bug5805_48"] = ["The area of result shape is 1448.94"],
         ["bugs/modalg_3/bug5805_9"] = ["The area of result shape is 495.614"],
         ["bugs/modalg_5/bug23706_2"] = ["The area of result shape is 241.61"],
-        // The pipe's three swept faces fold back and forth about 80 times within 2e-6 of their V, where the approximation
-        // crowds 80 knots: their area counts the folds, which OCCT's integration and Kerf's before decision 2978 stepped over
-        // (1.67216 in OCCT's script, the faces as meant; the faces as made are 57.69). A known issue for the pipe's lane, with
-        // the evidence: offline/pipe-bug23706_3-note.md (decision 2987)
-        ["bugs/modalg_5/bug23706_3"] = ["The area of result shape is 57.6875"],
         ["bugs/modalg_7/bug28828_21"] = ["The volume of result shape is 446299"],
         ["bugs/modalg_7/bug28828_6"] = ["The volume of result shape is 73604.4"],
         // Every figure above and below as Kerf's adaptive integration at OCCT's 1e-4 gives it since it breaks at every knot and
