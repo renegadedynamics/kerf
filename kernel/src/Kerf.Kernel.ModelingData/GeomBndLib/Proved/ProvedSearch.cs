@@ -1169,8 +1169,14 @@ internal static class ProvedSearch
         int d = context.Dimension;
         int k = side % d, sign = side < d ? -1 : 1;
         double eps = context.Budget.Epsilon;
+        int turns = 0;
         while (queue.TryPeek(out SearchItem? top, out double priority))
         {
+            // A long search stops when asked (decision 89402)
+            if ((++turns & 255) == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
             double value = -priority;
             if (Math.Max(value, extra) <= best + eps)
             {

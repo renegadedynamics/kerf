@@ -46,6 +46,7 @@ internal sealed class DistanceShapeShape
     private bool _insideUndecided; // Kerf: see InsideUndecided
     private double _provedFloor = double.PositiveInfinity; // Kerf: see ProvedFloor
     private double _boundaryGap; // Kerf: see BoundaryGap
+    private double _onBoundary = double.PositiveInfinity; // Kerf: see OnBoundary
     private double _classifierMargin; // Kerf: see ClassifierMargin
     private readonly List<(Shape A, Shape B, double Lower)> _open = []; // Kerf: the pairs whose searches left a bound
     private readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)> _measured = []; // Kerf: the pairs measured
@@ -123,6 +124,7 @@ internal sealed class DistanceShapeShape
         public readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)>[] Measured; // Kerf: each task's pairs measured
         public readonly List<(Shape A, Shape B)>[] Relying; // Kerf: each task's pairs whose faces' boundaries were their edges' curves
         public readonly double[] ProvedFloor; // Kerf: each task's least proved floor (DistanceSS.ProvedFloor)
+        public readonly double[] OnBoundary; // Kerf: each task's nearest foot on a boundary (DistanceSS.OnBoundary)
 
         public ThreadSolution(int taskNum)
         {
@@ -131,6 +133,8 @@ internal sealed class DistanceShapeShape
             Relying = new List<(Shape, Shape)>[taskNum];
             ProvedFloor = new double[taskNum];
             Array.Fill(ProvedFloor, double.PositiveInfinity);
+            OnBoundary = new double[taskNum];
+            Array.Fill(OnBoundary, double.PositiveInfinity);
             for (int i = 0; i < taskNum; i++)
             {
                 Open[i] = [];
@@ -401,6 +405,7 @@ internal sealed class DistanceShapeShape
                 }
 
                 Solution.ProvedFloor[index] = Math.Min(Solution.ProvedFloor[index], distTool.ProvedFloor);
+                Solution.OnBoundary[index] = Math.Min(Solution.OnBoundary[index], distTool.OnBoundary);
 
                 double dist = distTool.DistValue();
                 if (distTool.IsDone)
@@ -643,6 +648,7 @@ internal sealed class DistanceShapeShape
         {
             _open.AddRange(functor.Solution.Open[i]);
             _provedFloor = Math.Min(_provedFloor, functor.Solution.ProvedFloor[i]);
+            _onBoundary = Math.Min(_onBoundary, functor.Solution.OnBoundary[i]);
             _measured.AddRange(functor.Solution.Measured[i]);
             _relying.AddRange(functor.Solution.Relying[i]);
             double dist = functor.Solution.Dist[i];
@@ -686,6 +692,12 @@ internal sealed class DistanceShapeShape
     /// searched: the value is proved the least to within itself less this (and less <see cref="UnprovenBelow"/>).
     /// </summary>
     public double ProvedFloor => _provedFloor;
+
+    /// <summary>
+    /// Kerf (decision 89553): the nearest foot put on a face's boundary (<see cref="DistanceSS.OnBoundary"/>), or infinity. The
+    /// classifier tells no closer than 1e-9 of a face's parameters, so such a foot may be inside, and the distance its own.
+    /// </summary>
+    public double OnBoundary => _onBoundary;
 
     /// <summary>
     /// Kerf (decision 2949): how much nearer than <see cref="Value"/> the shapes' faces may be at their boundaries, which
@@ -949,6 +961,7 @@ internal sealed class DistanceShapeShape
         _innerSol = false;
         _insideUndecided = false;
         _provedFloor = double.PositiveInfinity;
+        _onBoundary = double.PositiveInfinity;
         _unprovenBelow = double.PositiveInfinity;
         _boundaryGap = 0;
         _classifierMargin = 0;

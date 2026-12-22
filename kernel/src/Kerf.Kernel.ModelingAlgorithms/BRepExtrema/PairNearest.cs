@@ -54,10 +54,11 @@ internal static partial class PairNearest
     /// 2721). It holds whatever the limit, and may be above <see cref="Distance"/>. <see cref="Whole"/>: the proof holds over both faces' own
     /// regions, bounded by their pcurves, without taking their boundaries to be their edges' curves (the screw's strips
     /// over the faces' parameters, and its round faces with their edges' gaps taken off), so their edges' gaps from their
-    /// pcurves aren't added for this pair (decision 2949).
+    /// pcurves aren't added for this pair (decision 2949). <see cref="OnBoundary"/>: the nearest pair not taken because one
+    /// of its points is on its face's boundary, whose distance is its edges' (decision 89553), or infinity.
     /// </summary>
     internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
-                                            bool CoversB = false, Bound Floor = default, bool Whole = false);
+                                            bool CoversB = false, Bound Floor = default, bool Whole = false, double OnBoundary = double.PositiveInfinity);
 
     /// <summary>
     /// What an outcome proves no pair inside both shapes nearer than (decision 2852, as its review amended): a bound, or
@@ -352,14 +353,14 @@ internal static partial class PairNearest
     private static Outcome Searched(Element ea, Element eb, in Shape a, in Shape b, double limit, double tolerance, ref State? search)
     {
         // A closed form, where the pair has one (decision 2726)
-        if (Exact(ea, eb, a, b, limit, tolerance) is { } exact)
+        if (Exact(ea, eb, a, b, limit, tolerance) is { } exact && !IsSideUndecided(ea, eb))
         {
             return exact;
         }
 
         // A sphere is its centre's points r away: a pair is no nearer than the centre's distance from the other less r
         if (Ball.Of(ea, eb, a, b) is var (sphere, other, sphereFirst)
-            && Ball.Search(sphere, other, sphereFirst, limit, tolerance) is { } ball)
+            && Ball.Search(sphere, other, sphereFirst, limit, tolerance) is { } ball && !IsSideUndecided(ea, eb))
         {
             return ball;
         }
@@ -367,7 +368,7 @@ internal static partial class PairNearest
         // A plane face is searched as heights over its plane: a pair is at least as far apart as the other's point's
         // height and its distance, in the plane, from the face's parameters' box; where that doesn't settle the pair is
         // searched over both
-        if (Flat.Of(ea, eb) is var (plane, against, planeFirst) && Flat.Search(plane, against, planeFirst, limit, tolerance) is { } flat)
+        if (Flat.Of(ea, eb) is var (plane, against, planeFirst) && Flat.Search(plane, against, planeFirst, limit, tolerance) is { } flat && !IsSideUndecided(ea, eb))
         {
             return flat;
         }
@@ -379,16 +380,23 @@ internal static partial class PairNearest
         {
             search = new State(pa, pb, limit, tolerance, realise, planar: true, apart: apart);
             search.Run();
-            return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
-                               Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor));
+            if (!IsSideUndecided(ea, eb))
+            {
+                return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
+                                   Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor));
+            }
         }
 
         search = new State(ea, eb, limit, tolerance);
 
         search.Run();
         return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
-                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor));
+                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor), OnBoundary: search.OnBoundary);
     }
+
+    // Decision 89555: a point of one of the faces couldn't be told in or out. What a closed form or a search in fewer
+    // parameters made of it isn't kept: the search over both leaves such a pair unsettled, at its distance
+    private static bool IsSideUndecided(Element a, Element b) => a.IsSideUndecided || b.IsSideUndecided;
 
     // One of the pair: an edge's curve or a face's surface over its parameters, the bounds on its derivatives, and for an
     // offset face the surface it is offset from, searched in its place (each offset point is within |d| of its basis point)
@@ -411,12 +419,15 @@ internal static partial class PairNearest
         private bool _secondDerivatives = true;
         private readonly List<(double U, double V, Containment State)> _classified = [];
 
+        /// <summary>Whether a point's side of the face's boundary couldn't be told (decision 89555).</summary>
+        public bool IsSideUndecided;
+
         private Element(in Face face, SurfaceAdaptorBase surface, SurfaceAdaptorBase own, PoleBounds? poles,
                         Func<double, double, double, double, PoleBounds.Sizes>? closed, double shift, SurfaceAdaptorBase? analytic)
         {
             (IsFace, Face, _surface, _own, _poles, _closed, Shift, Analytic) = (true, face, surface, own, poles, closed, shift, analytic);
             BrepTools.UVBounds(face, out U0, out U1, out V0, out V1);
-            _faceTolerance = Tool.Tolerance(face);
+            _faceTolerance = FootSide.Tolerance(face, own);
         }
 
         private Element(CurveAdaptorBase curve, PoleBounds? poles, Func<double, double, double, double, PoleBounds.Sizes>? closed)
@@ -742,9 +753,10 @@ internal static partial class PairNearest
             }
             else
             {
-                _explorer ??= new FaceExplorer(Face);
+                _explorer ??= FootSide.Explorer(Face);
                 _classifier.Perform(_explorer, new Point2D(u, v), _faceTolerance);
                 state = _classifier.State();
+                IsSideUndecided |= _classifier.IsUndecided;
             }
 
             if (_classified.Count < 64)
@@ -926,6 +938,23 @@ internal static partial class PairNearest
         public double Best = limit;
         public double Unsettled = double.PositiveInfinity;
         public Foot? FoundA, FoundB;
+
+        /// <summary>The nearest pair with a point on its face's boundary (decision 89553), so not kept; infinity where none was met.</summary>
+        public double OnBoundary = double.PositiveInfinity;
+
+        // A pair nearer than any kept, with a point on a face's boundary: the edges' distance stands for it, and where the
+        // point is there only as its side couldn't be told (decision 89555) the pair is left, not proved further
+        private void NoteBoundary(Containment sideA, Containment sideB, double distance)
+        {
+            if ((sideA == Containment.On || sideB == Containment.On) && sideA != Containment.Out && sideB != Containment.Out)
+            {
+                OnBoundary = Math.Min(OnBoundary, distance);
+                if (IsSideUndecided(a, b))
+                {
+                    Unsettled = Math.Min(Unsettled, distance);
+                }
+            }
+        }
 
         // The least bound of the boxes set aside by it (decision 2752): those set aside as holding no nearest pair inside
         // both (sloping, apart, outside) need none, their pairs' nearest being a boundary's, measured apart
@@ -1471,6 +1500,7 @@ internal static partial class PairNearest
             if (refined < Best - tolerance && refined <= distance)
             {
                 Containment sideA = a.Classify(ua, va), sideB = b.Classify(ub, vb);
+                NoteBoundary(sideA, sideB, refined);
                 if (sideA == Containment.In && sideB == Containment.In)
                 {
                     if (Keep(refined, new Foot(ua, va, onA), new Foot(ub, vb, onB)))
@@ -1486,10 +1516,11 @@ internal static partial class PairNearest
                 }
             }
 
-            bool inside = wholly
-                ? a.Side(ba.U0, ba.U1, ba.V0, ba.V1, ba.CU, ba.CV) == Containment.In && b.Side(bb.U0, bb.U1, bb.V0, bb.V1, bb.CU, bb.CV) == Containment.In
-                : a.Classify(ba.CU, ba.CV) == Containment.In && b.Classify(bb.CU, bb.CV) == Containment.In;
-            if (inside)
+            Containment centreA = wholly ? a.Side(ba.U0, ba.U1, ba.V0, ba.V1, ba.CU, ba.CV) : a.Classify(ba.CU, ba.CV);
+            Containment centreB = centreA == Containment.Out ? Containment.Unknown
+                : wholly ? b.Side(bb.U0, bb.U1, bb.V0, bb.V1, bb.CU, bb.CV) : b.Classify(bb.CU, bb.CV);
+            NoteBoundary(centreA, centreB, distance);
+            if (centreA == Containment.In && centreB == Containment.In)
             {
                 Keep(distance, new Foot(ba.CU, ba.CV, a.Own(ba.CU, ba.CV)), new Foot(bb.CU, bb.CV, b.Own(bb.CU, bb.CV)));
             }
