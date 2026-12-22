@@ -3,6 +3,15 @@
 All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET packages). Versions follow [SemVer](https://semver.org); before
 1.0 a minor version may break the API.
 
+## Unreleased
+
+- **A sound loft was refused as folding, or built, by the last bits of a sine** (kernel decision 3428). Where a point
+  of one section pairs with a point of another within a millionth of the way round of a knot of its spline, the loft's
+  face now starts at the knot. Before, it started with a span so thin that rounding could turn the surface over in it, so
+  the same loft could be built on Windows and refused on Linux (`construction.loft-folds`), or the other way round.
+- **`PatchOptions.Timeout` holds on a busy machine** (kernel decision 3427). The limit was a timer that needed a free
+  thread, so a patch could be returned past it. The patch now reads the clock at each step.
+
 ## 0.12.1
 
 0.12.1 is 0.12.0 with fixes to two false refusals a user hit, each a failure where the result was right: a cut by tools

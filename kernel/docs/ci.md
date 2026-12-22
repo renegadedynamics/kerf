@@ -98,6 +98,22 @@ run, for want of runners. The tests below are left out of the suites that otherw
 The three macOS-only differences are real outcomes, not last bits: a triangle 50,000 km across and fillets
 exactly at their limit, so they matter little in practice, but they are recorded (decision 2591).
 
+A test that compares with Windows' bits needn't be left out for that. Where the last bits are all that can differ, it
+compares exactly on Windows and by value, within a stated tolerance, everywhere (decision 3429):
+
+- **Lofts** (`LoftGuidesTests`, `LoftCenterlineTests`, `LoftCoverageTests`, `ControlledLoftTests`) hash their faces'
+  poles. `LoftValues` holds, for each, how many numbers its faces have and two weighted sums of them, recorded on Windows
+  and compared within 5e-6 on every platform; the hash is compared on Windows only. The differences are larger than a last
+  bit: OCCT's conversion of a conic's short arc subtracts an angle from its tangent, so the last bit of a tangent moves the
+  arc's poles along it by up to about 1e-7 mm, though the arc itself is as exact.
+- **Volumes** recorded from such faces are compared to the bit, or to 1e-12, on Windows, and to 1e-8 of themselves off it
+  (a loft of five ellipses differs by 3.4e-10 of its volume on Linux), or 1e-12 where no conversion comes in
+  (`NearCoincidentBooleanTests`).
+- **A hash of an evaluation** (`LowDegreeEvaluationBitsTests`) needs only inputs that are the same everywhere: its random
+  weights now come from square roots and products, which are, and its hash is compared on all three.
+
+To record a new value, or see how far a change moves one, run on Windows with `KERF_LOFTVALUES_RECORD` naming a file.
+
 ## Tests that failed now and then, and why they no longer can
 
 - **The chamfer's time limit** (`ChamferMeetTests.A_chamfer_past_its_time_limit_stops_there_and_says_so` on Windows, three
@@ -110,6 +126,17 @@ exactly at their limit, so they matter little in practice, but they are recorded
   has passed, whose timers never fire, so they no longer depend on the machine (decision 2663). The twin chamfers at
   0.0105, where ChFi3d fails off Windows too, so it runs on all three again (at 0.05 ChFi3d builds the chamfer on all
   three, and no limit applies).
+- **A patch's time limit** (`PatchTests.A_slow_patch_stops_at_its_time_limit` on Windows, returned past its limit; and
+  `PatchTests.The_variational_fill_keeps_its_time_limit` on Linux, refused for its last grid and not for its time). It was
+  the chamfer's fault again: the limit was only a timer. Now the patch reads the clock at each step as well, and a patch
+  finished past its limit is refused as timed out; the tests use a clock of their own (decision 3427).
+- **`TriangleMeshTests.A_large_mesh_costs_its_buffers_and_writes_in_proportion`** (Linux, once, 7 kB over a margin of 1 kB).
+  Where allocating one of the mesh's large buffers starts a garbage collection, the thread gives up its unused allocation
+  block, 8 kB, which the runtime counts as allocated. It happens on Windows too, about once in 90 meshes. The test takes
+  the least of five.
+- **`LoftEndsProofTests.A_closed_section_off_a_periodic_patch_face_is_brought_onto_it_and_capped`** (Linux). Not the test's
+  fault: a loft was refused as folding, or not, by the last bits of the sines, as a face of it started a hair from a knot
+  of a section. Windows refused other lofts of the same kind. The face now starts at the knot (decision 3428).
 - **The loft's chamfer by 0.05** (`ReliabilityTests.A_lofts_chamfer_is_built_by_ChFi3d_on_every_platform`, once
   `A_lofts_chamfer_that_OCCT_cant_build_is_built`) was left out on Linux and macOS: there ChFi3d built it, 740.85236,
   where on Windows it failed at the loft's top corners and Kerf's own construction built it, 740.8526. On Windows the
