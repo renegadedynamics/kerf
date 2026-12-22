@@ -262,7 +262,7 @@ internal static partial class PatchBuilder
             ladder.Add(cells);
         foreach (int cells in ladder)
         {
-            cancel.ThrowIfCancellationRequested();
+            Look();
             settle = double.NaN;
             lastCells = cells;
             if (Solved(domain, cells, tangent, loop.Runs.Count, cancel) is not { } grid)
@@ -411,7 +411,6 @@ internal static partial class PatchBuilder
     private static FillDomain? Domain(Loop loop, List<List<Run>> sides, out string? declined)
     {
         declined = null;
-        var cancel = Cancellation.Current;
         int n = sides.Count;
         if (n < 3 || n > FillMostSides || !(loop.Area.Magnitude > 0))
             return null;
@@ -523,7 +522,7 @@ internal static partial class PatchBuilder
                     var (p, d) = at(from + (to - from) * s);
                     return (p, d * ((to - from) * ds));
                 }
-                cancel.ThrowIfCancellationRequested();
+                Look();
                 var (onDomain, off) = Hermite(Along, run.Range.Minimum, run.Range.Maximum, FillCurveTolerance);
                 // Short of 1e-9 at 4096 steps (a run whose speed jumps: C0 in its parameter, G1 in space): harmless within
                 // FillCurveLoose, as the points held and the face's trim are both on this curve, Patch measures the face
@@ -872,7 +871,7 @@ internal static partial class PatchBuilder
         {
             bool columnClipped = false;
             if ((ci & 7) == 0)
-                cancel.ThrowIfCancellationRequested();
+                Look();
             for (int cj = 0; cj < kv; cj++)
             {
                 bool isCut = cut[ci, cj];

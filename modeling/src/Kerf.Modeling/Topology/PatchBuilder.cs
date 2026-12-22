@@ -747,18 +747,96 @@ internal static partial class PatchBuilder
             return Built(request);
         // The time limit as a token joined to the caller's, in force over every kernel call the patch makes (review 2, S1)
         var outer = Cancellation.Current;
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(outer);
-        limit.CancelAfter(timeout);
+        using var limit = new Deadline(timeout, ClockInForce.Value ?? TimeProvider.System, outer);
+        var around = DeadlineInForce.Value;
+        DeadlineInForce.Value = limit;
         try
         {
             using (Cancellation.Use(limit.Token))
-                return Built(request);
+            {
+                var made = Built(request);
+                // Finished past the limit with no look since it passed: late all the same, as the limit says
+                Look();
+                return made;
+            }
         }
-        catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.IsCancellationRequested)
+        catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.Token.IsCancellationRequested)
         {
             throw Refusal(ModelingDiagnostics.PatchTimedOut, string.Create(CultureInfo.InvariantCulture,
                 $"The patch couldn't be made within its time limit of {timeout.TotalSeconds:G3} s (PatchOptions.Timeout; Timeout.InfiniteTimeSpan for none)."),
                 [("limit", timeout.TotalSeconds)], [.. request.Edges.Select(e => (Shape)e)]);
+        }
+        finally
+        {
+            DeadlineInForce.Value = around;
+        }
+    }
+
+    // The limit of the patch being made on this flow, which its looks read (Look), and the clock it is read on, which only
+    // tests change (ClockScope)
+    private static readonly AsyncLocal<Deadline?> DeadlineInForce = new();
+    private static readonly AsyncLocal<TimeProvider?> ClockInForce = new();
+
+    /// <summary>
+    /// For tests: while set, the time limits of patches made from this execution flow are read on <paramref name="clock"/>,
+    /// not the system's, so a test says when a limit has passed rather than waiting for it (as the chamfer's: decision
+    /// 2663). Dispose the returned scope to restore the clock before.
+    /// </summary>
+    internal static IDisposable ClockScope(TimeProvider clock)
+    {
+        var before = ClockInForce.Value;
+        ClockInForce.Value = clock;
+        return new ClockRestorer(before);
+    }
+
+    private sealed class ClockRestorer(TimeProvider? before) : IDisposable
+    {
+        public void Dispose() => ClockInForce.Value = before;
+    }
+
+    // A look at the limit and at the token in force, between the patch's steps: throws OperationCanceledException if either
+    // says stop
+    private static void Look()
+    {
+        DeadlineInForce.Value?.Check();
+        Cancellation.Current.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>
+    /// The patch's time limit. Its timer cancels the token the kernel's checks deep inside a step read; but a timer's
+    /// callback runs on a thread-pool thread, and with every one busy it came late, or after the patch had been made and
+    /// returned past its limit. So each look also reads the clock, and cancels the token itself once the limit has passed
+    /// (as the chamfer's: decision 2662).
+    /// </summary>
+    private sealed class Deadline : IDisposable
+    {
+        private readonly TimeSpan _limit;
+        private readonly TimeProvider _clock;
+        private readonly long _start;
+        private readonly CancellationTokenSource _timer;
+        private readonly CancellationTokenSource _joined;
+
+        public Deadline(TimeSpan limit, TimeProvider clock, CancellationToken outer)
+        {
+            (_limit, _clock) = (limit, clock);
+            _start = clock.GetTimestamp();
+            _timer = new CancellationTokenSource(limit, clock);
+            _joined = CancellationTokenSource.CreateLinkedTokenSource(outer, _timer.Token);
+        }
+
+        public CancellationToken Token => _joined.Token;
+
+        // Cancels the token once the limit has passed by the clock, whether or not the timer has fired
+        public void Check()
+        {
+            if (!_timer.IsCancellationRequested && _clock.GetElapsedTime(_start) >= _limit)
+                _timer.Cancel();
+        }
+
+        public void Dispose()
+        {
+            _joined.Dispose();
+            _timer.Dispose();
         }
     }
 
@@ -773,6 +851,7 @@ internal static partial class PatchBuilder
         CheckArea(runs, points, area, tolerance, join);
         CheckCrossing(runs, tolerance, join);
         CheckCorners(runs, options.AngularTolerance);
+        Look();
 
         bool tangent = runs.Any(r => r.Support is not null);
         var sides = Sides(runs, options.AngularTolerance);
@@ -795,6 +874,7 @@ internal static partial class PatchBuilder
         // region of it away from them, or the sphere a loop asked nothing tangent lies on (decision 3323)
         if (OnQuadric(loop) is { } onQuadric)
             return onQuadric;
+        Look();
 
         // A Coons patch, if the loop has the sides for one and nothing else is asked
         if (!tangent && options.Points.IsEmpty && CoonsFor(sides.Count))
@@ -958,6 +1038,7 @@ internal static partial class PatchBuilder
                 break;
             if (!tried.Add(rung))
                 continue;
+            Look();
             var fill = Fill(constraints, rung, rung.Samples, degree, initial, loop, options.Points);
             Face face;
             if (fill.TryGetValue(out var made))
@@ -974,6 +1055,7 @@ internal static partial class PatchBuilder
                     continue;
                 face = invalid.Shape;
             }
+            Look();
             if (Measured(PatchConstruction.Plate, face, loop) is not { } measure)
                 continue;
             // Inside, the face only approximates its plate, within its degree and segments: where it meets its boundary, it is
@@ -1148,6 +1230,7 @@ internal static partial class PatchBuilder
         (double Worst, Point3D At)? Moved(List<FillConstraint> other, int samples, string how, out ModelingException? failed)
         {
             failed = null;
+            Look();
             var again = Fill(other, rung, samples, degree, initial, loop, loop.Options.Points);
             Face second;
             if (again.TryGetValue(out var made))

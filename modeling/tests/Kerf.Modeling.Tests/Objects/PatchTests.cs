@@ -1281,16 +1281,36 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void A_slow_patch_stops_at_its_time_limit()
     {
-        // Review 2 (S1): a plate that takes some tenths of a second (a waved ring, its finest rung); with a limit of a
-        // twentieth of a second it stops there, refused as timed out
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var made = Patch.Make([Wave(2, 2)], new PatchOptions { Timeout = TimeSpan.FromSeconds(0.05) });
-        watch.Stop();
-        Assert.False(made.IsSuccess);
-        output.WriteLine($"{made.Error!.Message} ({watch.ElapsedMilliseconds} ms)");
-        Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
-        Assert.True(made.Error.TryGetValue("limit", out var limit) && limit == 0.05);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.ElapsedMilliseconds} ms");
+        // Review 2 (S1): a plate (a waved ring, made at its finest rung), refused as timed out where its limit passes. The
+        // limit is read on a clock of the test's own, whose timers never fire, as where every thread-pool thread is busy:
+        // the plate's own looks at the clock stop it. (It was a twentieth of a second on the machine's clock, whose timer
+        // came too late on a busy runner: the plate was made and returned past its limit)
+        var still = LimitClock.Still();
+        using (PatchBuilder.ClockScope(still))
+            Assert.True(Patch.Make([Wave(2, 2)], new PatchOptions { Timeout = TimeSpan.FromSeconds(0.05) }).IsSuccess);
+        // It looks often enough to stop soon after its limit: at each rung, each measure, and each plate made to check it
+        output.WriteLine($"{still.Readings} readings");
+        Assert.True(still.Readings >= 6, $"{still.Readings}");
+        // Passed at the first look, between two rungs, and only at the last look, once it is made: late all the same
+        foreach (int before in new[] { 1, still.Readings / 2, still.Readings - 1 })
+        {
+            var clock = new LimitClock(before);
+            using (PatchBuilder.ClockScope(clock))
+            {
+                var made = Patch.Make([Wave(2, 2)], new PatchOptions { Timeout = TimeSpan.FromSeconds(0.05) });
+                Assert.False(made.IsSuccess);
+                Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
+                Assert.True(made.Error.TryGetValue("limit", out var limit) && limit == 0.05);
+            }
+            // Stopped at that look
+            Assert.Equal(before + 1, clock.Readings);
+        }
+        // The caller's own cancellation is a cancellation, not the limit
+        using var caller = new CancellationTokenSource();
+        caller.Cancel();
+        using (PatchBuilder.ClockScope(LimitClock.PastAtFirstLook()))
+        using (Kerf.Cancellation.Use(caller.Token))
+            Assert.ThrowsAny<OperationCanceledException>(() => Patch.Make([Wave(2, 2)], new PatchOptions { Timeout = TimeSpan.FromSeconds(0.05) }));
     }
 
     [Theory]
@@ -2035,8 +2055,23 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void The_variational_fill_keeps_its_time_limit()
     {
-        var made = Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill with { Timeout = TimeSpan.FromMilliseconds(20) });
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
+        // The limit on a clock of the test's own, whose timers never fire (LimitClock): the fill's own looks stop it, at its
+        // first grid and in the midst of a later one. (On the machine's clock, 20 ms, the timer came late on a busy runner,
+        // and the patch was refused for its last grid instead, modeling.patch-inexact)
+        var still = LimitClock.Still();
+        using (PatchBuilder.ClockScope(still))
+            Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill with { Timeout = TimeSpan.FromMilliseconds(20) });
+        output.WriteLine($"{still.Readings} readings");
+        foreach (int before in new[] { 1, 6, still.Readings / 2 })
+        {
+            var clock = new LimitClock(before);
+            using (PatchBuilder.ClockScope(clock))
+            {
+                var made = Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill with { Timeout = TimeSpan.FromMilliseconds(20) });
+                Assert.False(made.IsSuccess);
+                Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
+            }
+            Assert.Equal(before + 1, clock.Readings);
+        }
     }
 }
