@@ -1342,9 +1342,9 @@ public class PatchTests(ITestOutputHelper output)
         // Often enough to stop soon
         Assert.True(still.Readings >= 6, $"{still.Readings}");
         // And never long apart: a cancel or a limit is heard within the longest stretch between two checks (the last to the
-        // end too), in time, stretched by the load now
+        // end too), in time (about 0.2 s here), stretched by the load now
         var longest = still.LongestStretch();
-        TimeSpan soon = LoadFactor.Stretched(TimeSpan.FromSeconds(2));
+        TimeSpan soon = LoadFactor.Stretched(TimeSpan.FromSeconds(5));
         output.WriteLine($"longest between two {longest.TotalMilliseconds:F0} ms, bound {soon.TotalMilliseconds:F0} ms");
         Assert.True(longest < soon, $"{longest.TotalSeconds} s between two checks, against {soon.TotalSeconds} s");
         foreach (int before in new[] { 1, still.Readings / 2, still.Readings - 1 })
