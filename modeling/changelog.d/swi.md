@@ -14,3 +14,6 @@
 - **Fixed: a `Spline` through two points with a `TangentTo` or `TangentToFace` condition** took its direction there from
   rounding, or failed with `modeling.spline-tangent-undefined`; it now starts from the line between the points (kernel
   decision 82802).
+- **Fixed: `ReferencePoints.Intersections` and `Intersection` could give a crossing half-way round a closed edge**, off
+  the face, where the edge crosses the face at its own start (GitHub issue 105, kernel decision 82803). A closed curve
+  projected onto faces could also pass as lying on a face it leaves away from its start.

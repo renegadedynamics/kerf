@@ -914,15 +914,19 @@ internal static class CurveTracer
 
     // The middle of the first stretch of the piece that isn't on its face, by the kernel's certified meetings of the edge
     // with the face within the tolerance: a stretch over a hole or a gap longer than about twice the tolerance
-    private static double? Uncovered(BoundedCurve3D curve, Face face, double tolerance)
+    internal static double? Uncovered(BoundedCurve3D curve, Face face, double tolerance)
     {
         var edge = EdgeExtensions.FromCurve(curve);
         var meetings = Failures.Get(edge.FindMeetings(face, new MeetingOptions { Tolerance = tolerance, StretchLength = 4 * tolerance }), () => "whether the projected curve is on its face");
         double t0 = curve.FirstParameter, t1 = curve.LastParameter, slack = 1e-9 * (t1 - t0);
         double reached = t0;
-        foreach (var m in meetings.OrderBy(m => Math.Min(m.Start.Parameter, m.End.Parameter)))
+        // A closed curve's stretch across its seam starts after it ends: it covers the curve's two ends, not what lies between
+        // (decision 82803)
+        var covered = meetings.SelectMany(m => m.Start.Parameter <= m.End.Parameter
+            ? new[] { (A: m.Start.Parameter, B: m.End.Parameter) }
+            : [(A: t0, B: m.End.Parameter), (A: m.Start.Parameter, B: t1)]);
+        foreach (var (a, b) in covered.OrderBy(x => x.A))
         {
-            double a = Math.Min(m.Start.Parameter, m.End.Parameter), b = Math.Max(m.Start.Parameter, m.End.Parameter);
             if (a > reached + slack)
                 return 0.5 * (reached + a);
             reached = Math.Max(reached, b);
