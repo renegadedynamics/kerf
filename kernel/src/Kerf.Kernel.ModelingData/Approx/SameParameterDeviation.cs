@@ -13,6 +13,10 @@ namespace Kerf.Engine.Approximation;
 /// the curve on the surface crosses one of the surface's knot lines between two samples, and with every local peak
 /// refined by golden section. Sampled, so the largest found, not a proved bound; but kinks of either curve's parameter
 /// (at their knots) and of the surface (at its knot lines) are sampled where they are, which even sampling misses.
+/// Decision 99801: that measure is kept whole as a base pass, and a supplement adds to it (each piece between crossings
+/// of the surface's knot lines sampled by its own width, the lines past a periodic surface's seam, a hair beside each
+/// kink, each peak refined past samples that say nothing): the figure is the largest either finds, so never under the
+/// base pass's. The supplement's work is bounded: past the bound the measure refuses (the infinite distance).
 /// </summary>
 internal static class SameParameterDeviation
 {
@@ -38,7 +42,8 @@ internal static class SameParameterDeviation
     /// <summary>
     /// The largest distance found between <paramref name="curve"/> at t and <paramref name="surface"/> at
     /// <paramref name="onSurface"/>(t), for t in [<paramref name="first"/>, <paramref name="last"/>] (the curve on the
-    /// surface read at t clamped to its own range); +∞ where a point can't be evaluated or is infinite.
+    /// surface read at t clamped to its own range); +∞ where a point can't be evaluated or is infinite, or where the curve
+    /// on the surface crosses more knot lines of the surface than the measure samples (MaxSamples, MaxWork).
     /// </summary>
     public static double Of(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
                             double first, double last)
@@ -83,66 +88,51 @@ internal static class SameParameterDeviation
         int spans = breaks.Count - 1;
         int degree = Degree(curve) + Degree(onSurface) * Math.Max(Degree(surface, true), Degree(surface, false));
         int perSpan = Math.Max(Math.Min(MaxSamplesPerSpan, 2 * degree + 2), Math.Max(MinSamplesPerSpan, (SamplesOverall + spans - 1) / spans));
-        KnotLines uKnots = SurfaceBreaks(surface, true, Continuity.CN);
-        KnotLines vKnots = SurfaceBreaks(surface, false, Continuity.CN);
-        // Kerf (decision 99801): where the distance may have a kink (a knot where either curve, or a knot line where the
-        // surface, isn't C1), a top just before or after it lies between a sample and the kink, where the kink's own sample
-        // can hide it from the refinement (the distance falling into the kink and rising out of it: neither sample a
-        // peak). Such a kink is sampled a hair's width either side as well, so the top before it, or after it, is a peak
-        // of the samples, refined between its neighbours, the kink one of them
-        var kinks = new HashSet<double>();
-        AddKinks(kinks, curve, first, last);
-        AddKinks(kinks, onSurface, first, last);
-        KnotLines uKinks = SurfaceBreaks(surface, true, Continuity.C1);
-        KnotLines vKinks = SurfaceBreaks(surface, false, Continuity.C1);
-        double lowU = Math.Min(onSurface.FirstParameter(), onSurface.LastParameter());
-        double highU = Math.Max(onSurface.FirstParameter(), onSurface.LastParameter());
+        KnotLines uLines = SurfaceBreaks(surface, true, Continuity.CN);
+        KnotLines vLines = SurfaceBreaks(surface, false, Continuity.CN);
+        var run = new Run(curve, onSurface, surface);
 
-        // The samples in order: parameter, distance, and (for the knot lines) the surface's span at the point
+        // Kerf (decision 99801): the measure is in two parts, and its figure the largest value either meets. The base
+        // pass, here, is the measure as it stood before the decision, kept sample for sample and bracket for bracket: the
+        // grid (perSpan points on every knot span), the crossings of the surface's own knot lines found between two grid
+        // samples (BaseCrossings), and every peak of that list refined between its two neighbors in it. What it finds is
+        // never lost to anything added after it, so no later sample or bracket can make the measure read under it. It
+        // only notes, besides, the crossings it found (for the supplement to use) and checks for a cancel
+        double[]? uKnots = uLines.Inside, vKnots = vLines.Inside;
         var ts = new List<double>(spans * perSpan + 1);
         var ds = new List<double>(spans * perSpan + 1);
-        // For each sample, the hair (KinkSide of a sample step) of the span it lies in
-        var hairs = new List<double>(spans * perSpan + 1);
+        var crossed = new List<Crossing>(0);
+        List<int>? unfinished = null;
         double best = 0.0;
         at = first;
         (int U, int V) previousCell = default;
-        void Sample(double t, bool fromEnd, bool toEnd)
-        {
-            Point2D uv = onSurface.Value(Math.Clamp(t, lowU, highU));
-            (int U, int V) cell = (uKnots.Cell(uv.X), vKnots.Cell(uv.Y));
-            if (ts.Count > 0 && cell != previousCell)
-            {
-                // Crossed a knot line of the surface since the last sample: a kink of the distance may lie on it
-                AddCrossings(curve, onSurface, surface, uKnots, vKnots, uKinks, vKinks, ts[^1], previousCell, t, cell, fromEnd, toEnd, lowU, highU, ts, ds);
-            }
-            ts.Add(t);
-            ds.Add(DistanceAt(curve, surface, t, uv));
-            previousCell = cell;
-        }
+        int grid = 0;
+        // Where the surface has a seam that counts, the cell of each grid sample among the lines that recur past it (for
+        // the supplement; the base pass doesn't read them)
+        List<(long U, long V)>? cells = uLines.Period == 0 && vLines.Period == 0 ? null : new List<(long U, long V)>(spans * perSpan + 1);
         for (int span = 0; span < spans; span++)
         {
-            if (spans > 64 && (span & 63) == 0)
-            {
-                Cancellation.ThrowIfRequested();
-            }
             double a = breaks[span], b = breaks[span + 1];
-            double hair = KinkSide * (b - a) / perSpan;
             for (int k = span == 0 ? 0 : 1; k <= perSpan; k++)
             {
+                run.Tick();
                 double t = k == perSpan ? b : a + (b - a) * k / perSpan;
-                if (k == 1 && span > 0 && kinks.Contains(a) && a + hair > a && a + hair < t)
+                Point2D uv = run.On(t);
+                (int U, int V) cell = (Cell(uKnots, uv.X), Cell(vKnots, uv.Y));
+                cells?.Add((uLines.Cell(uv.X), vLines.Cell(uv.Y)));
+                if (ts.Count > 0 && cell != previousCell)
                 {
-                    Sample(a + hair, true, false);
+                    // Crossed a knot line of the surface since the last sample: a kink of the distance may lie on it
+                    if (!run.BaseCrossings(uKnots, vKnots, ts[^1], previousCell, t, cell, grid - 1, ts, ds, crossed))
+                    {
+                        (unfinished ??= []).Add(grid - 1);
+                    }
                 }
-                if (k == perSpan && span + 1 < spans && kinks.Contains(b) && b - hair < b && b - hair > ts[^1])
-                {
-                    Sample(b - hair, k == 1, true);
-                }
-                Sample(t, k == 1, k == perSpan);
-            }
-            while (hairs.Count < ts.Count)
-            {
-                hairs.Add(hair);
+                double d = run.DistanceAt(t, uv);
+                ts.Add(t);
+                ds.Add(d);
+                previousCell = cell;
+                grid++;
             }
         }
         for (int i = 0; i < ds.Count; i++)
@@ -159,19 +149,296 @@ internal static class SameParameterDeviation
             }
         }
         // Every local peak refined between its neighbours
+        bool[] refined = new bool[ds.Count];
         for (int i = 0; i < ds.Count; i++)
         {
             if (ds[i] <= NegligiblePeak || (i > 0 && ds[i - 1] > ds[i]) || (i + 1 < ds.Count && ds[i + 1] > ds[i]))
             {
                 continue;
             }
-            // Kerf (decision 99801): where a neighbor a hair away reads the same but for rounding, which of the two is the
-            // higher is chance, and the top may lie past it: refined to the first sample that says more
-            Point3D here = curve.Value(ts[i]);
-            double noise = RoundingSteps * (Math.Abs(here.X) + Math.Abs(here.Y) + Math.Abs(here.Z) + ds[i]);
-            int before = Telling(ts, ds, i, Neighbor(ts, i, -1), -1, 1.01 * hairs[i], noise);
-            int after = Telling(ts, ds, i, Neighbor(ts, i, +1), +1, 1.01 * hairs[i], noise);
-            double value = RefinePeak(curve, onSurface, surface, ts[before], ts[after], lowU, highU, out double where);
+            double low = ts[Math.Max(i - 1, 0)], high = ts[Math.Min(i + 1, ds.Count - 1)];
+            double value = run.RefinePeak(low, high, out double where);
+            refined[i] = true;
+            if (!double.IsFinite(value))
+            {
+                at = where;
+                return global::Kerf.Engine.Foundation.Precision.Infinite();
+            }
+            if (value > best)
+            {
+                best = value;
+                at = where;
+            }
+        }
+
+        // Kerf (decision 99801): the supplement, more parameters and never fewer. The range is cut into pieces at every knot
+        // of either curve and at every crossing of a knot line of the surface (the lines of a periodic surface recurring
+        // past its seam, which the base pass doesn't look for): on a piece the distance is one smooth function. A knot span
+        // of the curves has perSpan points by its own width already. A piece with a crossing at an end is given the same:
+        // where fewer of the grid's intervals lie in it than a knot span gets for its degree (perPiece), it is sampled at
+        // that many intervals of its own width and a thousandth of its width from either end, however many sample steps it
+        // spans (in one step, or over a few: a top in a span of the surface two steps wide lay between the samples of the
+        // steps its lines cut). A kink (a knot where a curve, or a line where the surface, isn't C1) at an end of a wider
+        // piece is sampled a thousandth of a sample step inside it: a top beside a kink, the distance falling into the
+        // kink, is then a peak of the samples
+        int perPiece = Math.Min(MaxSamplesPerSpan, 2 * degree + 2);
+        var kinks = new HashSet<double>();
+        AddKinks(kinks, curve, first, last);
+        AddKinks(kinks, onSurface, first, last);
+        List<double>? extra = null;
+        if (cells is not null || crossed.Count > 0 || kinks.Count > 0)
+        {
+            // The work is bounded, and loudly (decision 99801): the pieces are counted before any is cut (from the cells
+            // of the grid's samples, no bisection), and where sampling them all would take more than MaxSamples samples
+            // nothing is thinned: the measure refuses, as where a point can't be evaluated
+            double pieces = crossed.Count;
+            for (int g = 0; cells is not null && g < cells.Count; g++)
+            {
+                run.Tick();
+                if (cells[g].U == KnotLines.Nowhere || cells[g].V == KnotLines.Nowhere)
+                {
+                    at = first;
+                    return global::Kerf.Engine.Foundation.Precision.Infinite();
+                }
+                if (g > 0 && !(Held(cells[g - 1]) && Held(cells[g])))
+                {
+                    pieces += 0.5 * (Math.Abs((double)cells[g].U - cells[g - 1].U) + Math.Abs((double)cells[g].V - cells[g - 1].V));
+                }
+            }
+            if (!(pieces * (perPiece + 3) <= MaxSamples))
+            {
+                at = first;
+                return global::Kerf.Engine.Foundation.Precision.Infinite();
+            }
+            KnotLines uKinks = default, vKinks = default;
+            bool kinkLines = false, kinkLinesKnown = false;
+            List<double> added = extra = [];
+            double lastExtra = first;
+            var found = new List<(double Low, double High, bool Sampled)>();
+            int next = 0, firstOfSpan = 0;
+            bool Held((long U, long V) cell) => uLines.Holds(cell.U) && vLines.Holds(cell.V);
+            // The base pass's crossings in a grid step, and any it had no passes left for
+            void Take(int step, double a, double b, int firstOfSpan)
+            {
+                if (next >= crossed.Count || crossed[next].Step != step)
+                {
+                    return;
+                }
+                double resume = a;
+                for (; next < crossed.Count && crossed[next].Step == step; next++)
+                {
+                    found.Add((crossed[next].Low, crossed[next].High, true));
+                    resume = crossed[next].High;
+                }
+                if (unfinished is not null && unfinished.BinarySearch(step) >= 0)
+                {
+                    int k = step - firstOfSpan + 1;
+                    double to = k == perSpan ? b : a + (b - a) * k / perSpan;
+                    run.FindCrossings(uLines, vLines, resume, run.CellAt(uLines, vLines, resume), to, run.CellAt(uLines, vLines, to), found);
+                }
+            }
+            for (int span = 0; span < spans; span++, firstOfSpan += perSpan)
+            {
+                double a = breaks[span], b = breaks[span + 1];
+                double hair = KinkSide * (b - a) / perSpan;
+                found.Clear();
+                if (cells is not null)
+                {
+                    for (int k = 1; k <= perSpan; k++)
+                    {
+                        run.Tick();
+                        int step = firstOfSpan + k - 1;
+                        if (Held(cells[step]) && Held(cells[step + 1]))
+                        {
+                            // Short of the seam at both ends: the lines are the base pass's, and so its crossings
+                            Take(step, a, b, firstOfSpan);
+                            continue;
+                        }
+                        for (; next < crossed.Count && crossed[next].Step == step; next++)
+                        {
+                        }
+                        if (cells[step] != cells[step + 1])
+                        {
+                            run.FindCrossings(uLines, vLines, a + (b - a) * (k - 1) / perSpan, cells[step], k == perSpan ? b : a + (b - a) * k / perSpan,
+                                              cells[step + 1], found);
+                        }
+                    }
+                }
+                while (cells is null && next < crossed.Count && crossed[next].Step < firstOfSpan + perSpan)
+                {
+                    run.Tick();
+                    Take(crossed[next].Step, a, b, firstOfSpan);
+                }
+                bool kinkAtStart = span > 0 && kinks.Contains(a), kinkAtLast = span + 1 < spans && kinks.Contains(b);
+                void Extra(double t)
+                {
+                    if (t > lastExtra && t < last)
+                    {
+                        added.Add(t);
+                        lastExtra = t;
+                    }
+                }
+                if (found.Count == 0)
+                {
+                    if (kinkAtStart && a + hair > a && a + hair < a + (b - a) / perSpan)
+                    {
+                        Extra(a + hair);
+                    }
+                    if (kinkAtLast && b - hair < b && b - hair > a + (b - a) * (perSpan - 1) / perSpan)
+                    {
+                        Extra(b - hair);
+                    }
+                    continue;
+                }
+                if (!((added.Count + (double)(found.Count + 1) * (perPiece + 3)) <= MaxSamples))
+                {
+                    at = first;
+                    return global::Kerf.Engine.Foundation.Precision.Infinite();
+                }
+                if (!kinkLinesKnown)
+                {
+                    uKinks = SurfaceBreaks(surface, true, Continuity.C1);
+                    vKinks = SurfaceBreaks(surface, false, Continuity.C1);
+                    kinkLines = uKinks.Count + vKinks.Count > 0;
+                    kinkLinesKnown = true;
+                }
+                double start = a;
+                // The first of the span's grid samples past the piece's start
+                int inside = 1;
+                for (int c = 0; c <= found.Count; c++)
+                {
+                    run.Tick();
+                    double end = c < found.Count ? found[c].Low : b;
+                    bool kinkAtEnd = c < found.Count
+                        ? kinkLines && run.CellAt(uKinks, vKinks, found[c].Low) != run.CellAt(uKinks, vKinks, found[c].High)
+                        : kinkAtLast;
+                    double width = end - start;
+                    if (width > TwinGap * Math.Max(Math.Abs(end), 1.0))
+                    {
+                        while (inside < perSpan && !(a + (b - a) * inside / perSpan > start))
+                        {
+                            inside++;
+                        }
+                        int past = inside;
+                        while (past < perSpan && a + (b - a) * past / perSpan < end)
+                        {
+                            past++;
+                        }
+                        if (past - inside + 1 < perPiece)
+                        {
+                            Extra(start + KinkSide * width);
+                            for (int j = 1; j < perPiece; j++)
+                            {
+                                Extra(start + width * j / perPiece);
+                            }
+                            Extra(start + (1.0 - KinkSide) * width);
+                        }
+                        else
+                        {
+                            if (kinkAtStart)
+                            {
+                                Extra(start + hair);
+                            }
+                            if (kinkAtEnd)
+                            {
+                                Extra(end - hair);
+                            }
+                        }
+                        inside = past;
+                    }
+                    if (c < found.Count)
+                    {
+                        if (found[c].Sampled)
+                        {
+                            Extra(found[c].Low);
+                            Extra(found[c].High);
+                        }
+                        start = found[c].High;
+                        kinkAtStart = kinkAtEnd;
+                    }
+                }
+            }
+        }
+
+        // The supplement's samples merged with the base's, a base sample never evaluated twice
+        List<double> mt = ts, md = ds;
+        int[]? origin = null;
+        if (extra is { Count: > 0 })
+        {
+            mt = new List<double>(ts.Count + extra.Count);
+            md = new List<double>(ts.Count + extra.Count);
+            origin = new int[ts.Count + extra.Count];
+            int i = 0, j = 0;
+            while (i < ts.Count || j < extra.Count)
+            {
+                run.Tick();
+                if (j >= extra.Count || (i < ts.Count && ts[i] <= extra[j]))
+                {
+                    if (j < extra.Count && extra[j] == ts[i])
+                    {
+                        j++;
+                    }
+                    origin[mt.Count] = i;
+                    mt.Add(ts[i]);
+                    md.Add(ds[i]);
+                    i++;
+                    continue;
+                }
+                double d = run.Distance(extra[j]);
+                run.Work++;
+                if (!double.IsFinite(d))
+                {
+                    at = extra[j];
+                    return global::Kerf.Engine.Foundation.Precision.Infinite();
+                }
+                if (d > best)
+                {
+                    best = d;
+                    at = extra[j];
+                }
+                origin[mt.Count] = -1;
+                mt.Add(extra[j]);
+                md.Add(d);
+                j++;
+            }
+        }
+
+        // Every peak of the merged samples refined in its own bracket: past any twin of it (the pair a crossing is sampled
+        // as) and, where a neighbor a hair away reads the same but for rounding, which of the two is the higher being
+        // chance, to the first sample that says more. A bracket that is the very one the base pass refined is done already
+        int spanAt = 0;
+        for (int i = 0; i < md.Count; i++)
+        {
+            if (md[i] <= NegligiblePeak || (i > 0 && md[i - 1] > md[i]) || (i + 1 < md.Count && md[i + 1] > md[i]))
+            {
+                continue;
+            }
+            run.Tick();
+            while (spanAt + 1 < spans && mt[i] > breaks[spanAt + 1])
+            {
+                spanAt++;
+            }
+            double hair = 1.01 * KinkSide * (breaks[spanAt + 1] - breaks[spanAt]) / perSpan;
+            int before = Neighbor(mt, i, -1), after = Neighbor(mt, i, +1);
+            if (Math.Abs(mt[before] - mt[i]) <= hair || Math.Abs(mt[after] - mt[i]) <= hair)
+            {
+                Point3D here = curve.Value(mt[i]);
+                double noise = RoundingSteps * (Math.Abs(here.X) + Math.Abs(here.Y) + Math.Abs(here.Z) + md[i]);
+                before = Telling(mt, md, i, before, -1, hair, noise, run);
+                after = Telling(mt, md, i, after, +1, hair, noise, run);
+            }
+            int own = origin is null ? i : origin[i];
+            if (own >= 0 && refined[own] && mt[before] == ts[Math.Max(own - 1, 0)] && mt[after] == ts[Math.Min(own + 1, ts.Count - 1)])
+            {
+                continue;
+            }
+            run.Work += RefineSteps + 2;
+            if (run.Work > MaxWork)
+            {
+                at = first;
+                return global::Kerf.Engine.Foundation.Precision.Infinite();
+            }
+            double value = run.RefinePeak(mt[before], mt[after], out double where);
             if (!double.IsFinite(value))
             {
                 at = where;
@@ -185,6 +452,17 @@ internal static class SameParameterDeviation
         }
         return best;
     }
+
+    // The samples the supplement may add to one measure, and the evaluations it may spend in all (its samples, and 34 for
+    // each peak it refines); the base pass is not counted. About 110,000 crossings of knot lines by a line on a ruled
+    // surface, 35,000 by a cubic on a bicubic one. A curve on a surface that would take more (one running thousands of
+    // turns round a periodic surface of many spans) is not measured: the measure returns the infinite distance, never a
+    // figure from thinner samples. The counts are of work, not of time: the same refusal on every machine
+    private const int MaxSamples = 1 << 20;
+    private const long MaxWork = 1L << 24;
+
+    // A crossing the base pass found: the grid step it lies in, and the pair of parameters either side of the line
+    private readonly record struct Crossing(int Step, double Low, double High);
 
     // Kerf (decision 99801): the sample a peak at i is refined towards on one side: the next one, past any twin of i, a
     // sample within a few rounding steps of it (a knot line's crossing is placed as a pair of samples bisected to
@@ -211,11 +489,12 @@ internal static class SameParameterDeviation
 
     // From the neighbor of a peak at i on one side, the first sample there that lies further than a hair from it or whose
     // distance differs from it by more than rounding
-    private static int Telling(List<double> ts, List<double> ds, int i, int neighbor, int side, double hair, double noise)
+    private static int Telling(List<double> ts, List<double> ds, int i, int neighbor, int side, double hair, double noise, Run run)
     {
         int j = neighbor;
         while (j + side >= 0 && j + side < ts.Count && Math.Abs(ts[j] - ts[i]) <= hair && Math.Abs(ds[j] - ds[i]) <= noise)
         {
+            run.Tick();
             j += side;
         }
         return j;
@@ -224,7 +503,8 @@ internal static class SameParameterDeviation
     // The rounding of a distance between two points, relative to their coordinates' size: 16 rounding steps
     private const double RoundingSteps = 16 * 2.220446049250313e-16;
 
-    // How far either side of a kink it is sampled as well: a thousandth of the sample step there
+    // How far inside a piece from a kink at its end it is sampled as well: a thousandth of the sample step there, or of the
+    // piece's own width where it is sampled by that
     private const double KinkSide = 1.0e-3;
 
     // How close, relative to the parameter (and absolute below 1), a sample is a twin of another: four times the crossing's
@@ -247,139 +527,184 @@ internal static class SameParameterDeviation
             ? d : double.PositiveInfinity;
     }
 
-    // The largest distance found by golden section on [low, high], and where
-    private static double RefinePeak(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
-                                     double low, double high, double lowU, double highU, out double where)
+    // One measure's curves, its count of the supplement's work, and its checks for a cancel (one in every 256 turns of
+    // any loop: a sample, a pass of a search, a step of a refinement)
+    private sealed class Run(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface)
     {
-        const double ratio = 0.6180339887498949;
-        double F(double t) => DistanceAt(curve, surface, t, onSurface.Value(Math.Clamp(t, lowU, highU)));
-        double left = high - ratio * (high - low), right = low + ratio * (high - low);
-        double leftValue = F(left), rightValue = F(right);
-        double best = Math.Max(leftValue, rightValue);
-        where = leftValue >= rightValue ? left : right;
-        for (int step = 0; step < RefineSteps && right > left; step++)
-        {
-            if (leftValue > rightValue)
-            {
-                high = right;
-                right = left;
-                rightValue = leftValue;
-                left = high - ratio * (high - low);
-                leftValue = F(left);
-                if (!(leftValue <= best))
-                {
-                    best = leftValue;
-                    where = left;
-                }
-            }
-            else
-            {
-                low = left;
-                left = right;
-                leftValue = rightValue;
-                right = low + ratio * (high - low);
-                rightValue = F(right);
-                if (!(rightValue <= best))
-                {
-                    best = rightValue;
-                    where = right;
-                }
-            }
-        }
-        return best;
-    }
+        private readonly double _low = Math.Min(onSurface.FirstParameter(), onSurface.LastParameter());
+        private readonly double _high = Math.Max(onSurface.FirstParameter(), onSurface.LastParameter());
+        private int _ticks;
 
-    // Where a step between two samples is cut into pieces by the surface's knot lines, how far along each piece it is
-    // sampled: its eighths, and a thousandth from either end (the ends themselves are the crossings' own samples)
-    private static ReadOnlySpan<double> PieceSamples => [KinkSide, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 - KinkSide];
+        public long Work;
 
-    // The points between two samples where the curve on the surface crosses the surface's knot lines (the first crossing
-    // found by bisection, then the next from there; a curve that crosses a line and back between two samples is missed),
-    // each a pair of samples either side of its line. Kerf (decision 99801): every crossing of the step is found before
-    // any is sampled, and the pieces between them are sampled each on its own, by its own width, a kink (a line where the
-    // surface isn't C1) or not. Samples placed by the step's width lost whole pieces: the hair after one line passed the
-    // next line, whose own pair was dropped with the top on it (a tooth between lines closer than a thousandth of the
-    // step), and a piece between two lines was sampled only at the hairs beside them. A line met at a sample itself cuts
-    // the step in no pieces: the step is then sampled so only beside a kink, or where it is a span of the surface from end
-    // to end (from a line, or a knot or an end of the curves, fromEnd, to another, toEnd)
-    private static void AddCrossings(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
-                                     in KnotLines uKnots, in KnotLines vKnots, in KnotLines uKinks, in KnotLines vKinks, double from,
-                                     (int U, int V) fromCell, double to, (int U, int V) toCell, bool fromEnd, bool toEnd,
-                                     double lowU, double highU, List<double> ts, List<double> ds)
-    {
-        var crossings = new List<(double Low, double High)>();
-        bool kink = false;
-        double start = from;
-        // A pass moves at least one cell on (a line met exactly is a cell of its own, so a line may take two)
-        int passes = Math.Max(uKnots.Count + vKnots.Count, Math.Abs(toCell.U - fromCell.U) + Math.Abs(toCell.V - fromCell.V)) + 2;
-        while (fromCell != toCell && passes-- > 0)
+        public void Tick()
         {
-            if ((crossings.Count & 63) == 63)
+            if ((++_ticks & 255) == 0)
             {
                 Cancellation.ThrowIfRequested();
             }
-            double low = from, high = to;
-            for (int i = 0; i < 60 && high - low > 1.0e-15 * Math.Max(Math.Abs(high), 1.0); i++)
+        }
+
+        public Point2D On(double t) => onSurface.Value(Math.Clamp(t, _low, _high));
+
+        public double DistanceAt(double t, Point2D uv) => SameParameterDeviation.DistanceAt(curve, surface, t, uv);
+
+        public double Distance(double t) => SameParameterDeviation.DistanceAt(curve, surface, t, On(t));
+
+        public (long U, long V) CellAt(in KnotLines u, in KnotLines v, double t)
+        {
+            Point2D uv = On(t);
+            return (u.Cell(uv.X), v.Cell(uv.Y));
+        }
+
+        // The largest distance found by golden section on [low, high], and where
+        public double RefinePeak(double low, double high, out double where)
+        {
+            const double ratio = 0.6180339887498949;
+            double left = high - ratio * (high - low), right = low + ratio * (high - low);
+            double leftValue = Distance(left), rightValue = Distance(right);
+            double best = Math.Max(leftValue, rightValue);
+            where = leftValue >= rightValue ? left : right;
+            for (int step = 0; step < RefineSteps && right > left; step++)
             {
-                double middle = 0.5 * (low + high);
-                if (middle <= low || middle >= high)
+                Tick();
+                if (leftValue > rightValue)
                 {
-                    break;
-                }
-                if (CellAt(onSurface, uKnots, vKnots, middle, lowU, highU) == fromCell)
-                {
-                    low = middle;
+                    high = right;
+                    right = left;
+                    rightValue = leftValue;
+                    left = high - ratio * (high - low);
+                    leftValue = Distance(left);
+                    if (!(leftValue <= best))
+                    {
+                        best = leftValue;
+                        where = left;
+                    }
                 }
                 else
                 {
-                    high = middle;
+                    low = left;
+                    left = right;
+                    leftValue = rightValue;
+                    right = low + ratio * (high - low);
+                    rightValue = Distance(right);
+                    if (!(rightValue <= best))
+                    {
+                        best = rightValue;
+                        where = right;
+                    }
                 }
             }
-            crossings.Add((low, high));
-            kink |= CellAt(onSurface, uKinks, vKinks, low, lowU, highU) != CellAt(onSurface, uKinks, vKinks, high, lowU, highU);
-            from = high;
-            fromCell = CellAt(onSurface, uKnots, vKnots, high, lowU, highU);
+            return best;
         }
-        // How many pieces there are: a line met at a sample itself, or met exactly (and so crossed twice), cuts off none
-        double twin = TwinGap * Math.Max(Math.Abs(to), 1.0);
-        int wide = to - crossings[^1].High > twin ? 1 : 0;
-        for (int i = 0; i < crossings.Count; i++)
+
+        // The base pass's: the points between two samples where the curve on the surface crosses the surface's knot lines
+        // (the first crossing found by bisection, then the next from there; a curve that crosses a line and back between
+        // two samples is missed), each sampled either side of its line, as the measure did before decision 99801; and
+        // noted in found. False where the passes ran out before the last crossing
+        public bool BaseCrossings(double[]? uKnots, double[]? vKnots, double from, (int U, int V) fromCell, double to, (int U, int V) toCell,
+                                  int step, List<double> ts, List<double> ds, List<Crossing> found)
         {
-            wide += crossings[i].Low - (i > 0 ? crossings[i - 1].High : start) > twin ? 1 : 0;
-        }
-        bool every = kink || wide > 1;
-        void Add(double t)
-        {
-            if (t > ts[^1] && t < to)
+            // Each pass crosses at least one line: no more passes than there are lines
+            int passes = (uKnots?.Length ?? 0) + (vKnots?.Length ?? 0) + 2;
+            while (fromCell != toCell && passes-- > 0)
             {
-                ts.Add(t);
-                ds.Add(DistanceAt(curve, surface, t, onSurface.Value(Math.Clamp(t, lowU, highU))));
-            }
-        }
-        for (int i = 0; i <= crossings.Count; i++)
-        {
-            double end = i < crossings.Count ? crossings[i].Low : to;
-            bool whole = (i > 0 || fromEnd) && (i < crossings.Count || toEnd);
-            if ((every || whole) && end - start > twin)
-            {
-                foreach (double along in PieceSamples)
+                Tick();
+                double low = from, high = to;
+                for (int i = 0; i < 60 && high - low > 1.0e-15 * Math.Max(Math.Abs(high), 1.0); i++)
                 {
-                    Add(start + along * (end - start));
+                    double middle = 0.5 * (low + high);
+                    if (middle <= low || middle >= high)
+                    {
+                        break;
+                    }
+                    Point2D uv = On(middle);
+                    if ((Cell(uKnots, uv.X), Cell(vKnots, uv.Y)) == fromCell)
+                    {
+                        low = middle;
+                    }
+                    else
+                    {
+                        high = middle;
+                    }
+                }
+                foreach (double t in (ReadOnlySpan<double>)[low, high])
+                {
+                    if (t > ts[^1] && t < to)
+                    {
+                        ts.Add(t);
+                        ds.Add(Distance(t));
+                    }
+                }
+                found.Add(new Crossing(step, low, high));
+                from = high;
+                Point2D at = On(high);
+                fromCell = (Cell(uKnots, at.X), Cell(vKnots, at.Y));
+            }
+            return fromCell == toCell;
+        }
+
+        // The supplement's: the crossings between two parameters of the lines given (a periodic surface's past its seam
+        // among them), in order, each the pair of parameters either side of its line. A pass moves at least one cell on (a
+        // line met exactly is a cell of its own, so a line may take two)
+        public void FindCrossings(in KnotLines uLines, in KnotLines vLines, double from, (long U, long V) fromCell, double to, (long U, long V) toCell,
+                                  List<(double Low, double High, bool Sampled)> found)
+        {
+            double moves = Math.Abs((double)toCell.U - fromCell.U) + Math.Abs((double)toCell.V - fromCell.V);
+            if (moves == 1)
+            {
+                // One line, met exactly at one of the two parameters (a line itself is a cell of its own, an odd one): the
+                // crossing is there, and that parameter its sample: no search, and no sample a rounding step beside it
+                double gap = 1.0e-15 * Math.Max(Math.Abs(to), 1.0);
+                bool atFrom = (((fromCell.U ^ toCell.U) != 0 ? fromCell.U : fromCell.V) & 1) == 1;
+                if (atFrom && from + gap < to && CellAt(uLines, vLines, from + gap) == toCell)
+                {
+                    found.Add((from, from + gap, false));
+                    return;
+                }
+                if (!atFrom && to - gap > from && CellAt(uLines, vLines, to - gap) == fromCell)
+                {
+                    found.Add((to - gap, to, false));
+                    return;
                 }
             }
-            if (i < crossings.Count)
+            int passes = (int)Math.Min(MaxSamples, Math.Max(uLines.Count + vLines.Count, moves)) + 2;
+            while (fromCell != toCell && passes-- > 0)
             {
-                Add(crossings[i].Low);
-                Add(crossings[i].High);
-                start = crossings[i].High;
+                Tick();
+                double low = from, high = to;
+                for (int i = 0; i < 60 && high - low > 1.0e-15 * Math.Max(Math.Abs(high), 1.0); i++)
+                {
+                    double middle = 0.5 * (low + high);
+                    if (middle <= low || middle >= high)
+                    {
+                        break;
+                    }
+                    if (CellAt(uLines, vLines, middle) == fromCell)
+                    {
+                        low = middle;
+                    }
+                    else
+                    {
+                        high = middle;
+                    }
+                }
+                found.Add((low, high, true));
+                from = high;
+                fromCell = CellAt(uLines, vLines, high);
             }
         }
     }
 
-    private static (int U, int V) CellAt(Curve2DAdaptorBase onSurface, in KnotLines u, in KnotLines v, double t, double lowU, double highU)
+    // Which span of the sorted knot lines a value lies in (0 below the first), as the base pass counts it
+    private static int Cell(double[]? knots, double value)
     {
-        Point2D uv = onSurface.Value(Math.Clamp(t, lowU, highU));
-        return (u.Cell(uv.X), v.Cell(uv.Y));
+        if (knots is null)
+        {
+            return 0;
+        }
+        int index = Array.BinarySearch(knots, value);
+        return index >= 0 ? 2 * index + 1 : 2 * ~index;
     }
 
     // The degree of a curve's pieces: a B-spline's or Bézier's own, a line 1, a conic 2 (a rational quadratic), else 3
@@ -439,32 +764,44 @@ internal static class SameParameterDeviation
     }
 
     // The surface's knot lines in one direction, sorted. Kerf (decision 99801): on a periodic surface they recur every
-    // period, the first of them its seam, so a curve on the surface running past the seam crosses the lines beyond it too
-    private readonly struct KnotLines(double[] lines, double origin, double period)
+    // period, the first of them its seam, so a curve on the surface running past the seam crosses the lines beyond it too.
+    // Inside is the lines strictly inside the surface's own range and no seam, as the base pass takes them (null for none)
+    private readonly struct KnotLines(double[] lines, double[]? inside, double origin, double period)
     {
-        public int Count => lines.Length;
+        // The cell of a value too many turns from the surface's range to number
+        public const long Nowhere = long.MinValue;
+
+        public int Count => lines?.Length ?? 0;
+
+        public double Period => period;
+
+        // Whether a cell lies strictly inside the surface's own range, short of its seam (any cell, without one): there the
+        // lines are the ones inside, and a crossing of them the base pass's own. The seam is the first line, cell 1
+        public bool Holds(long cell) => !(period > 0) || (cell >= 2 && cell <= 2L * lines.Length);
+
+        public double[]? Inside => inside;
 
         // Which span of the lines a value lies in (0 below the first, a line itself a span of its own), counted on
-        // through the periods
-        public int Cell(double value)
+        // through the periods in 64 bits (2 x lines x turns overflowed an int from a million turns of a thousand lines)
+        public long Cell(double value)
         {
-            if (lines.Length == 0)
+            if (lines is null || lines.Length == 0)
             {
                 return 0;
             }
-            int turns = 0;
+            long turns = 0;
             if (period > 0 && !(value >= origin && value < origin + period))
             {
                 double whole = Math.Floor((value - origin) / period);
-                if (!(Math.Abs(whole) < 1.0e6))
+                if (!(Math.Abs(whole) < 1.152921504606847e18 / lines.Length))
                 {
-                    return 0;
+                    return Nowhere;
                 }
-                turns = (int)whole;
+                turns = (long)whole;
                 value -= whole * period;
             }
             int index = Array.BinarySearch(lines, value);
-            return 2 * lines.Length * turns + (index >= 0 ? 2 * index + 1 : 2 * ~index);
+            return 2L * lines.Length * turns + (index >= 0 ? 2 * index + 1 : 2 * ~index);
         }
     }
 
@@ -572,19 +909,13 @@ internal static class SameParameterDeviation
 
     // The surface's interior knot lines in one direction (where it is less smooth than the continuity given), and the seam
     // of a periodic one, taken as such a line whatever its smoothness (the intervals say nothing of it); none where it
-    // has none, or can't say
+    // has none, or can't say. The lines inside are read as the measure read them before decision 99801, on their own
     private static KnotLines SurfaceBreaks(SurfaceAdaptorBase surface, bool alongU, Continuity continuity)
     {
+        double[]? inside = null;
         try
         {
-            double first = alongU ? surface.FirstUParameter() : surface.FirstVParameter();
-            double period = Period(surface, alongU);
             int count = alongU ? surface.NbUIntervals(continuity) : surface.NbVIntervals(continuity);
-            var lines = new List<double>(count);
-            if (period > 0)
-            {
-                lines.Add(first);
-            }
             if (count > 1)
             {
                 var intervals = new NCollection_Array1<double>(1, count + 1);
@@ -596,18 +927,34 @@ internal static class SameParameterDeviation
                 {
                     surface.VIntervals(intervals, continuity);
                 }
+                double[] read = new double[count - 1];
                 for (int i = 2; i <= count; i++)
                 {
-                    lines.Add(intervals[i]);
+                    read[i - 2] = intervals[i];
                 }
-                lines.Sort();
+                Array.Sort(read);
+                inside = read;
             }
-            return new KnotLines([.. lines], first, period);
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
         {
-            return new KnotLines([], 0.0, 0.0);
+            inside = null;
         }
+        try
+        {
+            double period = Period(surface, alongU);
+            if (period > 0)
+            {
+                double first = alongU ? surface.FirstUParameter() : surface.FirstVParameter();
+                double[] lines = [first, .. inside ?? []];
+                Array.Sort(lines);
+                return new KnotLines(lines, inside, first, period);
+            }
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+        }
+        return new KnotLines(inside ?? [], inside, 0.0, 0.0);
     }
 
     // The period of a surface whose seam may be a knot line: 0 where it isn't periodic in the direction, where the seam is

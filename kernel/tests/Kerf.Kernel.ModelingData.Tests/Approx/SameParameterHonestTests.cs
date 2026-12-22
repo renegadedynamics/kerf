@@ -432,4 +432,240 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         Assert.Equal(63 / 1024.0, at, 1e-9);
         Assert.True(stated.TolReached() >= 0.01);
     }
+
+    // Lane HMV, round 3 (decision 99801): the review's random cases. Heights z over [0, 1] on a 3D curve (kind 0), a curve
+    // on the plane (1) or a surface (2) of degree p, its inner knots C0 or C1, against a straight line at the same
+    // parameter. A surface has two lines, the second 0.5 to 4.5 sample steps (of 1/32) after the first; a curve 2 to 8
+    // even spans. The generator is the review's, seed for seed
+    private static (CurveAdaptor Curve, CurveAdaptor2D OnSurface, SurfaceAdaptor Surface, double[] Knots) Random(int kind, int p, bool c0, int seed)
+    {
+        var random = new Random(seed * 31 + kind * 7 + p);
+        int spans = kind == 2 ? 3 : random.Next(2, 9);
+        double k = 0.1 + 0.6 * random.NextDouble(), width = (0.5 + 4 * random.NextDouble()) / 32;
+        double[] knots = kind == 2 ? [0, k, k + width, 1] : [.. Enumerable.Range(0, spans + 1).Select(i => (double)i / spans)];
+        int[] multiplicities = [.. knots.Select((_, i) => i == 0 || i == spans ? p + 1 : c0 ? p : p - 1)];
+        int count = multiplicities.Sum() - p - 1;
+        double[] z = [.. Enumerable.Range(0, count).Select(_ => 2 * random.NextDouble() - 1)];
+        double[] flat = [.. knots.Zip(multiplicities).SelectMany(q => Enumerable.Repeat(q.First, q.Second))];
+        double[] x = [.. Enumerable.Range(0, count).Select(i => Enumerable.Range(1, p).Sum(j => flat[i + j]) / p)];
+        Curve3D curve = new BSplineCurve3D(A(new Point3D(0, 0.5, 0), new Point3D(1, 0.5, 0)), A(0.0, 1.0), A(2, 2), 1);
+        Curve2D onSurface = new BSplineCurve2D(A(new Point2D(0, 0.5), new Point2D(1, 0.5)), A(0.0, 1.0), A(2, 2), 1);
+        Surface surface = new PlaneSurface(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
+        if (kind == 0)
+        {
+            curve = new BSplineCurve3D(A([.. z.Select((h, i) => new Point3D(x[i], 0.5, h))]), A(knots), A(multiplicities), p);
+        }
+        else if (kind == 1)
+        {
+            onSurface = new BSplineCurve2D(A([.. z.Select((h, i) => new Point2D(x[i], 0.5 + h))]), A(knots), A(multiplicities), p);
+        }
+        else
+        {
+            surface = Heights(x, z, knots, multiplicities, p);
+        }
+        return (new CurveAdaptor(curve, 0, 1), new CurveAdaptor2D(onSurface, 0, 1), new SurfaceAdaptor(surface), knots);
+    }
+
+    // The independent measure of such a case: 4,000 points on every span and every peak of them refined
+    private static double DenseOf((CurveAdaptor Curve, CurveAdaptor2D OnSurface, SurfaceAdaptor Surface, double[] Knots) of)
+    {
+        double D(double t)
+        {
+            Point2D uv = of.OnSurface.Value(t);
+            return of.Curve.Value(t).DistanceTo(of.Surface.Value(uv.X, uv.Y));
+        }
+        double top = 0;
+        for (int s = 0; s + 1 < of.Knots.Length; s++)
+        {
+            const int n = 4000;
+            double a = of.Knots[s], w = of.Knots[s + 1] - a;
+            double[] d = [.. Enumerable.Range(0, n + 1).Select(i => D(a + w * i / n))];
+            top = Math.Max(top, d.Max());
+            for (int i = 0; i <= n; i++)
+            {
+                if ((i > 0 && d[i - 1] > d[i]) || (i < n && d[i + 1] > d[i]))
+                {
+                    continue;
+                }
+                double low = a + w * Math.Max(i - 1, 0) / n, high = a + w * Math.Min(i + 1, n) / n;
+                for (int step = 0; step < 48; step++)
+                {
+                    double left = high - 0.6180339887498949 * (high - low), right = low + 0.6180339887498949 * (high - low);
+                    double atLeft = D(left), atRight = D(right);
+                    top = Math.Max(top, Math.Max(atLeft, atRight));
+                    if (atLeft > atRight)
+                    {
+                        high = right;
+                    }
+                    else
+                    {
+                        low = left;
+                    }
+                }
+            }
+        }
+        return top;
+    }
+
+    // Round 3: a span of the surface between two lines 1.1 to 4 sample steps apart. Round 2 sampled the two steps the lines
+    // cut by their pieces' own widths and the steps between them not at all, and the new samples beside the lines took the
+    // place of the wide bracket the measure had refined across before: seed 17042 of degree 9 read 0.4045 where the measure
+    // before the decision read 0.5480 (and SameParameter stated 5% over the lower). Seeds 5946 and 7145 were short in the
+    // same gap, by 8.4% and 33%, the same before the decision. Now found, and never under the measure before
+    [Theory]
+    [InlineData(9, true, 17042)]
+    [InlineData(7, true, 13224)]
+    [InlineData(6, true, 11571)]
+    [InlineData(9, true, 5258)]
+    [InlineData(9, false, 9446)]
+    [InlineData(6, false, 12030)]
+    [InlineData(3, true, 5946)]
+    [InlineData(5, true, 7145)]
+    public void A_top_in_a_span_of_the_surface_a_few_sample_steps_wide_is_found(int degree, bool c0, int seed)
+    {
+        var of = Random(2, degree, c0, seed);
+        double dense = DenseOf(of);
+        double before = SameParameterBaseMeasure.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+        double measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1, out double at);
+        var stated = new SameParameter(of.Curve, of.OnSurface, of.Surface, 1e-7);
+        output.WriteLine($"degree {degree} C0 {c0} seed {seed}: lines at steps {of.Knots[1] * 32:F3}, {of.Knots[2] * 32:F3}; dense {dense:R}, measured {measured:R} at {at:R}, before {before:R}, stated {stated.TolReached():R}");
+        Assert.True(measured >= before, $"measured {measured:R}, the measure before the decision {before:R}");
+        Assert.True(measured >= dense * (1 - 1e-9), $"measured {measured:R}, dense {dense:R}");
+        Assert.True(stated.TolReached() >= dense, $"stated {stated.TolReached():R}, dense {dense:R}");
+    }
+
+    // Round 3: a top just past the hair beside a C0 knot of a curve. Round 2's samples a hair either side of the knot
+    // narrowed the bracket the knot's own peak had been refined in, and these read under the measure before the decision
+    // (by 7.7e-5, 0.15% and 6.7e-4). The base pass keeps that bracket
+    [Theory]
+    [InlineData(0, 5, 18568)]
+    [InlineData(0, 9, 876)]
+    [InlineData(1, 7, 16004)]
+    public void A_top_past_the_hair_of_a_curves_kink_is_not_lost(int kind, int degree, int seed)
+    {
+        var of = Random(kind, degree, true, seed);
+        double dense = DenseOf(of);
+        double before = SameParameterBaseMeasure.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+        double measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1, out double at);
+        output.WriteLine($"kind {kind} degree {degree} seed {seed}: dense {dense:R}, measured {measured:R} at {at:R}, before {before:R}");
+        Assert.True(measured >= before, $"measured {measured:R}, the measure before the decision {before:R}");
+        Assert.True(measured >= dense * (1 - 1e-9), $"measured {measured:R}, dense {dense:R}");
+    }
+
+    // Round 3, the construction itself: the measure keeps the measure before the decision whole (its base pass) and adds
+    // to it, so it reads at least that, bit for bit, on anything: here on 5,400 of the review's random cases
+    [Fact]
+    public void The_measure_is_never_under_the_measure_before_the_decision()
+    {
+        int under = 0, over = 0;
+        string worst = "";
+        foreach (int kind in new[] { 0, 1, 2 })
+        {
+            foreach (int degree in new[] { 2, 3, 5, 7, 9 })
+            {
+                foreach (bool c0 in new[] { true, false })
+                {
+                    for (int seed = 17000; seed < 17180; seed++)
+                    {
+                        var of = Random(kind, degree, c0, seed);
+                        double before = SameParameterBaseMeasure.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+                        double measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+                        if (measured < before)
+                        {
+                            under++;
+                            worst = $"kind {kind} degree {degree} C0 {c0} seed {seed}: {measured:R} under {before:R}";
+                        }
+                        over += measured > before ? 1 : 0;
+                    }
+                }
+            }
+        }
+        output.WriteLine($"over the measure before: {over} of 5400");
+        Assert.True(under == 0, $"{under} under the measure before the decision, e.g. {worst}");
+        Assert.True(over > 50, $"only {over} over the measure before the decision: the cases no longer reach the supplement");
+    }
+
+    // A ruled surface periodic in u with a knot line every 1/lines, heights up to 0.01, and a curve on it running the
+    // turns given round it at v = 0.5, against a short 3D line: the distance is the height (but for 1e-6 along x)
+    private static (CurveAdaptor Curve, CurveAdaptor2D OnSurface, SurfaceAdaptor Surface) Turns(int lines, double turns)
+    {
+        var random = new Random(5);
+        double[] knots = [.. Enumerable.Range(0, lines + 1).Select(i => (double)i / lines)];
+        BSplineSurface surface = Heights(new double[lines], [.. Enumerable.Range(0, lines).Select(_ => 0.01 * random.NextDouble())], knots,
+                                         [.. knots.Select(_ => 1)], 1, 1, periodic: true);
+        var line = new BSplineCurve3D(A(new Point3D(0, 0.5, 0), new Point3D(1e-6, 0.5, 0)), A(0.0, 1.0), A(2, 2), 1);
+        var onSurface = new BSplineCurve2D(A(new Point2D(0.1, 0.5), new Point2D(0.1 + turns, 0.5)), A(0.0, 1.0), A(2, 2), 1);
+        return (new CurveAdaptor(line, 0, 1), new CurveAdaptor2D(onSurface, 0, 1), new SurfaceAdaptor(surface));
+    }
+
+    // Round 3: a curve running thousands of turns round a periodic surface of a thousand spans crosses millions of its
+    // lines. Round 2 cut and sampled every piece without a bound: 1,000 lines by 20,000 turns took 92 s and 7 GB (67 ms
+    // before the decision, which looked for no line past the seam). The supplement's work is now bounded: the crossings
+    // are counted from the grid's samples first, and past the bound the measure refuses at once, with the infinite distance
+    // its callers read as not measured: never a figure from thinner samples. Run under a cancel, so a measure that works
+    // through them all fails here instead of hanging the tests
+    [Theory]
+    [InlineData(1000, 20_000.0)]
+    [InlineData(1000, 1.0e7)]
+    [InlineData(2000, 6.0e5)]
+    [InlineData(2000, -536_870.9119)]
+    [InlineData(10, 2.0e6)]
+    [InlineData(10, 1.0e17)]
+    [InlineData(1000, 1.0e300)]
+    public void A_curve_on_a_surface_crossing_more_lines_than_are_measured_is_refused_at_once(int lines, double turns)
+    {
+        var of = Turns(lines, turns);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        double measured;
+        using (Kerf.Cancellation.Use(cancel.Token))
+        {
+            measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+        }
+        output.WriteLine($"{lines} lines, {turns} turns: {measured:R} in {watch.Elapsed.TotalMilliseconds:F0} ms");
+        Assert.True(global::Kerf.Engine.Foundation.Precision.IsInfinite(measured), $"measured {measured:R}");
+        Assert.True(watch.Elapsed.TotalSeconds < 10, $"took {watch.Elapsed.TotalSeconds:F1} s");
+        // and what is stated of it is not a tolerance to trust
+        var stated = new SameParameter(of.Curve, of.OnSurface, of.Surface, 1e-7);
+        Assert.True(global::Kerf.Engine.Foundation.Precision.IsInfinite(stated.TolReached()), $"stated {stated.TolReached():R}");
+    }
+
+    // The other side: turns the measure does take, every piece sampled. The largest height is 0.01 at most, and each
+    // line's own height is met at its crossing, so what is found is the largest pole crossed (all of them, from a turn on)
+    [Theory]
+    [InlineData(10, 1.0)]
+    [InlineData(10, 100.0)]
+    [InlineData(10, 10_000.0)]
+    [InlineData(1000, 1.0)]
+    [InlineData(1000, 100.0)]
+    public void A_curve_on_a_surface_running_many_turns_within_the_bound_is_measured(int lines, double turns)
+    {
+        var of = Turns(lines, turns);
+        var random = new Random(5);
+        double highest = Enumerable.Range(0, lines).Max(_ => 0.01 * random.NextDouble());
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        double measured, before;
+        using (Kerf.Cancellation.Use(cancel.Token))
+        {
+            measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+            before = SameParameterBaseMeasure.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+        }
+        output.WriteLine($"{lines} lines, {turns} turns: {measured:R} (highest pole {highest:R}, before {before:R}) in {watch.Elapsed.TotalMilliseconds:F0} ms");
+        Assert.True(measured >= before, $"measured {measured:R}, before {before:R}");
+        Assert.True(measured >= highest * (1 - 1e-6) && measured <= highest + 1.1e-6, $"measured {measured:R}, the highest pole {highest:R}");
+    }
+
+    // A cancel stops the measure in the middle of its pieces
+    [Fact]
+    public void A_cancel_stops_the_measure_among_its_pieces()
+    {
+        var of = Turns(1000, 100.0);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        using (Kerf.Cancellation.Use(cancel.Token))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1));
+        }
+    }
 }
