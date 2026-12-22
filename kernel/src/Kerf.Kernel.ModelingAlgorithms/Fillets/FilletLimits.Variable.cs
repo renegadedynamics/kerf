@@ -68,7 +68,7 @@ internal static partial class FilletLimits
     // builds: Whether the specs given build, asked of a law scaled to fit before it is said to (review 3's M1; decision 81118); null
     // where nothing is to be asked, as while such a law is itself being built.
     public static Resolved ResolveLaws(Shape solid, EdgeFillet[] specs, FilletOptions options, Func<EdgeFillet[], MakeFillet> contours,
-                                       Func<EdgeFillet[], bool>? builds = null)
+                                       Func<EdgeFillet[], Diagnostic?>? builds = null)
     {
         if (!specs.Any(static s => s.Law is not null))
         {
@@ -299,9 +299,17 @@ internal static partial class FilletLimits
                     break;
                 }
                 RadiusLaw scaled = chain.Asked.Scaled(less);
-                if (builds([.. specs.Select((s, i) => Array.IndexOf(chain.Own, i) >= 0 ? EdgeFillet.Along(s.Edge, scaled) : s)]))
+                if (builds([.. specs.Select((s, i) => Array.IndexOf(chain.Own, i) >= 0 ? EdgeFillet.Along(s.Edge, scaled) : s)]) is not { } failure)
                 {
                     return less;
+                }
+                // A little less room cures only what a touch causes: the round's edges meeting the wall's, or a result not
+                // valid or off its round there. A law that isn't built for another reason (a tent round a loop, refused as a
+                // radius changing at a corner) isn't built smaller either, and is tried once, not six times
+                if (failure.Code != FilletDiagnostics.SelfIntersecting && failure.Code != FilletDiagnostics.TooLarge
+                    && failure.Code != FilletDiagnostics.OffRound && failure.Code != DiagnosticCode.InvalidResult)
+                {
+                    break;
                 }
             }
             return 0;

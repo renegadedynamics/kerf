@@ -504,7 +504,7 @@ public static class FilletOperations
                 Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
                 {
                     // Each radius that varies, on the chain it runs along: a spline law, or one radius (lane VRF)
-                    laws.Laws = FilletLimits.ResolveLaws(solid, given, options, Contours, asking || !options.CheckResult ? null : scaled => Here(solid, scaled, asking: true).IsSuccess);
+                    laws.Laws = FilletLimits.ResolveLaws(solid, given, options, Contours, asking || !options.CheckResult ? null : scaled => Here(solid, scaled, asking: true) is { IsSuccess: false } failed ? failed.Error ?? Diagnostic.Error(DiagnosticCode.InvalidResult, "The law scaled to fit wasn't built.") : null);
                     if (laws.Laws.Refused is { } unfit)
                     {
                         return new EngineOutcome(false, static () => default, Failure: unfit, MoreFailures: [unfit]);
