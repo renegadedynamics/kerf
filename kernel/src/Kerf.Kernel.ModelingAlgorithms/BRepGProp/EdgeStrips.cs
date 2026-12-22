@@ -78,6 +78,9 @@ internal sealed class EdgeStrips
     // The free edges' half integral of r × dr, about _about
     private Xyz _opening;
 
+    // The free edges, and how many more times the faces use each one way (forward) than the other
+    private readonly List<(Edge Edge, int Count)> _free = [];
+
     // The vertices' extent: how far a point the volume could be taken about can be from the faces
     private double _minX = double.MaxValue, _minY = double.MaxValue, _minZ = double.MaxValue;
     private double _maxX = double.MinValue, _maxY = double.MinValue, _maxZ = double.MinValue;
@@ -138,6 +141,392 @@ internal sealed class EdgeStrips
             }
 
             return furthest * _opening.Modulus() / 3.0;
+        }
+    }
+
+    /// <summary>
+    /// How much volume the holes in the faces could stand for, whatever their openings add up to (decision 82903), or nought
+    /// where that is no more than <paramref name="allowed"/>: every free edge runs along another used the other way (faces that
+    /// meet and don't share the edge, as an import or a sewing leaves them), or the holes are too small to matter.
+    /// <see cref="OpeningSpread"/> sees only the sum of the openings, and two that face each other cancel in it: the lids of a
+    /// cylinder without its side bound the same figure about every point, and no volume.
+    /// </summary>
+    /// <remarks>
+    /// A free edge is followed at the Gauss points of its spans. A point is closed where another free edge (or another part of
+    /// the same one) passes within the two edges' tolerances of it, running the other way; or within the width at which a slit
+    /// as long as all the free edges, as far off as the faces reach, holds no more than <paramref name="allowed"/>. What isn't
+    /// closed is joined to the middle of all that isn't: the volume over those triangles from the corner of the faces' box
+    /// where it is largest, added without its sign, so nothing cancels; nought for faces all in one plane, which bound none. It is
+    /// nought too for a dome whose one edge has one vertex, all the box there is: where <paramref name="figure"/>, the volume
+    /// found, isn't nought but for its arithmetic, each triangle's whole size is taken, whichever way it faces.
+    /// </remarks>
+    public double HoleSpread(double allowed, double figure)
+    {
+        if (_free.Count == 0 || _minX > _maxX)
+        {
+            return 0.0;
+        }
+
+        var edges = new List<FreeEdge>(_free.Count);
+        double length = 0.0;
+        foreach ((Edge edge, int count) in _free)
+        {
+            if (FreeEdge.Of(edge, count) is { } read)
+            {
+                edges.Add(read);
+                length += read.Length;
+            }
+        }
+
+        // The faces' vertices' box with the free edges' in it, and the arithmetic's share of a volume that size, there
+        double reach = 0.0, away = 0.0;
+        for (int i = 0; i < 3; i++)
+        {
+            double low = i == 0 ? _minX : i == 1 ? _minY : _minZ, high = i == 0 ? _maxX : i == 1 ? _maxY : _maxZ;
+            foreach (FreeEdge edge in edges)
+            {
+                foreach (Point3D p in edge.Points)
+                {
+                    double at = i == 0 ? p.X : i == 1 ? p.Y : p.Z;
+                    (low, high) = (Math.Min(low, at), Math.Max(high, at));
+                }
+            }
+
+            reach += (high - low) * (high - low);
+            away = Math.Max(away, Math.Max(Math.Abs(low), Math.Abs(high)));
+        }
+
+        reach = Math.Sqrt(reach);
+        double noise = ((1e-12 * reach) + (1e-15 * away)) * reach * reach;
+        allowed = Math.Max(allowed, noise);
+        double Judged(double spread, double loose) =>
+            spread > allowed ? spread : loose > allowed && Math.Abs(figure) > noise ? loose : 0.0;
+
+        // Most holes left by an import's slivers are nothing to the figure, whatever runs along them
+        if (Judged(Over(edges, closed: null, reach, out double whole), whole) == 0.0)
+        {
+            return 0.0;
+        }
+
+        double slit = 3.0 * allowed / (reach * length);
+        double slack = Math.Max(2.0 * edges.Max(static e => e.Tolerance), slit);
+        var near = new Neighbours(edges, slack);
+        var closed = new bool[edges.Count][];
+        for (int i = 0; i < edges.Count; i++)
+        {
+            Cancellation.ThrowIfRequested();
+            FreeEdge one = edges[i];
+            bool[] along = closed[i] = new bool[one.Points.Length];
+            int left = along.Length;
+            foreach (int j in near.Of(i))
+            {
+                FreeEdge other = edges[j];
+                double within = Math.Max(one.Tolerance + other.Tolerance, slit);
+                if (!one.IsNear(other, within))
+                {
+                    continue;
+                }
+
+                for (int k = 0; k < along.Length; k++)
+                {
+                    if (!along[k] && other.Closes(one.Points[k], one.Ways[k], within))
+                    {
+                        along[k] = true;
+                        left--;
+                    }
+                }
+
+                if (left == 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        return Judged(Over(edges, closed, reach, out double open), open);
+    }
+
+    // The volume over the triangles that join the free edges' points left open to their middle, each from the corner of the
+    // faces' box where it's largest; loose, from a point as far as reach above each
+    private double Over(List<FreeEdge> edges, bool[][]? closed, double reach, out double loose)
+    {
+        loose = 0.0;
+        double x = 0, y = 0, z = 0, length = 0;
+        void Each(Action<Point3D, Vector3D> use)
+        {
+            for (int i = 0; i < edges.Count; i++)
+            {
+                for (int k = 0; k < edges[i].Points.Length; k++)
+                {
+                    if (closed is null || !closed[i][k])
+                    {
+                        use(edges[i].Points[k], edges[i].Ways[k]);
+                    }
+                }
+            }
+        }
+
+        Each((p, d) =>
+        {
+            double l = d.Magnitude;
+            x += l * p.X;
+            y += l * p.Y;
+            z += l * p.Z;
+            length += l;
+        });
+        if (!(length > 0))
+        {
+            return 0.0;
+        }
+
+        var middle = new Point3D(x / length, y / length, z / length);
+        double sum = 0.0, sizes = 0.0;
+        Each((p, d) =>
+        {
+            Vector3D area = (middle - p).Cross(d) * 0.5;
+            double most = 0.0;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Point3D((i & 1) == 0 ? _minX : _maxX, (i & 2) == 0 ? _minY : _maxY, (i & 4) == 0 ? _minZ : _maxZ);
+                most = Math.Max(most, Math.Abs(area.Dot(corner - p)));
+            }
+
+            sum += most / 3.0;
+            sizes += area.Magnitude * reach / 3.0;
+        });
+        loose = sizes;
+        return sum;
+    }
+
+    // The free edges by the cells of a grid their boxes reach, so each is held against those beside it, not every other: a solid
+    // never sewn has a free edge for each side of each face, 66,000 in one of 16,000 faces
+    private sealed class Neighbours
+    {
+        private const int Most = 64;
+        private readonly Dictionary<(long X, long Y, long Z), List<int>> _cells = [];
+        private readonly List<int> _wide = [];
+        private readonly List<FreeEdge> _edges;
+        private readonly double _slack, _cell;
+        private readonly int[] _asked;
+
+        public Neighbours(List<FreeEdge> edges, double slack)
+        {
+            (_edges, _slack, _asked) = (edges, slack, new int[edges.Count]);
+            _cell = Math.Max(edges.Average(static e => e.Widest), slack);
+            for (int i = 0; i < edges.Count; i++)
+            {
+                if (Cells(edges[i]) is not { } cells)
+                {
+                    _wide.Add(i);
+                    continue;
+                }
+
+                foreach (var cell in cells)
+                {
+                    if (!_cells.TryGetValue(cell, out List<int>? there))
+                    {
+                        _cells[cell] = there = [];
+                    }
+
+                    there.Add(i);
+                }
+            }
+        }
+
+        // Every edge whose box is within the slack of the edge's, itself among them, each once, and some that aren't
+        public IEnumerable<int> Of(int i)
+        {
+            if (Cells(_edges[i]) is not { } cells)
+            {
+                return Enumerable.Range(0, _edges.Count);
+            }
+
+            return Beside(cells, i + 1);
+        }
+
+        private IEnumerable<int> Beside(List<(long, long, long)> cells, int mark)
+        {
+            foreach (var cell in cells)
+            {
+                foreach (int j in _cells.GetValueOrDefault(cell) ?? [])
+                {
+                    if (_asked[j] != mark)
+                    {
+                        _asked[j] = mark;
+                        yield return j;
+                    }
+                }
+            }
+
+            foreach (int j in _wide)
+            {
+                yield return j;
+            }
+        }
+
+        // The cells the edge's box, wider by the slack, reaches; null where they are many
+        private List<(long, long, long)>? Cells(FreeEdge edge)
+        {
+            var (low, high) = edge.Box;
+            double x0 = Math.Floor((low.X - _slack) / _cell), y0 = Math.Floor((low.Y - _slack) / _cell), z0 = Math.Floor((low.Z - _slack) / _cell);
+            double x1 = Math.Floor((high.X + _slack) / _cell), y1 = Math.Floor((high.Y + _slack) / _cell), z1 = Math.Floor((high.Z + _slack) / _cell);
+            // Past 2^53 cells from the origin neighbouring cells are one number
+            if (!((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) <= Most)
+                || Math.Max(Math.Max(Math.Abs(x0), Math.Abs(x1)), Math.Max(Math.Max(Math.Abs(y0), Math.Abs(y1)), Math.Max(Math.Abs(z0), Math.Abs(z1)))) > 1e15)
+            {
+                return null;
+            }
+
+            var cells = new List<(long, long, long)>();
+            for (long x = (long)x0; x <= (long)x1; x++)
+            {
+                for (long y = (long)y0; y <= (long)y1; y++)
+                {
+                    for (long z = (long)z0; z <= (long)z1; z++)
+                    {
+                        cells.Add((x, y, z));
+                    }
+                }
+            }
+
+            return cells;
+        }
+    }
+
+    // A free edge's curve in space, read at the Gauss points of its spans: each point, and the way the faces run past it, as
+    // long as the piece it stands for
+    private sealed class FreeEdge
+    {
+        private readonly Curve3D _curve;
+        private readonly Placement _placement;
+        private readonly double _first, _last;
+        private readonly double[] _at;
+        private readonly int _way;
+        private double _x0 = double.MaxValue, _y0 = double.MaxValue, _z0 = double.MaxValue;
+        private double _x1 = double.MinValue, _y1 = double.MinValue, _z1 = double.MinValue;
+
+        public readonly Point3D[] Points;
+        public readonly Vector3D[] Ways;
+        public readonly double Tolerance;
+        public readonly double Length;
+
+        private FreeEdge(Curve3D curve, in Placement placement, double first, double last, double tolerance, int count)
+        {
+            (_curve, _placement, _first, _last, Tolerance, _way) = (curve, placement, first, last, tolerance, Math.Sign(count));
+            double[] breaks = IntegrationSpans.OfCurve(curve, first, last);
+            int order = HighRule.X.Length, spans = Math.Max(breaks.Length - 1, 0);
+            _at = new double[spans * order];
+            Points = new Point3D[_at.Length];
+            Ways = new Vector3D[_at.Length];
+            double widest = 0.0;
+            for (int i = 0; i < spans; i++)
+            {
+                double half = 0.5 * (breaks[i + 1] - breaks[i]), mid = 0.5 * (breaks[i + 1] + breaks[i]), span = 0.0;
+                for (int g = 0; g < order; g++)
+                {
+                    int k = i * order + g;
+                    _at[k] = mid + half * HighRule.X[g];
+                    At(_at[k], out Points[k], out Vector3D along);
+                    Ways[k] = along * (half * HighRule.W[g] * count);
+                    span += half * HighRule.W[g] * along.Magnitude;
+                    Point3D p = Points[k];
+                    (_x0, _y0, _z0) = (Math.Min(_x0, p.X), Math.Min(_y0, p.Y), Math.Min(_z0, p.Z));
+                    (_x1, _y1, _z1) = (Math.Max(_x1, p.X), Math.Max(_y1, p.Y), Math.Max(_z1, p.Z));
+                }
+
+                Length += span * Math.Abs(count);
+                widest = Math.Max(widest, span);
+            }
+
+            // Between its points the curve strays from their box by less than the span they are on; a line runs to its ends
+            if (curve is LineCurve3D)
+            {
+                widest = 0.0;
+                foreach (double end in new[] { first, last })
+                {
+                    At(end, out Point3D p, out _);
+                    (_x0, _y0, _z0) = (Math.Min(_x0, p.X), Math.Min(_y0, p.Y), Math.Min(_z0, p.Z));
+                    (_x1, _y1, _z1) = (Math.Max(_x1, p.X), Math.Max(_y1, p.Y), Math.Max(_z1, p.Z));
+                }
+            }
+
+            (_x0, _y0, _z0) = (_x0 - widest, _y0 - widest, _z0 - widest);
+            (_x1, _y1, _z1) = (_x1 + widest, _y1 + widest, _z1 + widest);
+        }
+
+        public static FreeEdge? Of(in Edge edge, int count)
+        {
+            Curve3D? curve = Tool.Curve(edge, out Placement placement, out double c0, out double c1);
+            return curve is null || !(c1 > c0) ? null : new FreeEdge(curve, placement, c0, c1, Tool.Tolerance(edge), count);
+        }
+
+        public (Point3D Low, Point3D High) Box => (new Point3D(_x0, _y0, _z0), new Point3D(_x1, _y1, _z1));
+
+        public double Widest => Math.Max(_x1 - _x0, Math.Max(_y1 - _y0, _z1 - _z0));
+
+        public bool IsNear(FreeEdge other, double within) =>
+            _x0 <= other._x1 + within && other._x0 <= _x1 + within
+            && _y0 <= other._y1 + within && other._y0 <= _y1 + within
+            && _z0 <= other._z1 + within && other._z0 <= _z1 + within;
+
+        // Whether this edge passes within the distance of the point, run the other way by its face: from the nearest of its
+        // points that is, to the foot of the perpendicular (or its end)
+        public bool Closes(in Point3D p, in Vector3D way, double within)
+        {
+            if (p.X < _x0 - within || p.X > _x1 + within || p.Y < _y0 - within || p.Y > _y1 + within || p.Z < _z0 - within || p.Z > _z1 + within)
+            {
+                return false;
+            }
+
+            int nearest = -1;
+            double best = double.MaxValue;
+            for (int k = 0; k < Points.Length; k++)
+            {
+                double d = Points[k].DistanceSquaredTo(p);
+                if (d < best && Ways[k].Dot(way) < 0)
+                {
+                    (nearest, best) = (k, d);
+                }
+            }
+
+            if (nearest < 0)
+            {
+                return false;
+            }
+
+            double t = _at[nearest], reached = Math.Sqrt(best);
+            Vector3D at = Ways[nearest];
+            for (int step = 0; step < 20 && reached > within; step++)
+            {
+                At(t, out Point3D q, out Vector3D along);
+                double speed = along.Dot(along);
+                if (!(speed > 0))
+                {
+                    break;
+                }
+
+                double next = Math.Clamp(t + (p - q).Dot(along) / speed, _first, _last);
+                if (next == t)
+                {
+                    break;
+                }
+
+                t = next;
+                At(t, out q, out along);
+                (reached, at) = (q.DistanceTo(p), along * _way);
+            }
+
+            return reached <= within && at.Dot(way) < 0;
+        }
+
+        private void At(double t, out Point3D p, out Vector3D along)
+        {
+            _curve.D1(t, out p, out along);
+            if (!_placement.IsIdentity)
+            {
+                p = p.Transformed(_placement.Transform);
+                along = along.Transformed(_placement.Transform);
+            }
         }
     }
 
@@ -247,6 +636,7 @@ internal sealed class EdgeStrips
             if (count != 0)
             {
                 strips.FreeEdges++;
+                strips._free.Add((edge, count));
                 strips.AddOpening(edge, count);
             }
         }
@@ -916,6 +1306,9 @@ internal sealed class EdgeStrips
 /// </summary>
 internal sealed class EdgeClosure(double target, bool moments)
 {
+    // The sets with free edges
+    private readonly List<EdgeStrips> _open = [];
+
     /// <summary>How far all the strips of a set together may be out.</summary>
     public double Target { get; } = target;
 
@@ -927,6 +1320,18 @@ internal sealed class EdgeClosure(double target, bool moments)
 
     /// <summary>The free edges found.</summary>
     public int FreeEdges { get; private set; }
+
+    /// <summary>The sum of the sets' <see cref="EdgeStrips.HoleSpread"/>.</summary>
+    public double HoleSpread(double allowed, double figure)
+    {
+        double sum = 0.0;
+        foreach (EdgeStrips open in _open)
+        {
+            sum += open.HoleSpread(allowed, figure);
+        }
+
+        return sum;
+    }
 
     /// <summary>The edge uses joined by a strip.</summary>
     public int Joined { get; private set; }
@@ -946,6 +1351,11 @@ internal sealed class EdgeClosure(double target, bool moments)
         strips.AddVolumeTo(into);
         Spread += strips.OpeningSpread;
         FreeEdges += strips.FreeEdges;
+        if (strips.FreeEdges > 0)
+        {
+            _open.Add(strips);
+        }
+
         Joined += strips.Joined;
         Doubt += strips.Doubt;
         Parts += strips.Parts;

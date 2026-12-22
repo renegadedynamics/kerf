@@ -6,3 +6,7 @@
 - **It checks what it made, and bounds wider than a period are refused** (decision 82902), by `Face.FromSurface` too, which
   gave 0 to 7 about an axis as 0 to 0.717, valid and a success: `construction.shell-parameters-out-of-range` and
   `construction.parameters-out-of-range`.
+- **A solid whose openings face each other has no volume** (issue 109, decision 82903): a cylinder without its side, a pipe
+  without its ends or a box without two opposite faces measured a figure with nothing said, as the openings cancelled in the
+  test of decision 3409. `IntegrateVolume` and `Measure(Dimension.Volume)` now fail `measurement.accuracy-unconfirmed`. Faces
+  that meet without sharing their edges still close.

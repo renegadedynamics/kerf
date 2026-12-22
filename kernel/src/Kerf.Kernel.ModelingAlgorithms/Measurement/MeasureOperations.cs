@@ -897,6 +897,19 @@ public static class MeasureOperations
                 $"The volume couldn't be confirmed to {tolerance:G3}: the faces don't close ({closure.FreeEdges} edge{(closure.FreeEdges == 1 ? " is" : "s are")} used by one face and not by another), so they bound no volume, and the figure, {props.Mass():G9}, depends on the point it's taken about, by up to {closure.Spread:G3} over the faces' extent.")));
         }
 
+        // Openings that face each other cancel in the spread (a cylinder's lids without its side, a box's sides without its two
+        // ends): the figure is the same about any point, and still no volume. So where no free edge runs along another
+        // (faces that meet and don't share their edge do close), the holes themselves are measured (decision 82903)
+        if (closure.FreeEdges > 0 && HoldsClosedPart(shape))
+        {
+            double holes = closure.HoleSpread(Math.Max(tolerance * total, noise), total);
+            if (holes > 0)
+            {
+                throw new UnconfirmedMeasureException(Diagnostic.Error(MeasurementDiagnostics.AccuracyUnconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The volume couldn't be confirmed to {tolerance:G3}: the faces don't close ({closure.FreeEdges} edge{(closure.FreeEdges == 1 ? " is" : "s are")} used by one face and not by another, with no other face's edge along them), so they bound no volume; the figure, {props.Mass():G9}, leaves out what closes the holes, up to {holes:G3}.")));
+            }
+        }
+
         // Judged against the strips' own figures too, as a face is against its own (decision 2456): a sliver's strips, about a
         // point as far as the shape is wide, are far larger than it, and its faces were confirmed against theirs likewise
         if (closure.Doubt > 0.5 * tolerance * Math.Max(Math.Max(total, scale), closure.Parts))
