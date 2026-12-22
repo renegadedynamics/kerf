@@ -47,8 +47,10 @@ internal static class FaceNearest
     /// What the search found: a point of the face nearer than the limit by more than the tolerance, if any, and whether
     /// none nearer than <see cref="Nearest"/> (or the limit) by more than the tolerance is left; where not,
     /// <see cref="Lower"/> is a bound below the distance from the point to every point of the face left unsearched.
+    /// <see cref="OnBoundary"/>: the nearest point not taken because it is on the face's boundary, whose distance is its
+    /// edges' (decision 89553), or infinity.
     /// </summary>
-    internal readonly record struct Outcome(Foot? Nearest, bool Proven, double Lower);
+    internal readonly record struct Outcome(Foot? Nearest, bool Proven, double Lower, double OnBoundary = double.PositiveInfinity);
 
     // The most boxes one search divides the face into: a search that settles at all settles in a few hundred, and one
     // that doesn't is near a surface equidistant from the point along a curve (its centre of curvature)
@@ -103,7 +105,7 @@ internal static class FaceNearest
                 search.OverFace();
             }
 
-            return new Outcome(search.Found, search.Unsettled >= search.Best - tolerance, Math.Max(0.0, Math.Min(search.Unsettled, search.Best)));
+            return new Outcome(search.Found, search.Unsettled >= search.Best - tolerance, Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), search.OnBoundary);
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -141,6 +143,23 @@ internal static class FaceNearest
 
         public double Best;
         public double Unsettled = double.PositiveInfinity;
+
+        /// <summary>The nearest point on the face's boundary (decision 89553), so not kept; infinity where none was met.</summary>
+        public double OnBoundary = double.PositiveInfinity;
+
+        // A point nearer than any kept, on the boundary: the edges' distance stands for it, and where it's there only as its
+        // side couldn't be told (decision 89555) it is left, not proved further
+        private void NoteBoundary(Containment side, double distance)
+        {
+            if (side == Containment.On)
+            {
+                OnBoundary = Math.Min(OnBoundary, distance);
+                if (_sideUndecided)
+                {
+                    Unsettled = Math.Min(Unsettled, distance);
+                }
+            }
+        }
         public Foot? Found;
 
         public State(in Face face, in Point3D point, double limit, double tolerance, PoleBounds poles, Offset? offset,
@@ -154,7 +173,7 @@ internal static class FaceNearest
             _axis = _searched.GetType() == SurfaceKind.SurfaceOfRevolution ? _searched.AxeOfRevolution() : null;
             _point = point;
             _tolerance = tolerance;
-            _faceTolerance = Tool.Tolerance(face);
+            _faceTolerance = FootSide.Tolerance(face, _surface);
             _poles = poles;
             Best = limit;
             BrepTools.UVBounds(face, out U0, out U1, out V0, out V1);
@@ -551,8 +570,16 @@ internal static class FaceNearest
             {
                 (Best, Found) = (refined, new Foot(ru, rv, _surface.Value(ru, rv), refined));
             }
-            else if (foot != Containment.Out && (wholly ? Side(u0, v0, u1, v1, u, v) : Classify(u, v)) == Containment.In)
+            else if (foot != Containment.Out)
             {
+                NoteBoundary(foot, refined);
+                Containment centre = wholly ? Side(u0, v0, u1, v1, u, v) : Classify(u, v);
+                NoteBoundary(centre, distance);
+                if (centre != Containment.In)
+                {
+                    return;
+                }
+
                 // Where Newton's method went outside the face from the centre, the centre is taken to be outside too: the way
                 // down from a point inside the face nearer than Best can't cross the boundary, which is no nearer than Best.
                 // Only what is found depends on this, not what is proved, which is the bounds' alone
@@ -614,14 +641,16 @@ internal static class FaceNearest
             }
 
             // One explorer for the search: it keeps the face's bounds, and each classification starts it again
-            _explorer ??= new FaceExplorer(_face);
+            _explorer ??= FootSide.Explorer(_face);
             _classifier.Perform(_explorer, new Point2D(u, v), _faceTolerance);
+            _sideUndecided |= _classifier.IsUndecided;
             return _classifier.State();
         }
 
         private bool? _natural;
         private bool _secondDerivatives = true;
         private FaceExplorer? _explorer;
+        private bool _sideUndecided; // a point's side of the boundary couldn't be told (decision 89555)
 
         // Whether the face is the whole of its parameters' box: every edge's curve on it runs along a side of the box (a
         // seam, a pole's degenerate edge or the box's own edge), so a point of the box is inside the face, and the
