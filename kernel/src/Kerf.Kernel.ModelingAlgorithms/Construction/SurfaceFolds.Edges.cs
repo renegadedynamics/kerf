@@ -29,12 +29,18 @@ internal static partial class SurfaceFolds
     // What to do where parts overlap at an edge
     private const string EdgeAdvice =
         "Two parts of it press into each other there along an edge or a corner of a section: leave them more room, or turn "
-        + "the sections so that the corner points elsewhere. ";
+        + "the sections so that the corner points elsewhere. If a section's own outline crosses itself, correct the section. ";
 
-    // What to do where the sides cross beside a crease
+    // What to do where the sides cross beside a crease: all of the advice, as the general advice for a loft (more
+    // sections) makes a crossing at a closing crease worse (review 1, F1: of 19 such lofts 1 built with more sections, 15
+    // to 17 with fewer, 18 to 19 with the angle opened). The same crossing is found where the side overshoots an end
+    // section and where a section crosses itself (review 1, F5), which aren't told apart here
     private const string SidesAdvice =
-        "The surface comes back through itself right beside a sharp crease, as a smooth loft does where its first and last "
-        + "sections, or two parts of one section, meet at a sharp angle: open the angle, or put the sections near it closer. ";
+        "The surface comes back through itself right beside an edge it folds back at. A smooth loft does this in three "
+        + "places. Where it closes on its first section at a sharp angle: open the angle, or use fewer sections (more of "
+        + "them make it worse). Where its side overshoots a section at an end and comes back: space the sections near that "
+        + "end further apart, or use fewer of them. Where a section's own outline crosses itself or doubles back at a "
+        + "sharp corner: correct the section.";
 
     /// <summary>What lies across a stretch of one side of a face: the edge along it, and the face past it where that
     /// face has a grid (the same face, past a seam), on which of its sides.</summary>
@@ -677,6 +683,17 @@ internal static partial class SurfaceFolds
         return [.. kept];
     }
 
+    // Review 1, F6: one mark a cell, for all the edges Ridge asks: which run of an edge's points last gathered the cell,
+    // and whether it faces the cells beside the edge, as last asked. An array a cell for each edge made a ruled loft of
+    // 40 edges and 80 sections allocate 30 GB in all
+    private sealed class Marks(int cells)
+    {
+        public int[] Stamps { get; } = new int[cells];
+        public int[] Faced { get; } = new int[cells];
+        public int Stamp { get; set; }
+        public int FacedAt { get; set; }
+    }
+
     /// <summary>The first place parts of the result cross at an edge or beside a crease, or null.</summary>
     private static Finding? EdgeContact(List<Sampled> grids, CellSet cells, double policy)
     {
@@ -685,6 +702,7 @@ internal static partial class SurfaceFolds
             return null;
         }
 
+        var marks = new Marks(cells.All.Length);
         for (int pass = 0; pass < 2; pass++)
         {
             foreach (Sampled g in grids)
@@ -700,7 +718,7 @@ internal static partial class SurfaceFolds
                             continue;
                         }
 
-                        Finding? found = pass == 0 ? Sides(g, side, joined, policy) : Ridge(g, side, joined, cells, policy);
+                        Finding? found = pass == 0 ? Sides(g, side, joined, policy) : Ridge(g, side, joined, cells, marks, policy);
                         if (found is not null)
                         {
                             return found;
@@ -872,7 +890,7 @@ internal static partial class SurfaceFolds
                         Point3D p = below[way].At, q = above[way].At;
                         return new Finding(g.Face, new Point3D(0.5 * (p.X + q.X), 0.5 * (p.Y + q.Y), 0.5 * (p.Z + q.Z)),
                             ReferenceEquals(other, g) ? "passes through itself beside the edge it closes at" : $"passes through face {other.Face} beside the edge they share",
-                            SidesAdvice);
+                            SidesAdvice, Whole: true);
                     }
 
                     // No feet somewhere between: the older of the two is past a break
@@ -900,7 +918,7 @@ internal static partial class SurfaceFolds
     /// by more than the tolerance is inside it or behind a thin wall of it; it is inside it where the edge, or one of
     /// its two faces, passes through the part nearby (<see cref="Leaves"/>).
     /// </summary>
-    private static Finding? Ridge(Sampled g, int side, Beyond joined, CellSet cells, double policy)
+    private static Finding? Ridge(Sampled g, int side, Beyond joined, CellSet cells, Marks marks, double policy)
     {
         bool alongV = side <= SideU1;
         double at = side switch { SideU0 => g.U0, SideU1 => g.U1, SideV0 => g.V0, _ => g.V1 };
@@ -926,11 +944,9 @@ internal static partial class SurfaceFolds
         const int block = 8;
         const double between = 0.55;
         var candidates = new List<int>();
-        int[] stamps = new int[all.Length];
-        int[] faced = new int[all.Length];
-        int facedAt = 0;
-        int stamp = 0;
+        int[] stamps = marks.Stamps, faced = marks.Faced;
         (int Own, int Other) flatAt = (-1, -1);
+        int facedAt = 0;
         int flatOwn = -1, flatOther = -1;
         for (int k = 0; k < parameters.Length; k++)
         {
@@ -966,7 +982,7 @@ internal static partial class SurfaceFolds
             }
             if (alongCell != flatAt.Own || second.Along != flatAt.Other)
             {
-                facedAt++;
+                facedAt = ++marks.FacedAt;
                 flatAt = (alongCell, second.Along);
                 flatOwn = Unturned(g, side, alongCell);
                 flatOther = other is null ? -1 : Unturned(other, joined.OtherSide, second.Along);
@@ -994,7 +1010,7 @@ internal static partial class SurfaceFolds
                 double grow = between * chord;
                 (x0, y0, z0, x1, y1, z1) = (x0 - grow, y0 - grow, z0 - grow, x1 + grow, y1 + grow, z1 + grow);
                 candidates.Clear();
-                stamp++;
+                int stamp = ++marks.Stamp;
                 for (long kx = (long)Math.Floor(x0 / longest); kx <= (long)Math.Floor(x1 / longest); kx++)
                 {
                     for (long ky = (long)Math.Floor(y0 / longest); ky <= (long)Math.Floor(y1 / longest); ky++)

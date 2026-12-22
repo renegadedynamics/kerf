@@ -52,7 +52,9 @@ public class LoftEdgeContactTests
     [InlineData(40.0, 0.6753, 1e3)]
     public void A_hairpin_loft_whose_legs_overlap_at_the_corners_of_its_sections_is_refused(double half, double radius, double scale)
     {
-        Assert.Equal(Folds, CorneredHairpin(radius, half, scale).Error?.Code.Value);
+        var overlapping = CorneredHairpin(radius, half, scale);
+        Assert.Equal(Folds, overlapping.Error?.Code.Value);
+        Assert.Contains("leave them more room", overlapping.Error!.Message);
         Assert.Equal(Folds, CorneredHairpin(0.676, half, scale).Error?.Code.Value);
         Builds(CorneredHairpin(0.674, half, scale));
     }
@@ -140,6 +142,12 @@ public class LoftEdgeContactTests
         var loft = CreasedLoop(sections, radius, corner, scale, far);
         Assert.Equal(Folds, loft.Error?.Code.Value);
         Assert.Contains("beside the edge it closes at", loft.Error!.Message);
+
+        // Review 1, F1: more sections make such a crossing worse (1 of 19 built with more, 15 to 17 with fewer, 18 to 19
+        // with the angle opened), so the message says fewer, and leaves off a loft's general advice, which says more
+        Assert.Contains("open the angle, or use fewer sections", loft.Error.Message);
+        Assert.DoesNotContain("more sections", loft.Error.Message);
+        Assert.DoesNotContain("closer", loft.Error.Message);
     }
 
     // ...and where the two ends stay each on its own side of the crease (no slice crosses, and the mesh of each face,

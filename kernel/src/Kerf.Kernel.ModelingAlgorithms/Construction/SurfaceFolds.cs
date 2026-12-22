@@ -79,7 +79,8 @@ internal static partial class SurfaceFolds
     private const int Finer = 6;
 
     /// <summary>What was found: on which face (from 1), where, and what it does, for the words.</summary>
-    internal readonly record struct Finding(int Face, Point3D At, string What, string? Advice = null);
+    // Whole: the finding's advice is all of it, and the caller's general advice is left off
+    internal readonly record struct Finding(int Face, Point3D At, string What, string? Advice = null, bool Whole = false);
 
     /// <summary>The first fold or crossing found on <paramref name="shape"/>'s faces, or null.</summary>
     public static Finding? Find(in Shape shape, bool atEdges = false)
@@ -581,7 +582,7 @@ internal static partial class SurfaceFolds
         string which = found.Face > 0 ? $"face {found.Face} {found.What}" : found.What;
         return Diagnostic.Error(code,
             $"The {what}'s surface folds back on itself or crosses itself: {which} near {where}, so the {what} crosses itself and "
-            + $"its volume is wrong. {found.Advice}{advice}");
+            + $"its volume is wrong. {found.Advice}{(found.Whole ? "" : advice)}");
     }
 
     // Points along each edge of a section, in the wire's order, from each edge's start as the wire runs

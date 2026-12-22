@@ -15,5 +15,12 @@
   with sections that come close to themselves at a notch, a slit or a thin wall changed, and none of 400 round ones but
   the three with contact.
 - **Cost:** a checked loft takes 1.04 to 1.38 times as long (round sections 1.04 to 1.09; sections with corners and
-  ruled lofts 1.13 to 1.38); the lofts of the kinds fixed, up to 1.6 times.
+  ruled lofts 1.13 to 1.38); the lofts of the kinds fixed, up to 1.6 times. A ruled loft of 40 edges and 80 sections takes about 1.6 times as long and
+  allocates as much as before.
+- **Known misses, not new** (decision 82401): two kinds of contact can still build valid, without a word. A flat end of
+  a loft pressed onto a flat side of the same loft builds up to 1.0e-3 deep on a loft 16 long (it built up to 3.2e-3
+  before), and near that depth the verdict can change with where the loft is placed. A loft to a point can push its tip
+  into its own side by up to 1.8e-3 at size 16.5, as before. Leave such ends more room than that.
+- **The advice beside a crease** says to open the angle or use fewer sections: more sections make such a crossing
+  worse. The same message covers a side that overshoots an end section and a section that crosses itself.
 - **Not covered:** sweeps (`construction.sweep-folds`) are checked as before.

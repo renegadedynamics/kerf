@@ -10,3 +10,7 @@
   slits are unchanged (600 tried).
 - **Cost:** `Loft` takes 1.04 to 1.38 times as long (round sections under 1.1), up to 1.6 times for the kinds fixed.
   `Sweep` is unchanged, and is not checked this way.
+- **Known misses, not new** (kernel decision 82401): a flat end of a loft pressed onto a flat side of the same loft can
+  still build valid up to 1.0e-3 deep on a loft 16 long (3.2e-3 before), and a loft to a point can push its tip into
+  its own side by up to 1.8e-3 at size 16.5. Leave such ends more room than that.
+- **The message beside a crease** says to open the angle or use fewer sections; more sections make it worse.
