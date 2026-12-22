@@ -189,9 +189,9 @@ internal class ExtPC2d
 
                     // Kerf (decision 83101): OCCT looks at one period's knots only, and samples all that the range has past them
                     // as one span
-                    moved = periodJump != 0;
-                    moved |= KnotsOfRange.Unroll(ref knots, ref firstIdx, ref lastIdx, ref periodJump, Curve2dTool.Period(curve), _myuinf,
-                        _myusup, tolCoeff);
+                    double jump = periodJump;
+                    moved = KnotsOfRange.Leaves(jump, KnotsOfRange.Unroll(ref knots, ref firstIdx, ref lastIdx, ref periodJump, Curve2dTool.Period(curve), _myuinf,
+                        _myusup, tolCoeff));
                 }
 
                 int idx;

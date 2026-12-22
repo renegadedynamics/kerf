@@ -7,6 +7,27 @@ namespace Kerf.Engine.Extrema;
 /// <summary>The knots of a periodic B-spline over a parameter range that leaves its first period (decision 83101).</summary>
 internal static class KnotsOfRange
 {
+    private static readonly AsyncLocal<bool> Native = new();
+
+    /// <summary>
+    /// For tests: while the scope is open, this execution flow searches such a range as OCCT 8.0.1 does, so that the native
+    /// recordings of random ranges can be compared extremum by extremum (as <c>NativeSampledRoots</c>, decision 2423).
+    /// Never opened outside a test.
+    /// </summary>
+    internal static IDisposable NativeScope()
+    {
+        Native.Value = true;
+        return new Closing();
+    }
+
+    private sealed class Closing : IDisposable
+    {
+        public void Dispose() => Native.Value = false;
+    }
+
+    /// <summary>Whether the range leaves the first period, whose knots it is moved from by the jump.</summary>
+    public static bool Leaves(double jump, bool unrolled) => (unrolled || jump != 0) && !Native.Value;
+
     /// <summary>
     /// If the range runs past the period of <paramref name="knots"/> that <paramref name="jump"/> moves to it, or starts at
     /// that period's last knot, replaces the knots by those of three periods from there, already moved (so the jump is 0).
@@ -20,7 +41,8 @@ internal static class KnotsOfRange
         double period, double uinf, double usup, double tol)
     {
         double end = knots[lastIdx] + jump;
-        if ((usup <= end + tol && uinf < end - tol) || Precision.IsInfinite(uinf) || Precision.IsInfinite(usup))
+        if ((usup <= end + tol && uinf < end - tol) || Precision.IsInfinite(uinf) || Precision.IsInfinite(usup)
+            || Native.Value)
         {
             return false;
         }
