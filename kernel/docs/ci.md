@@ -102,6 +102,35 @@ exactly at their limit, so they matter little in practice, but they are recorded
   fails at the third reading, and a reading would have to be about 20 kB out early in the run to let one pass
   (decision 2801).
 
+## The assurance gate on the corpus (decision 99301)
+
+DrawLite's corpus tests and the reliability tests audit every result they make: each edge on a face gets
+`EdgeFigures.Of`, and an edge whose tolerance understates its distance from its faces fails the test unless
+`kernel/tests/Shared/assurance-understated.tsv` lists it no worse. The ledger only shrinks: its rows are pinned
+(`AssuranceGateTests.PinnedRows`), and a row whose edge is audited and found within its tolerance fails as gone. What
+the gate does **not** check, plainly:
+
+- **Edges only.** Not `Verify`'s vertex audit, nor its face figures measured again: the corpus's results are kernel
+  shapes, which state no face figures.
+- **Not every case.** A case that only builds XDE documents (xcaf: as1_motor.step) binds no shapes to variables and isn't
+  audited; nor is a case that reads the process's memory, which runs in a process of its own (decision 1699); both are
+  counted in each case's audit summary.
+- **A default run doesn't audit every edge.** It covers what a cheap screen shows (64 even samples of each curve on a face;
+  2,048, the largest refined, for an edge within 5 % of its tolerance, up to 50 edges a case; the screen
+  itself within 5 % of the case's own time and 10 ms, the edges past it counted as unscreened), each flagged edge confirmed
+  by proof (up to 50 a case), plus whatever the time allowance reaches (10 % of the case's own time and 10 ms), nearest the
+  tolerance first; the rest is counted (`OverBudget`). An understatement no sample shows, on an edge the allowance doesn't
+  reach, can pass a default run, and what the allowance reaches depends on the machine (never a false failure: a row counts
+  as gone only where its edge was audited). Edges the ledger already holds aren't audited again on a default run.
+  `KERF_ASSURANCE_FULL=1` audits everything.
+- **The ratios are lower bounds.** "found" is a distance proved reached (AtLeast), so found/stated bounds the edge's ratio
+  from below; the largest may be larger.
+
+To rebuild the ledgers after a change that shrinks them (or, reviewed, grows them): run the corpus tests with
+`KERF_ASSURANCE_FULL=1 KERF_ASSURANCE_OUT=dir`, then `kernel/tools/assurance-ledger-merge.py kernel/tests/Shared dir`,
+which rewrites `assurance-understated.tsv` (made and inherited), `assurance-inputs.tsv` and `assurance-skipped.tsv`, and set
+the pins to the counts it prints.
+
 ## Time and runners
 
 A run takes about 20 minutes (20 on 16 November 2026, from the first job's start to the last's end). On Windows the
