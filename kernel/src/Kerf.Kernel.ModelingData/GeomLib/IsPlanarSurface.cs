@@ -7,7 +7,6 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Geometry;
 using static Kerf.Geometry.CurveKind;
-using static Kerf.Geometry.Continuity;
 using static Kerf.Geometry.SurfaceKind;
 
 namespace Kerf.Engine.Geometry.Library;
@@ -133,8 +132,9 @@ internal sealed class IsPlanarSurface
             default:
             {
                 int nbU, nbV, ii, jj, kk;
-                nbU = 8 + 3 * AS.NbUIntervals(CN);
-                nbV = 8 + 3 * AS.NbVIntervals(CN);
+                // Kerf (decision 83402): by the knot spans; a spline smooth at its knots is one interval of CN
+                nbU = 8 + 3 * AS.NbUIntervals(KnotSpans.EveryKnot);
+                nbV = 8 + 3 * AS.NbVIntervals(KnotSpans.EveryKnot);
                 double umin, umax, vmin, vmax, du, dv, u, v;
                 s.ParameterBounds(out umin, out umax, out vmin, out vmax);
                 du = (umax - umin) / (nbU - 1);
@@ -264,7 +264,7 @@ internal sealed class IsPlanarSurface
             }
             default:
             {
-                nb = 8 + 3 * ac.NbIntervals(CN);
+                nb = 8 + 3 * ac.NbIntervals(KnotSpans.EveryKnot);
                 break;
             }
         }

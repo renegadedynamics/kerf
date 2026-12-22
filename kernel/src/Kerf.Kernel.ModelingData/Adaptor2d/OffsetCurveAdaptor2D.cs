@@ -147,7 +147,7 @@ internal class OffsetCurveAdaptor2D : Curve2DAdaptorBase
         Continuity sh;
         if (s >= C2)
         {
-            sh = CN;
+            sh = s == KnotSpans.EveryKnot ? s : CN;
         }
         else
         {
@@ -183,7 +183,7 @@ internal class OffsetCurveAdaptor2D : Curve2DAdaptorBase
         Continuity sh;
         if (s >= C2)
         {
-            sh = CN;
+            sh = s == KnotSpans.EveryKnot ? s : CN;
         }
         else
         {

@@ -10,7 +10,6 @@ using Kerf.Engine.Measurement.Points;
 using Kerf.Geometry;
 using static Kerf.Engine.Measurement.AbscissaType;
 using static Kerf.Geometry.CurveKind;
-using static Kerf.Geometry.Continuity;
 
 namespace Kerf.Engine.Measurement;
 
@@ -166,7 +165,7 @@ internal sealed class AbscissaPoint
     // compute the type and the length ratio if GCPnts_LengthParametrized.
     private static AbscissaType ComputeType(CurveAdaptorBase c, ref double ratio)
     {
-        if (c.NbIntervals(CN) > 1)
+        if (c.NbIntervals(KnotSpans.EveryKnot) > 1)
         {
             return AbsComposite;
         }
@@ -242,9 +241,9 @@ internal sealed class AbscissaPoint
             }
             case AbsComposite:
             {
-                int nbIntervals = c.NbIntervals(CN);
+                int nbIntervals = c.NbIntervals(KnotSpans.EveryKnot);
                 NCollection_Array1<double> ti = new(1, nbIntervals + 1);
-                c.Intervals(ti, CN);
+                c.Intervals(ti, KnotSpans.EveryKnot);
                 double l = 0.0, sign = 1.0;
                 int index;
                 global::Kerf.Engine.Geometry.Splines.BSplCLib.Hunt(ti, u0, out index);
@@ -335,9 +334,9 @@ internal sealed class AbscissaPoint
             }
             case AbsComposite:
             {
-                int nbIntervals = c.NbIntervals(CN);
+                int nbIntervals = c.NbIntervals(KnotSpans.EveryKnot);
                 NCollection_Array1<double> ti = new(1, nbIntervals + 1);
-                c.Intervals(ti, CN);
+                c.Intervals(ti, KnotSpans.EveryKnot);
                 double l = 0.0, sign = 1.0;
                 int index;
                 global::Kerf.Engine.Geometry.Splines.BSplCLib.Hunt(ti, u0, out index);
@@ -463,9 +462,9 @@ internal sealed class AbscissaPoint
             }
             case AbsComposite:
             {
-                int nbIntervals = c.NbIntervals(CN);
+                int nbIntervals = c.NbIntervals(KnotSpans.EveryKnot);
                 NCollection_Array1<double> ti = new(1, nbIntervals + 1);
-                c.Intervals(ti, CN);
+                c.Intervals(ti, KnotSpans.EveryKnot);
                 double uu1 = Min(u1, u2);
                 double uu2 = Max(u1, u2);
                 double l = 0.0;
@@ -541,7 +540,7 @@ internal sealed class AbscissaPoint
     // compute the type and the length ratio if GCPnts_LengthParametrized.
     private static AbscissaType ComputeType(Curve2DAdaptorBase c, ref double ratio)
     {
-        if (c.NbIntervals(CN) > 1)
+        if (c.NbIntervals(KnotSpans.EveryKnot) > 1)
         {
             return AbsComposite;
         }
@@ -617,9 +616,9 @@ internal sealed class AbscissaPoint
             }
             case AbsComposite:
             {
-                int nbIntervals = c.NbIntervals(CN);
+                int nbIntervals = c.NbIntervals(KnotSpans.EveryKnot);
                 NCollection_Array1<double> ti = new(1, nbIntervals + 1);
-                c.Intervals(ti, CN);
+                c.Intervals(ti, KnotSpans.EveryKnot);
                 double l = 0.0, sign = 1.0;
                 int index;
                 global::Kerf.Engine.Geometry.Splines.BSplCLib.Hunt(ti, u0, out index);
@@ -709,9 +708,9 @@ internal sealed class AbscissaPoint
             }
             case AbsComposite:
             {
-                int nbIntervals = c.NbIntervals(CN);
+                int nbIntervals = c.NbIntervals(KnotSpans.EveryKnot);
                 NCollection_Array1<double> ti = new(1, nbIntervals + 1);
-                c.Intervals(ti, CN);
+                c.Intervals(ti, KnotSpans.EveryKnot);
                 double l = 0.0, sign = 1.0;
                 int index;
                 global::Kerf.Engine.Geometry.Splines.BSplCLib.Hunt(ti, u0, out index);
@@ -837,9 +836,9 @@ internal sealed class AbscissaPoint
             }
             case AbsComposite:
             {
-                int nbIntervals = c.NbIntervals(CN);
+                int nbIntervals = c.NbIntervals(KnotSpans.EveryKnot);
                 NCollection_Array1<double> ti = new(1, nbIntervals + 1);
-                c.Intervals(ti, CN);
+                c.Intervals(ti, KnotSpans.EveryKnot);
                 double uu1 = Min(u1, u2);
                 double uu2 = Max(u1, u2);
                 double l = 0.0;

@@ -458,6 +458,7 @@ internal class CurveAdaptor : CurveAdaptorBase
                     cont = 3;
                     break;
                 case CN:
+                case KnotSpans.EveryKnot:
                     cont = degree;
                     break;
                 default:
@@ -494,6 +495,9 @@ internal class CurveAdaptor : CurveAdaptorBase
                     break;
                 case C2:
                     baseS = C3;
+                    break;
+                case KnotSpans.EveryKnot:
+                    baseS = KnotSpans.EveryKnot;
                     break;
                 default:
                     baseS = CN;
@@ -554,6 +558,7 @@ internal class CurveAdaptor : CurveAdaptorBase
                     cont = 3;
                     break;
                 case CN:
+                case KnotSpans.EveryKnot:
                     cont = degree;
                     break;
                 default:
@@ -590,6 +595,9 @@ internal class CurveAdaptor : CurveAdaptorBase
                     break;
                 case C2:
                     baseS = C3;
+                    break;
+                case KnotSpans.EveryKnot:
+                    baseS = KnotSpans.EveryKnot;
                     break;
                 default:
                     baseS = CN;
