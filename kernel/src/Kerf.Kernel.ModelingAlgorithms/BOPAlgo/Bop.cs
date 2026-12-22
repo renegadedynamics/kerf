@@ -9,6 +9,7 @@ using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Foundation.Gravity;
 using static Kerf.Topology.Orientation;
@@ -1198,6 +1199,25 @@ internal class Bop : ToolsProvider
 
             // new solids
             NCollection_List<Shape> lsr = bs.Areas();
+            // Kerf (decision 94001): each face used by one solid of the operation's result bounds it, so one the builder
+            // kept in no solid was lost, which OCCT drops without an alert where its shell didn't close (avoiding internal
+            // shapes): the knurl of bug25983_1 fused with its mirror lost one whole piece of a knurl (32.8 for 54.04), and with
+            // its faces stating its fit's error everything
+            if (LostFace(sfs, lsr) is { } lost)
+            {
+                // Made with a fuzzy value, which approximates by its nature, it is said, not refused: bug25983_1's fuse at
+                // 6.9e-4 drops a face of 2 (of 264) at the knurls' crossing, 0.005 short of the union (54.037 for 54.042),
+                // which the fuzzy retry of the public Boolean keeps, as it did
+                if (FuzzyValue() > global::Kerf.Engine.Foundation.Precision.Confusion())
+                {
+                    AddWarning(new AlertSolidBuilderUnusedFaces(lost));
+                }
+                else
+                {
+                    AddError(new AlertSolidBuilderFailed());
+                    return;
+                }
+            }
             //
             // add new solids to result
             itLS.Initialize(lsr);
@@ -1214,6 +1234,15 @@ internal class Bop : ToolsProvider
         {
             Shape sx = dmsts.ValueAt(i - 1);
             bb.Add(rc, sx);
+        }
+        //
+        // Kerf (decision 94001): a fuse of solids holds them, so one that builds no solid has failed, though OCCT returns it
+        // as a result: the knurl of OCCT's bug25983_1, its faces stating its fit's error, fused with its mirror, gave an empty
+        // compound with no alert (its split faces met in no closed shell)
+        if (_operation == global::Kerf.Engine.Booleans.Operation.Fuse && msa.Count != 0 && !new Iterator(rc).More())
+        {
+            AddError(new AlertSolidBuilderFailed());
+            return;
         }
         //
         if (lsc.IsEmpty())
@@ -1725,6 +1754,47 @@ internal class Bop : ToolsProvider
 
     // Stores the faces of the given solid into outgoing maps:
     // <theMFS> - not internal faces with reference to solid.
+    // A face of the list in none of the solids and outside them all, at a point inside it, or null (decision 94001): a
+    // face the builder dropped inside a solid it built bounds nothing (bug25983_1's fuse at a fuzzy value drops two faces of a
+    // second copy of the knurls' crossing, inside the union), one outside bounds what was lost
+    private Shape? LostFace(NCollection_List<Shape> faces, NCollection_List<Shape> solids)
+    {
+        HashSet<Shape> kept = new(ShapeHasher.Instance);
+        for (NCollection_List<Shape>.Iterator itS = new(solids); itS.More(); itS.Next())
+        {
+            for (Explorer exp = new(itS.Value(), ShapeKind.Face); exp.More(); exp.Next())
+            {
+                kept.Add(exp.Current());
+            }
+        }
+        for (NCollection_List<Shape>.Iterator itF = new(faces); itF.More(); itF.Next())
+        {
+            if (kept.Contains(itF.Value()))
+            {
+                continue;
+            }
+            Face f = ShapeCasts.Face(itF.Value());
+            Point3D p = new();
+            Point2D p2D = new();
+            if (AlgoTools3D.PointInFace(f, ref p, ref p2D, _context!) != 0)
+            {
+                return f; // no point found inside it: can't show it bounds nothing
+            }
+            // within the face's tolerance, or the fuzzy value, of a solid built it is on it, covered by its faces
+            double tol = Max(Tool.Tolerance(f), FuzzyValue());
+            bool inside = false;
+            for (NCollection_List<Shape>.Iterator itS = new(solids); itS.More() && !inside; itS.Next())
+            {
+                inside = AlgoTools.ComputeState(p, ShapeCasts.Solid(itS.Value()), tol, _context!) != Containment.Out;
+            }
+            if (!inside)
+            {
+                return f;
+            }
+        }
+        return null;
+    }
+
     private static void MapFacesToBuildSolids(in Shape sol,
                                               IndexedMap<Shape, NCollection_List<Shape>> mfs)
     {

@@ -32,11 +32,15 @@ public class ChamferLimitTests
         Assert.True(made.IsValid);
         Assert.Equal(35734.871591, made.Volume, 1e-6);
 
-        // At the arcs' radius the outline closes to a point at each corner: ChFi3d is asked, and fails, saying so
+        // At the arcs' radius the outline closes to a point at each corner: ChFi3d is asked, and fails, and the corners collapsed,
+        // the one answer there, are built in its place (lane SC2, decision 90701; it was refused, "to a point ... try a slightly
+        // smaller length"). The closed form: a triangle along the straight 126.4 and, round each arc, Pappus with the centroid a
+        // third of the length in from it
         Result<Part> at = Chamfer(prism, outline, 1.7);
-        Assert.True(at.IsFailure);
-        Assert.Contains("to a point", at.Error!.Message, StringComparison.Ordinal);
-        Assert.Contains("try a slightly smaller length", at.Error.Message, StringComparison.Ordinal);
+        Assert.True(at.IsSuccess, at.Error?.Message);
+        Assert.True(at.Value.IsValid);
+        double r = 1.7;
+        Assert.Equal(36000 - (4 - Math.PI) * r * r * 30 - (126.4 * r * r / 2 + 2 * Math.PI * (r - r / 3) * r * r / 2), at.Value.Volume, 1e-6);
 
         // Past it, refused before anything is built: a failure, not a broken shape
         foreach (double length in new[] { 1.71, 3 })
@@ -76,8 +80,9 @@ public class ChamferLimitTests
         Edge rim = disc.Edges().OrderBy(e => e.Center().Z).Last();
         Assert.Equal(5, disc.FindMaximumChamferDistance([rim]).Value);
 
-        // The prism: 1.7 doesn't build, as the arcs' edge on the end closes to a point, but the largest length below it by more than
-        // the shape's tolerance does, a cone of radius 2e-7 at each corner; it was the halving's 1.594 (decision 2047)
+        // The prism: at 1.7 the arcs' edge on the end closes to a point, built as the corners collapsed (lane SC2, decision 90701),
+        // so the limit itself is the most; before, ChFi3d failed there and the most was the safe maximum just below it, a cone of
+        // radius 2e-7 at each corner, and before that the halving's 1.594 (decision 2047)
         Part prism = Prism();
         ShapeList<Edge> outline = Outline(prism);
         Assert.Equal(1.7, prism.Shape.ChamferDistanceBound(outline).Value?.Value);
@@ -85,18 +90,19 @@ public class ChamferLimitTests
         Assert.Equal(1.7, limit.Value);
         Assert.Equal(1e-7, limit.Tolerance, 1e-20);
         double most = prism.FindMaximumChamferDistance(outline).Value;
-        Assert.Equal(limit.SafeMaximum, most);
-        Assert.Equal(1.6999998, most, 1e-15);
+        Assert.Equal(1.7, most);
         Result<Part> made = Chamfer(prism, outline, most);
         Assert.True(made.IsSuccess);
         Assert.True(made.Value.IsValid);
-        Assert.True(Chamfer(prism, outline, 1.7).IsFailure);
+        Assert.True(Chamfer(prism, outline, 1.7 - 2e-7).IsSuccess);
+        Assert.True(Chamfer(prism, outline, 1.71).IsFailure);
     }
 
     [Fact]
     public void MaxChamfer_doesnt_try_past_the_limit()
     {
-        // The prism's tries, counted: the limit, then just below it, which builds; none past 1.7 asked of ChFi3d
+        // The prism's tries, counted: the limit, which builds (lane SC2, decision 90701; it was the limit, then just below it); none
+        // past 1.7 asked of ChFi3d
         Part prism = Prism();
         ShapeList<Edge> outline = Outline(prism);
         var asked = new List<double>();
@@ -108,7 +114,7 @@ public class ChamferLimitTests
         double window = 2 * prism.Bounds().Value.Diagonal;
         double most = Shape3DExtensions.Largest(new SizeBound(1.7, 1e-7), Works, window, 0.1, 10, ModelingDiagnostics.ChamferFailed, "chamfer length").Value;
         Assert.Equal(prism.FindMaximumChamferDistance(outline).Value, most);
-        Assert.Equal([1.7, 1.7 - 2e-7], asked);
+        Assert.Equal([1.7], asked);
 
         // Without it, the halving's answer, within 0.1 of a length that works, from 10 tries, each past 1.7 refused at once by the
         // chamfer itself

@@ -32,14 +32,16 @@ public class BooleanVolumeIssueTests
     private static Shape AsMade(Result<ShapeWithHistory<Shape>> made) =>
         made.TryGetValue(out ShapeWithHistory<Shape>? shape) ? shape.Shape : Lost(made);
 
-    // The two depths and threads where the exact cut gives a solid inside out, which a fuzzy value puts right (decision 2103)
+    // The two depths and threads where the exact cut gives a solid inside out, which a fuzzy value puts right (decision 2103),
+    // with the groove's swept faces stating OCCT's 1e-7 at up to 1.6e-5 from the true sweep, as a file may carry them. Stating
+    // their fit's error (decision 93202, placeholder) the exact cut is right (Issue_1629_the_thread_stating_its_fit_error_...)
     [Theory]
     [InlineData(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, 7859.1186)]
     [InlineData(3.0, 1.25, 3.4, 4.0, 30.0, 19.0, 26295.8035)]
     public void Issue_1629_a_solid_inside_out_is_made_again_with_a_fuzzy_value(double depth, double pitch, double inner, double outer,
                                                                                double side, double deep, double expected)
     {
-        (Shape part, Shape tool) = BooleanIssueShapes.Thread(depth, pitch, inner, outer, side, deep);
+        (Shape part, Shape tool) = BooleanIssueShapes.Thread(depth, pitch, inner, outer, side, deep, asOcctStatesIt: true);
         var precise = new MassOptions { Tolerance = 1e-6 };
         // Without the check it's a success, valid, and wrong
         Shape exact = part.Cut(tool, Unchecked).Value.Shape;
@@ -56,11 +58,33 @@ public class BooleanVolumeIssueTests
         Assert.Equal(part.IntegrateVolume(precise).Value, expected + common, 3);
     }
 
+    // The same threads with the groove's swept faces stating their fit's error (decision 93202, placeholder), 1.2e-5 to
+    // 1.6e-5: the exact cut, unchecked, is right at once, with the volume the fuzzy retry gave, and the common is the rest
+    [Theory]
+    [InlineData(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, 7859.1186)]
+    [InlineData(3.0, 1.25, 3.4, 4.0, 30.0, 19.0, 26295.8035)]
+    public void Issue_1629_the_thread_stating_its_fit_error_is_cut_right_at_once(double depth, double pitch, double inner, double outer,
+                                                                                double side, double deep, double expected)
+    {
+        (Shape part, Shape tool) = BooleanIssueShapes.Thread(depth, pitch, inner, outer, side, deep);
+        var precise = new MassOptions { Tolerance = 1e-6 };
+        Shape exact = part.Cut(tool, Unchecked).Value.Shape;
+        Assert.True(exact.Validate().IsValid);
+        Assert.Equal(expected, Assert.Single(exact.AllSolids()).IntegrateVolume(precise).Value, 3);
+        Assert.Null(BooleanVolumes.Check(BooleanKind.Cut, [part], [tool], exact));
+
+        Result<ShapeWithHistory<Shape>> cut = part.Cut(tool), common = part.Intersect(tool);
+        Assert.DoesNotContain(cut.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
+        Assert.DoesNotContain(common.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
+        Assert.Equal(expected, cut.Value.Shape.IntegrateVolume(precise).Value, 3);
+        Assert.Equal(part.IntegrateVolume(precise).Value, expected + common.Value.Shape.IntegrateVolume(precise).Value, 3);
+    }
+
     [Fact]
     public void Issue_1629_an_empty_common_is_proved_wrong_by_points_inside_the_tools_faces()
     {
         // The groove turns round the bore between the points of a grid in the boxes' overlap, which finds only one in both
-        (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
+        (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, asOcctStatesIt: true);
         Shape empty = Lost(part.Intersect(tool, Unchecked));
         Assert.Empty(empty.AllSolids());
         Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Intersect, [part], [tool], empty);
@@ -84,7 +108,7 @@ public class BooleanVolumeIssueTests
     public void Retry_makes_again_a_Boolean_its_caller_proved_wrong()
     {
         // As a caller that checks after a step of its own does (Kerf.Modeling, after its clean)
-        (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
+        (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, asOcctStatesIt: true);
         Shape exact = part.Cut(tool, Unchecked).Value.Shape;
         Assert.NotNull(BooleanVolumes.Check(BooleanKind.Cut, [part], [tool], exact));
         Result<ShapeWithHistory<Shape>> again = BooleanOperations.RetryWithVolumeCheck(BooleanKind.Cut, [part], [tool], Unchecked);
@@ -195,22 +219,16 @@ public class BooleanVolumeIssueTests
     }
 
     [Fact]
-    public void Issue_25983_a_fuse_a_third_short_is_made_again_with_a_fuzzy_value()
+    public void Issue_25983_a_fuse_a_third_short_fails_loudly()
     {
-        // The exact fuse is 32.84 where OCCT's script has 54.04, valid and inside every rule of volume (no smaller than either
-        // input, no larger than both), and a success; points of the inputs' faces prove it wrong (unit 15AM). The common and the
-        // cut, empty and removing nothing, already failed. Made again with a fuzzy value it's within 2e-4 of OCCT's figure
+        // The exact fuse was 32.84 for a union of 54.042 (measured along lines, decision 94003; OCCT's script has 54.0383),
+        // valid, inside every rule of volume, and a success: its solid builder dropped the faces of a piece whose shell didn't
+        // close, and the engine now says so (decision 94001). Made again with a fuzzy value of 6.9e-4 it was kept as 54.0294,
+        // 0.0126 short, a face of 2 dropped outside it (the engine's warning now), and the common made the same way, which
+        // would vouch for it, loses 12 section edges (decision 94002): so it fails, where it passed wrong
         (Shape a, Shape b) = Issue25983();
-        Shape exact = a.Fuse(b, Unchecked).Value.Shape;
-        Assert.True(exact.Validate().IsValid);
-        Assert.Equal(32.836, exact.IntegrateVolume().Value, 0.001);
-        Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Fuse, [a], [b], exact);
-        Assert.NotNull(wrong);
-        Assert.Contains("The fuse's result is wrong", wrong.Message, StringComparison.Ordinal);
-
-        Result<ShapeWithHistory<Shape>> fused = a.Fuse(b);
-        Assert.Contains(fused.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
-        Assert.Equal(1, fused.Value.Shape.IntegrateVolume().Value / 54.0383, 2e-4);
+        Assert.Equal(new DiagnosticCode("boolean.solid-builder-failed"), a.Fuse(b, Unchecked).Error?.Code);
+        Assert.False(a.Fuse(b).IsSuccess);
     }
 
     [Fact]
@@ -220,13 +238,14 @@ public class BooleanVolumeIssueTests
         // several threads, then judges them in order; what it says, and the point it names, must be what it says serially
         (Shape a, Shape b) = Issue344();
         (Shape c, Shape d) = Issue25983();
+        // #25983's fuse as made now fails in the engine, its solid builder having lost faces (decision 94001): nothing to judge
+        Assert.Equal(new DiagnosticCode("boolean.solid-builder-failed"), c.Fuse(d, Unchecked).Error?.Code);
         var cases = new (BooleanKind Rule, Shape Argument, Shape Tool, Shape Result)[]
         {
             (BooleanKind.Fuse, a, b, AsMade(a.Fuse(b, Unchecked))),
             (BooleanKind.Fuse, b, a, AsMade(b.Fuse(a, Unchecked))),
             (BooleanKind.Intersect, a, b, AsMade(a.Intersect(b, Unchecked))),
             (BooleanKind.Cut, a, b, AsMade(a.Cut(b, Unchecked))),
-            (BooleanKind.Fuse, c, d, AsMade(c.Fuse(d, Unchecked))),
         };
         int inParallel = 0;
         foreach ((BooleanKind rule, Shape argument, Shape tool, Shape result) in cases)

@@ -75,21 +75,52 @@ public class ChamferBendTests
     }
 
     [Fact]
-    public void At_the_arcs_radius_the_edge_closes_to_a_point_and_says_so()
+    public void At_the_arcs_radius_the_edge_closes_to_a_point_and_is_built_so()
     {
-        // ChFi3d is still asked, as at a fillet's limit, and fails; within the tolerance either way is the radius (decision 2523),
-        // where R - 1e-7 built 35,732.638342 before; just under that, it builds
+        // ChFi3d is still asked, as at a fillet's limit, and fails; within the tolerance either way is the radius (decision 2523).
+        // There the arc's inset is a point whatever TightCorners says, so the corner collapsed is built in place of the failure
+        // (lane SC2, decision 90701): the cones' apexes on the top face, the volume by Pappus at d = R (SolidCore's 9522 at 5).
+        // It was refused, "brings its edge on a face beside these 8 edges to a point ... can't be built yet"
         foreach (double d in new[] { R - 1e-7, R, R + 1e-9 })
         {
             Result<ShapeWithHistory<Shape>> at = Prism.Chamfer(Loop, d);
-            Assert.True(at.IsFailure);
-            Assert.Equal(FilletDiagnostics.TooLarge, at.Error!.Code);
-            Assert.Contains("with a length of 1.7 brings its edge on a face beside these 8 edges to a point", at.Error.Message, StringComparison.Ordinal);
-            Assert.Contains("try a slightly smaller length", at.Error.Message, StringComparison.Ordinal);
-            Assert.True(at.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
-            Assert.Equal(R, limit);
+            Assert.True(at.IsSuccess, at.Error?.Message);
+            Shape shape = at.Value.Shape;
+            Assert.Null(Kerf.Engine.Foundation.Validity.Problem(shape, "It"));
+            Assert.Equal(Expected(R, R), shape.IntegrateVolume().Value, 1e-6);
+            Assert.Equal(18, shape.AllFaces().Length);
+            Assert.Single(shape.AllSolids());
         }
         Assert.Equal(Expected(R - 1e-6, R - 1e-6), Prism.Chamfer(Loop, R - 1e-6).Value.Shape.IntegrateVolume().Value, 1e-6);
+    }
+
+    [Fact]
+    public void At_the_arcs_radius_a_chamfer_of_two_lengths_is_built_so_too()
+    {
+        // R on the top and 2.5 down the sides: the top's arcs still close to points, and the collapse's construction takes two
+        // lengths, so this is built too, held to the same closed form with the lengths apart
+        Face top = Top(Prism, 30);
+        Result<ShapeWithHistory<Shape>> two = Prism.Chamfer(Loop.Select(e => EdgeChamfer.Distances(e, R, 2.5, top)));
+        Assert.True(two.IsSuccess, two.Error?.Message);
+        Assert.Equal(Expected(R, 2.5), two.Value.Shape.IntegrateVolume().Value, 1e-6);
+    }
+
+    [Fact]
+    public void SolidCores_chamfer_as_wide_as_the_rounds_of_a_cube_is_built()
+    {
+        // SolidCore's fixture 9522 (lane SC2): a 30 mm cube about the origin, its upright edges rounded 5, its bottom loop chamfered
+        // 5. Each arc's chamfer is the cone about its round's axis with its apex on the bottom face, now a 20 x 20 square. By the
+        // coarea formula the chamfer takes away int_0^5 (5 - s) (80 + 2 pi (5 - s)) ds = 40 d^2 + pi d^2 (5 - d / 3) at d = 5
+        Solid box = Solid.Box(new Point3D(-15, -15, 0), new Point3D(15, 15, 30)).Value;
+        Edge[] upright = [.. box.AllEdges().Where(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9)];
+        Shape rounded = box.Fillet(upright, 5).Value.Shape;
+        Edge[] bottom = [.. Top(rounded, 0).AllEdges()];
+        Result<ShapeWithHistory<Shape>> made = rounded.Chamfer(bottom, 5);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made.Value.Shape, "It"));
+        double expected = (900 - (4 - Math.PI) * 25) * 30 - 40 * 25 - Math.PI * 25 * (5 - 5.0 / 3);
+        Assert.Equal(25094.395102393195, expected, 1e-9);
+        Assert.Equal(expected, made.Value.Shape.IntegrateVolume().Value, 1e-6);
     }
 
     [Fact]

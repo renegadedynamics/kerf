@@ -733,7 +733,7 @@ internal static class OffsetLimits
         var pairs = new List<(int A, int B, double Gap, double Limit)>();
         for (int i = 0; i < planes.Count; i++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             for (int j = i + 1; j < planes.Count; j++)
             {
                 var (a, b) = (planes[i], planes[j]);
@@ -763,7 +763,7 @@ internal static class OffsetLimits
         (int A, int B, double Gap, double Limit)? first = null;
         foreach (var pair in pairs)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             var (a, b) = (planes[pair.A], planes[pair.B]);
             double tolerance = a.Tolerance + b.Tolerance;
             if (!Facing(input, a.Centre, a.Outward, b.Face, pair.Gap, tolerance) && !Facing(input, b.Centre, b.Outward, a.Face, pair.Gap, tolerance))

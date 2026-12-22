@@ -5,6 +5,25 @@ namespace Kerf.Exchange;
 /// <summary>The codes of exchange: reading and writing files, and the meshes read from them: <c>exchange.*</c>, one property per code (design-rules 1, N7).</summary>
 public static class ExchangeDiagnostics
 {
+    /// <summary>
+    /// The warning of a STEP read some of whose edges bounding faces are left not SameParameter: their curves on faces
+    /// aren't held to their 3D curves at the same parameter, so their tolerances say nothing of how far apart those lie
+    /// (a read with <c>Heal</c> off, or a curve the healing couldn't bring within ten times its edge's size and 1, Kerf's
+    /// decisions 98101 and 98104): <c>exchange.curve-off-edge</c>. A check of the shape finds them invalid; measures,
+    /// Booleans and fillets near them may be wrong. It carries <c>count</c>, the edges, <c>faces</c>, the faces they
+    /// bound, and, where every one could be measured, <c>largest</c>, the furthest a curve on a face lies from its 3D
+    /// curve at the same parameter, in millimeters.
+    /// </summary>
+    public static DiagnosticCode CurveOffEdge { get; } = new("exchange.curve-off-edge");
+
+    /// <summary>
+    /// The warning of a STEP read some of whose edges have no curve on a face they bound that isn't a plane (a read with
+    /// <c>Heal</c> off of a file that gives only 3D curves; Kerf's decision 98104): <c>exchange.curve-on-face-missing</c>.
+    /// Such a face can't be trimmed, meshed or checked by its edges; a check of the shape finds it invalid. It carries
+    /// <c>count</c>, the edges, and <c>faces</c>, the faces lacking one.
+    /// </summary>
+    public static DiagnosticCode CurveOnFaceMissing { get; } = new("exchange.curve-on-face-missing");
+
     /// <summary>A warning that entities of the data couldn't be read and were left out: <c>exchange.entity-skipped</c>.</summary>
     public static DiagnosticCode EntitySkipped { get; } = new("exchange.entity-skipped");
 
@@ -19,6 +38,12 @@ public static class ExchangeDiagnostics
 
     /// <summary>A warning that faces of the model read are invalid: <c>exchange.invalid-face</c> (decision 2314).</summary>
     public static DiagnosticCode InvalidFace { get; } = new("exchange.invalid-face");
+
+    /// <summary>
+    /// A warning that solids of the data read back with a shell that isn't closed, held as open shells (or solids whose
+    /// shells are open): <c>exchange.solid-not-closed</c> (decision 96802).
+    /// </summary>
+    public static DiagnosticCode SolidNotClosed { get; } = new("exchange.solid-not-closed");
 
     /// <summary>Data past a reader's limits: <c>exchange.limit-exceeded</c>.</summary>
     public static DiagnosticCode LimitExceeded { get; } = new("exchange.limit-exceeded");
@@ -98,6 +123,26 @@ public static class ExchangeDiagnostics
     /// largest, in millimeters.
     /// </summary>
     public static DiagnosticCode ToleranceGrown { get; } = new("exchange.tolerance-grown");
+
+    /// <summary>
+    /// The warning of a STEP read some of whose edges stated tolerances below the distance between their 3D curve and
+    /// their curves on faces at the same parameter, as measured on every knot span of both curves with every peak
+    /// refined, and were raised to 5% over that measure (Kerf's decision 98102): <c>exchange.tolerance-raised</c>. The
+    /// file (or its healing) had claimed the edges closer than they lie; they are now as tolerant as they are off. It
+    /// carries <c>count</c>, the edges raised, <c>ratio</c>, the largest measure over the tolerance stated, and
+    /// <c>largest</c>, the largest tolerance raised to, in millimeters.
+    /// </summary>
+    public static DiagnosticCode ToleranceRaised { get; } = new("exchange.tolerance-raised");
+
+    /// <summary>
+    /// The warning of a STEP read some of whose edges state tolerances below the distance their curves were measured
+    /// apart (as for <see cref="ToleranceRaised"/>), and couldn't be raised: the measure is past the read's largest
+    /// tolerance (the larger of <c>read.maxprecision.val</c> and the file's uncertainty), or a point of the curves couldn't
+    /// be evaluated (Kerf's decision 98102): <c>exchange.tolerance-understated</c>. The edges are left as read, stating
+    /// less than they are off: measures, Booleans and fillets near them may be wrong by as much. It carries <c>count</c>,
+    /// <c>ratio</c> and <c>largest</c>, the largest measure (+∞ where one couldn't be made), and <c>limit</c>.
+    /// </summary>
+    public static DiagnosticCode ToleranceUnderstated { get; } = new("exchange.tolerance-understated");
 
     /// <summary>
     /// The warning of a read some of whose parts declare a length unit converted from another but given no name (a

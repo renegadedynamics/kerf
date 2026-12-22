@@ -9,7 +9,7 @@ namespace Kerf.Modeling.Tests;
 
 using Kerf.Modeling;
 
-public class LoftRulesTests
+public class LoftRulesTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static Point3D P(double x, double y, double z) => new(x, y, z);
 
@@ -124,7 +124,7 @@ public class LoftRulesTests
             Assert.InRange(figures.SectionDeviation.Max(), 0, 1e-7);
             var overshoot = made.Report.Overshoot;
             if (rule == LoftInterpolation.Straight)
-                Assert.True(overshoot.Proved && overshoot.Largest == 0, $"{name}: Straight {overshoot}");
+                Assert.True(overshoot.Proved && overshoot.Largest.Value <= 1e-12, $"{name}: Straight {overshoot}");
             if (rule == LoftInterpolation.NoOvershoot)
             {
                 Assert.Equal(proved, overshoot.Proved);
@@ -133,7 +133,7 @@ public class LoftRulesTests
             }
             // The warning, where there is one, says the report's figure
             if (Overshot(result) is { } warning)
-                Assert.Equal(overshoot.Largest, Value(warning, "largest"));
+                Assert.Equal(overshoot.Largest.Value, Value(warning, "largest"));
         }
     }
 
@@ -148,7 +148,7 @@ public class LoftRulesTests
         foreach (var scale in new[] { 1e-3, 1e3 })
         {
             var scaled = Built(Sections(scale), Rule(rule));
-            Assert.Equal(one.Report.Overshoot.Largest, scaled.Report.Overshoot.Largest, 1e-6 * Math.Max(1e-6, one.Report.Overshoot.Largest));
+            Assert.Equal(one.Report.Overshoot.Largest.Value, scaled.Report.Overshoot.Largest.Value, 1e-6 * Math.Max(1e-6, one.Report.Overshoot.Largest.Value));
             Assert.Equal(one.Report.Overshoot.Proved, scaled.Report.Overshoot.Proved);
             Assert.Equal(one.Part.Solids().Single().Volume * scale * scale * scale, scaled.Part.Solids().Single().Volume, 1e-8 * Math.Pow(scale, 3) * one.Part.Solids().Single().Volume);
         }
@@ -167,7 +167,8 @@ public class LoftRulesTests
         foreach (var rule in new[] { LoftInterpolation.Straight, LoftInterpolation.NoOvershoot })
             Assert.Equal(ControlledLoftTests.PolesHash(smooth.Part.Solids().Single()), ControlledLoftTests.PolesHash(Built([Circle(10, 0), Rectangle(16, 16, Level(20))], Rule(rule)).Part.Solids().Single()));
         Assert.True(smooth.Report.Overshoot.Proved);
-        Assert.Equal(0, smooth.Report.Overshoot.Largest);
+        // Proved none: 0, raised by its rounding allowance (decision 98701)
+        Assert.InRange(smooth.Report.Overshoot.Largest.Value, 0, 1e-12);
     }
 
     // ---- NoOvershoot's frame and guarantee ----
@@ -182,7 +183,7 @@ public class LoftRulesTests
         var here = Built(sizes.Select(s => Rectangle(s.W, s.H, Level(s.Z))), Rule(LoftInterpolation.NoOvershoot));
         var there = Built(sizes.Select(s => Rectangle(s.W, s.H, At(turn.FromLocalCoordinates(P(0, 0, s.Z)), V(turn.XDirection), V(turn.ZDirection)))), Rule(LoftInterpolation.NoOvershoot));
         Assert.Equal(here.Part.Solids().Single().Volume, there.Part.Solids().Single().Volume, 1e-9 * here.Part.Solids().Single().Volume);
-        Assert.Equal(here.Report.Overshoot.Largest, there.Report.Overshoot.Largest, 1e-9);
+        Assert.Equal(here.Report.Overshoot.Largest.Value, there.Report.Overshoot.Largest.Value, 1e-9);
         // Each face's points, moved, are the other's
         var (a, b) = (here.Part.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList(), there.Part.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList());
         Assert.Equal(a.Count, b.Count);
@@ -212,7 +213,7 @@ public class LoftRulesTests
         var warning = Overshot(five)!;
         Assert.Equal(2.12, Value(warning, "largest-start-weight-without-overshoot"));
         Assert.DoesNotContain(warning.Values, x => x.Name == "largest-end-weight-without-overshoot");
-        Assert.Equal(0.1295, five.Value.Report.Overshoot.Largest, 1e-3);
+        Assert.Equal(0.1295, five.Value.Report.Overshoot.Largest.Value, 1e-3);
         Assert.Equal(1e-6, Value(warning, "threshold"));
         // Measured as asked: the square end's speed 1 is the loft's mean speed, a third of the span as its handle
         Assert.InRange(five.Value.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-9);
@@ -237,7 +238,7 @@ public class LoftRulesTests
         Assert.Equal(0.05, Value(warning!, "threshold"));
         Assert.Equal(1, Value(warning!, "span"));
         Assert.InRange(Value(warning!, "largest"), 13, 13.3);
-        Assert.Equal(result.Value.Report.Overshoot.Largest, Value(warning!, "largest"));
+        Assert.Equal(result.Value.Report.Overshoot.Largest.Value, Value(warning!, "largest"));
         Assert.False(result.Value.Report.Overshoot.Proved);
         Assert.Contains("NoOvershoot keeps between them", warning!.Message, StringComparison.Ordinal);
     }
@@ -286,12 +287,12 @@ public class LoftRulesTests
             var result = Loft(sections, new ModelLoftOptions { Interpolation = rule, Closed = closed });
             Assert.True(result.IsSuccess, $"{rule}: {result.Error?.Message}");
             Assert.True(result.Value.Part.Solids().Single().IsValid);
-            Assert.InRange(result.Value.Report.Overshoot.Largest, 0, most);
+            Assert.InRange(result.Value.Report.Overshoot.Largest.Value, 0, most);
             // Quiet under Smooth's 5e-2; NoOvershoot, whose threshold is 1e-6, warns of the elbows' departure
-            Assert.Equal(rule == LoftInterpolation.NoOvershoot && result.Value.Report.Overshoot.Largest > 1e-6, Overshot(result) is not null);
+            Assert.Equal(rule == LoftInterpolation.NoOvershoot && result.Value.Report.Overshoot.Largest.Value > 1e-6, Overshot(result) is not null);
             // The elbows are r 5 round R 40: what is measured is how far the surface leaves the tube outward
             if (!closed)
-                Assert.InRange(result.Value.Report.Overshoot.Largest - Outward(result.Value), -2e-4, 2e-4);
+                Assert.InRange(result.Value.Report.Overshoot.Largest.Value - Outward(result.Value), -2e-4, 2e-4);
         }
     }
 
@@ -313,7 +314,7 @@ public class LoftRulesTests
             {
                 var result = Loft(sections, Rule(rule));
                 Assert.True(result.IsSuccess, $"{scale} {rule}: {result.Error?.Message}");
-                Assert.InRange(result.Value.Report.Overshoot.Largest, 0, 1e-9);
+                Assert.InRange(result.Value.Report.Overshoot.Largest.Value, 0, 1e-9);
                 Assert.Null(Overshot(result));
             }
         }
@@ -361,11 +362,11 @@ public class LoftRulesTests
         if (outward == 0)
         {
             Assert.Null(measured);
-            Assert.InRange(made.Report.Overshoot.Largest, 0, 1e-9);
+            Assert.InRange(made.Report.Overshoot.Largest.Value, 0, 1e-9);
             return;
         }
         Assert.NotNull(measured);
-        Assert.InRange(made.Report.Overshoot.Largest, 0.95 * reach, 1.05 * reach);
+        Assert.InRange(made.Report.Overshoot.Largest.Value, 0.95 * reach, 1.05 * reach);
         // The message doesn't send a Smooth loft to NoOvershoot, which round a bend strays as far or further
         Assert.Contains("round a bend only Straight is sure to keep within them", measured!.Message, StringComparison.Ordinal);
     }
@@ -402,7 +403,7 @@ public class LoftRulesTests
         Assert.True(result.IsSuccess, result.Error?.Message);
         var reach = Outward(result.Value);
         Assert.InRange(reach, 0, 1e-3);
-        Assert.InRange(result.Value.Report.Overshoot.Largest, Math.Max(0, reach - 2e-4), 1e-3);
+        Assert.InRange(result.Value.Report.Overshoot.Largest.Value, Math.Max(0, reach - 2e-4), 1e-3);
         Assert.Null(Overshot(result));
     }
 
@@ -416,7 +417,7 @@ public class LoftRulesTests
             Assert.True(result.IsSuccess, result.Error?.Message);
             Assert.InRange(Outward(result.Value), -1, 1e-9);
             Assert.Null(Overshot(result));
-            Assert.InRange(result.Value.Report.Overshoot.Largest, 0, 1e-9);
+            Assert.InRange(result.Value.Report.Overshoot.Largest.Value, 0, 1e-9);
         }
     }
 
@@ -445,8 +446,8 @@ public class LoftRulesTests
         Assert.InRange(Value(Overshot(result)!, "largest"), 0.3, 0.5);
         // The same spacing with one size swings out of the tube by 2.1% of r, which is what it measures, quietly
         var even = Loft([Round(5, 0), Round(5, 0.3), Round(5, 2), Round(5, 3.5), Round(5, 5)], new ModelLoftOptions { Closed = true });
-        Assert.InRange(even.Value.Report.Overshoot.Largest, 0.015, 0.025);
-        Assert.InRange(even.Value.Report.Overshoot.Largest - Outward(even.Value), -2e-4, 2e-4);
+        Assert.InRange(even.Value.Report.Overshoot.Largest.Value, 0.015, 0.025);
+        Assert.InRange(even.Value.Report.Overshoot.Largest.Value - Outward(even.Value), -2e-4, 2e-4);
         Assert.Null(Overshot(even));
     }
 
@@ -479,9 +480,49 @@ public class LoftRulesTests
     {
         var result = Loft(Vase(), new ModelLoftOptions());
         Assert.Null(Overshot(result));
-        Assert.Equal(0.0366, result.Value.Report.Overshoot.Largest, 1e-3);
+        Assert.Equal(0.0366, result.Value.Report.Overshoot.Largest.Value, 1e-3);
         Assert.Equal(1, result.Value.Report.Overshoot.Span);
         Assert.False(result.Value.Report.Overshoot.Proved);
+    }
+
+    [Theory]
+    // Decision 99004: a Proved overshoot bounds the dense grid of the faces themselves, every time; where the grid finds
+    // the loft past its sections by more than the figure (a thousandth more, or any), the figure isn't Proved. Where it is
+    // Proved, the grid finds nothing past a millionth of the figure's own size above it (the measure's rounding)
+    [InlineData("vase", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("vase", LoftInterpolation.Straight, 0)]
+    [InlineData("vase", LoftInterpolation.Smooth, 0)]
+    [InlineData("bulge", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("bulge", LoftInterpolation.Smooth, 0)]
+    [InlineData("moving while growing", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("twisted ellipses", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("circle to square", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("circle to square", LoftInterpolation.Straight, 0)]
+    [InlineData("three circles", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("triangle, square, pentagon", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("vase", LoftInterpolation.NoOvershoot, 5)]
+    public void A_proved_overshoot_bounds_a_dense_grid_and_a_loft_past_its_sections_is_never_proved(string name, LoftInterpolation rule, double weight)
+    {
+        List<Wire> sections = name switch
+        {
+            "vase" => Vase(),
+            "bulge" => [Circle(10, 0), Circle(10.5, 0.5), Circle(10, 30)],
+            "moving while growing" => [Circle(10, 0, 0), Circle(20, 10, 5), Circle(20, 20, -3), Circle(10, 30, 2)],
+            _ => Variant(name).Sections,
+        };
+        var options = new ModelLoftOptions { Interpolation = rule, Start = weight > 0 ? new SectionCondition.Perpendicular(weight) : new SectionCondition.Free() };
+        var made = Built(sections, options);
+        var dense = DenseOvershoot(made, sections);
+        var figure = made.Report.Overshoot.Largest;
+        output.WriteLine($"{name}, {rule}: {figure.Basis} {figure.Value:G3}, dense grid {dense:G3}");
+        if (figure.Basis == FigureBasis.Proved)
+        {
+            Assert.True(made.Report.Overshoot.Proved);
+            Assert.True(dense <= figure.Value + 1e-12, $"proved {figure.Value:G3}, the grid finds {dense:G3}");
+        }
+        else if (dense > 1e-9)
+            Assert.NotEqual(FigureBasis.Proved, figure.Basis);
+        Assert.Equal(made.Report.Overshoot.Proved, figure.Basis == FigureBasis.Proved);
     }
 
     [Theory]
@@ -506,9 +547,13 @@ public class LoftRulesTests
         var options = new ModelLoftOptions { Interpolation = rule, Start = weight > 0 ? new SectionCondition.Perpendicular(weight) : new SectionCondition.Free() };
         var made = Built(sections, options);
         var dense = DenseOvershoot(made, sections);
-        var measured = made.Report.Overshoot.Largest;
+        var measured = made.Report.Overshoot.Largest.Value;
         Assert.True(dense > 1e-6, $"{dense}");
         Assert.InRange(measured, 0.95 * dense, 1.05 * dense);
+        // Measured on every span with every peak refined (decision 98702): never below the dense grid, which is the same
+        // figure taken knowing nothing of the loft's cells
+        Assert.Equal(FigureBasis.Measured, made.Report.Overshoot.Largest.Basis);
+        Assert.True(measured >= dense * (1 - 1e-9), $"measured {measured:G17} below the dense grid's {dense:G17}");
     }
 
     // The sections' centres (by arc length) and normals, the size of the largest (its furthest point from its centre)

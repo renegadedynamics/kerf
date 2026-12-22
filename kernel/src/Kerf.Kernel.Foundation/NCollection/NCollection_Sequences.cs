@@ -180,6 +180,13 @@ internal class NCollection_List<T> : IEnumerable<T>
 {
     private static readonly NCollection_List<T> s_sharedEmpty = new();
 
+    /// <summary>
+    /// The one empty list of each type, shared: growing it throws (<see cref="Reserve"/>). For a routine that hands back an
+    /// empty list it keeps (OCCT's static empty lists, returned by const reference), so that a caller adding to it is
+    /// refused at once rather than leaving items every later call would see (lane DET, decision 93602, placeholder).
+    /// </summary>
+    internal static NCollection_List<T> SharedEmpty => s_sharedEmpty;
+
     private T[] _items;
     private int _count;
     private int _version;

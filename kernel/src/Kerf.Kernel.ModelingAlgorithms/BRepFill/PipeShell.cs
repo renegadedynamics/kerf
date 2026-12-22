@@ -132,6 +132,33 @@ internal sealed class PipeShell : Transient
     // purpose  : Construct a plane of filling if exists
     //=======================================================================
 
+    // Kerf (decision 93804): whether a sweep's end is a point: a vertex, or a wire of degenerate edges only
+    private static bool IsTip(in Shape end)
+    {
+        if (end.IsDefault)
+        {
+            return false;
+        }
+
+        if (end.Type == ShapeKind.Vertex)
+        {
+            return true;
+        }
+
+        bool any = false;
+        for (Explorer edges = new(end, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            if (!Tool.Degenerated(ShapeCasts.Edge(edges.Current())))
+            {
+                return false;
+            }
+
+            any = true;
+        }
+
+        return any;
+    }
+
     private static bool PerformPlan(ref Shape s)
     {
         bool isDegen = true;
@@ -169,6 +196,9 @@ internal sealed class PipeShell : Transient
     /// <summary>Kerf (decisions 3389, 3398): whether <see cref="MakeSolid"/> orients the solid by its first cap, or the sign
     /// of its volume, before OCCT's ray from infinity; set by Kerf's sweeps only.</summary>
     internal bool OrientsByCaps { get; set; }
+
+    /// <summary>For tests only: the sweep leaves its faces' tolerances as OCCT states them (<see cref="Sweep.StatesAsOcct"/>).</summary>
+    internal bool StatesAsOcct { get; set; }
 
     // Kerf (decision 3398): the volume the solid's shell bounds, signed; null where it isn't finite and non-zero
     private static double? SignedVolume(Solid solid)
@@ -960,6 +990,7 @@ internal sealed class PipeShell : Transient
         mkSw.SetTolerance(_tol3d, _boundTol, 1.0e-5, _tolAngular);
         mkSw.SetAngularControl(_angmin, _angmax);
         mkSw.SetForceApproxC1(_forceApproxC1);
+        mkSw.StatesAsOcct = StatesAsOcct;
         mkSw.SetBounds(ShapeCasts.Wire(_first), ShapeCasts.Wire(_last));
 
         Continuity theContinuity = C2;
@@ -1133,19 +1164,23 @@ internal sealed class PipeShell : Transient
         bool b = _shape.ClosedFlag;
         BrepBuilder bs = new();
 
+        // Kerf (decision 93804): in Kerf's sweeps, an end that is a point (a vertex section, the tip of a cone) closes the
+        // shell there by itself and takes no cap; OCCT asked both ends to be closed wires, so a sweep to a point was left
+        // an open shell
+        bool firstTip = OrientsByCaps && IsTip(_first), lastTip = OrientsByCaps && IsTip(_last);
         if (!b)
         {
             if (!_first.IsDefault && !_last.IsDefault)
             {
-                b = (_first.ClosedFlag && _last.ClosedFlag);
+                b = (_first.ClosedFlag || firstTip) && (_last.ClosedFlag || lastTip);
             }
             if (b)
             {
                 // It is necessary to block the extremities
-                b = PerformPlan(ref _first);
+                b = firstTip || PerformPlan(ref _first);
                 if (b)
                 {
-                    b = PerformPlan(ref _last);
+                    b = lastTip || PerformPlan(ref _last);
                     if (b)
                     {
                         if (_shape.TShape()!.IsFrozen)
@@ -1160,20 +1195,20 @@ internal sealed class PipeShell : Transient
                             }
                             _shape = shell;
                         }
-                        if (!_first.IsDefault && !IsSameOriented(_first, _shape))
+                        if (!_first.IsDefault && !firstTip && !IsSameOriented(_first, _shape))
                         {
                             _first.Reverse();
                         }
-                        if (!_last.IsDefault && !IsSameOriented(_last, _shape))
+                        if (!_last.IsDefault && !lastTip && !IsSameOriented(_last, _shape))
                         {
                             _last.Reverse();
                         }
 
-                        if (!_first.IsDefault)
+                        if (!_first.IsDefault && !firstTip)
                         {
                             bs.Add(_shape, ShapeCasts.Face(_first));
                         }
-                        if (!_last.IsDefault)
+                        if (!_last.IsDefault && !lastTip)
                         {
                             bs.Add(_shape, ShapeCasts.Face(_last));
                         }

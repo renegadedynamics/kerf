@@ -148,20 +148,21 @@ public class ChamferAngleTests
     }
 
     // Lane FF review 4, B1: a fin 40 x 2 x 10 whose far top edge is rounded 1, its near top edge chamfered at 45° from the top.
-    // Where the length runs off the top onto the round, the kernel refuses it (Kerf decision 3200): ChFi3d would measure the
-    // angle from the round. The retry by two distances isn't asked there, as it built the chord chamfer (3199), its face at
-    // 42.5°, not 45°, without a word (767.1126 at 1.1, 743.5184 at 1.5)
+    // Where the length runs off the top onto the round, the angle is measured from the top's plane (Kerf decision 93501, the
+    // owner's ruling; it was refused, 3200): the contact at the chord length on the round, the face through it at 45° down to the
+    // wall. Worked by hand on the section: at 1.5 the contact (1.4943, 9.8693 from the fin's foot), the wall reached 1.625 down,
+    // the piece taken the quadrilateral and the round's segment; ChFi3d alone measured from the round (+25.7 mm³ at 1.5), and the
+    // retry by two distances built the chord chamfer at 42.5°
     [Theory]
-    [InlineData(1.1)]
-    [InlineData(1.5)]
-    public void A_chamfer_by_an_angle_running_off_its_face_onto_a_tangent_round_fails(double length)
+    [InlineData(1.1, 767.0026032355852)]
+    [InlineData(1.5, 739.7826738439716)]
+    public void A_chamfer_by_an_angle_running_off_its_face_onto_a_tangent_round_is_measured_from_its_face(double length, double volume)
     {
         (Part fin, Edge near, Face top) = RoundedFin();
         var made = Chamfer(fin, [near], length, Angle.FromDegrees(45), top);
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
-        Assert.Contains("onto a face tangent to it", made.Error.Message);
-        Assert.Throws<ModelingException>(() => fin.Chamfer([near], length, Angle.FromDegrees(45), top));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(volume, made.Value.Volume, 1e-5);
+        Assert.True(made.Value.IsValid);
     }
 
     // On the top, it's built at the angle asked: 0.9 at 45° takes 0.9 x 0.9 / 2 along the 40

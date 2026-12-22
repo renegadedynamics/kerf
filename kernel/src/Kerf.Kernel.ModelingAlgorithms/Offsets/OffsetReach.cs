@@ -91,12 +91,15 @@ internal static class OffsetReach
     /// The error naming the faces of <paramref name="input"/> whose offset <paramref name="result"/> left out (or past which
     /// it lacks material it must keep); <c>offset.unverified</c>, a warning, where nothing could be tried; or null.
     /// </summary>
+    /// <remarks>With <paramref name="boundWall"/>, a wall is held to decision 96401's lower bound of volume too, as where
+    /// <see cref="OffsetVolumes.Check(Shape, double, JoinKind, Shape, string, bool, IReadOnlyCollection{Face})"/> wasn't
+    /// given its openings.</remarks>
     internal static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, Kind kind,
-                                      string what, CancellationToken cancellationToken)
+                                      string what, CancellationToken cancellationToken, bool boundWall = false)
     {
         try
         {
-            return Checked(input, distance, join, result, openings, kind, what, cancellationToken);
+            return Checked(input, distance, join, result, openings, kind, what, cancellationToken, boundWall);
         }
         catch (Kerf.Engine.Foundation.UndecidedPointException e)
         {
@@ -106,14 +109,21 @@ internal static class OffsetReach
     }
 
     private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, Kind kind,
-                                       string what, CancellationToken cancellationToken)
+                                       string what, CancellationToken cancellationToken, bool boundWall)
     {
-        var (missed, unverified) = Missed(input, distance, join, result, openings, kind, cancellationToken);
+        var (missed, unverified, untried) = Missed(input, distance, join, result, openings, kind, cancellationToken);
         if (missed.Count == 0)
         {
+            // A wall holds at least the distance times the area of its planar faces the distance from the input (decision
+            // 96401), where the volume's check didn't have its openings to try that
+            if (boundWall && kind == Kind.Wall && OffsetVolumes.TooLittleForItsFaces(input, distance, join, result, openings, kind == Kind.Wall, what) is { } tooLittle)
+            {
+                return tooLittle;
+            }
             return unverified is null
                 ? null
-                : Diagnostic.Warning(OffsetDiagnostics.Unverified, $"{what} wasn't checked for a face whose offset was left out: {unverified}.");
+                : Diagnostic.Warning(OffsetDiagnostics.Unverified, $"{what} wasn't checked for a face whose offset was left out: {unverified}.")
+                    .WithShapes([.. untried.Select(static f => (Shape)f)]);
         }
         string asked = Number(Math.Abs(distance));
         Finding first = missed[0];
@@ -148,17 +158,17 @@ internal static class OffsetReach
 
     /// <summary>The faces (and edges) of <paramref name="input"/> at which <paramref name="result"/> was found wrong, or none;
     /// with why nothing could be tried, where nothing could.</summary>
-    internal static (List<Finding> Missed, string? Unverified) Missed(Shape input, double distance, JoinKind join, Shape result,
+    internal static (List<Finding> Missed, string? Unverified, List<Face> Untried) Missed(Shape input, double distance, JoinKind join, Shape result,
                                                                      IReadOnlyCollection<Face> openings, Kind kind, CancellationToken cancellationToken)
     {
         var missed = new List<Finding>();
         if (kind != Kind.Thickening && input.AllSolids().Length == 0)
         {
-            return (missed, "its input has no solid");
+            return (missed, "its input has no solid", []);
         }
         if (result.AllSolids().Length == 0)
         {
-            return (missed, "it has no solid");
+            return (missed, "it has no solid", []);
         }
         cancellationToken = Cancellation.Effective(cancellationToken);
         // The faces' tolerances, not the edges': the points tried are inside faces, and a repair can leave edges with
@@ -168,22 +178,25 @@ internal static class OffsetReach
         double margin = Math.Max(Short * asked, 100 * tolerance), start = 10 * tolerance, length = asked - margin;
         if (length <= 2 * start)
         {
-            return (missed, $"the distance of {Number(asked)} is too small beside the faces' tolerance of {Number(tolerance)}");
+            return (missed, $"the distance of {Number(asked)} is too small beside the faces' tolerance of {Number(tolerance)}", []);
         }
         var edges = kind == Kind.Offset ? EdgesBetweenFaces(input) : [];
         // Inwards the material the distance from every face must be kept: with round joins always, with mitred joins where no
         // edge is concave (a mitre takes more away only at a concave edge)
         bool keeps = kind == Kind.Offset && distance < 0 && (join == JoinKind.Arc || !AnyConcave(edges));
         var judge = new Judge(kind, distance, start, length, margin, tolerance, result, input, keeps);
-        // Outwards a wall stops at its openings, so near them a segment proves nothing
-        var openingBoxes = new List<BoundingBox>();
+        // Outwards a wall stops at its openings, where the offset faces are cut by each opening's surface, extended (OCCT
+        // intersects them with the faces removed, kept in place): a segment that crosses that surface proves nothing. A planar
+        // opening's surface is its whole plane, so a segment clear of the plane is tried however near the opening; any other
+        // opening is kept clear of by its box grown by the distance (decision 96401)
+        var cuts = new List<Cut>();
         var open = new HashSet<Shape>(ShapeComparer.Same);
         foreach (Face opening in openings)
         {
             open.Add(opening);
-            if (kind == Kind.Wall && distance > 0 && opening.BoundsOrThrow(optimal: false) is { IsEmpty: false } box)
+            if (kind == Kind.Wall && distance > 0 && Cut.Of(opening, asked, tolerance) is { } cut)
             {
-                openingBoxes.Add(box.Enlarged(asked + tolerance));
+                cuts.Add(cut);
             }
         }
         // A thickening is the solid bounded by the faces, their offsets and strips joining their edges, not every point the faces'
@@ -192,15 +205,16 @@ internal static class OffsetReach
         // only up to the axis
         var apexes = kind == Kind.Thickening ? OffsetLimits.Apexes(input).ToList() : [];
         int judged = 0;
+        var untried = new List<Face>();
         foreach (Face face in input.AllFaces())
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             if (face.Orientation is not (Orientation.Forward or Orientation.Reversed) || open.Contains(face))
             {
                 continue;
             }
             Axis3D? axis = apexes.FirstOrDefault(a => a.Face.IsSame(face)) is { Face.IsDefault: false } apex ? apex.Cone.Axis : null;
-            switch (TryFace(face, judge, openingBoxes, axis, out double depth, out Fault fault))
+            switch (TryFace(face, judge, cuts, axis, out double depth, out Fault fault, out bool nearOpening))
             {
                 case Verdict.Wrong:
                     missed.Add(new Finding(face, depth, fault));
@@ -208,13 +222,16 @@ internal static class OffsetReach
                 case Verdict.Right:
                     judged++;
                     break;
+                case Verdict.Unjudged when nearOpening:
+                    untried.Add(face);
+                    break;
             }
         }
         // A solid's offset near an edge, where only the edge is the distance away: points of it carried along the two faces'
         // normals together. A wall's ends at its openings, and a thickening's free edges, aren't the distance from anything
         foreach (var edge in edges)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             // An edge's tolerance can be far larger than its faces': it starts that much further behind, or isn't tried
             double edgeStart = 10 * Math.Max(tolerance, edge.Tolerance), edgeLength = asked - Math.Max(margin, 100 * edge.Tolerance);
             if (edgeLength <= 2 * edgeStart || !edge.Sampled)
@@ -237,7 +254,21 @@ internal static class OffsetReach
                 judged += verdict == Verdict.Right ? 1 : 0;
             }
         }
-        return (missed, missed.Count == 0 && judged == 0 ? "no point of its input's faces could be tried" : null);
+        if (missed.Count > 0)
+        {
+            return (missed, null, []);
+        }
+        if (judged == 0)
+        {
+            return (missed, "no point of its input's faces could be tried", []);
+        }
+        // A face none of whose points could be tried for being within reach of an opening: its wall's thickness isn't
+        // checked there, and that is said, naming it (decision 96401)
+        return untried.Count == 0
+            ? (missed, null, untried)
+            : (missed, untried.Count == 1
+                ? $"{Describe(untried[0])} of its input, within reach of an opening, couldn't be tried, so its wall's thickness there isn't known"
+                : $"{untried.Count} of its input's faces, {Describe(untried[0])} among them, within reach of an opening, couldn't be tried, so its wall's thickness there isn't known", untried);
     }
 
     private enum Verdict
@@ -365,10 +396,12 @@ internal static class OffsetReach
     // Whether the result is right at the points of a face, or wrong, with the depth along a segment from it at which that was
     // found; unjudged where no point could be tried
     // An axis given is that of the cone the face is, coming to its apex: a segment that meets it stops short of it
-    private static Verdict TryFace(Face face, Judge judge, List<BoundingBox> openingBoxes, Axis3D? axis, out double depth, out Fault fault)
+    // Where every point of the face that could be tried was within reach of an opening, nearOpening
+    private static Verdict TryFace(Face face, Judge judge, List<Cut> cuts, Axis3D? axis, out double depth, out Fault fault, out bool nearOpening)
     {
         depth = 0;
         fault = Fault.Crossed;
+        nearOpening = false;
         var surface = new FaceSurfaceAdaptor(face);
         BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
         if (!(double.IsFinite(u0) && double.IsFinite(u1) && double.IsFinite(v0) && double.IsFinite(v1)))
@@ -399,13 +432,11 @@ internal static class OffsetReach
                     continue;
                 }
                 var direction = new Direction3D(normal * way);
-                if (openingBoxes.Count > 0)
+                if (cuts.Count > 0 && NearAny(cuts, point.Translated(new Vector3D(direction) * -judge.Start),
+                                              point.Translated(new Vector3D(direction) * judge.Length), judge.Margin))
                 {
-                    var reach = BoundingBox.Of(point, point.Translated(new Vector3D(direction) * judge.Length));
-                    if (NearAny(openingBoxes, reach))
-                    {
-                        continue;
-                    }
+                    nearOpening = true;
+                    continue;
                 }
                 double length = judge.Length;
                 if (axis is { } towards && ToAxis(point, direction, towards, faceTolerance) is { } across && across - judge.Margin < length)
@@ -443,16 +474,54 @@ internal static class OffsetReach
         return along > 0 && new Line3D(axis).DistanceTo(near) <= 10 * tolerance ? along : null;
     }
 
-    private static bool NearAny(List<BoundingBox> boxes, in BoundingBox box)
+    private static bool NearAny(List<Cut> cuts, in Point3D from, in Point3D to, double margin)
     {
-        foreach (var b in boxes)
+        foreach (var cut in cuts)
         {
-            if (b.Intersects(box))
+            if (cut.Near(from, to, margin))
             {
                 return true;
             }
         }
         return false;
+    }
+
+    // Where a wall made outwards is cut at an opening: a planar opening's whole plane, or any other's box grown by the distance
+    private readonly struct Cut
+    {
+        private readonly Point3D _origin;
+        private readonly Vector3D _normal;
+        private readonly BoundingBox _box;
+        private readonly bool _planar;
+
+        private Cut(in Point3D origin, in Vector3D normal, in BoundingBox box, bool planar) =>
+            (_origin, _normal, _box, _planar) = (origin, normal, box, planar);
+
+        public static Cut? Of(Face opening, double distance, double tolerance)
+        {
+            var surface = new FaceSurfaceAdaptor(opening);
+            if (surface.GetType() == SurfaceKind.Plane)
+            {
+                Axis3D axis = surface.Plane().Axis;
+                return new Cut(axis.Origin, new Vector3D(axis.Direction), BoundingBox.Empty, planar: true);
+            }
+            return opening.BoundsOrThrow(optimal: false) is { IsEmpty: false } box
+                ? new Cut(default, default, box.Enlarged(distance + tolerance), planar: false)
+                : null;
+        }
+
+        // Whether the segment between the two points crosses the plane, or ends within the margin of it, or meets the box.
+        // One that starts on the plane and leaves it (from a face the wall keeps in the opening's plane) is clear of it: the
+        // offset of such a face is parallel to the plane, which can't cut it
+        public bool Near(in Point3D from, in Point3D to, double margin)
+        {
+            if (!_planar)
+            {
+                return _box.Intersects(BoundingBox.Of(from, to));
+            }
+            double a = _normal.Dot(new Vector3D(_origin, from)), b = _normal.Dot(new Vector3D(_origin, to));
+            return Math.Abs(b) <= margin || a < -margin && b > margin || a > margin && b < -margin;
+        }
     }
 
     // Which side of the result a point is on, where that's known

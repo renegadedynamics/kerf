@@ -1007,7 +1007,7 @@ public static partial class SolidExtensions
             shapes: swept.AsShape());
     }
 
-    internal static Shape SweepMultiCore(IEnumerable<Wire> profiles, Wire pathWire, SweepOptions options, Vector3D? up)
+    internal static Shape SweepMultiCore(IEnumerable<Shape> profiles, Wire pathWire, SweepOptions options, Vector3D? up)
     {
         // Checked, a shell too (decision 2866)
         var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, options);
@@ -1032,7 +1032,7 @@ public static partial class SolidExtensions
                                   : "The surface can't be thickened.",
                           thickened);
 
-    internal static Solid ThickenCore(IShape2D surface, double depth, Vector3D? normalOverride)
+    internal static Solid ThickenCore(IShape2D surface, double depth, Vector3D? normalOverride, double? tolerance = null)
     {
         var adjusted = depth;
         if (surface.AsShape().TryAs(out Face face) && normalOverride is { } up)
@@ -1043,7 +1043,7 @@ public static partial class SolidExtensions
         }
         var options = new OffsetOptions
         {
-            Tolerance = 1.0e-5,
+            Tolerance = tolerance ?? ToleranceSizes.OffsetTolerance(null, [surface.AsShape()], depth, "thickening"),
             IntersectAllFaces = true,
             Join = JoinKind.Intersection,
             RemoveInternalEdges = true,

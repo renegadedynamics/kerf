@@ -80,6 +80,15 @@ internal sealed class FailedResultValueException(string message, ImmutableArray<
     : ResultFailureException(message, diagnostics, null);
 
 /// <summary>
+/// A length the kernel refused to measure, thrown by a member that returns a double and so can't return the failure (the curve
+/// evaluators' <c>Length</c> and <c>LengthBetween</c>, <c>Curve3D.LengthBetween</c>; decision 92101): an
+/// <see cref="InvalidOperationException"/>, as such a member's refusals are, carrying the refusal's diagnostic, so a layer
+/// over the kernel turns it into its own failure and <see cref="Diagnostic.Whose(Exception)"/> reads it as its error says.
+/// </summary>
+internal sealed class RefusedMeasureException(ImmutableArray<Diagnostic> diagnostics, Exception inner)
+    : ResultFailureException(diagnostics.First(d => d.IsError).Message, diagnostics, inner);
+
+/// <summary>
 /// The mark Kerf puts on an exception of a bug's kind as it leaves Kerf (unit MOB places them), read by
 /// <see cref="Diagnostic.Whose(Exception)"/>: kept beside the exception, not in it, so a caller can't make or copy one.
 /// </summary>

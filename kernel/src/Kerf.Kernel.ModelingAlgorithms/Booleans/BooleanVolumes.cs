@@ -449,7 +449,7 @@ public static class BooleanVolumes
                     continue;
                 }
                 double t = global::Kerf.Engine.Topology.Brep.Tool.Tolerance(edge);
-                double length = edge.IntegrateLength().TryGetValue(out double measured) ? measured : double.PositiveInfinity;
+                double length = edge.IntegrateLength().TryGetValue(out double measured) ? measured : RoughLength(edge);
                 reach += Math.PI * t * t * length;
             }
             foreach (Vertex vertex in shape.AllVertices())
@@ -459,6 +459,23 @@ public static class BooleanVolumes
             }
         }
         return reach;
+    }
+
+    // Kerf (decision 92101, fix-up 1): a length refused (an offset of a B-spline whose direction is undefined in a knot span a few
+    // ulps wide) is taken at the curve's parameter, as OCCT measures it: within a few percent on such spans, and a reach is a
+    // magnitude, so that is close enough. Infinite only where even that can't be had: an infinite reach let every rule pass,
+    // so a result past them all was kept as the tolerance's, quietly
+    private static double RoughLength(Edge edge)
+    {
+        try
+        {
+            double length = global::Kerf.Engine.Measurement.AbscissaPoint.Length(new EdgeCurveAdaptor(edge));
+            return double.IsFinite(length) && length >= 0 ? length : double.PositiveInfinity;
+        }
+        catch (Exception e) when (e is UnconfirmedMeasureException || Refusal.IsFailure(e))
+        {
+            return double.PositiveInfinity;
+        }
     }
 
     // A common that made nothing, or a cut that removed nothing, is wrong if there are points well inside both inputs, and for a
@@ -2078,7 +2095,7 @@ public static class BooleanVolumes
         public Here Near(Face face, FaceSurfaceAdaptor surface)
         {
             List<(Placement Placement, InFace Classifier)> faces = [];
-            List<ResultPlane> planes = [];
+            List<ResultPlane>? planes = null;
             if (Tool.Surface(face, out Placement here) is { } own)
             {
                 if (_onSurface.TryGetValue(own, out var sharing))
@@ -2090,15 +2107,34 @@ public static class BooleanVolumes
                     Direction3D normal = surface.Plane().Axis.Direction;
                     if (s_scanAllPlanes)
                     {
-                        planes.AddRange(_planes.Where(p => p.World.Axis.Direction.IsParallel(normal, 1e-9)));
+                        planes = [.. _planes.Where(p => p.World.Axis.Direction.IsParallel(normal, 1e-9))];
                     }
                     else
                     {
-                        Parallel(normal, planes);
+                        planes = ParallelTo(normal);
                     }
                 }
             }
-            return new Here(faces, planes);
+            return new Here(faces, planes ?? []);
+        }
+
+        // Kerf (lane PRF3, decision 94103): the planes Parallel finds for a normal, found once for each normal and given
+        // again to every face with the same one, bit for bit: what Parallel finds depends on the normal and the planes
+        // alone, and the planes are fixed once made. A perforated plate's 330 faces have a handful of normals between them,
+        // and each face found its many parallel planes afresh, on every cut. The list is shared, so Here only reads it
+        private Dictionary<(long X, long Y, long Z), List<ResultPlane>>? _parallelTo;
+
+        private List<ResultPlane> ParallelTo(in Direction3D normal)
+        {
+            (long, long, long) key = (BitConverter.DoubleToInt64Bits(normal.X), BitConverter.DoubleToInt64Bits(normal.Y), BitConverter.DoubleToInt64Bits(normal.Z));
+            _parallelTo ??= [];
+            if (!_parallelTo.TryGetValue(key, out List<ResultPlane>? found))
+            {
+                found = [];
+                Parallel(normal, found);
+                _parallelTo[key] = found;
+            }
+            return found;
         }
 
         // Kerf (decision 2703): the planes whose normal IsParallel to `normal` within 1e-9, in _planes' order: what the scan

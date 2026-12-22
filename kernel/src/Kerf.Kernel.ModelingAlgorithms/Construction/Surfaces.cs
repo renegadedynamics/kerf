@@ -19,7 +19,7 @@ namespace Kerf.Construction;
 /// through further curves and points, over OCCT's <c>BRepOffsetAPI_MakeFilling</c>; and the Coons patch of two, three or
 /// four sides, over OCCT's <c>GeomFill_BSplineCurves</c>.
 /// </summary>
-public static class Surfaces
+public static partial class Surfaces
 {
     private static readonly Diagnostic Failure = Diagnostic.Error(ConstructionDiagnostics.FillFailed, "The filling couldn't be built.");
 
@@ -364,6 +364,111 @@ public static class Surfaces
             Math.Min(p.DistanceTo(curve.StartPoint), p.DistanceTo(curve.EndPoint)) <= CornerGap;
     }
 
+    /// <summary>
+    /// The Gordon surface through a network of curves (OCCT's <c>GeomFill_Gordon</c>): a B-spline surface through every
+    /// profile and every guide, each profile crossing each guide. The engine converts the curves to B-splines, finds where
+    /// each profile meets each guide (within <paramref name="tolerance"/>), orders and orients the network, reparametrizes
+    /// the curves to shared parameters and interpolates them exactly; a closed family gives a surface closed that way.
+    /// Polynomial curves give a polynomial surface at their degree (decision 95901: native OCCT gives a rational one of
+    /// three times the degree, the same surface with about nine times the poles); a rational curve in either family gives a
+    /// rational surface of up to three times the curves' degree.
+    /// </summary>
+    /// <remarks>
+    /// Nothing here checks what a caller would want checked (decision 92901): where a profile meets a guide twice the
+    /// engine takes one of the two, quietly; curves that miss each other by up to <paramref name="tolerance"/> are taken
+    /// to meet; and the surface may ripple or fold between the curves. Kerf.Modeling's <c>NetworkSurface</c> checks all of
+    /// that. What is checked here is the surface against its curves: each curve is measured against the surface's iso
+    /// line where it lies, on every knot span of the curve and of the surface, with every peak refined
+    /// (<see cref="GordonSurface.Deviation"/>, sampled, so the largest found: a narrow feature between samples could
+    /// be missed). An exact surface farther from its curves than <paramref name="tolerance"/> is refused
+    /// (<see cref="ConstructionDiagnostics.GordonFailed"/>, <c>approximate</c> 1), or with
+    /// <paramref name="allowApproximate"/> returned as approximate (decision 96102). Curves of mixed weights (polynomial
+    /// profiles with rational guides, or arcs of different spans) are built exactly: one family is lifted to weights that
+    /// agree with the other's (decision 96101), which raises the surface's degree. The surface is frozen.
+    /// </remarks>
+    /// <param name="profiles">The profiles, at least two: each lies on the surface along u, at a v of its own.</param>
+    /// <param name="guides">The guides, at least two: each lies on the surface along v, at a u of its own.</param>
+    /// <param name="tolerance">The distance within which a profile and a guide are taken to meet, positive and finite.</param>
+    /// <param name="allowApproximate">Where the exact construction fails (mixed rational curves past the highest degree),
+    /// fit an approximate surface instead of failing; <see cref="GordonSurface.IsApproximate"/> says so.</param>
+    /// <returns>The surface and where the curves lie on it, or <see cref="ConstructionDiagnostics.GordonFailed"/>.</returns>
+    /// <exception cref="ArgumentException">Fewer than two profiles or guides, a null curve, or a tolerance that isn't
+    /// positive and finite.</exception>
+    public static Result<GordonSurface> Gordon(IReadOnlyList<Curve3D> profiles, IReadOnlyList<Curve3D> guides, double tolerance,
+                                               bool allowApproximate = false)
+    {
+        KernelArgumentNullException.ThrowIfNull(profiles);
+        KernelArgumentNullException.ThrowIfNull(guides);
+        if (profiles.Count < 2 || guides.Count < 2)
+        {
+            throw new KernelArgumentException($"A Gordon surface needs at least two profiles and two guides, not {profiles.Count} and {guides.Count}.", nameof(profiles));
+        }
+        if (!(tolerance > 0) || !double.IsFinite(tolerance))
+        {
+            throw new KernelArgumentException($"A Gordon surface's tolerance must be positive and finite, not {tolerance}.", nameof(tolerance));
+        }
+        var profileArray = new Engine.NCollection_Array1<Curve3D>(1, profiles.Count);
+        var guideArray = new Engine.NCollection_Array1<Curve3D>(1, guides.Count);
+        for (int i = 0; i < profiles.Count; i++)
+        {
+            KernelArgumentNullException.ThrowIfNull(profiles[i], nameof(profiles));
+            profileArray.ChangeAt(i) = profiles[i];
+        }
+        for (int i = 0; i < guides.Count; i++)
+        {
+            KernelArgumentNullException.ThrowIfNull(guides[i], nameof(guides));
+            guideArray.ChangeAt(i) = guides[i];
+        }
+        // Watched (decision 2797): a curve that isn't a B-spline is converted to one, and a conversion kept past its
+        // tolerance (an offset curve's, say) is the result's warning, not an exception out of a member that returns a result
+        return InexactFits.Watched(() => GordonOf(profileArray, guideArray, tolerance, allowApproximate));
+    }
+
+    private static Result<GordonSurface> GordonOf(Engine.NCollection_Array1<Curve3D> profileArray, Engine.NCollection_Array1<Curve3D> guideArray,
+                                                  double tolerance, bool allowApproximate)
+    {
+        try
+        {
+            var gordon = new Engine.Construction.Surfaces.Gordon();
+            gordon.Init(profileArray, guideArray, tolerance);
+            gordon.SetApproximationMode(allowApproximate ? Engine.Construction.Surfaces.Gordon.ApproximationMode.AllowApproximateFallback
+                                                         : Engine.Construction.Surfaces.Gordon.ApproximationMode.ExactOnly);
+            gordon.Perform();
+            var report = gordon.Report();
+            if (!gordon.IsDone)
+            {
+                bool approximable = report.Status is Engine.Construction.Surfaces.Gordon.ResultStatus.CurveCompatibilityFailed
+                    or Engine.Construction.Surfaces.Gordon.ResultStatus.SkinningFailed or Engine.Construction.Surfaces.Gordon.ResultStatus.ReferenceSurfaceFailed
+                    or Engine.Construction.Surfaces.Gordon.ResultStatus.KnotAlignmentFailed or Engine.Construction.Surfaces.Gordon.ResultStatus.RationalDegreeOverflow
+                    or Engine.Construction.Surfaces.Gordon.ResultStatus.RationalConstructionFailed or Engine.Construction.Surfaces.Gordon.ResultStatus.ConstructionFailed
+                    or Engine.Construction.Surfaces.Gordon.ResultStatus.RationalReparametrizationFailed
+                    or Engine.Construction.Surfaces.Gordon.ResultStatus.ExactDeviationExceeded;
+                return Result<GordonSurface>.Failure(Diagnostic.Error(ConstructionDiagnostics.GordonFailed,
+                        string.Create(CultureInfo.InvariantCulture, $"The Gordon surface couldn't be built: {report.Status} at {report.FailedStage}."))
+                    .WithValue("stage", (int)report.FailedStage).WithValue("status", (int)report.Status)
+                    .WithValue("approximate", !allowApproximate && approximable ? 1 : 0));
+            }
+            BSplineSurface surface = gordon.Surface();
+            // The surface from its prepared curves, plus the prepared curves from those given where they were rebuilt
+            double deviation = Math.Max(Math.Max(report.MaxProfileDeviation, report.MaxGuideDeviation), report.MaxApproximationDeviation)
+                               + report.MaxReparametrizationDeviation;
+            // Measured (decision 97601): every knot span of the curve and of the surface along it, every peak refined; raised
+            // by its rounding, of the surface's poles' magnitude (decision 98701)
+            var poles = surface.ControlPoints;
+            double scale = 0;
+            for (int i = 0; i < poles.RowCount; i++)
+                for (int j = 0; j < poles.ColumnCount; j++)
+                    scale = Math.Max(scale, Math.Max(Math.Abs(poles[i, j].X), Math.Max(Math.Abs(poles[i, j].Y), Math.Abs(poles[i, j].Z))));
+            return new GordonSurface(surface, report.IsApproximate, report.MaxContactGap,
+                                     [.. gordon.ProfileParameters()], [.. gordon.GuideParameters()], Figure.Measured(deviation, scale));
+        }
+        catch (Exception caught) when (Engine.Foundation.Refusal.IsFailure(caught))
+        {
+            return Result<GordonSurface>.Failure(Diagnostic.Error(ConstructionDiagnostics.GordonFailed,
+                $"The Gordon surface couldn't be built: {caught.Message}").WithValue("stage", 0).WithValue("status", 0).WithValue("approximate", 0));
+        }
+    }
+
     // The farthest of a side's midpoint and ends from an edge's curve (which of the face's edges runs along the side)
     private static double FarthestOf(Edge side, Edge edge)
     {
@@ -386,6 +491,22 @@ public static class Surfaces
         return farthest;
     }
 }
+
+/// <summary>A Gordon surface (<see cref="Surfaces.Gordon"/>) and where its curves lie on it.</summary>
+/// <param name="Surface">The surface, frozen: profiles along u, guides along v.</param>
+/// <param name="IsApproximate">Whether it was fitted rather than built exactly (the approximate fallback, or an approximate
+/// reparametrization of a rational curve), or built exactly but measured farther from its curves than the tolerance
+/// (decision 96102), so it passes through the curves only within <see cref="Deviation"/>.</param>
+/// <param name="ContactGap">The largest gap at which a profile and a guide were taken to meet.</param>
+/// <param name="ProfileParameters">The v of each profile on the surface, in the network's order (sorted, not the order given).</param>
+/// <param name="GuideParameters">The u of each guide on the surface, in the network's order.</param>
+/// <param name="Deviation">The largest distance found between a curve and the surface's iso line where it lies, at the same
+/// parameter (decision 96102): the curves as the engine prepared them (reparametrized to the shared parameters), each
+/// sampled on every knot span of its own and of the surface's, several points a span, every peak refined. Sampled, so
+/// the largest found, not a proved bound: <see cref="FigureBasis.Measured"/> (decision 97601).</param>
+public sealed record GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap,
+                                   ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters,
+                                   Figure Deviation);
 
 /// <summary>
 /// How far an edge's curve on a face strays from its 3D curve, and the angle between two faces along an edge: the

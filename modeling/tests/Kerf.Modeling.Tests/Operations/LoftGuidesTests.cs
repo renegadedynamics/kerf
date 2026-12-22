@@ -88,7 +88,7 @@ public class LoftGuidesTests
         var made = Built(sections, options);
         Assert.Equal(options.Rails.Length, made.Report.Rails.Length);
         // A fitted rail is followed within its fit's 5e-8 mm (and its deviation measured against the rail as drawn)
-        Assert.All(made.Report.Rails, r => Assert.InRange(r.Deviation, 0, r.Fitted ? 1e-7 : 1e-9 * size));
+        Assert.All(made.Report.Rails, r => Assert.InRange(r.Deviation.Value, 0, r.Fitted ? 1e-7 : 1e-9 * size));
         Assert.True(made.Report.PoleCount > 0);
         return made;
     }
@@ -128,7 +128,9 @@ public class LoftGuidesTests
     public void Circles_with_four_rails_alike_are_circles_all_the_way_at_today_s_poles_across(LoftInterpolation rule)
     {
         IShape[] sections = [Circle(10, 0), Circle(10, 40)];
-        var plain = Built(sections, new ModelLoftOptions { Interpolation = rule });
+        // Without rails, made split (LoftSplit): its faces are the columns the rails' faces keep (a rail is a connector,
+        // so the railed loop isn't joined, decision 94601)
+        var plain = LoftSplit.Made(() => Built(sections, new ModelLoftOptions { Interpolation = rule }));
         var made = Followed(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))]));
         // Across, the poles are today's: each face as many poles across as without rails; along, the rail's own (17
         // points through which the spline runs, so 19 poles)
@@ -146,8 +148,8 @@ public class LoftGuidesTests
             Assert.InRange(r, 0, 1e-12 * 40);
             Assert.InRange(h, 0, 1e-12 * 40);
         }
-        Assert.All(made.Report.Rails, r => Assert.Equal(0, r.ParameterSpread, 1e-12));
-        Assert.All(made.Report.Rails, r => Assert.InRange(r.Strain, 0.5, 1.5));
+        Assert.All(made.Report.Rails, r => Assert.Equal(0, r.ParameterSpread.Value, 1e-12));
+        Assert.All(made.Report.Rails, r => Assert.InRange(r.Strain.Value, 0.5, 1.5));
         // Its rails are its sections' only guides, so nothing it does strays past them: no overshoot warned
         Assert.DoesNotContain(Loft(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))])).Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
     }
@@ -158,7 +160,8 @@ public class LoftGuidesTests
     public void The_poles_along_the_loft_are_the_rail_s_own(int points, int poles)
     {
         IShape[] sections = [Circle(10, 0), Circle(10, 40)];
-        var plain = Built(sections, new ModelLoftOptions());
+        // Without rails, made split (LoftSplit), as above
+        var plain = LoftSplit.Made(() => Built(sections, new ModelLoftOptions()));
         var made = Followed(sections, Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z), points: points))]));
         var across = plain.Report.PoleCount / (plain.Report.LateralFaceCount * 2);
         Assert.Equal(made.Report.LateralFaceCount * across * poles, made.Report.PoleCount);
@@ -219,7 +222,14 @@ public class LoftGuidesTests
         Assert.Equal(14, Math.Sqrt(at135.X * at135.X + at135.Y * at135.Y), 1e-5);
         // The rails drawn alike but bowed differently reach a height at different places along their own parameters:
         // said and warned
-        Assert.Contains(made.Report.Rails, r => r.ParameterSpread > 0.1);
+        Assert.Contains(made.Report.Rails, r => r.ParameterSpread.Value > 0.1);
+        // Rail 0's spread not below a dense measure (decision 98702): its height against rail 1's at the same fraction of
+        // their parameters (both cross the sections at their ends), at 4001 places
+        var (a, b) = (Rail(Four[0], z => Bowed(z, 6)).Edges()[0], Rail(Four[1], z => Bowed(z, 4)).Edges()[0]);
+        double Apart(double f) => Math.Abs(a.PositionAt(f, PositionMode.Parameter).Z - b.PositionAt(f, PositionMode.Parameter).Z);
+        var dense = Enumerable.Range(0, 4001).Select(i => i / 4000.0).Max(Apart);
+        Console.WriteLine($"spread: stated {made.Report.Rails[0].ParameterSpread}, dense {dense:G6}");
+        Assert.True(made.Report.Rails[0].ParameterSpread.Value >= dense * (1 - 1e-6), $"{made.Report.Rails[0].ParameterSpread}");
     }
 
     [Fact]
@@ -231,7 +241,45 @@ public class LoftGuidesTests
         double RadiusAt(double angle) { var p = points.MinBy(q => Math.Abs(Math.Atan2(q.Y, q.X) - angle)); return Math.Sqrt(p.X * p.X + p.Y * p.Y); }
         Assert.Equal(14, RadiusAt(0), 1e-3);
         Assert.Equal(10, RadiusAt(Math.PI - 1e-3), 1e-2);
-        Assert.InRange(made.Report.Rails[0].Strain, 0.5, 1.5);
+        Assert.InRange(made.Report.Rails[0].Strain.Value, 0.5, 1.5);
+        // The strain, a ratio of two figures on a fixed grid, an estimate (decision 97601); the rest measured on every span,
+        // every peak refined (decision 98702)
+        var rail = made.Report.Rails[0];
+        Assert.Equal(FigureBasis.Estimate, rail.Strain.Basis);
+        Assert.All(new[] { rail.Deviation, rail.ParameterSpread, rail.CurvatureJump }, f => Assert.Equal(FigureBasis.Measured, f.Basis));
+        // Not below a dense measure (decision 98702): the loft's edge along the rail, at 4001 places each refined by golden
+        // section about the largest, each place's distance from the rail
+        Assert.True(rail.Deviation.Value >= DenseRailDeviation(made, Rail(0, z => Bowed(z))), $"{rail.Deviation}");
+    }
+
+    // The largest distance from the rail of the loft's edge along it (the edge whose middle lies on the rail): 4001 even
+    // places along the edge and every local largest refined by golden section
+    private static double DenseRailDeviation(LoftedPart made, Curve rail)
+    {
+        var railShape = (Shape)rail.Edges()[0];
+        var edge = made.Part.Edges().MinBy(e => railShape.DistanceTo(e.PositionAt(0.5)))!;
+        double Off(double f) => railShape.DistanceTo(edge.PositionAt(f, PositionMode.Parameter));
+        const int n = 4000;
+        var y = Enumerable.Range(0, n + 1).Select(i => Off((double)i / n)).ToArray();
+        double best = y.Max();
+        for (int i = 1; i < n; i++)
+        {
+            if (y[i] < y[i - 1] || y[i] < y[i + 1])
+                continue;
+            double lo = (i - 1.0) / n, hi = (i + 1.0) / n;
+            for (int k = 0; k < 60; k++)
+            {
+                double c = hi - 0.618 * (hi - lo), d = lo + 0.618 * (hi - lo);
+                var (fc, fd) = (Off(c), Off(d));
+                best = Math.Max(best, Math.Max(fc, fd));
+                if (fc >= fd)
+                    hi = d;
+                else
+                    lo = c;
+            }
+        }
+        Console.WriteLine($"rail: the dense measure {best:G6}");
+        return best;
     }
 
     [Fact]
@@ -274,10 +322,10 @@ public class LoftGuidesTests
         var rails = Four.Select((t, k) => Rail(t, z => Radius(z) + (k == 0 ? 4 : 2) * Math.Abs(Math.Sin(Math.PI * 4 * z / 40)))).ToArray();
         var made = Loft([.. zs.Select((z, i) => (Shape)Circle(rs[i], z))], Rails(LoftInterpolation.Smooth, rails));
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * 40));
+        Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation.Value, 0, 1e-9 * 40));
         // Said always, and warned under Smooth past rounding
-        Assert.All(made.Value.Report.Rails, r => Assert.True(r.CurvatureJump >= 0));
-        if (made.Value.Report.Rails.Any(r => r.CurvatureJump > 1e-7))
+        Assert.All(made.Value.Report.Rails, r => Assert.True(r.CurvatureJump.Value >= 0));
+        if (made.Value.Report.Rails.Any(r => r.CurvatureJump.Value > 1e-7))
             Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftRailCurvatureBreak);
     }
 
@@ -288,7 +336,7 @@ public class LoftGuidesTests
         var asDrawn = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails));
         var byHeight = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails) with { RailsByHeight = true });
         Assert.All(byHeight.Report.Rails, r => Assert.True(r.Fitted));
-        Assert.All(byHeight.Report.Rails, r => Assert.InRange(r.ParameterSpread, 0, 1e-6));
+        Assert.All(byHeight.Report.Rails, r => Assert.InRange(r.ParameterSpread.Value, 0, 1e-6));
         Assert.True(byHeight.Report.PoleCount > asDrawn.Report.PoleCount);
     }
 
@@ -334,7 +382,7 @@ public class LoftGuidesTests
         var arc = (double z) => ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z), 10), Kerf.Geometry.Angle.FromDegrees(0), Kerf.Geometry.Angle.FromDegrees(180)).Value]).Value;
         var sheet = SurfaceLoft([arc(0), arc(40)], Rails(LoftInterpolation.Smooth, [.. new[] { 0, Math.PI / 2, Math.PI }.Select(t => Rail(t, z => Bowed(z)))]));
         Assert.True(sheet.IsSuccess, sheet.Error?.Message);
-        Assert.All(sheet.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * 40));
+        Assert.All(sheet.Value.Report.Rails, r => Assert.InRange(r.Deviation.Value, 0, 1e-9 * 40));
         // A face with a hole: the outer follows its rails, the hole is carried through as without them
         var holed = (double z) => ShapeFactory.FromWires(Circle(10, z), [Circle(4, z)], fix: true).Value;
         Followed([holed(0), holed(40)], Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z)))]));
@@ -417,7 +465,7 @@ public class LoftGuidesTests
         var rails = Four.Select((t, i) => Rail(t, z => Bowed(z, i == 0 ? 6 : 4))).ToArray();
         var made = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails) with { RailsByHeight = true });
         // Within the fit's tolerance of the drawn rail, and not the fit's own rounding
-        Assert.All(made.Report.Rails, r => Assert.InRange(r.Deviation, 1e-12, 1e-7));
+        Assert.All(made.Report.Rails, r => Assert.InRange(r.Deviation.Value, 1e-12, 1e-7));
     }
 
     [Fact]
@@ -664,7 +712,7 @@ public class LoftGuidesTests
         // Two rails 10° apart, one bowed 4, the other not: the loft bends sharply between them
         var made = Loft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, Rail(0, z => Bowed(z)), Rail(Math.PI / 18, z => 10)));
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Contains(made.Value.Report.Rails, r => r.Strain > 5);
+        Assert.Contains(made.Value.Report.Rails, r => r.Strain.Value > 5);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftRailStrained);
     }
 

@@ -1,8 +1,8 @@
 # The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
 # Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
 item	case 4: SweepMultiSection
-	SweepMultiSection result: port 771 lines, SHA-256 6938724826066EFA; native 771 lines, SHA-256 8E95150AC8E50D5B
+	SweepMultiSection result: port 771 lines, SHA-256 CBCEF3CDAFDF69D1; native 771 lines, SHA-256 8E95150AC8E50D5B
 	tape: replays as recorded, to step 138
 item	case 22: SweepMulti binormal vector
-	SweepMulti binormal vector result: port 412 lines, SHA-256 5E0470D2C32040F5; native 412 lines, SHA-256 D39D0F6BA88AF285
+	SweepMulti binormal vector result: port 412 lines, SHA-256 5FACA686AAB84ADD; native 412 lines, SHA-256 D39D0F6BA88AF285
 	tape: replays as recorded, to step 541

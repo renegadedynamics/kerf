@@ -158,10 +158,15 @@ public class CrowdedKnotPositionTests
             return;
         }
 
-        // Open (decision 3151): where a span is narrower than 1e7 units in the last place of its knots, the kernel evaluates
-        // it at too few representable parameters and its length is off: crowded at the end, 4e-7 of the position at k⁵
-        // (8e5 ulps), 1.2% of the length at k⁸ degree 9 (about 100 ulps). Crowded at 0 the parameters are dense and every
-        // case is held to the right answer
+        // Spans fewer than 1e7 ulps of their knots wide (crowded toward 1 or about 0.5) are measured from their start
+        // (decision 92101): the length is held to the same answer (before, 1.2% out at k⁸ degree 9 toward 1). This bar for a
+        // point, read at the knots, is tighter than the curve's resolution inside such spans; NarrowSpanLengthTests holds
+        // those points to the nearest parameter instead
+        var edge = ShapeFactory.FromCurve(spline).Value;
+        var curve = new Curve([edge]);
+        double total = s.Cumulative[^1], bar = Bar(s);
+        Assert.Equal(total, edge.Length, 1e-9 * total);
+        Assert.Equal(total, curve.Length, 1e-9 * total);
         double leastUlps = Enumerable.Range(1, s.Distinct.Length - 1).Min(i =>
             (s.Distinct[i] - s.Distinct[i - 1]) / (Math.BitIncrement(Math.Abs(s.Distinct[i])) - Math.Abs(s.Distinct[i])));
         if (leastUlps < 1e7)
@@ -170,11 +175,6 @@ public class CrowdedKnotPositionTests
             return;
         }
 
-        var edge = ShapeFactory.FromCurve(spline).Value;
-        var curve = new Curve([edge]);
-        double total = s.Cumulative[^1], bar = Bar(s);
-        Assert.Equal(total, edge.Length, 1e-9 * total);
-        Assert.Equal(total, curve.Length, 1e-9 * total);
         foreach (double f in Fractions)
         {
             var right = s.AtLength(f * total);

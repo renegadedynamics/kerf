@@ -21,7 +21,9 @@ public class FailuresAsDataTests
         Assert.Equal(ModelingDiagnostics.FilletFailed, r.Error!.Code);
         // Before: "the most that fits is 10" in the words only, and the layer's error named no edge
         var tooLarge = r.Diagnostics.Where(d => d.Code == FilletDiagnostics.TooLarge).ToList();
-        Assert.Equal(2, tooLarge.Count);
+        // Each once (lane TOL2): the kernel's one limit was listed twice, the same diagnostic, unless a warning or info came
+        // with the failure, which merged them
+        Assert.Single(tooLarge);
         Assert.All(tooLarge, d => Assert.True(d.TryGetValue(DiagnosticValue.Limit, out double most) && most == 10));
         Assert.Equal(12, r.Error.Shapes.Length);
         Assert.All(r.Error.Shapes, s => Assert.Equal(ShapeKind.Edge, s.Type));

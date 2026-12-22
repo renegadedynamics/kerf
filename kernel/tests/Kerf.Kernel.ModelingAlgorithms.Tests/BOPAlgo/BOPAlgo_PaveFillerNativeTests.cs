@@ -80,6 +80,25 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
         // b 40ba85166b950943 40ba8c4c5ba9a023 405c2f085fa6086c 400c52306e0ea000 c05bee41c99cfe5a 405c2f085fa6086c
         // c00d5d5036a86000 c05bee41c99cfe5a pbs [-1 433 382 40ba871db648334b 383 40ba8a2f22eefe79]
         ["79BAD940C9BD039B"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): case 441 occ/CrankArm.brep-box mode 1 line 568:",
+        // case 454 occ/Pump_Nut.brep-turn mode 0 line 1800: pave block 149's end vertex 483 becomes 484 at 4.27 for 4.44: an
+        // edge/face touch native's curve/surface extrema missed (lane GCS's nearer pairs) splits the edge there
+        ["FDE1E7B662F35533"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 454 occ/Pump_Nut.brep-turn mode 0 line 1800:",
+        // case 454 occ/Pump_Nut.brep-turn mode 1 line 1752: the same as mode 0's
+        ["23BC1B3D8FF83975"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 454 occ/Pump_Nut.brep-turn mode 1 line 1752:",
+        // case 451 occ/Ball.brep-turn mode 0 line 271:: the curve/surface extrema's nearer pair (lane GCS)
+        ["C371FE417E4D6440"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 451 occ/Ball.brep-turn mode 0 line 271:",
+        // case 451 occ/Ball.brep-turn mode 1 line 271:: the curve/surface extrema's nearer pair (lane GCS)
+        ["6E41E9E59904B9A1"] = "lane GCS's nearer pairs (fix/extcs-far-feet): case 451 occ/Ball.brep-turn mode 1 line 271:",
+        // case 425 random/box-cone-1 mode 0 line 59: native s 55 7 0 sub tol 3e825deafba5e6a2 p bfe56001cb47d2e6 3feccc1f28494e7f
+        // bfdc747d4c2c5c9c port s 55 7 0 sub tol 3e8262f819128994 p bfe56001cb47d2e6 3feccc1f28494e7f bfdc747d4c2c5c9c: the end
+        // vertex of a section edge OCCT states 1.36844e-7 and which lies 1.36854e-7 from the plane; the edge (line 77) and the
+        // curve (line 179) state 1.36991e-7 too (Case_425_differs_in_one_section_edges_tolerance_alone)
+        ["5B94A4415FC661E9"] = "lane KMU's covered section tolerances (fix/understated-made-tolerances): case 425 random/box-cone-1 mode 0 line 59:",
+        // case 425 random/box-cone-1 mode 1 line 59: native s 55 7 0 sub tol 3e825deafba5e6a2 p bfe56001cb47d2e6 3feccc1f28494e7f
+        // bfdc747d4c2c5c9c port s 55 7 0 sub tol 3e8262f819128994 p bfe56001cb47d2e6 3feccc1f28494e7f bfdc747d4c2c5c9c: the end
+        // vertex of a section edge OCCT states 1.36844e-7 and which lies 1.36854e-7 from the plane; the edge (line 77) and the
+        // curve (line 179) state 1.36991e-7 too (Case_425_differs_in_one_section_edges_tolerance_alone)
+        ["C96CA36A89C0BDC0"] = "lane KMU's covered section tolerances (fix/understated-made-tolerances): case 425 random/box-cone-1 mode 1 line 59:",
     };
 
     internal sealed record Case(int Id, string Name, string ShapesText, double Fuzzy, string[] Native);
@@ -279,6 +298,40 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
             output.WriteLine(aD);
         }
         KnownDifferences.Check(output, aDiffs, Known);
+    }
+
+    /// <summary>
+    /// Case 425's difference is one section edge's tolerance, on its curve, on the edge and on the end vertex it raises: those
+    /// three figures differ from native's and nothing else in the record, and with the section's tolerance stated as OCCT's
+    /// search finds it the whole record is native's.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Case_425_differs_in_one_section_edges_tolerance_alone(int theMode)
+    {
+        Case aCase = Cases.Value.Single(c => c.Id == 425);
+        using (global::Kerf.Engine.Approximation.SameParameterDeviation.NativeScope())
+        {
+            Assert.Equal(aCase.Native[theMode], Run(Arguments(aCase, theMode == 1), false, false, aCase.Fuzzy));
+        }
+        string[] aN = aCase.Native[theMode].Split('\n'), aP = Run(Arguments(aCase, theMode == 1), false, false, aCase.Fuzzy).Split('\n');
+        Assert.Equal(aN.Length, aP.Length);
+        List<string> aMoved = [];
+        for (int i = 0; i < aN.Length; ++i)
+        {
+            string[] aTN = aN[i].Split(' '), aTP = aP[i].Split(' ');
+            Assert.Equal(aTN.Length, aTP.Length);
+            for (int j = 0; j < aTN.Length; ++j)
+            {
+                if (aTN[j] != aTP[j])
+                {
+                    aMoved.Add($"{i + 1}: {aTN[j]} {aTP[j]}");
+                }
+            }
+        }
+        Assert.Equal(["59: 3e825deafba5e6a2 3e8262f819128994", "77: 3e825deafaabf911 3e8262f818189c03", "179: 3e825deafaabf911 3e8262f818189c03"],
+                     aMoved);
     }
 
     private static string Text(NCollection_List<Shape> theArgs)

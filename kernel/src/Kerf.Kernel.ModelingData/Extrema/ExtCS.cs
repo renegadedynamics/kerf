@@ -120,6 +120,7 @@ internal class ExtCS
         _pOnS.Clear();
         _pOnC.Clear();
         _sqDist.Clear();
+        _added.Clear();
         int i, j;
         int nbT, nbU, nbV;
         nbT = 12;
@@ -242,7 +243,10 @@ internal class ExtCS
                             ps = ext.PointOnSurface(i);
                             T = pc.Parameter();
                             ps.Parameter(out double u, out double v);
-                            AddSolution(c, T, u, v, pc.Value(), ps.Value(), ext.SquareDistance(i));
+                            if (AddSolution(c, T, u, v, pc.Value(), ps.Value(), ext.SquareDistance(i)) && i > ext.ExtCount - ext.AddedCount)
+                            {
+                                _added.Add(_sqDist.Length());
+                            }
                         }
                     }
                     return;
@@ -445,7 +449,10 @@ internal class ExtCS
                 ps = ext2.PointOnSurface(i);
                 t = pc.Parameter();
                 ps.Parameter(out u, out v);
-                AddSolution(c, t, u, v, pc.Value(), ps.Value(), ext2.SquareDistance(i));
+                if (AddSolution(c, t, u, v, pc.Value(), ps.Value(), ext2.SquareDistance(i)) && i > ext2.ExtCount - ext2.AddedCount)
+                {
+                    _added.Add(_sqDist.Length());
+                }
             }
 
             // Add sharp points
@@ -584,6 +591,15 @@ internal class ExtCS
         p1 = _pOnC.Value(n);
         p2 = _pOnS.Value(n);
     }
+
+    // Kerf (decision 96201): the indices of the extrema the sampled search added after OCCT's (GenExtCS.RecoverNearest)
+    private readonly List<int> _added = [];
+
+    /// <summary>
+    /// Kerf (decision 96201): whether the Nth extremum is one the sampled search added after OCCT's, nearer than all of
+    /// them; for a caller that reads the extrema only to pick a point of a contact it already has (EdgeFace.CheckTouch).
+    /// </summary>
+    internal bool IsAdded(int n) => _added.Contains(n);
 
     private bool AddSolution(CurveAdaptorBase curve,
                              double aT,

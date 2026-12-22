@@ -3460,6 +3460,192 @@ public sealed partial class BSplineSurface : BoundedSurface
         return copy;
     }
 
+    /// <summary>
+    /// Kerf (decision 95701): whether <paramref name="other"/>, whose breakpoints are among this surface's knots, is
+    /// this surface on its bounds: on the patches the conversion can change (in each direction made periodic, the spans
+    /// of <see cref="PeriodicAgreement.Spans"/> by every span of the other direction), at (2·UDegree + 1) by
+    /// (2·VDegree + 1) Chebyshev points, the two lie within <paramref name="tolerance"/> (plus the rounding of the
+    /// poles' size); the bound between the points is <see cref="PeriodicAgreement"/>'s, in each direction. SetUPeriodic and SetVPeriodic drop the last row of poles
+    /// and let the first stand in for it: a surface closed with its end rows' weights in another ratio (a loft joined
+    /// round its loop) becomes another surface.
+    /// </summary>
+    internal bool AgreesWith(Surface other, double tolerance, bool sampledOnly = false)
+    {
+        double size = 0;
+        for (int i = _poles.LowerRow(); i <= _poles.UpperRow(); i++)
+        {
+            for (int j = _poles.LowerCol(); j <= _poles.UpperCol(); j++)
+            {
+                Point3D p = _poles[i, j];
+                size = Math.Max(size, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+            }
+        }
+        double allowed = tolerance + 1.0e-14 * size;
+        // the patches a periodic form in U can change, then those one in V can (a form periodic in both is checked on
+        // both sets); every patch along the other direction
+        int uSamples = PeriodicAgreement.Count(_uDeg), vSamples = PeriodicAgreement.Count(_vDeg);
+        int fu = FirstUKnotIndex(), lu = LastUKnotIndex(), fv = FirstVKnotIndex(), lv = LastVKnotIndex();
+        bool uChanged = other is not BSplineSurface ob || ob.IsUPeriodic != IsUPeriodic;
+        bool vChanged = other is not BSplineSurface ob2 || ob2.IsVPeriodic != IsVPeriodic;
+        // a direction clamped at both ends is decided exactly from its end rows (SameOnceClampedEndsJoin); the
+        // sampled test is the fallback
+        return (!uChanged || (sampledOnly ? false : SameOnceClampedEndsJoin(true, tolerance))
+                          || Agree(PeriodicAgreement.Spans(fu, lu, _uDeg), Enumerable.Range(fv, lv - fv)))
+            && (!vChanged || (sampledOnly ? false : SameOnceClampedEndsJoin(false, tolerance))
+                          || Agree(Enumerable.Range(fu, lu - fu), PeriodicAgreement.Spans(fv, lv, _vDeg)));
+
+        bool Agree(IEnumerable<int> uSpans, IEnumerable<int> vSpans)
+        {
+            int[] vs = vSpans.ToArray();
+            foreach (int ku in uSpans)
+            {
+                double u0 = _uKnots[ku], u1 = _uKnots[ku + 1];
+                foreach (int kv in vs)
+                {
+                    double v0 = _vKnots[kv], v1 = _vKnots[kv + 1];
+                    for (int su = 0; su < uSamples; su++)
+                    {
+                        double u = PeriodicAgreement.Point(u0, u1, su, uSamples);
+                        for (int sv = 0; sv < vSamples; sv++)
+                        {
+                            double v = PeriodicAgreement.Point(v0, v1, sv, vSamples);
+                            if (EvalD0(u, v).DistanceSquaredTo(other.EvalD0(u, v)) > allowed * allowed)
+                            {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 95701): the exact test for a direction clamped at both ends (multiplicity degree + 1), not
+    /// periodic: made periodic in it the surface is the same, to within <paramref name="tolerance"/>, where its last
+    /// row's weights are its first row's, exactly, and each pole of the last row lies within
+    /// <paramref name="tolerance"/> of the first row's. SetUPeriodic (SetVPeriodic) keeps the knots and poles and lowers
+    /// the end multiplicities to the degree, so on the bounds the only change is that the first row stands in for the
+    /// last; with the weights equal row by row, every isoline across moves by at most its pair's distance. False
+    /// decides nothing (the sampled test does).
+    /// </summary>
+    internal bool SameOnceClampedEndsJoin(bool inU, double tolerance)
+    {
+        NCollection_Array1<int> mults = inU ? _uMults : _vMults;
+        int deg = inU ? _uDeg : _vDeg;
+        if ((inU ? _uPeriodic : _vPeriodic) || mults[mults.Lower()] != deg + 1 || mults[mults.Upper()] != deg + 1)
+        {
+            return false;
+        }
+        int n = inU ? _poles.ColLength() : _poles.RowLength();
+        int m = inU ? _poles.RowLength() : _poles.ColLength();
+        for (int j = 1; j <= m; j++)
+        {
+            (int i1, int j1, int i2, int j2) = inU ? (1, j, n, j) : (j, 1, j, n);
+            if (Weight(i1, j1) != Weight(i2, j2) || Pole(i1, j1).DistanceSquaredTo(Pole(i2, j2)) > tolerance * tolerance)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Kerf (decision 96801): a bound on how far apart the isolines at the two ends of the bounds in U
+    /// (<paramref name="inU"/>) or V lie, from their poles and weights alone. <see cref="IsUClosed"/> (OCCT's) asks the
+    /// two isolines' weights to be the same to the last place, so a surface closed with its end rows' weights in another
+    /// ratio (a circle reparametrised, a loft joined round its loop) isn't closed by it, though its ends are the same
+    /// curve. The isolines share the other direction's knots and degree: poles P and P', weights w and w' = r·w. Each is
+    /// a convex combination of its poles, with coefficients a = N·w / Σ N·w and a' = N·w' / Σ N·w', whose ratio a'/a lies
+    /// between rmin/rmax and rmax/rmin; so |C' − C| ≤ |Σ a'·(P' − P)| + |Σ (a' − a)·(P − Q)| ≤ max |P' − P| +
+    /// (rmax/rmin − 1)·max |P − Q|, for any point Q (here the centre of the poles' box), since Σ (a' − a) = 0. Where the
+    /// weights are in one ratio (r the same for every pole) the second term is 0 but for rounding. Not periodic in that
+    /// direction (where it is the bound is 0); positive infinity where a weight isn't positive.
+    /// </summary>
+    internal double EndIsolinesApart(bool inU)
+    {
+        if (inU ? _uPeriodic : _vPeriodic)
+        {
+            return 0;
+        }
+
+        bool rational = _uRational || _vRational;
+        NCollection_Array1<int> mults = inU ? _uMults : _vMults;
+        int deg = inU ? _uDeg : _vDeg;
+        // Kerf (decision 99003): clamped at both ends, the end isolines' poles and weights are the end rows', exactly, and
+        // the bound is computed upward from them (every distance γ_4 over, the ratios outward), so it bounds the exact
+        // distance, not only to nearest; otherwise the isolines are read by SurfaceBSplSLib.Iso, whose de Boor steps round
+        if (mults[mults.Lower()] == deg + 1 && mults[mults.Upper()] == deg + 1)
+        {
+            return EndRowsApart(inU, rational);
+        }
+
+        ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        int n = inU ? _poles.RowLength() : _poles.ColLength();
+        var p1 = new NCollection_Array1<Point3D>(1, n);
+        var p2 = new NCollection_Array1<Point3D>(1, n);
+        var w1 = new NCollection_Array1<double>(1, n);
+        var w2 = new NCollection_Array1<double>(1, n);
+        NCollection_Array2<double>? weights = rational ? InternalWeights() : SurfaceBSplSLib.NoWeights();
+        NCollection_Array1<double> flat = inU ? _uFlatKnots : _vFlatKnots;
+        SurfaceBSplSLib.Iso(inU ? u1 : v1, inU, _poles, weights, flat, global::Kerf.Engine.Geometry.Splines.BSplCLib.NoMults(), deg, false, p1, w1);
+        SurfaceBSplSLib.Iso(inU ? u2 : v2, inU, _poles, weights, flat, global::Kerf.Engine.Geometry.Splines.BSplCLib.NoMults(), deg, false, p2, w2);
+        return Apart(n, j => (p1[j], w1[j]), j => (p2[j], w2[j]), rational);
+    }
+
+    // Decision 99003: the bound from the end rows themselves (a clamped direction's end isolines' poles and weights)
+    private double EndRowsApart(bool inU, bool rational)
+    {
+        int nEnd = inU ? _poles.ColLength() : _poles.RowLength();
+        int n = inU ? _poles.RowLength() : _poles.ColLength();
+        return Apart(n,
+                     j => inU ? (Pole(1, j), rational ? Weight(1, j) : 1) : (Pole(j, 1), rational ? Weight(j, 1) : 1),
+                     j => inU ? (Pole(nEnd, j), rational ? Weight(nEnd, j) : 1) : (Pole(j, nEnd), rational ? Weight(j, nEnd) : 1),
+                     rational);
+    }
+
+    // The bound of EndIsolinesApart over two isolines' poles and weights (j from 1 to n), each step upward (decision
+    // 99003): max |P' − P| and |P − Q| each γ_4 over their computed lengths (three differences, squares, two sums, a root),
+    // rmax/rmin from the ratios rounded outward, so the bound is never under the exact one for the poles as stored
+    private static double Apart(int n, Func<int, (Point3D P, double W)> first, Func<int, (Point3D P, double W)> second, bool rational)
+    {
+        double apart = 0, rmin = double.PositiveInfinity, rmax = 0;
+        double xmin = double.PositiveInfinity, ymin = double.PositiveInfinity, zmin = double.PositiveInfinity;
+        double xmax = double.NegativeInfinity, ymax = double.NegativeInfinity, zmax = double.NegativeInfinity;
+        double grow = 1 + Kerf.Engine.Numerics.ProofRounding.Gamma(4);
+        for (int j = 1; j <= n; j++)
+        {
+            var (p, wa) = first(j);
+            var (q, wb) = second(j);
+            apart = Math.Max(apart, Kerf.Engine.Numerics.ProofRounding.MulUp(p.DistanceTo(q), grow));
+            xmin = Math.Min(xmin, p.X); ymin = Math.Min(ymin, p.Y); zmin = Math.Min(zmin, p.Z);
+            xmax = Math.Max(xmax, p.X); ymax = Math.Max(ymax, p.Y); zmax = Math.Max(zmax, p.Z);
+            if (rational)
+            {
+                if (!(wa > 0) || !(wb > 0) || !double.IsFinite(wa) || !double.IsFinite(wb))
+                {
+                    return double.PositiveInfinity;
+                }
+
+                rmin = Math.Min(rmin, Kerf.Engine.Numerics.ProofRounding.Down(wb / wa));
+                rmax = Math.Max(rmax, Kerf.Engine.Numerics.ProofRounding.DivUp(wb, wa));
+            }
+        }
+        if (!rational)
+        {
+            return apart;
+        }
+        var centre = new Point3D((xmin + xmax) / 2, (ymin + ymax) / 2, (zmin + zmax) / 2);
+        double radius = 0;
+        for (int j = 1; j <= n; j++)
+        {
+            radius = Math.Max(radius, Kerf.Engine.Numerics.ProofRounding.MulUp(first(j).P.DistanceTo(centre), grow));
+        }
+        double spread = Kerf.Engine.Numerics.ProofRounding.Up(Kerf.Engine.Numerics.ProofRounding.DivUp(rmax, rmin) - 1);
+        return Kerf.Engine.Numerics.ProofRounding.AddUp(apart, Kerf.Engine.Numerics.ProofRounding.MulUp(Math.Max(0, spread), radius));
+    }
+
     /// <summary>A copy made U-periodic (see <see cref="SetUPeriodic"/>).</summary>
     public BSplineSurface WithUPeriodic()
     {

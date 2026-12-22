@@ -774,7 +774,9 @@ public class OperationsGenericTests
         // An up direction holds the section's attitude to it instead of letting it follow the path's own turning. The
         // minimal-twist frame keeps the section square to the path, so it holds the section's area times the path's length;
         // the up direction keeps the tilt to the vertical the section has at the start, which this path's slope leaves
-        // behind, so it holds less: 31.0687 against 31.3825 (kernel decision 3383)
+        // behind, so it holds less: 31.0693 against 31.3825 (kernel decision 3383). Closed: the section's area times the
+        // integral of its normal (carried rigidly in the sweep's frames, 8192 of them) along the path, 31.0693211; fitted to
+        // 1e-5 (decision 93201, placeholder) the sweep holds 31.069325, to 1e-4 it held 31.06866
         var path = new Spline([new Point3D(0, 0, 0), new Point3D(5, 3, 5), new Point3D(10, 0, 10)]).Edge;
         var section = Frame3D.At(new Point3D(0, 0, 0), zDirection: path.TangentAt(0)) * new Rectangle(2, 1);
 
@@ -782,7 +784,7 @@ public class OperationsGenericTests
         var up = Sweep(section, path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) }).Value.Shape;
 
         Check.AlmostEqual(2 * path.Length, following.Volume, 3);
-        Check.AlmostEqual(31.0687, up.Volume, 3);
+        Assert.Equal(31.0693211, up.Volume, 1e-5);
         Assert.True(up.Volume < 2 * path.Length - 0.3);
         Assert.False(following.Vertices().Select(v => v.Center()).Zip(up.Vertices().Select(v => v.Center())).All(p => p.First.DistanceTo(p.Second) < 1e-3));
     }

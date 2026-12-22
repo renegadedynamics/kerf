@@ -279,6 +279,17 @@ public class Draft7GNativeTests(ITestOutputHelper output)
                 continue;
             }
 
+            // Attributed (decision 92701): native's GeomFill_Sweep makes a line section that starts on the sweep's axis (the
+            // vee's apex on the circle spine's axis) a cone whose reference direction is a vector of length zero, and throws
+            // (gp_Ax3); the port puts the cone's apex there, and the evolved goes on to fail later, not done, as loud
+            if (w[0] == "EVOL" && aHead.Contains("circle-spine vee-profile", StringComparison.Ordinal)
+                && aNative.Count == 1 && aNative[0].Head == "THROW Standard_ConstructionError")
+            {
+                Assert.Equal("DONE 0", Assert.Single(aPort).Head);
+                aTally.Attributed++;
+                continue;
+            }
+
             // native's records against the port's: the same keywords, statuses and results
             int aCount = Math.Min(aNative.Count, aPort.Count);
             if (aNative.Count > 0 && aNative[^1].Head.StartsWith("THROW", StringComparison.Ordinal)

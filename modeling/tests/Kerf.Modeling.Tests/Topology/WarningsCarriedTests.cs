@@ -45,7 +45,9 @@ public class WarningsCarriedTests
         return Importers.ImportStl(Stl(corners)).Value;
     }
 
-    private static (Shape Part, Shape Tool) Thread() => BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
+    // OCCT #1629's thread with its groove's faces stating OCCT's 1e-7, whose cut is wrong at first and made again (stating
+    // their fit's error, kernel decision 93202, placeholder, it's right at once and warns of nothing)
+    private static (Shape Part, Shape Tool) Thread() => BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, asOcctStatesIt: true);
 
     private static readonly ModelLoftOptions Throughout = new() { Pairing = LoftPairing.ArcLengthThroughout };
 

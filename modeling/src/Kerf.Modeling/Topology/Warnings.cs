@@ -126,6 +126,24 @@ public sealed class WarningHistory
 }
 
 /// <summary>
+/// A step, as the assurances it makes remember it (decision 98601): whether an object a step returns was made by a step
+/// inside it (<see cref="IsWithin"/>) or taken in.
+/// </summary>
+internal sealed class StepToken(StepToken? parent)
+{
+    internal StepToken? Parent { get; } = parent;
+
+    /// <summary>Whether this is <paramref name="step"/> or a step inside it.</summary>
+    internal bool IsWithin(StepToken step)
+    {
+        for (var t = this; t is not null; t = t.Parent)
+            if (ReferenceEquals(t, step))
+                return true;
+        return false;
+    }
+}
+
+/// <summary>
 /// Where the layer's warnings go as they are raised: to the step running, which puts them on what it makes
 /// (<see cref="ModelShape.WarningHistory"/>) and, where it returns a <see cref="Result{T}"/>, on that result. A step's
 /// collector follows its thread and async flow, so steps running at once on other threads keep their own.
@@ -203,6 +221,33 @@ internal static class WarningLog
     }
 
     /// <summary>
+    /// Notes that the step running took in an object whose assurance is <paramref name="assurance"/>, so what the step makes
+    /// counts it among its inputs' (decision 98601): called as an object's shape is read.
+    /// </summary>
+    internal static void ReadAssurance(ShapeAssurance assurance)
+    {
+        if (Collector.Live(Current.Value) is { } step)
+            step.AddAssuranceInput(assurance);
+    }
+
+    /// <summary>
+    /// States something about the shape the innermost step running makes (<see cref="Assured"/>, decision 98601); lost where
+    /// no step runs.
+    /// </summary>
+    internal static void State(Action<AssuranceStatements> statement)
+    {
+        if (Collector.Live(Current.Value) is { } step)
+            step.State(statement);
+    }
+
+    /// <summary>
+    /// The refusal of <paramref name="made"/> where the assurance options in force require more than its class, or null:
+    /// asked as a step ends, of the outermost step only (decision 98601).
+    /// </summary>
+    internal static Diagnostic? RequiredRefusal(object? made) =>
+        Collector.Live(Current.Value) is null ? AssuranceOptions.Refusal(made) : null;
+
+    /// <summary>
     /// Notes that the step running took in <paramref name="tagged"/>, an object with tags or made from tagged ones, so what
     /// the step makes knows it (decision 3402): called as its shape is read.
     /// </summary>
@@ -229,6 +274,9 @@ internal static class WarningLog
             : Failures.Failed(errors);
     }
 
+    /// <summary>The step running's token, or null where none runs.</summary>
+    internal static StepToken? CurrentToken => Collector.Live(Current.Value)?.Token;
+
     /// <summary>Whether a step is running to carry a warning raised now.</summary>
     internal static bool IsCarried => Collector.Live(Current.Value) is not null;
 
@@ -247,6 +295,10 @@ internal static class WarningLog
         private readonly List<WarningHistory> _inputs = [];
         // The tagged objects taken in, each once (by reference)
         private List<ModelShape>? _tagged;
+        // What the step stated about what it makes, and the assurances of the objects it took in, each once (decision 98601)
+        private AssuranceStatements? _stated;
+        private List<ShapeAssurance>? _assuranceInputs;
+        private HashSet<ShapeAssurance>? _assuranceSeen;
         private bool _handOn;
         // A trial kept (Stands): its warnings must reach a step round it
         private bool _stands;
@@ -257,9 +309,13 @@ internal static class WarningLog
         {
             Parent = parent;
             _handOn = handOn;
+            Token = new StepToken(parent?.Token);
         }
 
         internal Collector? Parent { get; }
+
+        /// <summary>This step among the steps round it, kept by the assurances it makes (decision 98601), small and holding nothing else.</summary>
+        internal StepToken Token { get; }
 
         /// <summary>The innermost collector from <paramref name="collector"/> out that hasn't ended.</summary>
         internal static Collector? Live(Collector? collector)
@@ -364,6 +420,40 @@ internal static class WarningLog
             }
         }
 
+        /// <summary>What the step stated so far (a copy), or null where it stated nothing.</summary>
+        internal AssuranceStatements? Stated
+        {
+            get
+            {
+                lock (_raised)
+                    return _stated?.Copy();
+            }
+        }
+
+        /// <summary>The assurances of the objects taken in so far, each once, in the order taken in.</summary>
+        internal IReadOnlyList<ShapeAssurance> AssuranceInputs
+        {
+            get
+            {
+                lock (_raised)
+                    return _assuranceInputs is null ? [] : [.. _assuranceInputs];
+            }
+        }
+
+        internal void State(Action<AssuranceStatements> statement)
+        {
+            lock (_raised)
+                if (!_ended)
+                    statement(_stated ??= new AssuranceStatements());
+        }
+
+        internal void AddAssuranceInput(ShapeAssurance assurance)
+        {
+            lock (_raised)
+                if (!_ended && (_assuranceSeen ??= new(ReferenceEqualityComparer.Instance)).Add(assurance))
+                    (_assuranceInputs ??= []).Add(assurance);
+        }
+
         internal void AddTagged(ModelShape tagged)
         {
             lock (_raised)
@@ -387,6 +477,7 @@ internal static class WarningLog
             List<Diagnostic> raised;
             List<WarningHistory> inputs;
             List<ModelShape>? tagged;
+            List<ShapeAssurance>? assurances;
             lock (_raised)
             {
                 if (_ended)
@@ -395,6 +486,7 @@ internal static class WarningLog
                 raised = [.. _raised];
                 inputs = [.. _inputs];
                 tagged = _tagged is null ? null : [.. _tagged];
+                assurances = _assuranceInputs is null ? null : [.. _assuranceInputs];
             }
             Ended(this);
             if (_stands && NeedAttention(raised) && Live(Parent) is null)
@@ -405,6 +497,9 @@ internal static class WarningLog
                     outer.Add(warning);
                 foreach (var input in inputs)
                     outer.AddInput(input);
+                // The objects taken in are the outer step's too; what this step stated is its own object's, not handed on
+                foreach (var assurance in assurances ?? [])
+                    outer.AddAssuranceInput(assurance);
             }
             // Tagged objects are handed on even from a trial: what the step makes may come of them, and saying so can only
             // refuse a tag, never give a wrong one

@@ -238,6 +238,11 @@ internal partial class FilletBuilderBase
         double tolget3d = 0.0, tolget2d = 0.0, tolaux = 0.0, tolC1 = 0.0, tolcheck = 0.0;
         double tolC2 = 0.0;
         approx.TolReached(out tolget3d, out tolget2d);
+        // Kerf (decision 93202, placeholder): the error the fit reached is against the sections it was fitted to, each solved
+        // only to the approximation tolerance, so the surface is stated that much further from the true blend (its contact curves keep OCCT's tolerances, which its
+        // checks of them use). OCCT states the
+        // fit's error alone, which a cylinder-to-cylinder round fitted to 1e-6 was off by 1.8 times (6.3e-7 stated, 1.1e-6 off)
+        double stated = tolget3d + _tolapp3d;
         tolaux = approx.TolCurveOnSurf(1);
         tolC1 = tolget3d + tolaux;
         if (s2 is not null)
@@ -310,7 +315,7 @@ internal partial class FilletBuilderBase
             surf.SetPole(surf.UControlPointCount, surf.VControlPointCount, p22);
         }
 
-        data.ChangeSurf(dStr.AddSurface(new DsSurface(surf, tolget3d)));
+        data.ChangeSurf(dStr.AddSurface(new DsSurface(surf, stated)));
 
         double uFirst = 0.0, uLast = 0.0, vFirst = 0.0, vLast = 0.0, pppdeb = 0.0, pppfin = 0.0;
         surf.ParameterBounds(out uFirst, out uLast, out vFirst, out vLast);

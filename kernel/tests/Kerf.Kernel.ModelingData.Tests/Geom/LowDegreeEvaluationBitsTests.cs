@@ -61,7 +61,7 @@ public class LowDegreeEvaluationBitsTests
     private Point3D P() => new(20 * Next() - 10, 20 * Next() - 10, 20 * Next() - 10);
 
     // 10^(spread * random), by square roots and products alone, which round alike on every platform: Math.Pow's last bit is
-    // the C runtime's (kernel/docs/ci.md), and it gave Linux other weights, so another hash (decision 3429). (A spread of -1,
+    // the C runtime's (kernel/docs/ci.md), and it gave Linux other weights, so another hash (decision 99702). (A spread of -1,
     // not rational, takes its random number too)
     private double W(double spread)
     {

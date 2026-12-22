@@ -92,14 +92,17 @@ internal static class ShapeTransforms
             ? transform
             : throw new InvalidOperationException($"A transformation of the shape keeps its geometry, so it must be rigid; this one scales by {transform.ScaleFactor}.");
 
-    internal static Shape ToSplines(Shape shape, int degree, double tolerance, bool nurbs)
+    internal static Shape ToSplines(Shape shape, int degree, double? tolerance, bool nurbs)
     {
         if (TopoUtil.IsNothing(shape))
             throw new InvalidOperationException("Cannot approximate an empty shape");
+        // The tolerance given, or the fit rule's for the shape (decision 97807, the review of TOL's F7: ModelingTolerances.Curve,
+        // 1e-5 of the shape's size, at least 1e-6; 1e-3 whatever the size before)
+        double fit = tolerance ?? FitDefault(shape);
         var options = new BSplineApproximationOptions
         {
-            Tolerance3D = tolerance,
-            Tolerance2D = tolerance,
+            Tolerance3D = fit,
+            Tolerance2D = fit,
             MaxDegree = degree,
             MaxSegments = 1,
             Continuity3D = Continuity.C0,
@@ -108,6 +111,13 @@ internal static class ShapeTransforms
             Polynomial = !nurbs,
         };
         return Failures.Get(shape.ApproximateBSplines(options), () => "approximate as splines").Shape;
+    }
+
+    // The fit rule's tolerance for a shape approximated as splines, stated as a default is (decision 97803)
+    private static double FitDefault(Shape shape)
+    {
+        var (size, extent) = ToleranceSizes.Of(shape);
+        return ToleranceSizes.Applied(null, ModelingTolerances.Current.Curve, "spline approximation", size, double.PositiveInfinity, extent, state: false).Value;
     }
 
     /// <summary>The shape cleaned (best effort: on failure the uncleaned shape is still usable), and the kernel's record.</summary>
@@ -227,8 +237,8 @@ public static class ShapeOperations
         /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type.</summary>
         public T TransformShape(GeneralTransform3D matrix) => shape.IsEmpty ? shape : shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.TransformShape(shape.AsShape(), matrix)));
 
-        /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults.</summary>
-        public T ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.ToSplines(shape.AsShape(), degree, tolerance, nurbs)));
+        /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults. A null <paramref name="tolerance"/>, the default, is the fit rule's for the shape (<see cref="ModelingTolerances.Curve"/>, decision 97807: 1e-5 of its size, at least 1e-6; 1e-3 before 0.13).</summary>
+        public T ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.ToSplines(shape.AsShape(), degree, tolerance, nurbs)));
 
         /// <summary>A copy with its placement's origin replaced, its turn kept (build123d's <c>position</c> setter).</summary>
         public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.Located(shape.Placement.WithOrigin(position));
@@ -271,7 +281,12 @@ public static partial class ModelShapeOperations
     {
         // Placed somewhere else: a copy that may be used beside the original, so its sub-shapes are told apart from the
         // original's (decision 2759, round 4), and the positions it keeps moved with it (decision 3120)
-        private T MovedAs(Shape result, in Transform3D delta) => (T)shape.Placed(result).AsMovedCopy().MovedSinceBuilt(delta);
+        // A placement that scales leaves no figure true: the copy states nothing, Unverified (decision 98601, round 3)
+        private T MovedAs(Shape result, in Transform3D delta)
+        {
+            var moved = shape.Placed(result).AsMovedCopy().MovedSinceBuilt(delta);
+            return (T)(Math.Abs(Math.Abs(delta.ScaleFactor) - 1) > 1e-12 ? moved.WithAssurance(null) : moved);
+        }
 
         // Placed at a placement in the absolute sense: moved by the difference from where it is
         private T LocatedAs(Placement placement) =>
@@ -415,7 +430,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public Part ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (Part)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public Part ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (Part)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 
     extension(Sketch shape)
@@ -447,7 +462,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public Sketch ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (Sketch)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public Sketch ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (Sketch)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 
     extension(Curve shape)
@@ -479,7 +494,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public Curve ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (Curve)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public Curve ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (Curve)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 
     extension(Assembly shape)
@@ -511,7 +526,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public Assembly ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (Assembly)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public Assembly ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (Assembly)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 
     extension(ModelShape shape)
@@ -543,7 +558,7 @@ public static partial class ModelShapeOperations
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
-        public ModelShape ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => (ModelShape)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
+        public ModelShape ToSplines(int degree = 3, double? tolerance = null, bool nurbs = false) => (ModelShape)ModelShapeTransforms.Splines(shape, degree, tolerance, nurbs);
     }
 }
 
@@ -560,8 +575,12 @@ internal static class ModelShapeTransforms
     {
         if (shape.IsEmpty)
             return shape;
-        // A step (decision 3032): what the transformation warns of is the copy's
-        return Failures.Step(() => AppliedCore(shape, transformation, toBase: false));
+        // A step (decision 3032): what the transformation warns of is the copy's; it keeps the object's assurance (98601)
+        return Failures.Step(() =>
+        {
+            Assured.Keeps();
+            return AppliedCore(shape, transformation, toBase: false);
+        });
     }
 
     internal static ModelShape Scaled(ModelShape shape, double factor, Point3D? center)
@@ -569,16 +588,25 @@ internal static class ModelShapeTransforms
         if (shape.IsEmpty)
             return shape.AsBaseKind();
         var scale = ShapeTransforms.ScaleAbout(center ?? shape.Placement.Origin, factor);
-        return Failures.Step(() => AppliedCore(shape, scale, toBase: true));
+        // A uniform scale keeps the geometry's kind and exactness: the object's assurance stands (decision 98601)
+        return Failures.Step(() =>
+        {
+            Assured.Keeps();
+            // Its figures and tolerances scale with it (AppliedCore, each child of an assembly too); its verified result is
+            // the original's, not this copy's (rounds 3 and 4)
+            return AppliedCore(shape, scale, toBase: true);
+        });
     }
 
     internal static ModelShape Scaled(ModelShape shape, Vector3D factors, Point3D? center) =>
-        shape.IsEmpty ? shape.AsBaseKind() : Matrix(shape, ShapeTransforms.ScaleMatrix(shape.Shape, factors, center ?? shape.Placement.Origin), keepTypes: false);
+        // The same factor along every axis is a uniform scale, as Scaled(k) (round 4)
+        factors.X == factors.Y && factors.Y == factors.Z ? Scaled(shape, factors.X, center)
+        : shape.IsEmpty ? shape.AsBaseKind() : Matrix(shape, ShapeTransforms.ScaleMatrix(shape.Shape, factors, center ?? shape.Placement.Origin), keepTypes: false);
 
     internal static ModelShape Matrix(ModelShape shape, GeneralTransform3D matrix, bool keepTypes) =>
         shape.IsEmpty ? shape.AsBaseKind() : Failures.Step(() => MatrixCore(shape, matrix, keepTypes));
 
-    internal static ModelShape Splines(ModelShape shape, int degree, double tolerance, bool nurbs) =>
+    internal static ModelShape Splines(ModelShape shape, int degree, double? tolerance, bool nurbs) =>
         // The record and lineage name sub-shapes this copy doesn't have, so kept they would answer wrongly
         Failures.Step(() => SplinesCore(shape, degree, tolerance, nurbs));
 
@@ -588,6 +616,9 @@ internal static class ModelShapeTransforms
         {
             var local = Local(assembly, transformation);
             var rebuilt = Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase));
+            // The assembly's own assurance scaled as its children's are (round 4)
+            if (Math.Abs(Math.Abs(transformation.ScaleFactor) - 1) > 1e-12)
+                rebuilt = (Assembly)rebuilt.WithAssurance(assembly.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
             // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 3120);
             // AsBaseKind clears it after one that isn't
             return toBase ? rebuilt.AsBaseKind() : rebuilt.MovedSinceBuilt(transformation);
@@ -595,7 +626,7 @@ internal static class ModelShapeTransforms
         var built = ShapeTransforms.Apply(shape.Shape, transformation);
         ModelShape result;
         if (shape.History is null && shape.Lineage is null)
-            result = shape.Rewrapped(built.Shape);
+            result = shape.Rewrapped(built.Shape, rigid: true);
         else
         {
             // The same step, moved: its record and who made what, carried through what the transformation did
@@ -603,6 +634,9 @@ internal static class ModelShapeTransforms
             var record = shape.History is { } before ? ShapeTransforms.ThroughTransform(before, moved) : null;
             result = shape.ThroughStep(TopoUtil.Downcast(built.Shape), record, moved, copies: true);
         }
+        // A scale carries the object's figures and tolerances scaled, never as they were (rounds 3 and 4)
+        if (Math.Abs(Math.Abs(transformation.ScaleFactor) - 1) > 1e-12)
+            result = result.WithAssurance(shape.AssuranceHeld?.Scaled(Math.Abs(transformation.ScaleFactor), transformation));
         return toBase ? result.AsBaseKind() : result.MovedSinceBuilt(transformation);
     }
 
@@ -618,7 +652,7 @@ internal static class ModelShapeTransforms
         return shape.Rewrapped(made).AsBaseKind();
     }
 
-    private static ModelShape SplinesCore(ModelShape shape, int degree, double tolerance, bool nurbs)
+    private static ModelShape SplinesCore(ModelShape shape, int degree, double? tolerance, bool nurbs)
     {
         if (shape is Assembly { Children.Count: > 0 } assembly)
             return Rebuilt(assembly, c => c.IsEmpty ? c.AsBaseKind() : SplinesCore(c, degree, tolerance, nurbs)).AsBaseKind();

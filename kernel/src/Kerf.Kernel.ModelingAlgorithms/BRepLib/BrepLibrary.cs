@@ -361,6 +361,13 @@ internal static partial class BrepLibrary
                 {
                     return false;
                 }
+                // Kerf (lane KMU, decision 99504): OCCT's patch states the tolerance asked of the fit, whatever the fit
+                // reached (a fit cut at its degree or its segments ends further off, and the edge with one curve on a surface
+                // is then flagged same-parameter at the tolerance asked). The curve made is measured against the curve on
+                // the surface on every span (decision 97001) and stated with the house margin where it lies further
+                max_deviation = global::Kerf.Engine.Approximation.SameParameterDeviation.Covering(
+                    max_deviation,
+                    global::Kerf.Engine.Approximation.SameParameterDeviation.Of(new CurveAdaptor(newCurvePtr, f, l), anAdaptor3dCurve2dPtr, anAdaptor3dSurfacePtr, f, l));
                 b.UpdateEdge(anEdge, newCurvePtr, L[0], max_deviation);
                 if (jj == 1)
                 {
@@ -1606,7 +1613,11 @@ internal static partial class BrepLibrary
                         else if (sameP.IsDone)
                         {
                             double tolreached = sameP.TolReached();
-                            if (tolreached <= error)
+                            // Kerf (decision 97001): Approx_SameParameter's result or the curve given, chosen by the sampled
+                            // figures as OCCT chooses (the result's 45 points against ComputeTol's 23); the one kept is
+                            // stated by its distance as measured on every knot span where the samples fall short
+                            double errorCovered = Covering(error, hc, hc2d, hs, f3d, l3d);
+                            if (sameP.SampledTolReached() <= error)
                             {
                                 curPC = sameP.InternalCurve2d();
                                 updatepc = true;
@@ -1614,7 +1625,7 @@ internal static partial class BrepLibrary
                             }
                             else
                             {
-                                maxdist = Max(maxdist, error);
+                                maxdist = Max(maxdist, errorCovered);
                             }
                             if (updatepc)
                             {
@@ -1663,9 +1674,12 @@ internal static partial class BrepLibrary
                     {
                         double Prec_Surf = BRepCheckCheck.PrecSurface(hs);
                         double curTol = edgeTol + Max(Prec_C3d, Prec_Surf);
-                        if (curTol >= error)
+                        // Kerf (decision 97001): the edge's own tolerance is kept only where it covers the curve's
+                        // distance as measured on every knot span (and raised to it where only the precisions do)
+                        double measured = error > bigError ? error : SameParameterDeviation.Of(hc, hc2d, hs, f3d, l3d);
+                        if (curTol >= Max(error, measured))
                         {
-                            maxdist = Max(maxdist, edgeTol);
+                            maxdist = Max(maxdist, measured <= edgeTol ? edgeTol : 1.05 * measured);
                             isSameP = true;
                         }
                     }
@@ -1698,6 +1712,16 @@ internal static partial class BrepLibrary
     }
 
     //=================================================================================================
+
+    // Kerf (decision 97001): a sampled distance of a curve on a surface from the 3D curve (ComputeTol's), kept where it
+    // covers the distance measured on every knot span of both curves and at the surface's knot lines, peaks refined;
+    // otherwise that distance with 5% over it
+    private static double Covering(double sampled, CurveAdaptorBase c3d, Curve2DAdaptorBase c2d, SurfaceAdaptorBase surface,
+                                   double first, double last)
+    {
+        double measured = SameParameterDeviation.Of(c3d, c2d, surface, first, last);
+        return measured <= sampled ? sampled : 1.05 * measured;
+    }
 
     private static void InternalUpdateTolerances(in Shape oldShape,
                                                  bool isVerifyTolerance,

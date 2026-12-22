@@ -4,27 +4,27 @@ item	sections item 0
 	sections case 0 g1chain kind 1 2 sections status: port PipeDone/True/True
 	sections case 0 g1chain kind 1 2 sections ErrorOnSurface: port 1.6314914460851806E-05; native 1.6314914460858477E-05
 	sections case 0 g1chain kind 1 2 sections MakeSolid: port True
-	sections case 0 g1chain kind 1 2 sections result: port 896 lines, SHA-256 679D9DD1C3427897; native 896 lines, SHA-256 AC2F1821C01E6F56
+	sections case 0 g1chain kind 1 2 sections result: port 896 lines, SHA-256 B51B9DB5F3E0B511; native 896 lines, SHA-256 AC2F1821C01E6F56
 	sections case 0 g1chain kind 1 2 sections FirstShape: port 212 lines, SHA-256 8A6D8B5FFC798138; native 212 lines, SHA-256 041F6621A02D0C6C
-	sections case 0 g1chain kind 1 2 sections LastShape: port 212 lines, SHA-256 E800022568C5B18A; native 212 lines, SHA-256 F32CE92971A732C5
+	sections case 0 g1chain kind 1 2 sections LastShape: port 212 lines, SHA-256 01380AD366988AD5; native 212 lines, SHA-256 F32CE92971A732C5
 	sections case 0 g1chain kind 1 2 sections Generated: port 316 characters, SHA-256 D259BB6E342F7EFE
 	tape: replays as recorded, to step 215
 item	sections item 1
 	sections case 1 g1chain kind 3 2 sections status: port PipeDone/True/True
 	sections case 1 g1chain kind 3 2 sections ErrorOnSurface: port 9.254630490082216E-05; native 9.254630490082185E-05
 	sections case 1 g1chain kind 3 2 sections MakeSolid: port True
-	sections case 1 g1chain kind 3 2 sections result: port 860 lines, SHA-256 040841EEE591D4C3; native 860 lines, SHA-256 A3358197859FF49E
+	sections case 1 g1chain kind 3 2 sections result: port 860 lines, SHA-256 67D64A6E6A2A05B2; native 860 lines, SHA-256 A3358197859FF49E
 	sections case 1 g1chain kind 3 2 sections FirstShape: port 227 lines, SHA-256 73B330F7A4B9A136; native 227 lines, SHA-256 545F30F62402A698
-	sections case 1 g1chain kind 3 2 sections LastShape: port 227 lines, SHA-256 FA07D88CAA829B72; native 227 lines, SHA-256 7822B8D7D17D03C1
+	sections case 1 g1chain kind 3 2 sections LastShape: port 227 lines, SHA-256 CA794441503536AF; native 227 lines, SHA-256 7822B8D7D17D03C1
 	sections case 1 g1chain kind 3 2 sections Generated: port 277 characters, SHA-256 00665BB4BD00786B
 	tape: replays as recorded, to step 411
 item	sections item 2
 	sections case 2 bspline kind 1 2 sections status: port PipeDone/True/True
 	sections case 2 bspline kind 1 2 sections ErrorOnSurface: port 9.947565160061071E-05; native 9.953847625569403E-05
 	sections case 2 bspline kind 1 2 sections MakeSolid: port False
-	sections case 2 bspline kind 1 2 sections result: port 420 lines, SHA-256 188C888B7B6D1B56; native 420 lines, SHA-256 580204945C3AD543
-	sections case 2 bspline kind 1 2 sections FirstShape: port 214 lines, SHA-256 4C528532EC093E29; native 214 lines, SHA-256 87D7B4C61B9615F9
-	sections case 2 bspline kind 1 2 sections LastShape: port 214 lines, SHA-256 94AF2C0B3D3FC9E2; native 214 lines, SHA-256 7D51362DAE7E7720
+	sections case 2 bspline kind 1 2 sections result: port 420 lines, SHA-256 768DF2DB5FB71336; native 420 lines, SHA-256 580204945C3AD543
+	sections case 2 bspline kind 1 2 sections FirstShape: port 214 lines, SHA-256 50DA04C49D43682F; native 214 lines, SHA-256 87D7B4C61B9615F9
+	sections case 2 bspline kind 1 2 sections LastShape: port 214 lines, SHA-256 C9F0D68D4395B436; native 214 lines, SHA-256 7D51362DAE7E7720
 	sections case 2 bspline kind 1 2 sections Generated: port 0.1: 0.2:2,12,19,26,33 0.3:7,14,21,28,35 0.4:11,18,25,32,36 2.1: 2.2:2 2.3:4 2.4:9 2.5:12 2.6:16 2.7:19 2.8:23 2.9:26,33 3.1: 3.2:33,2,12,19,26 3.3:30
 	tape: replays as recorded, to step 555
 item	sections item 3
@@ -40,17 +40,17 @@ item	sections item 4
 	sections case 4 g1chain kind 3 2 sections status: port PipeDone/True/True
 	sections case 4 g1chain kind 3 2 sections ErrorOnSurface: port 1.3371674249589176E-05; native 1.3371674249724075E-05
 	sections case 4 g1chain kind 3 2 sections MakeSolid: port True
-	sections case 4 g1chain kind 3 2 sections result: port 329 lines, SHA-256 FFA7DBF5263B84BB; native 329 lines, SHA-256 1DF7A2E5E4917726
+	sections case 4 g1chain kind 3 2 sections result: port 329 lines, SHA-256 0C94EB18AE2909A2; native 329 lines, SHA-256 1DF7A2E5E4917726
 	sections case 4 g1chain kind 3 2 sections FirstShape: port 97 lines, SHA-256 A41A14C3020E2199; native 97 lines, SHA-256 37167792A1328304
-	sections case 4 g1chain kind 3 2 sections LastShape: port 97 lines, SHA-256 2A1596E9A0C5166F; native 97 lines, SHA-256 E5F6F7924D5AE7A1
+	sections case 4 g1chain kind 3 2 sections LastShape: port 97 lines, SHA-256 6699A71BB8DF09B7; native 97 lines, SHA-256 E5F6F7924D5AE7A1
 	sections case 4 g1chain kind 3 2 sections Generated: port 0.1: 0.2:3,13 0.3:8,15 0.4:12,16 0.5:17,24 0.6:23,26 2.1: 2.2:3,17,13,24 2.3:5,19 3.1: 3.2:13,24,3,17 3.3:10,21
 	tape: replays as recorded, to step 796
 item	sections item 5
 	sections case 5 bspline kind 0 2 sections status: port PipeDone/True/True
 	sections case 5 bspline kind 0 2 sections ErrorOnSurface: port 8.328953239059958E-05; native 8.215827548039146E-05
 	sections case 5 bspline kind 0 2 sections MakeSolid: port False
-	sections case 5 bspline kind 0 2 sections result: port 210 lines, SHA-256 3B155BCEA9BE2334; native 210 lines, SHA-256 2919D2A30022F071
-	sections case 5 bspline kind 0 2 sections FirstShape: port 110 lines, SHA-256 7BA186AEE13453B2; native 110 lines, SHA-256 A650123F71396ECA
-	sections case 5 bspline kind 0 2 sections LastShape: port 87 lines, SHA-256 7709639C0B4EA3B0; native 87 lines, SHA-256 33F69DC14C25A819
+	sections case 5 bspline kind 0 2 sections result: port 210 lines, SHA-256 D99AB0C20A46EF80; native 210 lines, SHA-256 2919D2A30022F071
+	sections case 5 bspline kind 0 2 sections FirstShape: port 110 lines, SHA-256 F043DD1E3075F6E4; native 110 lines, SHA-256 A650123F71396ECA
+	sections case 5 bspline kind 0 2 sections LastShape: port 87 lines, SHA-256 3D6AC6AD559EECCB; native 87 lines, SHA-256 33F69DC14C25A819
 	sections case 5 bspline kind 0 2 sections Generated: port 0.1: 0.2:2,11,17 0.3:7,13,19 0.4:10,16,20 2.1: 2.2:2 2.3:4 2.4:9 2.5:11 2.6:15 2.7:17 3.1:4,9,15,4
 	tape: replays as recorded, to step 913

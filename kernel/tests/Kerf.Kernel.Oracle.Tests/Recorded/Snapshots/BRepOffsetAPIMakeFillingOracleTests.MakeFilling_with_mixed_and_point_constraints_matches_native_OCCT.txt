@@ -65,7 +65,7 @@ item	mixed 1
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Add index: port 4
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Add index: port 5
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: outcome: port done
-	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: result: port 112 lines, SHA-256 E68BFB6430545DDF; native 
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: result: port 112 lines, SHA-256 8D74BC6BB22E062C; native 
 	tape: diverges at step 538, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 7E1B8BEA
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G0Error: port 3F9C27834965E6F3 (0.02749447951780488)
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G1Error: port 0000000000000000 (0)
@@ -79,11 +79,11 @@ item	mixed 1
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G0Error(3): port Standard_OutOfRange
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G1Error(3): port Standard_OutOfRange
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G2Error(3): port Standard_OutOfRange
-	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 5B8BA43AF1E2415F
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 69C555969B10E23A
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 FE62E41E086D3696
-	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 69D65E4168757D2D
-	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 1 sub-shape 0: port 73 lines, SHA-256 842E10F68A08A086
-	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 69D65E4168757D2D
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 04D6F8FCE08A6153
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 1 sub-shape 0: port 73 lines, SHA-256 859EB80A8C5AB0C3
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 04D6F8FCE08A6153
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 B6F77337B2B0252C
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 2 sub-shape 0: port 73 lines, SHA-256 D06E45E1553A7B13
 	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 B6F77337B2B0252C
@@ -98,7 +98,7 @@ item	mixed 2
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Add index: port 6
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Add index: port 7
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: outcome: port done
-	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: result: port 128 lines, SHA-256 D1CBF0B4F70E4058; native 
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: result: port 128 lines, SHA-256 1AE95CDEF7B2CB3B; native 
 	tape: diverges at step 809, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 9801710E
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G0Error: port 3F11E70702EE9626 (6.829242987168495E-05)
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G1Error: port 0000000000000000 (0)
@@ -115,7 +115,7 @@ item	mixed 2
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G0Error(4): port Standard_OutOfRange
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G1Error(4): port Standard_OutOfRange
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G2Error(4): port Standard_OutOfRange
-	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 476957CE4DB3EBFD
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 BDB7FB3BBC9650A0
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 120691AF2D5EB474
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 9C7DC80BA1257275
 	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 1 sub-shape 0: port 72 lines, SHA-256 5E69606542843ECE

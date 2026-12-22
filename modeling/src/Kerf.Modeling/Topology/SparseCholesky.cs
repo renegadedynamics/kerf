@@ -56,7 +56,7 @@ internal sealed class SparseCholesky
                 counts[stack[q]]++;
             counts[k]++;
             if ((k & 1023) == 0)
-                cancel.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancel);
         }
         var lp = new int[n + 1];
         for (int k = 0; k < n; k++)
@@ -94,7 +94,7 @@ internal sealed class SparseCholesky
             li[diagonal] = k;
             lx[diagonal] = Math.Sqrt(d);
             if ((k & 255) == 0)
-                cancel.ThrowIfCancellationRequested();
+                Cancellation.ThrowIfRequested(cancel);
         }
         return new SparseCholesky(lp, li, lx);
     }

@@ -100,7 +100,7 @@ public static partial class EdgeExtensions
         internal (EdgeCurve Curve, double Param, bool Forward) OcctParamAtOfEdge(double position, PositionMode mode = PositionMode.Parameter)
         {
             var curve = self.AsCurve();
-            var length = curve.Length;
+            var length = Failures.Measured(() => curve.Length);
             bool forward = self.IsForward;
             double value;
             if (mode == PositionMode.Parameter)
@@ -297,34 +297,35 @@ public static partial class EdgeExtensions
 
         // ---- Queries ----
 
-        /// <summary>The points where this planar edge crosses itself.</summary>
-        public ShapeList<Vertex> FindIntersectionPoints(double tolerance = Constants.Tolerance) =>
+        /// <summary>The points where this planar edge crosses itself, within <paramref name="tolerance"/>; null, the default, for
+        /// the query rule's for the edge (<see cref="ModelingTolerances.Query"/>, decision 97807: 1e-6 under 1 m).</summary>
+        public ShapeList<Vertex> FindIntersectionPoints(double? tolerance = null) =>
             new(self.FindIntersections(tolerance).Select(p => Vertex.VertexAt(p)));
 
-        /// <summary>The points where this planar edge crosses another in its plane.</summary>
-        public ShapeList<Vertex> FindIntersectionPoints(Edge other, double tolerance = Constants.Tolerance) =>
+        /// <summary>The points where this planar edge crosses another in its plane; a null tolerance for the query rule's for both.</summary>
+        public ShapeList<Vertex> FindIntersectionPoints(Edge other, double? tolerance = null) =>
             new(self.FindIntersections(other, tolerance).Select(p => Vertex.VertexAt(p)));
 
-        /// <summary>The points where this planar edge crosses an axis in its plane.</summary>
-        public ShapeList<Vertex> FindIntersectionPoints(Axis3D other, double tolerance = Constants.Tolerance) =>
+        /// <summary>The points where this planar edge crosses an axis in its plane; a null tolerance for the query rule's for the edge.</summary>
+        public ShapeList<Vertex> FindIntersectionPoints(Axis3D other, double? tolerance = null) =>
             new(self.FindIntersections(other, tolerance).Select(p => Vertex.VertexAt(p)));
 
-        /// <summary>The points where this planar edge crosses itself.</summary>
-        public IReadOnlyList<Point3D> FindIntersections(double tolerance = Constants.Tolerance) =>
-            EdgeExtensions.CrossingsOf(self, null, tolerance);
+        /// <summary>The points where this planar edge crosses itself; a null tolerance for the query rule's for the edge (decision 97807).</summary>
+        public IReadOnlyList<Point3D> FindIntersections(double? tolerance = null) =>
+            EdgeExtensions.CrossingsOf(self, null, tolerance ?? ToleranceSizes.Query((Shape)self));
 
-        /// <summary>The points where this planar edge crosses another in its plane.</summary>
-        public IReadOnlyList<Point3D> FindIntersections(Edge other, double tolerance = Constants.Tolerance) =>
-            EdgeExtensions.CrossingsOf(self, other, tolerance);
+        /// <summary>The points where this planar edge crosses another in its plane; a null tolerance for the query rule's for both (decision 97807).</summary>
+        public IReadOnlyList<Point3D> FindIntersections(Edge other, double? tolerance = null) =>
+            EdgeExtensions.CrossingsOf(self, other, tolerance ?? ToleranceSizes.Query((Shape)self, (Shape)other));
 
-        /// <summary>The points where this planar edge crosses an axis in its plane.</summary>
-        public IReadOnlyList<Point3D> FindIntersections(Axis3D other, double tolerance = Constants.Tolerance)
+        /// <summary>The points where this planar edge crosses an axis in its plane; a null tolerance for the query rule's for the edge (decision 97807).</summary>
+        public IReadOnlyList<Point3D> FindIntersections(Axis3D other, double? tolerance = null)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find intersections of empty edge");
             // The axis becomes an edge at least as large as this edge and the axis's start
             var diagonal = self.BoxWithWarnings().Union(Vertex.VertexAt(other.Origin).BoxWithWarnings()).Diagonal;
-            return EdgeExtensions.CrossingsOf(self, ShapeBuilders.LineEdge(other.Origin - other.Direction * diagonal, other.Origin + other.Direction * diagonal), tolerance);
+            return EdgeExtensions.CrossingsOf(self, ShapeBuilders.LineEdge(other.Origin - other.Direction * diagonal, other.Origin + other.Direction * diagonal), tolerance ?? ToleranceSizes.Query((Shape)self));
         }
 
 
@@ -365,16 +366,19 @@ public static partial class EdgeExtensions
         }
 
         /// <summary>
-        /// Whether two edges have the same geometry within <paramref name="tolerance"/>, whatever their topology: two edges
+        /// Whether two edges have the same geometry within <paramref name="tolerance"/> (null, the default, for the query rule's
+        /// for both edges, <see cref="ModelingTolerances.Query"/>, decision 97807: 1e-6 under 1 m), whatever their topology: two edges
         /// made independently along the same curve are equal. Points (ends, centers, control points) are compared within
         /// the tolerance, directions within <see cref="Constants.NearAngularTolerance"/> (<c>IsNear</c>; to five decimal
         /// places before 0.11, decision 3098).
         /// </summary>
-        public bool IsGeometricallyEqual(Edge other, double tolerance = 1e-6, int interpolationPointCount = 5)
+        public bool IsGeometricallyEqual(Edge other, double? tolerance = null, int interpolationPointCount = 5)
         {
+            // The query rule's for both edges where none is given (decision 97807): 1e-6 under 1 m, as before
+            double reach = tolerance ?? ToleranceSizes.Query((Shape)self, (Shape)other);
             if (self.GeometryKind != other.GeometryKind)
                 return false;
-            if (!self.PositionAt(0).IsNear(other.PositionAt(0), tolerance) || !self.PositionAt(1).IsNear(other.PositionAt(1), tolerance))
+            if (!self.PositionAt(0).IsNear(other.PositionAt(0), reach) || !self.PositionAt(1).IsNear(other.PositionAt(1), reach))
                 return false;
             var ga1 = self.AsCurve();
             var ga2 = other.AsCurve();
@@ -386,30 +390,30 @@ public static partial class EdgeExtensions
                 {
                     ga1.TryGetCircle(out var c1);
                     ga2.TryGetCircle(out var c2);
-                    return Math.Abs(c1.Radius - c2.Radius) < tolerance && c1.Origin.IsNear(c2.Origin, tolerance)
+                    return Math.Abs(c1.Radius - c2.Radius) < reach && c1.Origin.IsNear(c2.Origin, reach)
                            && c1.Axis.Direction.IsNear(c2.Axis.Direction);
                 }
                 case GeometryKind.Ellipse:
                 {
                     ga1.TryGetEllipse(out var e1);
                     ga2.TryGetEllipse(out var e2);
-                    return Math.Abs(e1.MajorRadius - e2.MajorRadius) < tolerance
-                           && Math.Abs(e1.MinorRadius - e2.MinorRadius) < tolerance
-                           && e1.Origin.IsNear(e2.Origin, tolerance) && e1.Axis.Direction.IsNear(e2.Axis.Direction);
+                    return Math.Abs(e1.MajorRadius - e2.MajorRadius) < reach
+                           && Math.Abs(e1.MinorRadius - e2.MinorRadius) < reach
+                           && e1.Origin.IsNear(e2.Origin, reach) && e1.Axis.Direction.IsNear(e2.Axis.Direction);
                 }
                 case GeometryKind.Hyperbola:
                 {
                     ga1.TryGetHyperbola(out var h1);
                     ga2.TryGetHyperbola(out var h2);
-                    return Math.Abs(h1.MajorRadius - h2.MajorRadius) < tolerance
-                           && Math.Abs(h1.MinorRadius - h2.MinorRadius) < tolerance
-                           && h1.Origin.IsNear(h2.Origin, tolerance) && h1.Axis.Direction.IsNear(h2.Axis.Direction);
+                    return Math.Abs(h1.MajorRadius - h2.MajorRadius) < reach
+                           && Math.Abs(h1.MinorRadius - h2.MinorRadius) < reach
+                           && h1.Origin.IsNear(h2.Origin, reach) && h1.Axis.Direction.IsNear(h2.Axis.Direction);
                 }
                 case GeometryKind.Parabola:
                 {
                     ga1.TryGetParabola(out var p1);
                     ga2.TryGetParabola(out var p2);
-                    return Math.Abs(p1.FocalLength - p2.FocalLength) < tolerance && p1.Origin.IsNear(p2.Origin, tolerance)
+                    return Math.Abs(p1.FocalLength - p2.FocalLength) < reach && p1.Origin.IsNear(p2.Origin, reach)
                            && p1.Axis.Direction.IsNear(p2.Axis.Direction);
                 }
                 case GeometryKind.Bezier:
@@ -420,9 +424,9 @@ public static partial class EdgeExtensions
                         return false;
                     for (int i = 0; i < b1.ControlPointCount; i++)
                     {
-                        if (!b1.ControlPoints[i].IsNear(b2.ControlPoints[i], tolerance))
+                        if (!b1.ControlPoints[i].IsNear(b2.ControlPoints[i], reach))
                             return false;
-                        if (b1.IsRational && Math.Abs(b1.Weights[i] - b2.Weights[i]) >= tolerance)
+                        if (b1.IsRational && Math.Abs(b1.Weights[i] - b2.Weights[i]) >= reach)
                             return false;
                     }
                     return true;
@@ -436,13 +440,13 @@ public static partial class EdgeExtensions
                         return false;
                     for (int i = 0; i < s1.ControlPointCount; i++)
                     {
-                        if (!s1.ControlPoints[i].IsNear(s2.ControlPoints[i], tolerance))
+                        if (!s1.ControlPoints[i].IsNear(s2.ControlPoints[i], reach))
                             return false;
-                        if (s1.IsRational && Math.Abs(s1.Weights[i] - s2.Weights[i]) >= tolerance)
+                        if (s1.IsRational && Math.Abs(s1.Weights[i] - s2.Weights[i]) >= reach)
                             return false;
                     }
                     for (int i = 0; i < s1.KnotCount; i++)
-                        if (Math.Abs(s1.Knots[i] - s2.Knots[i]) >= tolerance || s1.Multiplicities[i] != s2.Multiplicities[i])
+                        if (Math.Abs(s1.Knots[i] - s2.Knots[i]) >= reach || s1.Multiplicities[i] != s2.Multiplicities[i])
                             return false;
                     return true;
                 }
@@ -450,7 +454,7 @@ public static partial class EdgeExtensions
                 {
                     ga1.TryGetOffsetCurve(out var o1);
                     ga2.TryGetOffsetCurve(out var o2);
-                    if (Math.Abs(o1!.Offset - o2!.Offset) >= tolerance)
+                    if (Math.Abs(o1!.Offset - o2!.Offset) >= reach)
                         return false;
                     var d1 = o1.Direction;
                     var d2 = o2.Direction;
@@ -458,13 +462,13 @@ public static partial class EdgeExtensions
                         return false;
                     var basis1 = o1.BasisCurve;
                     var basis2 = o2.BasisCurve;
-                    return EdgeExtensions.FromCurve(basis1!).IsGeometricallyEqual(EdgeExtensions.FromCurve(basis2!), tolerance);
+                    return EdgeExtensions.FromCurve(basis1!).IsGeometricallyEqual(EdgeExtensions.FromCurve(basis2!), reach);
                 }
                 default:
                     for (int i = 1; i <= interpolationPointCount; i++)
                     {
                         double t = i / (double)(interpolationPointCount + 1);
-                        if (!self.PositionAt(t).IsNear(other.PositionAt(t), tolerance))
+                        if (!self.PositionAt(t).IsNear(other.PositionAt(t), reach))
                             return false;
                     }
                     return true;

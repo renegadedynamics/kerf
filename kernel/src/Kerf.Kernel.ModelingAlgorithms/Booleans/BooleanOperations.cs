@@ -71,7 +71,7 @@ public sealed record BooleanOptions
 /// non-destructive mode, always), and return the result with its history; the engine's alerts become diagnostics,
 /// with the sub-shapes they name (<c>boolean.self-interfering-shape</c>…), and its warnings stay on a success.
 /// </summary>
-public static class BooleanOperations
+public static partial class BooleanOperations
 {
 
     /// <summary>
@@ -223,6 +223,9 @@ public static class BooleanOperations
     }
 
     private static readonly Diagnostic Failure = Diagnostic.Error(BooleanDiagnostics.Failed, "The Boolean operation failed.");
+
+    // The engine's BOPAlgo_AlertSolidBuilderFailed, by the alerts' own map of codes (decision 94001)
+    private static readonly DiagnosticCode SolidBuilderFailed = Engine.Topology.AlertDiagnostics.CodeOf(new Engine.Booleans.AlertSolidBuilderFailed());
 
     extension<TShape>(TShape a) where TShape : struct, IShape<TShape>
     {
@@ -640,6 +643,13 @@ public static class BooleanOperations
         {
             return NamingInvalidInputs(result, arguments, tools);
         }
+        // A solid builder that lost faces (decision 94001) failed for how the intersections came out, so it is made again the
+        // ways a result proved wrong is, and fails as it did if none of them is right
+        if (result.IsFailure && result.Error?.Code == SolidBuilderFailed && options is not { CheckResult: false } && RuleOf(operation) is { } lost
+            && Again(lost, arguments, tools, options, cancellationToken) is { } rebuilt)
+        {
+            return ClosedAtTheSource(lost, arguments, tools, options, rebuilt, cancellationToken);
+        }
 
         // A fuse holds all of what it was given, so an empty one is wrong whatever the check says of it: OCCT #1567, where a
         // sphere touches a torus along a circle, reports success with nothing (decision 1818)
@@ -976,16 +986,21 @@ public static class BooleanOperations
     // their faces holds (decision 2820): the two share their intersections, and right they agree far closer (spheres 1e-5 apart
     // to 1e-11). A ball in a torus's tube 1e-5 off its circle, turned, was cut right and fused 60% of the difference out. One
     // more Boolean, only where a turned result is about to be kept; one of several on a side isn't asked
+    // Made the other way round (swapped), the other Boolean is too, as its intersections are what the result's were (decision 94002)
     private static bool Consistent(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result,
-                                   BooleanOptions? options, CancellationToken cancellationToken)
+                                   BooleanOptions? options, CancellationToken cancellationToken, bool swapped = false)
     {
         if (arguments.Count != 1 || tools.Count != 1)
         {
             return true;
         }
         BooleanOperation other = rule == BooleanKind.Intersect ? new EngineCut() : new EngineCommon();
-        other.SetTools(List(tools, nameof(tools)));
-        Result<ShapeWithHistory<Shape>> made = Run((BuilderAlgo)other, arguments, (options ?? BooleanOptions.Default) with { CheckResult = false }, null, cancellationToken);
+        if (swapped && rule == BooleanKind.Intersect)
+        {
+            other.SetOperation(Engine.Booleans.Operation.CUT21);
+        }
+        other.SetTools(List(swapped ? arguments : tools, nameof(tools)));
+        Result<ShapeWithHistory<Shape>> made = Run((BuilderAlgo)other, swapped ? tools : arguments, (options ?? BooleanOptions.Default) with { CheckResult = false }, null, cancellationToken);
         if (!made.TryGetValue(out ShapeWithHistory<Shape>? built) || built is null)
         {
             return false;
@@ -994,7 +1009,9 @@ public static class BooleanOperations
         double r = MeasureOperations.VolumeOrNaN(result, SameVolumeMeasured);
         double o = built.Shape.Children.Any() ? MeasureOperations.VolumeOrNaN(built.Shape, SameVolumeMeasured) : 0;
         double expected = rule == BooleanKind.Fuse ? a + b - o : a - o;
-        double band = Math.Max(BooleanVolumes.LargestTolerance(arguments, tools, null), Kerf.Geometry.Tolerances.Linear)
+        // Made with a fuzzy value, the two agree to what it moves over their faces (decision 94002: bug25983_1's fuse and common
+        // at 6.9e-4, its faces stating 1e-7, agree to 4e-4 of 268 of area)
+        double band = Math.Max(Math.Max(BooleanVolumes.LargestTolerance(arguments, tools, null), options?.FuzzyTolerance ?? 0), Kerf.Geometry.Tolerances.Linear)
                       * (MeasureOperations.AreaOrNaN(arguments[0], SameVolumeMeasured) + MeasureOperations.AreaOrNaN(tools[0], SameVolumeMeasured));
         return Math.Abs(r - expected) <= 0.1 * band + SameVolumeMeasured.Tolerance * (a + b);
     }
@@ -1098,7 +1115,11 @@ public static class BooleanOperations
         }
         other.SetTools(List(arguments, nameof(arguments)));
         Result<ShapeWithHistory<Shape>> again = Run((BuilderAlgo)other, tools, options, null, cancellationToken);
-        if (!again.TryGetValue(out ShapeWithHistory<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null)
+        // Kept only if the other Boolean made the same way agrees with it by volume (decision 94002): bug25983_1's knurl, its faces
+        // stating its fit's error, fused with its mirror, came out empty, and the other way round 54.0208, 0.017 short of the
+        // union (54.04, measured along lines through both), its crossing's region built from faces that don't close
+        if (!again.TryGetValue(out ShapeWithHistory<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options?.FuzzyTolerance ?? 0) is not null
+            || !Consistent(rule, arguments, tools, built.Shape, options, cancellationToken, swapped: true))
         {
             return null;
         }
@@ -1168,7 +1189,8 @@ public static class BooleanOperations
             // may: OCCT #245's right cut, made with 1e-4, has its edges at 5e-6 and a vertex of 1.11
             if (!result.TryGetValue(out ShapeWithHistory<Shape>? built) || BooleanVolumes.CheckAgain(rule, arguments, tools, built.Shape, options.FuzzyTolerance) is not null
                 || BooleanVolumes.ClaimsInside(rule, arguments, tools, built.Shape, fuzzy)
-                || EdgesTolerance(built.Shape) > TurnedSpheres.Band * (fuzzy + tolerance))
+                || EdgesTolerance(built.Shape) > TurnedSpheres.Band * (fuzzy + tolerance)
+                || !Consistent(rule, arguments, tools, built.Shape, options with { FuzzyTolerance = fuzzy }, cancellationToken))
             {
                 continue;
             }

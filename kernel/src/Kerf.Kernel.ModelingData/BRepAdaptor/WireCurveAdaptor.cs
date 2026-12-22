@@ -364,6 +364,56 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         return [.. all];
     }
 
+    /// <summary>
+    /// Kerf (decision 92101): the piece [<paramref name="a"/>, <paramref name="b"/>] of the wire evaluated from the start of
+    /// the narrow knot span of its edge's B-spline it lies in (<see cref="NarrowSpan"/>), mapped to the edge's parameter as
+    /// <c>D1</c> maps it, so that consecutive pieces meet; null where the piece's span isn't narrow.
+    /// </summary>
+    internal NarrowSpan? NarrowSpanOf(double a, double b)
+    {
+        double mid = a + (0.5 * (b - a));
+        int index = 1;
+        Prepare(ref mid, out double delta, ref index);
+        EdgeCurveAdaptor c = _curves!.Value(index);
+        if (!c.Is3DCurve())
+        {
+            return null;
+        }
+
+        Edge e = c.Edge();
+        bool reverse = (_forward && (e.Orientation == Reversed)) || (!_forward && (e.Orientation != Reversed));
+        Tool.Range(e, out double f, out double l);
+        double k = _knots!.Value(index), from = reverse ? l : f;
+        double ta = from + ((a - k) * delta), tb = from + ((b - k) * delta);
+        return NarrowSpan.Of(c.Curve(), Math.Min(ta, tb), Math.Max(ta, tb), delta, c.Trsf());
+    }
+
+    /// <summary>Kerf (decision 92101, fix-up 2): whether <paramref name="test"/> holds for the adaptor of any edge.</summary>
+    internal bool AnyEdge(Func<EdgeCurveAdaptor, bool> test)
+    {
+        for (int i = 1; i <= _curves!.Length(); i++)
+        {
+            if (test(_curves.Value(i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Kerf (decision 92101, fix-up 1): <paramref name="action"/> on the adaptor of each edge with no 3D curve.</summary>
+    internal void ForEachOnSurfaceAlone(Action<EdgeCurveAdaptor> action)
+    {
+        for (int i = 1; i <= _curves!.Length(); i++)
+        {
+            if (!_curves.Value(i).Is3DCurve())
+            {
+                action(_curves.Value(i));
+            }
+        }
+    }
+
     /// <summary>The wire trimmed to [First, Last], a new adaptor.</summary>
     public override CurveAdaptorBase Trim(double first, double last, double tol)
     {

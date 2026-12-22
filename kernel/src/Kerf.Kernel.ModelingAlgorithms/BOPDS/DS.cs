@@ -43,7 +43,7 @@ namespace Kerf.Engine.Booleans.Data;
 internal class DS
 {
 
-    private static readonly NCollection_List<PaveBlock> StaticEmptyList = new();
+    private static NCollection_List<PaveBlock> StaticEmptyList => NCollection_List<PaveBlock>.SharedEmpty;
     private static readonly FaceInfo EmptyFaceInfo = new();
 
     private readonly NCollection_List<Shape> _arguments = new();

@@ -209,23 +209,39 @@ LoftReport report = duct.Value.Report;   // seams, connectors (chosen or given),
 var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
 ```
 
-The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
-edge along the loft, and the faces share their edges as built. No face wraps round onto itself: a closed loop joined at
-its seam alone (circles, ellipses) is cut in two, so a loft of circles has two side faces where OCCT's ThruSections has
-one with a seam edge (`LoftReport.LateralFaceCount` gives the count). Before it returns, the loft proves from its surfaces'
-poles that it doesn't fold or pinch and that its parts that don't meet lie apart (a Straight loft's faces either side of
-a section meeting only along it); one that does fails with
+The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every corner, smooth join and
+connector is an edge along the loft, and the faces share their edges as built. A loop of circles on one axis whose bands
+run straight between them (two circles, or a Straight loft of circles) is one side face round, with a seam line where
+its first face starts, as in OCCT's ThruSections and other CAD systems: the exact cylinder or cone
+(`LoftReport.LateralFaces` is `LoftLateralFaces.Revolved`), each section's edge its circle. Other loops without corners
+(ellipses, offset circles, splines, a smooth loft of circles) keep a face between each two joined points in 0.13.0
+(`LoftLateralFaces.Split`): joining them exactly is built, but held back until the kernel's shell opens every such face
+and a Boolean on a surface of revolution costs no more. `LoftReport.LateralFaceCount` gives the count, and each hole's
+`HoleChain` its own.
+
+```csharp
+var tube = Loft([Frame3D.XY * new Circle(10), Frame3D.XY.Offset(20) * new Circle(6)]).Value;
+// tube.Report.LateralFaces == LoftLateralFaces.Revolved: one conical side face, two circular edges and a seam line
+var funnel = Loft([Frame3D.XY * new Ellipse(12, 4), Frame3D.XY.Offset(20) * new Circle(8)]).Value;
+// funnel.Report.LateralFaces == LoftLateralFaces.Split: two B-spline side faces, as in 0.12.0
+```
+
+Before it returns, the loft proves from its surfaces' poles that it doesn't fold or pinch and that its parts that don't
+meet lie apart (a Straight loft's faces either side of a section meeting only along it); one that does fails with
 `construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
-(a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
+(a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. The proof's work grows with the number
+of the surfaces' Bézier patches (sections of many points, many sections), and its budget with it, to a ceiling of a few
+seconds (decision 95601); it stops when the cancellation in force is cancelled, and when the loft's work budget for its
+proofs is spent (decision 97503; `ModelLoftOptions.WorkLimitScale` raises it). Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
 reparametrized (fitted within 1e-8 mm of the same curves run evenly, at the face's own degree where that serves), at
 roughly 7 to 25 times the poles and 1 to 6 times the time of the loft by arc length, and longer for later Booleans on
-it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
-vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
-`modeling.loft-ring-twisted`.
+it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail
+with `modeling.loft-connectors-cross`, a vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose
+connectors don't come round with `modeling.loft-ring-twisted`.
 
 Sections may be faces with holes: each hole is carried through every section as a hole through the solid, lofted by
 the outer's rule, spacing and end conditions, and the caps are faces with the holes (a ring's holes run right round
@@ -331,8 +347,12 @@ pieces, against the face its run of the section carries on (and, within the hold
 and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 3207, 3208 and 3210). Planes, spheres,
 cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
 reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
-`modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proof runs past
-`ModelLoftOptions.TimeLimit` (20 s by default; decision 3217). A section lying off a B-spline or Bézier face it carries
+`modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proofs spend the loft's work budget
+(decision 97503, in place of 3217's 20 s time limit): one budget for all the loft's proofs, its Curvature ends and its
+folds and crossings, every build and weight trial they run (decision 95602), counted, not timed, so the same loft builds
+or is refused alike on every machine; the values `work` and `work-limit` say how much. `ModelLoftOptions.WorkLimitScale`
+(1 by default) multiplies every one of the loft's proof budgets: the work of all its proofs, the 4,096 pieces a
+Curvature end may take, and the fold proof's halvings and pieces. A section lying off a B-spline or Bézier face it carries
 on, within the hold distance (1e-6 · max(1, the section's size)) but further than a ten-thousandth of it, is brought onto
 the face before the loft is built (decision 3221): moved within its plane where it is planar (so a solid's cap stays
 flat), else to its nearest points on the face, at its own parameters, never further than the hold distance, and refitted
@@ -356,7 +376,7 @@ stray past their crossings isn't counted as the loft's overshoot.
 // Four rails alike round two circles: a body of revolution, circles all the way
 var rails = new[] { 0.0, 90, 180, 270 }.Select(a => new LoftRail(new Spline(ProfileAt(a)))).ToList();
 var bulb = Loft([lowCircle, highCircle], new ModelLoftOptions { Rails = [.. rails] });
-double strayed = bulb.Value.Report.Rails.Max(r => r.Deviation);   // to rounding
+double strayed = bulb.Value.Report.Rails.Max(r => r.Deviation.Value);   // to rounding
 ```
 
 **A loft along a centerline.** `ModelLoftOptions.Centerline` holds a loft square to a curve: each section is carried
@@ -542,7 +562,9 @@ Options are records, not keyword arguments:
 ```csharp
 Extrude(face, 10, new ModelExtrudeOptions { BothDirections = true, Taper = Angle.FromDegrees(5) });
 Extrude(face, Until.Next, target);
-Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)), Corners = SweepCorners.Mitered });
+Edge path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges().First();
+// The path runs along z, so up is x: an up direction along the path fails (modeling.sweep-up-along-path).
+Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(1, 0, 0)), Corners = SweepCorners.Mitered });
 ```
 
 A sweep returns its shape with a report (`Sweep(…).Value.Shape`, `.Value.Report`), measured before it is built: the
@@ -709,9 +731,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 
 - **Which surface.** A loop in one plane gives a plane, exact. A loop on a sphere, or asked tangent all round to faces
   on one sphere, cylinder, cone or torus, gives that surface trimmed by the loop, exact (`Quadric`, below). A loop of
-  exactly four sides (a side is a run of edges meeting smoothly) gives a Coons patch: its edges are the loop's curves
-  exactly. A loop of three or of five to eight sides, with or without faces asked tangent (`TangentTo`) and no points
-  asked, gives a variational fill (`Variational`): one trimmed B-spline surface of least bending over the loop, within
+  exactly four sides (a side is a run of edges meeting smoothly) with nothing asked tangent gives a Coons patch: its
+  edges are the loop's curves exactly. A loop of three or of five to eight sides, with or without faces asked tangent
+  (`TangentTo`) or curvature continuous (`CurvatureTo`), or of four asked either, and no points asked, gives a
+  variational fill (`Variational`): one trimmed B-spline surface of least bending over the loop, within
   the tolerance of its boundary and settled inside to half of it (it's refused, `modeling.patch-unsettled`, if it
   doesn't settle). Where the fill doesn't apply, or a patch is asked through points (`Points`), the patch is a plate:
   an approximated surface, within the tolerance of its boundary. The fill doesn't apply to two sides or more than
@@ -726,8 +749,9 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
   the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it
   was made tangent to with how that edge was found on it (`Match`: the face's own edge, or one lying along it).
-- **Tolerance.** `Tolerance` (1e-4 mm) is applied as at most 1e-5 times the loop's size, so a small loop is held as
-  closely as a large one. A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
+- **Tolerance.** By default 1e-5 times the loop's size, at least 1e-6 mm, with no ceiling (the patch rule, see
+  [Tolerances](#tolerances-the-size-rule-scopes-and-overrides)); a `Tolerance` you give is used as given
+  (`Report.AppliedTolerance` says which, and which term set it). A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
   figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
   `modeling.patch-tolerance-raised` and the figure, naming the patch's edges that carry the larger tolerance:
   everything made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong,
@@ -747,6 +771,29 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   down, which a plate can't, and a box's top asked tangent to itself along its rim would have to fold back. A corner
   where two such edges' faces meet at an angle (a box's top asked tangent to its walls) can't be tangent to both, and
   fails `modeling.patch-corner-overconstrained`, naming the corners.
+- **Curvature (G2).** `CurvatureTo` makes the patch tangent to each face along its edges and bending as the face bends
+  there: the same normal curvature in every direction, which is the same curvature across the edge (Class-A style
+  transitions, a hole closed so its highlights run on unbroken). It's measured densely along every such edge, over
+  every direction at each point, relative to the larger of the two surfaces' largest curvatures and one over the
+  loop's size (Kerf's continuity rule's formula), and held to `CurvatureTolerance`: **1e-3 by default, the patch's own
+  figure**, as its tangency is held to `AngularTolerance` rather than the loft's 1e-7 rad. The patch approximates its
+  loop (within `Tolerance`), and its bending along an edge follows that approximation: a position error δ wobbling
+  over a cell of size h bends the surface by about δ/h², so the 1e-6 that lofts and bridge curves are held to, being
+  exact, is out of any fill's reach. The fill reaches 1e-7 to 3e-4 on the tests' holes. The report says the figure
+  (`CurvatureError`, and each edge's with where it is largest, `CurvatureErrorAt`). A patch past its tolerance fails,
+  `modeling.patch-not-curvature-continuous`, naming the edge, the point and both curvatures across the edge there.
+  Only the variational fill is built for curvature (a plane or quadric only where the faces themselves continue on
+  it): a loop it doesn't take (two sides, more than eight, points asked, a corner it declines) is refused, never left
+  to the plate. A corner no surface can bend at as asked fails `modeling.patch-corner-overconstrained` before anything
+  is built: two curvature edges whose faces bend differently there (a filleted box's corner asked curvature
+  continuous to all three fillets: each bends across the other's axis; ask tangency instead, or blend the corner),
+  or an edge meeting a curvature edge whose curve bends unlike the face along its way.
+
+  ```csharp
+  // A four-sided hole closed G2 to the faces round it
+  Result<Patch> cap = Patch.Make(holeEdges, new PatchOptions { CurvatureTo = [.. faces] });
+  // cap.Value.Report.CurvatureError: the largest relative curvature error measured, e.g. 3.5e-5
+  ```
 - **Refused before anything is built:** a loop that doesn't close (`modeling.patch-not-closed`, with the gap), isn't one
   loop (`modeling.patch-not-one-loop`), crosses or turns back on itself (`modeling.patch-loop-crosses`), or encloses no
   area (`modeling.patch-degenerate`: on a line, two edges on one another, or a sliver). Gaps under a tenth of the
@@ -779,14 +826,85 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   a loop that halves its sphere with nothing to say which half. Anything else that keeps the surface from being used (a
   rim that bounds no region of it, such as a cylinder's end, where the cylinder goes on; a cap that can't be made, or
   measures off the loop) leaves the loop to the Coons patch or the plate.
-- **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
-  `modeling.patch-timed-out`, with the limit.
-- **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward, and checks what it made. Faces
-  that leave edges free fail `modeling.enclose-open`, the free edges its shapes; an edge shared by more than two faces,
-  `modeling.enclose-not-manifold`; faces that cross one another, `modeling.enclose-self-intersects`, the two faces its
-  shapes; a solid with no volume, `modeling.enclose-no-volume`; and anything else that doesn't make one valid solid,
-  `modeling.enclose-invalid`, with the kernel's reason. A closed surface of one face, a sphere or a torus, encloses its
-  solid too. (`Sew` makes sheets of planar and cylindrical faces.)
+- **Time.** A patch has no time limit (decision 97502); its work is bounded by its own budgets (the fill's finest grid,
+  the plate's degree and segments). The variational fill runs to its end and the plate is tried only where the fill
+  refuses, never chosen by the clock (decision 97505), so the same loop gives the same surface on every machine. Bound
+  the time with a token or `Cancellation.Within` (see *Long operations*): past it the patch throws
+  `TimeLimitExceededException`.
+- **`Enclose`** sews faces of any surface within its default tolerance (or `EncloseOptions.Tolerance`) into one solid, turned outward,
+  and checks what it made. Faces that leave edges free fail `modeling.enclose-open`, the free edges its shapes, each
+  opening listed (see *Sewing* below); an edge shared by more than two faces, `modeling.enclose-not-manifold`; faces that
+  cross one another, `modeling.enclose-self-intersects`, the two faces its shapes; a solid with no volume,
+  `modeling.enclose-no-volume`; a face given twice, and anything else that doesn't make one valid solid,
+  `modeling.enclose-invalid`, with the reason. A closed surface of one face, a sphere or a torus, encloses its solid too.
+
+### Sewing: openings, gaps and quilts
+
+`Enclose` makes a solid of faces that close; `Sew` makes one sheet of faces that needn't (an open quilt of patches,
+network surfaces, lofts' faces); `Openings` says what keeps faces from closing. Each sews within a tolerance, by default
+the larger of 1e-6 mm and 1e-9 of the diagonal of the faces' box (so 1e-6 mm for anything up to 1 m across, and 1e-9
+of a larger model's size: 1e-5 mm at 10 m); a tolerance you give is used as given. None grows a tolerance silently: a gap closed past the edges'
+own tolerances is the warning `modeling.sew-tolerance-raised`, with the gap and where.
+
+```csharp
+Part box = new Box(20, 20, 10);
+var top = box.Faces().MaxBy(f => f.Center().Z);
+var walls = box.Faces().Where(f => !f.IsSame(top)).Select(f => (IShape)f).ToList();
+
+// One opening, the rim: its loop patches it
+Opening rim = Openings(walls).Value.Single();          // rim.Edges.Length 4, rim.Gap 10 (Measured), from its own other edges
+Part closed = Enclose([.. walls, new Patch([rim.Loop!])]).Value;              // 4000
+
+// The top lifted 0.03 off the walls: two openings, 0.03 apart, refused with the figure ...
+var lifted = top.Moved(Placement.Translation(new Vector3D(0, 0, 0.03)));
+Result<Part> open = Enclose([.. walls, lifted]);        // modeling.enclose-open: "... 0.03 mm at most from another opening's edges ..."
+// ... and sewn with a tolerance past it, saying so
+Result<Part> sewn = Enclose([.. walls, lifted], new EncloseOptions { Tolerance = 0.05 });   // warning sew-tolerance-raised, gap 0.03
+
+// A quilt of any faces; the side of a slot from one of its edges
+Sketch quilt = Sew([.. walls]).Value;
+Part slot = Extrude(new SlotCenterToCenter(20, 6), 5).Value;
+Wire rimOfSlot = TangentChain(slot, slot.Edges().Where(e => e.GeometryKind == GeometryKind.Line).MaxBy(e => e.Center().Z)).Value;   // 40 + 6π long
+```
+
+- **Openings.** An opening is a run of free edges (each on one face only) round a hole, in order: `Opening.Edges` (the
+  edges you gave, so `Opening.Contains(edge)` finds the opening of a picked edge) and `Opening.Loop`, the edges as one
+  closed wire, ready for `Patch` (null where they don't close into one loop). `Opening.Gap` is the farthest any point of
+  its edges is from another opening's edges, at `GapAt`; for the only opening, from its own other edges. A seam left open
+  shows as two openings whose gap is its width, and a slit as one opening whose gap is its width: a tolerance past it
+  sews them. A missing face shows as a large gap (about half its width). It is null only for a lone round hole of one
+  edge. The figure is measured along the opening's edges at every knot and several points in each span, each local
+  largest refined; each distance is one between actual points. It is sampled, not proved: a feature narrower than the
+  sampling on a curve without knots there could still be missed.
+  `modeling.enclose-open` lists the same, and one info `modeling.enclose-opening` follows it for each opening, with its
+  loop, `edges`, `gap` and the point.
+- **Gaps closed.** Two edges each within its own tolerance of a curve may be the sum of their tolerances apart; a sewn
+  edge made of edges further apart than that is said, `modeling.sew-tolerance-raised` (`gap`, `tolerance`, `count`,
+  `x`, `y`, `z`, the sewn edges its shapes). The result carries it, and so does every part made from it.
+- **Raised tolerances.** The sewing may keep an edge that lies off one of its faces by more than the tolerance it gave it
+  (a wall's top with a bump, sewn to a flat top: the bump stays in the edge). Every edge sewn from two or more edges is
+  measured against its own faces, as the kernel reads a tolerance (its curve against the face's surface through its
+  curve on the face), and one lying further off has its tolerance raised to state it: 1.1 times its largest deviation,
+  its vertices with it. The warning says how many were raised and to what (`raised`, `distance`, `raised-tolerance`).
+  The faces you gave are not changed. Where 1.1 times the deviation is past the tolerance you gave, the result is
+  refused, `modeling.sew-inconsistent`, unless the edge lies along its 3D curve within the tolerance asked (its curve on
+  a face traces the same curve at another pace, as where a disk is sewn to a rational tube): then it is raised past
+  the tolerance asked, counted `along`, and the warning says by how much (`past-asked`). **A raised tolerance is a wider fuzz:** later Booleans and checks treat
+  anything within it of that edge as touching it, and **features smaller than about ten times the raised tolerance near
+  that edge may be lost by later Booleans** (a notch of 0.04 cut at an edge raised to 0.0656 vanishes; the Boolean
+  warns `boolean.loose-input`). Sew with the smallest tolerance that closes your gaps.
+
+  ```csharp
+  // A wall whose top has a bump of 0.05, sewn at 0.1 to a flat top: the edge keeps the bump, 0.05 off the top's plane
+  Result<Part> bumped = Enclose([.. faces], new EncloseOptions { Tolerance = 0.1 });
+  // warning sew-tolerance-raised: raised 1, distance 0.0597 (the spline through the bump overshoots it), raised-tolerance 0.0656
+  ```
+- **`Sew`** takes faces of any surface (and shapes holding them) and makes one sheet, a `Sketch` of one shell, checked
+  valid with no edge on more than two faces, or fails `modeling.sheet-failed`. `SheetOptions.MergeCoplanar` merges the
+  faces in one plane that touch first.
+- **`TangentChain(within, picked)`** follows `within`'s edges from the picked one, at each end along the one edge whose
+  tangent carries on within 0.5° (or the angle you give), and stops where none does or more than one does. A closed run
+  is a closed wire.
 
 ### Wireframe: points, splines through them, curves joined
 
@@ -845,7 +963,7 @@ foreach (CurveJoin join in joined.Joins().Value)
   `angle`), a plane the curve would cross square with `modeling.spline-tangent-undefined`, and points in a row closer
   than 1e-6 with `modeling.spline-points-coincident`. `Weight` is the tangent's length, the curve's speed there: smaller
   turns tighter, larger carries the direction further; left out, the kernel's length, as before. A weight here (and
-  `BlendCurve`'s `weights`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
+  a `BridgeEnd`'s `Weight`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
 - **Joined** (`Curve.Join(elements, smoothAt)`), each element starts where the one before it ends, within the larger
   of the two ends' vertex tolerances (1e-7 for curves Kerf makes), as `Wire.FromEdges` joins edges; a wider gap fails
   with `modeling.path-not-joined`, giving the distance and that tolerance and saying whether the next element reversed
@@ -860,6 +978,264 @@ Before 0.12.0, `Spline` took `tangents` (two, or one per point) and `tangentScal
 `new Spline(points, tangents: [t0, t1])` is
 `new Spline([new SplinePoint(p0) { Tangents = [new SplineTangent.Along(t0)] }, …, new SplinePoint(pn) { Tangents = [new SplineTangent.Along(t1)] }])`,
 and a scalar s is that point's `Weight = s`. The curves are the same.
+
+### Bridge curves: a smooth curve between two curves
+
+`BridgeCurve` joins a point on one curve to a point on another with one Bézier, meeting each with the continuity you
+ask: `GeometricContinuity.G0` (position), `G1` (tangent), `G2` (curvature, the default) or `G3` (curvature's rate of
+change too). Each `BridgeEnd` is a curve (an edge, a wire or a curve object) and where on it: a fraction of its length
+(0 its start, 1 its end) or a point on it, anywhere along it.
+
+```csharp
+var a = new CenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90));
+var b = new Spline(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0), new Point3D(-2, 7, 0));
+// G2 from the arc's end into the spline's start, a little tighter at the arc
+var bridge = new BridgeCurve(new BridgeEnd(a, 1.0) { Weight = 0.8 }, new BridgeEnd(b, 0.0));
+// G3 from the arc's start, and into the spline 30% along it, arriving against its direction
+var other = BridgeCurve.Make(new BridgeEnd(a, 0.0) { Continuity = GeometricContinuity.G3 },
+                             new BridgeEnd(b, 0.3) { Flip = true });
+Console.WriteLine(bridge.Report.End.CurvatureError);   // measured, under 1e-6 (rounding level in practice)
+```
+
+- **Which way.** At an end of an open curve the bridge always carries on from it, outward (from a start it leaves
+  against the curve's direction). Inside a curve, or anywhere on a closed one, the start leaves along the curve's
+  direction and the end arrives along its curve's, so the chain runs on the curves' own way; `Flip` turns either the
+  other way there. `Flip` at an end of a curve fails, `modeling.bridge-flip-at-end`, but at a G0 end, where
+  direction means nothing, it is passed over.
+- **Tension.** `Weight` is the bridge's speed at that end as a multiple of the chord (the straight distance between the
+  ends): 1 puts a cubic's tangent pole a third of the chord out; smaller turns sooner, larger carries the curve's
+  direction further. It depends on the geometry only, not on how the curve is parametrized, and every weight keeps the
+  continuity asked (the curvature pole is scaled by the weight squared).
+- **Degree.** One more than the two ends' orders together: a line for G0 to G0, a cubic for G1 to G1, a quintic for G2
+  to G2, degree 7 for G3 to G3.
+- **Measured.** After it is built, each join is measured on the bridge against the curve and held to Kerf's one rule
+  for smoothness, the loft's: the gap within 1e-7, the tangent within 1e-7 rad, the curvature (and for G3 its rate of
+  change) within 1e-6, relative to the larger curvature or one over the chord. `Report` gives each end's `Gap`,
+  `TangentAngle`, `CurvatureError` and `CurvatureRateError` whatever was asked, the bridge's `Degree`, its
+  `MaxCurvature` and its `Inflections`; a join that misses fails, `modeling.bridge-not-continuous`.
+- **Refused:** a point off its curve (`modeling.point-not-on-curve`, value `distance`); an end where the curve has no
+  direction or curvature to continue for the order asked (its speed stops there, a wire's corner, a B-spline knot where
+  the curvature jumps, a closed curve's seam that isn't smooth to that order: `modeling.bridge-end-undefined`); ends at one point (`modeling.bridge-ends-coincide`); and a
+  bridge that would cross or touch itself or stop and turn back (`modeling.bridge-loops`, with the point and `t`):
+  lower a weight or move an end.
+
+Before 0.13, this was `BlendCurve(curve0, curve1, continuity, endPoints, weights)`: its C0, C1 and C2 are G0, G1 and
+G2, its `endPoints` are the ends' fractions 0 or 1 (by default it took the closest pair of the curves' ends, which are
+1.0 and 0.0 only where curve0's end and curve1's start are closest), and its weights multiplied the curves' own derivatives. It ran back
+along a curve from curve0's start or curve1's end (a cusp), and weights other than 1 broke its C2; both are fixed, so
+those answers change.
+
+**A bridge surface** between two faces' edges is a `SurfaceLoft` of the two edges, each as a wire (`Wire.FromEdges([edge])`),
+with a `Curvature` (or `Tangent`) end on each face: G2 across both edges, measured and proved as every loft's ends are (above).
+Ask `Curvature` for G2; `Tangent` gives G1 only, its curvature across the gap free (between a cylinder r = 2 and a plane,
+measured from the surface itself: with `Curvature` ends, normals within 1e-16 rad and curvature within 1e-15 of the
+faces' at both edges; with `Tangent` ends, the same normals but curvature 17% off the cylinder's).
+
+```csharp
+var bridgeSurface = SurfaceLoft([wireA, wireB], new ModelLoftOptions
+{
+    Start = new SectionCondition.Curvature([faceA]),
+    End = new SectionCondition.Curvature([faceB]),
+});
+```
+
+### Projected and section curves: curves on faces, where faces meet, and from two views
+
+`ProjectedCurve` lays a curve onto faces; `SectionCurve` is the curve where two faces meet, or (`FromViews`) the 3D curve
+that looks like one curve from one side and like another from a second side. Each is one edge, measured against the
+true curve, with a `Report`.
+
+```csharp
+// A circle projected down onto a face: along a direction, or (no Direction) square to the faces
+var onTop = ProjectedCurve.Make(new CenterArc(new Point3D(0, 0, 50), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)),
+                                part.Faces().GroupBy(Axis3D.ZAxis).Last(), new ProjectionOptions { Direction = new Vector3D(0, 0, -1) });
+if (onTop.TryGetValue(out var curve))
+    Console.WriteLine($"{curve.Report.Deviation.Value:G3} mm from the true projection, {curve.Report.Start:P0} to {curve.Report.End:P0} of the circle");
+
+// Where a plane cuts a sphere, and a path from its plan (seen down z) and its elevation (seen along y)
+Result<SectionCurve> cut = SectionCurve.Make(planeFace, sphereFace);
+Result<SectionCurve> path = SectionCurve.FromViews(plan, new Vector3D(0, 0, 1), elevation, new Vector3D(0, 1, 0));
+```
+
+- **Along a direction** each point of the curve goes both ways along the line through it, onto every face it meets.
+  **Square to the faces** (the default) each point goes to the nearest point of the faces' surfaces, which must lie
+  inside a face.
+- **Where it leaves the faces** the curve ends; `Report.Start` and `Report.End` say where along the curve given (fractions
+  of its length; `Start` past `End` where it runs through a closed curve's start). A projection meeting the faces nowhere,
+  or only at points, fails `modeling.projection-misses`.
+- **Several curves** (a line projected onto a cylinder meets its top and its bottom; a projection across a gap; two
+  cylinders crossing meet in two loops): give `Near`, a point, and the curve passing nearest it is taken; without it, or
+  with two equally near, it fails `modeling.intersection-count` with `branches`, each curve among the error's shapes
+  after the inputs, so it can be shown and picked. Faces that don't meet fail the same way, `branches` 0.
+- **Checked against the true projection.** A projected curve is a cubic B-spline through projected points, one piece per face it crosses and per edge
+  of the curve given (corners kept where they meet), refined until the true projection, found afresh between every two
+  of its points, is within half the tolerance, then measured at eighths between them, the largest refined to their
+  peak: `Report.Deviation`; each fitted piece is then checked on its face by the kernel's certified edge × face meetings,
+  so it never runs off the face (over a hole or a gap) for longer than about twice the tolerance. A section is measured
+  at dense points (128 a piece and eighths of every B-spline span) by the distance to a point of the true curve that
+  Newton's method finds on both faces' surfaces at once, not to each surface alone (which understates it where the faces
+  cross at a shallow angle). At each point measured the figure is an upper bound; between them it is sampled. Unless the curve is the
+  true one to rounding (`Report.Exact`: a line onto a plane, a plane's circle on a sphere) it warns
+  `modeling.curve-approximate` with `deviation` and `tolerance`; past the tolerance it fails `modeling.curve-inexact`.
+  The tolerance is `Tolerance` as given, or 1e-5 of the size, at least 1e-6 mm (the curve rule). A section of two faces
+  asked tighter than it reaches (its accuracy is the kernel intersector's) but within that default is given as close as it
+  reaches, with the warning `modeling.curve-tolerance-unmet`. Far from the origin no point is placed finer than the
+  coordinates' rounding there, the numeric floor: 50 times the double precision of the largest coordinate (1.1e-8 mm 1e6 mm
+  away, 1.1e-6 mm 1e8 mm away). A section's deviation is never stated below it, and a curve within it counts as exact (no
+  warning); where a refusal's tolerance was below it, the message names the floor.
+- **Touching faces.** Faces that only touch at points, lie on each other over an area (value `overlap`), meet so nearly
+  tangent that the curve's place can't be measured, or are tangent along a curve, fail `modeling.intersection-tangent`:
+  along a tangent curve the place across the faces can't be told from the distance, so only the kernel's closed form is
+  taken (a cylinder lying on a plane gives its line).
+- **Two views.** `FromViews(curveA, directionA, curveB, directionB)` projects `curveA` along `directionA` onto `curveB`
+  swept along `directionB`, so it is measured, chosen among and refused as a projection is. The directions must differ,
+  and no edge of `curveB` may be seen end on. `Report.Start` and `Report.End` say where along `curveA` the curve runs
+  (less than all of it where the views overlap over only part of it).
+- **Time.** No time limit (decision 97502): the work is capped, and a token or `Cancellation.Within` bounds the time
+  (a limit reached throws `TimeLimitExceededException`).
+  A circle onto a plane or a cylinder takes about 13 ms (most of it the certified check on the face), a plane through
+  a sphere about 3 ms, a plan circle with an elevation line about 14 ms (a curved elevation, swept as a general
+  surface, about 150 ms).
+- Build123d's `project_to_shape` (Kerf's `Operations.Project` onto a plane aside) has no measured form; for a curve
+  onto faces this is it.
+
+### Network surfaces: one surface through curves in two directions
+
+`NetworkSurface` makes one face through a grid of curves: `sections` across it and `rails` along it, as `Loft` names
+them (build123d's `make_gordon_surface`, Rhino's NetworkSrf). Every section must cross every rail once. The curves may
+come in any order and either way round; each is an edge, or a wire or curve object of one edge.
+
+```csharp
+// z = x y / 10 over [0, 10]²: three straight sections across, three straight rails along
+var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(new Point3D(0, y, 0), new Point3D(10, y, y)));
+var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(new Point3D(x, 0, 0), new Point3D(x, 10, x)));
+Result<NetworkSurface> made = NetworkSurface.Make(sections, rails);
+if (made.TryGetValue(out var surface))
+    Console.WriteLine(surface.Report.Deviation);   // the largest distance found from any curve, "… (Measured)": rounding level here
+```
+
+Closed sections (circles, say) make a tube, closed across with a seam; capped with `Patch` faces, it sews into a solid
+with `Enclose`.
+
+What you get, and what is refused:
+
+- The surface passes through every curve within the applied tolerance (`NetworkSurfaceOptions.Tolerance`: by
+  default 1e-5 times the network's size, at least 1e-6 mm, no ceiling; a tolerance you give is used as given), **measured** both ways along every curve after it is built.
+  `Report.Sections` and `Report.Rails` give each curve's place across the surface (`Order`), whether it runs against the
+  surface (`Reversed`) and its own `Deviation`.
+- By default only position is matched at the network's boundary (G0). To make it tangent or curvature continuous to
+  the faces round a hole, see below.
+- A section and a rail that meet twice or more are refused (`modeling.network-not-grid`); ones that miss each other
+  by more than a tenth of the tolerance are refused (`modeling.network-curves-miss`), every such pair at once, each with
+  the two indexes (from 0), the gap and a point. Smaller gaps are closed; `Report.CornerGap` says the largest.
+- Curves of mixed weights (polynomial sections with rational rails, or circular arcs of different spans: great circles
+  on a sphere) are built exactly through both families: the kernel lifts one family to weights that agree with the
+  other's (kernel decision 96101), so the surface is of higher degree than an all-polynomial network's. Where that
+  can't be done (it would pass the highest degree), or the surface is still off its curves past the tolerance, it is
+  refused (`modeling.network-inexact`), saying how far off an approximation would be. With `Fit = NetworkFit.ExactElseApproximate`
+  the rational curves are then fitted by polynomial ones within a twentieth of the tolerance and the surface built
+  through those, measured against the curves given, and warned of (`modeling.network-approximate`); `Report.Exact` is
+  false.
+
+  ```csharp
+  // A quarter cylinder: arcs (rational) across, lines (polynomial) up its side
+  var arcs = new[] { 0.0, 5, 10 }.Select(z => (IShape)new ThreePointArc(new Point3D(5, 0, z),
+      new Point3D(5 * Math.Sqrt(0.5), 5 * Math.Sqrt(0.5), z), new Point3D(0, 5, z)));
+  var lines = new[] { 0.0, 45, 90 }.Select(a => a * Math.PI / 180).Select(a => (IShape)new Line(
+      new Point3D(5 * Math.Cos(a), 5 * Math.Sin(a), 0), new Point3D(5 * Math.Cos(a), 5 * Math.Sin(a), 10)));
+  var cylinder = NetworkSurface.Make(arcs, lines).Value;   // cylinder.Report.Exact: true, to rounding
+  ```
+- Two sections, or two rails, that meet anywhere but at their ends are refused before anything is built
+  (`modeling.network-folds`, with both indexes and the point): the surface between them would pinch and fold over. A
+  surface that folds (its normal turning over, or vanishing inside it) or passes through itself between its curves is
+  refused too (the same code). Where the rails are all closed (circles round a tube), repeat the first section as the
+  last at the rails' seam (where they start): the two are the same curve and close the surface round, the only form the
+  exact construction builds closed rails in; any other two that touch are still refused. The surface is then proved
+  free of folds and self-crossings by the kernel's `Surfaces.Folds` (kernel decision 93001), however small or near a
+  boundary curve the fold or crossing would be: one found is `modeling.network-folds` at the point; a surface the proof
+  can't settle either way (a crease sharper than it can follow, two parts too near to tell apart, its work limit) is
+  refused `modeling.network-not-proved` with the proof's reason, never built unproved. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
+  diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
+  a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
+- Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
+  fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
+  the point and two of the curves). End them short of the tip on a curve across, and close the end another way.
+- More than 250,000 poles is refused (`modeling.network-too-complex`), refused before anything is built where a lower
+  bound from the curves' knots is far past it, otherwise counted once built; a token or `Cancellation.Within` bounds the time.
+- Closed curves of one family must start in the same place across the other: on the same curve, or between the same
+  two. Otherwise the closed curves' seams don't line up, and it is refused (`modeling.network-seams-misaligned`).
+
+**Tangent or curvature continuous to the faces round it.** Give the faces whose edges are the network's boundary curves
+in `TangentTo` (G1) or `CurvatureTo` (G2), as for a `Patch`:
+
+```csharp
+// A square hole in a smooth body, its four edges `hole` (on the faces `around`), with curves across it to shape the fill
+var sections = new IShape[] { hole[0], middleAcross, hole[2] };
+var rails = new IShape[] { hole[3], middleAlong, hole[1] };
+var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { CurvatureTo = [.. around] });
+if (made.TryGetValue(out var surface))
+    Console.WriteLine($"{surface.Report.Deviation.Value:G3} mm, {surface.Report.TangentAngle}, {surface.Report.CurvatureError?.Value:G3}");
+```
+
+- The surface is then the variational fill of the four boundary curves (`Patch`'s, decision 93401) through the inner
+  curves: **approximate**, so `Report.Exact` is false. Every curve is held within the tolerance and measured both ways,
+  as for the exact surface (`Report.Deviation`, and each curve's).
+- The angle to each face (`AngularTolerance`, 0.01°) and the curvature error (`CurvatureTolerance`, relative, 1e-3) are
+  measured densely along each boundary curve: `Report.TangentAngle` and `CurvatureError`, and each boundary curve's own.
+  Past either, it is refused (`modeling.network-not-continuous`), naming the boundary curve, the point and the figure;
+  an inner curve the surface can't be held to is `modeling.network-inexact`, naming it.
+- The boundary must be four of the network's curves, its first and last section and rail, each ending where it meets
+  the next; a closed network (a tube) is refused. Faces that bend differently at a corner are refused as for a `Patch`.
+- It takes about 1 to 2 s for a 4 x 4 network closing a gently curved hole, and about 4 to 16 s for strongly curved
+  holes or inner curves rising well off the faces' surface (the fill needs its finer grids); inner curves leaving the
+  boundary too steeply for the fill are refused, never built off. Bound it with `Cancellation.Within`.
+
+**Fitted within the tolerance, for previews and large networks.** The exact surface keeps every curve's knots, so
+curves with knots of their own make a large, slow surface. Ask for a fitted one instead:
+
+```csharp
+var made = NetworkSurface.Make(sections, rails, new NetworkSurfaceOptions { Fit = NetworkFit.WithinTolerance });
+if (made.TryGetValue(out var network))
+    Console.WriteLine($"{network.Report.Deviation.Value:G3} mm from its curves, {network.Report.PoleCount} poles");
+```
+
+- Each curve is refitted as a cubic on knots its family shares, through the points where the curves meet, and the
+  surface is built on those knots: it has only the fitted curves' poles (six 11-point splines each way: 27 x 15 poles of degree 3 in
+  about 50 ms, against 48 x 48 of degree 3 in about 0.15 s built exactly).
+- It is **measured** against the curves you gave: `Report.Deviation` (and each curve's) is the largest distance found (`Measured`: on every span of every curve and of the surface, every peak refined, its rounding included),
+  `Report.Exact` is false, and `modeling.network-approximate` is always raised (value `fit` 1).
+- Past the tolerance it is refused (`modeling.network-inexact`, value `fit` 1, naming the curve, the figure and the
+  point), never built exactly in its place. A `Tolerance` you give is used as given: for a preview, a looser one
+  (say 0.01) takes fewer poles still.
+- Folds are proved absent, ripples warned of and cancellation observed, as for the exact surface. Arcs and other
+  rational curves are fitted like any other, without `NetworkFit.ExactElseApproximate`.
+- A network with a closed curve (a tube) isn't fitted: it is built exactly, and `Report.Exact` is true. So is one
+  whose curves end on a curve across them (within the tolerance) while others of their family run on past it.
+- What it refuses as `modeling.network-inexact` though the curves are sound: sections running on past the outermost
+  rails **and** rails running on past the outermost sections (the corners beyond both have no curves to hold them, and
+  the fitted surface strays there); crossings bunched closely together on curves of fine detail; and detail finer than
+  128 spans a curve can follow at the tolerance (a tooth a thousandth of the curve's length, say). Give a looser
+  `Tolerance`, trim the curves to the outermost crossings, or build exactly.
+- With `TangentTo` or `CurvatureTo`, the fitted surface places the curves for the fill in place of the exact one.
+
+Speed: a 6 x 6 network of lines takes about 45 ms. Polynomial curves (lines, splines) give a surface of their own
+degree; splines each with knots of their own make a larger one (six 11-point splines each way: 48 x 48 poles of degree
+3, about 0.15 s with its checks, 0.04 s of it the fold proof), and curves sharing their knots stay small. A rational
+curve (an arc, a circle) makes the surface rational. Where the arcs are of one kind, so their weights agree where they
+cross (a cylinder of arcs and lines, torus or sphere patches of arcs), it keeps the curves' degree too, or the skins' (up to 3) where that is higher (a
+torus patch of quarter arcs is 4 x 4 poles of degree 3; kernel decision 98001). Curves of mixed weights (above) raise
+the lifted family's degree by up to 3; and in the rare network whose sum can't be taken that way, the surface is three
+times the curves' degree, with about nine times the poles.
+
+```csharp
+// Six splines each way over a gently curved hull: 2,304 poles of degree 3, exact through every curve
+static Point3D H(double x, double y) => new(x, y, 2 * Math.Sin(x / 3) * Math.Cos(y / 4));
+double[] at = [0, 2, 4, 6, 8, 10];
+var sections = at.Select(y => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(k, y))]).Edges()[0]).ToList();
+var rails = at.Select(x => (IShape)new Spline([.. Enumerable.Range(0, 11).Select(k => H(x, k))]).Edges()[0]).ToList();
+var hull = NetworkSurface.Make(sections, rails).Value;
+Console.WriteLine($"{hull.Report.PoleCount} poles, {hull.Report.Deviation.Value:G3} mm from its curves");
+```
 
 ## 4. Selecting faces and edges
 
@@ -1148,6 +1524,16 @@ Result<Part> chamfered = Chamfer(box, vertical, 1.5);              // 9000 − 4
 Result<Part> cup = Offset(box, -1.5, new ModelOffsetOptions { Openings = [top] });   // 9000 − 27 · 27 · 8.5 = 2803.5
 ```
 
+**A fillet or chamfer wider than a face beside its edge** runs past that face's end: on a straight edge between flat
+faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
+is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at
+the same place along the edge it's the same, as if both went on, the warning saying it runs past both; the faces past
+their ends only at different places is past one at each. Past one or both, one that would take the whole of the
+section beside the corner at an end of the edge (the part's end) is refused. A notch under the round, a hole or one with a shelf or floor left in it, is the round less the notch, with
+no warning unless the round cuts into the notch's floor (`fillet.through-wall`), and refused where something stands
+proud of the faces there. A pocket whose near wall runs along the edge counts as the face's end: `fillet.past-face-end`,
+its limit the wall's distance from the edge.
+
 **An outline offset in its plane past a curve's tightest bend is near its distance, not exact,** and says so with the
 warning `offset.approximated`: where an edge other than a line or an arc bends tighter than the distance on the side
 it's offset to (text drawn out, an ellipse drawn in), the kernel puts a polyline in its place, a thousandth of the
@@ -1163,10 +1549,14 @@ chord**: the straight-line distance from the edge, in the plane square to it, to
 flat face that's the distance along it; where the chamfer runs past the face's end onto a face tangent to it, as onto a
 round beyond a flat, it meets that face where it is that far from the edge (OCCT's own measure, and build123d's): on a fin
 2 thick whose far top edge is rounded 1, chamfering the near top edge 1.5 meets the round at (1.4943, 9.8693) from the
-edge's (0, 10), 1.5 away, and the side 1.5 down (Kerf decision 3199). A chamfer by a distance and an angle whose distance
-runs off its reference face onto a tangent face is refused (`modeling.chamfer-failed`, with how far from the edge the
-face meets the tangent one as what fits; Kerf decision 3200): its angle would be measured from the next face, not the
-reference face. It isn't tried again by two distances, which would build that other chamfer. Distances must be
+edge's (0, 10), 1.5 away, and the side 1.5 down (Kerf decision 3199). **An angle is measured from the reference face**:
+where the distance runs off the reference face onto a round tangent to it, the chamfer's face goes through the contact
+on the round at the angle from the reference face's own plane. On that fin, 1.5 at 45° from the top meets the round at
+(1.4943, 9.8693) and the side 1.625 down (Kerf decision 93501). This is built on a straight edge between planes whose
+reference face ends at a straight edge along it, onto a convex round. Elsewhere such a chamfer is refused
+(`modeling.chamfer-failed`, with how far from the edge the face meets the tangent one as what fits; Kerf decision
+3200): a whole circle's rim, a far edge at a slant, a concave round. It isn't tried again by two distances, which would
+build another chamfer. Distances must be
 above zero and the angle between 0° and 90°, or the call throws `ArgumentOutOfRangeException`. The angle and the angle
 the faces make must also come to less than 180°, or the chamfer's face never meets the other face: on two planes that
 is the failure `modeling.no-solution`, whose message gives the largest angle that fits (under 60° on a hexagonal
@@ -1183,6 +1573,27 @@ Sketch plate = new Rectangle(20, 10);
 Result<Sketch> corners = Chamfer(plate, plate.Vertices(), 2);
 ```
 
+**A chamfer's distances are along its faces**, as OCCT's and build123d's are: on a plane from the edge, on a curved
+face the straight chord from the edge in the section square to it. Some CAD systems give a chamfer by the radius of a
+ball rolled between the faces instead, the chamfer through the ball's two contacts: that's `ChamferMode.RollingBall`,
+one distance on each edge (a second distance or an angle is refused). Between two planes the two agree through
+leg = r · tan(θ / 2), θ the angle between the faces' normals: r on a right-angled edge, 0.577 r on a hexagonal prism's
+upright edge (θ = 60°). Where a round wall runs out tangent into a flat face (a knife edge, θ = 180°), no single length
+is the ball's, but the ball still has two contacts: on the flat at √(4 R r) from the edge, R the wall's radius, and on
+the wall where the line through the two centres meets it. Where every section of the edge is the same (a straight edge
+between planes or a plane and a cylinder along it, a circle about the axis of the faces beside it), the contacts are
+found in closed form and it's the chamfer by those two distances; elsewhere (an ellipse where a slanted face cuts a
+wall, say) it's built from Kerf's fillet of that radius, each section's arc replaced by its chord, and checked against
+the volume between the arcs and the chords, integrated. Where the fillet's faces meet one another (a chain of edges, a
+corner) and the closed form doesn't take them, it fails, saying so:
+
+```csharp
+// The knife edge where a wall of radius 21 meets the back face y = 0 tangentially at x = 62.1667, chamfered by a ball of 2
+Result<Part> knife = Chamfer(part, [edge], 2, new ChamferOptions { Mode = ChamferMode.RollingBall });   // takes off 159.236 over 10 mm
+// The same as its two contacts, the chamfer by distances on a straight edge between a plane and a cylinder along it
+Result<Part> same = Chamfer(part, [edge], Math.Sqrt(84 * 2), 12.3851, reference: back);
+```
+
 The objects have the same operations as shorthands, in the kernel's argument order (the selection, then the sizes),
 returning the object and throwing a `ModelingException` where the operation fails; a warning is on the object, as an
 operation's is: `box.Fillet(topEdges, 2)`, `box.Chamfer(vertical, 1.5, Angle.FromDegrees(30))`,
@@ -1194,11 +1605,13 @@ from. **A chamfer can't be longer than the tightest convex arc in a face beside 
 its edge is the outline stepped in by the length, and past the arc's radius that closes up and crosses itself. So
 `Chamfer` refuses such a length at once, saying what fits (`modeling.chamfer-failed`: "… the most that fits is 1.7,
 the radius of the tightest convex arc in a face beside them …"), as `Fillet` does for a radius wider than a face.
-With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
+At the arc's radius itself the arc's edge closes to a point, and that is built: a 30 mm cube whose upright edges are
+rounded 5, its bottom loop chamfered 5, is 25094.395 (the bottom face a 20 × 20 square, a cone from each corner up to
+its round). With two lengths, or a length and an angle, it's the length on that face that counts. A chain of tangent edges is
 chamfered all round, so one straight edge of a rounded outline is held to the arcs too. `FindMaximumChamferDistance(edges)`, as
-`FindMaximumFilletRadius`, finds the largest single length that builds: the proved limit where it builds, or else just under it, by
-twice the shape's tolerance there, where that builds (1.6999998 on the box above, whose corners close to a point at
-1.7), and otherwise a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
+`FindMaximumFilletRadius`, finds the largest single length that builds: the proved limit where it builds (1.7 on the box above, whose corners
+close to a point there), or else just under it, by twice the shape's tolerance there, where that builds, and otherwise
+a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
 code where the search finds none. The kernel's `ChamferDistanceBound` and `FilletRadiusBound` (on a `Part`, its own
 `part.FilletRadiusBound(edges)`) give the limit with that tolerance, without trying. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
@@ -1250,6 +1663,21 @@ Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the f
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Join` (`JoinKind.Arc`, `JoinKind.Intersection`) and `Side` in `ModelOffsetOptions`.
 
+**Some faces moved.** `OffsetFaces(part, faces, distance)`, or `part.OffsetFaces(faces, distance)`, moves only the faces
+given along their normals, out of the material when positive (other CAD systems' Offset Face, a push or pull). The faces
+beside them extend or trim along their own surfaces to meet them, and the rest stay where they were. A round beside a
+moved face (a cylinder, torus or sphere tangent to it and to one other face) keeps its radius: Kerf takes it off, moves
+the faces, and rounds the edge again at that radius with its fillet's checks. Every moved face is checked to lie at the
+distance from where it was, and the volume against what the moved faces' areas, before and after, account for. A face
+that meets a moved one tangentially and isn't such a round (a slot's round end beside its flat side) is refused, as is
+a round the fillet can't put back (past both its faces' ends) or a face moved through the solid, each saying which (a round
+past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning):
+
+```csharp
+// A 60 x 40 x 10 box with a boss of radius 10 on it, its foot rounded 2: the boss's wall out 1, the round following
+Part grown = OffsetFaces(boss, [boss.Faces().Where(GeometryKind.Cylinder).Single()], 1).Value;   // 27863.0655 (Pappus)
+```
+
 **A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
 its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a
 tube of the wrong size from that. `Thicken` refuses it at once, saying what fits (`modeling.thicken-failed`, with the
@@ -1298,10 +1726,45 @@ why nothing is left: the L by −11 names its block's faces 20 apart, carrying 1
 is returned: it must be one solid where its input was, and points inside each face it made must lie at the thickness
 from the input's surface (exactly, with the arc join; with the intersection join, where the nearest point is by an edge
 or a vertex, no nearer, as the faces' offsets carried on to meet at a corner lie further), measured by Kerf's proved
-distances, within the tolerance asked. A small face the offset left out isn't seen by it: the kernel's
+distances, within the tolerance asked or, by default, the offset rule's (decision 97811: the rolling faces of the arc join
+are fitted to it too). A small face the offset left out isn't seen by it: the kernel's
 `offset.face-left-out` covers that.
 One that isn't fails with `modeling.offset-failed`, its values `largest` and `thickness`. The check samples sixteen
 points a face, so a shell it passes isn't proved right.
+
+**What a shell holds.** Every point of a wall lies between the input's surface and its offset, the thickness apart, so a
+wall (`Hollow`, `Offset` with openings, `Thicken`) holds no more than its thickness times the area of its own faces, and
+what a whole `Offset` adds or takes away no more than the distance times the input's area and the result's together. A
+right thin wall holds about half that. A result past it, or one with faces beside its solid, fails as the size check does
+(`kerf.invalid-result`), and so does a repair of an invalid shell that comes out so:
+
+```csharp
+// The kernel's shell of a joined loft, open at the top, wasn't valid; repaired, it was a solid of 7891 and a loose shell
+// beside it, where the wall holds 849.6 and its faces (5678.2) times 0.3 allow 1703.5: now refused
+var made = Operations.Hollow(loft, 0.3, new ModelOffsetOptions { Openings = [top] });
+// made.IsSuccess is false, or (where the offset builds the shell valid) made.Value.Volume is about 849.59
+```
+
+**A small part's shell, or a huge one's.** The kernel's tolerances are absolute (its confusion, 1e-7, above all), so a
+part a tenth of a millimetre across is worked on far more coarsely, for its size, than one of some hundreds of mm, and
+one of 60 km more finely than doubles resolve. Where a `Hollow`, a `Shell` or an `Offset` of a part of any size fails
+for a reason of accuracy, or comes out not valid, it is made again on a copy scaled by the power of two, up or down,
+that brings it (its box's diagonal) to between 400 and 800, the thickness and the tolerance scaled with it, and the
+result scaled back: exactly, as a power of two changes only the exponents. It is checked at the
+part's own size as any shell is, its history refers to the part's own faces, and the info `offset.scaled` among the
+step's warnings says so, with the power (`exponent`) and `factor`. A refusal the kernel knows for one of principle
+isn't retried (faces that meet, a join it doesn't build, a mitre that isn't straight, a distance within the tolerance).
+A failure it can't tell from one of accuracy is: a sphere of radius 50 moved in by 60 fails with `offset.failed`, as a
+lost face does, and is tried once more on its copy before it is refused. Where the copy fails too the first failure
+stands, the info after it saying the retry failed too:
+
+```csharp
+// A box 1e-3 across, its top open, hollowed by 1e-4: failed at its own size, built on a copy scaled by 2^18
+var box = new Part(new Box(10, 10, 10).Shape.Transformed(Transform3D.Scale(new Point3D(0, 0, 0), 1e-4), copyGeometry: true).Value.Shape);
+var top = box.Faces().MaxBy(f => f.Center().Z)!;
+var made = Operations.Hollow(box, -1e-4, new ModelOffsetOptions { Openings = [top] });
+// made.Value.Volume is 4.24e-10 (424 at 10); made.Diagnostics holds offset.scaled, exponent 18
+```
 
 **An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
 valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along
@@ -1329,6 +1792,17 @@ and material kept further than the distance outside an offset outwards can still
 rounded box's edges do or a fin thinner than twice the distance, passes. Where nothing at all could be tried (a distance
 no more than about 120 times the faces' tolerance) the operation succeeds with the warning `offset.unverified`, raised
 in the warnings scope, rather than as if it had been checked.
+
+A wall ends at its openings, so its points are tried only where their way along the normal stays clear of each opening:
+of a flat opening's plane, of any other opening's box grown by the thickness. A wall around a flat opening is tried
+however near the opening (a plate 1 thick hollowed by 1 with its top open, every face within 1 of the opening); faces
+none of whose points could be tried for being within reach of an opening, flat or not, are named in `offset.unverified`.
+And with round joins, a wall or what an offset adds or takes away must hold at least the distance times the area of its
+flat faces that distance from what they offset (each sweeps a prism of that volume back to it), less 2%: a wall half as
+thick as asked fails with `kerf.invalid-result` ("… it holds 78.9012, less than its distance, 1, times the area of its
+planar faces that distance from its input, 140, holds …"). A wall's face counts only where its prism stays behind every
+opening's plane (a side meeting the opening at an acute angle runs past it). That bound is of the whole, not of each
+face, and isn't tried with mitred joins, an opening that isn't flat, or no such flat face (kernel decision 96401).
 
 **Chamfers past tight corners** (a Kerf addition: build123d and OCCT have nothing like it). A chamfer longer than the
 radius of a convex arc on its face can't step that arc in, and is refused. With
@@ -1362,22 +1836,22 @@ is built, its face in two meeting at that point.
 
 **A chamfer OCCT can't build** at a corner of B-spline faces, as on a loft from a square to a circle, where its side
 faces turn tangent at the top, is built Kerf's own way and checked by its volume, in seconds rather than OCCT's fraction of
-one (that loft with every edge chamfered: about 5 s at 0.05, 11 to 14 s at lengths near 0.01). It has a time limit, 20 s by default: past it the
-chamfer fails with `modeling.chamfer-failed`, saying it couldn't be built within its time limit of so many seconds,
-and the kernel's `fillet.timed-out` among the diagnostics, followed by OCCT's own failure. A token or
-`Cancellation.Use` still stops it sooner, as a cancellation.
-
-The limit is wall-clock time, so a chamfer close to it can build on a quiet machine and fail on a busy one. Set it
-per call with `ChamferOptions.Timeout`: any positive `TimeSpan` up to 49 days raises or lowers it, and
-`Timeout.InfiniteTimeSpan` turns it off, leaving only a token to stop it. Zero, a negative time or one over 49 days is
-refused with an `ArgumentOutOfRangeException`.
+one (that loft with every edge chamfered: about 5 s at 0.05, 11 to 14 s at lengths near 0.01). Its work has a budget
+(decision 97504), counted in steps, not timed, so a chamfer builds or fails alike on every machine: past it the chamfer
+fails with `modeling.chamfer-failed`, saying it couldn't be built within its work budget of so many steps, and the
+kernel's `fillet.work-limit-reached` among the diagnostics (values `steps` and `work-limit`), followed by OCCT's own
+failure. `ChamferOptions.WorkLimitScale` (1 by default) multiplies the budget. There is no time limit (decision 97502): a
+token, `Cancellation.Use` or `Cancellation.Within` stops it, as a cancellation.
 
 ```csharp
 Sketch square = new Rectangle(10, 10);
 Sketch circle = Placement.Translation(0, 0, 10) * new Circle(4);
 Part loft = Loft([square, circle]).Value.Part;
-var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) });
-var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan });
+var more = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { WorkLimitScale = 4 });
+using (Cancellation.Within(TimeSpan.FromMinutes(2)))
+{
+    var bounded = Chamfer(loft, loft.Edges(), 0.05);   // TimeLimitExceededException past two minutes
+}
 ```
 
 **Chamfer edges before filleting what they run into.** A chamfer runs on along the edges tangent to its own, as a
@@ -1500,6 +1974,219 @@ foreach (Diagnostic w in cut.Warnings)                          // the Boolean's
     Console.WriteLine(w);
 ```
 
+### How sure a stated figure is: Figure and FigureBasis
+
+A report that states how far a result is from what was asked (a patch's `Deviation`, a loft's `PairingDeviation`, an
+opening's `Gap`) gives a `Figure`: the number, `Value`, and how it was obtained, `Basis` (a `FigureBasis`). Read the
+basis before you trust the number:
+
+- `Exact`: exact by construction, up to rounding (a closed form; nothing moved, so 0).
+- `Proved`: an upper bound proved over the whole result, its rounding counted: the truth is no more than the value.
+  Nothing says this yet. Kerf's existing proofs are being audited for rounding first, and until then their figures say
+  `Measured`.
+- `Measured`: the largest a dense measure found, on every knot span of every curve and surface involved, with every
+  local peak that could reach the largest refined (each report's documentation says its floor). It is checked, but it
+  isn't a guarantee: a feature narrower than the samples could be missed.
+- `AtLeast`: the largest a coarser search found (even samples, a fixed grid, a capped count, only the largest peaks
+  refined). The true largest may be larger.
+- `Estimate`: a heuristic or a ratio of sampled figures, an indication only.
+
+`IsBound` is true only for `Exact` and `Proved`. `Max` gives the larger of two figures on the less sure basis, as the
+figure of a whole from its parts'. `default(Figure)` states nothing (`IsStated` false) rather than an exact 0.
+
+```csharp
+Figure off = roof.Report.Deviation;           // the Coons roof of "Patches" above
+Console.WriteLine(off);                       // 0 (Measured): the largest found, not a bound
+if (off.IsBound && off.Value <= 1e-6) { /* a promise */ }
+else if (off.Basis is FigureBasis.Measured && off.Value <= 1e-6) { /* checked densely, not proved */ }
+```
+
+An edge's tolerance (how far its 3D curve may be from each of its faces) is checked by a proof where the kernel can
+model the edge's curves and its faces' surfaces, so the assurance layer can state it `Proved` (or, where a point lies
+beyond it, `AtLeast` that distance: the tolerance understates). Modelled: lines, circles, ellipses, hyperbolas,
+parabolas, B-spline and Bézier curves (rational or not, periodic or not) and offset curves; planes, cylinders, cones,
+spheres, tori, B-spline and Bézier surfaces (periodic or not), surfaces of extrusion and of revolution, and offset
+surfaces. An edge on any other kind, or one the proof can't settle within its budget (a tolerance whose margin is under the
+rounding, the neighborhood of a cusp of an offset), keeps the tolerance as `Measured`.
+
+Diagnostic values stay plain numbers (`deviation`, `gap`, `largest`) and carry no basis: where a report states the same
+figure, read its basis there. A figure evaluated at a point, or at a few named points (a bridge's `Gap` at its end, a
+patch's `PointDeviations`), stays a `double`: there is nothing to sample, and its basis would always say exact. A
+smallest figure (a sweep's `TightestRadius`) stays a `double` too, as `Proved` and `AtLeast` read the other way round
+for it.
+
+**A measured figure covers its own rounding** (decision 98701). Every `Measured` figure is the largest the measure found
+plus an allowance for the rounding of the points it was taken between: 32 ε of the largest coordinate of what was
+measured (its poles, or its box) plus 8 ε of the figure itself, ε = 2⁻⁵². Near the origin that is invisible (a 100 mm part:
+about 7e-13 mm); 1e6 mm from the origin it is about 7e-9 mm, the size of the rounding there. So an exact result far from
+the origin states a few nanometres, not 0, and another measure of the same thing at the same places, which rounds as
+much, doesn't read more than the figure for rounding alone. (Measured is still not a proof: a feature narrower than the
+samples can be missed.) Your own measures can use the same rule: `Figure.Measured(largest, scale)` states a figure through it, and
+`Figure.RoundingAllowance(largest, scale)` is the allowance alone. A curvature figure's rounding grows with how short
+its spans are and how slowly its curve runs (a second derivative over a span's length squared, or over the speed squared
+where a short bridge weight crowds its poles), so its allowance is larger there: a bridge with a weight of 0.01 states its
+largest curvature with an allowance of order 1e-10 per mm where a weight of 1 states 1e-11.
+
+```csharp
+var far = Figure.Measured(0, 1e6);              // 7.1e-09 (Measured): rounding at 1e6 mm from the origin
+double near = Figure.RoundingAllowance(0, 100); // 7.1e-13 mm for a part within 100 mm of the origin
+```
+
+Since 0.13.0 every figure that was `AtLeast` because its sampling was coarse is `Measured` (decision 98702): projected and
+section curves, the loft's pairing, rail, centerline, overshoot and moved-section figures, a bridge's largest curvature
+and a network surface's deviations and ripple. Two stay `AtLeast`, and say so: an opening's gap where sewing's sampling of
+an edge was capped (its message says "at least: its sampling was capped"), and an edge's distance from its faces where a
+point was proved beyond its tolerance (the distance proved reached, a lower bound by nature).
+
+### Tolerances: the size rule, scopes and overrides
+
+Every default tolerance in Kerf.Modeling comes from one rule per type of operation (decision 97801):
+
+```text
+tolerance = max(Floor, 50 ε × largest coordinate, min(PartFactor × part size, FeatureFactor × feature size))
+```
+
+The **feature** is what the operation makes: a fillet's radius, a sweep's reach from its path, a patch's loop, an offset's
+thickness. The **part** is what it is made on: the solid filleted, its box's diagonal. With the part factor a hundredth of
+the feature's, an ordinary 100 mm part is fitted to 1e-5 mm by the part term, and only a feature under a hundredth of the
+part tightens that. The **floor** keeps small parts above what the kernel resolves; the **numeric floor** (50 ε, about
+1.1e-14 of the largest coordinate) keeps parts far from the origin above what doubles resolve. There is **no ceiling**: a
+10 m part's default is large, and a default over 1e-3 mm comes with the warning `modeling.tolerance-large`
+(`ModelingTolerances.WarningThreshold`), unless the result shows it didn't need it (decision 99101). A patch states a
+`Measured` deviation, so a large patch is warned of only where its deviation is past 1e-3 mm too: a 200 mm plane patch,
+given 2.8e-3 mm, reaches 2.8e-14 and says nothing. A network, projected or section curve states a `Measured` figure too
+(since decision 98702), so it is judged the same way. Every operation that states no deviation (fillet, chamfer, sweep,
+loft, offset, sewing) is warned of past the threshold as before, and so is any failure. A tolerance given is
+never warned of. The warning names the deviation reached, and carries it as the value `deviation`.
+
+```csharp
+var large = Patch.Make(square200);                       // a plane, 200 mm across
+// large.Value.Report.AppliedTolerance: 2.83e-3 mm (the feature term), over the threshold
+// large.Value.Report.Deviation: 2.8e-14 (Measured): no modeling.tolerance-large
+var curve = SectionCurve.Make(sphere, cylinder, new SectionCurveOptions { Near = near });   // faces over 100 mm
+// curve.Report.Deviation: about 5.4e-08 (Measured): no modeling.tolerance-large
+```
+
+| Rule (`ModelingTolerances.…`) | Used by | Feature / part | Factors (feature, part), floor |
+|---|---|---|---|
+| `Sewing` | `Enclose`, `Sew`, `Openings` | the faces' diagonal / none | 1e-9, 1e-6 |
+| `Fillet` | `Fillet` | the radius / the shape | 1e-5, 1e-7, 1e-7 |
+| `Chamfer` | `Chamfer`: the guide kept to its edges where the chamfer is built again along them | the edges / the shape | 1e-9, 1e-9, 1e-7 |
+| `Sweep` | `Sweep` | the sections' reach / path and sections | 1e-5, 1e-7, 1e-6 |
+| `Patch`, `Network`, `Curve` | `Patch`, `NetworkSurface`, `ProjectedCurve`, `SectionCurve` | the loop's, network's or curve and faces' diagonal / none | 1e-5, 1e-6 |
+| `Offset` | `Offset` (solids), `Hollow`, `Thicken` | the thickness / the shape | 1e-5, 1e-7, 1e-6 |
+| `Loft` | the loft's inner fits | the sections' diagonal | 1e-9, 1e-7 |
+| `Query` | `WithValue`, `ParallelTo`, box predicates, `IsInside`, `Touch`, `ConnectEdges` | what is queried | 1e-9, 1e-6 |
+| `ExportDeflection` | STL, glTF, 3MF | the diagonal | 1e-5, 0.01 mm |
+| `Search` | `FindMaximumFilletRadius`, `FindMaximumChamferDistance` | the size found | 1e-3, 1e-6 |
+
+Booleans have none: they are exact.
+
+**Overrides.** A tolerance given to a call always wins (`ModelFilletOptions.Tolerance`, `ModelOffsetOptions.Tolerance`,
+`ModelLoftOptions.Tolerance`, `PatchOptions.Tolerance`, `ChamferOptions.Tolerance`, a query's `tolerance` parameter). Below that, a scope sets the rules
+for a block of code, on its flow and in the tasks it starts, as `Cancellation.Use` does; other threads never see it:
+
+```csharp
+// A model in metres: fit and sew looser, and warn only past 0.01 mm
+var metres = ModelingTolerances.Default with
+{
+    Fillet = new ToleranceRule(1e-5, 1e-6, 1e-6),
+    Sewing = new ToleranceRule(1e-8, 1e-8, 1e-5),
+    WarningThreshold = 0.01,
+};
+using (ModelingTolerances.Use(metres))
+{
+    var rounded = Operations.Fillet(part, edges, 50).Value;   // the scope's rule
+    var fine = Operations.Fillet(part, edges, 50, new ModelFilletOptions { Tolerance = 1e-6 }).Value;   // the call's
+}
+```
+
+A scope is an input the call doesn't show: an application that caches results by their arguments (as Swarf does) should
+pass explicit tolerances rather than rely on one.
+
+**What was applied.** A report says it: `PatchReport.AppliedTolerance`, `SweepReport.AppliedTolerance`,
+`LoftReport.AppliedTolerance` and the others are an `AppliedTolerance(Value, Term)`, the term `Given`, `Floor`,
+`NumericFloor`, `Inputs` (the inputs' own tolerances raised it), `Part` or `Feature`. An operation without a report
+(fillet, chamfer, offset, hollow, thicken, sewing) states a default it applied in the info `modeling.tolerance-applied`.
+What it states is the tolerance asked of the operation's fits, not a bound on the result: an offset's or hollow's section
+edges, which the kernel's intersections make, may reach more (about 4.5e-5 on B-spline faces), and state that as their
+own tolerances (decision 97811). A result's own figures (a report's `Deviation`, an edge's `Tolerance`) are what it reached:
+
+```csharp
+var made = Operations.Fillet(box, edges, 1);
+if (made.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.ToleranceApplied) is { } info)
+    Console.WriteLine(AppliedTolerance.From(info));   // "1.73E-06 mm (the part term)" for a 10 mm box
+```
+
+### How sure is a result: assurance and Verify
+
+Every object carries how sure it is, `shape.Assurance` (a `ShapeAssurance`), the way it carries its warnings: the
+class of the step that made it, from what that step already worked out, and its inputs' (decisions 98601 to 98603).
+Reading it costs nothing.
+
+| Class | Means | Made by |
+|---|---|---|
+| `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an untapered, unfused extrusion along a line (a tapered one, one up to a shape, or two halves fused, state nothing: Unverified); a revolution; rigid moves and a uniform scale (its figures scaled) |
+| `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean or an import whose edges it proves |
+| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches, Gordon networks, lofts without rails (their figures measured on every span, decision 98702) |
+| `Unverified` | a figure coarser than that, or none stated | lofts with rails (a rail's `Strain` is an estimate), imports until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
+
+The class is the weakest of the step's own (`StepClass`, with its `Reason`) and its inputs' (`Inputs`): a Boolean of an
+imported part reads `Unverified`. A step's figures are in `Faces` (a `FaceFigure` per face that isn't exact: its
+`Deviation`, a `Figure` with its basis, and what it is measured `Against`), its tolerances in `Tolerances` (each an
+`AppliedTolerance` naming the term of its rule that set it) and the checks it passed in `Checks` (each an
+`AssuranceCheck`: the code it refuses with and whether it is `Proved`, `Measured`, `Sampled` or a `Refutation`, a check
+that can only find the result wrong). A kernel shape passed where an object goes (a face selected from a part, an imported
+face) carries no class, so the result reads `Unverified` however exact the operation: pass the object itself (the
+`Rectangle`, the `Line`, the `Part`) to carry its class on. Nothing reads surer than its weakest input: copies, moves,
+labels and colours keep the class; a matrix or spline transformation states nothing and reads `Unverified`.
+
+```csharp
+var drilled = new Box(20, 20, 10).Subtract(new Cylinder(4, 30)).Value;
+Console.WriteLine(drilled.Assurance.Class);          // Measured: the Boolean's section edges as it measured them
+var audit = drilled.Verify();                        // the independent audit, only when asked; cached
+Console.WriteLine(audit.Value.Class);                // Proved: every edge's distance from its faces proved
+foreach (var edge in audit.Value.Edges)
+    Console.WriteLine(edge.Distance);                // "1.0E-07 (Proved)" ...
+```
+
+**`Verify()`** proves every edge's distance from its faces (Taylor models, decision 98301) where it models the curves
+and surfaces (the kinds listed under "How sure a stated figure is" above), measures the rest on every knot span (and says so: `modeling.assurance-downgraded` gives how many edges
+weren't proved and why, a near-tangent section, a surface the proof doesn't model, a spent budget), and measures every face figure again by other code. It covers every edge of the shape that bounds a face with a surface and has a 3D curve; an edge on no face (a wire),
+one with no 3D curve or whose faces have no surface (an STL mesh's), or one with nothing that can be measured (a range at
+the kernel's infinity, a curve on a face that isn't there) can't be audited, and then a Boolean or an import keeps
+its class as made, saying why; a degenerated edge (a pole) is audited at its vertex. Every edge end (of its 3D curve and of
+its curves on faces, a seam's both) and a degenerated edge along its length are checked against their vertex's tolerance.
+An edge or vertex past its tolerance by more than rounding (a millionth of it and 50 ε of the largest coordinate) is
+understated; past it by less, it reads `Measured`, not `Proved`. A figure measured again by other code (a face's) is
+allowed 1e-9 of the part's size besides, as two measures differ; and a shape the kernel's check finds invalid reads
+`Unverified` (`modeling.assurance-invalid`). It upgrades what
+it settles (a Boolean or an import with every edge proved: `Proved`; a figure stated "at least" and now measured
+densely: `Measured`) and is loud about what it refutes: a figure found understated, or an edge proved further from a face
+than its tolerance, is the warning `modeling.assurance-understated` and makes the class `Unverified`. An operation that
+states no figures stays `Unverified`: its edges being right doesn't show its faces are. It costs about the operations
+that made the shape again, hears `Cancellation.Use`, and is cached on the object; `Assurance` itself never changes.
+
+**Requiring a class.** In an `AssuranceOptions.Use` scope, an operation whose result is weaker than `Require` is refused
+with `modeling.assurance-below-required` (values `class` and `required`) instead of returned; only the outermost
+operation is judged, and a result holding kernel shapes (a list of wires, a record of edges) is judged Unverified. **A bare constructor isn't judged** (`new Patch(…)`, `new Box(…)`: its object isn't complete when
+its step ends); its `Make` form is (`Patch.Make(…)`, a `Result` refused as any operation's), so under a requirement use
+`Make`:
+
+```csharp
+using (AssuranceOptions.Use(new AssuranceOptions { Require = AssuranceClass.Measured }))
+{
+    var cut = box.Subtract(hole);                    // Measured: returned
+    var rounded = Operations.Fillet(box, edges, 1);  // Unverified: a failure, modeling.assurance-below-required
+}
+```
+
+**For an application (Swarf).** Show the class beside each result (none for `Exact`, a check for `Proved`, "≈" for
+`Measured`, an amber "?" for `Unverified`), and the figures with their basis in words: "≤ 1.2e-6 mm, proved", "1.2e-6 mm,
+largest measured", "≥ 3e-4 mm, at least", "about 2e-5 mm, estimate". Never word `Measured` as guaranteed. A verified
+assurance is the application's to keep: Kerf doesn't persist it (BRep and STEP carry no assurance), so an imported shape
+reads `Unverified` again when read again, until verified.
+
 ## 7. Meshing
 
 Two ways in. For a quick look, the modelling layer's `Triangulate`:
@@ -1616,6 +2303,32 @@ about a fifth of a read, read the shape's `IsValid`:
 Result<ModelShape> step = Importers.ImportStep("part.step");
 if (step.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace))
     throw new InvalidDataException(step.Diagnostics.First(d => d.Code == ExchangeDiagnostics.InvalidFace).Message);
+```
+
+A STEP import states honest edge tolerances (since 0.13). Each edge's tolerance says how far its curves on faces may
+lie from its 3D curve; files and the healing often state less than that. The import measures every edge on every knot
+span of its curves and says what it found, in its `Diagnostics`:
+- `exchange.tolerance-raised`: edges stated less than they lie off, and were raised to 5% over the measure (`count`,
+  `ratio`, the worst measure over the tolerance stated, and `largest`, in mm). The model is right; the file wasn't.
+- `exchange.tolerance-understated`: the same, past the read's largest tolerance (`limit`), so left as read. Measures,
+  Booleans and fillets near those edges may be wrong by as much.
+- `exchange.tolerance-grown`: tolerances past the read's largest came out of the read (`largest`, `limit`).
+- `exchange.curve-off-edge`: edges whose curves on faces aren't held to their 3D curves at all (not SameParameter), so
+  their tolerance says nothing (`count`, `faces`, and `largest`, the furthest at the same parameter). `ImportStep`
+  heals what it reads, which leaves only curves further off than ten times their edge's size and 1 mm, rather than
+  state such a tolerance; the kernel's `Step.Read` with `StepReadOptions { Heal = false }` leaves every curve the file
+  gives so. The shape checks invalid.
+- `exchange.curve-on-face-missing`: edges with no curve on a face they bound that isn't a plane (`count`, `faces`):
+  files that give only 3D curves, read by `Step.Read` with `Heal = false`. The shape checks invalid.
+
+```csharp
+Result<ModelShape> read = Importers.ImportStep("part.step");
+foreach (Diagnostic d in read.Diagnostics.Where(d => d.Code == ExchangeDiagnostics.ToleranceRaised))
+    if (d.TryGetValue("largest", out double largest) && largest > 0.01)
+        Console.WriteLine($"edges up to {largest} mm off their faces: {d.Message}");
+bool trusted = !read.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.ToleranceUnderstated
+                                       || d.Code == ExchangeDiagnostics.CurveOffEdge
+                                       || d.Code == ExchangeDiagnostics.CurveOnFaceMissing);
 ```
 
 **Async forms.** Every importer and exporter, and `ExportDxf.Write`, has an async form named `…Async`, taking a
@@ -1843,6 +2556,37 @@ operations run at once:
   round, once 118 s, as each heap's thread waits for its own processor; the workstation collector's stayed under 1.5 s.
   There, keep the workstation collector (the default), or try `GCNoAffinitize`.
 - `GCConserveMemory` and a heap mask over part of the processors didn't help.
+
+**Long operations: cancellation, time limits and budgets** (decisions 97501 to 97506). Kerf has no time limits of its
+own: a result depends only on its inputs, never on how busy the machine is. Long work is bounded by **work budgets**,
+counted (pieces, halvings, steps), the same on every machine; one spent is a loud refusal that names the budget and how
+much it was (a loft's `modeling.loft-not-proved` with `work` and `work-limit`, a chamfer's `fillet.work-limit-reached`),
+and the operation's `WorkLimitScale` raises it for one call (`ModelLoftOptions.WorkLimitScale`,
+`ChamferOptions.WorkLimitScale`; the kernel's `MeetingOptions.WorkLimit` is a count). **Time is the caller's to bound**:
+
+- `using (Cancellation.Use(token)) { … }` with a token the caller cancels (a "Stop" button), or
+- `using (Cancellation.Within(TimeSpan.FromSeconds(30))) { … }`, which cancels after the time. Past it the operation
+  running throws `TimeLimitExceededException`, an `OperationCanceledException` that names the limit, so a limit reached is
+  loud and told apart from a user's cancel (a plain `OperationCanceledException`). Scopes nest; the earliest limit stops
+  the work. `Cancellation.ThrowIfRequested()` does the same in a script's own long loops.
+
+A cancelled or time-limited operation changes nothing and has no result: **never cache it** as a failure, since the same
+call may finish given longer or on a quieter machine. A host such as Swarf should run long work off its UI thread, cancel
+it on each edit, and show a soft "still working… Stop?" prompt after a few seconds rather than cutting work off by time.
+
+```csharp
+try
+{
+    using (Cancellation.Within(TimeSpan.FromSeconds(30)))
+    {
+        var part = Loft([square, circle]).Value.Part;
+    }
+}
+catch (TimeLimitExceededException limit)
+{
+    Console.WriteLine($"Stopped after {limit.Limit.TotalSeconds} s; nothing was changed.");
+}
+```
 
 **Cancellation and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
 keeps its state in an `AsyncLocal`):
@@ -2433,6 +3177,20 @@ Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab]
   sketch still gives an empty part.
 - **Angles are `Angle`s** in objects, operations and mesh options alike (`Rotation`, `Revolve`, `Taper`,
   `AngularDeflection`): `Angle.FromDegrees(…)` or `Angle.FromRadians(…)`, never a bare number.
+- **Parts far from the origin.** A coordinate is rounded to about 2.2e-16 of its size: 1e8 mm away that is 2.2e-8 mm,
+  a fifth of the kernel's 1e-7. Fillets and sweeps of a part further from the origin than 1024 times its size are
+  worked out near the origin and moved back (the history and the diagnostics' shapes are the part's own; a message
+  says the shift and what to add to a point in it); where the result moved back isn't valid with the tolerances it
+  had near the origin, they are raised to the numeric floor there (50 times the double precision of its largest
+  coordinate) with the warning `construction.tolerance-grown`, or it is given as not valid. A section there is
+  measured no finer than that floor and refuses a tolerance below it. Modelling near the origin and placing the
+  finished part keeps the digits:
+
+  ```csharp
+  var box = new Box(10, 10, 10);
+  Part rounded = Fillet(box, box.Edges(), 1).Value;           // near the origin
+  Part placed = Placement.Translation(1e8, 0, 0) * rounded;   // then moved
+  ```
 - **Not ported yet:** builder mode, `import_svg`. SVG drawings come from `Kerf.Drawing`, DXF from `ExportDxf`
   (section 8). [name-map.md](name-map.md) lists the rest.
 

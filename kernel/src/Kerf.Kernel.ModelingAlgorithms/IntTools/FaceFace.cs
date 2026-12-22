@@ -39,6 +39,9 @@ internal partial class FaceFace
     protected bool _approx1;
     protected bool _approx2;
     protected double _tolApprox;
+
+    // Whether MakeCurve raised _tolApprox for a line near a sphere's pole (decision 93302)
+    private bool _raisedForPole;
     protected double _tolF1;
     protected double _tolF2;
     protected double _tol;
@@ -412,9 +415,19 @@ internal partial class FaceFace
             }
             //
             int nbLinIntersector = _intersector.LineCount;
+            // Kerf (decision 93302): MakeCurve raises the member to 1e-5 for a sphere's line it approximates in 3D only near
+            // the pole; OCCT keeps it raised for every later line of the pair (and every later Perform). It's put back after
+            // such a line, so a line approximated with its p-curves keeps the asked tolerance. (The raise for p-curves found
+            // invalid stays, as in OCCT: later lines then skip the same retry)
+            double tolApprox = _tolApprox;
             for (int i = 1; i <= nbLinIntersector; ++i)
             {
+                _raisedForPole = false;
                 MakeCurve(i, dom1, dom2, tolArc);
+                if (_raisedForPole)
+                {
+                    _tolApprox = tolApprox;
+                }
             }
             //
             ComputeTolReached3d(toRunParallel);

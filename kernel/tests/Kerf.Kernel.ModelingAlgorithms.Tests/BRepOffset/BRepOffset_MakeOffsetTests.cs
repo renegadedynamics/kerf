@@ -286,10 +286,11 @@ public class BRepOffset_MakeOffsetTests
         Assert.True(Volume(aResult) > 0);
     }
     // bugs/modalg_2/bug5805_3 and _4: OCC5805.brep's thick solid with a closing face and offset -1. The offset faces are
-    // extended to the closing face: OCCT enlarges their offset surfaces in place (decision 1101), and their lateral
-    // edges then extend to the new boundary. Native's result is one shell of seven faces (OCCT's script checks it).
+    // extended to the closing face: OCCT enlarges their offset surfaces in place (decision 1101). Native's result is one
+    // shell of seven faces of 1185.03 (OCCT's script checks it): the part's own seven faces, area and volume, the input given
+    // back, which is refused now (decision 98501)
     [Fact]
-    public void ThickSolid_OfOCC5805_IsOneShellOfSevenFaces_AsNative()
+    public void ThickSolid_OfOCC5805_NativeGaveTheInputBack_IsRefused()
     {
         string aRoot = System.Reflection.CustomAttributeExtensions.GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(typeof(BRepOffset_MakeOffsetTests).Assembly)
                                                          .Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!;
@@ -306,14 +307,12 @@ public class BRepOffset_MakeOffsetTests
         var anAlgo = new MakeThickSolid();
         anAlgo.MakeThickSolidByJoin(aShape, aClosing, -1.0, 1.0e-7);
         aSnap.AssertUnchanged(aShape);
-        Assert.True(anAlgo.IsDone);
-        Shape aResult = anAlgo.Shape();
-        Assert.True(AllFrozen(aResult));
-        Assert.Equal(7, SubShapes(aResult, ShapeKind.Face).Count);
-        Assert.Single(SubShapes(aResult, ShapeKind.Shell));
-        Assert.Equal(15, SubShapes(aResult, ShapeKind.Edge).Count);
+        Assert.False(anAlgo.IsDone);
+        Assert.True(anAlgo.MakeOffset().GaveItsInput);
+        Assert.Equal(7, SubShapes(aShape, ShapeKind.Face).Count);
+        Assert.Equal(15, SubShapes(aShape, ShapeKind.Edge).Count);
         var aProps = new Properties();
-        MassPropertiesBuilder.SurfaceProperties(aResult, aProps);
+        MassPropertiesBuilder.SurfaceProperties(aShape, aProps);
         Assert.Equal(1185.03, aProps.Mass(), 2);
     }
 }

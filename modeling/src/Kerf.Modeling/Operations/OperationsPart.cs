@@ -207,9 +207,30 @@ public static partial class Operations
         // The corners a taper rounds, the vertices named checked against the faces (decision 2923)
         var rounding = SolidExtensions.TaperRounding(options.TaperCorners, options.RoundedCorners.IsDefault ? [] : options.RoundedCorners, faces);
         var newSolids = new List<Shape>();
+        // One face extruded both ways by an amount, untapered and cleaned, is one prism over twice the amount from the face
+        // moved back by it, where build123d fuses two prisms and cleans (decision 92205): the same solid, its faces and edges
+        // in another order. Only where the prism needs no clean (lines and circles along the normal, none in line with the
+        // next): a profile the clean would merge (a circle in two arcs) came out of the fuse's clean less merged, so it, and
+        // an unclean extrusion, are built as before, two prisms fused
+        bool onePrism = both && amount is not null && taper == 0 && faces.Count == 1 && clean
+                        && TopoUtil.NothingToCleanAfterExtruding(faces[0], normals[0]);
         for (int i = 0; i < faces.Count; i++)
         {
             var (face, normal) = (faces[i], normals[i]);
+            if (onePrism)
+            {
+                var a = amount!.Value;
+                newSolids.Add(Failures.Doing(() => "extrude", () =>
+                {
+                    var back = (Shape)face;
+                    var start = back.Moved(Placement.Translation(normal * -a));
+                    // The far cap and the moved profile's edges are new, as the fused halves' were: the profile, inside the
+                    // solid, went (said as generated from it, not modified into it)
+                    start = start.MadeBy(ModelHistory.FromRelocation(back, start).GeneratingInsteadOfModifying(ModelHistory.TrackedSubshapes([back])));
+                    return (Solid)TopoUtil.Extrude(start, normal * (2 * a));
+                }));
+                continue;
+            }
             foreach (var sign in both ? new[] { 1, -1 } : [1])
             {
                 if (amount is { } a)
@@ -228,6 +249,14 @@ public static partial class Operations
             }
         }
 
+        // A prism of the faces along a line, untapered and not fused, is exact by representation: its walls the profile's curves
+        // extruded, its caps the faces moved (decision 98601); a taper, an extrusion up to a shape and two halves fused state nothing
+        if (amount is not null && taper == 0 && (!both || onePrism))
+        {
+            Assured.Exact("an extrusion: exact by representation");
+            // Kernel faces given carry no class: the extrusion is no surer than Unverified then
+            Assured.Inputs(given);
+        }
         if (both && newSolids.Count > 1)
         {
             // build123d fuses the last solid with all the others
@@ -237,7 +266,7 @@ public static partial class Operations
         if (clean)
         {
             // Plain prisms line up with their profiles, and one with nothing to merge needs no clean: its record is the prism's
-            bool prisms = amount is not null && taper == 0 && !both;
+            bool prisms = amount is not null && taper == 0 && (!both || onePrism);
             newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s : s.Clean())];
         }
 
@@ -312,6 +341,10 @@ public static partial class Operations
 
     internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis3D axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
     {
+        // A revolution of the profiles is exact by representation: surfaces of revolution of their curves (decision 98601)
+        Assured.Exact("a revolution: exact by representation");
+        // Kernel profiles given carry no class: the revolution is no surer than Unverified then
+        Assured.Inputs(given);
         using var log = HistoryLog.Open();
         if (given is not null)
             log.Bring(given);
@@ -486,13 +519,15 @@ public static partial class Operations
         if (given is not null)
             log.Bring(given);
         var (normalOverride, both, clean) = (options.NormalOverride, options.BothDirections, options.Clean);
+        // The coincidence tolerance (decision 97805): the one given, or the offset rule's for this thickness on these faces
+        double tolerance = ToleranceSizes.OffsetTolerance(options.Tolerance, [.. faces], amount, "thickening");
         var newSolids = new List<Shape>();
         foreach (var face in faces)
         {
             var faceNormal = normalOverride ?? face.NormalAt();
             foreach (var sign in both ? new[] { 1, -1 } : [1])
                 newSolids.Add(double.IsFinite(amount) && amount != 0
-                    ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign))
+                    ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance))
                     : throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number."));
         }
         if (newSolids.Count > 1)

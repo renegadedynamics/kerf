@@ -67,6 +67,8 @@
     <EmbeddedResource Include="BOPAlgo\Issues\*.brep" LogicalName="BOPAlgo.Issues.%(Filename)%(Extension)" />
     <!-- The shapes of OCCT issues that fillets get wrong, from their attachments -->
     <EmbeddedResource Include="BRepFilletAPI\Issues\*.brep" LogicalName="BRepFilletAPI.Issues.%(Filename)%(Extension)" />
+    <!-- A loft's side joined into one closed rational B-spline face, and the loft split in two (Kerf.Modeling's fixtures, decision 95501) -->
+    <EmbeddedResource Include="BRepOffset\Issues\*.brep" LogicalName="BRepOffset.Issues.%(Filename)%(Extension)" />
     <!-- A B-spline face whose weight passes through nought (Kerf.Modeling's fixture), whose fixed-points area is 32,600 times its own (decision 3091) -->
     <EmbeddedResource Include="BRepGProp\Issues\*.brep" LogicalName="BRepGProp.Issues.%(Filename)%(Extension)" />
     <!-- OCCT #1700's solid as its issue gives it, and #1703's with its locations in 8.0.1's layout (15E17), binary -->
@@ -115,7 +117,5 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\BooleanIssueShapes.cs" Link="Shared\BooleanIssueShapes.cs" />
-    <!-- The time limit's tests say when it passes (ChamferMeetTests) -->
-    <Compile Include="..\Shared\LimitClock.cs" Link="Shared\LimitClock.cs" />
   </ItemGroup>
 </Project>

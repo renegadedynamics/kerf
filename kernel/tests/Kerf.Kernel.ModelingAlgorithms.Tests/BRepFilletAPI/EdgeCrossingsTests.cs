@@ -38,7 +38,10 @@ public class EdgeCrossingsTests
     {
         Shape solid = Read("1570");
         ImmutableArray<Edge> edges = solid.AllEdges();
-        Shape result = solid.Fillet([edges[0], edges[7]], 5.5, new FilletOptions { CheckResult = false }).Value.Shape;
+        // Fitted to OCCT's 1e-4: fitted to Kerf's 1e-5 (decision 93201, placeholder) the fillet has no sliver, and no crossing
+        Assert.Empty(EdgeCrossings.All(solid, solid.Fillet([edges[0], edges[7]], 5.5).Value.Shape));
+        var occt = new FilletOptions { CheckResult = false, Tolerances = new FilletTolerances { Approximation3D = 1e-4 } };
+        Shape result = solid.Fillet([edges[0], edges[7]], 5.5, occt).Value.Shape;
         IReadOnlyList<EdgeCrossings.Crossing> crossings = EdgeCrossings.All(solid, result);
         // one pair on the ball (decision 2160), where the off-ball fillet had two
         Assert.Single(crossings);

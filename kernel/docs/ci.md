@@ -99,7 +99,7 @@ The three macOS-only differences are real outcomes, not last bits: a triangle 50
 exactly at their limit, so they matter little in practice, but they are recorded (decision 2591).
 
 A test that compares with Windows' bits needn't be left out for that. Where the last bits are all that can differ, it
-compares exactly on Windows and by value, within a stated tolerance, everywhere (decision 3429):
+compares exactly on Windows and by value, within a stated tolerance, everywhere (decision 99702):
 
 - **Lofts** (`LoftGuidesTests`, `LoftCenterlineTests`, `LoftCoverageTests`, `ControlledLoftTests`) hash their faces'
   poles. `LoftValues` holds, for each, how many numbers its faces have and two weighted sums of them, recorded on Windows
@@ -123,20 +123,23 @@ To record a new value, or see how far a change moves one, run on Windows with `K
   to 8 s against a limit of 1 s) or not before the construction had finished, and the chamfer was built past its limit
   (8 and 14 s). Reproduced on macOS by holding every pool thread: built in 4.9 s with a limit of 1 s. Now each look of the
   construction reads the clock as well (decision 2662), and the tests read the limit on a clock of their own that says it
-  has passed, whose timers never fire, so they no longer depend on the machine (decision 2663). The twin chamfers at
+  has passed, whose timers never fire, so they no longer depend on the machine (decision 2663). (Decision 97501 has since taken the limit away for a budget of work.) The twin chamfers at
   0.0105, where ChFi3d fails off Windows too, so it runs on all three again (at 0.05 ChFi3d builds the chamfer on all
   three, and no limit applies).
-- **A patch's time limit** (`PatchTests.A_slow_patch_stops_at_its_time_limit` on Windows, returned past its limit; and
-  `PatchTests.The_variational_fill_keeps_its_time_limit` on Linux, refused for its last grid and not for its time). It was
-  the chamfer's fault again: the limit was only a timer. Now the patch reads the clock at each step as well, and a patch
-  finished past its limit is refused as timed out; the tests use a clock of their own (decision 3427).
+- **A patch's time limit** (`PatchTests`, 0.12.1: returned past its limit on Windows; on Linux refused for its last grid
+  and not for its time). It was the chamfer's fault again: the limit was only a timer. `Cancellation.Within`, which
+  replaced it, reads the clock at every check. Its tests, and those of any limit, give it a clock of their own
+  (`Cancellation.WithinOn` and `LimitClock`; decision 99703).
+- **A cancel after a time** in a test comes from a thread of its own (`SoonCancelled`), not from `CancelAfter`, and the
+  bound is on the time since the cancel. A bound on how long something takes, where it can't be ten times or more what
+  it guards, is stretched by the machine's load (`LoadFactor`).
 - **`TriangleMeshTests.A_large_mesh_costs_its_buffers_and_writes_in_proportion`** (Linux, once, 7 kB over a margin of 1 kB).
   Where allocating one of the mesh's large buffers starts a garbage collection, the thread gives up its unused allocation
   block, 8 kB, which the runtime counts as allocated. It happens on Windows too, about once in 90 meshes. The test takes
   the least of five.
 - **`LoftEndsProofTests.A_closed_section_off_a_periodic_patch_face_is_brought_onto_it_and_capped`** (Linux). Not the test's
   fault: a loft was refused as folding, or not, by the last bits of the sines, as a face of it started a hair from a knot
-  of a section. Windows refused other lofts of the same kind. The face now starts at the knot (decision 3428).
+  of a section. Windows refused other lofts of the same kind. The face now starts at the knot (decision 99701).
 - **The loft's chamfer by 0.05** (`ReliabilityTests.A_lofts_chamfer_is_built_by_ChFi3d_on_every_platform`, once
   `A_lofts_chamfer_that_OCCT_cant_build_is_built`) was left out on Linux and macOS: there ChFi3d built it, 740.85236,
   where on Windows it failed at the loft's top corners and Kerf's own construction built it, 740.8526. On Windows the
@@ -155,6 +158,35 @@ To record a new value, or see how far a change moves one, run on Windows with `K
   collection, and the box the test keeps no longer replaces one made before the loop. Every run of the four rows now
   fails at the third reading, and a reading would have to be about 20 kB out early in the run to let one pass
   (decision 2801).
+
+## The assurance gate on the corpus (decision 99301)
+
+DrawLite's corpus tests and the reliability tests audit every result they make: each edge on a face gets
+`EdgeFigures.Of`, and an edge whose tolerance understates its distance from its faces fails the test unless
+`kernel/tests/Shared/assurance-understated.tsv` lists it no worse. The ledger only shrinks: its rows are pinned
+(`AssuranceGateTests.PinnedRows`), and a row whose edge is audited and found within its tolerance fails as gone. What
+the gate does **not** check, plainly:
+
+- **Edges only.** Not `Verify`'s vertex audit, nor its face figures measured again: the corpus's results are kernel
+  shapes, which state no face figures.
+- **Not every case.** A case that only builds XDE documents (xcaf: as1_motor.step) binds no shapes to variables and isn't
+  audited; nor is a case that reads the process's memory, which runs in a process of its own (decision 1699); both are
+  counted in each case's audit summary.
+- **A default run doesn't audit every edge.** It covers what a cheap screen shows (64 even samples of each curve on a face;
+  2,048, the largest refined, for an edge within 5 % of its tolerance, up to 50 edges a case; the screen
+  itself within 5 % of the case's own time and 10 ms, the edges past it counted as unscreened), each flagged edge confirmed
+  by proof (up to 50 a case), plus whatever the time allowance reaches (10 % of the case's own time and 10 ms), nearest the
+  tolerance first; the rest is counted (`OverBudget`). An understatement no sample shows, on an edge the allowance doesn't
+  reach, can pass a default run, and what the allowance reaches depends on the machine (never a false failure: a row counts
+  as gone only where its edge was audited). Edges the ledger already holds aren't audited again on a default run.
+  `KERF_ASSURANCE_FULL=1` audits everything.
+- **The ratios are lower bounds.** "found" is a distance proved reached (AtLeast), so found/stated bounds the edge's ratio
+  from below; the largest may be larger.
+
+To rebuild the ledgers after a change that shrinks them (or, reviewed, grows them): run the corpus tests with
+`KERF_ASSURANCE_FULL=1 KERF_ASSURANCE_OUT=dir`, then `kernel/tools/assurance-ledger-merge.py kernel/tests/Shared dir`,
+which rewrites `assurance-understated.tsv` (made and inherited), `assurance-inputs.tsv` and `assurance-skipped.tsv`, and set
+the pins to the counts it prints.
 
 ## Time and runners
 

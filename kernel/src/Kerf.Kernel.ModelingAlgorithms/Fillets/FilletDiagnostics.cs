@@ -51,6 +51,14 @@ public static class FilletDiagnostics
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
 
     /// <summary>
+    /// An error: a chamfer's faces came out off the lengths asked from their edges by more than its tolerance (a share of the
+    /// length, and the edge's tolerance), and built again along guides kept to the edges they were off too, or that build
+    /// failed: <c>fillet.off-distance</c>. ChFi3d keeps a chamfer's length from a guide it makes smooth by moving it off the
+    /// edge, by more where the edge's curve is a rational one unevenly parametrized (lane CHP, decision 96902).
+    /// </summary>
+    public static DiagnosticCode OffDistance { get; } = new("fillet.off-distance");
+
+    /// <summary>
     /// A warning: the fillet or chamfer is wider than a wall of the part beside its edge, and cuts through it into the space
     /// behind (lane FF; decision 3179): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
     /// cut as if that space came after it; a smaller size keeps the wall closed. The message names the edges.
@@ -61,8 +69,10 @@ public static class FilletDiagnostics
     /// A warning: the fillet or chamfer is wider than a face beside its edge, and runs past the face's end, where the face meets
     /// the next one at a convex edge (lane FF round 2; decision 3183): <c>fillet.past-face-end</c>. The result is the
     /// edge's round (or chamfer) as if the face went on, cut where the part is: it meets the faces past that end at an edge, not
-    /// tangent, and the face it runs past is gone where it ran past. The message names the edges, and its
-    /// <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face.
+    /// tangent, and the face it runs past is gone where it ran past. Past both faces' ends at the same place along the edge, the
+    /// same, as if both went on, and the message says it runs past both (decision 93504, placeholder). The message names the
+    /// edges, and its <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face (past both, both faces), where
+    /// that's known: where a face's far edge doesn't run along the edge, the least width found is said instead.
     /// </summary>
     public static DiagnosticCode PastFaceEnd { get; } = new("fillet.past-face-end");
 
@@ -80,15 +90,17 @@ public static class FilletDiagnostics
     public static DiagnosticCode TangentEnd { get; } = new("fillet.tangent-end");
 
     /// <summary>
-    /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet,
-    /// didn't finish within its limit, <see cref="ChamferOptions.Timeout"/> (none by default, decision 3116; the owner,
-    /// decisions 2179 and 2185): <c>fillet.timed-out</c>. The message names the limit. ChFi3d's own failure follows it among the diagnostics.
+    /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet
+    /// (or builds a rolling-ball chamfer from its fillet), spent its work budget before it finished (decision 97504):
+    /// <c>fillet.work-limit-reached</c>, its values <c>steps</c> (taken) and <c>work-limit</c> (the budget, in steps). The
+    /// message names the budget and <see cref="ChamferOptions.WorkLimitScale"/>, which raises it. ChFi3d's own failure follows
+    /// it among the diagnostics. It replaces <c>fillet.timed-out</c>: there is no time limit (decision 97502).
     /// </summary>
-    public static DiagnosticCode TimedOut { get; } = new("fillet.timed-out");
+    public static DiagnosticCode WorkLimitReached { get; } = new("fillet.work-limit-reached");
 
     /// <summary>
     /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case
-    /// can't yet be built, or past the ends of both faces beside an edge somewhere along it: <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
+    /// can't yet be built, or past the ends of both faces beside an edge at the same place along it where that isn't built (decision 93504): <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
     /// <see cref="DiagnosticValue.Limit"/> value where the message gives it (a size above it can't fit; one at it may not
     /// be buildable either, as <c>FindMaximumFilletRadius</c> finds).
     /// </summary>

@@ -86,7 +86,8 @@ internal static class SweepMeasures
             // more is a bend not proved
             if (!(bound < 1))
             {
-                bend = bend with { Ratio = Math.Max(bend.Ratio, bound), Proven = bend.Ratio >= 1 && bend.Proven };
+                // (a bend that only touches isn't proved under a tilted section)
+                bend = bend with { Ratio = Math.Max(bend.Ratio, bound), Proven = bend.Ratio >= 1 && !bend.Touches && bend.Proven, Touches = false };
             }
         }
 
@@ -256,9 +257,10 @@ internal static class SweepMeasures
     private static Support SupportOf(MakePipeShell pipe, double fineness = 1e-6)
     {
         var points = new List<(double X, double Y, double Z)>();
+        var exact = new ExactSupport();
         foreach (Shape local in pipe.LocalSections())
         {
-            SupportPoints(local, points);
+            SupportPoints(local, points, exact: exact);
         }
 
         double reach = 0;
@@ -283,18 +285,20 @@ internal static class SweepMeasures
             far = Math.Max(far, Math.Sqrt(x * x + y * y + z * z));
         }
 
-        return new Support([.. points.Select(p => (p.X, p.Y))], Math.Min(across, bound), Math.Min(far, bound));
+        return new Support([.. points.Select(p => (p.X, p.Y))], Math.Min(across, bound), Math.Min(far, bound), exact) { Flat = flat };
     }
 
     // The sections' points (x, y in their frame), enough that their support function is within `flat` above the sections'
     // own: line ends; curves' Bézier control points, halved until each polygon is within `flat` of its chord (a curve lies in
-    // its polygon's hull, weights positive). With no flatness asked, the polygons as they are (a bound on the reach)
-    private static void SupportPoints(Shape local, List<(double, double, double)> into, double flat = 0)
+    // its polygon's hull, weights positive). With no flatness asked, the polygons as they are (a bound on the reach). The
+    // points on the sections and their Bézier polygons are also kept in `exact`, where it is given, for the exact support
+    private static void SupportPoints(Shape local, List<(double, double, double)> into, double flat = 0, ExactSupport? exact = null)
     {
         if (local.Type == ShapeKind.Vertex)
         {
             Point3D p = Tool.Pnt((Vertex)local);
             into.Add((p.X, p.Y, p.Z));
+            exact?.Points.Add((p.X, p.Y));
             return;
         }
 
@@ -318,6 +322,8 @@ internal static class SweepMeasures
                 Point3D a = curve.Value(first), b = curve.Value(last);
                 into.Add((a.X, a.Y, a.Z));
                 into.Add((b.X, b.Y, b.Z));
+                exact?.Points.Add((a.X, a.Y));
+                exact?.Points.Add((b.X, b.Y));
                 continue;
             }
 
@@ -330,7 +336,13 @@ internal static class SweepMeasures
 
             if (segments is null)
             {
-                // A curve that can't be put in Bézier form: sampled finely, and its reach grown by the chord's sag bound
+                // A curve that can't be put in Bézier form: sampled finely, and its reach grown by the chord's sag bound;
+                // the exact support isn't known
+                if (exact is not null)
+                {
+                    exact.Known = false;
+                }
+
                 for (int i = 0; i <= 1024; i++)
                 {
                     Point3D p = curve.Value(first + (last - first) * i / 1024);
@@ -343,6 +355,7 @@ internal static class SweepMeasures
             foreach (double[][] polygon in segments)
             {
                 Flatten(polygon, flat, into, 0);
+                exact?.Polygons.Add(polygon);
             }
         }
     }
@@ -413,8 +426,16 @@ internal static class SweepMeasures
     }
 
     /// <summary>The sections' support function in their frame's plane, from points that hold them.</summary>
-    private sealed class Support((double X, double Y)[] points, double reach, double far)
+    private sealed class Support((double X, double Y)[] points, double reach, double far, ExactSupport? exact = null)
     {
+        // Kerf (decision 92701): the exact support along (x, y), bounds within `within` of each other; (0, ∞) where it
+        // isn't known
+        public (double Low, double High) Exactly(double x, double y, double within) =>
+            exact is { Known: true } e ? e.Along(x, y, within) : (0, double.PositiveInfinity);
+
+        // How far the points stand above the sections at most: the flatness their polygons were refined to
+        public double Flat { get; init; }
+
         // The furthest across the spine, in the frame's plane
         public double Reach => reach;
 
@@ -435,16 +456,110 @@ internal static class SweepMeasures
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 92701): the sections' support function in their frame's plane, exactly: from the points on them (line
+    /// ends, vertices) and their Bézier polygons, each halved only where it may hold a point further than any found on the
+    /// sections, until the polygons' furthest pole (above the curve's, as a rational Bézier with positive weights lies in its
+    /// poles' hull) is within the asked width of the furthest point found on the curve (a polygon's end): a branch and bound,
+    /// converging quadratically at a smooth extreme, as a polygon's poles stand off its curve by the square of its width.
+    /// </summary>
+    private sealed class ExactSupport
+    {
+        public List<(double X, double Y)> Points { get; } = [];
+
+        public List<double[][]> Polygons { get; } = [];
+
+        // False where a section has a curve of no Bézier form
+        public bool Known { get; set; } = true;
+
+        public (double Low, double High) Along(double x, double y, double within)
+        {
+            double low = 0;
+            foreach (var p in Points)
+            {
+                low = Math.Max(low, p.X * x + p.Y * y);
+            }
+
+            var work = new Stack<(double[] Poles, int Count, int Depth)>();
+            foreach (double[][] polygon in Polygons)
+            {
+                int n = polygon.Length;
+                var poles = new double[4 * n];
+                for (int i = 0; i < n; i++)
+                {
+                    for (int c = 0; c < 4; c++)
+                    {
+                        poles[4 * i + c] = polygon[i][c];
+                    }
+                }
+
+                work.Push((poles, n, 0));
+            }
+
+            double high = low;
+            while (work.Count > 0)
+            {
+                var (poles, count, depth) = work.Pop();
+                int last = count - 1;
+                double most = double.NegativeInfinity;
+                for (int i = 0; i < count; i++)
+                {
+                    most = Math.Max(most, (poles[4 * i] * x + poles[4 * i + 1] * y) / poles[4 * i + 3]);
+                }
+
+                low = Math.Max(low, Math.Max((poles[0] * x + poles[1] * y) / poles[3],
+                                             (poles[4 * last] * x + poles[4 * last + 1] * y) / poles[4 * last + 3]));
+                if (most <= low + within || depth >= 60)
+                {
+                    // Done with: its bound kept (a polygon at the depth limit keeps its poles' bound, loose but above)
+                    high = Math.Max(high, most);
+                    continue;
+                }
+
+                var left = new double[4 * count];
+                var right = new double[4 * count];
+                var row = (double[])poles.Clone();
+                for (int level = 0; level < count; level++)
+                {
+                    Array.Copy(row, 0, left, 4 * level, 4);
+                    Array.Copy(row, 4 * (last - level), right, 4 * (last - level), 4);
+                    for (int s = 0; s + 1 < count - level; s++)
+                    {
+                        for (int c = 0; c < 4; c++)
+                        {
+                            row[4 * s + c] = 0.5 * (row[4 * s + c] + row[4 * (s + 1) + c]);
+                        }
+                    }
+                }
+
+                work.Push((left, count, depth + 1));
+                work.Push((right, count, depth + 1));
+            }
+
+            // Every polygon set aside had its bound within `within` of the low it was compared with, and the low only grows
+            return (low, Math.Max(low, high));
+        }
+    }
+
     // ---- bends ----
 
     private sealed class BendSearch(LocationLaw location, Support support, bool turnsKnown, double rate)
     {
         // A point of a law where f was taken: the bend is made of it only for the report, as its abscissa is an integral
-        private readonly record struct Spot(int Index, double T, double Ratio, double Kappa, double Extent, Point3D Point);
+        // Touch: the sections reach the centre there to within the tolerance, either side of it (decision 92701)
+        // (Dx, Dy): the direction towards the centre in the frame's plane
+        private readonly record struct Spot(int Index, double T, double Ratio, double Kappa, double Extent, Point3D Point, double Dx = 0, double Dy = 0, bool Touch = false);
+
+        // Kerf (decision 92701): a section that reaches a bend's centre but not past it pinches the sweep to a point or a line
+        // on the bend's axis (a horn torus on an arc), a valid solid; within Precision.Confusion of the centre is at it, and
+        // only past that a fold. The exact support is taken to a thousandth of that
+        private static readonly double Touching = Precision.Confusion();
+        private static readonly double Within = 1e-3 * Precision.Confusion();
 
         private Spot? _best;
         private bool _bestProven = true;
         private bool _doubt;
+        private bool _touched;
         private int _pieces;
 
         public SweepBend Run()
@@ -461,12 +576,21 @@ internal static class SweepMeasures
             }
 
             SweepBend best = _best is { } spot ? Bend(spot, _bestProven) : new(0, double.PositiveInfinity, 0, 0, 0, Point3D.Origin, true);
+            if (_touched && !_doubt)
+            {
+                // Reaching the centre, not past it: the ratio said as 1
+                best = best with { Ratio = Math.Max(1, best.Ratio), Touches = true };
+            }
+
             return _doubt ? best with { Proven = false } : best;
         }
 
         private SweepBend Bend(Spot spot, bool proven) =>
-            new(spot.Ratio, spot.Kappa > 0 ? 1 / spot.Kappa : double.PositiveInfinity, spot.Extent, spot.Index - 1,
+            new(spot.Touch ? 1 : spot.Ratio, spot.Kappa > 0 ? 1 / spot.Kappa : double.PositiveInfinity, spot.Extent, spot.Index - 1,
                 location.Abscissa(spot.Index, spot.T), spot.Point, proven);
+
+        // A fold: past the centre, more than the tolerance (a spot at or past 1 only within it is a touch)
+        private static bool Folds(Spot spot) => spot.Ratio >= 1 && !spot.Touch;
 
         // The edge's tight spot (f ≥ 1, found), or null having proved it or left it in doubt
         private Spot? Edge(int index)
@@ -552,7 +676,7 @@ internal static class SweepMeasures
                     {
                         double t = first + (last - first) * i / 4096;
                         Spot spot = At(index, curve, t);
-                        if (spot.Ratio >= 1)
+                        if (Folds(spot))
                         {
                             return spot;
                         }
@@ -586,7 +710,7 @@ internal static class SweepMeasures
                 }
 
                 Spot spot = At(index, curve, t);
-                if (spot.Ratio >= 1)
+                if (Folds(spot))
                 {
                     return spot;
                 }
@@ -612,12 +736,32 @@ internal static class SweepMeasures
 
                 double mid = 0.5 * (a + b);
                 Spot spot = At(index, curve, mid, report: false);
-                if (spot.Ratio >= 1)
+                if (Folds(spot))
                 {
                     return spot;
                 }
 
-                double upper = kappa * Math.Min(reach, spot.Extent + reach * turnBound(a, b));
+                double turn = turnBound(a, b);
+                double upper = kappa * Math.Min(reach, spot.Extent + reach * turn);
+                if (upper < 1 - kappa * Touching)
+                {
+                    continue;
+                }
+
+                // Kerf (decision 92701): the same bound on the exact support at the middle, taken where the polygons' bound
+                // is within the tolerance and their flatness of 1: over the whole piece h ≤ bound/κ̄ ≤ 1/κ + bound's excess,
+                // so a bound within the tolerance of 1 is a touch, proved not past the centre, and one below that is clear
+                if (upper <= 1 + kappa * (Touching + support.Flat))
+                {
+                    double extent = spot.Touch ? spot.Extent : support.Exactly(spot.Dx, spot.Dy, Within).High;
+                    double bound = kappa * Math.Min(reach, extent + reach * turn);
+                    if (bound <= 1 + kappa * Touching)
+                    {
+                        _touched |= bound >= 1 - kappa * Touching;
+                        continue;
+                    }
+                }
+
                 if (upper < 1)
                 {
                     continue;
@@ -656,8 +800,23 @@ internal static class SweepMeasures
             Vector3D v = new();
             location.Law(index).D0(t, ref m, ref v);
             Vector3D normal = new(m[1, 1], m[2, 1], m[3, 1]), binormal = new(m[1, 2], m[2, 2], m[3, 2]);
-            double extent = kappa > 0 ? support.Along(k.Dot(normal) / kappa, k.Dot(binormal) / kappa) : 0;
-            var spot = new Spot(index, t, kappa * extent, kappa, extent, d.Point);
+            double dx = kappa > 0 ? k.Dot(normal) / kappa : 0, dy = kappa > 0 ? k.Dot(binormal) / kappa : 0;
+            double extent = kappa > 0 ? support.Along(dx, dy) : 0;
+            var spot = new Spot(index, t, kappa * extent, kappa, extent, d.Point, dx, dy);
+            if (spot.Ratio >= 1 - kappa * Touching)
+            {
+                // Kerf (decision 92701): within the tolerance of 1 or past it on the support's polygons, which stand above
+                // the sections by up to their flatness: the exact support says whether the section passes the centre, by
+                // more than the tolerance, reaches it to within the tolerance (a touch), or stops short of it
+                double high = support.Exactly(dx, dy, Within).High;
+                if (kappa * high <= 1 + kappa * Touching)
+                {
+                    bool touch = kappa * high >= 1 - kappa * Touching;
+                    spot = spot with { Ratio = kappa * high, Extent = high, Touch = touch };
+                    _touched |= touch;
+                }
+            }
+
             if ((report || spot.Ratio >= 1) && _bestProven && (_best is not { } best || spot.Ratio > best.Ratio))
             {
                 _best = spot;

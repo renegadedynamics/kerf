@@ -13,7 +13,9 @@ All new, over the engine's `BRepPrimAPI`, `BRepBuilderAPI`, `BRepOffsetAPI_MakeP
   (`Edge.Line`, `Wire.FromEdges`, `Face.FromWire`), checked and connected, unlike Topology's raw `Create`.
 - `ShapeTransforms`: `Transformed`, `Mirrored`, `Scaled` (copying geometry where a placement can't express it).
 - `Projections`: wires projected onto shapes. `Surfaces`: `Fill` (plate surfaces through boundary curves, measured
-  against what was asked: decision 3311) and `Coons` (the Coons patch of two to four sides, its boundary exact: decision 3312).
+  against what was asked: decision 3311), `Coons` (the Coons patch of two to four sides, its boundary exact: decision 3312)
+  and `Folds` (a proof that a face's surface neither folds nor crosses itself, or where it does or couldn't be proved:
+  decision 93001).
 - Options: `BoxOptions`… where a primitive has more than its sizes, `ExtrudeOptions`, `RevolveOptions`, `SweepOptions`,
   `LoftOptions`, `FillOptions`; enums `Transition` (Transformed, RightCorner, RoundCorner), `SweepFrame` (Frenet,
   CorrectedFrenet, Fixed, Binormal, Auxiliary, and MinimalTwist, rotation-minimizing off a plane too, decision 3381).
@@ -107,6 +109,12 @@ public static class Surfaces
     // from past Tolerance3D warns (construction.fill-inexact, its figure): OCCT said both were done
     public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, …);
     // two, three or four sides in loop order, meeting within 1e-7: GeomFill_BSplineCurves' Stretch style; three collapse a corner, two make a ruled patch
+    public static Result<SurfaceFoldProof> Folds(Face face, CancellationToken cancellationToken = default);
+    public static Result<SurfaceFoldProof> Folds(Surface surface, (Interval U, Interval V)? bounds = null, CancellationToken cancellationToken = default);
+    // A proof over the face's parameter box (decision 93001): Proved, or Folds (its normal seen to vanish), CrossesItself
+    // (a point found on two separate parts, to 1e-12 of the size), or NotProved (where and why), never Proved wrongly.
+    // Bézier patches halved until the cones of S_u and S_v prove each one-to-one; every two whose boxes meet kept apart
+    // by boxes and planes, or proved one-to-one together; seams and poles (a boundary row all one point) proved across
 }
 ```
 

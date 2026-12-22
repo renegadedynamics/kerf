@@ -40,7 +40,7 @@ internal static partial class ControlledLoft
     /// stands, warned of as before. Never refuses.
     /// </summary>
     private static void Shorten(LoftReport.OvershootReport overshoot, int k, IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface,
-                                IReadOnlyList<IShape>? objects, ProofClock? clock, IReadOnlyList<Section> sections)
+                                IReadOnlyList<IShape>? objects, ProofBudget? budget, IReadOnlyList<Section> sections)
     {
         if (Shortening.Value || Hinting.Value)
             return;
@@ -54,7 +54,7 @@ internal static partial class ControlledLoft
         int[] spans = atStart && atEnd ? (k == 2 ? [0] : [0, k - 2]) : atStart ? [0] : [k - 2];
         // The shortened spans' own figures: as a share of the largest section's size (what the search aims at), and by the
         // trigger's measure (what a kept try must be under)
-        double Own(LoftReport.OvershootReport o) => spans.Max(s => o.Spans.IsDefault ? o.Largest : o.Spans[s]);
+        double Own(LoftReport.OvershootReport o) => spans.Max(s => o.Spans.IsDefault ? o.Largest.Value : o.Spans[s]);
         double Balloon(LoftReport.OvershootReport o) => spans.Max(s => Gross(o, s));
         ModelLoftOptions Scaled(double f) => options with
         {
@@ -77,7 +77,7 @@ internal static partial class ControlledLoft
                 try
                 {
                     Shortening.Value = true;
-                    built = Run(given, Scaled(f), surface, objects, clock);
+                    built = Run(given, Scaled(f), surface, objects, budget);
                     warnings = trying.Raised;
                 }
                 catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
@@ -131,7 +131,7 @@ internal static partial class ControlledLoft
     /// </summary>
     private static double Gross(LoftReport.OvershootReport overshoot, int span) =>
         overshoot.Spans.IsDefault || span < 0 || span >= overshoot.Spans.Length
-            ? overshoot.Largest
+            ? overshoot.Largest.Value
             : overshoot.Spans[span] / Math.Max(1, overshoot.Lengths[span]);
 
     /// <summary>The note of a Curvature end the loft shortened (decision 3206), naming the end, the weight and what it avoided.</summary>
@@ -157,7 +157,7 @@ internal static partial class ControlledLoft
     {
         if (end is null || asked is not SectionCondition.Curvature curvature)
             return null;
-        var bound = Math.Max(end.CurvatureFromRequestedBound ?? 0, end.CurvatureFromRequested ?? 0);
+        var bound = Math.Max(end.CurvatureFromRequestedBound?.Value ?? 0, end.CurvatureFromRequested?.Value ?? 0);
         var cache = new FaceCache();
         var hold = 1e-6 * Math.Max(1, section.Size);
         // The lateral faces only (S4 of review 1): a cap holding the section (a solid's end whose section isn't planar) has

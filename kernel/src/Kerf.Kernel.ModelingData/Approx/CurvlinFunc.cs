@@ -223,12 +223,16 @@ internal sealed class CurvlinFunc : Transient
         ui.SetValue(0, firstU);
         si.SetValue(0, 0);
 
+        // Kerf (decision 92101, fix-up 2): on a curve with a knot span a few ulps wide, each interval's last sample is its end
+        // exactly; summed steps stop an ulp or so short of it, and an ulp there holds a pole's width of curve (0.07 along a
+        // guide 13 long). Other curves keep OCCT's samples
+        bool narrow = NarrowSpan.AnyIn(c);
         for (j = 1, i = 1; j <= nbIntC3; j++)
         {
             step = (disc[j + 1] - disc[j]) / nbInt;
             for (k = 1; k <= nbInt; k++, i++)
             {
-                ui[i] = ui.Value(i - 1) + step;
+                ui[i] = narrow && k == nbInt ? disc[j + 1] : ui.Value(i - 1) + step;
                 si[i] = si.Value(i - 1) + Length(c, ui.Value(i - 1), ui.Value(i));
             }
         }
@@ -445,7 +449,9 @@ internal sealed class CurvlinFunc : Transient
     {
         double length;
 
-        length = AbscissaPoint.Length(c, firstU, lastU, _tolLen);
+        // Kerf (decision 92101, fix-up 1): a B-spline with a knot span a few ulps wide is measured span by span, each narrow
+        // span from its start (a rail sweep's guide matched by length); every other curve as OCCT measures it
+        length = NarrowSpan.AnyIn(c) ? global::Kerf.Topology.CurveMeasures.Measure(c, firstU, lastU) : AbscissaPoint.Length(c, firstU, lastU, _tolLen);
         return length;
     }
 
@@ -549,7 +555,8 @@ internal sealed class CurvlinFunc : Transient
         Findfourpoints(s, nInterval, initSArray, initUArray, _prevS, _prevU, xi, yi);
         uGuess = Cubic(s, xi, yi);
 
-        u = new AbscissaPoint(c, deltaS, @base, uGuess, _tolLen).Parameter();
+        u = NarrowSpan.AnyIn(c) ? global::Kerf.Topology.CurveMeasures.ParameterAtLength(c, deltaS, @base)
+                                : new AbscissaPoint(c, deltaS, @base, uGuess, _tolLen).Parameter();
 
         _prevS = s;
         _prevU = u;

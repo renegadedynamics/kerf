@@ -126,7 +126,7 @@ public class LoftCenterlineRailsTests
         var tilt = LargestOffPlane(part, path);
         Assert.True(tilt <= Math.Max(1e-6, 1e-9 * size), $"{what}: off plane {tilt}");
         Assert.Equal(rails.Count, made.Value.Report.Rails.Length);
-        Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, tol));
+        Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation.Value, 0, tol));
         Console.WriteLine($"{what}: rails off {off:G3}, off plane {tilt:G3}, {made.Value.Report.PoleCount} poles, degree {made.Value.Report.LargestDegree}, fitted {made.Value.Report.Centerline!.Fitted}/{string.Join(",", made.Value.Report.Rails.Select(r => r.Fitted))}");
     }
 
@@ -240,11 +240,13 @@ public class LoftCenterlineRailsTests
         Assert.InRange(made.Value.Report.PoleCount, 1, 30_000);
         foreach (var (path, n) in new[] { (line, 3000), (PathOf("helix"), 2000) })
         {
+            // The work limit is counted; the cost is guarded in time, stretched by the load now (LoadFactor)
+            TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(30));
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var refused = LoftAlong(path, Through(path, n));
             Assert.Equal(ModelingDiagnostics.LoftInexact, refused.Error!.Code);
             Assert.Contains("fewer points or knots", refused.Error.Message);
-            Assert.True(watch.Elapsed.TotalSeconds < 30, $"{n} points: refused after {watch.Elapsed.TotalSeconds} s");
+            Assert.True(watch.Elapsed < bound, $"{n} points: refused after {watch.Elapsed.TotalSeconds} s against {bound.TotalSeconds:F1} s");
         }
         // Review 2, S2: the limit is all the rails' together, so the refusal says their total and the limit, and names the
         // rail that took them past it (not the share the others left it as its limit)
@@ -362,7 +364,8 @@ public class LoftCenterlineRailsTests
         foreach (var (name, poles) in new[] { ("arc", 70), ("helix", 1176) })
         {
             var path = PathOf(name);
-            var made = Loft(path, new[] { 0.0, 0.5, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))), new ModelLoftOptions());
+            // Made split (LoftSplit): round 1's poles were counted face by face, as before the joins of decision 94601
+            var made = LoftSplit.Made(() => Loft(path, new[] { 0.0, 0.5, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))), new ModelLoftOptions()));
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.Equal(poles, made.Value.Report.PoleCount);
         }

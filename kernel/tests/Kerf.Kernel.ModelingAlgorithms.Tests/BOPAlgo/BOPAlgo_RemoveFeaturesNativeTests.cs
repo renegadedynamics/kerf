@@ -304,6 +304,8 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
         Assert.True(aCases.Count > 150);
         int aBytes = 0, aFreeMasked = 0, aCanonical = 0, aSameErrors = 0, aHistEqual = 0, aHistInPlace = 0, aNativeVaries = 0, aHistNativeOther = 0;
         List<string> aFailures = [];
+        List<string> aStatedMet = [];
+        List<string> aRestated = [];
         foreach (Case aCase in aCases)
         {
             if (!aCase.NativeParallelSame)
@@ -342,6 +344,16 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
                     ++aCanonical;
                     output.WriteLine($"{aCase.Id} {aCase.Name}: canonically identical ({aDiff})");
                 }
+                else if (StatedTolerancesOnly.Contains(aCase.Name)
+                         && BRepTextComparison.IsIdenticalButStatedTolerances(aCase.NativeResult, aResult!, 1.0e-3, out int aRaised))
+                {
+                    // Lane SPM (fix/same-parameter-honest): SameParameter states an edge's curve on a face's distance
+                    // measured on every knot span, where OCCT stated even samples; only stated tolerances differ, each no
+                    // lower than native's (with OCCT's figures put back the case is byte-identical)
+                    ++aCanonical;
+                    aStatedMet.Add(aCase.Name);
+                    output.WriteLine($"{aCase.Id} {aCase.Name}: the same but for {aRaised} stated tolerances ({aDiff})");
+                }
                 else if (SameButForRounding(aCase.NativeResult, aResult!))
                 {
                     // Decision 1816: native keeps the pcurves of a merge that failed, and builds later edges from them. The
@@ -358,6 +370,15 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
                     // The same shape, with that one vertex's tolerance 7.70e-5 for native's 4.51e-5.
                     ++aCanonical;
                     output.WriteLine($"{aCase.Id} {aCase.Name}: the same but for one vertex's tolerance ({aCanon.AttributeDifferences[0].Trim()})");
+                }
+                else if (RestatedAsNative(aCase))
+                {
+                    // Decisions 98101, 98103: the healing inside the defeaturing (UnifySameDomain's FixSameParameter)
+                    // states a tolerance only just covering its measure at 1.001 times it; with the SameParameter stated as
+                    // OCCT states it the case is native's. Recorded, so any other case moving shows
+                    aRestated.Add(aCase.Name);
+                    output.WriteLine($"{aCase.Id} {aCase.Name}: native's with OCCT's SameParameter statement ({aDiff})");
+                    continue;
                 }
                 else
                 {
@@ -405,7 +426,35 @@ public class BOPAlgo_RemoveFeaturesNativeTests(ITestOutputHelper output)
             output.WriteLine(aFailure);
         }
         Assert.Empty(aFailures);
+        Assert.Equal(StatedTolerancesOnly.Order(StringComparer.Ordinal), aStatedMet.Order(StringComparer.Ordinal));
+        Assert.Equal(RestatedCases.Order(StringComparer.Ordinal), aRestated.Order(StringComparer.Ordinal));
     }
+
+    // Decisions 98101, 98103: the cases whose result moves only through the healing's SameParameter statement: native's
+    // with OCCT's (byte for byte, or but for decision 1816's rounding as the other cases). Pump_Nut-18: an edge 8.5115e-7
+    // for native's 8.5031e-7 (the measure's 0.1% margin); cyl-boss-pocket-slot-oneface: a point's last digits after such
+    // a tolerance (decision 98103)
+    private static readonly HashSet<string> RestatedCases = new(StringComparer.Ordinal)
+    {
+        "occ/Pump_Nut.brep-18", "random/cyl-boss-pocket-slot-oneface",
+    };
+
+    private bool RestatedAsNative(Case theCase)
+    {
+        using IDisposable aNativeStatement = global::Kerf.Engine.Healing.Fixes.NativeSameParameterStatement.Scope();
+        (string anOutcome, string? aResult, _, _) = Run(theCase, theCase.Parallel);
+        if (anOutcome != theCase.Native || aResult is null || theCase.NativeResult is null)
+        {
+            return false;
+        }
+        // as the comparison above takes it: identical, identical but for Free, or the same but for decision 1816's rounding
+        BRepTextDiff aDiff = BRepTextComparison.Compare(theCase.NativeResult, aResult);
+        return aDiff.IsIdentical || aDiff.IsIdenticalMaskingFree || SameButForRounding(theCase.NativeResult, aResult);
+    }
+
+    // Cases whose result differs from native's only in tolerances stated higher (lane SPM's honest SameParameter): D6, an
+    // edge 2.58e-6 where native states 2.46e-6
+    private static readonly HashSet<string> StatedTolerancesOnly = new(StringComparer.Ordinal) { "boolean/removefeatures/D6#1" };
 
     [Fact]
     public void Serial_equals_parallel_on_the_recorded_cases()

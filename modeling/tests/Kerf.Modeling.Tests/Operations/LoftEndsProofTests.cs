@@ -270,8 +270,14 @@ public class LoftEndsProofTests
     {
         var start = report.Start!;
         Assert.True(start.Proved, "not proved");
-        var bound = start.CurvatureFromRequestedBound!.Value;
+        var bound = start.CurvatureFromRequestedBound!.Value.Value;
         Assert.InRange(bound, 0, 1e-6);
+        // Proved (decision 98203: the Taylor models' rounding audited); the search Measured (decision 97601)
+        Assert.Equal(FigureBasis.Proved, start.CurvatureFromRequestedBound!.Value.Basis);
+        // Where the search was spared and the proved bound is larger, the figure is that bound, Proved (decision 3217)
+        var read = start.CurvatureFromRequested!.Value;
+        Assert.True(read.Basis == FigureBasis.Measured || (read.Basis == FigureBasis.Proved && read.Value == bound), $"{read}");
+        Assert.Equal(FigureBasis.Measured, start.CurvatureAlongSection!.Value.Basis);
         // Far from the origin (ten sizes and more) the search reads the poles before they were stored, at their coordinates'
         // rounding, and the independent measure is taken in a frame moved to the section (exactly: each coordinate's
         // difference from one near it is exact), else that rounding swamps it too
@@ -282,7 +288,7 @@ public class LoftEndsProofTests
             ? IndependentWithAllowance(made.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points, NullIfEmpty(start.Runs), by, exact)
             : IndependentWithAllowance(made, faces, section, size, points, NullIfEmpty(start.Runs), exact: exact);
         if (!far)
-            Assert.True(bound + allowance >= start.CurvatureFromRequested!.Value, $"bound {bound:G3} (+ rounding {allowance:G3}) under the largest measured {start.CurvatureFromRequested:G3}");
+            Assert.True(bound + allowance >= start.CurvatureFromRequested!.Value.Value, $"bound {bound:G3} (+ rounding {allowance:G3}) under the largest measured {start.CurvatureFromRequested?.Value:G3}");
         Assert.True(bound + allowance >= independent, $"bound {bound:G3} (+ rounding {allowance:G3}) under the independent measure {independent:G3}");
         return start;
     }
@@ -436,7 +442,7 @@ public class LoftEndsProofTests
         Proved(again.Value.Surface, again.Value.Report, [face], section, 5);
         // Built again refined: more poles, and closer to the face than the loft proved at its first build
         Assert.True(again.Value.Report.PoleCount > first.Value.Report.PoleCount, $"{again.Value.Report.PoleCount} poles, {first.Value.Report.PoleCount} at once");
-        Assert.True(again.Value.Report.Start!.CurvatureFromRequested < first.Value.Report.Start!.CurvatureFromRequested);
+        Assert.True(again.Value.Report.Start!.CurvatureFromRequested?.Value < first.Value.Report.Start!.CurvatureFromRequested?.Value);
     }
 
     [Theory]
@@ -601,7 +607,7 @@ public class LoftEndsProofTests
         // 6e-5 along it at 1e-3, 1e4 out; degree 25 by the power 21), where g = Jᵀ(Φ − S) has a near-singular Jacobian
         // within the foot's first box, so neither Narrower nor Krawczyk's test on that box places the foot. It is now
         // placed by Krawczyk's operator from a small box about the path, the rest of the first box shown to hold no zero
-        // of g (decision 3218). The time limit is lifted so a loaded machine can't refuse them
+        // of g (decision 3218). Built under the default work budget (decision 97503), which no machine's load changes
         Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
         var face = Bunched(power, 0.37, 0, degree: degree, scale: scale, offset: offset);
         var z = lift * 1e-6 * Math.Max(1, 5 * scale);
@@ -609,7 +615,7 @@ public class LoftEndsProofTests
         foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
         {
             var made = SurfaceLoft([section, Line(Q(0, -8, 64 / 25.0), Q(10, -8, 64 / 25.0))],
-                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
+                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Curvature([face]) });
             Assert.True(made.IsSuccess, made.Error?.Message);
             Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
         }
@@ -633,11 +639,19 @@ public class LoftEndsProofTests
         var z = lift * 1e-6 * Math.Max(1, 5 * scale);
         var section = Line(P(offset, 0, z), P(offset + 10 * scale, 0, z));
         var made = SurfaceLoft([section, Line(Q(0, -8, 64 / 25.0), Q(10, -8, 64 / 25.0))],
-            new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
+            new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
         // The straight section is moved to its foot: straight down by the lift
-        Assert.InRange(start.SectionMoved!.Value, 0.99 * z, 1.01 * z);
+        Assert.InRange(start.SectionMoved!.Value.Value, 0.99 * z, 1.01 * z);
+        // Measured on every span, every peak refined (decision 98702): not below a dense measure, the loft's edge along the
+        // section at 4001 places, each place's distance from the section given (no more than its move at the same place)
+        Assert.Equal(FigureBasis.Measured, start.SectionMoved!.Value.Basis);
+        var given = (Shape)section;
+        var moved = made.Value.Surface.Edges().MinBy(e => given.DistanceTo(e.PositionAt(0.5)))!;
+        var dense = Enumerable.Range(0, 4001).Max(i => given.DistanceTo(moved.PositionAt(i / 4000.0, PositionMode.Parameter)));
+        Console.WriteLine($"moved: stated {start.SectionMoved}, dense {dense:G6}");
+        Assert.True(start.SectionMoved!.Value.Value >= dense, $"{start.SectionMoved} below {dense:G17}");
         Assert.NotNull(start.SectionMovedAt);
         Assert.Equal(0, start.SectionMovedAt!.Value.Y, 1e-9);
     }
@@ -649,10 +663,12 @@ public class LoftEndsProofTests
         // past the hold it is refused off its face as before: the loft never moves a section further than the hold
         var face = Bunched(29, 0.37, 0, degree: 25);
         Result<LoftedSurface> Made(double z) => SurfaceLoft([Line(P(0, 0, z), P(10, 0, z)), Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))],
-            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         var on = Made(0);
         Assert.True(on.IsSuccess, on.Error?.Message);
-        Assert.Equal(0, on.Value.Report.Start!.SectionMoved);
+        Assert.Equal(0, on.Value.Report.Start!.SectionMoved?.Value);
+        // Nothing moved: an exact 0 (decision 97601)
+        Assert.Equal(new Figure(0, FigureBasis.Exact), on.Value.Report.Start!.SectionMoved);
         Assert.Null(on.Value.Report.Start!.SectionMovedAt);
         var off = Made(1.5 * 5e-6);
         Assert.False(off.IsSuccess);
@@ -681,12 +697,12 @@ public class LoftEndsProofTests
         var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), Rails = [.. rails] });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = made.Value.Report.Start!;
-        Assert.Equal(0.0, start.SectionMoved);
+        Assert.Equal(0.0, start.SectionMoved?.Value);
         Assert.Null(start.SectionMovedAt);
         Assert.True(start.Proved, "not proved");
-        Assert.True(start.CurvatureFromRequested >= start.CurvatureFromRequestedBound, $"reported {start.CurvatureFromRequested:G3} under the bound {start.CurvatureFromRequestedBound:G3}");
+        Assert.True(start.CurvatureFromRequested?.Value >= start.CurvatureFromRequestedBound?.Value, $"reported {start.CurvatureFromRequested?.Value:G3} under the bound {start.CurvatureFromRequestedBound?.Value:G3}");
         // As integration measured: 2.4e-9 and 7.9e-9 from the condition
-        Assert.InRange(start.CurvatureFromRequested!.Value, 0, 1e-8);
+        Assert.InRange(start.CurvatureFromRequested!.Value.Value, 0, 1e-8);
     }
 
     [Theory]
@@ -708,7 +724,7 @@ public class LoftEndsProofTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = Proved(made.Value, sides, wider, 20);
         // Each side moved square to itself, the corners along their diagonals
-        Assert.InRange(start.SectionMoved!.Value, 0.99 * lift * hold, 1.01 * Math.Sqrt(2) * lift * hold);
+        Assert.InRange(start.SectionMoved!.Value.Value, 0.99 * lift * hold, 1.01 * Math.Sqrt(2) * lift * hold);
     }
 
     [Theory]
@@ -726,7 +742,7 @@ public class LoftEndsProofTests
         // The circle's vertex lands on the rim a hair (3e-8 of a face) from a knot of it. The face that starts there started
         // with a span as thin as the hair, which turned over in it or not by the last bits of the platform's sines: at 0.4 the
         // loft was refused as folding on Linux and built on Windows, and at the other four it was refused on Windows. The
-        // breakpoint is now put at the knot (decision 3428)
+        // breakpoint is now put at the knot (decision 99701)
         var (face, tube) = PeriodicTube();
         var rim = tube.VIsoCurve(1);
         var given = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(rim).Value]).Value;
@@ -735,7 +751,7 @@ public class LoftEndsProofTests
         var made = Loft([section, CircleAt(P(0, 0, 30), 10)], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = Proved(made.Value, [face], section, 10);
-        Assert.InRange(start.SectionMoved!.Value, 1e-3 * lift * hold, 1.01 * lift * hold);
+        Assert.InRange(start.SectionMoved!.Value.Value, 1e-3 * lift * hold, 1.01 * lift * hold);
     }
 
     // A periodic cubic B-spline tube round the z axis from z = −10 to 0, its 8 poles round at radii 10 ± 5%, narrowing down
@@ -770,36 +786,42 @@ public class LoftEndsProofTests
     }
 
     [Fact]
-    public void A_proof_past_its_time_limit_is_refused_saying_so_and_proved_given_time()
+    public void A_proof_past_its_work_budget_is_refused_naming_it_and_proved_within_the_default()
     {
-        // Decision 3217 (the owner): the proof's time is limited, ModelLoftOptions.TimeLimit (20 s by default), so a loft
-        // whose proof would run on is refused loft-not-proved, the message naming the limit and how to raise it. The
-        // degree-20 face bunched by the power 13 takes its proof a few hundred milliseconds; a millisecond refuses it, and
-        // the default proves it
+        // Decision 97503 (the owner, in place of 3217's time limit): the proofs' work is budgeted, counted not timed, so a
+        // loft whose proof would run on is refused loft-not-proved, the message naming the budget and how to raise it, the
+        // same on every machine. The degree-20 face bunched by the power 13 takes its proof a few hundred milliseconds; a
+        // millionth of the budget refuses it, and the default proves it
         var face = Bunched(13, 0.37, 0);
         var section = Line(P(0, 0, 0), P(10, 0, 0));
-        Result<LoftedSurface> Made(TimeSpan limit) => SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))],
-            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), TimeLimit = limit });
-        var late = Made(TimeSpan.FromMilliseconds(1));
-        Assert.False(late.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.LoftNotProved, late.Error!.Code);
-        Assert.Contains("time limit of 0.001 s", late.Error.Message);
-        Assert.Contains("Raise ModelLoftOptions.TimeLimit", late.Error.Message);
-        Assert.Equal(0.001, late.Error.Values.Single(x => x.Name == "time-limit").Value);
-        Assert.Equal(TimeSpan.FromSeconds(20), new ModelLoftOptions().TimeLimit);
-        var given = Made(new ModelLoftOptions().TimeLimit);
+        Result<LoftedSurface> Made(double scale) => SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))],
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), WorkLimitScale = scale });
+        var spent = Made(1e-6);
+        Assert.False(spent.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, spent.Error!.Code);
+        Assert.Contains("work budget", spent.Error.Message);
+        Assert.Contains("Raise ModelLoftOptions.WorkLimitScale", spent.Error.Message);
+        var limit = spent.Error.Values.Single(x => x.Name == "work-limit").Value;
+        var work = spent.Error.Values.Single(x => x.Name == "work").Value;
+        Assert.Equal(Math.Ceiling(ControlledLoft.ProofWorkBudget * 1e-6), limit);
+        Assert.True(work > limit, $"{work} > {limit}");
+        // Counted, not timed: the same refusal, to the unit, every time
+        var again = Made(1e-6);
+        Assert.Equal(spent.Error.Message, again.Error!.Message);
+        Assert.Equal(1.0, new ModelLoftOptions().WorkLimitScale);
+        var given = Made(new ModelLoftOptions().WorkLimitScale);
         Assert.True(given.IsSuccess, given.Error?.Message);
         Proved(given.Value.Surface, given.Value.Report, [face], section, 5, exact: ClosedForm.Parabolic(P(0, 0, 0), 1));
-        var unlimited = Made(Timeout.InfiniteTimeSpan);
-        Assert.True(unlimited.IsSuccess, unlimited.Error?.Message);
     }
 
     [Fact]
-    public void A_time_limit_must_be_positive_or_infinite()
+    public void A_work_limit_scale_must_be_positive_and_finite()
     {
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.Zero });
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.FromSeconds(-1) });
-        Assert.Equal(Timeout.InfiniteTimeSpan, new ModelLoftOptions { TimeLimit = Timeout.InfiniteTimeSpan }.TimeLimit);
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { WorkLimitScale = 0 });
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { WorkLimitScale = -1 });
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { WorkLimitScale = double.NaN });
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { WorkLimitScale = double.PositiveInfinity });
+        Assert.Equal(4.0, new ModelLoftOptions { WorkLimitScale = 4 }.WorkLimitScale);
     }
 
     [Fact]
@@ -814,7 +836,7 @@ public class LoftEndsProofTests
         var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5, exact: ClosedForm.Parabolic(P(0, 0, 0), 1));
-        Assert.True(start.CurvatureFromRequested >= start.CurvatureFromRequestedBound, $"reported {start.CurvatureFromRequested:G3} under the bound {start.CurvatureFromRequestedBound:G3}");
+        Assert.True(start.CurvatureFromRequested?.Value >= start.CurvatureFromRequestedBound?.Value, $"reported {start.CurvatureFromRequested?.Value:G3} under the bound {start.CurvatureFromRequestedBound?.Value:G3}");
     }
 
     [Theory]

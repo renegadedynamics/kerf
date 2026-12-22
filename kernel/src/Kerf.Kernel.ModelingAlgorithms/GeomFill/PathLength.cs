@@ -42,11 +42,22 @@ internal sealed class PathLength
     private readonly CurveAdaptorBase _curve;
     private readonly double[] _breaks;
     private readonly double[] _lengths;
+    private readonly bool _measured;
 
     /// <summary>The length along <paramref name="curve"/> from <paramref name="first"/>, up to <paramref name="last"/>.</summary>
     public PathLength(CurveAdaptorBase curve, double first, double last)
     {
         _curve = curve;
+        // Kerf (decision 92101, fix-up 2): a curve with a knot span a few ulps wide is measured by the curve measures, span by
+        // span with each narrow span from its start; halving at the parameter there rounds onto a few parameters
+        if (global::Kerf.Engine.Measurement.NarrowSpan.AnyIn(curve))
+        {
+            _measured = true;
+            _breaks = [first, last];
+            _lengths = [0, global::Kerf.Topology.CurveMeasures.Measure(curve, first, last)];
+            return;
+        }
+
         var spans = new List<double> { first };
         int count = curve.NbIntervals(Continuity.C2);
         var bounds = new NCollection_Array1<double>(1, count + 1);
@@ -126,6 +137,11 @@ internal sealed class PathLength
         {
             return Total;
         }
+        if (_measured)
+        {
+            return global::Kerf.Topology.CurveMeasures.Measure(_curve, First, t);
+        }
+
         int i = Piece(t);
         return _lengths[i] + Integral(_breaks[i], t);
     }
@@ -148,6 +164,10 @@ internal sealed class PathLength
         if (length >= Total)
         {
             return Last;
+        }
+        if (_measured)
+        {
+            return Math.Clamp(global::Kerf.Topology.CurveMeasures.ParameterAtLength(_curve, length, First), First, Last);
         }
         int lo = 0, hi = _lengths.Length - 1;
         while (hi - lo > 1)

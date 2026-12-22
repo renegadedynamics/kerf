@@ -30,6 +30,77 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
     // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
+        // Decision 93202 (placeholder): the swept faces, their edges and vertices state their fit's error, more than native's
+        // tolerances, in the 34 differences below whose causes say so
+
+        // pipe3 1: line 159: native [ 1e-07 1 1 0] port [ 8.11785355162011e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["15F9275DE377D99C"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 1:",
+        // pipe3 2: line 119: native [ 1e-07 1 1 0] port [ 9.95338614783013e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["05A4AEDD0E9523F3"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 2:",
+        // pipe3 3: line 50: native [ 1e-07 1 1 0] port [ 4.30377480278598e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["F24613E88D71B292"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 3:",
+        // pipe3 4: line 180: native [ 1e-07 1 1 0] port [ 9.79845459301976e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["66A052F2E1B8CDD6"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 4:",
+        // pipe3 5: line 53: native [ 1e-07 1 1 0] port [ 8.58386696133263e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["ED4CD5A93C198688"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 5:",
+        // pipe3 6: line 59: native [ 1e-07 1 1 0] port [ 4.88676905767853e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["3BDC1CEEADE4F043"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 6:",
+        // pipe3 7: line 53: native [ 1e-07 1 1 0] port [ 2.33605819164458e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["A4D058DA005A859B"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 7:",
+        // pipe3 8: line 228: native [ 1e-07 1 1 0] port [ 8.76607486035428e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["1F60EB8EA37849CD"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 8:",
+        // pipe3 10: line 111: native [ 1.00005e-07 1 1 0] port [ 9.67990321233561e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["DABAA865F21DD7CB"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 10:",
+        // pipe3 11: line 65: native [ 1e-07 1 1 0] port [ 3.53592253486068e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["67063B65A1ECF894"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 11:",
+        // pipe3 12: line 245: native [ 1e-07 1 1 0] port [ 9.22633208656427e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["A722B63F36652E25"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 12:",
+        // pipe3 13: line 133: native [ 1e-07 1 1 0] port [ 8.45682624414634e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["92E893DBB0F865F4"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 13:",
+        // pipe3 15: line 72: native [ 1e-07 1 1 0] port [ 4.97660980502479e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["5FB9DF64731BD3D1"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 15:",
+        // pipe3 16: line 143: native [ 1.00005e-07 1 1 0] port [ 8.24471256980158e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["BF317BB61266C0B6"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 16:",
+        // pipe3 17: line 132: native [ 1e-07 1 1 0] port [ 8.11362050971508e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["EE49CAE688DD51C0"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 17:",
+        // pipe3 18: line 113: native [ 1e-07 1 1 0] port [ 9.36541466197299e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["AC92DE68540BF7F8"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 18:",
+        // pipe3 19: line 172: native [ 6.71705417154235e-06 1 1 0] port [ 9.89166630253859e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["D98BB7F5F6FE7F00"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 19:",
+        // pipe3 20: line 53: native [ 1e-07 1 1 0] port [ 8.46573490816188e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["A1DA64E659976AAB"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 20:",
+        // pipe3 21: line 72: native [ 1e-07 1 1 0] port [ 8.53943130355069e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["1092E770E26D5E8E"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 21:",
+        // pipe3 22: line 233: native [ 1.00005e-07 1 1 0] port [ 9.6102425147714e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["ED6BB6A1A57E22D4"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 22:",
+        // pipe3 24: line 226: native [7.51680602166481e-05] port [8.5272763118527e-05] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["A1E2384BB0EC6306"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 24:",
+        // pipe3 25: line 115: native [ 1.00005e-07 1 1 0] port [ 7.35962959140072e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["DC92BD0735A5FEC5"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 25:",
+        // pipe3 26: line 133: native [ 1e-07 1 1 0] port [ 8.33307713394708e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["57A322ED674AF9DA"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 26:",
+        // pipe3 27: line 113: native [ 1e-07 1 1 0] port [ 2.59273216177048e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["6E2FA5819A146360"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 27:",
+        // pipe3 28: line 116: native [ 3.88728795388279e-05 1 1 0] port [ 8.34245830764521e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["AC421F4617BC07FA"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 28:",
+        // pipe3 31: line 135: native [ 1.00005e-07 1 1 0] port [ 7.45547697609945e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["420E1BF8C528B068"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 31:",
+        // pipe3 32: line 184: native [ 1e-07 1 1 0] port [ 9.91094670956596e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["AE4C1C800FFAD1E9"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 32:",
+        // pipe3 33: line 109: native [ 1e-07 1 1 0] port [ 6.50300301382219e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["0A90614D47A8FE14"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 33:",
+        // pipe3 34: line 97: native [ 1e-07 1 1 0] port [ 9.00798738996081e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["CB05BABF3A5ED240"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 34:",
+        // pipe3 35: line 90: native [ 1e-07 1 1 0] port [ 7.66737478978516e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["253D3AA5D44DDBD2"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 35:",
+        // pipe3 36: line 53: native [ 1e-07 1 1 0] port [ 5.35808300145648e-06 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["0745F39F10E8FD88"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 36:",
+        // pipe3 38: line 72: native [ 1e-07 1 1 0] port [ 2.49575300459526e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["CDB2C5F101231DA7"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 38:",
+        // pipe3 39: line 175: native [ 1e-07 1 1 0] port [ 6.50782029315037e-05 1 1 0] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["C3A024CB8B57134A"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 39:",
+        // pipe3 40: line 192: native [7.33664689793341e-05] port [7.41134690737291e-05] (and 5 more rows, each a tolerance raised to the fit's error)
+        ["F7011BAFA9CC0745"] = "honest stated tolerances: the swept faces, their edges and vertices state their fit's error, more than native's: pipe3 40:",
         // pipe3 23: line 1: native [STATUS 1 3f1a36e2eb1c432d] port [STATUS 1 3f1661d0d2bcad26] line 2: native [OUT 381] port
         // [OUT 385] line 28: native [7 0 0 3 4 2 -0.22667688221794124 -0.75196082169860989 -1.1877842671126886
         // -0.67360473625152106 -0.30168548394326461 -1.1877842671126881 -1.1205325902851022 0.1485898538120787
@@ -293,6 +364,11 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
         // 1.1665657964791734 -3.0287191425942477 0.80898262987650038 -0.80092336374843254 ] line 31: native [ 0 4
         // 2.1451163217425302 4] port [ 0 2 2.1451163217425302 2]
         ["65761210EFEF88A0"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 30:",
+        // pipe3 9 (below) is not order-dependent: the same result run alone, after each of the cases before it, in reverse
+        // and on 8 threads (the determinism lane, DET, found it). Native's fits miss their tolerance there, so
+        // the port keeps the exact lines (decision 2793). An order dependence lane ACT's round 2 saw was most likely its
+        // since-removed [ThreadStatic] switch
+
         // pipe3 9: line 1: native [STATUS 1 3f1a36e2eb1c432d] port [STATUS 1 3f0a02e910c532c8] line 2: native [OUT 425] port
         // [OUT 408] line 13: native [7 0 0 8 23 4 3.60680519230664 -8.8817841970012523e-16 3.606805192306648
         // 1.3036811401918553 3.6068051923066133 2.6087344822078573 3.6068051923066871 3.9094631373513993 3.6068051923065902
@@ -393,6 +469,8 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
     /// <summary>Runs one recorded case on the port and writes what piperec writes after the input block.</summary>
     private static string Run(Case theCase, out string theInputBefore, out string theInputAfter)
     {
+        // Native's statement: the sweep's sampled edge tolerances as OCCT states them (lane KMU's Covering left out)
+        using IDisposable aNative = global::Kerf.Engine.Approximation.SameParameterDeviation.NativeScope();
         BrepTools.Read(out Shape anIn, new StringReader(theCase.Input));
         anIn.TShape()!.FreezeGraph();
         theInputBefore = Text(anIn);
@@ -550,5 +628,65 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
             output.WriteLine(aD);
         }
         KnownDifferences.Check(output, aDiffs, Known, k => k.Contains($": {theKind} ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Lane DET (decision 93601, placeholder): pipe3 9 makes one result whatever ran before it in the process. The accuracy
+    /// lane read its lines (where native has B-splines of them) as state left by earlier cases; run first, after each case
+    /// before it in the file and after every kind's cases in the theory's order, it is the same text, byte for byte, and
+    /// it is the result the known difference above records (decision 2793: native's fits missed their tolerance, so the
+    /// port keeps the exact lines), so that is the intended result in every order.
+    /// </summary>
+    [Fact]
+    public void Pipe3_9_is_the_same_alone_and_after_the_cases_before_it()
+    {
+        List<Case> all = theCases.Value;
+        Case nine = all.Single(c => c.Name == "pipe3 9");
+        string first = Run(nine, out _, out _);
+        Assert.StartsWith("STATUS 1 3f0a02e910c532c8\nOUT 408\n", first, StringComparison.Ordinal);
+        Assert.NotEqual(nine.Expected, first);
+        foreach (Case c in all.TakeWhile(c => c != nine))
+        {
+            Run(c, out _, out _);
+            Assert.True(first == Run(nine, out _, out _), $"pipe3 9 changed after {c.Name}");
+        }
+        foreach (Case c in Kinds().SelectMany(k => all.Where(c => c.Name.Split(' ')[0] == (string)k[0])))
+        {
+            Run(c, out _, out _);
+        }
+        Assert.Equal(first, Run(nine, out _, out _));
+    }
+
+    /// <summary>
+    /// Lane DET (decision 93601, placeholder): a guard on state kept between operations. Every recorded case (MakePipe on
+    /// the three trihedra and MiddlePath, 270 runs) run in the file's order, then in reverse, then all at once on eight
+    /// threads, gives the same text each time, byte for byte: no case's result hangs on what ran before it or beside it.
+    /// </summary>
+    [Fact]
+    public void Every_case_gives_the_same_result_in_reverse_order_and_in_parallel()
+    {
+        List<Case> all = theCases.Value;
+        string[] forward = [.. all.Select(c => Run(c, out _, out _))];
+        string[] backward = new string[all.Count];
+        for (int i = all.Count - 1; i >= 0; i--)
+        {
+            backward[i] = Run(all[i], out _, out _);
+        }
+        string[] parallel = new string[all.Count];
+        Parallel.For(0, all.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => parallel[i] = Run(all[i], out _, out _));
+        List<string> changed = [];
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (forward[i] != backward[i])
+            {
+                changed.Add($"{all[i].Name} (reverse order)");
+            }
+            if (forward[i] != parallel[i])
+            {
+                changed.Add($"{all[i].Name} (in parallel)");
+            }
+        }
+        Assert.True(all.Count >= 270, $"{all.Count} cases");
+        Assert.True(changed.Count == 0, string.Join(", ", changed));
     }
 }

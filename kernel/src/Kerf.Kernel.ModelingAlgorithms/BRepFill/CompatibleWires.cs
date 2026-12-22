@@ -789,7 +789,7 @@ internal sealed class CompatibleWires
     /// <summary>The edges made from the edge <paramref name="subSection"/> of a section, frozen (empty if none).</summary>
     public IReadOnlyList<Shape> GeneratedShapes(in Edge subSection) => Published(InternalGeneratedShapes(subSection));
 
-    private static readonly NCollection_List<Shape> Empty = new();
+    private static NCollection_List<Shape> Empty => NCollection_List<Shape>.SharedEmpty;
 
     /// <summary>The algorithm's own list of the edges made from <paramref name="subSection"/>, for ported callers.</summary>
     internal NCollection_List<Shape> InternalGeneratedShapes(in Edge subSection)

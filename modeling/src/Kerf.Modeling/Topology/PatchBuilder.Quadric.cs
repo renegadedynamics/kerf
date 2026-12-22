@@ -41,7 +41,7 @@ internal static partial class PatchBuilder
         // can't meet edges better than they lie on their faces (a Boolean's rim 6e-8 off a sphere of radius 0.01, whose T is
         // 4e-8). The report says the tolerance used (decision 3324)
         double own = runs.Max(r => r.Given.Tolerance);
-        var loop = own > given.Tolerance ? given with { Tolerance = own } : given;
+        var loop = own > given.Tolerance ? given with { Tolerance = own, Term = ToleranceTerm.Inputs } : given;
         double tolerance = loop.Tolerance;
         Quadric? found = tangent ? QuadricOf(runs[0].Support!.Value, loop) : SphereThrough(loop);
         if (found is not { } quadric)

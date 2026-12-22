@@ -126,7 +126,11 @@ public class FilletConvexFirstEndsTests
         Assert.Contains(made.Edges, IsRimArc);
         double expected = Expected(made);
 
+        // ChFi3d as the operation runs it, to the operation's tolerances (decision 93201, placeholder: fitted to 1e-5, where
+        // MakeFillet's own is OCCT's 1e-4), so its one step is the one the operation keeps
         var chfi3d = new MakeFillet(input);
+        FilletTolerances t = FilletOptions.Default.Tolerances;
+        chfi3d.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
         foreach (Edge edge in made.Edges)
         {
             chfi3d.Add(Ball, edge);

@@ -45,7 +45,12 @@ public static class Importers
 
     // The model of what the kernel read, as a step (decision 3032): the reader's warnings, and those raised making the model,
     // are the result's and the model's alike
-    private static Result<ModelShape> Modeled<T>(Result<T> read, Func<T, ModelShape> make) => Failures.Carrying(() => read.Map(make));
+    // An import reads Unverified until Verify audits it (the owner's ruling; decision 98601)
+    private static Result<ModelShape> Modeled<T>(Result<T> read, Func<T, ModelShape> make) => Failures.Carrying(() =>
+    {
+        Assured.Imported("a file");
+        return read.Map(make);
+    });
 
     /// <summary>The model of a BREP file.</summary>
     public static Result<ModelShape> ImportBrep(string path, ImportOptions? options = null, CancellationToken cancellationToken = default)
@@ -151,7 +156,12 @@ public static class Importers
     // made an object of its own at every place it is placed, as many as the reader's limit allows: so the walk hears
     // the cancellation (Swarf's request 70)
     private static Result<ModelShape> FromStep(Result<ModelNode> read, string name, CancellationToken cancellationToken) =>
-        Failures.Carrying(() => FromStepCore(read, name, cancellationToken));
+        Failures.Carrying(() =>
+        {
+            // An import reads Unverified until Verify audits it (the owner's ruling; decision 98601)
+            Assured.Imported("STEP");
+            return FromStepCore(read, name, cancellationToken);
+        });
 
     private static Result<ModelShape> FromStepCore(Result<ModelNode> read, string name, CancellationToken cancellationToken)
     {
@@ -182,7 +192,7 @@ public static class Importers
 
     private static ModelShape FromModel(ModelNode node, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var label = node.Name ?? "";
         Color? color = node.Color;
         if (node.Shape is { } shape)
@@ -323,7 +333,7 @@ public static class Importers
         int n;
         while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             total += n;
             if (total > maxBytes)
                 return null;

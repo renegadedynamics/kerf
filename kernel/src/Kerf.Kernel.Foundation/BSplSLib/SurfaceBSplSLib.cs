@@ -4358,6 +4358,9 @@ internal static partial class SurfaceBSplSLib
 
             for (ii = 1; ii <= num_uparameters; ii++)
             {
+                // Kerf: a caller's time limit (Cancellation) is observed per row: a network of independent curves
+                // multiplies out to millions of poles here, each two surface evaluations (decision 93404)
+                Cancellation.ThrowIfRequested();
 
                 for (jj = 1; jj <= num_vparameters; jj++)
                 {

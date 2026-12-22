@@ -65,7 +65,9 @@ public class TopologyReferenceTests
                                                  new global::Kerf.Construction.SweepOptions { Transition = global::Kerf.Construction.TransitionMode.Transformed }).Value.Shape,
             ["sweep_helix"] = () => global::Kerf.Construction.Sweeps.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(3, 0, 0), zDirection: new Vector3D(0, 1, 0)), 0.2)).Value]).Value,
                                                 global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Helix(2, 6, 3).Edge]).Value,
-                                                new global::Kerf.Construction.SweepOptions { Frame = global::Kerf.Construction.SweepFrame.Frenet }).Value.Shape,
+                                                // at build123d's fit, OCCT's 1e-4 (decision 93201): Kerf's default 1e-5 gives 7.10611577,
+                                                // 8.5e-8 from the true 7.10611517 (π r² cos θ × length), build123d's 1.6e-6 off it
+                                                new global::Kerf.Construction.SweepOptions { Frame = global::Kerf.Construction.SweepFrame.Frenet, Tolerance = 1e-4 }).Value.Shape,
             // Edges and wires
             ["line"] = () => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(3, 4, 0)).Value,
             ["circle"] = () => global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value,

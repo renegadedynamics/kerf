@@ -41,24 +41,37 @@ public class FilletIssueTests
         Assert.All(filleted.AllEdges(), static e => Assert.True(Tool.Tolerance(e) < 1e-5));
     }
 
-    // OCCT #1570's part (a FreeCAD report), its edges 1 and 8 filleted together. At 5.5 the fillet is valid by the shape's
-    // own check with two pairs of its edges running along each other, the sides of slivers where the fillets' ends meet
-    // (bopcheck: E/E x33 x34, E/E x37 x38); at 5 it's clean (decision 2120). On the ball (decision 2160) one of the slivers
-    // is gone and the other's edge is made with a tolerance of 2.4e10, so the fillet at 5.5 still fails, for that.
+    // OCCT #1570's part (a FreeCAD report), its edges 1 and 8 filleted together. At 5.5, fitted to OCCT's 1e-4, the fillet is
+    // valid by the shape's own check with two pairs of its edges running along each other, the sides of slivers where the
+    // fillets' ends meet (bopcheck: E/E x33 x34, E/E x37 x38); at 5 it's clean (decision 2120). On the ball (decision 2160)
+    // one of the slivers is gone and the other's edge is made with a tolerance of 2.4e10, so the fillet at 5.5 fails, for
+    // that. Fitted to Kerf's 1e-5 (decision 93201, placeholder) the walk finds no sliver: the fillet at 5.5 is as clean as at
+    // 5, its faces as many, its edges within 1.5e-5, no two of them crossing, and its volume between 5.3's and 5.7's.
     [Fact]
     public void Issue_1570_a_fillet_whose_edges_cross_fails_naming_them()
     {
         Shape solid = Read("1570");
         ImmutableArray<Edge> edges = solid.AllEdges();
-        Result<ShapeWithHistory<Shape>> crossed = solid.Fillet([edges[0], edges[7]], 5.5);
+        var occt = new FilletOptions { Tolerances = new FilletTolerances { Approximation3D = 1e-4 } };
+        Result<ShapeWithHistory<Shape>> crossed = solid.Fillet([edges[0], edges[7]], 5.5, occt);
         Assert.False(crossed.IsSuccess);
         Assert.Equal(DiagnosticCode.InvalidResult, crossed.Error!.Code);
         Assert.Contains("isn't reliable: it has a tolerance of", crossed.Error.Message, StringComparison.Ordinal);
         Assert.True(crossed.TryGetInvalid(out ShapeWithHistory<Shape>? invalid));
         Assert.True(invalid!.Shape.Validate().IsValid);
 
-        Assert.True(solid.Fillet([edges[0], edges[7]], 5.0).IsSuccess);
-        Assert.True(solid.Fillet([edges[0], edges[7]], 5.5, new FilletOptions { CheckResult = false }).IsSuccess);
+        Assert.True(solid.Fillet([edges[0], edges[7]], 5.0, occt).IsSuccess);
+        Assert.True(solid.Fillet([edges[0], edges[7]], 5.5, occt with { CheckResult = false }).IsSuccess);
+
+        // Fitted to the default, right
+        var mass = new MassOptions { Tolerance = 1e-9 };
+        double Volume(double radius) => solid.Fillet([edges[0], edges[7]], radius).Value.Shape.IntegrateVolume(mass).Value;
+        Shape clean = solid.Fillet([edges[0], edges[7]], 5.5).Value.Shape;
+        Assert.True(clean.Validate().IsValid);
+        Assert.Equal(solid.Fillet([edges[0], edges[7]], 5.0).Value.Shape.AllFaces().Length, clean.AllFaces().Length);
+        Assert.All(clean.AllEdges(), static e => Assert.True(Tool.Tolerance(e) < 1.5e-5));
+        Assert.Empty(EdgeCrossings.All(solid, clean));
+        Assert.InRange(clean.IntegrateVolume(mass).Value, Volume(5.7), Volume(5.3));
     }
 
     // OCCT #1430's part, its valid case: four edges at 1, which no longer intersects itself (decision 2120), but is mitred (decision 2559)

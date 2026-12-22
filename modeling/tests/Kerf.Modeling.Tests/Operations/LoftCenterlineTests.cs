@@ -106,7 +106,7 @@ public class LoftCenterlineTests
         var report = made.Value.Report.Centerline!;
         Assert.Equal(!exact, report.Fitted);
         Assert.Equal(count, report.Crossings.Length);
-        Assert.True(report.Deviation <= (exact ? 1e-10 : 1e-7), $"deviation {report.Deviation}");
+        Assert.True(report.Deviation.Value <= (exact ? 1e-10 : 1e-7), $"deviation {report.Deviation.Value}");
         Assert.True(report.LargestTilt.Radians <= (exact ? 1e-12 : 1e-7), $"tilt {report.LargestTilt.Radians}");
         Assert.True(report.TightestRatio < 1);
         Assert.True(LargestOffPlane(made.Value, path) <= 1e-6, $"off plane {LargestOffPlane(made.Value, path)}");
@@ -146,7 +146,8 @@ public class LoftCenterlineTests
         // (review 1, N4: the warning, not a bound, so a larger stray isn't hidden)
         if (rule == LoftInterpolation.NoOvershoot)
         {
-            Assert.True(made.Value.Report.Overshoot.Largest > 0, $"overshoot {made.Value.Report.Overshoot.Largest}");
+            Assert.True(made.Value.Report.Overshoot.Largest.Value > 0, $"overshoot {made.Value.Report.Overshoot.Largest.Value}");
+            Assert.Equal(FigureBasis.Measured, made.Value.Report.Overshoot.Largest.Basis);
             Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         }
     }
@@ -390,16 +391,17 @@ public class LoftCenterlineTests
         var centerline = path.AsShape();
         var offRadius = 0.0;
         var checkedFaces = 0;
+        // Its side: a B-spline face, or along a straight centerline a cylinder (decision 94602), over its face's bounds
         foreach (var face in part.Faces())
-            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
+            if (face.TryGetSurface(out var surface) && surface is not PlaneSurface)
             {
                 checkedFaces++;
-                var (u0, u1, v0, v1) = (b.UKnotSequence[0], b.UKnotSequence[^1], b.VKnotSequence[0], b.VKnotSequence[^1]);
+                var (u, v) = face.UVBounds().Value;
                 for (int j = 0; j <= 8; j++)
                     for (int i = 0; i <= 8; i++)
-                        offRadius = Math.Max(offRadius, Math.Abs(centerline.DistanceTo(b.Evaluate(u0 + (u1 - u0) * i / 8, v0 + (v1 - v0) * j / 8)) - 1));
+                        offRadius = Math.Max(offRadius, Math.Abs(centerline.DistanceTo(surface.Evaluate(u.Minimum + u.Length * i / 8, v.Minimum + v.Length * j / 8)) - 1));
             }
-        Assert.True(checkedFaces > 0, $"{count} poles of degree {degree}: no B-spline face to check");
+        Assert.True(checkedFaces > 0, $"{count} poles of degree {degree}: no side face to check");
         Assert.True(offRadius <= 1e-6, $"{count} poles of degree {degree}: a point of its side {offRadius} mm off its radius");
     }
 
@@ -597,10 +599,26 @@ public class LoftCenterlineTests
         Assert.True(seconds < 30, $"{seconds} s");
         var part = made.Value.Part;
         var report = made.Value.Report;
-        Console.WriteLine($"volume {part.Volume:R} against {Math.PI * length:R} ({(part.Volume - Math.PI * length) / (Math.PI * length):G3}), valid {part.IsValid}, fitted {report.Centerline!.Fitted}, deviation {report.Centerline.Deviation:G3}, poles {report.PoleCount}, tightest {report.Centerline.TightestRadius:G6}");
+        Console.WriteLine($"volume {part.Volume:R} against {Math.PI * length:R} ({(part.Volume - Math.PI * length) / (Math.PI * length):G3}), valid {part.IsValid}, fitted {report.Centerline!.Fitted}, deviation {report.Centerline.Deviation.Value:G3}, poles {report.PoleCount}, tightest {report.Centerline.TightestRadius:G6}");
         Assert.True(part.IsValid);
         Assert.True(report.Centerline.Fitted);
-        Assert.True(report.Centerline.Deviation <= 4e-7, $"deviation {report.Centerline.Deviation}");
+        Assert.True(report.Centerline.Deviation.Value <= 4e-7, $"deviation {report.Centerline.Deviation.Value}");
+        // A bound at degree + 3 points a span, every peak refined: measured (decision 98702)
+        Assert.Equal(FigureBasis.Measured, report.Centerline.Deviation.Basis);
+        // Not below a dense measure: the loft as defined is the unit tube about the centerline, so a point of the loft as
+        // made lies off it by no more than its distance from the point as defined; on a 200 x 16 grid of the lateral face
+        var axis = ((IShape)wound).AsShape();
+        var offTube = 0.0;
+        foreach (var face in part.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)))
+        {
+            var surface = face.ToSurface().Value;
+            var (ub, vb) = face.UVBounds().Value;
+            for (int i = 0; i <= 16; i++)
+                for (int j = 0; j <= 200; j++)
+                    offTube = Math.Max(offTube, Math.Abs(axis.DistanceTo(surface.Evaluate(ub.Minimum + ub.Length * i / 16, vb.Minimum + vb.Length * j / 200)) - 1));
+        }
+        Console.WriteLine($"off the tube {offTube:G3}, stated {report.Centerline.Deviation}");
+        Assert.True(report.Centerline.Deviation.Value >= offTube, $"{report.Centerline.Deviation} below {offTube:G17}");
         var expected = Math.PI * length;
         Assert.True(Math.Abs(part.Volume - expected) <= 1e-6 * expected, $"{part.Volume} against {expected}");
         // The ends: each a unit disk centered on the centerline's end, square to it there
@@ -630,6 +648,8 @@ public class LoftCenterlineTests
         var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i / spans).ToArray();
         var multiplicities = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? Degree + 1 : 1).ToArray();
         IShape1D path = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, Degree)).Value]);
+        // The fit's work limit is counted (deterministic); its cost is guarded in time, stretched by the load now (LoadFactor)
+        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(30));
         var watch = Stopwatch.StartNew();
         var made = Loft(path, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(1))));
         Console.WriteLine($"400 poles of degree 25: {watch.Elapsed.TotalSeconds:F2} s, {made.Error?.Message}");
@@ -639,7 +659,7 @@ public class LoftCenterlineTests
         Assert.Contains("more work than the fit is allowed", error.Message);
         Assert.True(error.TryGetValue("largest", out var largest) && error.TryGetValue("tolerance", out var tolerance) && largest > tolerance, error.Message);
         Assert.True(largest < 1e-4, $"bound {largest} mm");
-        Assert.True(watch.Elapsed.TotalSeconds < 30, $"{watch.Elapsed.TotalSeconds} s");
+        Assert.True(watch.Elapsed < bound, $"{watch.Elapsed.TotalSeconds} s against {bound.TotalSeconds:F1} s");
     }
 
     // High-degree derivatives lane, round 3 (decision 3164): review 3's degree-25 Bézier quarter arc with a bump, which
@@ -661,6 +681,8 @@ public class LoftCenterlineTests
             poles[i] = P(r * Math.Cos(a), r * Math.Sin(a));
         }
         var path = new Curve([ShapeFactory.FromCurve(new BezierCurve3D(poles)).Value]);
+        // The fit's work limit is counted (deterministic); its cost is guarded in time, stretched by the load now (LoadFactor)
+        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(30));
         var watch = Stopwatch.StartNew();
         var made = Loft(path, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(1))));
         Console.WriteLine($"degree-25 Bézier: {watch.Elapsed.TotalSeconds:F2} s");
@@ -669,7 +691,7 @@ public class LoftCenterlineTests
         Assert.True(part.IsValid);
         var report = made.Value.Report.Centerline!;
         Assert.True(report.Fitted);
-        Assert.True(report.Deviation <= 1e-7, $"deviation {report.Deviation}");
+        Assert.True(report.Deviation.Value <= 1e-7, $"deviation {report.Deviation.Value}");
 
         // The length: the derivative 25 Σ (P[i+1] − P[i]) B(24, i) by de Casteljau, 5-point Gauss-Legendre on 400 pieces
         double Speed(double t)

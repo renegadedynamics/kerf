@@ -44,6 +44,7 @@ public static class DiagnosticCodeRules
         ("kernel/src/Kerf.Kernel.Foundation/Results/LengthPastEndException.cs", "Code"),
         ("kernel/src/Kerf.Kernel.Foundation/Geometry/ShapeBox.cs", "UnknownCode"),
         ("kernel/src/Kerf.Kernel.Foundation/Geometry/ShapeBox.cs", "MeasuredCode"),
+        ("kernel/src/Kerf.Kernel.ModelingData/GProp/NarrowSpan.cs", "AccuracyUnconfirmed"),
         ("kernel/src/Kerf.Kernel.ModelingAlgorithms/Meshing/MeshAnalysis.cs", "NotFinite"),
         ("kernel/src/Kerf.Kernel.ModelingAlgorithms/Meshing/MeshAnalysis.cs", "OutOfRange"),
         ("kernel/src/Kerf.Kernel.ModelingAlgorithms/Meshing/TriangleMesh.cs", "Malformed"),
@@ -101,6 +102,124 @@ public static class DiagnosticCodeRules
             else
             {
                 seen[value] = $"{type}.{property}";
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>The documents that list the codes, from the repository's root: the kernel's, and Kerf.Sketching's own.</summary>
+    public static readonly IReadOnlyList<string> Documents = ["kernel/docs/api/diagnostics.md", "sketching/docs/diagnostics.md"];
+
+    /// <summary>
+    /// Codes documented other than by an entry of their own, for a reason: <c>sketching.suspected-conflict</c> in the
+    /// not-converged row it is part of, and the kernel's expected failures that no public member lets out, in the
+    /// <c>Diagnostic.Whose</c> table.
+    /// </summary>
+    public static readonly IReadOnlySet<string> DocumentedElsewhere = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "sketching.suspected-conflict",
+        "measurement.accuracy-unconfirmed",
+        "geometry.conversion-inexact",
+        "measurement.classification-unknown",
+        "measurement.length-past-end",
+    };
+
+    // A run of backticked codes at the start of a text: `a.b`, `c.d`
+    private static readonly Regex LeadingCodes = new(@"^\s*`([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)`(?:\s*,\s*`([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)`)*");
+
+    /// <summary>
+    /// The codes the documents give an entry: those at the start of a table row's first cell (a comma list counts), at the
+    /// start of a paragraph, or at the start of the code column (the second cell) of Kerf.Sketching's table.
+    /// </summary>
+    public static HashSet<string> DocumentedCodes(string repositoryRoot)
+    {
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        void Take(string text)
+        {
+            Match m = LeadingCodes.Match(text);
+            if (!m.Success)
+            {
+                return;
+            }
+
+            codes.Add(m.Groups[1].Value);
+            foreach (Capture c in m.Groups[2].Captures)
+            {
+                codes.Add(c.Value);
+            }
+        }
+
+        foreach (string document in Documents)
+        {
+            string[] lines = File.ReadAllLines(Path.Combine(repositoryRoot, document), Encoding.UTF8);
+            bool sketching = document.StartsWith("sketching/", StringComparison.Ordinal);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (line.StartsWith('|'))
+                {
+                    string[] cells = line.Split('|');
+                    if (cells.Length > 2)
+                    {
+                        Take(cells[1]);
+                        if (sketching)
+                        {
+                            Take(cells[2]);
+                        }
+                    }
+                }
+                else if (i == 0 || lines[i - 1].Trim().Length == 0)
+                {
+                    Take(line);
+                }
+            }
+        }
+
+        return codes;
+    }
+
+    /// <summary>
+    /// The assemblies' public codes that have no entry in <see cref="Documents"/> (<see cref="DocumentedCodes"/>) and aren't
+    /// <see cref="DocumentedElsewhere"/>, one line each; empty when each has one. 80 codes had none before 0.13.0.
+    /// </summary>
+    public static List<string> UndocumentedCodes(IEnumerable<Assembly> assemblies, string repositoryRoot)
+    {
+        HashSet<string> documented = DocumentedCodes(repositoryRoot);
+        return [.. Codes(assemblies)
+            .Where(c => !documented.Contains(c.Value) && !DocumentedElsewhere.Contains(c.Value))
+            .Select(c => $"{c.Value} ({c.Type}.{c.Property}) has no entry in {string.Join(" or ", Documents)}")];
+    }
+
+    /// <summary>
+    /// String literals shaped as a code of an area (<see cref="Prefixes"/>' areas: <c>"boolean.self-interfering-shape"</c>)
+    /// in the sources under the given folders, comments and XML documentation included, that have no entry in
+    /// <see cref="Documents"/>: codes made from a literal (the glTF reader's warnings) and examples alike. One line each.
+    /// </summary>
+    public static List<string> UndocumentedLiterals(string repositoryRoot, IEnumerable<string> folders)
+    {
+        HashSet<string> documented = DocumentedCodes(repositoryRoot);
+        string areas = string.Join("|", Prefixes.Values);
+        var literal = new Regex($@"""((?:{areas})\.[a-z0-9-]+(?:\.[a-z0-9-]+)*)""");
+        var problems = new List<string>();
+        foreach (string folder in folders)
+        {
+            foreach (string path in Directory.EnumerateFiles(Path.Combine(repositoryRoot, folder), "*.cs", SearchOption.AllDirectories))
+            {
+                string relative = Path.GetRelativePath(repositoryRoot, path).Replace('\\', '/');
+                if (relative.Contains("/obj/", StringComparison.Ordinal) || relative.Contains("/bin/", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                foreach (Match match in literal.Matches(File.ReadAllText(path, Encoding.UTF8)))
+                {
+                    string code = match.Groups[1].Value;
+                    if (!documented.Contains(code) && !DocumentedElsewhere.Contains(code))
+                    {
+                        problems.Add($"{relative}: \"{code}\" has no entry in {string.Join(" or ", Documents)}");
+                    }
+                }
             }
         }
 

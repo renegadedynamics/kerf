@@ -1198,7 +1198,7 @@ internal sealed class Generator
     /// </summary>
     public IReadOnlyList<Shape> GeneratedShapes(in Shape sSection) => Published(InternalGeneratedShapes(sSection));
 
-    private static readonly NCollection_List<Shape> Empty = new();
+    private static NCollection_List<Shape> Empty => NCollection_List<Shape>.SharedEmpty;
 
     /// <summary>The algorithm's own list behind <see cref="GeneratedShapes"/>, for ported callers.</summary>
     internal NCollection_List<Shape> InternalGeneratedShapes(in Shape sSection)

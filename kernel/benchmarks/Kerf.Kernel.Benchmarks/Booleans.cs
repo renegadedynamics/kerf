@@ -16,6 +16,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Kerf.Engine;
+using Kerf.Engine.Approximation;
 
 namespace Kerf.Kernel.Benchmarks;
 
@@ -383,6 +384,64 @@ public static class Booleans
             {
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {aGroup} {aName}: {aMs:F2} ms"));
             }
+        }
+    }
+
+    /// <summary>
+    /// Decision 98302: the cost of proving the Booleans' new edges' distances from their faces
+    /// (<c>SectionEdgeDistances.Of</c>), against the serial Boolean, timed interleaved (a Boolean, then its proof, five
+    /// times after a warm-up; medians), with the edges' verdicts. Run in Release: <c>-- booleans-proof [filter]</c>.
+    /// </summary>
+    public static void ProofCost(string? theFilter)
+    {
+        Console.WriteLine("| group | case | Boolean ms | proof ms | ratio | new edges | proved | measured | unsupported | refuted |");
+        Console.WriteLine("|---|---|---|---|---|---|---|---|---|---|");
+        var aSums = new SortedDictionary<string, (double Bop, double Proof, int Edges, int Proved, int Cases)>(StringComparer.Ordinal);
+        foreach (BooleanCase aCase in theFilter == "many" ? ManyCases() : All())
+        {
+            if (theFilter is not null && !aCase.Group.Contains(theFilter, StringComparison.OrdinalIgnoreCase)
+                && !aCase.Name.Contains(theFilter, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            (List<Shape> anObjects, List<Shape> aTools) = PortArgs(aCase);
+            Shape aResult = PortRun(aCase, anObjects, aTools, false);
+            if (aResult.IsDefault)
+            {
+                continue;
+            }
+            List<Shape> anInputs = [.. anObjects, .. aTools];
+            IReadOnlyList<EdgeDistance> aDistances = SectionEdgeDistances.Of(aResult, anInputs);
+            var aBop = new List<double>();
+            var aProof = new List<double>();
+            for (int i = 0; i < 5; i++)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                Shape aShape = PortRun(aCase, anObjects, aTools, false);
+                long t1 = Stopwatch.GetTimestamp();
+                SectionEdgeDistances.Of(aShape, anInputs);
+                long t2 = Stopwatch.GetTimestamp();
+                aBop.Add(Ms(t1 - t0));
+                aProof.Add(Ms(t2 - t1));
+            }
+            double aB = Median(aBop), aP = Median(aProof);
+            int aProved = aDistances.Count(d => d.Verdict == CurveOnSurfaceVerdict.Proved);
+            int aMeasured = aDistances.Count(d => d.Verdict == CurveOnSurfaceVerdict.Unproved);
+            int anUnsupported = aDistances.Count(d => d.Verdict == CurveOnSurfaceVerdict.Unsupported);
+            int aRefuted = aDistances.Count(d => d.Verdict == CurveOnSurfaceVerdict.Refuted);
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"| {aCase.Group} | {aCase.Name} | {aB:F2} | {aP:F2} | {(aB > 0 ? aP / aB : 0):F2} | {aDistances.Count} | {aProved} | {aMeasured} | {anUnsupported} | {aRefuted} |"));
+            foreach (EdgeDistance aD in aDistances.Where(d => d.Verdict is not CurveOnSurfaceVerdict.Proved))
+            {
+                Console.WriteLine($"|   | {aD.Verdict}: {aD.Reason} (tol {aD.Tolerance:G3}, witness figure {aD.Distance}) | | | | | | | | |");
+            }
+            (double Bop, double Proof, int Edges, int Proved, int Cases) aSum = aSums.GetValueOrDefault(aCase.Group);
+            aSums[aCase.Group] = (aSum.Bop + aB, aSum.Proof + aP, aSum.Edges + aDistances.Count, aSum.Proved + aProved, aSum.Cases + 1);
+        }
+        foreach ((string aGroup, (double Bop, double Proof, int Edges, int Proved, int Cases) aSum) in aSums)
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{aGroup}: {aSum.Cases} cases, Boolean {aSum.Bop:F1} ms, proof {aSum.Proof:F1} ms ({(aSum.Bop > 0 ? aSum.Proof / aSum.Bop : 0):F2}x), {aSum.Proved} of {aSum.Edges} new edges proved"));
         }
     }
 

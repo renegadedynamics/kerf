@@ -393,11 +393,37 @@ public sealed class BRepLibStaticsOracleTests(ITestOutputHelper output) : IDispo
         {
             myIdentical++;
         }
+        else if (StatedOnly(theWhat, aN, aP) is { } aStated)
+        {
+            myStated.Add(aStated);
+        }
         else if (myDifferences.Count < 4)
         {
             myDifferences.Add($"{theWhat}:\n--- native\n{aN}\n--- port\n{aP}");
         }
     }
+
+    // Results that differ from native's only in the tolerances the port states, each no lower than native's (lane SPM:
+    // SameParameter states its curve on a face's distance measured on every knot span, where OCCT stated even samples;
+    // with OCCT's figures put back both tests replay byte-identical), as a known difference's text: the scene and
+    // operation, how many tolerances are raised and both texts' hashes, so any other change shows
+    private static string? StatedOnly(string theWhat, string theNative, string thePort)
+        => Kerf.Kernel.TestHarness.BRepTextComparison.IsIdenticalButStatedTolerances(theNative, thePort, 1.0e-3, out int aRaised)
+            ? $"{theWhat}: only stated tolerances differ, {aRaised} raised; native {KnownDifferences.Hash(theNative)}, port {KnownDifferences.Hash(thePort)}"
+            : null;
+
+    private readonly List<string> myStated = [];
+
+    // Lane SPM's stated tolerances (fix/same-parameter-honest), by the hash of each difference's text
+    private static readonly Dictionary<string, string> KnownStated = new(StringComparer.Ordinal)
+    {
+        // scene 24 (BSpline, 1 edges, curves True) op 7: only stated tolerances differ, 1 raised; native 8024EBA8AF4237D8, port 96761FFE02B674DC
+        ["41D35E73185F597F"] = "lane SPM's honest SameParameter: only stated tolerances differ, each the port's higher (statics)",
+        // scene 50 (BSpline) twin 0: only stated tolerances differ, 2 raised; native 9FC70DF3DB47B16C, port F9D6442480BFEAAA
+        ["C010512698451014"] = "lane SPM's honest SameParameter: only stated tolerances differ, each the port's higher (twins)",
+        // scene 28 (BSpline) twin 0: only stated tolerances differ, 1 raised; native 023997D0B1A48642, port B95D70F7C0E5C2AC
+        ["CBEEE5CC449984C5"] = "lane SPM's honest SameParameter: only stated tolerances differ, each the port's higher (twins)",
+    };
 
     private void CompareValue<T>(string theWhat, T theNative, T thePort)
     {
@@ -533,7 +559,8 @@ public sealed class BRepLibStaticsOracleTests(ITestOutputHelper output) : IDispo
         {
             output.WriteLine(aD);
         }
-        Assert.Equal(myCompared, myIdentical);
+        KnownDifferences.Check(output, myStated, KnownStated, static v => v.EndsWith("(statics)", StringComparison.Ordinal));
+        Assert.Equal(myCompared, myIdentical + myStated.Count);
     }
 
     private static string MaskFree(string theText) => System.Text.RegularExpressions.Regex.Replace(theText, "(?m)^[01]([01]{6})$", "x$1");
@@ -548,6 +575,7 @@ public sealed class BRepLibStaticsOracleTests(ITestOutputHelper output) : IDispo
     {
         var anOracle = new Oracle(output, 20261030);
         int aCompared = 0, anIdentical = 0, aMasked = 0, aKeptEdges = 0, anEdges = 0, aThrown = 0;
+        var aStatedTwins = new List<string>();
         var aDifferences = new List<string>();
         foreach (int aScene in Tape.Budget(Scenes))
         {
@@ -623,6 +651,10 @@ public sealed class BRepLibStaticsOracleTests(ITestOutputHelper output) : IDispo
                 {
                     aMasked++;
                 }
+                else if (StatedOnly(aWhat, aN, aP) is { } aStated)
+                {
+                    aStatedTwins.Add(aStated);
+                }
                 else if (aDifferences.Count < 4)
                 {
                     aDifferences.Add($"{aWhat}:\n--- native\n{aN}\n--- port\n{aP}");
@@ -636,7 +668,8 @@ public sealed class BRepLibStaticsOracleTests(ITestOutputHelper output) : IDispo
         {
             output.WriteLine(aD);
         }
-        Assert.Equal(aCompared, anIdentical + aMasked);
+        KnownDifferences.Check(output, aStatedTwins, KnownStated, static v => v.EndsWith("(twins)", StringComparison.Ordinal));
+        Assert.Equal(aCompared, anIdentical + aMasked + aStatedTwins.Count);
     }
 
     [Fact]

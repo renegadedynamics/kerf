@@ -92,7 +92,7 @@ public static partial class WireExtensions
         {
             var range = curve.Range;
             double param = position <= 0 ? range.Minimum : position >= 1 ? range.Maximum : double.NaN;
-            if (double.IsNaN(param) && curve.ParameterAtLength(position * curve.Length, range.Minimum).TryKeep(out var found))
+            if (double.IsNaN(param) && curve.ParameterAtLength(position * Failures.Measured(() => curve.Length), range.Minimum).TryKeep(out var found))
                 param = found;
             if (double.IsFinite(param) && (curve.Evaluate(param) - target).Magnitude <= Constants.Tolerance)
                 return param;
@@ -349,14 +349,16 @@ public static partial class WireExtensions
 
         /// <summary>
         /// Whether two wires have the same geometry, comparing their edges in order: two wires made independently along the
-        /// same curves are equal.
+        /// same curves are equal. A null <paramref name="tolerance"/>, the default, is the query rule's for both wires
+        /// (<see cref="ModelingTolerances.Query"/>, decision 97807: 1e-6 under 1 m).
         /// </summary>
-        public bool IsGeometricallyEqual(Wire other, double tolerance = 1e-6, int interpolationPointCount = 5)
+        public bool IsGeometricallyEqual(Wire other, double? tolerance = null, int interpolationPointCount = 5)
         {
             var edges1 = self.OrderEdges();
             var edges2 = other.OrderEdges();
+            double reach = tolerance ?? ToleranceSizes.Query((Shape)self, (Shape)other);
             return edges1.Count == edges2.Count
-                   && edges1.Zip(edges2).All(p => p.First.IsGeometricallyEqual(p.Second, tolerance, interpolationPointCount));
+                   && edges1.Zip(edges2).All(p => p.First.IsGeometricallyEqual(p.Second, reach, interpolationPointCount));
         }
 
         /// <summary>

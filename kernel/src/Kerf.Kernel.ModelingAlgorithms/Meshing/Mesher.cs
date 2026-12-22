@@ -166,7 +166,7 @@ public static class Mesher
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         var indicator = new ProgressIndicator(cancellationToken, progress);
         ShapeMesh? mesh;
         // The closed solids' meshes by volume (decision 3095), read while the meshes are on the faces, and kept for this
@@ -199,8 +199,9 @@ public static class Mesher
                 mesh.KeptDeflection = kept;
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException canceled)
         {
+            Cancellation.Rethrow(canceled);
             throw;
         }
         catch (MeshTooLargeException e)
@@ -209,11 +210,11 @@ public static class Mesher
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || ExpectedFailures.Is(e))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            Cancellation.ThrowIfRequested(cancellationToken);
             return Result<ShapeMesh>.Failure(OperationDiagnostics.FromException(e));
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested(cancellationToken);
         if (mesh is null)
         {
             return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshDiagnostics.Failed, "The shape couldn't be meshed."));

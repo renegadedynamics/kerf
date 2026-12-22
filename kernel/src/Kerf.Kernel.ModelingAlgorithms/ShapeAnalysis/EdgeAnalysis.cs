@@ -728,6 +728,97 @@ internal sealed class EdgeAnalysis
         return Status(ExtendStatus.Done);
     }
 
+    /// <summary>
+    /// Kerf (decision 98101): the largest distance between the edge's 3D curve and each of its curves on a surface at the
+    /// same parameter (only those on <paramref name="face"/>'s surface where it isn't null, or, on a plane holding none,
+    /// the 3D curve's projection on it, as <see cref="CheckSameParameter(in Edge, in Face, ref double, int)"/> reads it),
+    /// measured on every knot span
+    /// of both curves and at the surface's knot lines with every local peak refined (<see
+    /// cref="Kerf.Engine.Approximation.SameParameterDeviation"/>), where <see cref="CheckSameParameter(in Edge, in Face,
+    /// ref double, int)"/> samples 23 even points. 0 for a degenerated edge or one with no curve on a surface; +∞ where
+    /// a point can't be evaluated or the edge has no 3D curve. Read at the same parameter whatever the edge's flag says.
+    /// </summary>
+    internal static double MeasuredSameParameterDeviation(in Edge edge, in Face face)
+    {
+        if (Tool.Degenerated(edge))
+        {
+            return 0.0;
+        }
+        Curve3D? c3D = Tool.Curve(edge, out Placement curveLoc, out double first, out double last);
+        if (c3D is null)
+        {
+            return global::Kerf.Engine.Foundation.Precision.Infinite();
+        }
+        Surface? faceSurf = null;
+        Placement faceLoc = new Placement();
+        if (!face.IsDefault)
+        {
+            faceSurf = Tool.Surface(face, out faceLoc);
+        }
+        CurveAdaptor? gac = null;
+        CurveAdaptorBase? gacMoved = null;
+        double largest = 0.0;
+        bool isPCurveFound = false;
+        for (int i = 1; ; i++)
+        {
+            Curve2D? pc = null;
+            Surface? s = null;
+            Placement loc = new Placement();
+            double f = 0, l = 0;
+            Tool.CurveOnSurface(edge, ref pc, ref s, ref loc, ref f, ref l, i);
+            if (pc is null)
+            {
+                break;
+            }
+            if (faceSurf is not null && (faceSurf != s || !faceLoc.IsEqual(loc)))
+            {
+                continue;
+            }
+            isPCurveFound = true;
+            double d;
+            if (loc.IsEqual(curveLoc))
+            {
+                // Both in the same place: measured where they are defined, the distance scaled as the placement scales it
+                gac ??= new CurveAdaptor(c3D, first, last);
+                double scale = curveLoc.IsIdentity ? 1.0 : Math.Abs(curveLoc.Transform.ScaleFactor);
+                d = scale * Kerf.Engine.Approximation.SameParameterDeviation.Of(gac, new CurveAdaptor2D(pc, f, l), new SurfaceAdaptor(s!), first, last);
+            }
+            else
+            {
+                // Each placed point by point, as BRepAdaptor reads them, at the edge's own parameter: a placed copy of a line,
+                // a parabola or a plane runs at another parameter under a placement that scales (lane KMU)
+                gacMoved ??= Placed(c3D, first, last, curveLoc);
+                d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(pc, f, l), Placed(s!, loc), first, last);
+            }
+            if (!(d < global::Kerf.Engine.Foundation.Precision.Infinite()))
+            {
+                return global::Kerf.Engine.Foundation.Precision.Infinite();
+            }
+            largest = Math.Max(largest, d);
+        }
+        // A plane given without a stored curve on it: the edge lies on it by its projection (as CheckSameParameter checks)
+        if (!isPCurveFound && faceSurf is not null && Tool.CurveOnPlane(edge, faceSurf, faceLoc, out _, out _) is { } onPlane)
+        {
+            // The curve on the plane is read at the edge's own parameter (Tool.CurveOnPlane), each placed point by point
+            gacMoved ??= Placed(c3D, first, last, curveLoc);
+            double d = Kerf.Engine.Approximation.SameParameterDeviation.Of(gacMoved, new CurveAdaptor2D(onPlane, first, last),
+                                                                           Placed(faceSurf, faceLoc), first, last);
+            if (!(d < global::Kerf.Engine.Foundation.Precision.Infinite()))
+            {
+                return global::Kerf.Engine.Foundation.Precision.Infinite();
+            }
+            largest = Math.Max(largest, d);
+        }
+        return largest;
+    }
+
+    // A curve and a surface placed point by point (BRepAdaptor's reading): their parameters are their own whatever the placement
+    internal static CurveAdaptorBase Placed(Curve3D curve, double first, double last, in Placement placement)
+        => placement.IsIdentity ? new CurveAdaptor(curve, first, last) : new TransformedCurve(curve, first, last, placement.Transform);
+
+    internal static SurfaceAdaptorBase Placed(Surface surface, in Placement placement)
+        => placement.IsIdentity ? new SurfaceAdaptor(surface) : new TransformedSurface(surface, placement.Transform);
+
     // The file-static IsOverlapPartEdges of ShapeAnalysis_Edge.cxx.
     private static bool IsOverlapPartEdges(in Edge firstEdge,
                                            in Edge secEdge,

@@ -888,7 +888,7 @@ internal static class SketchDiagnostics
         }
 
         // Each subset solved is a step of the search, which can be long on a large sketch: it obeys the cancellation
-        Cancellation.Current.ThrowIfCancellationRequested();
+        Cancellation.ThrowIfRequested();
         var subsystem = Subsystem(context, owners);
         var outcome = SketchSolver.Run(subsystem, start ?? subsystem.Start);
         x = outcome.X;

@@ -68,6 +68,10 @@ internal sealed partial class MakeOffset
 {
     private double _offset;
     private double _tol;
+
+    // The fit of the arc join's pipes: OCCT's 1e-4, or the offset's tolerance where tighter, at least the confusion
+    // (decision 97811)
+    private static double PipeFit(double tolerance) => Math.Min(1.0e-4, Math.Max(tolerance, global::Kerf.Engine.Foundation.Precision.Confusion()));
     private Shape _initialShape = new();
     private Shape _shape = new();
     private Compound _faceComp = new();
@@ -736,8 +740,15 @@ internal sealed partial class MakeOffset
         FinishOverlay(overlay);
     }
 
+    /// <summary>
+    /// Kerf (decision 99603): the caller's sub-shapes (faces, and the edges and vertices of round joins) whose offset face
+    /// the last run's loop building left with no loop, so that it went into the shell untrimmed; for a failure's message.
+    /// </summary>
+    internal IReadOnlyList<Shape> SourcesWithoutLoops { get; private set; } = [];
+
     private void InternalMakeOffsetShape(ProgressRange range)
     {
+        SourcesWithoutLoops = [];
         _done = false;
         _spheresLeftOut = false;
         //
@@ -1001,9 +1012,16 @@ internal sealed partial class MakeOffset
         FinishOverlay(overlay);
     }
 
+
+    /// <summary>
+    /// Kerf: whether the last thick solid was refused for having come out as its input, the offset left out (decision 98501).
+    /// </summary>
+    internal bool GaveItsInput { get; private set; }
+
     private void InternalMakeThickSolid(ProgressRange range)
     {
         OpenShellEdges = [];
+        GaveItsInput = false;
         //--------------------------------------------------------------
         // Construction of shell parallel to shell (initial without cap).
         //--------------------------------------------------------------
@@ -1085,7 +1103,29 @@ internal sealed partial class MakeOffset
             }
             if (nbOF == nbF)
             {
-                _offset = 0;
+                // Kerf (decision 98501): OCCT takes as many faces as the input had for a null offset and reports success.
+                // Asked to move a face, that can be the input given back: on the CHE900 part (offset/shape/A1) the 3D
+                // unwinding threw away every shell of the offset but the opening's face, which glued to the kept faces
+                // closed the input again. Where it holds the input's volume, signed, about the input's centre, it is
+                // refused, never a success (with nothing to read back: the shape is null)
+                if (MovesAFace())
+                {
+                    if (HoldsTheInput())
+                    {
+                        GaveItsInput = true;
+                        _done = false;
+                        _error = global::Kerf.Engine.Offsets.Error.UnknownError;
+                        _offsetShape.Nullify();
+                        return;
+                    }
+                    // A wall that happens to have as many faces (a box's bottom with its five other faces open: the bottom,
+                    // its offset and four rims) is a wall: OCCT zeroed its offset, so one made outwards was left inside out
+                    // (a box's +3 gave -300); it keeps its offset and is turned the right way out as any other
+                }
+                else
+                {
+                    _offset = 0;
+                }
             }
         }
 
@@ -1098,6 +1138,49 @@ internal sealed partial class MakeOffset
     }
 
     //=================================================================================================
+
+    // How close, of the input's volume, a thick solid's volume is to be the input's (decision 98501): the input given back
+    // measured equal to 1e-15 of it on every such case of OCCT's corpus; a wall differs by its thickness times its area, past
+    // this for any thickness above the confusion short of a part a million times longer than thick
+    private const double SameVolume = 1.0e-9;
+
+    // How close, of the cube root of the input's volume, the thick solid's centre is to be the input's
+    private const double SameCentre = 1.0e-6;
+
+    // Whether the thick solid made is the input (decision 98501): its volume, signed, to SameVolume of the input's, and its
+    // centre to SameCentre of the input's size. Signed, as the glued solid is measured before an outward one is turned the
+    // right way out: a slab under a box's bottom, as large as the box, measures as minus the box until then, and its centre
+    // is below the bottom, not in the box
+    private bool HoldsTheInput()
+    {
+        Properties input = new(), result = new();
+        MassPropertiesBuilder.VolumeProperties(_initialShape, input);
+        MassPropertiesBuilder.VolumeProperties(_offsetShape, result);
+        double before = input.Mass(), after = result.Mass();
+        if (!double.IsFinite(before) || !double.IsFinite(after) || before == 0 || Math.Abs(after - before) > SameVolume * Math.Abs(before))
+        {
+            return false;
+        }
+        double size = Math.Cbrt(Math.Abs(before));
+        return input.CentreOfMass().DistanceTo(result.CentreOfMass()) <= SameCentre * size;
+    }
+
+    // Whether the offset moves any face: its value, or a face's own, past the confusion
+    private bool MovesAFace()
+    {
+        if (Math.Abs(_offset) > global::Kerf.Engine.Foundation.Precision.Confusion())
+        {
+            return true;
+        }
+        foreach (double value in _faceOffset.Values)
+        {
+            if (Math.Abs(value) > global::Kerf.Engine.Foundation.Precision.Confusion())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /// <summary>True if the last run succeeded.</summary>
     public bool IsDone => _done;
@@ -1865,7 +1948,9 @@ internal sealed partial class MakeOffset
                                 find = true;
                             }
                         }
-                        Offset of = new(e, eOn1, eOn2, curOffset, e1f, e1l);
+                        // Kerf (decision 97811): the pipe's fit is the offset's tolerance where that is tighter than
+                        // OCCT's 1e-4, so a shell checked to its tolerance isn't refused for its rolling faces' fit
+                        Offset of = new(e, eOn1, eOn2, curOffset, e1f, e1l, tol: PipeFit(_tol));
                         mapSF[e] = of;
                     }
                 }
@@ -2810,7 +2895,8 @@ internal sealed partial class MakeOffset
                 return;
             }
             Face f = ShapeCasts.Face(modif[i - 1]);
-            Inter2d.Compute(_asDes, f, newEdges, _tol, _edgeIntEdges, dmvv, ps.Next());
+            // Kerf (decision 99601): the round joins' pipes are where two sections are one curve fitted twice
+            Inter2d.Compute(_asDes, f, newEdges, _tol, _edgeIntEdges, dmvv, ps.Next(), sharedStretches: true);
         }
         //
         Inter2d.FuseVertices(dmvv, _asDes, _imageVV);
@@ -2845,6 +2931,20 @@ internal sealed partial class MakeOffset
         else
         {
             _makeLoops.Build(lf, _asDes, _imageOffset, _imageVV, ps.Next(lf.Extent()));
+            // Kerf (decision 99603): the faces the intersections touched that came out with no loop. OCCT binds no image for
+            // them, so the face goes into the shell whole, untrimmed, and the 3D unwinding throws its shell away; that is
+            // right for a face the offset swallows and the cause of most failures otherwise, so they are kept to be named
+            // in a failure's message, never a failure's reason
+            List<Shape> withoutLoops = [];
+            foreach (Shape root in _initOffsetFace.Roots())
+            {
+                Shape offsetFace = _initOffsetFace.Image(root).First();
+                if (modif.Contains(offsetFace) && !_faces.Contains(offsetFace) && !_imageOffset.HasImage(offsetFace))
+                {
+                    withoutLoops.Add(InternalOriginal(root));
+                }
+            }
+            SourcesWithoutLoops = withoutLoops;
         }
         if (!ps.More())
         {

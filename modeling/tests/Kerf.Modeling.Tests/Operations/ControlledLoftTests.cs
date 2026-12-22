@@ -212,7 +212,12 @@ public class ControlledLoftTests
             Assert.All(figures.ConnectorMiss, miss => Assert.InRange(miss, 0, 1e-10));
         foreach (var (section, _) in c.Conditions)
             Assert.InRange(figures.EndAngle[section], 0, 1e-9);
-        foreach (var t in figures.Twists)
+        // The referee's twist is a mean over its iso-lines spaced evenly in each face's u: on a face joined round its loop
+        // (decision 94601) they are spaced by the joined u (reparametrized per column), which weighs the bent handle's
+        // twist, zero on average, unevenly (0.33°); so it is read on the loft made split, its faces as the spike's
+        var twistFigures = made.Report.LateralFaces == LoftLateralFaces.Split ? figures
+            : LoftMeasure.Measure(LoftSplit.Made(() => Built(c)).Part.Solids().Single(), c.Sections, c.Options.Closed, c.Conditions, c.Connectors);
+        foreach (var t in twistFigures.Twists)
             Assert.Equal(twist, t.Mean, 0.01);
     }
 
@@ -461,9 +466,13 @@ public class ControlledLoftTests
         Assert.Equal(volume, solid.Volume, volume * 1e-8);
         // Paired within the tolerance, by the loft's measure and by the surfaces' own arc length alike, where the curves as
         // made were paired 'before' apart (the same sections by parameter, whose curves are as made)
-        Assert.InRange(made.Report.PairingDeviation, 0, 1e-5);
-        Assert.InRange(SurfacePairing(solid), 0, 1e-5);
-        Assert.Equal(before, SurfacePairing(Built(Make(sections, new ModelLoftOptions { Pairing = LoftPairing.Parameter })).Part.Solids().Single()), 1e-3);
+        Assert.InRange(made.Report.PairingDeviation.Value, 0, 1e-5);
+        // On every span of the sections' curves across each face, every peak refined: measured (decision 98702)
+        Assert.Equal(FigureBasis.Measured, made.Report.PairingDeviation.Basis);
+        // (measured face by face on the loft made split, LoftSplit: a loop joined into one face round, decision 94601, is
+        // the same surfaces, its pairing between joined points as theirs)
+        Assert.InRange(SurfacePairing(LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w), Throughout)).Value.Part.Solids().Single()), 0, 1e-5);
+        Assert.Equal(before, SurfacePairing(LoftSplit.Made(() => Built(Make(sections, new ModelLoftOptions { Pairing = LoftPairing.Parameter }))).Part.Solids().Single()), 1e-3);
         // The sections are kept: the faces' ends lie within the fit's 1e-8 mm of them (decision 3308; the far pair, 2.2e5
         // from the origin, within its rounding floor, 1e-13 of that)
         Assert.InRange(FacesOffEnds(solid, sections), 0, name.EndsWith("origin", StringComparison.Ordinal) ? 3e-8 : 1e-8);
@@ -483,18 +492,26 @@ public class ControlledLoftTests
         {
             var result = Loft(sections.Select(w => (Shape)w));
             Assert.True(result.IsSuccess, result.Error?.Message);
-            Assert.Equal(expected, result.Value.Report.PairingDeviation, 1e-3);
+            Assert.Equal(expected, result.Value.Report.PairingDeviation.Value, 1e-3);
             var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
-            Assert.Equal(result.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
+            Assert.Equal(result.Value.Report.PairingDeviation.Value, warning.Values.Single(x => x.Name == "largest").Value);
             Assert.Equal(0, warning.Values.Single(x => x.Name == "section").Value);
-            Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, result.Value.Report.LateralFaceCount - 1);
+            // The part between two joined points it is in, from the seam: a face where the loop is split; counted against
+            // the faces made split
+            Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Report.LateralFaceCount - 1);
+            // Measured on every span, every peak refined (decision 98702): not below the faces' own arc length's departure,
+            // taken densely on the loft made split (400 cells a face by Gauss), within that measure's integration (1e-9)
+            var surface = SurfacePairing(LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Part.Solids().Single());
+            Console.WriteLine($"pairing: stated {result.Value.Report.PairingDeviation}, the surfaces' {surface:G9}");
+            Assert.Equal(FigureBasis.Measured, result.Value.Report.PairingDeviation.Basis);
+            Assert.True(result.Value.Report.PairingDeviation.Value >= surface - 1e-9, $"{result.Value.Report.PairingDeviation.Value:G17} below {surface:G17}");
         }
         // Lines, circles and a duct of both: within a thousandth, so no warning
         foreach (var name in new[] { "duct, connectors", "twisted rectangles, connectors", "ring, closed", "square to triangle, automatic" })
         {
             var c = Spike(name);
             var result = Loft(c.Sections.Select(w => (Shape)w), c.Options);
-            Assert.InRange(result.Value.Report.PairingDeviation, 0, 1e-6);
+            Assert.InRange(result.Value.Report.PairingDeviation.Value, 0, 1e-6);
             Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         }
     }
@@ -512,7 +529,7 @@ public class ControlledLoftTests
             var solid = result.Value.Part.Solids().Single();
             Assert.True(solid.IsValid);
             Assert.Equal(volume, solid.Volume, volume * 1e-8);
-            Assert.InRange(result.Value.Report.PairingDeviation, 0, 1e-5);
+            Assert.InRange(result.Value.Report.PairingDeviation.Value, 0, 1e-5);
             Assert.InRange(FacesOffEnds(solid, vase), 0, 1e-8);
             if (options.Start is SectionCondition.Perpendicular)
                 Assert.InRange(result.Value.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
@@ -526,7 +543,7 @@ public class ControlledLoftTests
             var solid = made.Part.Solids().Single();
             Assert.True(solid.IsValid);
             Assert.Equal(volume, solid.Volume, volume * 1e-8);
-            Assert.InRange(made.Report.PairingDeviation, 0, 1e-5);
+            Assert.InRange(made.Report.PairingDeviation.Value, 0, 1e-5);
             Assert.InRange(FacesOffEnds(solid, c.Sections), 0, 1e-8);
             if (c.Options.Start is SectionCondition.Tangent)
                 Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
@@ -547,7 +564,7 @@ public class ControlledLoftTests
         var result = Loft(loops.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
-        Assert.InRange(result.Value.Report.PairingDeviation, 0, 1e-5);
+        Assert.InRange(result.Value.Report.PairingDeviation.Value, 0, 1e-5);
         Assert.InRange(SurfacePairing(result.Value.Part.Solids().Single()), 0, 1e-5);
         Assert.Equal(9, result.Value.Report.LargestDegree.U);
         Assert.InRange(FacesOffEnds(result.Value.Part.Solids().Single(), loops), 0, 1e-8);
@@ -558,7 +575,7 @@ public class ControlledLoftTests
         var closed = Loft(ring.Select(w => (Shape)w), Throughout with { Closed = true });
         Assert.True(closed.IsSuccess, closed.Error?.Message);
         Assert.Single(closed.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
-        Assert.Equal(0.0691, closed.Value.Report.PairingDeviation, 1e-3);
+        Assert.Equal(0.0691, closed.Value.Report.PairingDeviation.Value, 1e-3);
         Assert.Equal(10388.471867509124, closed.Value.Part.Solids().Single().Volume, 1e-4);
 
         // Lines, circles and a duct of both pair within the tolerance as made, so they are as they were, and unwarned
@@ -566,7 +583,7 @@ public class ControlledLoftTests
         {
             var c = AskedThroughout(Spike(name));
             var made = Loft(c.Sections.Select(w => (Shape)w), c.Options);
-            Assert.InRange(made.Value.Report.PairingDeviation, 0, 1e-6);
+            Assert.InRange(made.Value.Report.PairingDeviation.Value, 0, 1e-6);
             Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         }
     }
@@ -593,16 +610,20 @@ public class ControlledLoftTests
         var byLength = Loft(sections.Select(w => (Shape)w));
         var result = Loft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
-        // Off Windows the volume differs by up to a few parts in 1e10, the last bits of the platform's tangents magnified by
-        // OCCT's conversion of short arcs of a conic (Linux gives 6051.9529774577195; decision 3429)
-        Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * (OperatingSystem.IsWindows() ? 1e-12 : 1e-8));
+        // The pinned volume is the faces' made split (decision 2712); joined into one face round (decision 94601), the same
+        // shape, its volume integrated over the one face reads 1.2e-11 of it away. Off Windows both differ by up to a few
+        // parts in 1e10, the last bits of the platform's tangents magnified by OCCT's conversion of short arcs of a conic
+        // (Linux gives 6051.9529774577195; decision 99702)
+        var windows = OperatingSystem.IsWindows();
+        Assert.Equal(volume, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Part.Solids().Single().Volume, volume * (windows ? 1e-12 : 1e-8));
+        Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * (windows ? 1e-10 : 1e-8));
         // The loft as made, to the bit (decision 3051)
         Assert.Equal(byLength.Value.Part.Solids().Single().Volume, result.Value.Part.Solids().Single().Volume);
         Assert.Equal(PolesHash(byLength.Value.Part.Solids().Single()), PolesHash(result.Value.Part.Solids().Single()));
         Assert.Equal(LoftPairing.ArcLengthThroughout, result.Value.Report.Pairing);
         // Warned of once, the first try's warnings dropped: the figure the report's, and why it was built as made
         var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
-        Assert.Equal(result.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
+        Assert.Equal(result.Value.Report.PairingDeviation.Value, warning.Values.Single(x => x.Name == "largest").Value);
         Assert.Equal(1, warning.Values.Single(x => x.Name == "fell-back").Value);
         Assert.Contains("couldn't be proved free of folds and crossings, so it is built with its curves as made", warning.Message, StringComparison.Ordinal);
     }
@@ -633,12 +654,12 @@ public class ControlledLoftTests
         // warns once, as its first try did, without fell-back
         var square = Loft(FiveEllipses().Select(w => (Shape)w), Throughout with { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
         Assert.True(square.IsSuccess, square.Error?.Message);
-        Assert.InRange(square.Value.Report.PairingDeviation, 0, 1e-5);
+        Assert.InRange(square.Value.Report.PairingDeviation.Value, 0, 1e-5);
         Assert.DoesNotContain(square.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         var d = Loft([D(0, 2), E(20, 30, 10, 5)], Throughout);
         Assert.True(d.IsSuccess, d.Error?.Message);
         var warning = Assert.Single(d.Diagnostics, x => x.Code == ModelingDiagnostics.LoftPairingApproximate);
-        Assert.Equal(d.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
+        Assert.Equal(d.Value.Report.PairingDeviation.Value, warning.Values.Single(x => x.Name == "largest").Value);
         Assert.DoesNotContain(warning.Values, x => x.Name == "fell-back");
     }
 
@@ -654,16 +675,20 @@ public class ControlledLoftTests
     public void By_arc_length_the_turned_ellipses_are_as_they_were_to_the_bit(bool normalEnds, string hash, double volume)
     {
         var options = normalEnds ? new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() } : new ModelLoftOptions();
-        var result = Loft([E(0, 0), E(20, 90)], options);
+        // Made split (LoftSplit): the hash pins the columns' poles, as before the joins of decision 94601
+        var result = LoftSplit.Made(() => Loft([E(0, 0), E(20, 90)], options));
         Assert.True(result.IsSuccess, result.Error?.Message);
         var solid = result.Value.Part.Solids().Single();
         LoftValues.AssertHash(hash, PolesHash(solid));
         LoftValues.AssertValues(normalEnds ? "ellipses turned|square" : "ellipses turned|free", solid.Faces());
         // To the bit on Windows; off it, within what its last bits can do (LoftValues)
         Assert.Equal(volume, solid.Volume, OperatingSystem.IsWindows() ? 0 : volume * 1e-8);
-        Assert.Equal(0.2869258027382369, result.Value.Report.PairingDeviation, OperatingSystem.IsWindows() ? 0 : 1e-7);
+        // The figure as before, raised by its rounding allowance (decision 98701) and what its peak could still rise in its
+        // last bracket (decision 98704)
+        var bits = OperatingSystem.IsWindows() ? 0 : 1e-7;
+        Assert.InRange(result.Value.Report.PairingDeviation.Value, 0.2869258027382369 - bits, 0.2869258027382369 + 1e-10 + bits);
         var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
-        Assert.Equal("In face 1, sections 1 and 2 are paired up to 28.7 % of the face's width from equal arc length: their exact curves don't run evenly together there. Connectors place points exactly where they matter.", warning.Message);
+        Assert.Equal("Between joined points 1 and 2, sections 1 and 2 are paired up to 28.7 % of the width between them from equal arc length: their exact curves don't run evenly together there. Connectors place points exactly where they matter.", warning.Message);
     }
 
     [Theory]
@@ -676,7 +701,7 @@ public class ControlledLoftTests
         var result = Loft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
-        Assert.InRange(result.Value.Report.PairingDeviation, 0, 1e-5);
+        Assert.InRange(result.Value.Report.PairingDeviation.Value, 0, 1e-5);
         Assert.Equal(3334.0703183467913 * scale * scale * scale, result.Value.Part.Solids().Single().Volume, 1e-7 * scale * scale * scale * 3334);
     }
 
@@ -800,9 +825,9 @@ public class ControlledLoftTests
         // A B-spline's parameter isn't its arc length: within each face the exact curve is paired by its parameter, which
         // strays from equal arc length by about 5% of the face here, and is said; by parameter it is exact; by arc length
         // throughout it is reparametrized to pair within the tolerance (decisions 3075 and 3050)
-        Assert.Equal(0.0509, byLength.Report.PairingDeviation, 1e-3);
-        Assert.InRange(byParameter.Report.PairingDeviation, 0, 1e-4);
-        Assert.InRange(throughout.Report.PairingDeviation, 0, 1e-5);
+        Assert.Equal(0.0509, byLength.Report.PairingDeviation.Value, 1e-3);
+        Assert.InRange(byParameter.Report.PairingDeviation.Value, 0, 1e-4);
+        Assert.InRange(throughout.Report.PairingDeviation.Value, 0, 1e-5);
         Assert.Equal(5272.159975168117, byLength.Part.Solids().Single().Volume, 1e-6);
         Assert.Equal(5273.816744994884, byParameter.Part.Solids().Single().Volume, 1e-6);
         Assert.Equal(5249.05566807618, throughout.Part.Solids().Single().Volume, 1e-6);

@@ -19,6 +19,14 @@ namespace Kerf.Engine.Approximation;
 /// the tolerance. The computation is made by the constructor. The 3D curve and the pcurve must have the same
 /// parametric range.
 /// </summary>
+/// <remarks>
+/// Kerf (decisions 97001, 97002): the tolerance stated (<see cref="TolReached"/>) is never under the distance between the
+/// two at the same parameter as <see cref="SameParameterDeviation"/> measures it (every knot span of both curves, the
+/// surface's knot lines, peaks refined); OCCT's figure (45 even points, plus 5%) is kept where it covers that. A fit
+/// whose stated distance is under 250 times the tolerance asked is accepted, as in OCCT: honest, only loose. Where the
+/// fit is stated above the tolerance asked, it is made again in pieces cut where the change of parameter can kink (the
+/// curves' C0 points, the surface's C0 knot lines crossed), joined C0, and kept if closer.
+/// </remarks>
 internal sealed class SameParameter
 {
     // Evaluates the pcurve through the 1D B-spline (degree 3) of the change of parameter.
@@ -128,6 +136,9 @@ internal sealed class SameParameter
     private readonly CurveAdaptorBase _c3d;
     private readonly SurfaceAdaptorBase _surf;
     private CurveOnSurface? _curveOnSurface;
+    private readonly bool _isPiece;
+    // The curve on the surface given (myHCurve2d may be replaced by the result)
+    private Curve2DAdaptorBase _given2d = null!;
 
     /// <summary>Makes C2D on S have the parameter of C3D, within Tol. The curves must have the same range.</summary>
     public SameParameter(Curve3D c3D, Curve2D c2D, Surface s, double tol)
@@ -155,7 +166,14 @@ internal sealed class SameParameter
 
     /// <summary>As the other constructors, for curves and a surface given by adaptors (kept by reference).</summary>
     public SameParameter(CurveAdaptorBase c3D, Curve2DAdaptorBase c2D, SurfaceAdaptorBase s, double tol)
+        : this(c3D, c2D, s, tol, false)
     {
+    }
+
+    // A piece of a fit by pieces (FitByPieces), which isn't cut again
+    private SameParameter(CurveAdaptorBase c3D, Curve2DAdaptorBase c2D, SurfaceAdaptorBase s, double tol, bool isPiece)
+    {
+        _isPiece = isPiece;
         _deltaMin = global::Kerf.Engine.Foundation.Precision.PConfusion();
         _sameParameter = true;
         _done = false;
@@ -170,6 +188,13 @@ internal sealed class SameParameter
 
     /// <summary>The tolerance (maximal distance) between the 3D curve and the curve on surface of the result.</summary>
     public double TolReached() => _tolReached;
+
+    /// <summary>
+    /// Kerf (decision 97001): OCCT's figure for the result, its distance at 45 even points plus 5% (what OCCT's
+    /// <c>TolReached</c> gives), for callers that choose between curves as OCCT does; never a tolerance to state, which
+    /// <see cref="TolReached"/> is. Read on the curve the result keeps (<see cref="Curve2d"/>, or the one given).
+    /// </summary>
+    internal double SampledTolReached() => ComputeTolReached(_c3d, new CurveOnSurface(_hCurve2d, _surf), 2 * NbSamples);
 
     /// <summary>Whether the data already had the same parameter within the tolerance (then nothing is built).</summary>
     public bool IsSameParameter => _sameParameter;
@@ -279,6 +304,26 @@ internal sealed class SameParameter
         return deviation;
     }
 
+    // Kerf (decision 97001): the tolerance stated for the curve on surface cons, which is never under its true distance
+    // from the 3D curve as far as it is found. OCCT's figure (45 even points, plus 5%) is kept where it covers the
+    // distance measured on every knot span of both curves and at the surface's knot lines, peaks refined
+    // (SameParameterDeviation), so a result OCCT stated right is stated as OCCT states it; where it falls short (a kink
+    // or a bump between its points) the measured distance plus the same 5% is stated instead.
+    private double Stated(CurveOnSurface cons)
+    {
+        double sampled = ComputeTolReached(_c3d, cons, 2 * NbSamples);
+        if (global::Kerf.Engine.Foundation.Precision.IsInfinite(sampled))
+        {
+            return sampled;
+        }
+        double measured = SameParameterDeviation.Of(_c3d, cons.GetCurve()!, cons.GetSurface()!, _c3d.FirstParameter(), _c3d.LastParameter());
+        if (global::Kerf.Engine.Foundation.Precision.IsInfinite(measured))
+        {
+            return global::Kerf.Engine.Foundation.Precision.Infinite();
+        }
+        return measured <= sampled ? sampled : Max(1.05 * measured, global::Kerf.Engine.Foundation.Precision.Confusion());
+    }
+
     private static bool Check(NCollection_Array1<double> flatKnots,
                               NCollection_Array1<double> poles,
                               int nbp,
@@ -365,6 +410,7 @@ internal sealed class SameParameter
         // 3) Loop over poles number and try to interpolate 2d curve.
         // 4) If loop is failed build 2d curve forcibly or use original pcurve.
         // Four arrays of 8 kB for every edge, for its working parameters: borrowed (unit 11B), and zeroed as new ones are
+        _given2d = _hCurve2d;
         double[] qpcons = RentZeroed(), qnewpcons = RentZeroed(), qpc3d = RentZeroed(), qnewpc3d = RentZeroed();
         try
         {
@@ -377,6 +423,315 @@ internal sealed class SameParameter
             System.Buffers.ArrayPool<double>.Shared.Return(qpc3d);
             System.Buffers.ArrayPool<double>.Shared.Return(qnewpc3d);
         }
+        if (!_isPiece)
+        {
+            FitByPieces(tolerance);
+        }
+    }
+
+    // Kerf (decision 97001): the most pieces a fit by pieces makes. Past it, the fit as made stays, stated by its
+    // measured distance (honest, only looser).
+    private const int MaxPieces = 64;
+
+    // Kerf (decision 97001): a fit that follows the kinks of the change of parameter. One fit over the whole range is
+    // C1 at best (a cubic through samples, refitted C1), and the change of parameter between the 3D curve and the curve on
+    // the surface kinks wherever either curve's parameter, or the surface's, is only C0 (a speed jump: a 3D curve's or a
+    // curve on the surface's C0 knot, or a C0 knot line of the surface it crosses, as a rational surface whose weights
+    // don't meet has): there one fit can't follow it, and its distance stays far above the tolerance. Where the fit made
+    // is stated above the tolerance asked, the range is cut at those points (each found on the other curve by projection),
+    // each piece fitted on its own, and the pieces joined C0 at the cuts; the joined curve is kept if its stated distance
+    // (measured as the whole one's) is smaller. Bounded: at most MaxPieces pieces, each a fit as above, never cut again.
+    private void FitByPieces(double tolerance)
+    {
+        double asked = Max(tolerance, global::Kerf.Engine.Foundation.Precision.Confusion());
+        if (_sameParameter || !(_tolReached > asked))
+        {
+            return;
+        }
+        try
+        {
+            Curve2DAdaptorBase given = _given2d;
+            double t0 = _c3d.FirstParameter(), t1 = _c3d.LastParameter();
+            double s0 = given.FirstParameter(), s1 = given.LastParameter();
+            if (!(t1 - t0 > 2 * _deltaMin) || !(s1 - s0 > 2 * _deltaMin))
+            {
+                return;
+            }
+            var givenOnSurface = new CurveOnSurface(given, _surf);
+            var cuts = new List<(double T, double S)>();
+            // The 3D curve's C0 points, found on the curve on the surface
+            foreach (double t in InteriorBreaks(_c3d.NbIntervals(C1), a => _c3d.Intervals(a, C1), t0, t1))
+            {
+                if (Projected(givenOnSurface, _c3d.Value(t), s0 + (t - t0) * (s1 - s0) / (t1 - t0), s0, s1) is double s)
+                {
+                    cuts.Add((t, s));
+                }
+            }
+            // The curve on the surface's C0 points, and where it crosses the surface's C0 knot lines, found on the 3D curve
+            var onSurfaceBreaks = new List<double>(InteriorBreaks(given.NbIntervals(C1), a => given.Intervals(a, C1), s0, s1));
+            onSurfaceBreaks.AddRange(KnotLineCrossings(given, s0, s1));
+            foreach (double s in onSurfaceBreaks)
+            {
+                if (cuts.Count > 2 * MaxPieces)
+                {
+                    return;
+                }
+                if (Projected(_c3d, givenOnSurface.Value(s), t0 + (s - s0) * (t1 - t0) / (s1 - s0), t0, t1) is double t)
+                {
+                    cuts.Add((t, s));
+                }
+            }
+            if (cuts.Count == 0 || cuts.Count >= MaxPieces)
+            {
+                return;
+            }
+            cuts.Sort((a, b) => a.T.CompareTo(b.T));
+            var kept = new List<(double T, double S)> { (t0, s0) };
+            foreach ((double t, double s) in cuts)
+            {
+                // both increasing, and apart: a cut that isn't is passed over (fewer pieces, the measure decides)
+                if (t - kept[^1].T > _deltaMin && s - kept[^1].S > _deltaMin && t1 - t > _deltaMin && s1 - s > _deltaMin)
+                {
+                    kept.Add((t, s));
+                }
+            }
+            kept.Add((t1, s1));
+            if (kept.Count < 3)
+            {
+                return;
+            }
+            Curve2D givenCurve = global::Kerf.Engine.Geometry.Adaptors.Geom2dAdaptor.MakeCurve(given);
+            var pieces = new List<BSplineCurve2D>();
+            for (int i = 0; i + 1 < kept.Count; i++)
+            {
+                (double ta, double sa) = kept[i];
+                (double tb, double sb) = kept[i + 1];
+                // the curve on the surface's piece, on the 3D curve's piece's range (an affine change of parameter)
+                BSplineCurve2D onPiece = global::Kerf.Engine.Geometry.Conversion.Geom2dConvert2D.CurveToBSplineCurve(new TrimmedCurve2D(givenCurve, sa, sb));
+                var knots = new NCollection_Array1<double>(onPiece.InternalKnots());
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Reparametrize(ta, tb, knots);
+                onPiece.SetKnots(knots);
+                var piece = new SameParameter(_c3d.Trim(ta, tb, _deltaMin), new CurveAdaptor2D(onPiece), _surf, tolerance, true);
+                Curve2D? fitted = piece.IsSameParameter ? onPiece : piece.IsDone ? piece.InternalCurve2d() : null;
+                if (fitted is not BSplineCurve2D spline || Math.Abs(spline.FirstParameter - ta) > _deltaMin
+                    || Math.Abs(spline.LastParameter - tb) > _deltaMin)
+                {
+                    return;
+                }
+                pieces.Add(spline);
+            }
+            BSplineCurve2D joined = JoinedC0(pieces, kept);
+            var joinedAdaptor = new CurveAdaptor2D(joined);
+            var cons = new CurveOnSurface(joinedAdaptor, _surf);
+            double stated = Stated(cons);
+            if (stated < _tolReached)
+            {
+                _tolReached = stated;
+                _curve2d = joined;
+                _curve2dIsBuilt = true;
+                _hCurve2d = joinedAdaptor;
+                _done = true;
+                _curveOnSurface = cons;
+            }
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            // the fit as made stays, stated by its measured distance
+        }
+    }
+
+    // The breaks inside (first, last) of intervals the adaptor gives (count intervals)
+    private List<double> InteriorBreaks(int count, Action<NCollection_Array1<double>> intervals, double first, double last)
+    {
+        var inside = new List<double>();
+        if (count <= 1 || count > 4 * MaxPieces)
+        {
+            return inside;
+        }
+        var all = new NCollection_Array1<double>(1, count + 1);
+        intervals(all);
+        for (int i = 2; i <= count; i++)
+        {
+            if (all[i] > first + _deltaMin && all[i] < last - _deltaMin)
+            {
+                inside.Add(all[i]);
+            }
+        }
+        return inside;
+    }
+
+    // Where the curve on the surface crosses the surface's C0 knot lines: sampled on each of its spans (8 points a span),
+    // each crossing between two samples found by bisection
+    private List<double> KnotLineCrossings(Curve2DAdaptorBase onSurface, double first, double last)
+    {
+        var crossings = new List<double>();
+        double[]? uLines = C0Lines(true), vLines = C0Lines(false);
+        if (uLines is null && vLines is null)
+        {
+            return crossings;
+        }
+        int Cell(double[]? lines, double value)
+        {
+            if (lines is null)
+            {
+                return 0;
+            }
+            int index = Array.BinarySearch(lines, value);
+            return index >= 0 ? 2 * index + 1 : 2 * ~index;
+        }
+        (int, int) CellAt(double s)
+        {
+            Point2D uv = onSurface.Value(s);
+            return (Cell(uLines, uv.X), Cell(vLines, uv.Y));
+        }
+        var spans = new List<double> { first, last };
+        spans.AddRange(InteriorBreaks(onSurface.NbIntervals(CN), a => onSurface.Intervals(a, CN), first, last));
+        spans.Sort();
+        const int perSpan = 8;
+        double previous = first;
+        (int, int) previousCell = CellAt(first);
+        for (int span = 0; span + 1 < spans.Count; span++)
+        {
+            for (int k = 1; k <= perSpan; k++)
+            {
+                double s = k == perSpan ? spans[span + 1] : spans[span] + (spans[span + 1] - spans[span]) * k / perSpan;
+                (int, int) cell = CellAt(s);
+                if (cell != previousCell)
+                {
+                    double low = previous, high = s;
+                    for (int i = 0; i < 60 && high - low > 1.0e-15 * Max(Math.Abs(high), 1.0); i++)
+                    {
+                        double middle = 0.5 * (low + high);
+                        if (CellAt(middle) == previousCell)
+                        {
+                            low = middle;
+                        }
+                        else
+                        {
+                            high = middle;
+                        }
+                    }
+                    crossings.Add(0.5 * (low + high));
+                    if (crossings.Count > 2 * MaxPieces)
+                    {
+                        return crossings;
+                    }
+                }
+                previous = s;
+                previousCell = cell;
+            }
+        }
+        return crossings;
+    }
+
+    // The surface's C0 knot lines in one direction (where its parameter may change speed), sorted, or null
+    private double[]? C0Lines(bool alongU)
+    {
+        int count = alongU ? _surf.NbUIntervals(C1) : _surf.NbVIntervals(C1);
+        if (count <= 1 || count > 4 * MaxPieces)
+        {
+            return null;
+        }
+        var all = new NCollection_Array1<double>(1, count + 1);
+        if (alongU)
+        {
+            _surf.UIntervals(all, C1);
+        }
+        else
+        {
+            _surf.VIntervals(all, C1);
+        }
+        var inside = new double[count - 1];
+        for (int i = 2; i <= count; i++)
+        {
+            inside[i - 2] = all[i];
+        }
+        Array.Sort(inside);
+        return inside;
+    }
+
+    // The parameter on curve of the point nearest p, searched from guess, if within the stated distance of the fit made
+    // (the point is on both curves up to it) and inside (first, last)
+    private double? Projected(CurveAdaptorBase curve, in Point3D p, double guess, double first, double last)
+    {
+        var projector = new LocateExtPC();
+        projector.Initialize(curve, first, last, global::Kerf.Engine.Foundation.Precision.PConfusion());
+        projector.Perform(p, guess);
+        double parameter;
+        double distance2;
+        if (projector.IsDone)
+        {
+            parameter = projector.Point().Parameter();
+            distance2 = projector.SquareDistance();
+        }
+        else
+        {
+            var extrema = new CurvePointExtrema(p, curve, first, last, global::Kerf.Engine.Foundation.Precision.PConfusion());
+            if (!extrema.IsDone || extrema.ExtCount == 0)
+            {
+                return null;
+            }
+            int best = 1;
+            for (int i = 2; i <= extrema.ExtCount; i++)
+            {
+                if (extrema.Point(i).Value().DistanceSquaredTo(p) < extrema.Point(best).Value().DistanceSquaredTo(p))
+                {
+                    best = i;
+                }
+            }
+            parameter = extrema.Point(best).Parameter();
+            distance2 = extrema.Point(best).Value().DistanceSquaredTo(p);
+        }
+        double allowed = Max(_tolReached, global::Kerf.Engine.Foundation.Precision.Confusion());
+        return distance2 <= allowed * allowed && parameter > first + _deltaMin && parameter < last - _deltaMin ? parameter : null;
+    }
+
+    // The pieces (each on its own range, in order, meeting at the cuts) joined into one B-spline, C0 at the cuts: raised
+    // to one degree, rational pieces' weights scaled to meet (which changes no piece), each cut's point the cut's on the
+    // curve before it
+    private static BSplineCurve2D JoinedC0(List<BSplineCurve2D> pieces, List<(double T, double S)> cuts)
+    {
+        int degree = pieces.Max(p => p.Degree);
+        bool rational = pieces.Any(p => p.IsRational);
+        var poles = new List<Point2D>();
+        var weights = new List<double>();
+        var knots = new List<double>();
+        var mults = new List<int>();
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            BSplineCurve2D piece = pieces[i];
+            if (piece.Degree < degree || piece.IsFrozen)
+            {
+                piece = (BSplineCurve2D)piece.Copy();
+                if (piece.Degree < degree)
+                {
+                    piece.IncreaseDegree(degree);
+                }
+            }
+            IReadOnlyList<double> k = piece.Knots;
+            IReadOnlyList<int> m = piece.Multiplicities;
+            double scale = rational && i > 0 ? weights[^1] / piece.Weight(1) : 1.0;
+            for (int j = i == 0 ? 1 : 2; j <= piece.ControlPointCount; j++)
+            {
+                poles.Add(piece.Pole(j));
+                weights.Add(scale * piece.Weight(j));
+            }
+            if (i == 0)
+            {
+                knots.Add(cuts[0].T);
+                mults.Add(degree + 1);
+            }
+            for (int j = 1; j < k.Count - 1; j++)
+            {
+                knots.Add(k[j]);
+                mults.Add(m[j]);
+            }
+            knots.Add(cuts[i + 1].T);
+            mults.Add(i + 1 == pieces.Count ? degree + 1 : degree);
+        }
+        return rational
+            ? new BSplineCurve2D(poles.ToArray(), knots.ToArray(), mults.ToArray(), degree, false, weights.ToArray())
+            : new BSplineCurve2D(poles.ToArray(), knots.ToArray(), mults.ToArray(), degree);
     }
 
     private static double[] RentZeroed()
@@ -417,7 +772,7 @@ internal sealed class SameParameter
         _sameParameter = CheckSameParameter(data, out maxSqDeviation);
         if (_sameParameter)
         {
-            _tolReached = ComputeTolReached(_c3d, data.COnS, 2 * NbSamples);
+            _tolReached = Stated(data.COnS);
             _done = true;
             return;
         }
@@ -428,7 +783,7 @@ internal sealed class SameParameter
             // problems with projection
             if (data.NbPnt < nbPnt)
             {
-                _tolReached = ComputeTolReached(_c3d, data.COnS, 2 * NbSamples);
+                _tolReached = Stated(data.COnS);
                 _curve2d = global::Kerf.Engine.Geometry.Adaptors.Geom2dAdaptor.MakeCurve(_hCurve2d);
                 _curve2dIsBuilt = false;
                 _done = false;
@@ -445,7 +800,7 @@ internal sealed class SameParameter
             // Cannot compute tangents.
             _sameParameter = false;
             _done = false;
-            _tolReached = ComputeTolReached(_c3d, data.COnS, 2 * NbSamples);
+            _tolReached = Stated(data.COnS);
             return;
         }
 
@@ -473,7 +828,7 @@ internal sealed class SameParameter
                 // Interpolation fails.
                 _sameParameter = false;
                 _done = false;
-                _tolReached = ComputeTolReached(_c3d, data.COnS, 2 * NbSamples);
+                _tolReached = Stated(data.COnS);
                 return;
             }
 
@@ -517,7 +872,7 @@ internal sealed class SameParameter
                     BSplineCurve2D c2d = curveBuilder.Curve2dFromTwo1d(1, 2);
                     Curve2DAdaptorBase hCurve2d = new CurveAdaptor2D(c2d);
                     data.COnS.Load(hCurve2d);
-                    _tolReached = ComputeTolReached(_c3d, data.COnS, 2 * NbSamples);
+                    _tolReached = Stated(data.COnS);
 
                     const double mult = 250.0; // To be tolerant with discrete tolerance.
                     if (_tolReached < mult * besttol)
@@ -554,7 +909,7 @@ internal sealed class SameParameter
 
             // Original 2d curve.
             data.COnS.Load(_hCurve2d);
-            _tolReached = ComputeTolReached(_c3d, data.COnS, 2 * NbSamples);
+            _tolReached = Stated(data.COnS);
             _curve2d = global::Kerf.Engine.Geometry.Adaptors.Geom2dAdaptor.MakeCurve(_hCurve2d);
             _curve2dIsBuilt = false;
 
@@ -598,7 +953,7 @@ internal sealed class SameParameter
             Curve2DAdaptorBase hCurve2d = new CurveAdaptor2D(c2d);
             data.COnS.Load(hCurve2d);
 
-            double approxTol = ComputeTolReached(_c3d, data.COnS, 2 * NbSamples);
+            double approxTol = Stated(data.COnS);
             if (approxTol < _tolReached)
             {
                 _tolReached = approxTol;

@@ -69,6 +69,14 @@ internal class MakePipeShell : MakeSweep
         set => _pipe.OrientsByCaps = value;
     }
 
+    /// <summary>For tests only: the sweep leaves its faces' tolerances as OCCT states them, understating the fit's error
+    /// (<see cref="Kerf.Engine.Construction.Filling.Sweep.StatesAsOcct"/>).</summary>
+    internal bool StatesAsOcct
+    {
+        get => _pipe.StatesAsOcct;
+        set => _pipe.StatesAsOcct = value;
+    }
+
     internal void SetMode(TrihedronLaw law)
     {
         _pipe.Set(law);
