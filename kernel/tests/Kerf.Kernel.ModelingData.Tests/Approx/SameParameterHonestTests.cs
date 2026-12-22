@@ -416,8 +416,9 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         Assert.Equal(tooth + turns - start, at, 1e-9);
     }
 
-    // Round 2: 31 lines met exactly within one sample step (1/32 to 2/32, a line every 1/1024), the tooth on the last: a line
-    // met exactly takes two of the search's passes (to it and off it), and the search was given one a line
+    // Round 2: 31 lines met exactly within one sample step (1/32 to 2/32, a line every 1/1024), the tooth on the last: the
+    // search for the step's crossings must not run out of passes before it (a line met exactly may take two, to it and off
+    // it). Not a failure seen before, a guard
     [Fact]
     public void A_tooth_on_the_last_of_many_lines_met_exactly_in_one_step_is_found()
     {

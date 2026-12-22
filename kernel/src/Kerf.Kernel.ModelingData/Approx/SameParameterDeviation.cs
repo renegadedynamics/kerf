@@ -165,22 +165,13 @@ internal static class SameParameterDeviation
             {
                 continue;
             }
-            int before = Neighbor(ts, i, -1), after = Neighbor(ts, i, +1);
-            double value = RefinePeak(curve, onSurface, surface, ts[before], ts[after], lowU, highU, out double where);
             // Kerf (decision 99801): where a neighbor a hair away reads the same but for rounding, which of the two is the
-            // higher is chance, and the top may lie past it: refined to the first sample that says more as well
+            // higher is chance, and the top may lie past it: refined to the first sample that says more
             Point3D here = curve.Value(ts[i]);
             double noise = RoundingSteps * (Math.Abs(here.X) + Math.Abs(here.Y) + Math.Abs(here.Z) + ds[i]);
-            int wideBefore = Telling(ts, ds, i, before, -1, 1.01 * hairs[i], noise), wideAfter = Telling(ts, ds, i, after, +1, 1.01 * hairs[i], noise);
-            if (wideBefore != before || wideAfter != after)
-            {
-                double wider = RefinePeak(curve, onSurface, surface, ts[wideBefore], ts[wideAfter], lowU, highU, out double widerWhere);
-                if (!(wider <= value))
-                {
-                    value = wider;
-                    where = widerWhere;
-                }
-            }
+            int before = Telling(ts, ds, i, Neighbor(ts, i, -1), -1, 1.01 * hairs[i], noise);
+            int after = Telling(ts, ds, i, Neighbor(ts, i, +1), +1, 1.01 * hairs[i], noise);
+            double value = RefinePeak(curve, onSurface, surface, ts[before], ts[after], lowU, highU, out double where);
             if (!double.IsFinite(value))
             {
                 at = where;
