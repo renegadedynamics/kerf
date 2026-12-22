@@ -69,6 +69,7 @@ internal static partial class FilletLimits
         private readonly Point3D _origin;
         private readonly Vector3D _up;
         private readonly Surface? _surface;
+        private readonly (Point3D On, Vector3D Along, double Radius, double Side)? _round;
 
         public Front(Face face)
         {
@@ -83,6 +84,20 @@ internal static partial class FilletLimits
             else
             {
                 _surface = Tool.Surface(face);
+                if (_adaptor.GetType() == SurfaceKind.Cylinder)
+                {
+                    // A cylinder's nearest point is along its radius, and no projection is wanted. Which side is out, from the
+                    // face's normal where its parameters start
+                    Cylinder3D cylinder = _adaptor.Cylinder();
+                    var along = new Vector3D(cylinder.Axis.Direction);
+                    double u = _adaptor.FirstUParameter(), v = _adaptor.FirstVParameter();
+                    if (double.IsFinite(u) && double.IsFinite(v) && Normal(u, v) is { } normal)
+                    {
+                        var radial = new Vector3D(cylinder.Axis.Origin, _adaptor.Value(u, v));
+                        radial -= along * radial.Dot(along);
+                        _round = (cylinder.Axis.Origin, along, cylinder.Radius, radial.Dot(normal) >= 0 ? 1 : -1);
+                    }
+                }
             }
         }
 
@@ -95,6 +110,12 @@ internal static partial class FilletLimits
             if (_flat)
             {
                 return new Vector3D(_origin, p).Dot(_up);
+            }
+            if (_round is { } round)
+            {
+                var radial = new Vector3D(round.On, p);
+                radial -= round.Along * radial.Dot(round.Along);
+                return round.Side * (radial.Magnitude - round.Radius);
             }
             if (_surface is null)
             {
@@ -414,6 +435,28 @@ internal static partial class FilletLimits
     {
         const int count = 48;
         double a = curve.FirstParameter(), b = curve.LastParameter(), best = double.PositiveInfinity;
+        // A line's and a circle's nearest point in closed form: the search below was most of this check's time
+        CurveKind kind = curve.GetType();
+        if (kind is CurveKind.Line or CurveKind.Circle && b > a)
+        {
+            double t;
+            if (kind == CurveKind.Line)
+            {
+                curve.D1(a, out Point3D from, out Vector3D speed);
+                t = Math.Clamp(a + new Vector3D(from, p).Dot(speed) / speed.Dot(speed), a, b);
+            }
+            else
+            {
+                t = Kerf.Engine.Geometry.ElCLib.Parameter(curve.Circle(), p);
+                t += Math.Ceiling((a - t) / (2 * Math.PI)) * 2 * Math.PI;
+                if (t > b)
+                {
+                    t = curve.Value(a).DistanceTo(p) <= curve.Value(b).DistanceTo(p) ? a : b;
+                }
+            }
+            Point3D on = curve.Value(t);
+            return (on.DistanceTo(p), on);
+        }
         int at = 0;
         for (int i = 0; i <= count; i++)
         {
