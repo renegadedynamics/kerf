@@ -42,6 +42,7 @@ internal sealed class DistanceSS
     private double _boxDistance; // Kerf: the distance between the shapes' boxes
     private double _unproven = double.PositiveInfinity; // Kerf: see UnprovenBelow
     private double _provedFloor = double.PositiveInfinity; // Kerf: see ProvedFloor
+    private double _onBoundary = double.PositiveInfinity; // Kerf: see OnBoundary
     private bool _coversFirst, _coversSecond; // Kerf: see CoversFirst
     private bool _whole; // Kerf: see Whole
     private double _scale; // Kerf: the largest coordinate of the pair's boxes, for the floors' rounding (decision 2852)
@@ -91,6 +92,12 @@ internal sealed class DistanceSS
     /// where no search ran (OCCT's closed forms, exact).
     /// </summary>
     public double ProvedFloor => _provedFloor;
+
+    /// <summary>
+    /// Kerf (decision 89553): the nearest foot that the classifier put on a face's boundary, whose distance isn't taken for the
+    /// face's (the boundary's own is its edges'); infinity where there was none.
+    /// </summary>
+    public double OnBoundary => _onBoundary;
 
     /// <summary>
     /// Kerf (decision 2729): whether what was proved of the pair holds for every point of the first (second) shape, its
@@ -144,6 +151,21 @@ internal sealed class DistanceSS
     // Kerf (decision 2733): OCCT's (d < ref - eps) || |d - ref| < eps, which is d < ref + eps but for d = ref - eps exactly:
     // a point on a line 1e-7 past its first vertex, with the deflection 1e-7, lost its foot to the vertex's distance
     private static bool NoFurther(double d, double dstRef, double eps) => d < dstRef + eps;
+
+    // Kerf (decision 89553)
+    private void NoteBoundary(Containment side, double distance, bool undecided)
+    {
+        if (side == On)
+        {
+            _onBoundary = Math.Min(_onBoundary, distance);
+
+            // Kerf (decision 89555): on the boundary only as its side couldn't be told, so the face may be as near as the foot
+            if (undecided)
+            {
+                _unproven = Math.Min(_unproven, distance);
+            }
+        }
+    }
 
     private static bool TRI_SOLUTION(NCollection_Sequence<SolutionElem> seqSol, in Point3D pt)
     {
@@ -1044,7 +1066,7 @@ internal sealed class DistanceSS
         }
         else
         {
-            ext = new ExtPF(s1, s2, _flag, _algo);
+            ext = new ExtPF(s1, s2, _flag, _algo, forDistance: true);
         }
 
         int nbExtrema = ext.IsDone ? ext.ExtCount : 0;
@@ -1066,8 +1088,8 @@ internal sealed class DistanceSS
             {
                 double u, v;
                 Point3D pt, p1 = Tool.Pnt(s1);
-                var classifier = new FaceClassifier();
-                double tol = Tool.Tolerance(s2);
+                FaceClassifier classifier = ext.Classifier;
+                double tol = ext.BoundaryTolerance;
 
                 for (i = 1; i <= nbExtrema; i++)
                 {
@@ -1080,6 +1102,7 @@ internal sealed class DistanceSS
                             ext.Parameter(i, out u, out v);
                             var puv = new Point2D(u, v);
                             classifier.Perform(s2, puv, tol);
+                            NoteBoundary(classifier.State(), dstmin, classifier.IsUndecided);
                             if (classifier.State() == In)
                             {
                                 if (_dstRef > dstmin)
@@ -1137,6 +1160,7 @@ internal sealed class DistanceSS
         double tolerance = Math.Max(_eps, global::Kerf.Engine.Foundation.Precision.Confusion());
         PairNearest.Outcome outcome = PairNearest.Search(s1, s2, _dstRef, tolerance, _boxDistance);
         Keep(outcome, s1, s2, seqSolShape1, seqSolShape2);
+        _onBoundary = Math.Min(_onBoundary, outcome.OnBoundary);
         if (outcome.Proven)
         {
             // Kerf (decision 2852): what the pair's proof shows, the share only where it shows nothing
@@ -1186,6 +1210,7 @@ internal sealed class DistanceSS
         Point3D p1 = Tool.Pnt(s1);
         double tolerance = Math.Max(_eps, global::Kerf.Engine.Foundation.Precision.Confusion());
         FaceNearest.Outcome outcome = FaceNearest.Search(s2, p1, _dstRef, tolerance, _boxDistance);
+        _onBoundary = Math.Min(_onBoundary, outcome.OnBoundary);
         if (outcome.Nearest is { } foot && foot.Distance < _dstRef - _eps)
         {
             // This pair's solutions so far are the extrema's, all further than the foot
@@ -1311,7 +1336,7 @@ internal sealed class DistanceSS
             return;
         }
 
-        var classifier = new FaceClassifier();
+        var classifier = FootSide.Classifier();
 
         var ext = new ExtCF(s1, s2);
         int nbExtrema = ext.IsDone ? (ext.IsParallel ? 0 : ext.ExtCount) : 0;
@@ -1332,7 +1357,7 @@ internal sealed class DistanceSS
             if (NoFurther(dstmin, _dstRef, _eps))
             {
                 double u, v;
-                double tol = Tool.Tolerance(s2);
+                double tol = FootSide.Tolerance(s2);
 
                 Point3D pt1, pt2;
                 double epsP = global::Kerf.Engine.Foundation.Precision.PConfusion();
@@ -1352,6 +1377,7 @@ internal sealed class DistanceSS
                                 ext.ParameterOnFace(i, out u, out v);
                                 var puv = new Point2D(u, v);
                                 classifier.Perform(s2, puv, tol);
+                                NoteBoundary(classifier.State(), dstmin, classifier.IsUndecided);
                                 if (classifier.State() == In)
                                 {
                                     if (_dstRef > dstmin)
@@ -1391,12 +1417,12 @@ internal sealed class DistanceSS
             adaptorCurve.Intervals(arrInter, C1);
 
             double u, v;
-            double tol = Tool.Tolerance(s2);
+            double tol = FootSide.Tolerance(s2);
 
             // Kerf (decision 2745): one extrema of the face for every interval's end, as ExtPF is made to be used (initialised
             // with the face, then performed with each vertex); OCCT makes one for each end, whose sample grid of the face is
             // the same each time, and Perform sets the rest afresh, so each end gets the same, bit for bit
-            var extPF = new ExtPF();
+            var extPF = new ExtPF { ForDistance = true };
             extPF.Initialize(s2);
 
             int i;
@@ -1434,6 +1460,7 @@ internal sealed class DistanceSS
                                 extPF.Parameter(ii, out u, out v);
                                 var puv = new Point2D(u, v);
                                 classifier.Perform(s2, puv, tol);
+                                NoteBoundary(classifier.State(), dstmin, classifier.IsUndecided);
                                 if (classifier.State() == In)
                                 {
                                     if (_dstRef > dstmin)
@@ -1493,13 +1520,13 @@ internal sealed class DistanceSS
             dstmin = Math.Sqrt(dstmin);
             if (NoFurther(dstmin, _dstRef, _eps))
             {
-                double tol1 = Tool.Tolerance(s1);
-                double tol2 = Tool.Tolerance(s2);
+                double tol1 = FootSide.Tolerance(s1);
+                double tol2 = FootSide.Tolerance(s2);
 
                 Point3D pt1, pt2;
                 Point2D puv;
                 double u1, v1, u2, v2;
-                var classifier = new FaceClassifier();
+                FaceClassifier classifier = FootSide.Classifier(), classifier2 = FootSide.Classifier();
 
                 for (i = 1; i <= nbExtrema; i++)
                 {
@@ -1513,12 +1540,20 @@ internal sealed class DistanceSS
                             ext.ParameterOnFace1(i, out u1, out v1);
                             puv = new Point2D(u1, v1);
                             classifier.Perform(s1, puv, tol1);
-                            if (classifier.State() == In)
+                            Containment side1 = classifier.State();
+                            if (side1 == On)
+                            {
+                                ext.ParameterOnFace2(i, out u2, out v2);
+                                classifier2.Perform(s2, new Point2D(u2, v2), tol2);
+                                NoteBoundary(classifier2.State() == In ? On : classifier2.State(), dstmin, classifier.IsUndecided || classifier2.IsUndecided);
+                            }
+                            else if (side1 == In)
                             {
                                 ext.ParameterOnFace2(i, out u2, out v2);
                                 puv = new Point2D(u2, v2);
-                                classifier.Perform(s2, puv, tol2);
-                                if (classifier.State() == In)
+                                classifier2.Perform(s2, puv, tol2);
+                                NoteBoundary(classifier2.State(), dstmin, classifier2.IsUndecided);
+                                if (classifier2.State() == In)
                                 {
                                     if (_dstRef > dstmin)
                                     {
