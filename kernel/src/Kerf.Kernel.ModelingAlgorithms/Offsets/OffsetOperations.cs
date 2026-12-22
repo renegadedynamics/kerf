@@ -736,9 +736,15 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: notExact);
             }
-            return Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what)
-                                        ?? StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
+            return Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? GaveItsInput(thick.MakeOffset(), what) ?? Unbuilt(thick.MakeOffset()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
+
+    // Decision 99603: a thick solid the engine couldn't build for no reason it names (offset.failed) says which of the offset's
+    // faces were left without a boundary, as the other two failures of a thick solid do; any other status is as it was
+    private static Diagnostic? Unbuilt(MakeOffset offset) =>
+        StatusDiagnostics.ToDiagnostic(offset.Error()) is { } status && status.Code == OffsetDiagnostics.Failed
+            ? (status with { Message = status.Message + WithoutLoops(offset) }).WithValue("faces-without-loops", offset.SourcesWithoutLoops.Count)
+            : StatusDiagnostics.ToDiagnostic(offset.Error());
 
     // Decision 98501: a thick solid refused for having come out as its input, said so, where OCCT's status says only an unknown
     // error (offset.failed, as any build that made nothing usable)

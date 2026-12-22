@@ -16,7 +16,7 @@
   the retry too); a failure at an ordinary size costs one more run: measured on five refused hollows, the whole call takes 2.0 to 2.25
   times its first run (a letter of 8, 84 and 840 mm, 5 to 7 s a run; a shaft with a flat at 22 and 2200 mm, 20 ms).
 - **Changed: a thick solid's failure says which offset faces were left without a boundary** (decision 99603): how many,
-  whether faces' offsets or round joins, and where the first is; value `faces-without-loops`, on `offset.failed` for
-  an input given back and on `offset.shell-open`.
+  whether faces' offsets or round joins, and where the first is; value `faces-without-loops`, on `offset.failed` (an
+  input given back, or an offset the engine made nothing of) and on `offset.shell-open`.
 - **Removed: the retries of a thick solid with closer pipes** (decision 99604, withdrawing 98502). With the cause cured
   they change no result of the offset corpus or of the CHE900 part at thirty sizes and places.

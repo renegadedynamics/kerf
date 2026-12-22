@@ -103,7 +103,11 @@ public class ShellRefereeTests
         var held = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc, Tolerance = 1e-4 });
         Assert.False(held.IsSuccess);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, held.Error!.Code);
-        Assert.Contains(held.Diagnostics, d => d.Code == OffsetDiagnostics.Failed && d.Severity == Severity.Error);
+        // and says why (kernel decision 99603): one of the offset's faces was left without a boundary
+        var why = Assert.Single(held.Diagnostics, d => d.Code == OffsetDiagnostics.Failed && d.Severity == Severity.Error);
+        Assert.Contains("1 of the offset's faces came out with no boundary", why.Message);
+        Assert.True(why.TryGetValue("faces-without-loops", out double left));
+        Assert.Equal(1, left);
         Assert.Contains(held.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
 
         var byRule = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });

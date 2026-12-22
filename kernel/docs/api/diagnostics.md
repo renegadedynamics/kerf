@@ -246,7 +246,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 
 | Code | OCCT status | Message |
 |---|---|---|
-| `offset.failed` | `BRepOffset_Error::BRepOffset_UnknownError` | The offset couldn't be built. A thick or hollow solid that came out as its input (as many faces and the same volume, the offset left out), which OCCT reported done, says so (decision 98501), and how many of the offset's faces came out with no boundary and stayed untrimmed, of what kind, and where the first is (value `faces-without-loops`; so does `offset.shell-open`; decision 99603). |
+| `offset.failed` | `BRepOffset_Error::BRepOffset_UnknownError` | The offset couldn't be built. A thick or hollow solid that came out as its input (as many faces and the same volume, the offset left out), which OCCT reported done, says so (decision 98501), and how many of the offset's faces came out with no boundary and stayed untrimmed, of what kind, and where the first is (value `faces-without-loops`; so does `offset.shell-open`; decision 99603). A thick or hollow solid the engine made nothing of says the same of its faces, with the same value (0 where none was left out). |
 | `offset.bad-normals` | `BRepOffset_Error::BRepOffset_BadNormalsOnGeometry` | A face's normal is undefined somewhere. |
 | `offset.c0-geometry` | `BRepOffset_Error::BRepOffset_C0Geometry` | A face's surface is only C0 continuous, so it can't be offset. |
 | `offset.null-offset` | `BRepOffset_Error::BRepOffset_NullOffset` | The offset distance is zero. |
