@@ -1684,7 +1684,8 @@ public static partial class Operations
     /// <summary>
     /// Sections swept along a path. Faces (and the faces of sketches and solids) sweep into solids, returned as a Part;
     /// edges and wires sweep into faces, returned in a Sketch that holds each section's faces as a shell. With
-    /// <see cref="ModelSweepOptions.Multisection"/> the faces' outer wires are the sections of one solid along the path.
+    /// <see cref="ModelSweepOptions.Multisection"/> the faces are the sections of one solid along the whole path, their holes swept with
+    /// them.
     /// What the sweep will meet is measured before it is built (kernel decisions 3383 to 3387), and returned with it:
     /// a sweep that would be wrong is refused, not built.
     /// </summary>
@@ -1698,7 +1699,9 @@ public static partial class Operations
     /// with corners refused (the default) or one that turns it back on itself;
     /// <see cref="ModelingDiagnostics.SweepCornerTooTight"/> where two corners' trims overlap along an edge;
     /// <see cref="ModelingDiagnostics.SweepTooTight"/> where the section reaches past a bend's centre, or that it doesn't
-    /// couldn't be proved; <see cref="ModelingDiagnostics.SweepUpAlongPath"/> where an up direction runs along the path; the
+    /// couldn't be proved; <see cref="ModelingDiagnostics.SweepUpAlongPath"/> where an up direction runs along the path;
+    /// <see cref="ModelingDiagnostics.SweepHolesDiffer"/> and <see cref="ModelingDiagnostics.SweepHolesAmbiguous"/> where the
+    /// holes of several sections don't match; the
     /// kernel's <c>construction.sweep-folds</c> where the path comes back through the sweep.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
@@ -1730,6 +1733,19 @@ public static partial class Operations
         if (edges.Count == 0 || edges.All(e => e.IsEmpty))
             throw new LayerArgumentException("Can't sweep along an empty path: no edges were given.", nameof(path));
         return SweepCore(sections, WireExtensions.MakeWireOrEmpty(edges), options ?? ModelSweepOptions.Default, given);
+    }
+
+    /// <summary>
+    /// One solid through the sections <paramref name="sections"/>, faces and a point at either end, their holes swept as the
+    /// outlines are, each through its partners, and taken away (kernel decision 83205).
+    /// </summary>
+    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up)
+    {
+        List<Shape> outlines = [.. sections.Select(s => s.IsVertex() ? s : ((Face)s).OuterWire().ValueOrFailure())];
+        var chains = SweepThroughChecks.HoleChains(sections, path, kernel);
+        var outer = SolidExtensions.SweepMultiCore(outlines, path, kernel, up);
+        return chains.Count == 0 ? outer
+            : SolidExtensions.WithHoles(outer, [.. chains.Select(c => SolidExtensions.SweepMultiCore(c.Select(w => (Shape)w), path, kernel, up))], path);
     }
 
     // The first corner the report has where either edge meeting it is curved, or null
@@ -1798,11 +1814,10 @@ public static partial class Operations
         {
             try
             {
-                if (multisection)
-                    newSolids.Add(Failures.Doing(() => "multi-section sweep",
-                        () => (Solid)SolidExtensions.SweepMultiCore(tips
-                            ? sectionList.SelectMany(s => s.IsVertex() ? [s] : s.Faces().Select(f => (Shape)f.OuterWire().ValueOrFailure()))
-                            : faceList.Select(f => (Shape)f.OuterWire().ValueOrFailure()), pathWire, kernel, up)));
+                if (multisection && (faceList.Count > 1 || tips))
+                    newSolids.Add(Failures.Doing(() => "multi-section sweep", () => SweepThrough(
+                        tips ? [.. sectionList.SelectMany(s => s.IsVertex() ? [s] : s.Faces().Select(f => (Shape)f))] : [.. faceList],
+                        pathWire, kernel, up)));
                 else
                     newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, kernel, up, face)));
             }

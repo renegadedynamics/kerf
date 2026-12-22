@@ -1020,6 +1020,27 @@ public static partial class SolidExtensions
         return options.MakeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, up) : swept;
     }
 
+    /// <summary>
+    /// A solid swept through several sections with the solids their holes sweep, <paramref name="holes"/>, taken away (kernel
+    /// decision 83205): as cavities round a closed path, cut otherwise. Kept only one solid holding the outer's volume less
+    /// the holes': between sections a hole's sweep may pass through the outer's side, or another hole's, and is refused then.
+    /// </summary>
+    internal static Shape WithHoles(Shape outer, List<Shape> holes, Wire path)
+    {
+        List<Shape> all = [outer, .. holes];
+        var made = (path.IsClosed ? Nested(all) : null) ?? outer.Cut(holes);
+        double expected = outer.Volume - holes.Sum(h => h.Volume);
+        // The volumes are measured to about 1e-9 of themselves; a hole through a side takes far more, or leaves more, than this
+        if (made.Solids().Count != 1 || !(expected > 0) || Math.Abs(made.Volume - expected) > HolesAgree * outer.Volume)
+            throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "A hole of the sections comes through the sweep's side, or "
+                                    + "meets another hole, between the sections: the sweep blends the outlines and the holes each by "
+                                    + "themselves. Put sections nearer each other, or keep the holes further from the outline and from one another.",
+                                    shapes: made);
+        return made.Solids()[0];
+    }
+
+    private const double HolesAgree = 1e-6;
+
     // The kernel's failed thickening as the layer's: a thickness past a centre the face curves about says the most that fits
     // (decision 2582); one built wrong across a cone's apex says where the apex is and why (decision 2709), so no advice is
     // added to it

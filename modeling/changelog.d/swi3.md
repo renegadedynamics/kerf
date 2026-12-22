@@ -4,3 +4,7 @@
   decision 83201; issue 118): two discs of radius 5 under a rail turning 30° made 2251.0 for a cylinder of 2356.2. So did
   discs whose own seams were turned against each other, in any frame. Three or more discs in a row with their seams apart
   may now have fewer faces, and some that were refused (`construction.sweep-folds`) build.
+- **Fixed (results change): a `Sweep` with `Multisection` filled its sections' holes** (kernel decision 83205; issue 114):
+  a tube of 4 and 2 came out a full bar. Each hole is now swept through its partners in every section. Sections whose holes
+  differ in number, or a section with holes running to a point, are refused (`modeling.sweep-holes-differ`), as are holes
+  that can't be told apart (`modeling.sweep-holes-ambiguous`); they were swept as though they had none.

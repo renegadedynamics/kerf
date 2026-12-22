@@ -69,6 +69,21 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 
     /// <summary>
+    /// The sections of a sweep through several (<see cref="ModelSweepOptions.Multisection"/>) have different numbers of
+    /// holes, or one with holes ends at a point: <c>modeling.sweep-holes-differ</c>, its values <c>section</c> (from 0),
+    /// <c>holes</c> and <c>first-holes</c>, the two sections its shapes (kernel decision 83205).
+    /// </summary>
+    public static DiagnosticCode SweepHolesDiffer { get; } = new("modeling.sweep-holes-differ");
+
+    /// <summary>
+    /// The holes of a sweep's sections can't be told apart from one section to the next: carried by the sweep's frame, a hole
+    /// must lie at most half as far from its partner as from the next nearest, both ways:
+    /// <c>modeling.sweep-holes-ambiguous</c>, its values <c>section</c> (the first of the two, from 0), <c>hole</c> (from 0)
+    /// and <c>ratio</c>, the two sections its shapes (kernel decision 83205).
+    /// </summary>
+    public static DiagnosticCode SweepHolesAmbiguous { get; } = new("modeling.sweep-holes-ambiguous");
+
+    /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): its geometry is unbounded (a
     /// face on a whole plane, decision 3374), or a face's box fell back to
     /// the whole space where no finite bound could be proved, which <c>Bounds()</c> warns of with the kernel's

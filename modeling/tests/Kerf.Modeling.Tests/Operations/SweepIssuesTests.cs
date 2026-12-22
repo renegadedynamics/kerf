@@ -17,6 +17,8 @@ public class SweepIssuesTests
 
     private static Sketch Disc(double radius, double x = 0, double y = 0) => (Sketch)(Placement.Translation(x, y) * new Circle(radius));
 
+    private static Sketch Ring(double outer, double inner) => Disc(outer) - Disc(inner);
+
     private static ModelSweepFrame Turning(double degrees) => ModelSweepFrame.Rail(new Helix(30 * 360 / degrees, 30, 10));
 
     private static Result<Swept<ModelShape>> Through(IEnumerable<IShape> sections, ModelSweepFrame? frame = null, IShape1D? path = null) =>
@@ -88,5 +90,67 @@ public class SweepIssuesTests
         var swept = Sweeps.Sweep([.. rings.Select(w => (Shape)w)], ShapeFactory.FromEdges([Straight.Edges()[0]]).Value).Value;
         foreach (var ring in rings)
             Assert.Single(swept.History.Generated(ring.Edges().Single()), s => s.Type == ShapeKind.Face);
+    }
+
+    // ---- 114: the sections' holes ----
+
+    [Fact]
+    public void A_tube_through_two_sections_keeps_its_hole()
+    {
+        var swept = Spaced(null, Ring(4, 2), Ring(4, 2));
+        Quiet(swept);
+        Assert.Equal(360 * Math.PI, swept.Value.Shape.Volume, 1e-6);
+        Assert.True(swept.Value.Shape.IsValid);
+        var taper = Spaced(null, Ring(4, 2), Ring(6, 3));
+        Quiet(taper);
+        Assert.Equal(Cone(4, 6, 30) - Cone(2, 3, 30), taper.Value.Shape.Volume, 1e-5);
+    }
+
+    // As modeling/docs/guide.md writes it
+    [Fact]
+    public void The_guides_tube_through_two_sections()
+    {
+        var pipe = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30));
+        Sketch tube = new Circle(4) - new Circle(2);
+        Sketch wider = Placement.Translation(new Vector3D(0, 0, 30)) * (new Circle(6) - new Circle(3));
+        var swept = Sweep([tube, wider], pipe, new ModelSweepOptions { Multisection = true });
+        Quiet(swept);
+        Assert.Equal(Cone(4, 6, 30) - Cone(2, 3, 30), swept.Value.Shape.Volume, 1e-5);
+    }
+
+    // The holes are matched by where they stand in the frame, not by their order
+    [Fact]
+    public void Holes_given_in_another_order_are_matched()
+    {
+        var one = (Sketch)new Rectangle(20, 20) - Disc(2, 5, 5) - Disc(1, -5, 5) - Disc(1.5, -5, -5);
+        var other = (Sketch)new Rectangle(20, 20) - Disc(1.5, -5, -5) - Disc(2, 5, 5) - Disc(1, -5, 5);
+        var swept = Spaced(null, one, other);
+        Quiet(swept);
+        Assert.Equal(30 * (400 - Math.PI * (4 + 1 + 2.25)), swept.Value.Shape.Volume, 1e-5);
+        Assert.Equal(400 - Math.PI * (4 + 1 + 2.25), AreaAt(swept, 15), 1e-6);
+    }
+
+    [Fact]
+    public void Tubes_round_a_closed_path_and_a_miter_keep_their_holes()
+    {
+        var round = new CenterArc(P(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(360));
+        var torus = Through([.. new[] { 0, 1 / 3.0, 2 / 3.0 }.Select(t => (IShape)(Sketch)(round.PlacementAt(t) * Ring(5, 3)))], path: round);
+        Quiet(torus);
+        Assert.Equal(60 * Math.PI * 16 * Math.PI, torus.Value.Shape.Volume, 0.05);
+        var bend = new Polyline(P(0, 0, 0), P(0, 0, 30), P(30, 0, 30));
+        var elbow = Through([Up(0, Ring(4, 2)), (Sketch)(bend.PlacementAt(1) * Ring(4, 2))], path: bend);
+        Quiet(elbow);
+        Assert.Equal(60 * 12 * Math.PI, elbow.Value.Shape.Volume, 1e-4);
+    }
+
+    [Fact]
+    public void Sections_whose_holes_dont_match_are_refused()
+    {
+        foreach (var sections in new[] { new[] { Ring(4, 2), Disc(4) }, [Disc(4), Ring(4, 2)], [Ring(4, 2), Ring(4, 2) , Disc(4)] })
+            Assert.Equal("modeling.sweep-holes-differ", Spaced(null, sections).Error?.Code.Value);
+        Assert.Equal("modeling.sweep-holes-differ", Through([Ring(4, 2), Vertex.VertexAt(P(0, 0, 30))]).Error?.Code.Value);
+        // Four holes turned by an eighth of a turn: each stands half-way between two
+        var four = (Sketch)new Rectangle(20, 20) - Disc(2, 5, 5) - Disc(2, -5, 5) - Disc(2, -5, -5) - Disc(2, 5, -5);
+        Assert.Equal("modeling.sweep-holes-ambiguous", Through([Up(0, four), Up(30, four, 45)]).Error?.Code.Value);
     }
 }

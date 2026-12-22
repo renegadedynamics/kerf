@@ -4456,6 +4456,8 @@ Kerf.Modeling.ModelingDiagnostics.SplitNoSide			diagnostic	code modeling.split-n
 Kerf.Modeling.ModelingDiagnostics.SplitSideUnknown			diagnostic	code modeling.split-side-unknown; decision 3358 (Split: a piece whose side couldn't be read)
 Kerf.Modeling.ModelingDiagnostics.SweepCorner			diagnostic	code modeling.sweep-corner; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.SweepCornerTooTight			diagnostic	code modeling.sweep-corner-too-tight; new in 0.12.0 (decisions 3381 to 3394)
+Kerf.Modeling.ModelingDiagnostics.SweepHolesAmbiguous			diagnostic	code modeling.sweep-holes-ambiguous; new in 0.13.0 (decision 83205)
+Kerf.Modeling.ModelingDiagnostics.SweepHolesDiffer			diagnostic	code modeling.sweep-holes-differ; new in 0.13.0 (decision 83205)
 Kerf.Modeling.ModelingDiagnostics.SweepTilted			diagnostic	code modeling.sweep-tilted; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.SweepTooTight			diagnostic	code modeling.sweep-too-tight; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.SweepUpAlongPath			diagnostic	code modeling.sweep-up-along-path; new in 0.12.0 (decisions 3381 to 3394)

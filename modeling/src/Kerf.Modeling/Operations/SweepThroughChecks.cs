@@ -1,0 +1,92 @@
+using System.Globalization;
+using Kerf.Construction;
+
+namespace Kerf.Modeling;
+
+/// <summary>
+/// Which hole of each section of a sweep through several is which (kernel decision 83205).
+/// </summary>
+internal static class SweepThroughChecks
+{
+    // A hole's partner must lie nearer its place than this share of the next nearest, both ways, as a loft's (decision 3249)
+    private const double HoleRatio = 0.5;
+
+    /// <summary>
+    /// The sections' holes, each followed through every section: a hole's partner in the next section is the one nearest its
+    /// place in the frame that carries them, measured from the outline's middle in sizes of the outline, mutually, and by at
+    /// least twice the next nearest. Sections whose holes differ in number (a point has none), or whose holes can't be told
+    /// apart, are refused.
+    /// </summary>
+    public static List<List<Wire>> HoleChains(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel)
+    {
+        var holes = sections.Select(s => s.IsVertex() ? [] : (IReadOnlyList<Wire>)((Face)s).InnerWires()).ToList();
+        int n = holes.Max(h => h.Count);
+        if (n == 0)
+            return [];
+        for (int s = 0; s < sections.Count; s++)
+            if (holes[s].Count != holes[0].Count)
+                throw Refusal(ModelingDiagnostics.SweepHolesDiffer,
+                    $"The sweep's sections have different numbers of holes: section 1 has {holes[0].Count} and section {s + 1} {(sections[s].IsVertex() ? "is a point, with none" : $"has {holes[s].Count}")}. A sweep through several sections carries each hole through every one of them. Give each as many holes, or sweep the outlines and take the holes away after.",
+                    [("section", s), ("holes", holes[s].Count), ("first-holes", holes[0].Count)], sections[0], sections[s]);
+        var places = n == 1 ? null : Places(sections, holes, path, kernel);
+        var chains = Enumerable.Range(0, n).Select(h => new List<Wire> { holes[0][h] }).ToList();
+        int[] at = [.. Enumerable.Range(0, n)];
+        for (int s = 0; s + 1 < sections.Count; s++)
+        {
+            int[] match = places is null ? [0] : Matched(places[s], places[s + 1], s, sections);
+            for (int h = 0; h < n; h++)
+            {
+                at[h] = match[at[h]];
+                chains[h].Add(holes[s + 1][at[h]]);
+            }
+        }
+        return chains;
+    }
+
+    private static int[] Matched((double X, double Y)[] from, (double X, double Y)[] to, int s, IReadOnlyList<Shape> sections)
+    {
+        int n = from.Length;
+        double Between(int a, int b) => Math.Sqrt((from[a].X - to[b].X) * (from[a].X - to[b].X) + (from[a].Y - to[b].Y) * (from[a].Y - to[b].Y));
+        var match = new int[n];
+        for (int h = 0; h < n; h++)
+        {
+            var ahead = Enumerable.Range(0, n).OrderBy(j => Between(h, j)).ToList();
+            int best = ahead[0];
+            double near = Between(h, best), next = Math.Min(Between(h, ahead[1]), Enumerable.Range(0, n).Where(i => i != h).Min(i => Between(i, best)));
+            if (!(near <= HoleRatio * next))
+                throw Refusal(ModelingDiagnostics.SweepHolesAmbiguous,
+                    $"Hole {h + 1} of section {s + 1} can't be told from the others in section {s + 2}: carried along the path, it comes no nearer than {Number(next > 0 ? near / next : 1, "G3")} of the way to the next nearest, past {Number(HoleRatio)}. Turn the sections alike in the frame, put sections between them, or sweep the holes by themselves and take them away.",
+                    [("section", s), ("hole", h), ("ratio", next > 0 ? near / next : 1)], sections[s], sections[s + 1]);
+            match[h] = best;
+        }
+        return match;
+    }
+
+    // Each hole's middle in the frame carrying its section, from the outline's middle, in sizes of the outline
+    private static List<(double X, double Y)[]> Places(IReadOnlyList<Shape> sections, List<IReadOnlyList<Wire>> holes, Wire path, SweepOptions kernel)
+    {
+        var frames = Failures.Get(Sweeps.PathFrames(path, kernel), () => "the path's frames").Edges.SelectMany(e => e).ToList();
+        var places = new List<(double X, double Y)[]>();
+        for (int s = 0; s < sections.Count; s++)
+        {
+            var outer = ((Face)sections[s]).OuterWire().ValueOrFailure();
+            var middle = Middle(outer);
+            var frame = frames.MinBy(f => f.Point.DistanceTo(middle));
+            double size = Math.Sqrt(Failures.Get(ShapeFactory.FromWire(outer), () => "a section's outline").Area);
+            places.Add([.. holes[s].Select(h => Middle(h) - middle).Select(d => (d.Dot(frame.Normal) / size, d.Dot(frame.Binormal) / size))]);
+        }
+        return places;
+    }
+
+    private static Point3D Middle(Wire wire) => Failures.Get(ShapeFactory.FromWire(wire), () => "a section's outline").Center();
+
+    private static string Number(double value, string format = "G6") => value.ToString(format, CultureInfo.InvariantCulture);
+
+    private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params Shape[] shapes)
+    {
+        var error = Diagnostic.Error(code, message).WithShapes([.. shapes]);
+        foreach (var (name, value) in values)
+            error = error.WithValue(name, value);
+        return Failures.Failed([error]);
+    }
+}

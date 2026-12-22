@@ -576,6 +576,17 @@ centre of a bend (`modeling.sweep-too-tight`), a corner with no rule chosen (`mo
 comes back through the sweep (`construction.sweep-folds`). The default frame, `ModelSweepFrame.MinimalTwist`, turns the
 section no more than the path's bending makes it; `Up(axis)` suits threads and springs, `Rail(curve)` follows a curve.
 
+With `Multisection` one solid runs through all the sections, holes and all: each hole goes through the hole that stands
+in its place in the next section, and sections whose holes differ in number or can't be told apart are refused
+(`modeling.sweep-holes-differ`, `modeling.sweep-holes-ambiguous`).
+
+```csharp
+var pipe = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30));
+Sketch tube = new Circle(4) - new Circle(2);
+Sketch wider = Placement.Translation(new Vector3D(0, 0, 30)) * (new Circle(6) - new Circle(3));
+Sweep([tube, wider], pipe, new ModelSweepOptions { Multisection = true });
+```
+
 A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its own
 normal, and where a corner opens so that its sides must be carried on past their ends to meet, each is carried on along
 its end's osculating circle: a line along itself, an arc round its circle, a free-form curve round its circle of
