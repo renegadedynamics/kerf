@@ -177,27 +177,27 @@ internal sealed class OffsetCurveBounds : CurveBounds.ICurveEvaluator
 
         if (isOpenXmin)
         {
-            box.OpenXmin();
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
         }
         if (isOpenXmax)
         {
-            box.OpenXmax();
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
         }
         if (isOpenYmin)
         {
-            box.OpenYmin();
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
         if (isOpenYmax)
         {
-            box.OpenYmax();
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
         if (isOpenZmin)
         {
-            box.OpenZmin();
+            box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
         }
         if (isOpenZmax)
         {
-            box.OpenZmax();
+            box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
 
         box.Enlarge(tol);

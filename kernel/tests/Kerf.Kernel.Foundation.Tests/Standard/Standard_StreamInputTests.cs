@@ -15,7 +15,7 @@ public class Standard_StreamInputTests
     [DllImport("ucrtbase.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi, BestFitMapping = false)]
     private static extern int atoi([MarshalAs(UnmanagedType.LPStr)] string str);
 
-    [Fact]
+    [WindowsFact]
     public void Atoi_is_the_C_runtimes()
     {
         string[] aTexts =

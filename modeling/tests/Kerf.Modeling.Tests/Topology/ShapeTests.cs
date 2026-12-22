@@ -259,12 +259,14 @@ public class ShapeTests
         double[] maxValues = [1, 3.84];
         for (int i = 0; i < testSolids.Length; i++)
         {
-            var max = testSolids[i].MaxFillet(testSolids[i].Edges());
+            var max = testSolids[i].MaxFillet(testSolids[i].Edges()).Value;
             Check.AlmostEqual(maxValues[i], max, 2);
         }
         var noLimit = Solid.MakeSphere(5);
-        Assert.Throws<InvalidOperationException>(
-            () => noLimit.MaxFillet(noLimit.Edges(), tolerance: 1e-6, maxIterations: 1));
+        // No radius found within the halvings is a failure with the fillet's code, not a throw
+        var notFound = noLimit.MaxFillet(noLimit.Edges(), tolerance: 1e-6, maxIterations: 1);
+        Assert.Equal(ModelingDiagnostics.FilletFailed, notFound.Error!.Code);
+        Assert.Contains("No fillet radius that builds was found", notFound.Error.Message);
         var box = Solid.MakeBox(1, 1, 1);
         Assert.Equal(ModelingDiagnostics.FilletFailed, Failures.Try(() => box.Fillet(0.75, box.Edges())).Error!.Code);
     }
@@ -561,7 +563,7 @@ public class ShapeTests
         Assert.Single(edges2);
         Check.AlmostEqual(new Point3D(5, 0, 0), vertices2[0].Point, 5);
         Assert.Equal(GeomType.Circle, edges2[0].GeomType);
-        Check.AlmostEqual(5, edges2[0].Radius, 5);
+        Check.AlmostEqual(5, edges2[0].Radius!.Value, 5);
 
         var (_, edges4) = cylinder2.OcpSection(cylinder);
         Assert.True(edges4.Count >= 2);

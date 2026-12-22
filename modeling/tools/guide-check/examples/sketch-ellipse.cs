@@ -32,7 +32,7 @@ var right = (SketchEllipseArc)solution.Entity("right");
 Console.WriteLine($"1 right centre ({right.Center.X:F6}, {right.Center.Y:F6}), major end ({right.Major.X:F6}, {right.Major.Y:F6}), radii {right.MajorRadius:F6} {right.MinorRadius:F6} (guide: 20, 0; 26, 0; 6, 5)");
 Point2D topStart = solution.Position("top.start");
 Console.WriteLine($"2 top.start ({topStart.X:F6}, {topStart.Y:F6}) (guide: 20, 5), freedoms {solution.DegreesOfFreedom}, issues {solution.Issues.Length}");
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;
 Console.WriteLine($"3 face {face.Area:F3} (guide: 294.248, 20 x 10 + 30 pi); extruded 3: {Extrude(face, 3).Value.Volume:F3} (guide: 882.743)");
 Console.WriteLine($"4 steps {solution.Iterations}, max residual {solution.MaxResidual:G3}");
 
@@ -49,4 +49,4 @@ SketchSolution touching = tangent.Solve().Value;
 Point2D p = touching.Position("p");
 Console.WriteLine($"5 touches at ({p.X:F6}, {p.Y:F6}) (guide: 23.485064, 5.744563), at {touching.Measure("measured"):F6}° (guide: 13.744945), freedoms {touching.DegreesOfFreedom}");
 Edge ellipse = touching.Edge("e");
-Console.WriteLine($"6 the ellipse's edge {ellipse.GeomType}, its face {MakeFace(ellipse).Area:F3} (guide: 125.664, 40 pi); extruded 5: {Extrude(MakeFace(ellipse), 5).Value.Volume:F3} (guide: 628.319)");
+Console.WriteLine($"6 the ellipse's edge {ellipse.GeomType}, its face {MakeFace(ellipse).Value.Area:F3} (guide: 125.664, 40 pi); extruded 5: {Extrude(MakeFace(ellipse).Value, 5).Value.Volume:F3} (guide: 628.319)");

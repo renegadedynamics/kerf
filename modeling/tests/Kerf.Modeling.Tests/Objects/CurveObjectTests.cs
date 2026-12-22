@@ -111,13 +111,13 @@ public class CurveObjectTests
     public void EllipticalStartArc()
     {
         var a = new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, 90, majorAxisDir: new Vector3D(1, 1, 0));
-        Check.AlmostEqual(new Point3D(-1.2360679775, -0.7888543819998, 0), a.Edge.ArcCenter, 5);
+        Check.AlmostEqual(new Point3D(-1.2360679775, -0.7888543819998, 0), a.Edge.ArcCenter!.Value, 5);
         // On BuildLine(Plane.XZ)
-        Check.AlmostEqual(new Point3D(-1.2360679775, 0, -0.7888543819998), (Plane.XZ * a).Edge.ArcCenter, 5);
+        Check.AlmostEqual(new Point3D(-1.2360679775, 0, -0.7888543819998), (Plane.XZ * a).Edge.ArcCenter!.Value, 5);
         Check.IsShape(a);
 
         var b = new EllipticalStartArc(new Point3D(0, 1, 0), new Vector3D(-1, 0, 0), 5, 1, 180, startAngle: 90);
-        Check.AlmostEqual(new Point3D(0, 0, 0), b.Edge.ArcCenter, 5);
+        Check.AlmostEqual(new Point3D(0, 0, 0), b.Edge.ArcCenter!.Value, 5);
         Check.AlmostEqual(new Point3D(0, -1, 0), b.PositionAt(1), 5);
 
         var e = Assert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 5, 3, 90));
@@ -390,26 +390,26 @@ public class CurveObjectTests
     {
         var j1 = new JernArc(new Point3D(1, 0, 0), new Vector3D(0, 1, 0), 1, 90);
         Check.AlmostEqual(new Point3D(0, 1, 0), j1.PositionAt(1), 5);
-        Check.AlmostEqual(1, j1.Radius);
+        Check.AlmostEqual(1, j1.Radius!.Value);
         Check.AlmostEqual(Math.PI / 2, j1.Length);
 
         // On BuildLine(Plane.XY.offset(1))
         var off1 = new JernArc(new Point3D(1, 0, 0), new Vector3D(0, 1, 0), 1, 90);
         Check.AlmostEqual(new Point3D(0, 1, 1), (Plane.XY.Offset(1) * off1).PositionAt(1), 5);
-        Check.AlmostEqual(1, off1.Radius);
+        Check.AlmostEqual(1, off1.Radius!.Value);
         Check.AlmostEqual(Math.PI / 2, off1.Length);
 
         // On BuildLine(Plane.isometric)
         var iso1 = new JernArc(new Point3D(0, 0, 0), new Vector3D(0, 1, 0), 1, 180);
         Check.AlmostEqual(new Point3D(-Math.Sqrt(2), -Math.Sqrt(2), 0), (Plane.Isometric * iso1).PositionAt(1), 5);
-        Check.AlmostEqual(1, iso1.Radius);
+        Check.AlmostEqual(1, iso1.Radius!.Value);
         Check.AlmostEqual(Math.PI, iso1.Length);
 
         // On BuildLine(Plane.YZ)
         var jv1 = new JernArc(start: new Point3D(5, 4, 0), tangent: new Vector3D(0, 1, 0), radius: 1, arcSize: 90);
         Check.AlmostEqual(new Point3D(4, 5, 0), jv1.PositionAt(1), 5);
         Check.AlmostEqual(new Point3D(0, 4, 5), (Plane.YZ * jv1).PositionAt(1), 5);
-        Check.AlmostEqual(1, jv1.Radius);
+        Check.AlmostEqual(1, jv1.Radius!.Value);
         Check.AlmostEqual(Math.PI / 2, jv1.Length);
 
         var full = new JernArc(start: new Point3D(0, 0, 0), tangent: new Vector3D(1, 0, 0), radius: 1, arcSize: 360);
@@ -427,15 +427,15 @@ public class CurveObjectTests
 
         var vertical = new JernArc(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), 1, 90);
         Check.AlmostEqual(new Vector3D(0, 0, 1), vertical.TangentAt(0), 5);
-        Check.AlmostEqual(1, vertical.Radius, 5);
+        Check.AlmostEqual(1, vertical.Radius!.Value, 5);
 
         var diagonal = new JernArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 1), 1, 90);
         Check.AlmostEqual(V(1, 0, 1).Normalized(), diagonal.TangentAt(0), 5);
-        Check.AlmostEqual(1, diagonal.Radius, 5);
+        Check.AlmostEqual(1, diagonal.Radius!.Value, 5);
 
         var verticalFull = new JernArc(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), 1, 360);
         Assert.True(verticalFull.IsClosed);
-        Check.AlmostEqual(1, verticalFull.Radius, 5);
+        Check.AlmostEqual(1, verticalFull.Radius!.Value, 5);
     }
 
     [Fact]
@@ -532,7 +532,7 @@ public class CurveObjectTests
     {
         var c = new Circle(10);
         var e = c.Edges()[0];
-        var r = e.Radius;
+        var r = e.Radius!.Value;
         var (p1, p2) = (e.PositionAt(0.3), e.PositionAt(0.9));
 
         var arc1 = new RadiusArc(p1, p2, r);
@@ -648,7 +648,7 @@ public class CurveObjectTests
         var l = l1 + l2;
         var wire = Check.Is<Wire>(l);
         Assert.True(wire.IsClosed);
-        Check.TupleAlmostEqual([0.6464466094067263, 0.35355339059327373, 0.0], Check.Of(l.Center(CenterOf.Mass)), 6);
+        Check.TupleAlmostEqual([0.6464466094067263, 0.35355339059327373, 0.0], Check.Of(l.Center(CenterOf.Mass)!.Value), 6);
     }
 
     [Fact]

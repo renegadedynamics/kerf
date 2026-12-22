@@ -147,7 +147,8 @@ public class ErrorContextTests
     public void LibraryExceptionsKeepOcctsAsTheirCause()
     {
         // build123d's own messages stand, with OCCT's failure inside
-        var fillet = Ops.Fillet(new Box(1, 1, 1).Edges(), 5);
+        var cube = new Box(1, 1, 1);
+        var fillet = Ops.Fillet(cube, cube.Edges(), 5);
         Assert.Contains("The fillet with a radius of 5 is too large", fillet.Error!.Message);
         Assert.Contains("It failed on 12 of 12 edges", fillet.Error!.Message);
         Assert.Equal(ModelingDiagnostics.FilletFailed, fillet.Error.Code);

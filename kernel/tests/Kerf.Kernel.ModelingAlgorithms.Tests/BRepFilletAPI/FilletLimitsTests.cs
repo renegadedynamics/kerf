@@ -286,7 +286,7 @@ public class FilletLimitsTests
     private static Shape? Corpus(string file)
     {
         string path = Path.Combine(typeof(FilletLimitsTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                       .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", file);
+                                       .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", file);
         if (!File.Exists(path))
         {
             return null;

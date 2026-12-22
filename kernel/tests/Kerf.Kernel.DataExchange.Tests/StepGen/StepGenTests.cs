@@ -11,7 +11,7 @@ namespace Kerf.Kernel.DataExchange.Tests.StepGen;
 public sealed class StepGenTests
 {
     private static string Metadata(string theKey) =>
-        typeof(StepGenTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(StepGenTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string? OcctSource()
     {

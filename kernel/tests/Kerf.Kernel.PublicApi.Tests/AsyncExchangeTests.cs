@@ -78,7 +78,7 @@ public class AsyncExchangeTests
     [Fact]
     public async Task STL_reads_the_same_mesh_and_writes_the_same_bytes()
     {
-        ShapeMesh mesh = Fixtures.Cylinder().Mesh().Value;
+        TriangleMesh mesh = Fixtures.Cylinder().Mesh().Value.ToTriangleMesh()!;
         foreach (bool ascii in new[] { false, true })
         {
             var options = new StlWriteOptions { Ascii = ascii };
@@ -88,8 +88,8 @@ public class AsyncExchangeTests
             Assert.Equal(sync, sink.Written);
 
             var readOptions = new StlReadOptions { Unit = LengthUnit.Centimetre };
-            ShapeMesh read = Stl.Read(new MemoryStream(sync), readOptions).Value;
-            ShapeMesh readAsync = (await Stl.ReadAsync(new AsyncOnlyStream(sync), readOptions)).Value;
+            TriangleMesh read = Stl.Read(new MemoryStream(sync), readOptions).Value;
+            TriangleMesh readAsync = (await Stl.ReadAsync(new AsyncOnlyStream(sync), readOptions)).Value;
             AssertSameMesh(read, readAsync);
         }
     }
@@ -205,7 +205,7 @@ public class AsyncExchangeTests
         var exact = new StepReadOptions { Limits = new ReadLimits { MaxBytes = step.Length } };
         Assert.True((await Step.ReadAsync(new AsyncOnlyStream(step), exact)).IsSuccess);
 
-        byte[] stl = Written(s => Stl.Write(Fixtures.Box().Mesh().Value, s));
+        byte[] stl = Written(s => Stl.Write(Fixtures.Box().Mesh().Value.ToTriangleMesh()!, s));
         var stlSmall = new StlReadOptions { Limits = small };
         AssertSameFailure(Stl.Read(new MemoryStream(stl), stlSmall), await Stl.ReadAsync(new AsyncOnlyStream(stl), stlSmall));
 
@@ -235,7 +235,7 @@ public class AsyncExchangeTests
         using (Cancellation.Use(cancelled.Token))
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Brep.ReadAsync(new AsyncOnlyStream(Fixtures.Bytes("box"))));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Stl.WriteAsync(Fixtures.Box().Mesh().Value, sink));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Stl.WriteAsync(Fixtures.Box().Mesh().Value.ToTriangleMesh()!, sink));
         }
 
         // Cancelled while reading: the stream's read is cancelled
@@ -284,7 +284,7 @@ public class AsyncExchangeTests
 
         if (node.Mesh is { } mesh)
         {
-            text.AppendJoin(',', mesh.Positions.ToArray()).Append('\n').AppendJoin(',', mesh.Triangles.ToArray()).Append('\n');
+            text.AppendJoin(',', mesh.Positions.ToArray()).Append('\n').AppendJoin(',', mesh.Corners.ToArray()).Append('\n');
         }
 
         foreach (ModelNode child in node.Children)
@@ -293,11 +293,10 @@ public class AsyncExchangeTests
         }
     }
 
-    private static void AssertSameMesh(ShapeMesh a, ShapeMesh b)
+    private static void AssertSameMesh(TriangleMesh a, TriangleMesh b)
     {
         Assert.Equal(a.Positions.ToArray(), b.Positions.ToArray());
-        Assert.Equal(a.Normals.ToArray(), b.Normals.ToArray());
-        Assert.Equal(a.Triangles.ToArray(), b.Triangles.ToArray());
+        Assert.Equal(a.Corners.ToArray(), b.Corners.ToArray());
     }
 
     private static byte[] LiberationSans()

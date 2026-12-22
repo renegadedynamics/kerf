@@ -569,6 +569,7 @@ internal partial class ChBuilder
             fil.Init(bpiv, bfin, bfac, bdeb);
 
             surfcoin = fil.InternalSurface();
+            NoteFilling(fil);
             // on se ramene au sens face surf: S1 = face, S2 = surf
             surfcoin.VReverse();
 

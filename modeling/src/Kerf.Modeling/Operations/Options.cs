@@ -8,7 +8,7 @@ namespace Kerf.Modeling;
 // `using static Kerf.Modeling.Operations;` they are in scope by their short names.
 public static partial class Operations
 {
-    /// <summary>How <see cref="Chamfer(IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/> chamfers.</summary>
+    /// <summary>How <see cref="Chamfer(IShape, IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/> chamfers.</summary>
     public sealed record ChamferOptions
     {
         /// <summary>The defaults: a chamfer longer than a convex arc's radius on its face is refused.</summary>
@@ -30,7 +30,7 @@ public static partial class Operations
         public TimeSpan TimeLimit { get; init; } = Kerf.Fillets.ChamferOptions.Default.TimeLimit;
     }
 
-    /// <summary>How <see cref="Extrude(Shape, double, ExtrudeOptions?)"/> extrudes.</summary>
+    /// <summary>How <see cref="Extrude(IShape, double, ExtrudeOptions?)"/> extrudes.</summary>
     public sealed record ExtrudeOptions
     {
         /// <summary>The defaults: along each face's normal, one way, no taper, cleaned.</summary>
@@ -44,10 +44,57 @@ public static partial class Operations
 
         /// <summary>
         /// A taper angle in degrees: positive narrows the extrusion away from the face, negative widens it. The sides are
-        /// drafted where they are planes, cylinders or cones, which keeps sharp corners sharp, and lofted otherwise. Only
-        /// applied when extruding by an amount.
+        /// drafted where they are planes, cylinders or cones, which keeps sharp corners sharp, and otherwise ruled exactly,
+        /// each edge's side to its own offset (decision 2927), or lofted where they can't be. Only applied when extruding by
+        /// an amount. Each section is the face's outline moved in (or out) with sharp corners (or rounded where they open,
+        /// with <see cref="TaperCorners"/>), so a taper past where that
+        /// changes the outline's shape fails, as does a solid further from the taper than
+        /// <see cref="TaperDeviationLimit"/> (<see cref="ModelingDiagnostics.TaperChangesShape"/>,
+        /// <see cref="ModelingDiagnostics.TaperInexact"/>).
         /// </summary>
         public double Taper { get; init; }
+
+        /// <summary>
+        /// How far, in millimetres, a taper's sides that aren't drafted may stray from the taper's and still be built
+        /// (decision 2934). Kerf rules a profile's free-form sides exactly, and lines and arcs where their draft fails
+        /// (decision 2927), lofting a wire only where its sides can't be ruled, and measures the sides against the taper's:
+        /// within Kerf.Modeling's tolerance it's built; beyond it, within this limit, it's built with the
+        /// warning <see cref="ModelingDiagnostics.TaperApproximate"/>, saying how far; further, it fails with
+        /// <see cref="ModelingDiagnostics.TaperInexact"/>. <see cref="DefaultTaperDeviationLimit"/> by default.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The limit isn't a finite distance of zero or more.</exception>
+        public double TaperDeviationLimit
+        {
+            get;
+            init => field = double.IsFinite(value) && value >= 0
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(value), value, "A deviation limit must be a distance of zero or more.");
+        } = DefaultTaperDeviationLimit;
+
+        /// <summary>
+        /// The deviation limit a taper is built within unless a caller gives one: 0.05 mm (decision 2934, for the owner's
+        /// ruling). Under K3c's lofts it let through Liberation Sans's D at size 10 and 50 (2e-3 and 1.05e-2 off) and a Bézier
+        /// arch at 20° (0.02), and refused lofts about half a millimetre off (the letters t, f and P); ruled, each of those is
+        /// within 1e-7, so the limit now judges the loft a wire falls back on.
+        /// </summary>
+        public const double DefaultTaperDeviationLimit = 0.05;
+
+        /// <summary>
+        /// How a taper makes its outline's corners: <see cref="Kerf.Modeling.TaperCorners.Sharp"/> by default, or
+        /// <see cref="Kerf.Modeling.TaperCorners.Rounded"/>, the true offset, which rounds each corner the taper opens out
+        /// about the profile's vertex, so no side is carried on past its end there and such a corner never fails
+        /// <see cref="ModelingDiagnostics.TaperCornerUnmet"/>. A corner the taper closes stays sharp either way.
+        /// </summary>
+        public TaperCorners TaperCorners { get; init; }
+
+        /// <summary>
+        /// With <see cref="TaperCorners"/> rounded, the profile's vertices whose corners are rounded; empty (the default, or
+        /// a default array), every corner the taper opens out. A vertex is matched by its point, within Kerf.Modeling's
+        /// tolerance. A vertex named at a corner the taper closes (a convex corner narrowing, a concave one widening) stays
+        /// sharp, as the true offset is sharp there. One that isn't a vertex of a face extruded is refused, as is a list given
+        /// with sharp corners, which would round nothing.
+        /// </summary>
+        public ImmutableArray<Vertex> RoundedCorners { get; init; } = [];
 
         /// <summary>Remove extraneous internal structure.</summary>
         public bool Clean { get; init; } = true;
@@ -100,7 +147,7 @@ public static partial class Operations
         public double? MinEdgeLength { get; init; }
     }
 
-    /// <summary>How <see cref="Thicken(Shape, double, ThickenOptions?)"/> thickens.</summary>
+    /// <summary>How <see cref="Thicken(IShape, double, ThickenOptions?)"/> thickens.</summary>
     public sealed record ThickenOptions
     {
         /// <summary>The defaults: along each face's normal, one way, cleaned.</summary>

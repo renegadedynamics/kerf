@@ -1,0 +1,257 @@
+// A loft's result is checked (kernel decisions on branch fix/silent-wrongs): a closed loft of squares folded back on itself
+// and was returned as valid with a third of its volume, and a loft from a section that isn't planar was returned invalid,
+// without a word. Each now fails with its code; ordinary lofts are built as before.
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests;
+
+using Kerf.Modeling;
+
+public class LoftCheckedTests
+{
+    private static Point3D P(double x, double y, double z) => new(x, y, z);
+
+    // A plane square to the circle of radius 30 about Z, at the given angle round it
+    private static Plane RingPlane(double degrees)
+    {
+        var t = degrees * Math.PI / 180;
+        return new Plane(P(30 * Math.Cos(t), 30 * Math.Sin(t), 0), new Vector3D(0, 0, 1), new Vector3D(-Math.Sin(t), Math.Cos(t), 0));
+    }
+
+    private static List<Shape> Ring(Func<Plane, Wire> section, params double[] angles) =>
+        [.. angles.Select(a => (Shape)section(RingPlane(a))), section(RingPlane(angles[0]))];
+
+    private static Wire Square(double side, double z) =>
+        Wire.MakePolygon([P(side / 2, side / 2, z), P(-side / 2, side / 2, z), P(-side / 2, -side / 2, z), P(side / 2, -side / 2, z)]);
+
+    // A square 20 wide with two opposite corners raised 1 mm, at the height given
+    private static Wire Warped(double z) => Wire.MakePolygon([P(10, 10, z), P(-10, 10, z + 1), P(-10, -10, z), P(10, -10, z + 1)]);
+
+    private static string CodeOf(Action loft) => Assert.Single(Assert.Throws<ModelingException>(loft).Diagnostics, d => d.IsError).Code.Value;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_closed_loft_of_three_squares_that_folds_fails(bool ruled)
+    {
+        // It came back valid at 4,294.75 mm³ where its sections hold about 13,258: straight segments alone hold 12,627
+        var sections = Ring(p => Wire.MakeRect(9, 9, p), 0, 120, 240);
+        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(sections, ruled));
+        Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
+        Assert.Contains("folds back on itself", failure.Message);
+        // The folded loft is carried, to look at
+        Assert.True(failure.TryGetInvalid(out _));
+    }
+
+    [Fact]
+    public void A_closed_loft_of_four_squares_that_folds_fails()
+    {
+        // 8,323 where straight segments hold 13,746
+        Assert.Equal("construction.loft-folds", Assert.Throws<ModelingException>(() => Solid.MakeLoft(Ring(p => Wire.MakeRect(9, 9, p), 0, 90, 180, 270))).Diagnostics[0].Code.Value);
+    }
+
+    [Fact]
+    public void The_operation_says_the_loft_folds()
+    {
+        // The first face again at the end closes the ring
+        List<Shape> faces = [.. new[] { 0.0, 120, 240 }.Select(a => (Shape)Face.Make(Wire.MakeRect(9, 9, RingPlane(a))))];
+        var made = Loft([.. faces, faces[0]]);
+        Assert.True(made.IsFailure);
+        Assert.Equal("construction.loft-folds", made.Error!.Code.Value);
+    }
+
+    // Five regular hexagons of radius 5 round the ring, each in its plane square to the circle
+    private static Wire Hexagon(Plane plane) =>
+        Wire.MakePolygon([.. Enumerable.Range(0, 6).Select(k => plane.FromLocalCoords(P(5 * Math.Cos(k * Math.PI / 3), 5 * Math.Sin(k * Math.PI / 3), 0)))]);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_closed_loft_of_five_hexagons_that_crosses_itself_fails(bool ruled)
+    {
+        // Smooth it was valid at a volume of -2,670, ruled at 1,853, where straight segments hold about 12,243: inside out where
+        // it crosses itself, and crossing itself without folding (decision 2866). Ruled, it was still valid on Windows, where the
+        // crossing test's samples met only at their edges: the sections are matched mirror-wise (decision 2989)
+        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(Ring(Hexagon, 0, 72, 144, 216, 288), ruled));
+        Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
+    }
+
+    // A regular polygon of radius 5 with the given sides, its first corner turned by the given degrees from the plane's X
+    private static Wire RegularPolygon(Plane plane, int sides, double degrees) =>
+        Wire.MakePolygon([.. Enumerable.Range(0, sides).Select(k => plane.FromLocalCoords(
+            P(5 * Math.Cos(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 5 * Math.Sin(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 0)))]);
+
+    [Theory]
+    [InlineData(6, 5, true, 0)]
+    [InlineData(6, 5, false, 0)]
+    [InlineData(6, 4, true, 0)]
+    [InlineData(4, 5, true, 0)]
+    [InlineData(4, 5, true, 15)]
+    [InlineData(4, 3, false, 0)]
+    [InlineData(3, 3, false, 15)]
+    public void A_ring_whose_sections_are_matched_mirror_wise_fails_wherever_it_is_built(int sides, int count, bool ruled, double turned)
+    {
+        // The loft matches each section to the next one turned over (BRepFill_CompatibleWires' choice), so between them the
+        // surface turns inside out and crosses itself: the hexagons ruled were valid at 1,853 on Windows, where the crossing
+        // check's samples happened to touch only at their edges (decision 2989). The ring closes on its first wire itself.
+        // Which check names the fold first may differ by platform (the sampled ones run first); the code may not
+        List<Shape> sections = [.. Enumerable.Range(0, count).Select(k => (Shape)RegularPolygon(RingPlane(360.0 * k / count), sides, turned))];
+        sections.Add(sections[0]);
+        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(sections, ruled));
+        Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
+    }
+
+    [Theory]
+    [InlineData(4, true, false)]
+    [InlineData(4, false, false)]
+    [InlineData(3, true, false)]
+    [InlineData(6, false, false)]
+    [InlineData(4, true, true)]
+    [InlineData(6, false, true)]
+    public void Sections_in_one_plane_enclose_no_volume_whichever_way_they_are_matched(int sides, bool ruled, bool closed)
+    {
+        // Two sections half a ring apart lie in one plane (or a closed ring of two): the loft encloses nothing, and says so,
+        // as before decision 2989's check of the sections' matching, which runs after the loft's other checks so that their
+        // reason stands (review 1 of fix/windows-drift, S1)
+        List<Shape> sections = [RegularPolygon(RingPlane(0), sides, 0), RegularPolygon(RingPlane(180), sides, 0)];
+        if (closed)
+        {
+            sections.Add(sections[0]);
+        }
+        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(sections, ruled));
+        Assert.Equal("construction.no-volume", failure.Diagnostics[0].Code.Value);
+        Assert.DoesNotContain("mirror-wise", failure.Message);
+    }
+
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(4, 8)]
+    [InlineData(6, 6)]
+    [InlineData(8, 8)]
+    [InlineData(3, 6)]
+    public void A_ring_whose_sections_are_matched_alike_is_built(int sides, int count)
+    {
+        List<Shape> sections = [.. Enumerable.Range(0, count).Select(k => (Shape)RegularPolygon(RingPlane(360.0 * k / count), sides, 0))];
+        sections.Add(sections[0]);
+        Assert.True(Solid.MakeLoft(sections, ruled: true).IsValid);
+    }
+
+    [Fact]
+    public void A_loft_that_folds_between_two_close_sections_fails()
+    {
+        // Circles of radius 5 at heights 0 and 20, then moved 12 across at 20.5 and 40: a fold within half a millimetre, finer
+        // than an even grid's cells, which sampling each knot span finds
+        static Wire At(double x, double z) => Wire.MakeCircle(5, new Plane(P(x, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Assert.Equal("construction.loft-folds", CodeOf(() => Solid.MakeLoft([At(0, 0), At(0, 20), At(12, 20.5), At(12, 40)])));
+    }
+
+    [Theory]
+    [InlineData(1e-7)]
+    [InlineData(5e-7)]
+    public void A_section_warped_by_less_than_its_tolerance_fails_as_not_planar(double lift)
+    {
+        // Planar to its edges' tolerance, so the cap was made, and invalid: it's the warp that did it
+        var warped = Wire.MakePolygon([P(10, 10, 0), P(-10, 10, lift), P(-10, -10, 0), P(10, -10, lift)]);
+        Assert.Equal("modeling.not-planar", Assert.Throws<ModelingException>(() => Solid.MakeLoft([warped, Square(16, 20)])).Diagnostics[0].Code.Value);
+    }
+
+    [Fact]
+    public void A_closed_loft_of_circles_is_built()
+    {
+        // Three circles of radius 5 round the ring: between the 12,243 of straight segments and the 14,804 of a torus
+        var loft = Solid.MakeLoft(Ring(p => Wire.MakeCircle(5, p), 0, 120, 240));
+        Assert.True(loft.IsValid);
+        Assert.Equal(12396.19, loft.Volume, 0.01);
+    }
+
+    [Fact]
+    public void A_loft_whose_first_section_isnt_planar_fails_as_not_planar()
+    {
+        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft([Warped(0), Square(16, 20)]));
+        Assert.Equal("modeling.not-planar", failure.Diagnostics[0].Code.Value);
+        Assert.Contains("first section", failure.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_loft_whose_last_section_isnt_planar_fails_as_not_planar(bool ruled)
+    {
+        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft([Square(16, 0), Warped(20)], ruled));
+        Assert.Equal("modeling.not-planar", failure.Diagnostics[0].Code.Value);
+        Assert.Contains("last section", failure.Message);
+    }
+
+    [Fact]
+    public void A_shell_from_a_section_that_isnt_planar_is_built()
+    {
+        // A shell has no caps to make
+        var shell = Shell.MakeLoft([Warped(0), Square(16, 20)]);
+        Assert.True(shell.IsValid);
+    }
+
+    [Fact]
+    public void A_section_that_isnt_planar_between_two_that_are_is_lofted()
+    {
+        var loft = Solid.MakeLoft([Square(16, 0), Warped(10), Square(16, 20)]);
+        Assert.True(loft.IsValid);
+        Assert.Equal(7000.13, loft.Volume, 0.01);
+    }
+
+    [Fact]
+    public void A_ruled_loft_to_a_vertex_is_built()
+    {
+        // The cone's apex, where the derivatives vanish, isn't a fold
+        var loft = Solid.MakeLoft([Wire.MakeCircle(10), Wire.MakeCircle(6, Plane.XY.Offset(10)), Vertex.Make(0, 0, 20)], ruled: true);
+        Assert.True(loft.IsValid);
+        Assert.Equal(2429.50, loft.Volume, 0.01);
+    }
+
+    [Theory]
+    [InlineData("duct", 5721.74)]
+    [InlineData("twisted rectangles", 6500.00)]
+    [InlineData("three circles", 1457.70)]
+    [InlineData("handle", 6436.37)]
+    public void Ordinary_lofts_are_built_as_before(string name, double volume)
+    {
+        static Plane Arch(double degrees)
+        {
+            var t = degrees * Math.PI / 180;
+            return new Plane(P(40 * Math.Cos(t), 0, 40 * Math.Sin(t)), new Vector3D(0, 1, 0), new Vector3D(Math.Sin(t), 0, -Math.Cos(t)));
+        }
+        List<Shape> sections = name switch
+        {
+            "duct" => [Wire.MakeCircle(10), Wire.MakePolygon([P(8, 8, 20), P(-8, 8, 20), P(-8, -8, 20), P(8, -8, 20)])],
+            "twisted rectangles" => [Wire.MakePolygon([P(10, 5, 0), P(-10, 5, 0), P(-10, -5, 0), P(10, -5, 0)]),
+                                     Wire.MakePolygon([P(-5, 10, 30), P(-5, -10, 30), P(5, -10, 30), P(5, 10, 30)])],
+            "three circles" => [Wire.MakeCircle(10), Wire.MakeCircle(1, Plane.XY.Offset(10)), Wire.MakeCircle(10, Plane.XY.Offset(20))],
+            _ => [Wire.MakeCircle(5, Arch(180)), Wire.MakeEllipse(4.5, 3, Arch(120)), Wire.MakeEllipse(4.5, 3, Arch(60)), Wire.MakeCircle(5, Arch(0))],
+        };
+        var loft = Solid.MakeLoft(sections);
+        Assert.True(loft.IsValid);
+        Assert.Equal(volume, loft.Volume, 0.01);
+    }
+
+    // OCCT #1783 (kernel decision 2951): a loft whose last section is its first, the same object, through sections of
+    // different edge counts (a slot of four edges, a circle of one) overflowed the stack and killed the process. It builds:
+    // valid, closed on itself, its volume measured two ways
+    [Fact]
+    public void A_ring_loft_of_slots_and_a_circle_ending_on_its_first_section_builds()
+    {
+        Location At(double x, double y, double z) => new(new Point3D(x, y, z));
+        Sketch slot = new SlotCenterToCenter(10, 10);
+        Sketch circle = new Circle(3);
+        var sections = new List<IShape> { slot, At(50, 0, 15) * new Location(new Point3D(0, 0, 0), new Vector3D(0, 90, 0)) * circle, At(90, 0, 0) * slot, slot };
+
+        var made = Loft(sections);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Part part = made.Value;
+        Assert.True(part.IsValid);
+        Assert.True(part.Volume > 0);
+        Kerf.Topology.Shape shape = part.AsShape();
+        double meshed = Kerf.Meshing.Mesher.Mesh(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02, AngularDeflection = 0.1 }).Value
+                                           .ToTriangleMesh()!.Measure(Kerf.Measurement.Dimension.Volume).Value.Mass;
+        Assert.Equal(part.Volume, meshed, part.Volume * 3e-3);
+    }
+}

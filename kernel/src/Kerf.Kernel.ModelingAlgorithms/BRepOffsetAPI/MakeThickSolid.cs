@@ -118,6 +118,11 @@ internal class MakeThickSolid : MakeOffsetShape
                 }
             }
         }
+        if (_lastUsedAlgo == OffsetAlgo_Type.OffsetAlgo_JOIN)
+        {
+            // Kerf: the faces the wall keeps, and their edges and vertices, are in the result as what stands for them
+            _offsetShape.InternalAppendKept(f, _generated);
+        }
         else if (_lastUsedAlgo == OffsetAlgo_Type.OffsetAlgo_SIMPLE)
         {
             Shape modShape = _simpleOffsetShape.InternalModified(f);

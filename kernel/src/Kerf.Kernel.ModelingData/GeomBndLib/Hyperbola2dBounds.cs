@@ -26,6 +26,14 @@ internal sealed class Hyperbola2dBounds : Curve2dBounds.ICurve2dEvaluator
 
     Curve2D? Curve2dBounds.ICurve2dEvaluator.CurveGeometry() => _geom;
 
+    /// <summary>Kerf (decision 2857): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
+    /// arc: always, its coordinates' extremes over the arc in closed form.</summary>
+    public Box2d Box(double u1, double u2, double tol, out bool proved)
+    {
+        proved = true;
+        return Box(u1, u2, tol);
+    }
+
     /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     public Box2d Box(double u1, double u2, double tol) => Box(_geom.Hyperbola, u1, u2, tol);
 
@@ -115,10 +123,10 @@ internal sealed class Hyperbola2dBounds : Curve2dBounds.ICurve2dEvaluator
             {
                 throw new FailureException("GeomBndLib_Hyperbola2d::Box - bad parameter");
             }
-            box.OpenXmin();
-            box.OpenYmin();
-            box.OpenXmax();
-            box.OpenYmax();
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
         else
         {

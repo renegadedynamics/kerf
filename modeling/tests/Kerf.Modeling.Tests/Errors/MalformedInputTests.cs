@@ -11,12 +11,15 @@ using Kerf.Modeling;
 /// </summary>
 public class MalformedInputTests
 {
+    private static readonly Box Cube = new(1, 1, 1);
+
     private static byte[] Brep(Shape shape, bool withTriangles = false) => Extras.WriteBRep(shape, withTriangles);
 
     [Fact]
     public void ValidBRepStillReads()
     {
-        var part = Ops.Fillet(new Box(4, 4, 4).Edges(), 1).Value - new Cylinder(1, 10);
+        var block = new Box(4, 4, 4);
+        var part = Ops.Fillet(block, block.Edges(), 1).Value - new Cylinder(1, 10);
         foreach (var withTriangles in new[] { false, true })
         {
             var read = (Extras.ReadBRep(Brep(part, withTriangles)).Value);
@@ -58,7 +61,8 @@ public class MalformedInputTests
     [Fact]
     public void MutatedBRepReadsOrFailsCleanly()
     {
-        var sources = new Shape[] { new Box(1, 2, 3), Ops.Fillet(new Box(4, 4, 4).Edges(), 1).Value - new Cylinder(1, 10), new Sphere(2) };
+        var block = new Box(4, 4, 4);
+        var sources = new Shape[] { new Box(1, 2, 3), Ops.Fillet(block, block.Edges(), 1).Value - new Cylinder(1, 10), new Sphere(2) };
         var texts = sources.SelectMany(s => new[] { Brep(s), Brep(s, withTriangles: true) })
                            .Select(Encoding.ASCII.GetString).ToList();
         int read = 0, refused = 0;
@@ -121,8 +125,8 @@ public class MalformedInputTests
         ["loft of one section"] = () => Solid.MakeLoft([Wire.MakeRect(1, 1)]),
         ["revolve about an axis through the face"] = () => Solid.Revolve(Face.MakeRect(1, 1), 360, Axis.X),
         ["revolve by nothing"] = () => Solid.Revolve(Face.MakeRect(1, 1).Moved(new Location(new Point3D(5.0, 0.0, 0.0))), 0, Axis.Y),
-        ["fillet too large"] = () => Ops.Fillet(new Box(1, 1, 1).Edges(), 5),
-        ["chamfer too large"] = () => Ops.Chamfer(new Box(1, 1, 1).Edges(), 5),
+        ["fillet too large"] = () => Ops.Fillet(Cube, Cube.Edges(), 5),
+        ["chamfer too large"] = () => Ops.Chamfer(Cube, Cube.Edges(), 5),
         ["offset through itself"] = () => Ops.Offset(new Box(1, 1, 1), -2),
         ["thicken by nothing"] = () => Solid.Thicken(Face.MakeRect(1, 1), 0),
         ["sweep along a point"] = () => Solid.Sweep(Wire.MakeCircle(1), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 1e-9))),

@@ -85,16 +85,20 @@ public class SolidTests
     }
 
     [Fact]
-    public void ExtrudeTaperDraftFallsBackToLoft()
+    public void ExtrudeTaperRecessIsDraftedShortOfItsChange()
     {
-        // A cross with rounded inner corners, as cut for a Phillips recess, cannot be drafted at this angle but can be
-        // lofted
+        // A cross with rounded inner corners, as cut for a Phillips recess, is drafted short of where its arms, 5.3 / 6 wide, close up: 5.3 / 12 / tan 20° along. Past that the loft was a
+        // valid solid whose sides crossed (Swarf's request 32), and it now fails saying so
         var cross = (new Rectangle(5.3, 5.3 / 6) + new Rectangle(5.3 / 6, 5.3)).SingleFace();
         var inner = new ShapeList<Vertex>(cross.Vertices()).OrderByDistanceTo(new Point3D(0, 0, 0))[..4];
         var recess = cross.Fillet2D(5.3 / 3, inner);
-        var tapered = Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -3.27), 20);
+        var tapered = Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -1.2), 20);
         Assert.True(tapered.IsValid);
-        Check.AlmostEqual(-3.27, tapered.Bounds().Min.Z, 5);
+        Check.AlmostEqual(-1.2, tapered.Bounds().Min.Z, 5);
+        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -3.27), 20));
+        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
+        Assert.True(e.Error.TryGetValue(DiagnosticValue.Bound, out var bound));
+        Check.AlmostEqual(5.3 / 12 / Math.Tan(20 * Math.PI / 180), bound, 4);
     }
 
     [Fact]
@@ -106,7 +110,7 @@ public class SolidTests
         var taperSolid = Solid.ExtrudeTaper(rectHole, direction, taper);
         var offsetAmt = -direction.Magnitude * Math.Tan(taper * Math.PI / 180);
         var hole = taperSolid.Edges().Where(GeomType.Circle).OrderBy(Axis.Z)[^1];
-        Check.AlmostEqual(0.25 - offsetAmt, hole.Radius, 5);
+        Check.AlmostEqual(0.25 - offsetAmt, hole.Radius!.Value, 5);
     }
 
     [Fact]
@@ -125,12 +129,42 @@ public class SolidTests
     [Fact]
     public void ExtrudeTaperHoleThroughWall()
     {
-        // The hole widens as the walls close in and breaks through them part way up, which the draft builds as an
-        // invalid solid
+        // The hole widens as the walls close in and breaks through them part way up: the draft isn't a solid there, so each
+        // wire is ruled and the hole's cut from the outer one's: against its volume worked out here, the rectangle drawn in
+        // less the disc widened, clipped to it, integrated along the length. Past where they meet the solid isn't one
+        // outline's taper, and it says so: a warning, its bound where the disc of radius 3 + d meets the side 6 − d, d = 1.5
+        // (decision 2937, amended)
         var rectHole = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(3)]);
+        using var warnings = Warnings.Capture();
         var taperSolid = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 5), 20);
+        var met = Assert.Single(warnings.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
+        Assert.True(met.TryGetValue(DiagnosticValue.Bound, out var bound));
+        Assert.Equal(1.5 / Math.Tan(20 * Math.PI / 180), bound, 1e-6);
         Assert.True(taperSolid.IsValid);
-        Check.AlmostEqual(687.89, taperSolid.Volume, 1);
+        var t = Math.Tan(20 * Math.PI / 180);
+        static double Clipped(double a, double b, double r)
+        {
+            // The disc of radius r within the rectangle |x| ≤ a, |y| ≤ b, by Simpson's rule across x
+            const int n = 4000;
+            var w = Math.Min(a, r);
+            double sum = 0;
+            for (int k = 0; k <= n; k++)
+            {
+                var x = -w + 2 * w * k / n;
+                sum += (k == 0 || k == n ? 1 : k % 2 == 1 ? 4 : 2) * 2 * Math.Min(b, Math.Sqrt(Math.Max(0, r * r - x * x)));
+            }
+            return 2 * w / (3 * n) * sum;
+        }
+        const int slices = 400;
+        double volume = 0;
+        for (int k = 0; k <= slices; k++)
+        {
+            var d = 5.0 * k / slices * t;
+            var area = (20 - 2 * d) * (12 - 2 * d) - Clipped(10 - d, 6 - d, 3 + d);
+            volume += (k == 0 || k == slices ? 1 : k % 2 == 1 ? 4 : 2) * area;
+        }
+        volume *= 5.0 / (3 * slices);
+        Assert.Equal(volume, taperSolid.Volume, 2);
     }
 
     [Fact]
@@ -201,8 +235,8 @@ public class SolidTests
         // Issue #567: a 15 degree taper over 2 closes up the 1 wide arms
         var cross = (Face.MakeRect(10, 1) + Face.MakeRect(1, 10)).SingleFace();
         Assert.True(Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), 10).IsValid);
-        var e = Assert.Throws<InvalidOperationException>(() => Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), 15));
-        Assert.Contains("may collapse the profile", e.Message);
+        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), 15));
+        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
     }
 
     [Fact]
@@ -293,11 +327,13 @@ public class SolidTests
         var path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(0, 0, -1));
         var binormal = Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(10, 1, 0));
         var swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, binormal: binormal);
-        Check.AlmostEqual(23.782, swept.Volume, 2);
+        // 23.782 before kernel decision 2917's third round, when a guided sweep blended its sections by the parameter
+        Check.AlmostEqual(23.862, swept.Volume, 2);
 
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
         swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, binormal: new Vector3D(5, 0, 1));
-        Check.AlmostEqual(20.75, swept.Volume, 2);
+        // 20.75 before kernel decision 2917, which blends the sections by length along the path, not by its parameter
+        Check.AlmostEqual(19.830, swept.Volume, 2);
     }
 
     [Fact]
@@ -418,8 +454,9 @@ public class SolidDraftTests
     {
         // Unsupported face geometry is rejected: a toroidal face
         var torus = Solid.MakeTorus(5, 1);
-        var e = Assert.Throws<ArgumentException>(() => torus.Draft([torus.Faces()[0]], _neutralPlane, 5));
-        Assert.Contains("unsupported geometry type", e.Message);
+        var e = Assert.Throws<ModelingException>(() => torus.Draft([torus.Faces()[0]], _neutralPlane, 5));
+        Assert.Equal(ModelingDiagnostics.DraftFailed, e.Error.Code);
+        Assert.Contains("a draft takes planes, cylinders and cones only", e.Message);
     }
 
     [Fact]

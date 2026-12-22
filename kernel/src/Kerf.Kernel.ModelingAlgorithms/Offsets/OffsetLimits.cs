@@ -202,6 +202,65 @@ internal static class OffsetLimits
             : error.WithValue(DiagnosticValue.Bound, bend.Radius > tolerance ? bend.Radius : 0);
     }
 
+    /// <summary>Whether <paramref name="face"/> is a cone's side that comes to its apex, thickened by <paramref name="thickness"/>
+    /// towards its axis: refused by <see cref="Thickening"/> as nothing fits, but built in two halves along the cone (decision
+    /// 2818).</summary>
+    internal static bool PointedTowardsItsAxis(Face face, double thickness) =>
+        Of(face, thickness, sample: false) is { Whole: false, Exact: true } bend
+        && bend.Radius <= Math.Max(Tolerances.Confusion, Tool.Tolerance(face))
+        && Apexes(face).Any();
+
+    // How far a cone's side that comes to its apex can be thickened towards its axis: the normal at the wide end's rim meets the
+    // axis its radius over cos(α) away
+    private static double WideEnd(Face face)
+    {
+        var surface = new FaceSurfaceAdaptor(face);
+        Cone3D cone = surface.Cone();
+        BrepTools.UVBounds(face, out _, out _, out double v0, out double v1);
+        double sin = Math.Sin(cone.SemiAngle), cos = Math.Cos(cone.SemiAngle);
+        return Math.Max(Math.Abs(cone.RefRadius + v0 * sin), Math.Abs(cone.RefRadius + v1 * sin)) / cos;
+    }
+
+    /// <summary>The thickness to build a cone's side that comes to its apex with, where <paramref name="thickness"/> is within
+    /// the face's tolerance of its wide end's limit, or null: a tenth of that tolerance under the limit, the same way, as at
+    /// the limit itself the rim's offset closes to a point on the axis, which the halves can't make (decision 2818).</summary>
+    internal static double? PointedAtItsWideEnd(Face face, double thickness)
+    {
+        double wide = WideEnd(face), tolerance = Math.Max(Tolerances.Confusion, Tool.Tolerance(face));
+        return Math.Abs(Math.Abs(thickness) - wide) <= tolerance ? Math.Sign(thickness) * (wide - tolerance / 10) : null;
+    }
+
+    /// <summary>The error if a cone's side that comes to its apex, thickened by <paramref name="thickness"/> towards its axis,
+    /// passes the axis at its wide end, or null: the normal at the wide end's rim meets the axis its radius over cos(α) away,
+    /// and past that the whole offset is turned inside out (decision 2818). Within the face's tolerance of it, it builds (as
+    /// a tenth of that tolerance under it, <see cref="PointedAtItsWideEnd"/>).</summary>
+    internal static Diagnostic? PointedPastItsWideEnd(Face face, double thickness)
+    {
+        double wide = WideEnd(face);
+        double asked = Math.Abs(thickness);
+        if (asked <= wide + Math.Max(Tolerances.Confusion, Tool.Tolerance(face)))
+        {
+            return null;
+        }
+        string size = asked.ToString("G6", CultureInfo.CurrentCulture);
+        size = size == wide.ToString("G6", CultureInfo.CurrentCulture) ? asked.ToString("G15", CultureInfo.CurrentCulture) : size;
+        return Diagnostic.Error(OffsetOperations.TooLarge,
+                                $"The thickness of {size} is too large for the conical face: the most that fits is "
+                                + $"{wide.ToString("G12", CultureInfo.CurrentCulture)}, where its wide end closes to a point on its axis.")
+                         .WithShapes([face])
+                         // Under it the halves are built and checked, but not proved to build for every thickness: a bound
+                         .WithValue(DiagnosticValue.Bound, wide);
+    }
+
+    /// <summary>The error for a cone's side that comes to its apex, thickened towards its axis, where built in two halves it
+    /// failed or came out wrong (decision 2818): <c>offset.cone-apex</c>, as nothing was found too large. It gives no size:
+    /// thinner may build, or may not.</summary>
+    internal static Diagnostic PointedRefused(Face face) =>
+        Diagnostic.Error(OffsetOperations.ConeApex,
+                         "The conical face comes to a point on its axis, and thickened towards its axis it couldn't be built, even "
+                         + "split in two halves along the cone. A thick cone can be made as one cone less another.")
+                  .WithShapes([face]);
+
     /// <summary>
     /// The error if the result of offsetting <paramref name="input"/>'s faces by <paramref name="distance"/>, <paramref name="result"/>, whose history <paramref name="images"/> gives, still
     /// holds a face that closes up whole short of that distance, or null. Such a face can only go, as a box's rounded edges go
@@ -219,7 +278,8 @@ internal static class OffsetLimits
             {
                 continue;
             }
-            if (images(face).Any(image => image.Type == ShapeType.Face && !image.IsSame(face) && result.AllFaces().Any(f => f.IsSame(image))))
+            if (images(face).Any(image => image.Type == ShapeType.Face && !image.IsSame(face) && !KeptAsItWas((Face)image, face)
+                                          && result.AllFaces().Any(f => f.IsSame(image))))
             {
                 string most = bend.Radius.ToString("G12", CultureInfo.CurrentCulture);
                 return Diagnostic.Error(OffsetOperations.TooLarge,
@@ -231,6 +291,381 @@ internal static class OffsetLimits
         }
         return null;
     }
+
+    // Where a mitre's reach can't be worked out from the faces' normals (four faces or more at a vertex, or three whose
+    // normals don't fix a point), the reach a mitre is allowed: an apex of half-angle 0.06 degrees, as an offset's (decision 1918)
+    private const double MitreFallback = 1000;
+
+    // Points along an edge between two faces at which their angle is read
+    private const int EdgeSamples = 9;
+
+    // Below this the cosine of half a mitre's angle, or the determinant of a corner's normals, doesn't fix the mitre's point
+    // well (a millionth: a mitre a million times the thickness); the fallback stands for it, so no allowance passes a thousand
+    // times the thickness unless the geometry proves it
+    private const double WellFixed = 1e-6;
+
+    /// <summary>
+    /// How far a thickening of <paramref name="input"/> (a face or shell) by <paramref name="thickness"/> can reach from it,
+    /// from its own geometry (decision 2709): the thickness with round joins, which stay within it; with mitred joins the
+    /// thickness times the largest of 1, 1 / sin(α) for each cone whose apex a face comes to (α its half-angle: the offset
+    /// cone's own tip), 1 / cos(φ / 2) along each edge between two faces whose normals are φ apart (the mitre of two faces,
+    /// read at points along the edge), and, at a vertex three faces meet at, the distance of the point the three offsets share,
+    /// per unit of thickness (the mitre of two where two of them are the same). Where four faces or more meet at a vertex, or
+    /// a mitre's point isn't well fixed (two faces folded nearly flat back, three normals nearly coplanar), a thousand is
+    /// allowed, as for an offset (<see cref="MitreFallback"/>), so nothing passes that unless the geometry proves it.
+    /// </summary>
+    internal static double ThickeningReach(Shape input, double thickness, JoinKind join)
+    {
+        double t = Math.Abs(thickness);
+        if (join == JoinKind.Arc)
+        {
+            return t;
+        }
+        double factor = 1;
+        var faces = input.AllFaces();
+        foreach (var (_, cone) in Apexes(input))
+        {
+            factor = Math.Max(factor, 1 / Math.Sin(Math.Abs(cone.SemiAngle)));
+        }
+        // Each edge with the faces either side of it, and each vertex with the faces it's on
+        var edgeFaces = new Dictionary<Shape, List<Face>>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+        var vertexFaces = new Dictionary<Shape, List<Face>>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+        foreach (Face face in faces)
+        {
+            foreach (Edge edge in face.AllEdges())
+            {
+                Add(edgeFaces, edge, face);
+            }
+            foreach (Vertex vertex in face.AllVertices())
+            {
+                Add(vertexFaces, vertex, face);
+            }
+        }
+        foreach (var (shape, beside) in edgeFaces)
+        {
+            Edge edge = (Edge)shape;
+            if (beside.Count != 2 || Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            Curve2D? one = Tool.CurveOnSurface(edge, beside[0], out double first, out double last);
+            Curve2D? two = Tool.CurveOnSurface(edge, beside[1], out _, out _);
+            if (one is null || two is null)
+            {
+                factor = Math.Max(factor, MitreFallback);
+                continue;
+            }
+            for (int k = 0; k < EdgeSamples; k++)
+            {
+                double at = first + (last - first) * k / (EdgeSamples - 1);
+                if (Normal(beside[0], one.Value(at)) is not { } n1 || Normal(beside[1], two.Value(at)) is not { } n2)
+                {
+                    continue;
+                }
+                // Two planes offset by t meet t / cos(φ/2) from where they met, φ the angle between their normals
+                double cosHalf = Math.Sqrt(Math.Max(0, (1 + n1.Dot(n2)) / 2));
+                // Where the faces fold back on each other so far that the mitre isn't well fixed, the fallback stands for it
+                factor = Math.Max(factor, cosHalf > WellFixed ? 1 / cosHalf : MitreFallback);
+            }
+        }
+        foreach (var (shape, on) in vertexFaces)
+        {
+            if (on.Count < 3)
+            {
+                continue;
+            }
+            Vertex vertex = (Vertex)shape;
+            factor = Math.Max(factor, on.Count == 3 ? Corner(vertex, on) : MitreFallback);
+        }
+        return t * factor;
+
+        static void Add(Dictionary<Shape, List<Face>> map, Shape key, Face face)
+        {
+            if (!map.TryGetValue(key, out List<Face>? list))
+            {
+                map[key] = list = [];
+            }
+            if (!list.Any(f => f.IsSame(face)))
+            {
+                list.Add(face);
+            }
+        }
+    }
+
+    // The distance, per unit of thickness, from a vertex to the point the offsets of the three faces it's on share: d with
+    // n_i · d = 1 for each face's normal there. Where two of the normals are the same (a face running on tangent into another
+    // at the end of their edge, as a fillet's does), the three offsets meet as the two planes do, at the mitre of two; where
+    // all three are, at the thickness. A vertex where a normal is undefined (a cone's apex), or whose normals don't fix a
+    // point well, gets the fallback
+    private static double Corner(Vertex vertex, List<Face> faces)
+    {
+        var n = new List<Vector3D>(3);
+        for (int i = 0; i < 3; i++)
+        {
+            if (Normal(faces[i], Tool.Parameters(vertex, faces[i])) is not { } normal)
+            {
+                return MitreFallback;
+            }
+            // The same normal twice adds no plane
+            if (!n.Any(m => m.Dot(normal) > 1 - Tolerances.Angular))
+            {
+                n.Add(normal);
+            }
+        }
+        if (n.Count == 1)
+        {
+            return 1;
+        }
+        if (n.Count == 2)
+        {
+            double cosHalf = Math.Sqrt(Math.Max(0, (1 + n[0].Dot(n[1])) / 2));
+            return cosHalf > WellFixed ? 1 / cosHalf : MitreFallback;
+        }
+        double det = n[0].Dot(n[1].Crossed(n[2]));
+        if (Math.Abs(det) < WellFixed)
+        {
+            return MitreFallback;
+        }
+        // Cramer's rule, the right-hand side all ones
+        Vector3D d = (n[1].Crossed(n[2]) + n[2].Crossed(n[0]) + n[0].Crossed(n[1])) / det;
+        return d.Magnitude;
+    }
+
+    // The face's outward normal (its orientation's) at a point of its parameters, unit length, or null where it is undefined
+    private static Vector3D? Normal(Face face, Point2D uv)
+    {
+        var surface = new FaceSurfaceAdaptor(face);
+        surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
+        Vector3D normal = du.Crossed(dv);
+        double length = normal.Magnitude;
+        if (length < 1e-12)
+        {
+            return null;
+        }
+        return normal * ((face.Orientation == Orientation.Reversed ? -1 : 1) / length);
+    }
+
+    /// <summary>The faces of <paramref name="shape"/> that are part of a cone and come to its apex (a vertex of the face
+    /// within its tolerance of it), each with its cone, placed.</summary>
+    internal static IEnumerable<(Face Face, Cone3D Cone)> Apexes(Shape shape)
+    {
+        foreach (Face face in shape.AllFaces())
+        {
+            var surface = new FaceSurfaceAdaptor(face);
+            if (surface.GetType() != SurfaceKind.Cone)
+            {
+                continue;
+            }
+            Cone3D cone = surface.Cone();
+            Point3D apex = cone.Apex;
+            if (face.AllVertices().Any(v => v.Point.DistanceTo(apex) <= Math.Max(Tolerances.Confusion, Tool.Tolerance(v))))
+            {
+                yield return (face, cone);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The faces of <paramref name="shape"/> (but <paramref name="openings"/>, which aren't offset) whose offset by
+    /// <paramref name="distance"/> with <paramref name="join"/> is cut or carried on at a point they come to, for the check of
+    /// faces crossing: a cone's apex (<see cref="Apexes"/>); a pole of any other surface whose offset goes towards its axis
+    /// there (<c>Offset.WayAtItsPoint</c>), where OCCT's offset is cut at the axis (review 3: a crater of revolution and a loft
+    /// to a point came out with faces crossing, past a check that looked at cones only); and, with mitred joins, one whose
+    /// offset goes away from its axis, where OCCT carries the face on to the axis along its own extension (review 4: a loft of
+    /// coaxial circles offset 0.3 mitred came out with faces crossing, on the base too). With round joins a pole read away is
+    /// capped by a sphere, proved right by the reading (a circle, the face not bending within the offset), and checking it
+    /// cost 17 to 33 s where the offset took 0.005 to 0.13 s (OCCT's checker on the round cap), so it isn't checked.
+    /// </summary>
+    internal static IEnumerable<Face> Pointed(Shape shape, double distance, JoinKind join, IReadOnlyCollection<Face> openings)
+    {
+        Face[] apexes = [.. Apexes(shape).Select(static a => a.Face)];
+        foreach (Face face in shape.AllFaces())
+        {
+            if (openings.Any(o => o.IsSame(face)))
+            {
+                continue;
+            }
+            if (apexes.Any(a => a.IsSame(face))
+                || (face.AllEdges().Any(static e => e.IsDegenerated)
+                    && global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance) is var way
+                    && (way == global::Kerf.Engine.Offsets.PointWay.Towards
+                        || (way == global::Kerf.Engine.Offsets.PointWay.Away && join != JoinKind.Arc))))
+            {
+                yield return face;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The refusal of offsetting <paramref name="shape"/>'s faces (but <paramref name="openings"/>) by
+    /// <paramref name="distance"/> where one comes to a point OCCT's offset can't be trusted across
+    /// (<c>Offset.WayAtItsPoint</c>, decision 2819): <c>offset.cone-apex</c>, naming the face and saying where the point is;
+    /// null where there's none. Either the way its offset goes there can't be read soundly, and OCCT would take a way by the
+    /// sign of the distance, which can be silently wrong; or the point isn't round enough (review 4): its offset isn't proved a
+    /// circle about an axis through it, or the face bends more tightly near it than the offset, and OCCT's cap or offset there
+    /// came out a valid solid of the wrong size.
+    /// </summary>
+    internal static Diagnostic? PointUnread(Shape shape, double distance, IReadOnlyCollection<Face> openings, string what)
+    {
+        foreach (Face face in shape.AllFaces())
+        {
+            if (openings.Any(o => o.IsSame(face)))
+            {
+                continue;
+            }
+            var way = global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance);
+            if (way is not (global::Kerf.Engine.Offsets.PointWay.Unread or global::Kerf.Engine.Offsets.PointWay.NotRound))
+            {
+                continue;
+            }
+            Edge? pole = face.AllEdges().FirstOrDefault(static e => e.IsDegenerated);
+            string where = pole is { } e && e.AllVertices() is { Length: > 0 } ends
+                ? $" at ({Number(ends[0].Point.X)}, {Number(ends[0].Point.Y)}, {Number(ends[0].Point.Z)})"
+                : "";
+            string why = way == global::Kerf.Engine.Offsets.PointWay.Unread
+                ? $"{what} couldn't be built: a face comes to a point{where}, and which way its offset goes there, "
+                  + "away from the axis it closes about or across it, can't be told for sure: the face turns over "
+                  + "near the point, leaves it along that axis, or has no single normal there. It is refused rather "
+                  + "than guessed, as the wrong way gives a solid of the wrong size."
+                : $"{what} couldn't be built: a face comes to a point{where} that isn't round enough for an offset "
+                  + "across it: the face isn't a cone or a surface of revolution about an axis through the point, or it "
+                  + "bends more tightly near the point than the offset. The offset there can't be made right, so it is "
+                  + "refused. A thick pointed shape can be made as one shape less another, as a thick cone is one cone "
+                  + "less another, or the point can be rounded or cut off first.";
+            return Diagnostic.Error(OffsetOperations.ConeApex, why).WithShapes([face]);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Kerf (decision 2895): the refusal of a mitred offset of <paramref name="shape"/> by <paramref name="distance"/> whose
+    /// straight mitre (the owner's decision 9: each face carried on along its tangent past its edge) can't be built exactly:
+    /// <c>offset.mitre-not-straight</c>, naming the face and edge; null where there is none, or the join isn't mitred. Where
+    /// two faces part at an edge (convex for an outward offset, concave for an inward one, not tangent), each is carried on
+    /// past it to meet the other's offset. The offset carries a face on past the bounds of its parameters, along each iso's
+    /// tangent there: that is the straight mitre where the edge lies on such a bound and the iso across it is square to it
+    /// (a surface of revolution's rim or meridian, a sector's side, a sphere's latitude), or where the face is straight
+    /// across the edge anyway (a cylinder's or cone's lines, a plane). Elsewhere (a sphere cut by an oblique plane, a
+    /// freeform face cut by a Boolean, a skewed spline's side) what lies between the edge and the bound is the face's own
+    /// curved continuation, OCCT's mitre, not the straight one: refused, not built wrong. Round joins build them. At an
+    /// opening's edge the wall is met by the opening's own face, which isn't offset: it is checked wherever its offset falls
+    /// short of that face, whichever the edge's type (decision 2899).
+    /// </summary>
+    internal static Diagnostic? NotStraight(Shape shape, double distance, JoinKind join, double tolerance,
+                                            IReadOnlyCollection<Face> openings, string what)
+    {
+        if (join != JoinKind.Intersection || distance == 0)
+        {
+            return null;
+        }
+        double tol = Math.Max(tolerance, global::Kerf.Engine.Foundation.Precision.Confusion());
+        double angle = 4 * Math.Asin(Math.Min(tol / (Math.Abs(distance * 0.5) + global::Kerf.Engine.Foundation.Precision.Confusion()), 1.0));
+        var analyse = new global::Kerf.Engine.Offsets.Analyse(shape, angle);
+        var parting = distance > 0 ? global::Kerf.Engine.Fillets.Data.TypeOfConcavity.Convex : global::Kerf.Engine.Fillets.Data.TypeOfConcavity.Concave;
+        foreach (Edge edge in shape.AllEdges())
+        {
+            if (edge.IsDegenerated)
+            {
+                continue;
+            }
+            var types = analyse.Type(edge);
+            Face[] ancestors = [.. analyse.Ancestors(edge).Select(static a => (Face)a)];
+            Face? opening = ancestors.Where(f => openings.Any(o => o.IsSame(f))).Select(static f => (Face?)f).FirstOrDefault();
+            // Decision 2899: at an opening's edge the wall beside it isn't met by another offset face but by the opening's own
+            // face, which stays where it is: the wall is carried on past its edge wherever its offset falls short of the
+            // opening, whichever the edge's type (an inward wall below a convex rim, review 1's MUST 2), and trimmed back
+            // within itself, nothing carried on, where its offset reaches past it
+            if (opening is null ? types.IsEmpty() || !types.Any(i => i.Type() == parting) : !FallsShort(edge, ancestors, opening.Value, distance))
+            {
+                continue;
+            }
+            foreach (Face face in ancestors)
+            {
+                if (openings.Any(o => o.IsSame(face)) || Tool.IsClosed(edge, face))
+                {
+                    continue;
+                }
+                if (!global::Kerf.Engine.Offsets.OffsetTool.CarriedOnStraight(face, edge, opening is not null))
+                {
+                    return Diagnostic.Error(OffsetOperations.MitreNotStraight,
+                        $"{what} couldn't be built with mitred joins: a face meets another at an edge across which it is "
+                        + "curved and where it can't be carried on straight, along its tangent, exactly: the edge doesn't run "
+                        + "along the face's own lines there. It is refused rather than carried on round its own curve. Round "
+                        + "joins build it.").WithShapes([face, edge]);
+                }
+            }
+        }
+        return null;
+    }
+
+    // Decision 2899: whether the offset by distance of a wall (the face of ancestors that isn't the opening) falls short of the
+    // opening at the edge between them anywhere along it, so the wall must be carried on past the edge to reach the opening's
+    // face: its edge moved along its outward normal n by distance goes inside the opening's face, d (n . m) < 0, m the
+    // opening's outward normal. Unread normals count as short
+    private static bool FallsShort(Edge edge, Face[] ancestors, Face opening, double distance)
+    {
+        foreach (Face wall in ancestors)
+        {
+            if (wall.IsSame(opening))
+            {
+                continue;
+            }
+            Curve2D? onWall = Tool.CurveOnSurface(edge, wall, out double first, out double last);
+            Curve2D? onOpening = Tool.CurveOnSurface(edge, opening, out double first2, out double last2);
+            if (onWall is null || onOpening is null)
+            {
+                return true;
+            }
+            const int samples = 9;
+            for (int k = 0; k < samples; k++)
+            {
+                double t = first + (last - first) * k / (samples - 1);
+                double t2 = first2 + (last2 - first2) * k / (samples - 1);
+                if (Normal(wall, onWall.Value(t)) is not { } n || Normal(opening, onOpening.Value(t2)) is not { } m)
+                {
+                    return true;
+                }
+                if (distance * n.Dot(m) < -1e-9)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The face of <paramref name="input"/> coming to a cone's apex that a thickening reaching past the input's box grown by
+    /// <paramref name="reach"/> passed it at, with the apex, or null if none did: the one whose axis lies most along the way
+    /// <paramref name="result"/>'s box goes past (a pointed cone's offset left open runs on along its axis); null where it
+    /// goes past along no cone's axis.
+    /// </summary>
+    internal static (Face Face, Point3D Point)? ApexPassed(Shape input, Shape result, double reach)
+    {
+        BoundingBox inputBox = input.BoundingBox(), resultBox = result.BoundingBox();
+        // How far past, along each axis, either side
+        Vector3D past = new(Math.Max(0, Math.Max(resultBox.Max.X - inputBox.Max.X, inputBox.Min.X - resultBox.Min.X) - reach),
+                            Math.Max(0, Math.Max(resultBox.Max.Y - inputBox.Max.Y, inputBox.Min.Y - resultBox.Min.Y) - reach),
+                            Math.Max(0, Math.Max(resultBox.Max.Z - inputBox.Max.Z, inputBox.Min.Z - resultBox.Min.Z) - reach));
+        (Face Face, Point3D Point)? best = null;
+        double along = -1;
+        foreach (var (face, cone) in Apexes(input))
+        {
+            var axis = new Vector3D(cone.Position.Direction);
+            double how = Math.Abs(axis.X) * past.X + Math.Abs(axis.Y) * past.Y + Math.Abs(axis.Z) * past.Z;
+            if (how > along)
+            {
+                (best, along) = ((face, cone.Apex), how);
+            }
+        }
+        // Where the result goes past along no cone's axis, no cone is to blame
+        return along > 0 ? best : null;
+    }
+
+    // A face a thick solid keeps as a wall, in the result as what stands for it (written into, as an edge given a pcurve): its
+    // history names it modified into that, but it is the face itself, on its own surface, not its offset
+    private static bool KeptAsItWas(Face image, Face face) =>
+        Tool.Surface(image, out Placement at) is { } surface && ReferenceEquals(surface, Tool.Surface(face, out Placement was)) && at.IsEqual(was);
 
     /// <summary>How far under the distance at which two faces meet a failure is still said to be theirs: a hundredth of it.</summary>
     private const double NearlyMeet = 0.01;
@@ -255,6 +690,20 @@ internal static class OffsetLimits
     /// </remarks>
     internal static Diagnostic? FacesMeet(Shape input, IReadOnlyCollection<Face> openings, double distance, string what, bool wall,
                                           CancellationToken cancellationToken)
+    {
+        try
+        {
+            return FacesMeetChecked(input, openings, distance, what, wall, cancellationToken);
+        }
+        catch (Kerf.Engine.Foundation.UndecidedPointException e)
+        {
+            // A point the check must classify that the classifier couldn't decide: it can't vouch for the offset (decision 2941)
+            return e.Diagnostic;
+        }
+    }
+
+    private static Diagnostic? FacesMeetChecked(Shape input, IReadOnlyCollection<Face> openings, double distance, string what, bool wall,
+                                                CancellationToken cancellationToken)
     {
         if (distance >= 0 || input.AllSolids().Length == 0)
         {
@@ -388,7 +837,9 @@ internal static class OffsetLimits
 
     // Whether the whole of the solid lies between a face's plane and the one parallel to it gap behind, within tolerance: then
     // past where they meet nothing of it is left. A straight edge's extremes are its vertices; a curved edge or face is held to
-    // its tight box's corners, which can only overstate it, so a curve that may reach past fails the test
+    // its tight box's corners. That box is the extremes a numerical search found (sampled, then refined: decisions 2851 and
+    // 2747), not a proved bound: it may understate a curve by the search's slack, and only so much of that as the two faces'
+    // tolerances allow is absorbed here, so a curve the search undershoots by more could pass where it reaches past
     private static bool Between(Shape input, Point3D onPlane, Direction3D outward, double gap, double tolerance)
     {
         var inward = new Vector3D(outward) * -1;
@@ -426,7 +877,8 @@ internal static class OffsetLimits
     {
         Vector3D inward = new Vector3D(outward) * -1;
         Point3D across = centre.Translated(inward * gap), halfway = centre.Translated(inward * (gap / 2));
-        return to.IsOnFace(across, tolerance) && input.ClassifyPoint(halfway, tolerance) == Containment.In;
+        return global::Kerf.Engine.Classification.KeptClassifiers.Decided(to, across, tolerance) == Containment.On
+            && global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, halfway, tolerance) == Containment.In;
     }
 
     // From a point to the nearest point of an axis
@@ -437,7 +889,7 @@ internal static class OffsetLimits
         return (axis * from.Dot(axis)) - from;
     }
 
-    private static string Number(double value) => value.ToString("G6", CultureInfo.CurrentCulture);
+    internal static string Number(double value) => value.ToString("G6", CultureInfo.CurrentCulture);
 
     private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 }

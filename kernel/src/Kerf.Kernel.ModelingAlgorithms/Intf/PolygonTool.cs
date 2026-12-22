@@ -198,7 +198,7 @@ internal class PolygonTool
         boxHypr2d.SetVoid();
         if (domain.IsWhole)
         {
-            boxHypr2d.SetWhole();
+            boxHypr2d.Open(BoxSides.Whole, BoxOpening.Unbounded);
             _nbSeg = 1;
             _beginOnCurve[0] = -global::Kerf.Engine.Foundation.Precision.Infinite();
             _endOnCurve[0] = global::Kerf.Engine.Foundation.Precision.Infinite();
@@ -456,7 +456,7 @@ internal class PolygonTool
         boxParab2d.SetVoid();
         if (domain.IsWhole)
         {
-            boxParab2d.SetWhole();
+            boxParab2d.Open(BoxSides.Whole, BoxOpening.Unbounded);
             _nbSeg = 1;
             _beginOnCurve[0] = -global::Kerf.Engine.Foundation.Precision.Infinite();
             _endOnCurve[0] = global::Kerf.Engine.Foundation.Precision.Infinite();
@@ -934,7 +934,7 @@ internal class PolygonTool
 
         if (domain.IsWhole)
         {
-            boxHypr.SetWhole();
+            boxHypr.Open(BoxSides.Whole, BoxOpening.Unbounded);
             _nbSeg = 1;
             // beginOnCurve[0]=-Precision::Infinite();
             // endOnCurve[0]=Precision::Infinite();
@@ -1430,7 +1430,7 @@ internal class PolygonTool
 
         if (domain.IsWhole)
         {
-            boxParab.SetWhole();
+            boxParab.Open(BoxSides.Whole, BoxOpening.Unbounded);
             _nbSeg = 1;
             _beginOnCurve[0] = -global::Kerf.Engine.Foundation.Precision.Infinite();
             _endOnCurve[0] = global::Kerf.Engine.Foundation.Precision.Infinite();

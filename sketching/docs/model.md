@@ -161,6 +161,43 @@ form is used: Swarf's slot, written with `Tangent("top", "right")` and its kin, 
 It still keeps the side drawn: if the solve meets it on the other side, the solve fails with `sketching.unsatisfied`
 naming it ([equations.md](equations.md)).
 
+## Copies: moved, turned and offset (Swarf's request 36)
+
+A **copy** is an ordinary entity held as an exact image of another by one constraint, so it takes part in the solve:
+what is held to a copy can move its original, and a dimension on a copy can set a pattern's spacing.
+
+| Kind | Method | Holds |
+|---|---|---|
+| Translated | `Translated(id, copy, original, step, k)` | every point of the copy at the same point of the original moved k times the vector of the line `step`, start to end; a radius (an ellipse's minor radius) the same |
+| Rotated | `Rotated(id, copy, original, center, degrees, k)` | every point turned k times the angle, counter-clockwise, about the point `center`; a radius the same |
+| Offset | `Offset(id, copy, original, distance, ends = Moved)` | a line parallel at the distance, a circle or arc concentric with its radius less the distance, to the left as the original runs |
+
+- **A copy adds no freedom.** The constraint has one equation for each of the copy's coordinates, and the copy's own
+  equations (an arc's equal radii, an elliptical arc's ends on its ellipse) are left out while it holds it, as they
+  follow from the original's ([equations.md](equations.md), "Copies"). Its rows are counted, named redundant or
+  conflicting as any constraint's are ([diagnostics.md](diagnostics.md)).
+- **Copies of one pattern share a step line**, `k` = 1, 2, …: the line's length and direction are the spacing, which
+  may be dimensioned (`Length`, `Angle`, `Horizontal`) or left to the solve, so dimensioning the last copy of a row from
+  the far edge sets the spacing. A copy of a copy is held to its original's place in turn. `k` is a whole number, not
+  0; negative goes the other way (or clockwise).
+- **Rotated's angle and Offset's distance are fixed values**: `WithValue(id, value)` changes them, the solve never does.
+  They aren't dimensions (not driven, not measured). A dimension on a copy that would need them to change is a conflict,
+  or a redundancy where it agrees, naming the image constraint. A solved angle or distance would need an unknown of the
+  sketch they could name: not yet.
+- **An offset's side**: positive to the left as the original runs, a line from its start to its end, a circle or arc
+  counter-clockwise (so a positive distance shrinks a circle or arc, and takes a counter-clockwise loop inwards);
+  negative to the right. **Its ends** (`SketchOffsetEnds`): `Moved` (the default), each the original's end moved along
+  its normal there, so copies of curves meeting smoothly (a slot's lines and arcs) meet with no constraint; or, for an
+  end that `Meets` (`StartMeets`, `EndMeets`, `BothMeet`), held only on the offset curve, free along it (one freedom), to
+  be joined to a neighbour's copy at a corner with `Coincident`. A circle has no ends.
+- **An offset of an arc or circle by its radius or more** would pass through its centre: the solve fails with
+  `sketching.degenerate`, its ids the offset, the copy and the original.
+- **Misuse** (an `ArgumentException`, when the constraint is added): a copy of another kind (a spline of another degree
+  or count of control points), the copy and original the same, a copy that is reference geometry or already held by
+  another image constraint, an original that is through copies a copy of the copy, `k` = 0, a step that isn't a line, a
+  centre that isn't a point, an offset of a point, an ellipse or a spline (neither offset is one), ends given a circle;
+  `Reference` of a copy.
+
 ## Dimensions
 
 | Kind | Method | Measures |
@@ -208,7 +245,9 @@ A success carries a `SketchSolution`:
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaxResidual`,
   `Iterations`;
-- `Issues`: what the solve reports about particular constraints or entities, with their ids;
+- `Issues`: what the solve reports, the result's `Diagnostics` again, the same list in the same order (warnings, then a
+  failure's error), each naming the constraints and entities it concerns in its `Ids` and carrying the numbers a program
+  needs in its `Values` (`SketchValues`);
 - `DegreesOfFreedom`, `IsFullyConstrained`, `FreeEntities`: how many ways the sketch can still move, and which entities
   and coordinates can ([diagnostics.md](diagnostics.md)). Rigid motions count: with nothing fixed, at least 3.
 
@@ -217,20 +256,26 @@ the solved numbers don't ([determinism.md](determinism.md)).
 
 ## What a solve reports: the `sketching.*` codes
 
-A failure's `Error` has one of these codes, a message naming the constraints or entities, and carries the last
-positions reached (`Result.TryGetInvalid`), whose `Issues` repeat the diagnostic with the ids. A success may carry
-warnings, in `Result.Diagnostics` and in `Issues`. No solve reports success for a sketch whose constraints don't hold
-(decision 1742). [diagnostics.md](diagnostics.md) gives the rules for each.
+A failure's `Error` has one of these codes, a message naming the constraints or entities, their ids as data in its
+`Ids` (Kerf's `Diagnostic.Ids`, the most concerned first), and carries the last positions reached
+(`Result.TryGetInvalid`). A success may carry warnings, in `Result.Diagnostics`. The solution's `Issues` are the same
+diagnostics. No solve reports success for a sketch whose constraints don't hold (decision 1742), and none names what
+it found only in words: every id and every number a program needs is data. [diagnostics.md](diagnostics.md) gives the
+rules for each, and which values each carries.
 
 | Code | What | From |
 |---|---|---|
-| `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict is certain: the furthest are named, with how far, and the fewest the solver can't meet together | 17A, 17B |
+| `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict is certain: the furthest are named, with how far; its ids are the constraints still unmet | 17A, 17B |
+| `sketching.suspected-conflict` | Beside `sketching.not-converged`, the fewest constraints the search found the solver can't meet together, no conflict among them certain (a warning; its ids are those constraints) | K4 |
+| `sketching.line-shrunk` | A line a parallel, perpendicular, collinear, angle, horizontal or vertical drawn more than 45° from holding reads, left under a quarter of its drawn length, with no `Length` of its own: met by shrinking rather than turning (a warning) | K4 |
+| `sketching.side-chosen` | A distance, or a tangency written as one, that keeps the side it was drawn on, drawn on neither (a point on the line it is to be a distance from, a circle's centre on the line it is to touch, points level for a vertical distance), with a distance that isn't zero: the solve chose the side (a warning) | K4 |
 | `sketching.unsatisfied` | Every equation holds but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint found at the opposite point, a point that must be within ends left beyond them, a tangency written at a shared point met on the other side from the one drawn (17E), a tangency of an ellipse and a curve with no point held on both (19D1) | 17A |
-| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, an arc whose ends meet, an ellipse of no major or minor radius (19D1), a spline whose first or last leg has no length (19D2) | 17A |
+| `sketching.degenerate` | The solved geometry has collapsed: an offset reaching its arc's or circle's centre (request 36), a line of no length, or a line an angle reads shrunk under 10⁻³ mm and a hundredth of its drawn length (K4), a circle or arc of no radius, an arc whose ends meet, an ellipse of no major or minor radius (19D1), a spline whose first or last leg has no length (19D2) | 17A |
 | `sketching.conflicting` | The smallest set of constraints found that can't all hold, named, the one that can't be met given the others first (an error) | 17B |
 | `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
 | `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |
 | `sketching.ambiguous` | Two tangencies touch a curve at the same point with no point held there (17E), or constraints only just hold together where curves touch or cross (17F): the positions there are less precise, and where curves cross the degrees of freedom and redundancy can't be judged for certain (a warning) | 17E, 17F |
+| `sketching.other-answer-near` | With `SketchSolveOptions.OtherAnswerWithin`, another answer may lie within that distance, or whether one does can't be judged (a warning) | request 24 |
 | `sketching.projection-degenerate` | Reference geometry whose projection degenerated: a straight edge seen end-on is a point, a circle or arc seen edge-on a line (a warning, from every solve of the sketch) | 19D3 |
 
 A sketch whose collapse comes from constraints that conflict (horizontal, vertical and at 80°, met by a line of no

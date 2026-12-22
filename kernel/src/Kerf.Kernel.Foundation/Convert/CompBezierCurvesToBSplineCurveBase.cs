@@ -27,7 +27,9 @@ internal interface ICompBezierCurvesTraits<PointType, TVecType>
 
     static abstract double SquareMagnitude(in TVecType v);
 
-    static abstract bool IsParallel(in TVecType v1, in TVecType v2, double angularTolerance);
+    /// <summary>True when the two point the same way within the angular tolerance: <c>|theV1.Angle(theV2)| &lt;= tol</c>,
+    /// upstream's 3270746444 (8.0.1's <c>IsParallel</c> took opposite tangents too).</summary>
+    static abstract bool IsSameSense(in TVecType v1, in TVecType v2, double angularTolerance);
 
     /// <summary><c>BSplCLib::IncreaseDegree(theNewDegree, thePoles, NoWeights(), theNewPoles, NoWeights())</c>.</summary>
     static abstract void IncreaseDegree(int newDegree, NCollection_Array1<PointType> poles,
@@ -43,8 +45,8 @@ internal readonly struct CompBezierCurvesTraits3d : ICompBezierCurvesTraits<Poin
 
     public static double SquareMagnitude(in Vector3D v) => v.SquareMagnitude;
 
-    public static bool IsParallel(in Vector3D v1, in Vector3D v2, double angularTolerance)
-        => v1.IsParallel(v2, angularTolerance);
+    public static bool IsSameSense(in Vector3D v1, in Vector3D v2, double angularTolerance)
+        => v1.AngleTo(v2) <= angularTolerance;
 
     public static void IncreaseDegree(int newDegree, NCollection_Array1<Point3D> poles,
                                       NCollection_Array1<Point3D> newPoles)
@@ -60,8 +62,8 @@ internal readonly struct CompBezierCurvesTraits2d : ICompBezierCurvesTraits<Poin
 
     public static double SquareMagnitude(in Vector2D v) => v.SquareMagnitude;
 
-    public static bool IsParallel(in Vector2D v1, in Vector2D v2, double angularTolerance)
-        => v1.IsParallel(v2, angularTolerance);
+    public static bool IsSameSense(in Vector2D v1, in Vector2D v2, double angularTolerance)
+        => Math.Abs(v1.AngleTo(v2)) <= angularTolerance;
 
     public static void IncreaseDegree(int newDegree, NCollection_Array1<Point2D> poles,
                                       NCollection_Array1<Point2D> newPoles)
@@ -163,10 +165,13 @@ internal class CompBezierCurvesToBSplineCurveBase<PointType, TVecType, Traits>
 
                 // Processing of the tangency between Bezier and the previous.
                 // This allows to guarantee at least a C1 continuity if the tangents are coherent.
+                // Kerf: upstream's 3270746444 (#1585): coherent means the same sense. 8.0.1 took opposite tangents
+                // too, so a cusp was joined as smooth (multiplicity degree - 1, the cusp's pole dropped) and the
+                // curve no longer reached it.
                 double d1 = Traits.SquareMagnitude(v1);
                 double d2 = Traits.SquareMagnitude(v2);
                 if (maxDegree > 1 && d1 > Constants.Resolution() && d2 > Constants.Resolution()
-                    && Traits.IsParallel(v1, v2, _angular))
+                    && Traits.IsSameSense(v1, v2, _angular))
                 {
                     double lambda = Math.Sqrt(d2 / d1);
                     if (Traits.Is3d)

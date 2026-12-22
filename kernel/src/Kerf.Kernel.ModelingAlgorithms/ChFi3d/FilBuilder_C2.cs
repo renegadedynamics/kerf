@@ -490,6 +490,7 @@ internal partial class FilBuilder
                         }
                     }
                     Surface? surfcoin = fil.InternalSurface();
+                    NoteFilling(fil);
                     _done = CompleteData(coin, surfcoin, hFaCo, pCurveOnFace, hFaPiv, pCurveOnPiv,
                                                             oFaCo, true, false, false, false, false);
                 }
@@ -692,10 +693,12 @@ internal partial class FilBuilder
                     {
                         break;
                     }
-                    else if (!ex.More())
-                    {
-                        throw new FailureException("TwoCorner : No common face to loop the contour");
-                    }
+                }
+                // Upstream 9065615d8f (#1710): checked once the search is over. Inside the loop, More() was always true, so the
+                // check never fired, and the corner went on with an edge not on the face (decision 2976)
+                if (!ex.More())
+                {
+                    throw new FailureException("TwoCorner : No common face to loop the contour");
                 }
                 Boundary? bsam = null, bdif = null, bfac = null;
                 Point2D ppopsam = sdsam.Interference(ifaopsam).PCurveOnSurf().Value(uintpcsam);
@@ -749,6 +752,7 @@ internal partial class FilBuilder
                 ConstrainedFilling fil = new(8, 20);
                 fil.Init(bsam, bdif, bfac, true);
                 Surface? surfcoin = fil.InternalSurface();
+                NoteFilling(fil);
                 Orientation osurfsam = sdsam.Orientation();
                 Curve2D? pcnul = null;
                 _done = CompleteData(coin, surfcoin, hsurfsam, pcsurfsam, hbrFopsam, pcnul, osurfsam, true, false, false, false,

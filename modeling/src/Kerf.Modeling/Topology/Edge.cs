@@ -22,6 +22,15 @@ public static partial class EdgeExtensions
             OneD.ConnectedEdges(self, parent, continuity);
 
         /// <summary>
+        /// Whether this edge and <paramref name="other"/> meet smoothly (Swarf's request 20): they share an end, and at each
+        /// end they share, they leave it in opposite directions, within <see cref="Constants.Tolerance"/> radians, so one runs
+        /// on into the other without a corner. Which way each edge runs doesn't matter. The tangent chain round a box's top
+        /// after its upright edges are filleted is the edges that meet smoothly one after another.
+        /// </summary>
+        /// <exception cref="ArgumentException">Either edge is empty, or they are the same edge.</exception>
+        public bool MeetsSmoothly(Edge other) => OneD.MeetsSmoothly(self, other);
+
+        /// <summary>
         /// The faces of <paramref name="parent"/> that meet at this edge. A moved copy of one of the parent's edges gets the
         /// faces in its own frame; an edge the parent doesn't contain has none.
         /// </summary>
@@ -29,9 +38,9 @@ public static partial class EdgeExtensions
         /// <exception cref="InvalidOperationException">The parent is empty.</exception>
         public ShapeList<Face> ConnectedFaces(Shape parent) => new(OneD.ConnectedFaces(self, parent));
 
-        /// <summary>The centre of the circle or ellipse the edge lies on.</summary>
-        /// <exception cref="InvalidOperationException">The edge is neither.</exception>
-        public Point3D ArcCenter
+        /// <summary>The centre of the circle or ellipse the edge lies on; null for an edge on any other curve.</summary>
+        /// <exception cref="InvalidOperationException">The edge is empty.</exception>
+        public Point3D? ArcCenter
         {
             get
             {
@@ -54,7 +63,7 @@ public static partial class EdgeExtensions
                         return loc;
                     }
                     default:
-                        throw new InvalidOperationException($"{type} has no arc center");
+                        return null;
                 }
             }
         }
@@ -87,7 +96,8 @@ public static partial class EdgeExtensions
                 var own = self.Length;
                 value = (forward ? position : own - position) / own;
             }
-            return (curve, curve.ParameterAtLength(length * value, curve.Range.Min), forward);
+            // A point by length the kernel can't give (measurement.length-past-end, decision 2988) is a failure that says so
+            return (curve, Failures.Doing(() => "the position along the edge", () => curve.ParameterAtLength(length * value, curve.Range.Min)), forward);
         }
 
         /// <summary>
@@ -135,7 +145,7 @@ public static partial class EdgeExtensions
                 self.TryGetCurve(out var curve, out _);
                 var pnt = point;
                 if (curve is null || !curve.TryProjectNearest(pnt, out var nearestPoint))
-                    throw new InvalidOperationException("The point can't be projected onto the edge's curve");
+                    throw Failures.Expected(DiagnosticCode.NotConverged, "The point couldn't be projected onto the edge's curve.", shapes: self);
                 projected = nearestPoint.Parameter;
             }
             {
@@ -166,7 +176,9 @@ public static partial class EdgeExtensions
                     }
                 }
             }
-            throw new InvalidOperationException("Unable to find parameter, Edge is too complex");
+            // A failure of the search on this curve, not misuse: said with the kernel's code for a search that didn't converge
+            throw Failures.Expected(DiagnosticCode.NotConverged, "No parameter was found for the point: the search along the edge didn't converge.",
+                                    shapes: self);
         }
 
         // ---- Edits ----
@@ -200,7 +212,14 @@ public static partial class EdgeExtensions
             {
                 self.TryGetCurve(out var curve, out _);
                 var range = new Interval(Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
-                trimmed = Failures.Get(Edge.FromCurve(curve!, range), () => "trim");
+                // A piece of a periodic curve spanning less of its parameter than the kernel resolves, the same
+                // position twice included, would be the whole curve: refused, saying how short (decision 2859). The
+                // kernel refuses the short ones too, but takes an empty range for the whole curve, as OCCT does
+                if (curve!.IsPeriodic && range.Max - range.Min < Tolerances.Parametric)
+                    throw Failures.Expected(ShapeFactory.PieceTooShort, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The piece of the edge to trim to spans {range.Max - range.Min:G3} of its curve's parameter, less than the {Tolerances.Parametric:G3} the kernel resolves: it can't be told from the whole curve."),
+                        shapes: self);
+                trimmed = Failures.Get(Edge.FromCurve(curve, range), () => "trim");
             }
             // Reverse it if necessary
             bool sameStart = (trimmed.PositionAt(0) - startPoint).Magnitude < Constants.Tolerance;
@@ -208,17 +227,32 @@ public static partial class EdgeExtensions
             return sameStart && sameDirection ? trimmed : trimmed.Reversed(reconstruct: true);
         }
 
-        /// <summary>A new edge of a given length starting at a position (a normalised parameter or a point on the edge).</summary>
+        /// <summary>
+        /// A new edge of a given length starting at a position (a normalised parameter or a point on the edge), along the
+        /// edge as it is oriented (back towards its start for a negative length). The piece must lie on the edge: a length
+        /// past what the edge has beyond <paramref name="start"/> is refused (<c>measurement.length-past-end</c>), as is
+        /// one past the whole edge, which a closed periodic edge may otherwise wrap round to (decision 2970).
+        /// </summary>
         public Edge TrimToLength(CurvePosition start, double length)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't trim empty edge");
             var startU = start.ToParam(self);
+            // A length past the edge's end gave the whole rest of a spline, shorter than asked, without a word (the
+            // kernel's search is held at a spline's end, which Kerf.Modeling's full round reads as the end, so the
+            // refusal is here and not in the kernel), and ran a line or an arc on past the edge (decisions 2987, 2970)
+            double edgeLength = self.Length;
+            bool wraps = self.IsClosed && self.TryGetCurve(out var own, out _) && own!.IsPeriodic;
+            double available = wraps ? edgeLength : edgeLength * (length >= 0 ? 1 - startU : startU);
+            if (!(Math.Abs(length) <= available + Math.Max(Constants.Tolerance, 1e-9 * edgeLength)))
+                throw Failures.Expected(global::Kerf.Measurement.MeasureOperations.LengthPastEnd, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The edge can't be trimmed to a length of {Math.Abs(length):G9} {(length >= 0 ? "on" : "back")} from {startU:G9} of the way along it: the edge is {edgeLength:G9} long, and only {Math.Max(available, 0):G9} of it lies that way."),
+                    shapes: self);
             self.TryGetCurve(out var curve, out _);
             // Walk along the curve the way the edge is oriented
             var paramStart = self.ParamAt(startU);
-            var paramEnd = curve!.ParameterAtLength(self.IsForward ? length : -length, paramStart);
-            var trimmedCurve = new TrimmedCurve3D(curve, Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
+            var paramEnd = Failures.Doing(() => "the edge trimmed to a length", () => curve!.ParameterAtLength(self.IsForward ? length : -length, paramStart));
+            var trimmedCurve = new TrimmedCurve3D(curve!, Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
             var edge = EdgeExtensions.FromCurve(trimmedCurve);
             return self.IsForward ? edge : edge.Reversed(reconstruct: true);
         }

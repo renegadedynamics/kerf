@@ -63,7 +63,26 @@ as a polish), or after 30 steps, or eight rejections in a row, where it is.
 in four or five steps (17A: six or seven); the arc drawn with radii 4 and 6 within 2 × 10⁻¹³ mm in seven steps (17A:
 seventeen, sixteen of them nearest-point steps converging linearly).
 
-`SketchSolution.Iterations` counts both phases' steps, accepted or not (and a drag's two, [dragging.md](dragging.md)).
+**3. A turned start, after a failure (batch K4).** An angle's row, |u|·sin(φ − θ) ([equations.md](equations.md)),
+falls as fast by shrinking u as by turning it, and a quarter turn from holding by shrinking alone, so from two lines drawn
+parallel and made `Perpendicular` the solve collapsed a line: the nearest way to meet the row, never what was asked. It
+failed as `sketching.degenerate` with the other line held level, even from a degree off parallel, and from exactly
+parallel the search then certified the perpendicular alone as a conflict, which it isn't (Swarf's request 18). So where
+the two phases end without every residual within the tolerance, or with a line collapsed ([diagnostics.md](diagnostics.md),
+"A line shrunk, and a line collapsed"), the solve runs again from the drawing with each parallel, perpendicular, collinear,
+angle or sweep row drawn more than 45° from holding (|sin(φ − θ)| > |cos(φ − θ)|), or whose line the failed solve
+collapsed, turned to hold: its first direction about its middle, keeping its length; failing that, its second. An angle or
+a sweep is turned to the angle asked, never its opposite; a parallel, perpendicular or collinear to the nearer of its two,
+and where they are as near (an L drawn straight) the choice is said, `sketching.side-chosen`. Tangencies keep the side
+drawn and aren't turned. Only the parts of the sketch holding a turned row (the rows connected to it through the
+variables they read) are solved again, each apart, the rest kept where the failed solve left them; and as a part's solve
+depends on its rows alone, the search for a conflict, which asks the same few rows in many subsets, solves each part
+once per solve. The first attempt whose residuals and checks all hold, with no line collapsed, is the solve; otherwise
+the drawing's failure stands. The search for a conflict solves its subsets the same way, so a set that only collapsed isn't taken for a
+conflict. A sketch that solves from its drawing never reaches this, and solves to the same bits as before.
+
+`SketchSolution.Iterations` counts both phases' steps, accepted or not (and a drag's two, [dragging.md](dragging.md)),
+and those of a turned start's solve with them.
 
 ## The linear algebra (unit 17C)
 

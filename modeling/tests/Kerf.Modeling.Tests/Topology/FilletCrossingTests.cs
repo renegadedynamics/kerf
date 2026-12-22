@@ -35,7 +35,7 @@ public class FilletCrossingTests
         // The shorthand throws the same, and the result carries the shape
         var thrown = Assert.Throws<ModelingException>(() => part.Fillet(5.5, [edges[0], edges[7]]));
         Assert.Equal(DiagnosticCode.InvalidResult, thrown.Diagnostics[0].Code);
-        Assert.True(ModelingDiagnostics.TryGetInvalid(thrown, out _));
+        Assert.True(thrown.TryGetInvalid(out _));
 
         // Below it the fillet is clean
         Assert.True(Fillet(part, [edges[0], edges[7]], 5).IsSuccess);
@@ -46,7 +46,7 @@ public class FilletCrossingTests
     {
         Part part = Issue1570();
         var edges = part.Edges();
-        double largest = part.MaxFillet([edges[0], edges[7]], tolerance: 0.5);
+        double largest = part.MaxFillet([edges[0], edges[7]], tolerance: 0.5).Value;
         Assert.InRange(largest, 4.6, 5.3);
         Assert.True(Fillet(part, [edges[0], edges[7]], largest).IsSuccess);
     }

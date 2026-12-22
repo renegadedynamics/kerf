@@ -53,7 +53,7 @@ public class ShapeFixFaceOracleTests(ITestOutputHelper output) : IDisposable
     }
 
     private static string Metadata(string theKey)
-        => typeof(ShapeFixFaceOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(ShapeFixFaceOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private string NewFile() => Path.Combine(myDirectory, $"s{myFileNumber++}.brep");
 

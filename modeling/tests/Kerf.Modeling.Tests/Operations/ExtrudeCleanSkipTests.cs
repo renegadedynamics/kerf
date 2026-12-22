@@ -334,11 +334,11 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
         Face face = new Rectangle(20, 10).Faces()[0];
         Part skipped = Extrude(face, 10).Value;
         Assert.NotEmpty(skipped.History!.ToHistory().Entries);
-        Assert.Equal(5, skipped.Faces(Select.New).Count);
+        Assert.Equal(5, skipped.Faces(Select.New).Value.Count);
 
         Face split = FaceOf(Arc(5, 0, 0, 5, -5, 0), Arc(-5, 0, 0, -5, 5, 0));
         Part cleaned = Extrude(split, 10).Value;
         Assert.NotEmpty(cleaned.History!.ToHistory().Entries);
-        Assert.Equal(cleaned.Faces().Count - 1, cleaned.Faces(Select.New).Count);
+        Assert.Equal(cleaned.Faces().Count - 1, cleaned.Faces(Select.New).Value.Count);
     }
 }

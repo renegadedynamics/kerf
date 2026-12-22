@@ -126,6 +126,13 @@ public static partial class ShellExtensions
             return (Shell)revolved.Shape;
         }
 
+        /// <summary>A shell swept through a sequence of profiles (wires) along a path, not closed into a solid.</summary>
+        public static Shell SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool isFrenet = false, SweepMode? binormal = null) =>
+            Failures.Doing(() => "multi-section sweep", () =>
+                TopoUtil.Downcast(SolidExtensions.SweepMultiCore(profiles, path, false, isFrenet, binormal)).TryAs(out Shell shell)
+                    ? shell
+                    : throw Failures.Expected(Sweeps.SweepFailed, "The multi-section sweep didn't make one shell."));
+
         /// <summary>A 1D profile swept along a 1D path.</summary>
         public static Shell Sweep(Shape profile, Shape path, Transition transition = Transition.Transformed)
         {
@@ -135,7 +142,7 @@ public static partial class ShellExtensions
             var options = new SweepOptions { MakeSolid = false, Transition = FaceExtensions.TransitionMode(transition) };
             var built = Failures.GetWarned(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
             var result = (Shell)built.Shape;
-            return SkipClean.Clean ? result.Clean() : result;
+            return result.Clean();
         }
 
         /// <summary>

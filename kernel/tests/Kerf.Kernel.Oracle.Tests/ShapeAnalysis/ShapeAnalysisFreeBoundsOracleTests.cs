@@ -47,7 +47,7 @@ public class ShapeAnalysisFreeBoundsOracleTests(ITestOutputHelper output) : IDis
     }
 
     private static string Metadata(string theKey)
-        => typeof(ShapeAnalysisFreeBoundsOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(ShapeAnalysisFreeBoundsOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private string NewFile() => Path.Combine(myDirectory, $"s{myFileNumber++}.brep");
 

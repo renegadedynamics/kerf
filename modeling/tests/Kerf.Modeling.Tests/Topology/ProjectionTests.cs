@@ -56,7 +56,7 @@ public class ProjectionTests
         var projection = Edge.MakeCircle(1, Plane.XY.Offset(-5)).ProjectToShape(Solid.MakeBox(1, 1, 1), new Vector3D(0, 0, 1));
         Check.AlmostEqual(new Point3D(1, 0, 0), projection[0].PositionAt(1), 5);
         Check.AlmostEqual(new Point3D(0, 1, 0), projection[0].PositionAt(0), 5);
-        Check.AlmostEqual(new Point3D(0, 0, 0), projection[0].ArcCenter, 5);
+        Check.AlmostEqual(new Point3D(0, 0, 0), projection[0].ArcCenter!.Value, 5);
     }
 
     /// <summary>Verify that the projected edge result is one edge - wire was cleaned.</summary>

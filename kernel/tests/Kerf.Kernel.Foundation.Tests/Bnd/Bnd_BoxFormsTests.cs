@@ -34,7 +34,7 @@ public class Bnd_BoxFormsTests
         Box aBox = Cube(0, 1);
         Assert.True(Box.Void().IsVoid);
         Assert.True(aBox.WithVoid().IsVoid);
-        Assert.True(aBox.WithWhole().IsWhole);
+        Assert.True(aBox.WithWhole(BoxOpening.Unbounded).IsWhole);
         Assert.Equal(0.5, aBox.WithGap(0.5).GetGap());
         Assert.Equal(-0.5, aBox.WithGap(0.5).GetXMin());
         Assert.Equal(0.25, aBox.Enlarged(0.25).GetGap());
@@ -44,12 +44,12 @@ public class Bnd_BoxFormsTests
         Assert.Equal(9.0, aBox.Added(new Point3D(9, 0, 0)).GetXMax());
         Assert.Equal(5.0, aBox.Added(Cube(2, 5)).GetYMax());
 
-        Assert.True(aBox.OpenedXmin().IsOpenXmin);
-        Assert.True(aBox.OpenedXmax().IsOpenXmax);
-        Assert.True(aBox.OpenedYmin().IsOpenYmin);
-        Assert.True(aBox.OpenedYmax().IsOpenYmax);
-        Assert.True(aBox.OpenedZmin().IsOpenZmin);
-        Assert.True(aBox.OpenedZmax().IsOpenZmax);
+        Assert.True(aBox.OpenedXmin(BoxOpening.Unbounded).IsOpenXmin);
+        Assert.True(aBox.OpenedXmax(BoxOpening.Unbounded).IsOpenXmax);
+        Assert.True(aBox.OpenedYmin(BoxOpening.Unbounded).IsOpenYmin);
+        Assert.True(aBox.OpenedYmax(BoxOpening.Unbounded).IsOpenYmax);
+        Assert.True(aBox.OpenedZmin(BoxOpening.Unbounded).IsOpenZmin);
+        Assert.True(aBox.OpenedZmax(BoxOpening.Unbounded).IsOpenZmax);
 
         // a point with a direction: the point, and the side the direction goes towards
         Box aFromPoint = Box.FromPoint(new Point3D(1, 2, 3), new Direction3D(1, 0, 0));
@@ -69,7 +69,7 @@ public class Bnd_BoxFormsTests
     [Fact]
     public void An_open_side_reads_as_infinite_and_its_corner_too()
     {
-        Box aBox = Cube(0, 1).OpenedXmin().OpenedYmax().OpenedZmax();
+        Box aBox = Cube(0, 1).OpenedXmin(BoxOpening.Unbounded).OpenedYmax(BoxOpening.Unbounded).OpenedZmax(BoxOpening.Unbounded);
         Assert.True(aBox.IsOpen);
         Assert.Equal(-Infinite, aBox.GetXMin());
         Assert.Equal(1.0, aBox.GetXMax());
@@ -95,14 +95,14 @@ public class Bnd_BoxFormsTests
         Assert.True(aPoint.IsThin(0.1));
         Assert.True(new Box().IsThin(0.1));
         Assert.True(new Box().IsXThin(0.1));
-        Assert.False(aPoint.OpenedXmin().IsXThin(0.1));
-        Assert.False(aPoint.OpenedXmax().IsXThin(0.1));
-        Assert.False(aPoint.OpenedYmin().IsYThin(0.1));
-        Assert.False(aPoint.OpenedYmax().IsYThin(0.1));
-        Assert.False(aPoint.OpenedZmin().IsZThin(0.1));
-        Assert.False(aPoint.OpenedZmax().IsZThin(0.1));
-        Assert.False(aPoint.OpenedZmax().IsThin(0.1));
-        Assert.False(new Box().WithWhole().IsXThin(0.1));
+        Assert.False(aPoint.OpenedXmin(BoxOpening.Unbounded).IsXThin(0.1));
+        Assert.False(aPoint.OpenedXmax(BoxOpening.Unbounded).IsXThin(0.1));
+        Assert.False(aPoint.OpenedYmin(BoxOpening.Unbounded).IsYThin(0.1));
+        Assert.False(aPoint.OpenedYmax(BoxOpening.Unbounded).IsYThin(0.1));
+        Assert.False(aPoint.OpenedZmin(BoxOpening.Unbounded).IsZThin(0.1));
+        Assert.False(aPoint.OpenedZmax(BoxOpening.Unbounded).IsZThin(0.1));
+        Assert.False(aPoint.OpenedZmax(BoxOpening.Unbounded).IsThin(0.1));
+        Assert.False(new Box().WithWhole(BoxOpening.Unbounded).IsXThin(0.1));
     }
 
     [Fact]
@@ -112,15 +112,15 @@ public class Bnd_BoxFormsTests
         Box aFar = Cube(5, 6);
         Assert.True(aBox.IsOut(aFar));
         Assert.True(aFar.IsOut(aBox));
-        Box aOpenedAll = aBox.OpenedXmax().OpenedYmax().OpenedZmax();
+        Box aOpenedAll = aBox.OpenedXmax(BoxOpening.Unbounded).OpenedYmax(BoxOpening.Unbounded).OpenedZmax(BoxOpening.Unbounded);
         Assert.False(aOpenedAll.IsOut(aFar));
         Assert.False(aFar.IsOut(aOpenedAll));
         // opened the other way, it stays out
-        Assert.True(aBox.OpenedXmin().OpenedYmin().OpenedZmin().IsOut(aFar));
-        Assert.True(aFar.IsOut(aBox.OpenedXmin().OpenedYmin().OpenedZmin()));
+        Assert.True(aBox.OpenedXmin(BoxOpening.Unbounded).OpenedYmin(BoxOpening.Unbounded).OpenedZmin(BoxOpening.Unbounded).IsOut(aFar));
+        Assert.True(aFar.IsOut(aBox.OpenedXmin(BoxOpening.Unbounded).OpenedYmin(BoxOpening.Unbounded).OpenedZmin(BoxOpening.Unbounded)));
 
-        Assert.False(new Box().WithWhole().IsOut(aFar));
-        Assert.False(aFar.IsOut(new Box().WithWhole()));
+        Assert.False(new Box().WithWhole(BoxOpening.Unbounded).IsOut(aFar));
+        Assert.False(aFar.IsOut(new Box().WithWhole(BoxOpening.Unbounded)));
         Assert.True(new Box().IsOut(aFar));
         Assert.True(aFar.IsOut(new Box()));
 
@@ -181,7 +181,7 @@ public class Bnd_BoxFormsTests
         Assert.True(aBox.IsOut(Along(5, -1, -1, 1, 1, 1)));
 
         Assert.True(new Box().IsOut(Along(0, 0, 0, 1, 0, 0)));
-        Assert.False(new Box().WithWhole().IsOut(Along(0, 0, 0, 1, 0, 0)));
+        Assert.False(new Box().WithWhole(BoxOpening.Unbounded).IsOut(Along(0, 0, 0, 1, 0, 0)));
     }
 
     [Fact]
@@ -191,16 +191,16 @@ public class Bnd_BoxFormsTests
         Plane3D Plane(double theZ) => new(new Point3D(0, 0, theZ), new Direction3D(0, 0, 1));
         Assert.False(aBox.IsOut(Plane(0.5)));
         Assert.True(aBox.IsOut(Plane(5)));
-        Assert.False(aBox.OpenedZmax().IsOut(Plane(5)));
+        Assert.False(aBox.OpenedZmax(BoxOpening.Unbounded).IsOut(Plane(5)));
         Assert.True(new Box().IsOut(Plane(0)));
-        Assert.False(new Box().WithWhole().IsOut(Plane(0)));
+        Assert.False(new Box().WithWhole(BoxOpening.Unbounded).IsOut(Plane(0)));
 
         Point3D aPast = new(5, 0.5, 0.5);
         Assert.True(aBox.IsOut(aPast));
-        Assert.False(aBox.OpenedXmax().IsOut(aPast));
-        Assert.True(aBox.OpenedXmin().IsOut(aPast));
+        Assert.False(aBox.OpenedXmax(BoxOpening.Unbounded).IsOut(aPast));
+        Assert.True(aBox.OpenedXmin(BoxOpening.Unbounded).IsOut(aPast));
         Assert.True(new Box().IsOut(aPast));
-        Assert.False(new Box().WithWhole().IsOut(aPast));
+        Assert.False(new Box().WithWhole(BoxOpening.Unbounded).IsOut(aPast));
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public class Bnd_BoxFormsTests
         Box2d aBox = Square(0, 1);
         Assert.True(Box2d.Void().IsVoid);
         Assert.True(aBox.WithVoid().IsVoid);
-        Assert.True(aBox.WithWhole().IsWhole);
+        Assert.True(aBox.WithWhole(BoxOpening.Unbounded).IsWhole);
         Assert.Equal(-0.5, aBox.WithGap(0.5).GetXMin());
         Assert.Equal(0.25, aBox.Enlarged(0.25).GetGap());
         Assert.Equal(3.0, aBox.Updated(-1, -2, 1, 3).GetYMax());
@@ -236,10 +236,10 @@ public class Bnd_BoxFormsTests
         Assert.Equal(9.0, aBox.Added(new Point2D(9, 0)).GetXMax());
         Assert.Equal(5.0, aBox.Added(Square(2, 5)).GetYMax());
 
-        Assert.True(aBox.OpenedXmin().IsOpenXmin);
-        Assert.True(aBox.OpenedXmax().IsOpenXmax);
-        Assert.True(aBox.OpenedYmin().IsOpenYmin);
-        Assert.True(aBox.OpenedYmax().IsOpenYmax);
+        Assert.True(aBox.OpenedXmin(BoxOpening.Unbounded).IsOpenXmin);
+        Assert.True(aBox.OpenedXmax(BoxOpening.Unbounded).IsOpenXmax);
+        Assert.True(aBox.OpenedYmin(BoxOpening.Unbounded).IsOpenYmin);
+        Assert.True(aBox.OpenedYmax(BoxOpening.Unbounded).IsOpenYmax);
 
         Box2d aFromPoint = Box2d.FromPoint(new Point2D(1, 2), new Direction2D(1, 0));
         Assert.True(aFromPoint.IsOpenXmax);
@@ -257,11 +257,11 @@ public class Bnd_BoxFormsTests
         // a quarter turn takes +x to +y, and +y to -x
         Transform2D aTurn = new Transform2D().WithRotation(new Point2D(0, 0), Math.PI / 2);
 
-        Assert.True(Square(0, 1).OpenedXmax().Transformed(aTurn).IsOpenYmax);
-        Assert.True(Square(0, 1).OpenedXmin().Transformed(aTurn).IsOpenYmin);
-        Assert.True(Square(0, 1).OpenedYmax().Transformed(aTurn).IsOpenXmin);
-        Assert.True(Square(0, 1).OpenedYmin().Transformed(aTurn).IsOpenXmax);
-        Assert.True(new Box2d().WithWhole().Transformed(aTurn).IsWhole);
+        Assert.True(Square(0, 1).OpenedXmax(BoxOpening.Unbounded).Transformed(aTurn).IsOpenYmax);
+        Assert.True(Square(0, 1).OpenedXmin(BoxOpening.Unbounded).Transformed(aTurn).IsOpenYmin);
+        Assert.True(Square(0, 1).OpenedYmax(BoxOpening.Unbounded).Transformed(aTurn).IsOpenXmin);
+        Assert.True(Square(0, 1).OpenedYmin(BoxOpening.Unbounded).Transformed(aTurn).IsOpenXmax);
+        Assert.True(new Box2d().WithWhole(BoxOpening.Unbounded).Transformed(aTurn).IsWhole);
         Assert.True(new Box2d().Transformed(aTurn).IsVoid);
 
         // turned closed, the corners land in [-1, 0] x [0, 1]
@@ -276,16 +276,16 @@ public class Bnd_BoxFormsTests
         Box2d aBox = Square(0, 1);
         Point2D aPast = new(5, 0.5);
         Assert.True(aBox.IsOut(aPast));
-        Assert.False(aBox.OpenedXmax().IsOut(aPast));
-        Assert.True(aBox.OpenedXmin().IsOut(aPast));
+        Assert.False(aBox.OpenedXmax(BoxOpening.Unbounded).IsOut(aPast));
+        Assert.True(aBox.OpenedXmin(BoxOpening.Unbounded).IsOut(aPast));
         Assert.True(new Box2d().IsOut(aPast));
-        Assert.False(new Box2d().WithWhole().IsOut(aPast));
+        Assert.False(new Box2d().WithWhole(BoxOpening.Unbounded).IsOut(aPast));
         Assert.True(aBox.Contains(new Point2D(0.5, 0.5)));
 
         Assert.False(aBox.IsOut(new Line2D(new Point2D(-5, 0.5), new Direction2D(1, 0))));
         Assert.True(aBox.IsOut(new Line2D(new Point2D(-5, 2), new Direction2D(1, 0))));
         Assert.True(new Box2d().IsOut(new Line2D(new Point2D(-5, 2), new Direction2D(1, 0))));
-        Assert.False(new Box2d().WithWhole().IsOut(new Line2D(new Point2D(-5, 2), new Direction2D(1, 0))));
+        Assert.False(new Box2d().WithWhole(BoxOpening.Unbounded).IsOut(new Line2D(new Point2D(-5, 2), new Direction2D(1, 0))));
 
         Assert.False(aBox.IsOut(new Point2D(-5, 0.5), new Point2D(5, 0.5)));
         Assert.True(aBox.IsOut(new Point2D(-5, 0.5), new Point2D(-1, 0.5)));
@@ -295,10 +295,10 @@ public class Bnd_BoxFormsTests
         Box2d aFar = Square(5, 6);
         Assert.True(aBox.IsOut(aFar));
         Assert.False(aBox.Intersects(aFar));
-        Assert.False(aBox.OpenedXmax().OpenedYmax().IsOut(aFar));
-        Assert.True(aBox.OpenedXmin().OpenedYmin().IsOut(aFar));
+        Assert.False(aBox.OpenedXmax(BoxOpening.Unbounded).OpenedYmax(BoxOpening.Unbounded).IsOut(aFar));
+        Assert.True(aBox.OpenedXmin(BoxOpening.Unbounded).OpenedYmin(BoxOpening.Unbounded).IsOut(aFar));
         Assert.True(new Box2d().IsOut(aFar));
-        Assert.False(new Box2d().WithWhole().IsOut(aFar));
+        Assert.False(new Box2d().WithWhole(BoxOpening.Unbounded).IsOut(aFar));
 
         Transform2D aMove = new Transform2D().WithTranslation(new Vector2D(5, 5));
         Assert.False(Square(5, 6).IsOut(aBox, aMove));

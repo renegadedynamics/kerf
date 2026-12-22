@@ -9,6 +9,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
+using Kerf.Meshing;
 using Kerf.Topology;
 
 namespace Kerf.Measurement;
@@ -32,10 +33,61 @@ public static class MeasureOperations
     public static DiagnosticCode DistanceFailed { get; } = new("measurement.distance-failed");
 
     /// <summary>
+    /// The code of a distance that isn't proved the least: <c>measurement.distance-unproven</c> (decision 2736), a warning
+    /// on the distance's result. The distance and its closest points are real (two points that far apart, one on each
+    /// shape), so the least distance is no greater; a face near enough to be nearer couldn't be searched to the end (its
+    /// surface's derivatives can't be bounded, an offset surface for one, or the search didn't settle within its budget),
+    /// and the least distance is at least the value <c>lower</c>. The value <c>found</c> is the distance returned. It is
+    /// also given, with <c>lower</c> 0, where a vertex of one shape within 0.001 of a solid's boundary couldn't be
+    /// classified in the solid, so the shapes may overlap (decision 2792).
+    /// </summary>
+    public static DiagnosticCode DistanceUnproven { get; } = new("measurement.distance-unproven");
+
+    /// <summary>
+    /// The code of a box held by a coarser enclosure: <c>measurement.box-fallback</c> (decision 2977), a warning
+    /// (the reason of the shapes' <c>CheckedBoundingBox</c>) where a face's surface couldn't be evaluated where the box's
+    /// search reads it (an offset whose normal isn't defined there), so the face is held by its loose box or the whole
+    /// space; its value <c>faces</c> counts them, 0 where the box isn't finite though no face fell back (decision 2679).
+    /// </summary>
+    public static DiagnosticCode BoxFallback { get; } = BoxFallbacks.Code;
+
+    /// <summary>
+    /// The code of a box's size or enclosure asked where it isn't known: <c>measurement.box-unknown</c> (decision 2679), the
+    /// error <see cref="ShapeBox.Box"/> and <see cref="ShapeBox.Enclosure"/> throw with (<see cref="Diagnostic.FromException"/>),
+    /// saying why.
+    /// </summary>
+    public static DiagnosticCode BoxUnknown { get; } = ShapeBox.UnknownCode;
+
+    /// <summary>
+    /// The code of a box measured from a mesh where the box asked fell back: <c>measurement.box-measured</c> (decision 2798),
+    /// the warning a <see cref="ShapeBoxKind.Measured"/> box carries as its <see cref="ShapeBox.Reason"/>, saying the
+    /// tolerance it is known to (its value <c>tolerance</c>), the faces measured (<c>faces</c>), whether the mesh's distance
+    /// from the surface is proven or bounded by sampling (<c>proven</c>, 1 or 0), and why the box asked fell back.
+    /// </summary>
+    public static DiagnosticCode BoxMeasured { get; } = ShapeBox.MeasuredCode;
+
+    /// <summary>
+    /// The code of a point by length that can't be given: <c>measurement.length-past-end</c> (decision 2988), the error
+    /// <c>ParameterAtLength</c> throws (an <see cref="InvalidOperationException"/>; <see cref="Diagnostic.FromException"/>)
+    /// where a length within the curve's range came back past its end, or one past its end came back within it because the
+    /// curve's extension turns back.
+    /// </summary>
+    public static DiagnosticCode LengthPastEnd { get; } = LengthPastEndException.Code;
+
+    /// <summary>
     /// The code of an area, volume or centre that couldn't be confirmed to the precision asked for:
     /// <c>measurement.unconfirmed</c> (decision 2460). The message names the face and why.
     /// </summary>
     public static DiagnosticCode Unconfirmed { get; } = new("measurement.unconfirmed");
+
+    /// <summary>
+    /// The code of a point the solid classifier couldn't decide is inside, outside or on a solid:
+    /// <c>measurement.classification-unknown</c> (decision 2941). Every line it tried touched a B-spline or Bézier face too
+    /// closely to prove where it crosses, or proving it took more work than a point is given. <c>ClassifyPoint</c> and
+    /// <c>Classify</c> say so as <see cref="Containment.Unknown"/>; the operations that classify points (Booleans, distances,
+    /// offsets, fillets) fail with this code, and so does <c>IsOnFace</c>'s result.
+    /// </summary>
+    public static DiagnosticCode ClassificationUnknown { get; } = new("measurement.classification-unknown");
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
@@ -82,7 +134,17 @@ public static class MeasureOperations
         /// <exception cref="ArithmeticException">The figure couldn't be confirmed to the tolerance (<see cref="Unconfirmed"/>,
         /// decision 2460).</exception>
         public MassProperties MassProperties(Dimension dimension, MassOptions? options = null)
-            => ToMassProperties(Integrate(NotNull(shape.AsShape()), dimension, options ?? Moments), dimension);
+        {
+            Shape s = NotNull(shape.AsShape());
+            // A mesh's, with its rounding's bound (decision 2807); one that bounds no volume throws, as an unconfirmed one does
+            if (dimension != Dimension.Length && MeshParts.Of(s) is { Meshes: [var mesh], Rest.IsNull: true, Problem: null })
+            {
+                Result<MassProperties> measured = mesh.Measure(dimension);
+                return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
+            }
+
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+        }
 
         /// <summary>
         /// <see cref="MassProperties"/> as a result: a failure with <see cref="Unconfirmed"/>, naming the face and why, where the
@@ -93,6 +155,25 @@ public static class MeasureOperations
         public Result<MassProperties> Measure(Dimension dimension, MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
+            // A mesh's measure carries what its checks turned round (decision 2807), alone or beside other shapes (2808)
+            if (dimension != Dimension.Length && MeshParts.Of(s) is { HasMesh: true } parts)
+            {
+                if (parts is { Meshes: [var alone], Rest.IsNull: true, Problem: null })
+                {
+                    return alone.Measure(dimension);
+                }
+
+                try
+                {
+                    MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+                    return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
+                }
+                catch (UnconfirmedMeasureException e)
+                {
+                    return Result<MassProperties>.Failure(e.Diagnostic);
+                }
+            }
+
             try
             {
                 return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
@@ -113,6 +194,19 @@ public static class MeasureOperations
         public BoundingBox BoundingBox(bool optimal = false, bool useTriangulation = false)
         {
             Shape s = NotNull(shape.AsShape());
+            // A mesh has nothing but its triangles to bound (decision 2807): its points' box, beside the rest's (2808); one
+            // that can't be taken apart from its shell is bounded with every triangulation read
+            MeshParts parts = MeshParts.Of(s);
+            if (parts.Problem is not null)
+            {
+                useTriangulation = true;
+            }
+            else if (parts.Meshes.Length > 0)
+            {
+                BoundingBox meshBox = parts.Meshes.Select(static m => m.Bounds).Aggregate(static (a, b) => a.Union(b));
+                return parts.Rest.IsNull ? meshBox : meshBox.Union(parts.Rest.BoundingBox(optimal, useTriangulation));
+            }
+
             var box = new Box();
             if (optimal)
             {
@@ -125,6 +219,26 @@ public static class MeasureOperations
 
             return ToBoundingBox(box);
         }
+
+        /// <summary>
+        /// <see cref="BoundingBox"/> as far as it is known (decision 2679): <see cref="ShapeBoxKind.Known"/>, only an
+        /// <see cref="ShapeBoxKind.Enclosure"/> where a face was held by a coarser enclosure than asked (decision 2977) or the
+        /// tight box isn't finite and the loose one is, or <see cref="ShapeBoxKind.Unknown"/> where no finite box is known to
+        /// hold it, with the reason (<see cref="BoxFallback"/>). Where the box asked falls back it is measured from a fine mesh
+        /// of the faces that fell back (decision 2798): <see cref="ShapeBoxKind.Measured"/>, a size to within its
+        /// <see cref="ShapeBox.Tolerance"/>, with the note <see cref="BoxMeasured"/>; where the mesh fails or can't keep to its
+        /// deflection it stays an enclosure or unknown. Its size where it is neither known nor measured throws
+        /// (<see cref="BoxUnknown"/>): an unknown box is never a figure.
+        /// </summary>
+        /// <remarks>
+        /// Worked out once for a frozen shape at a placement and kept with its geometry, safely between threads; reading it
+        /// reports nothing to any scope open (the reason is in the value, for every reader). Equal to <see cref="BoundingBox"/>,
+        /// to the bit, where it is known. Measuring meshes the faces that fell back, once or twice each, only where the box
+        /// asked falls back; a cancellation inside it keeps nothing.
+        /// </remarks>
+        /// <exception cref="ArgumentException">The shape is null.</exception>
+        public ShapeBox CheckedBoundingBox(bool optimal = false, bool useTriangulation = false) =>
+            ShapeBoxes.Of(NotNull(shape.AsShape()), optimal, useTriangulation);
 
         /// <summary>
         /// A box in the orientation that fits the shape (OCCT's <c>BRepBndLib::AddOBB</c>): from the shape's points
@@ -149,16 +263,33 @@ public static class MeasureOperations
         /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
         public Result<DistanceResult> Distance<TOther>(TOther other, DistanceOptions? options = null, CancellationToken cancellationToken = default)
             where TOther : struct, IShape<TOther>
-            => DistanceCore(NotNull(shape.AsShape()), NotNull(other.AsShape()), options ?? DistanceOptions.Default, cancellationToken);
+        {
+            Shape a = NotNull(shape.AsShape()), b = NotNull(other.AsShape());
+            // A mesh is the solid it bounds, as everywhere (decision 2809), or the distance fails saying why it bounds none
+            var warnings = new List<Diagnostic>();
+            Result<Shape> solidA = MeshSolids.Of(a, "The distance", warnings), solidB = MeshSolids.Of(b, "The distance", warnings);
+            if (!solidA.TryGetValue(out a) || !solidB.TryGetValue(out b))
+            {
+                return Result<DistanceResult>.Failure([.. (solidA.IsFailure ? solidA : solidB).Diagnostics]);
+            }
+
+            // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
+            Result<DistanceResult> found = InexactFits.Watched(() => DistanceCore(a, b, options ?? DistanceOptions.Default, cancellationToken));
+            return warnings.Count == 0 || !found.TryGetValue(out DistanceResult? value) ? found : Result<DistanceResult>.Success(value, [.. warnings, .. found.Diagnostics]);
+        }
 
         /// <summary>
         /// Where the line meets the shape's faces (OCCT's <c>BRepIntCurveSurface_Inter</c>), sorted along the line
         /// (by <see cref="LineHit.LineParameter"/>), each point inside a face or on its boundary.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or the line is a default one.</exception>
+        /// <exception cref="ArithmeticException">The shape holds a mesh that bounds no solid: a mesh is met where its solid
+        /// is (decision 2809), and the exception's <c>Diagnostic</c> is the mesh's (<c>mesh.open</c>, …), as an unconfirmed
+        /// measure's is.</exception>
         public ImmutableArray<LineHit> Intersect(in Line3D line, double tolerance = Tolerances.Confusion)
         {
-            Shape s = NotNull(shape.AsShape());
+            // A mesh is met where its solid's faces are (decision 2809), or this throws saying why it bounds none
+            Shape s = MeshSolids.OrThrow(NotNull(shape.AsShape()), "A line's crossings");
             Direction3D d = line.Direction;
             if (d.X == 0 && d.Y == 0 && d.Z == 0)
             {
@@ -182,10 +313,108 @@ public static class MeasureOperations
         /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>, its <c>IsOnAFace</c>): for faces and shells
         /// as well as solids.
         /// </summary>
+        /// <returns>
+        /// Whether it does, or where the classifier couldn't decide, a failure with <see cref="ClassificationUnknown"/> naming
+        /// the point and why (decision 2941): every line it tried touched a B-spline or Bézier face too closely to prove where
+        /// it crosses, or the proof's work for the point ran out. Never a guess.
+        /// </returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
-        public bool IsOnFace(Point3D point, double tolerance = Tolerances.Confusion) =>
-            KeptClassifiers.State(NotNull(shape.AsShape()), point, tolerance) == Containment.On;
+        public Result<bool> IsOnFace(Point3D point, double tolerance = Tolerances.Confusion)
+        {
+            Shape s = NotNull(shape.AsShape());
+            Result<Shape> solid = MeshSolids.Of(s, "Whether a point is on a face", []);
+            if (!solid.TryGetValue(out s))
+            {
+                return Result<bool>.Failure([.. solid.Diagnostics]);
+            }
+
+            try
+            {
+                return Result<bool>.Success(KeptClassifiers.Decided(s, point, tolerance) == Containment.On);
+            }
+            catch (UndecidedPointException undecided)
+            {
+                // An undecided point is a failure a caller should expect near curved faces, so it is a result, not a throw
+                return Result<bool>.Failure(undecided.Diagnostic);
+            }
+        }
+    }
+
+    extension(Edge edge)
+    {
+        /// <summary>
+        /// How far along the edge, from its vertex <paramref name="from"/> towards its other end, the point of its curve
+        /// nearest <paramref name="point"/> lies: the curve's own length between the two parameters, for any curve, not the
+        /// straight line between them. More than the edge's length where the point lies past the edge's far end (on the
+        /// curve carried on, or, past a bounded curve's end, by its distance from that end), less than nought where it lies
+        /// back past <paramref name="from"/>. Null where the edge has no curve or the curve can't be projected on. Used to
+        /// judge how much of an edge a 2D fillet or chamfer leaves, or how far it overruns it (decision 2884).
+        /// </summary>
+        /// <exception cref="ArgumentException">The edge or the vertex is null, or the vertex isn't one of the edge's.</exception>
+        public double? LengthAlong(Vertex from, Point3D point)
+        {
+            MakerOutcome.NotNull(edge, nameof(edge));
+            if (from.IsNull || !edge.AllVertices().Any(v => v.IsSame(from)))
+            {
+                throw new KernelArgumentException("The vertex isn't one of the edge's.", nameof(from));
+            }
+            if (!edge.TryGetCurve(out Curve3D? curve, out Interval range))
+            {
+                return null;
+            }
+            double start = edge.ParameterOf(from);
+            // Towards the far end: up the parameter from the range's start, down it from its end
+            double way = Math.Abs(start - range.Min) <= Math.Abs(start - range.Max) ? 1 : -1;
+            double far = way > 0 ? range.Max : range.Min;
+
+            // The nearest of the projections and, on a bounded curve, its two ends, which a point past the end projects on
+            // to no foot of
+            // Only OCCT's own failure to project is no foot; a bug in the port is let through, never taken as one
+            var candidates = new List<CurvePoint>(Geometry.GeometryOperations.ProjectOrFail(curve, point));
+            if (!curve.IsPeriodic)
+            {
+                foreach (double end in (double[])[curve.FirstParameter, curve.LastParameter])
+                {
+                    if (double.IsFinite(end))
+                    {
+                        Point3D at = curve.Evaluate(end);
+                        candidates.Add(new CurvePoint(end, at, at.DistanceTo(point)));
+                    }
+                }
+            }
+            if (candidates.Count == 0)
+            {
+                return null;
+            }
+            CurvePoint nearest = candidates.MinBy(static c => c.Distance);
+            double u = nearest.Parameter;
+            if (curve.IsPeriodic)
+            {
+                // The turn of the parameter nearest the edge's range, where a point a little past either end lies
+                double period = curve.Period;
+                double best = u, gap = double.MaxValue;
+                for (int k = -2; k <= 2; k++)
+                {
+                    double v = u + k * period;
+                    double g = v < range.Min ? range.Min - v : v > range.Max ? v - range.Max : 0;
+                    if (g < gap)
+                    {
+                        (best, gap) = (v, g);
+                    }
+                }
+                u = best;
+            }
+            double along = (u - start) * way >= 0 ? curve.LengthBetween(Math.Min(start, u), Math.Max(start, u))
+                                                  : -curve.LengthBetween(Math.Min(start, u), Math.Max(start, u));
+            // Past a bounded curve's end the point is off the curve: its distance from that end, beyond it
+            bool atEnd = !curve.IsPeriodic && (u == curve.FirstParameter || u == curve.LastParameter) && nearest.Distance > 0;
+            if (atEnd)
+            {
+                along += Math.Abs(u - far) <= Math.Abs(u - start) ? nearest.Distance : -nearest.Distance;
+            }
+            return along;
+        }
     }
 
     extension(Face face)
@@ -197,6 +426,11 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The face is null.</exception>
         public Containment Classify(Point2D parameters, double tolerance = Tolerances.Confusion)
         {
+            if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
+            {
+                throw new KernelArgumentException("The face has no surface, so no parameters: a face of triangles (a mesh) is classified as the solid it bounds, by ClassifyPoint.", nameof(face));
+            }
+
             var classifier = new FaceClassifier2D(NotNull(face.AsShape()).As<Face>(), tolerance);
             return classifier.Perform(parameters);
         }
@@ -223,7 +457,8 @@ public static class MeasureOperations
     {
         /// <summary>
         /// Whether <paramref name="point"/> is inside the solid, outside it, or on its boundary within
-        /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>).
+        /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>); <see cref="Containment.Unknown"/> where it
+        /// couldn't be decided (see <c>ClassifyPoint</c>).
         /// </summary>
         /// <exception cref="ArgumentException">The solid is null.</exception>
         public Containment Classify(Point3D point, double tolerance = Tolerances.Confusion) => solid.ClassifyPoint(point, tolerance);
@@ -237,9 +472,19 @@ public static class MeasureOperations
         /// <c>Classify</c> for any shape.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
+        /// <remarks>
+        /// A frozen shape's classifier is kept for the next point asked of it (unit 15C). The classifier reads the nearest
+        /// crossing of a line from the point with the shape's faces; where a face is a B-spline or Bézier surface, the
+        /// crossings nearer than the one that decided are proved from its poles (decision 2941), so a line grazing a thin
+        /// face (a thread's flank) can't miss one. Where no line it tries can be proved, or the proof's work for the point runs
+        /// out, the answer is <see cref="Containment.Unknown"/>, not a guess: the point may be too near a curved surface, or the
+        /// shape invalid (decision 2942).
+        /// </remarks>
+        /// <exception cref="ArithmeticException">The shape holds a mesh that bounds no solid: a mesh is classified as its
+        /// solid (decision 2809), and the exception's <c>Diagnostic</c> is the mesh's (<c>mesh.open</c>, …).</exception>
         public Containment ClassifyPoint(Point3D point, double tolerance = Tolerances.Confusion) =>
-            KeptClassifiers.State(NotNull(shape.AsShape()), point, tolerance);
+            // A mesh is classified as the solid it bounds (decision 2809), or this throws saying why it bounds none
+            KeptClassifiers.State(MeshSolids.OrThrow(NotNull(shape.AsShape()), "A point's classification"), point, tolerance);
     }
 
     // A centre and moments follow a face's mass less closely than the mass does: 4e-6 out on a cylinder at 1e-6, exact from 1e-8 (decision 1808)
@@ -247,7 +492,15 @@ public static class MeasureOperations
 
     private static Properties Integrate(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly = false)
     {
+        // A mesh's triangles are measured as they are, in closed form, never integrated (decision 2807); wherever a shape
+        // holds one, at any depth, it counts by them, the rest of the shape integrated beside it (decision 2808)
+        if (dimension != Dimension.Length && MeshParts.Of(shape) is { HasMesh: true } parts)
+        {
+            return parts.PropertiesOf(dimension, rest => Integrate(rest, dimension, options, massOnly));
+        }
+
         options ??= MassOptions.Default;
+        Shape measured = shape;
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options.ParallelVolumes);
         var props = new Properties();
         switch (dimension)
@@ -255,16 +508,19 @@ public static class MeasureOperations
             case Dimension.Length:
                 MassPropertiesBuilder.LinearProperties(shape, props, options.SkipShared, options.UseTriangulation, settled: true);
                 break;
-            case Dimension.Area when options.Tolerance > 0 && !options.UseTriangulation:
-                Confirmed(MassPropertiesBuilder.SurfaceProperties(shape, props, options.Tolerance, options.SkipShared, massOnly, closeGaps: true,
-                                                                  confirm: true), shape, dimension, options, massOnly);
+            case Dimension.Area when options.Tolerance > 0:
+                // A face that carries a mesh is measured on it with UseTriangulation; any other as the tolerance says (decision 2981)
+                props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
+                    MassPropertiesBuilder.SurfaceProperties(measured, p, tolerance, options.SkipShared, massOnly, closeGaps: true, confirm: true,
+                                                            useTriangulation: options.UseTriangulation));
                 break;
             case Dimension.Area:
                 MassPropertiesBuilder.SurfaceProperties(shape, props, options.SkipShared, options.UseTriangulation, closeGaps: true);
                 break;
-            case Dimension.Volume when options.Tolerance > 0 && !options.UseTriangulation:
-                Confirmed(MassPropertiesBuilder.VolumeProperties(shape, props, options.Tolerance, options.OnlyClosed, options.SkipShared, massOnly,
-                                                                 closeGaps: true, confirm: true), shape, dimension, options, massOnly);
+            case Dimension.Volume when options.Tolerance > 0:
+                props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
+                    MassPropertiesBuilder.VolumeProperties(measured, p, tolerance, options.OnlyClosed, options.SkipShared, massOnly, closeGaps: true, confirm: true,
+                                                           useTriangulation: options.UseTriangulation));
                 break;
             case Dimension.Volume:
                 MassPropertiesBuilder.VolumeProperties(shape, props, options.OnlyClosed, options.SkipShared, options.UseTriangulation, closeGaps: true);
@@ -276,6 +532,64 @@ public static class MeasureOperations
         return props;
     }
 
+    // How many times finer than asked the whole may be measured again (decision 2980): ten, a hundred, a thousand
+    private const int SettleLevels = 3;
+
+    /// <summary>
+    /// The measure to <paramref name="options"/>' tolerance of the whole (decision 2980), integrating with
+    /// <paramref name="integrate"/> at a tolerance and returning its error. Each face is confirmed to the tolerance of its own
+    /// figure (decision 2456), but faces' volumes about a point can cancel, and a face's figure near nought is confirmed against
+    /// the most it could be: the faces' doubts (each one's difference from the figure that confirmed it) can add up to more than
+    /// the tolerance of the whole (a loft crater's offset, 2.1e-6 at 1e-6). Kept where they add up to at most half the tolerance
+    /// of the whole (or 5e-10, where the tolerance is finer than 1e-9: faces are confirmed to 1e-10 at the finest); otherwise
+    /// measured again ten times finer, up to a thousand times, until they do, or a face can't be confirmed that fine. Then the
+    /// most settled is kept if its doubts are within the whole tolerance, or the whole is nought to the tolerance of its faces'
+    /// parts (given as it is); otherwise the measure is unconfirmed.
+    /// </summary>
+    private static Properties Settled(in Shape shape, Dimension dimension, MassOptions options, bool massOnly,
+                                      Func<Properties, double, double> integrate)
+    {
+        double target = 0.5 * Math.Max(options.Tolerance, 10 * MassPropertiesBuilder.ConfirmFloor), tolerance = options.Tolerance;
+        Properties? best = null;
+        for (int level = 0; level <= SettleLevels; level++, tolerance *= 0.1)
+        {
+            var props = new Properties();
+            try
+            {
+                Confirmed(integrate(props, tolerance), shape, dimension, options with { Tolerance = tolerance }, massOnly, name: best is null);
+            }
+            catch (UnconfirmedMeasureException) when (best is not null)
+            {
+                // A face that can't be confirmed finer than asked: the coarser figures stand as they are judged below
+                break;
+            }
+
+            if (props.Doubt <= target * Math.Abs(props.Mass()))
+            {
+                return props;
+            }
+
+            if (best is null || props.Doubt * Math.Abs(best.Mass()) < best.Doubt * Math.Abs(props.Mass()))
+            {
+                best = props;
+            }
+        }
+
+        // Not within half the tolerance: the most settled is kept where its doubts are within the whole tolerance, or where the
+        // whole comes to nought against its faces' parts (a loft between sections in one plane), its faces each right to the
+        // tolerance of theirs: nought within what they're known to, given as it is for the checks that ask whether it's nought
+        double whole = Math.Abs(best!.Mass());
+        if (best.Doubt <= 2 * target * whole
+            || (best.Doubt <= options.Tolerance * best.Parts && whole <= options.Tolerance * best.Parts))
+        {
+            return best;
+        }
+
+        string what = dimension == Dimension.Area ? "area" : "volume";
+        throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"The {what} couldn't be confirmed to {options.Tolerance:G3}: its faces' figures, each confirmed, could add up to {best.Doubt / whole:G3} of the whole, where the faces cancel or one is near nought.")));
+    }
+
     /// <summary>For tests: every confirmation on this thread fails, as where nothing confirms a face (decision 2460).</summary>
     [ThreadStatic]
     internal static bool s_confirmNothing;
@@ -284,11 +598,17 @@ public static class MeasureOperations
     // agree to the tolerance (decision 2456). Where no finer integration confirmed a face, or a face's boundary couldn't be
     // read, the error is infinite: a measure that isn't known to the precision asked for, said by measuring the faces one by
     // one to name the first such face (decision 2460)
-    private static void Confirmed(double error, in Shape shape, Dimension dimension, MassOptions options, bool massOnly)
+    private static void Confirmed(double error, in Shape shape, Dimension dimension, MassOptions options, bool massOnly, bool name = true)
     {
         if (!s_confirmNothing && error < global::Kerf.Engine.Foundation.Precision.Infinite())
         {
             return;
+        }
+
+        if (!name)
+        {
+            // Settled's finer levels: the coarser figures are judged instead, so the face needn't be found (decision 2980)
+            throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed, "A face couldn't be confirmed finer than asked."));
         }
 
         string what = dimension == Dimension.Area ? "area" : "volume";
@@ -341,7 +661,7 @@ public static class MeasureOperations
         }
     }
 
-    private static MassProperties ToMassProperties(Properties props, Dimension dimension)
+    internal static MassProperties ToMassProperties(Properties props, Dimension dimension)
     {
         double mass = props.Mass();
         Point3D centre = props.CentreOfMass();
@@ -380,6 +700,9 @@ public static class MeasureOperations
         return new BoundingBox(new Point3D(xMin, yMin, zMin), new Point3D(xMax, yMax, zMax));
     }
 
+    // The share of a distance its searches prove it to (PairNearest's; a point's from a face is proved closer)
+    private const double AllowanceShare = 1e-3;
+
     private static Result<DistanceResult> DistanceCore(in Shape a, in Shape b, DistanceOptions options, CancellationToken cancellationToken)
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
@@ -395,7 +718,7 @@ public static class MeasureOperations
         {
             calc.Perform(indicator.Start());
         }
-        catch (Exception e) when (Refusal.IsFailure(e))
+        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<DistanceResult>.Failure(OperationDiagnostics.FromException(e));
@@ -416,8 +739,65 @@ public static class MeasureOperations
                                                Kind(typeB), calc.SupportOnShape2(i), Parameters(calc, i, typeB, first: false)));
         }
 
-        return new DistanceResult { Value = calc.Value(), Solutions = solutions.MoveToImmutable(), IsInnerSolution = calc.InnerSolution() };
+        // Kerf (decision 2733): the solutions kept are those within the deflection of the least; the nearest first, so that
+        // the first pair's points are the value's (a vertex 5.7e-8 from a point on its edge came first, the value 0)
+        var ordered = solutions.MoveToImmutable().OrderBy(s => s.OnA.DistanceTo(s.OnB)).ToImmutableArray();
+
+        // Kerf (decision 2727): the searches prove the least to within the deflection or a thousandth of the distance; the
+        // allowance is what they did prove (decision 2795): the deflection where every pair near enough was settled in
+        // closed form, as far below the value as a search's proof or an unproved bound reaches otherwise, never more than
+        // the share, past which the warning below says what was proved
+        double tolerance = Math.Max(options.Deflection, Tolerances.Confusion);
+        double share = Math.Max(tolerance, AllowanceShare * calc.Value());
+        double floor = Math.Min(calc.ProvedFloor, calc.UnprovenBelow);
+        double allowance = double.IsFinite(floor) ? Math.Min(share, Math.Max(tolerance, calc.Value() - floor)) : tolerance;
+        // Kerf (decision 2949): a face's own boundary, its pcurves' points, may be nearer than its edges' curves, which are
+        // measured in its place, by as much as they are apart, for any shapes with faces. The pair of edges found is proved
+        // only to its own proof, so the value may be above the truth by that proof and both shapes' gaps: they are added,
+        // past the share's cap, which is the proof's alone
+        if (!calc.InnerSolution())
+        {
+            allowance += calc.BoundaryGap;
+        }
+
+        // Kerf (decision 2795, the review's nit): a vertex inside a solid by no more than the classifier's margin (the
+        // model's tolerance, or an edge's or vertex's own, within which the point is on it) reads as its distance to the
+        // boundary, up to about that margin, where 0 is right: the allowance covers it, twice over, wherever a solid was
+        // classified against and no point was found inside. Twice the model's tolerance always; an edge's or vertex's own
+        // only where it could have done it (decisions 2751 and 2949: near such a vertex, and at least half the value)
+        if (!calc.InnerSolution() && (IsSolid(a) || IsSolid(b)))
+        {
+            allowance = Math.Max(allowance, 2 * Math.Max(Tolerances.Confusion, calc.ClassifierMargin));
+        }
+        var result = new DistanceResult
+        {
+            Value = calc.Value(), Solutions = ordered, IsInnerSolution = calc.InnerSolution(), Allowance = allowance,
+        };
+
+        // Kerf (decision 2792): a vertex near a solid's boundary that couldn't be classified may be inside, the distance 0.
+        // A value within the model's tolerance is 0 already, as near as a distance is known
+        if (!result.IsInnerSolution && calc.InsideUndecided && result.Value > Tolerances.Confusion)
+        {
+            var warning = Diagnostic.Warning(DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The distance {result.Value:G6} isn't proved: a vertex of one shape lies within 0.001 of a solid's boundary and whether it is inside couldn't be decided, so the shapes may overlap and the distance may be 0."))
+                .WithValue("found", result.Value).WithValue("lower", 0.0);
+            return Result<DistanceResult>.Success(result, [warning]);
+        }
+
+        // Kerf (decision 2736): a face searched only so far leaves the value unproved by what it left
+        if (!result.IsInnerSolution && calc.UnprovenBelow < result.Value - share)
+        {
+            double lower = calc.UnprovenBelow;
+            var warning = Diagnostic.Warning(DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The distance {result.Value:G6} isn't proved the least: a face couldn't be searched to the end for a nearer point, and the least distance may be as low as {lower:G6}."))
+                .WithValue("found", result.Value).WithValue("lower", lower);
+            return Result<DistanceResult>.Success(result, [warning]);
+        }
+
+        return result;
     }
+
+    private static bool IsSolid(in Shape s) => s.Type is ShapeType.Solid or ShapeType.CompSolid;
 
     private static SupportKind Kind(SupportType type) => type switch
     {
@@ -451,3 +831,38 @@ public static class MeasureOperations
     private static Shape NotNull(Shape shape, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(shape))] string? name = null)
         => shape.IsNull ? throw new KernelArgumentException("The shape is null.", name) : shape;
 }
+
+/// <summary>
+/// A shape as the queries that read solids take it (decision 2809): each mesh in it the solid it bounds, or a failure
+/// naming why one bounds none and where to see it made (<c>TriangleMesh.ToSolid</c>, the modelling layer's
+/// <c>Operations.MeshToSolid</c>).
+/// </summary>
+internal static class MeshSolids
+{
+    public static Result<Shape> Of(Shape shape, string what, List<Diagnostic> warnings)
+    {
+        if (shape.IsNull || !TriangleMesh.HasMeshOnlyFace(shape))
+        {
+            return shape;
+        }
+
+        Result<Shape> solid = MeshParts.SolidOf(shape);
+        if (!solid.TryGetValue(out Shape made))
+        {
+            return Result<Shape>.Failure([.. solid.Diagnostics.Select(d => d.IsError ? d with
+            {
+                Message = $"{what} of a mesh is the solid's it bounds, and it bounds none: {d.Message} (TriangleMesh.ToSolid, Operations.MeshToSolid in the modelling layer, say the same.)",
+            } : d)]);
+        }
+
+        warnings.AddRange(solid.Diagnostics);
+        return made;
+    }
+
+    public static Shape OrThrow(Shape shape, string what)
+    {
+        Result<Shape> solid = Of(shape, what, []);
+        return solid.TryGetValue(out Shape made) ? made : throw new UnconfirmedMeasureException(solid.Diagnostics.First(d => d.IsError));
+    }
+}
+

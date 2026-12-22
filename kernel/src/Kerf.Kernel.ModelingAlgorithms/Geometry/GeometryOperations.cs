@@ -36,6 +36,15 @@ public static partial class GeometryOperations
     /// <summary>The curve couldn't be converted: <c>geometry.conversion-failed</c>.</summary>
     public static DiagnosticCode ConversionFailed { get; } = new("geometry.conversion-failed");
 
+    /// <summary>
+    /// No approximation of the curve within the tolerance was found, checked densely, even piece by piece:
+    /// <c>geometry.conversion-inexact</c>, with the largest distance found as its value <c>largest</c> and the tolerance
+    /// as <c>tolerance</c>. Also a warning on an operation's result where the engine kept an approximation further off than
+    /// its tolerance with no exact form to fall back on (an offset curve's or surface's B-spline in healing, a loft or a
+    /// sweep), the worst's figures as the same values (decision 2793).
+    /// </summary>
+    public static DiagnosticCode ConversionInexact { get; } = new("geometry.conversion-inexact");
+
     /// <summary>The intersection couldn't be computed: <c>geometry.intersection-failed</c>.</summary>
     public static DiagnosticCode IntersectionFailed { get; } = new("geometry.intersection-failed");
 
@@ -227,6 +236,30 @@ public static partial class GeometryOperations
 
     // --- Conversion, projection and intersection of curves
 
+    /// <summary>
+    /// The points of the curve nearest to <paramref name="point"/>, nearest first, as <c>Project</c> gives them, but
+    /// empty only where OCCT's projection fails: a bug in the port (an exception that isn't OCCT's) is let through rather
+    /// than taken as no foot, for callers that must tell the two apart (the 2D fillet's measures, decision 2884, round 9).
+    /// </summary>
+    internal static ImmutableArray<CurvePoint> ProjectOrFail(Curve3D curve, Point3D point)
+    {
+        try
+        {
+            var projection = new ProjectPointOnCurve(point, curve);
+            var points = ImmutableArray.CreateBuilder<CurvePoint>(projection.NbPoints());
+            for (int i = 1; i <= projection.NbPoints(); i++)
+            {
+                points.Add(new CurvePoint(projection.Parameter(i), projection.Point(i), projection.Distance(i)));
+            }
+            // Stable, so of equally near points the first OCCT found comes first, as its LowerDistance picks it
+            return [.. points.OrderBy(static p => p.Distance)];
+        }
+        catch (Exception e) when (Refusal.IsFailure(e))
+        {
+            return [];
+        }
+    }
+
     extension(Curve3D curve)
     {
         /// <summary>
@@ -242,6 +275,15 @@ public static partial class GeometryOperations
         }
 
         /// <summary>The curve as a B-spline: exactly where OCCT can, else approximated within the options.</summary>
+        /// <remarks>
+        /// An approximation keeps the curve's parameter, and is checked against the curve at the same parameter at points
+        /// spread densely along each of its spans and the curve's own. Where the whole curve's doesn't come within the
+        /// tolerance (OCCT's approximation of a long offset curve can run out of segments and stop short of it, saying
+        /// nothing), the curve is approximated piece by piece, between its own breaks of continuity and then halves of
+        /// those, and the pieces joined, each as smooth to the next as the approximation's continuity, or the curve
+        /// itself at that point, allows. Where even that doesn't come within the tolerance, the conversion fails with
+        /// <see cref="ConversionInexact"/>, never returning a curve further off than asked.
+        /// </remarks>
         public Result<BSplineCurve3D> ToBSpline(ConversionOptions? options = null)
         {
             KernelArgumentNullException.ThrowIfNull(curve);
@@ -251,23 +293,36 @@ public static partial class GeometryOperations
             {
                 if (!options.ForceApproximation)
                 {
+                    // Kerf (decision 2797): GeomConvert's conversion is exact but for an offset curve, which it
+                    // approximates within a fixed 1e-4 and keeps, reporting where it misses: a conversion that reported
+                    // anything isn't exact, and is approximated within the tolerance asked below
+                    using InexactFits.Scope inexact = InexactFits.Watch();
                     try
                     {
-                        return GeomConvert.CurveToBSplineCurve(source);
+                        if (!IsOffset(source))
+                        {
+                            BSplineCurve3D converted = GeomConvert.CurveToBSplineCurve(source, options.Parametrization switch
+                            {
+                                ConicParametrization.QuasiAngular => ParameterisationType.QuasiAngular,
+                                ConicParametrization.RationalC1 => ParameterisationType.RationalC1,
+                                _ => ParameterisationType.TgtThetaOver2,
+                            });
+                            if (inexact.Recorded.Count == 0)
+                            {
+                                return converted;
+                            }
+                        }
                     }
                     catch (Exception caught) when (Refusal.IsFailure(caught))
                     {
-                        // Not convertible exactly (an offset curve, an untrimmed line): approximate
+                        // Not convertible exactly (an untrimmed line): approximate
                     }
                 }
                 if (source.Range.IsInfinite)
                 {
                     return Result<BSplineCurve3D>.Failure(Diagnostic.Error(ConversionFailed, "An unbounded curve can't be converted to a B-spline."));
                 }
-                var approx = new ApproxCurve(source, options.Tolerance, options.Continuity, options.MaxSegments, options.MaxDegree);
-                return approx.HasResult && approx.Curve() is { } result
-                    ? result
-                    : Result<BSplineCurve3D>.Failure(Diagnostic.Error(ConversionFailed, $"The curve couldn't be approximated within {options.Tolerance}."));
+                return CheckedApproximation.Of(source, options);
             });
         }
 
@@ -289,16 +344,9 @@ public static partial class GeometryOperations
             KernelArgumentNullException.ThrowIfNull(curve);
             try
             {
-                var projection = new ProjectPointOnCurve(point, curve);
-                var points = ImmutableArray.CreateBuilder<CurvePoint>(projection.NbPoints());
-                for (int i = 1; i <= projection.NbPoints(); i++)
-                {
-                    points.Add(new CurvePoint(projection.Parameter(i), projection.Point(i), projection.Distance(i)));
-                }
-                // Stable, so of equally near points the first OCCT found comes first, as its LowerDistance picks it
-                return [.. points.OrderBy(static p => p.Distance)];
+                return ProjectOrFail(curve, point);
             }
-            catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+            catch (Exception e) when (ModelAlgo.IsCaughtFailure(e))
             {
                 return [];
             }
@@ -494,6 +542,9 @@ public static partial class GeometryOperations
         }
     }
 
+    // Kerf (decision 2797): an offset curve, or one trimmed from one, which has no exact B-spline
+    private static bool IsOffset(Curve3D curve) => (curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve) is OffsetCurve3D;
+
     private static void CheckDegrees(ApproximationOptions options)
     {
         KernelArgumentOutOfRangeException.ThrowIfLessThan(options.MinDegree, 1, nameof(options));
@@ -534,7 +585,8 @@ public static partial class GeometryOperations
     {
         try
         {
-            return run();
+            // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
+            return InexactFits.Watched(run);
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {

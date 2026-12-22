@@ -230,7 +230,12 @@ public static partial class WireExtensions
             return (Wire)TopoUtil.Downcast(fixedShape);
         }
 
-        /// <summary>This wire joined to another.</summary>
+        /// <summary>
+        /// This wire joined to another: this wire's edges, then the other's, each added in turn, so each must meet the wire
+        /// so far (the kernel's <c>Wire.FromEdges</c>). For edges in any order, use <c>Wire.Make</c>.
+        /// </summary>
+        /// <exception cref="ModelingException">An edge doesn't meet the wire so far: the kernel's
+        /// <c>construction.disconnected-wire</c>, naming the edge by its index in the two wires' edges together.</exception>
         public Wire Stitch(Wire other)
         {
             if (self.IsEmpty || other.IsEmpty)
@@ -295,7 +300,10 @@ public static partial class WireExtensions
                 {
                     var u0 = (Math.Max(startLen, edgeStart) - edgeStart) / edgeLen;
                     var u1 = (Math.Min(endLen, edgeEnd) - edgeStart) / edgeLen;
-                    if (Math.Abs(u1 - u0) > Constants.Tolerance)
+                    // A piece is left out only where it is shorter than the tolerance, so the wire still ends within it
+                    // of where it was asked to: by position along the edge, a piece of a long edge left out was up to
+                    // the tolerance times its length (decision 2859)
+                    if (Math.Abs(u1 - u0) * edgeLen > Constants.Tolerance)
                         trimmed.Add(edge.Trim(u0, u1));
                 }
             }
@@ -476,6 +484,8 @@ public static partial class WireExtensions
         /// A wire of edges. With <paramref name="sequenced"/> the edges are first put in order, the end of each at the start
         /// of the next (which is slow).
         /// </summary>
+        /// <exception cref="ModelingException">The edges don't join end to end (<see cref="ModelingDiagnostics.PathNotJoined"/>,
+        /// carrying them).</exception>
         public static Wire Make(IEnumerable<Edge> edges, bool sequenced = false) => WireExtensions.MakeWireOrNull(edges, sequenced) ?? default;
     }
 
@@ -487,7 +497,7 @@ public static partial class WireExtensions
     }
 
     /// <summary>An OCCT wire of edges, put in order first with <paramref name="sequenced"/>.</summary>
-    /// <exception cref="ArgumentException">The edges are disconnected.</exception>
+    /// <exception cref="ModelingException">The edges don't join end to end (<see cref="ModelingDiagnostics.PathNotJoined"/>).</exception>
     /// <exception cref="InvalidOperationException">The wire is empty.</exception>
     internal static Wire MakeWire(IEnumerable<Edge> edges, bool sequenced = false)
     {
@@ -517,7 +527,10 @@ public static partial class WireExtensions
                 case "construction.empty-wire":
                     throw new InvalidOperationException("Wire is empty");
                 case "construction.disconnected-wire":
-                    throw new ArgumentException("Edges are disconnected");
+                    // Edges a caller drew that don't meet: the geometry's failure, said once here for every operation that
+                    // joins edges (a sweep's path, a curve's offset, Wire.Make itself)
+                    throw Failures.Expected(ModelingDiagnostics.PathNotJoined, "The edges don't join end to end into one wire.",
+                                            made.Diagnostics, shapes: [.. list.Select(e => (Shape)e)]);
             }
             Failures.Get(made, () => "wire");
         }

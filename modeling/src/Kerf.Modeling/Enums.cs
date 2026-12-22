@@ -253,20 +253,43 @@ public enum ReliefType
     ConstantWidth,
 }
 
-/// <summary>How much of a shape a selector returns.</summary>
+/// <summary>Which sub-shapes of an object to pick by the record of the operation that made it.</summary>
 /// <remarks>
-/// <see cref="Last"/> and <see cref="New"/> read the record of the operation that made the shape
-/// (<see cref="ModelShape.History"/>). Asked of a shape with none, they select nothing and raise the warning
-/// <see cref="ModelingDiagnostics.NoHistory"/>: what the operation made is then unknown, not none.
+/// <see cref="Last"/> and <see cref="New"/> read the record of the operation that made the object
+/// (<see cref="ModelShape.History"/>): <c>part.Faces(Select.Last)</c>. Asked of an object with none, they fail with
+/// <see cref="ModelingDiagnostics.NoHistory"/>: what the operation made is then unknown, not none. All of them is
+/// <c>part.Faces()</c>. What an earlier step made, through the steps since, is <see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>.
+/// There is no zero member: <c>default(Select)</c> is refused with <see cref="ArgumentOutOfRangeException"/>.
 /// </remarks>
 public enum Select
 {
-    /// <summary>Every feature of the kind.</summary>
-    All,
     /// <summary>The features the last operation brought in or created.</summary>
-    Last,
+    Last = 1,
     /// <summary>Only the features that existed in no input of the last operation.</summary>
-    New,
+    New = 2,
+}
+
+/// <summary>
+/// What "made by" adds to the sub-shapes wholly made by the step asked about
+/// (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>); flags, to combine.
+/// </summary>
+[Flags]
+public enum MadeByIncluding
+{
+    /// <summary>Only what is wholly the step's own.</summary>
+    Own = 0,
+    /// <summary>
+    /// Also what is partly the step's and partly another's: a face merged from the faces of two steps, as where a boss is
+    /// flush with a plate's side, or a sub-shape partly from a shape with no record taken in after the step.
+    /// </summary>
+    Shared = 1,
+    /// <summary>Also what a later step generated from what the step made: a fillet's faces, from the edges it rounded.</summary>
+    Generated = 2,
+    /// <summary>
+    /// Also the copies a mirror or a pattern made of what the step made. This is how copies are found by who made them:
+    /// a copy is what it copies placed again, never derived from it, so "derived from" doesn't find a copy's own faces.
+    /// </summary>
+    Copies = 4,
 }
 
 /// <summary>2D offset types.</summary>
@@ -297,6 +320,25 @@ public enum TightCorners
     /// <summary>Let the corner collapse to a point: the straight insets beside it meet, and the chamfer over the arc is a cone
     /// from there to the arc's contact on the other face. Whole loops of a planar face, their sides square to it.</summary>
     Collapse,
+}
+
+/// <summary>
+/// How a tapered extrusion makes the corners of its profile's outline as the taper moves it (a Kerf addition, decision
+/// 2936 and the rounded corners' decision).
+/// </summary>
+public enum TaperCorners
+{
+    /// <summary>Sharp, the default: the sides moved by the taper meet, each carried on past its end where the corner opens
+    /// (a line along itself, an arc round its circle, a free-form curve round its end's circle of curvature: rule C). Where
+    /// two sides carried on curve away and stop meeting, the taper fails with
+    /// <see cref="ModelingDiagnostics.TaperCornerUnmet"/>.</summary>
+    Sharp,
+
+    /// <summary>Rounded: the true offset of the outline. A corner the taper opens out (a convex corner widening, or a concave
+    /// one narrowing) is rounded about the profile's vertex at the distance moved, a cone from the vertex tangent to both
+    /// sides, so no side is carried on past its end there; a corner the taper closes (a convex corner narrowing, or a
+    /// concave one widening) stays sharp, where the sides simply meet.</summary>
+    Rounded,
 }
 
 /// <summary>Sweep discontinuity handling option.</summary>

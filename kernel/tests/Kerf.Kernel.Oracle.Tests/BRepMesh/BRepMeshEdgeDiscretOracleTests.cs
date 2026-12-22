@@ -54,7 +54,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
 
     private static string DataOcc
         => Path.Combine(typeof(BRepMeshEdgeDiscretOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                                       .Single(a => a.Key == "OcctSourceDir").Value!,
+                                                                       .Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!,
                         "data", "occ");
 
     private static Shape PortRead(string theFile)
@@ -186,7 +186,8 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
     /// file meshed before), a face the port reuses must keep its polygons.
     /// </summary>
     private void Compare(Oracle theO, Tally theTally, string theName, ModelModel theModel, in Shape theF1,
-                         in Shape theMeshed, N.Poly_Triangulation?[] theNativeTriangulations, in Shape? theOld)
+                         in Shape theMeshed, N.Poly_Triangulation?[] theNativeTriangulations, in Shape? theOld,
+                         double theDeflectionTolerance = Oracle.Tolerance)
     {
         IndexedSet<Shape> anEdges1 = Map(theF1, ShapeType.Edge), aFaces1 = Map(theF1, ShapeType.Face);
         IndexedSet<Shape> anEdges2 = Map(theMeshed, ShapeType.Edge), aFaces2 = Map(theMeshed, ShapeType.Face);
@@ -295,7 +296,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
                         continue;
                     }
 
-                    theO.Same(aPoly.Deflection(), aDEdge.GetDeflection(), $"{aWhat} deflection");
+                    theO.Same(aPoly.Deflection(), aDEdge.GetDeflection(), $"{aWhat} deflection", theDeflectionTolerance);
                     theTally.Values++;
                     for (int k = 1; k <= aPoly.NodeCount; k++)
                     {
@@ -325,11 +326,20 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
         }
     }
 
+    /// <summary>
+    /// Decision 2950's known difference: at a relative deflection BRepMesh takes each edge's deflection from a box about
+    /// it, which for these shapes holds a torus face whose loose box Kerf makes its own; the edges' deflections then differ
+    /// from native's by up to 3.2e-10 relative (MODERN_Sink_1_opened: 2.6999998736 where native's is 2.6999998727), and
+    /// are compared to 1e-9 relative, while every parameter and node of every polygon is still native's bit for bit.
+    /// </summary>
+    private static readonly HashSet<string> TorusBoxDeflections = new(StringComparer.Ordinal) { "MODERN_Sink_1_opened.brep" };
+
     private void Run(Oracle theO, Tally theTally, string theName, string theF1)
     {
         Shape aPortF1 = PortRead(theF1);
+        // The absolute deflection from the shape's size as OCCT boxes it, as the recording gave native (decision 2950)
         var aBox = new Box();
-        Bounds.Add(aPortF1, ref aBox, false);
+        OcctBoxes.Add(aPortF1, ref aBox, false);
         if (aBox.IsVoid)
         {
             return;
@@ -342,7 +352,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
             string aF2 = NativeMesh(theF1, aDeflection, isRelative, anAngle, out N.Poly_Triangulation?[] aNativeTris);
             ModelModel aModel = PortModel(aPortF1, Params(aDeflection, isRelative, anAngle));
             Compare(theO, theTally, $"{theName} ({aDeflection:G3}{(isRelative ? " rel" : "")})", aModel, aPortF1, PortRead(aF2),
-                    aNativeTris, null);
+                    aNativeTris, null, isRelative && TorusBoxDeflections.Contains(theName) ? 1e-9 : Oracle.Tolerance);
             Dispose(aNativeTris);
         }
     }
@@ -383,6 +393,10 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
     public void Random_primitive_edge_polygons_match_native()
     {
         var anOracle = new Oracle(output, 40302);
+        // Known differences from native's recording, each listed (decision 2994): decision 2950's loose boxes (41aa2c690): a relative deflection is taken from the box, which now encloses the torus's tube
+        anOracle.Known("decision 2950's loose boxes (41aa2c690): a relative deflection is taken from the box, which now encloses the torus's tube",
+            "primitive 3 (0.05 rel) edge 1 deflection: native 0.947156317821163, port 0.9486783718582483 (relative difference 1.52E-003)",
+            "primitive 8 (0.05 rel) edge 1 deflection: native 0.530025062187001, port 0.5337201868929642 (relative difference 3.70E-003)");
         var aTally = new Tally();
         foreach (int i in Tape.Budget(60))
         {

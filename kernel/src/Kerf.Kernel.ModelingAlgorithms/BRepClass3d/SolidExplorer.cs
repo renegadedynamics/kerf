@@ -55,6 +55,18 @@ internal class SolidExplorer
     // Kerf (unit 15E17): for a shape placed with a scale, an explorer of it without its placement; see Unscaled
     private SolidExplorer? _unscaled;
     private bool _unscaledAsked;
+    // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
+    private Dictionary<Shape, SplinePatches?>? _patches;
+    // Kerf (decision 2702): the faces a line can reach, made when a line first asks, and how many faces the walk meets
+    // (-1 not yet counted); see IndexForALine
+    private FaceIndex? _faceIndex;
+    private int _walked = -1;
+    // Kerf (decision 2745): OtherSegment's point-surface extrema of each face, by the face's place in the shape's faces
+    // (from 1), the nodes of their sample grids, and the process's budget they are taken from (ExtremaBudget); see Extrema
+    private ExtPS?[]? _extrema;
+    private long _extremaNodes;
+    private ExtremaBudget? _extremaBudget;
+    private ExtremaBudget.Charge? _extremaCharge;
 
     /// <summary>
     /// A point <paramref name="APoint_"/> in the face <paramref name="_face"/>: <paramref name="param_"/>, in ]0, 1[,
@@ -562,9 +574,8 @@ internal class SolidExplorer
                         {
                             // Kerf: the first kept, for the next point (ForANewPoint)
                             (_restricted ??= new(ShapeHasher.Instance)).TryAdd(face, restricted);
-                            _mapOfInter.Remove(face);
                             var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), restr, false);
-                            _mapOfInter[face] = ptr;
+                            PutIntersector(face, ptr);
                         }
                     }
                     else
@@ -599,8 +610,7 @@ internal class SolidExplorer
                 _u = (u1 + u2) * 0.5;
                 _v = (v1 + v2) * 0.5;
 
-                var ga = new SurfaceAdaptor(Tool.Surface(face)!);
-                var ext = new ExtPS(p, ga, tolU, tolV, ExtFlag_MIN);
+                ExtPS ext = Extrema(nbFacesInSolid, face, p, tolU, tolV);
                 //
                 if (ext.IsDone && ext.ExtCount > 0)
                 {
@@ -896,8 +906,10 @@ internal class SolidExplorer
     /// <summary>Forgets the faces' intersectors (OCCT's Destroy, also called by its destructor).</summary>
     public void Destroy()
     {
-        _mapOfInter.Clear();
+        ForgetIntersectors();
         _restricted?.Clear();
+        _walked = -1;
+        ForgetExtrema();
     }
 
     /// <summary>
@@ -918,8 +930,10 @@ internal class SolidExplorer
         _paramOnEdge = 0.512345;
         //-- Exploring of the Map and removal of allocated objects
 
-        _mapOfInter.Clear();
+        ForgetIntersectors();
         _restricted?.Clear();
+        _walked = -1;
+        ForgetExtrema();
         _bounds = null;
         _finite = null;
         _unscaled = null;
@@ -932,7 +946,7 @@ internal class SolidExplorer
         {
             Face face = ShapeCasts.Face(expl.Current());
             var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
-            _mapOfInter[face] = ptr;
+            PutIntersector(face, ptr);
             _reject = false; //-- at least one face in the solid
         }
 
@@ -1052,8 +1066,8 @@ internal class SolidExplorer
     /// <summary>
     /// Kerf (units 15C and 15C2): the choice of face and of where on an edge to aim set back to what
     /// <see cref="InitShape(in Shape)"/> leaves, each face's intersector that <see cref="OtherSegment"/> replaced by an
-    /// unrestricted one put back, and each intersector's flag of a line found parallel set back to a new one's: all a
-    /// classification leaves in the explorer that the next one can read before setting it itself. Every classification of a
+    /// unrestricted one put back (each intersector's flag of a line found parallel is now its last call's alone, decision
+    /// 41101): all a classification leaves in the explorer that the next one can read before setting it itself. Every classification of a
     /// point starts here (<see cref="SClassifier.Perform(SolidExplorer, in Point3D, double)"/>), so it gives what a new
     /// classifier would; OCCT carries them over.
     /// </summary>
@@ -1065,14 +1079,81 @@ internal class SolidExplorer
         {
             foreach ((Shape face, CurveSurfaceIntersector? restricted) in _restricted)
             {
-                _mapOfInter[face] = restricted;
+                PutIntersector(face, restricted);
             }
             _restricted.Clear();
         }
-        foreach (CurveSurfaceIntersector? intersector in _mapOfInter.Values)
+        // Kerf (decision 2701): each Perform now clears its intersector's flag of a line found parallel, so nothing of it
+        // carries over; the old handling, kept for the tests that compare the two, cleared every face's here
+        if (CurveSurfaceIntersector.s_parallelCarriedOver)
         {
-            intersector?.ForgetParallel();
+            foreach (CurveSurfaceIntersector? intersector in _mapOfInter.Values)
+            {
+                intersector?.ForgetParallel();
+            }
         }
+    }
+
+    /// <summary>The faces a shape needs before its classifier's lines ask only the faces they can reach (decision 2702).</summary>
+    internal const int IndexFrom = 32;
+
+    /// <summary>For the tests: on this thread, the faces a shape needs for its index, where positive.</summary>
+    [ThreadStatic]
+    internal static int s_indexFrom;
+
+    /// <summary>
+    /// Kerf (decision 2702): the index of the faces a line can reach, for the classifier's walks of the faces; null where
+    /// every face is to be walked. Made when first asked and kept, only for a frozen shape outside a working overlay
+    /// (<see cref="GetMapEF"/>'s rule: an algorithm may still change a shape that isn't frozen between points, and inside an
+    /// overlay a frozen TShape can read as its working copy), of <see cref="IndexFrom"/> faces or more, for an explorer of
+    /// this class (whose shells and faces are never rejected), and while no face's intersector is an unrestricted one
+    /// <see cref="OtherSegment"/> put in for the rest of a point, whose reach is the whole surface's.
+    /// </summary>
+    internal FaceIndex? IndexForALine()
+    {
+        if (GetType() != typeof(SolidExplorer) || _restricted is { Count: > 0 }
+            || _shape.TShape() is not { IsFrozen: true } || Kerf.Engine.Topology.Tools.WorkingOverlay.Current is not null)
+        {
+            return null;
+        }
+
+        if (_walked < 0)
+        {
+            int walked = 0;
+            for (InitShell(); MoreShell(); NextShell())
+            {
+                for (InitFace(); MoreFace(); NextFace())
+                {
+                    walked++;
+                }
+            }
+            _walked = walked;
+        }
+
+        if (_walked < (s_indexFrom > 0 ? s_indexFrom : IndexFrom))
+        {
+            return null;
+        }
+
+        return _faceIndex ??= FaceIndex.Build(this);
+    }
+
+    // Kerf (decision 2702): the only writes to the faces' intersectors. The face index holds the intersectors it was made
+    // with and tests their boxes, so it is dropped wherever a face is given any other intersector (OtherSegment's unrestricted
+    // one): an index can't outlive the intersectors it describes. Putting back the one it holds (ForANewPoint) keeps it
+    private void PutIntersector(in Shape face, CurveSurfaceIntersector? intersector)
+    {
+        if (_faceIndex is { } index && !index.Holds(face, intersector))
+        {
+            _faceIndex = null;
+        }
+        _mapOfInter[face] = intersector;
+    }
+
+    private void ForgetIntersectors()
+    {
+        _mapOfInter.Clear();
+        _faceIndex = null;
     }
 
     /// <summary>The intersector of the face <paramref name="f"/>.</summary>
@@ -1082,6 +1163,108 @@ internal class SolidExplorer
         CurveSurfaceIntersector? ptr = _mapOfInter.GetValue(f);
         CurveSurfaceIntersector curr = ptr!;
         return curr;
+    }
+
+    /// <summary>
+    /// Kerf (Swarf's request 43): the Bézier patches of the face <paramref name="f"/>'s B-spline or Bézier surface, for
+    /// <see cref="RayProof"/>; null for any other face, or one whose surface can't be cut into patches. Made when first
+    /// asked, and kept: a function of the face alone, so a kept classifier gives each point what a new one would.
+    /// </summary>
+    internal SplinePatches? Patches(in Face f)
+    {
+        _patches ??= new Dictionary<Shape, SplinePatches?>(ShapeHasher.Instance);
+        if (!_patches.TryGetValue(f, out SplinePatches? patches))
+        {
+            patches = SplinePatches.Of(f);
+            _patches[f] = patches;
+        }
+
+        return patches;
+    }
+
+    /// <summary>
+    /// The most nodes of sample grids an explorer keeps for <see cref="OtherSegment"/> (decision 2745): 32 MiB at 64 bytes a
+    /// node. A B-spline face's grid has a node for each of its degree's steps in each knot span, 44 by 44 at least; the
+    /// perf repros' faces hold 6,762 to 10,074, and a loft of 1,136 knots by 25 about 270,000.
+    /// </summary>
+    internal const long ExtremaNodesKept = 1L << 19;
+
+    /// <summary>For the tests: on this thread, the most nodes kept where positive; where negative none is kept, as before.</summary>
+    /// <remarks>
+    /// Thread-static, so it reaches only the explorers asked on the thread that sets it: the workers of a Boolean check's
+    /// parallel proof (<c>BooleanVolumes.InParallel</c>) and of anything else run on other threads keep their extrema as by
+    /// default. A test that compares kept and none kept classifies on its own thread (<c>ClassifierSweep</c>).
+    /// </remarks>
+    [ThreadStatic]
+    internal static long s_extremaNodesKept;
+
+    /// <summary>
+    /// For the tests: on this thread, the budget an explorer takes its nodes from when it first keeps a grid, in place of
+    /// <see cref="ExtremaBudget.Shared"/>; thread-static, as <see cref="s_extremaNodesKept"/> is.
+    /// </summary>
+    [ThreadStatic]
+    internal static ExtremaBudget? s_extremaBudget;
+
+    /// <summary>For the tests: on this thread, the points whose extrema came from a kept algorithm.</summary>
+    [ThreadStatic]
+    internal static int s_extremaReused;
+
+    /// <summary>
+    /// Kerf (decision 2745): the extrema of the distance from <paramref name="p"/> to the surface of the face
+    /// <paramref name="index"/>th among the shape's faces, as OCCT's <c>OtherSegment</c> makes them,
+    /// <c>Extrema_ExtPS(P, GeomAdaptor_Surface(surface), tolU, tolV, Extrema_ExtFlag_MIN)</c>, for every face and point.
+    /// The algorithm is kept for the face's next point: its sample grid of the whole surface depends on the face alone,
+    /// and <see cref="ExtPS.Perform"/> sets everything else afresh, so it gives the same, bit for bit, as a new one.
+    /// </summary>
+    /// <remarks>
+    /// Kept only for a frozen shape outside a working overlay (<see cref="GetMapEF"/>'s rule: an algorithm may still change
+    /// a shape that isn't frozen between points), and only while the grids this explorer keeps hold no more than
+    /// <see cref="ExtremaNodesKept"/> nodes and the grids every explorer keeps fit the process's budget
+    /// (<see cref="ExtremaBudget.Shared"/>); a face past either is given a new algorithm for each point, as before. An
+    /// algorithm that throws is dropped. Like the rest of the explorer, not for two threads at once.
+    /// </remarks>
+    private ExtPS Extrema(int index, in Face face, in Point3D p, double tolU, double tolV)
+    {
+        bool keep = _shape.TShape() is { IsFrozen: true } && Kerf.Engine.Topology.Tools.WorkingOverlay.Current is null;
+        if (keep && _extrema is { } extrema && index <= extrema.Length && extrema[index - 1] is { } kept)
+        {
+            try
+            {
+                kept.Perform(p);
+            }
+            catch
+            {
+                extrema[index - 1] = null;
+                _extremaNodes -= kept.GridNodes;
+                _extremaBudget?.Give(_extremaCharge, kept.GridNodes);
+                throw;
+            }
+            s_extremaReused++;
+            return kept;
+        }
+
+        var ext = new ExtPS(p, new SurfaceAdaptor(Tool.Surface(face)!), tolU, tolV, ExtFlag_MIN);
+        long most = s_extremaNodesKept switch { 0 => ExtremaNodesKept, < 0 => -1, var n => n };
+        if (keep && _extremaNodes + ext.GridNodes <= most
+            && (_extremaBudget ??= s_extremaBudget ?? ExtremaBudget.Shared).TryTake(this, ref _extremaCharge, ext.GridNodes))
+        {
+            if (_extrema is null || index > _extrema.Length)
+            {
+                Array.Resize(ref _extrema, Math.Max(index, _extrema is null ? 16 : 2 * _extrema.Length));
+            }
+            _extrema[index - 1] = ext;
+            _extremaNodes += ext.GridNodes;
+        }
+
+        return ext;
+    }
+
+    // Kerf (decision 2745): the extrema kept dropped, with the shape they were made for, and their nodes given back
+    private void ForgetExtrema()
+    {
+        _extremaBudget?.Give(_extremaCharge, _extremaNodes);
+        _extrema = null;
+        _extremaNodes = 0;
     }
 
     /// <summary>Does nothing (OCCT's debug output).</summary>
@@ -1129,6 +1312,30 @@ internal class SolidExplorer
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Kerf (decision 2796): the shape explored, for the classifier's fallback lines.
+    /// </summary>
+    internal Shape ExploredShape => _shape;
+
+    /// <summary>Kerf (decision 2796): the diagonal of the shape's box, or 0 for a shape without one.</summary>
+    internal double BoxDiagonal()
+    {
+        if (_bounds is null)
+        {
+            Box box = new();
+            Bounds.Add(_shape, ref box, false);
+            _bounds = box;
+        }
+
+        if (_bounds.Value.IsVoid || _bounds.Value.IsWhole)
+        {
+            return 0;
+        }
+
+        _bounds.Value.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
+        return Math.Sqrt((xmax - xmin) * (xmax - xmin) + (ymax - ymin) * (ymax - ymin) + (zmax - zmin) * (zmax - zmin));
     }
 
     /// <summary>

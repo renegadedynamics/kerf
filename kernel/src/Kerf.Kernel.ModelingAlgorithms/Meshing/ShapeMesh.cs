@@ -1,8 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Meshing;
-using Kerf.Engine.Topology;
-using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -89,7 +87,8 @@ public sealed record MeshOptions
 
 /// <summary>
 /// A shape's mesh in a few flat buffers, for viewers, renderers and the mesh writers: every face's nodes, unit normals
-/// and triangles end to end, and every edge's polyline. Coordinates are global (the sub-shapes' placements applied).
+/// and triangles end to end, every edge's polyline, and the points the nodes are, each once. Coordinates are global (the
+/// sub-shapes' placements applied).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -102,14 +101,40 @@ public sealed record MeshOptions
 /// face's flipped): add the face's <see cref="FaceMesh.FirstNode"/> to index <see cref="Positions"/>. The buffers are
 /// shared, read-only slices of a few arrays; the mesh never changes.
 /// </para>
+/// <para>
+/// <b>Points shared by topology</b> (decision 2704): the faces either side of an edge, and every face at a vertex, share
+/// its points. Each node is one of <see cref="Points"/> (<see cref="NodePoints"/>), and nodes of one point hold the same
+/// numbers in <see cref="Positions"/> and <see cref="FaceMesh.GetNodes"/>, so the mesh of a closed solid is closed
+/// whether it is read by the points' indices (<see cref="GetPointTriangles"/>) or by their values (an STL, a viewer
+/// joining equal points). Nothing is joined by distance.
+/// </para>
+/// <para>
+/// <b>Placed last</b> (decision 2704): a shape whose own placement is rigid (turns, moves and mirrors, no scale) is
+/// meshed as drawn, without it, and each point is then placed by it once, in double precision. So a shape moved or
+/// turned by any steps meshes as its as-drawn mesh, moved: the same triangles. A placement that scales is meshed placed,
+/// as the deflection is a distance in the placed shape's units.
+/// </para>
 /// </remarks>
 public sealed class ShapeMesh
 {
     private readonly FaceMesh[] _faces;
     private readonly EdgePolyline[] _edges;
+    private readonly double[] _points; // the points in double precision, x, y, z each
+    private float[]? _single; // the points in single precision, made when first asked for (a viewer needs only Positions)
+
+    private static float[] Single(double[] points, int count)
+    {
+        var single = new float[3 * count];
+        for (int i = 0; i < single.Length; i++)
+        {
+            single[i] = (float)points[i];
+        }
+
+        return single;
+    }
 
     internal ShapeMesh(Shape shape, MeshOptions options, MeshBuffers buffers, IReadOnlyList<Shape> faces, IReadOnlyList<Shape> edges,
-                       Engine.Meshing.Triangulation?[] triangulations, Placement[] placements, bool hideFaces = false)
+                       Engine.Meshing.Triangulation?[] triangulations, Placement[] placements)
     {
         Shape = shape;
         Options = options;
@@ -117,12 +142,15 @@ public sealed class ShapeMesh
         Normals = buffers.Normals;
         Triangles = buffers.Triangles;
         EdgePoints = buffers.Points;
+        NodePoints = buffers.NodePoints;
+        _points = buffers.SharedPoints;
+        PointCount = buffers.PointCount;
         _faces = new FaceMesh[faces.Count];
         for (int i = 0; i < _faces.Length; i++)
         {
             int node = (int)buffers.FaceNodes[i], nodes = (int)buffers.FaceNodes[i + 1] - node;
             int index = (int)buffers.FaceTriangles[i], indices = (int)buffers.FaceTriangles[i + 1] - index;
-            _faces[i] = new FaceMesh(hideFaces ? default : faces[i].As<Face>(), this, node, nodes, index, indices, (SurfaceKind)buffers.FaceTypes[i],
+            _faces[i] = new FaceMesh(faces[i].As<Face>(), this, node, nodes, index, indices, (SurfaceKind)buffers.FaceTypes[i],
                                      triangulations[i], placements[i], faces[i].Orientation);
         }
 
@@ -137,21 +165,7 @@ public sealed class ShapeMesh
         TriangleCount = Triangles.Length / 3;
     }
 
-    // A mesh read from a file: the shape read, whose faces hold only triangles
-    private ShapeMesh(Shape meshOnly, MeshBuffers buffers, IReadOnlyList<Shape> faces, Engine.Meshing.Triangulation?[] triangulations,
-                      Placement[] placements)
-        : this(default, MeshOptions.Default, buffers, faces, [], triangulations, placements, hideFaces: true) =>
-        TriangulatedShape = meshOnly;
-
-    /// <summary>
-    /// For a mesh read from a file (STL, glTF), the shape read: faces holding only their triangles, with no surfaces or
-    /// edges (OCCT's mesh-only faces, which build123d's <c>import_stl</c> returns); a null shape for a shape's mesh. Its
-    /// faces aren't <see cref="FaceMesh.Face"/>, as the shape meshed is <see cref="Shape"/>: it is for modelling with
-    /// a mesh (placing, combining into compounds, writing), not for the operations that need surfaces.
-    /// </summary>
-    public Shape TriangulatedShape { get; }
-
-    /// <summary>The shape meshed; a null shape for a mesh read from a file (STL, glTF).</summary>
+    /// <summary>The shape meshed.</summary>
     public Shape Shape { get; }
 
     /// <summary>The options it was meshed with.</summary>
@@ -168,6 +182,18 @@ public sealed class ShapeMesh
 
     /// <summary>Every edge's polyline, x, y, z per point.</summary>
     public ReadOnlyMemory<float> EdgePoints { get; }
+
+    /// <summary>
+    /// The points the faces' nodes are, each once, x, y, z each (decision 2704): a vertex of the shape is one point, and
+    /// so is each node along an edge, whichever faces meet there; the other nodes are each a point of their own.
+    /// </summary>
+    public ReadOnlyMemory<float> Points => LazyInitializer.EnsureInitialized(ref _single, () => Single(_points, PointCount));
+
+    /// <summary>The point of each node of <see cref="Positions"/>, an index into <see cref="Points"/>.</summary>
+    public ReadOnlyMemory<int> NodePoints { get; }
+
+    /// <summary>The number of points.</summary>
+    public int PointCount { get; }
 
     /// <summary>One per distinct face, in the shape's order of exploration (a face met again keeps its first place, with
     /// the orientation of its last occurrence).</summary>
@@ -198,40 +224,113 @@ public sealed class ShapeMesh
     }
 
     /// <summary>
-    /// The mesh as the engine's writers read one: a compound of faces holding only the triangulations, each at its
-    /// placement and orientation (an engine shape, never handed out: decision 1349, question 59).
+    /// The points in double precision (<see cref="Points"/> before rounding to single precision), as each node's
+    /// <see cref="FaceMesh.GetNodes"/> gives it. Made on each call.
     /// </summary>
-    internal Shape ToMeshOnlyShape()
+    public Point3D[] GetPoints()
     {
-        var builder = new BrepBuilder();
-        var faces = new List<Shape>(_faces.Length);
-        foreach (FaceMesh mesh in _faces)
+        var points = new Point3D[PointCount];
+        for (int i = 0; i < points.Length; i++)
         {
-            if (mesh.EngineTriangulation is not { } triangulation)
-            {
-                continue;
-            }
-
-            var face = new Face();
-            builder.MakeFace(ref face, triangulation);
-            faces.Add(face.Located(mesh.EnginePlacement).Oriented(mesh.EngineOrientation));
+            points[i] = new Point3D(_points[3 * i], _points[3 * i + 1], _points[3 * i + 2]);
         }
 
-        Shape compound = Builder.MakeCompound(faces);
-        compound.TShape()!.FreezeGraph();
-        return compound;
+        return points;
     }
 
     /// <summary>
-    /// The mesh of an engine shape whose faces hold only triangulations (as the STL and glTF readers make them): its
-    /// faces aren't handed out, so the mesh has no shape.
+    /// Every face's triangles on the shared <see cref="Points"/>, in the faces' order, wound counter-clockwise seen from
+    /// outside; a triangle with two corners at one point (at a cone's apex or a sphere's pole, where a degenerate edge's
+    /// nodes are one point) is left out, as it has no area. The mesh of a closed solid on these is closed: every edge
+    /// between two triangles running opposite ways along it. Made on each call.
     /// </summary>
-    internal static ShapeMesh FromMeshOnlyShape(in Shape meshOnly)
+    public Triangle[] GetPointTriangles()
     {
-        List<Shape> faces = MeshExtraction.Faces(meshOnly);
-        MeshBuffers buffers = MeshExtraction.Extract(meshOnly, faces, [], MeshOptions.Default.LinearDeflection, MeshOptions.Default.AngularDeflection,
-                                                     out Engine.Meshing.Triangulation?[] triangulations, out Placement[] placements);
-        return new ShapeMesh(meshOnly, buffers, faces, triangulations, placements);
+        ReadOnlySpan<int> nodePoints = NodePoints.Span;
+        var triangles = new List<Triangle>(TriangleCount);
+        foreach (FaceMesh face in _faces)
+        {
+            ReadOnlySpan<int> indices = face.Triangles.Span;
+            for (int i = 0; i + 2 < indices.Length; i += 3)
+            {
+                int a = nodePoints[face.FirstNode + indices[i]], b = nodePoints[face.FirstNode + indices[i + 1]],
+                    c = nodePoints[face.FirstNode + indices[i + 2]];
+                if (a != b && b != c && a != c)
+                {
+                    triangles.Add(new Triangle(a, b, c));
+                }
+            }
+        }
+
+        return [.. triangles];
+    }
+
+    /// <summary>The edges whose points couldn't be shared between their faces (<see cref="Mesher.PointsUnshared"/>).</summary>
+    internal IReadOnlyList<Shape> UnsharedEdges { get; init; } = [];
+
+    /// <summary>
+    /// Kerf (decision 2796): how many faces' bounds on their distance from the surface weren't proven (sampled from
+    /// the surface's curvature, or not measured): a reader that relies on the deflection, as the classifier's winding
+    /// number does, reads a mesh only where this is 0.
+    /// </summary>
+    internal int UnprovenFaces { get; set; }
+
+    /// <summary>
+    /// Kerf (decision 2798): the largest deflection a face's mesh was kept to, by the mesher's measure (the deflection asked,
+    /// or a face's own where its edges' tolerances raise it); infinite where a face's mesh wasn't measured.
+    /// </summary>
+    internal double KeptDeflection { get; set; }
+
+    /// <summary>The box of the faces' points, in double precision (empty for a mesh with no faces' points).</summary>
+    internal BoundingBox PointBox()
+    {
+        if (PointCount == 0)
+        {
+            return BoundingBox.Empty;
+        }
+
+        double x1 = double.PositiveInfinity, y1 = double.PositiveInfinity, z1 = double.PositiveInfinity;
+        double x2 = double.NegativeInfinity, y2 = double.NegativeInfinity, z2 = double.NegativeInfinity;
+        for (int i = 0; i < PointCount; i++)
+        {
+            double x = _points[3 * i], y = _points[3 * i + 1], z = _points[3 * i + 2];
+            (x1, x2) = (Math.Min(x1, x), Math.Max(x2, x));
+            (y1, y2) = (Math.Min(y1, y), Math.Max(y2, y));
+            (z1, z2) = (Math.Min(z1, z), Math.Max(z2, z));
+        }
+
+        return new BoundingBox(new Point3D(x1, y1, z1), new Point3D(x2, y2, z2));
+    }
+
+    /// <summary>The double-precision point of node <paramref name="node"/>.</summary>
+    internal Point3D NodePoint(int node)
+    {
+        int point = NodePoints.Span[node];
+        return new Point3D(_points[3 * point], _points[3 * point + 1], _points[3 * point + 2]);
+    }
+
+    /// <summary>
+    /// The mesh as triangles on its points (decision 2812): <see cref="GetPoints"/> in double precision and
+    /// <see cref="GetPointTriangles"/> on them, in the faces' order, wound counter-clockwise seen from outside, those with
+    /// two corners at one point left out. What every mesh writer writes of it: closed by its points' indices and by their
+    /// values where the shape is closed. Null for a mesh with no triangles (a wire's, or a shape none of whose faces could
+    /// be meshed). Made on each call.
+    /// </summary>
+    public TriangleMesh? ToTriangleMesh()
+    {
+        Triangle[] triangles = GetPointTriangles();
+        if (triangles.Length == 0)
+        {
+            return null;
+        }
+
+        var corners = new int[3 * triangles.Length];
+        for (int i = 0; i < triangles.Length; i++)
+        {
+            (corners[3 * i], corners[3 * i + 1], corners[3 * i + 2]) = (triangles[i].A, triangles[i].B, triangles[i].C);
+        }
+
+        return TriangleMesh.Taking(_points.AsSpan(0, 3 * PointCount).ToArray(), corners);
     }
 }
 
@@ -255,7 +354,7 @@ public readonly struct FaceMesh
         EnginePlacement = placement;
     }
 
-    /// <summary>The face; a null face in a mesh read from a file.</summary>
+    /// <summary>The face.</summary>
     public Face Face { get; }
 
     /// <summary>The kind of the face's surface.</summary>
@@ -303,19 +402,21 @@ public readonly struct FaceMesh
     /// <summary>The largest distance between the face's mesh and its surface, as the mesher estimated it.</summary>
     public double Deflection => EngineTriangulation?.Deflection() ?? 0;
 
-    /// <summary>The face's nodes in double precision, its placement applied (computed on each call).</summary>
+    /// <summary>
+    /// The face's nodes in double precision, placed: each its point (<see cref="ShapeMesh.GetPoints"/>), so a node of an
+    /// edge or vertex holds the same numbers in every face meeting it (computed on each call).
+    /// </summary>
     public Point3D[] GetNodes()
     {
-        if (EngineTriangulation is not { } triangulation)
+        if (_mesh is null || NodeCount == 0)
         {
             return [];
         }
 
-        Transform3D transform = EnginePlacement.Transformation;
-        var nodes = new Point3D[triangulation.NodeCount];
+        var nodes = new Point3D[NodeCount];
         for (int i = 0; i < nodes.Length; i++)
         {
-            nodes[i] = triangulation.Node(i + 1).Transformed(transform);
+            nodes[i] = _mesh.NodePoint(FirstNode + i);
         }
 
         return nodes;

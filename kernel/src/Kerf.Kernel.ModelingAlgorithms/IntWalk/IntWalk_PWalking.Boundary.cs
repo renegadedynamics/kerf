@@ -81,6 +81,8 @@ internal partial class PWalking
         Span<double> svParam = stackalloc double[4];
         while (!bStop)
         {
+            // Kerf (decision 2900): Cancel reaches the walk through a tangent zone
+            Cancellation.ThrowIfRequested();
             nbIterWithoutAppend++;
 
             if ((nbIterWithoutAppend > 20) || (nbEqualPoints > 20))

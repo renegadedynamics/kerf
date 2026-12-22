@@ -348,8 +348,27 @@ internal class ExtPS
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 2745): the nodes of the sample grid kept for the next point (<see cref="GenExtPS.GridNodes"/>), 0
+    /// where the extrema are worked out in closed form.
+    /// </summary>
+    internal int GridNodes => _extPS.GridNodes + (_extPExtS?.GridNodes ?? 0) + (_extPRevS?.GridNodes ?? 0);
+
     /// <summary>True if the distances are found.</summary>
     public bool IsDone => _done;
+
+    /// <summary>
+    /// Kerf (decision 2735): whether the last <see cref="Perform"/> worked the extrema out in closed form (a plane, a
+    /// cylinder, a cone, a sphere or a torus, or a sweep of a line or a conic that Extrema_ExtPExtS and Extrema_ExtPRevS
+    /// solve), so found every one, rather than from a grid of samples (Extrema_GenExtPS), which can step over a basin.
+    /// </summary>
+    internal bool IsExact => _mytype switch
+    {
+        Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus => true,
+        SurfaceOfExtrusion => _extPExtS?.IsAnalytic == true,
+        SurfaceOfRevolution => _extPRevS?.IsAnalytic == true,
+        _ => false,
+    };
 
     /// <summary>The Nth square distance.</summary>
     public double SquareDistance(int n)

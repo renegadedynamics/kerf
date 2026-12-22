@@ -154,7 +154,28 @@ internal static class RWStl
         reader.SetMergeAngle(mergeAngle);
         reader.SetLimits(limits ?? StlReadLimits.None);
         reader.Read(stream, progress);
-        return Stopped(reader, progress) ? null : Published(reader.GetTriangulation());
+        // note that returned bool value is ignored intentionally -- even if something went wrong,
+        // but some data have been read, we at least will return these data
+        return reader.NotFinite() >= 0 || reader.OutOfRange() >= 0 || Stopped(reader, progress) ? null : Published(reader.GetTriangulation());
+    }
+
+    /// <summary>
+    /// <see cref="ReadFile(Stream, double, ProgressRange, StlReadLimits)"/>, with the reader, which says what stopped the
+    /// reading (Kerf): a triangle with a number that isn't finite, or one past <c>Reader.MaxCoordinate</c> (decision 2708),
+    /// or a fault (<c>Reader.Fault</c>: a line of text, or binary data, that can't be read; decision 2813). Null then, not
+    /// the triangles before it; and the triangles it left out for two corners at one point (decision 2814).
+    /// </summary>
+    public static Triangulation? ReadFile(Stream stream, out global::Kerf.Engine.Exchange.Stl.Reader report, double mergeAngle = Math.PI / 2.0,
+                                          ProgressRange progress = default, StlReadLimits? limits = null)
+    {
+        var reader = new Reader();
+        reader.SetMergeAngle(mergeAngle);
+        reader.SetLimits(limits ?? StlReadLimits.None);
+        reader.Read(stream, progress);
+        report = reader;
+        return reader.NotFinite() >= 0 || reader.OutOfRange() >= 0 || reader.Fault() is not null || Stopped(reader, progress)
+            ? null
+            : Published(reader.GetTriangulation());
     }
 
     /// <summary>

@@ -591,7 +591,7 @@ internal sealed class AhtBezierSurface : BoundedSurface
         {
             for (int j = weights.LowerCol(); j <= weights.UpperCol(); ++j)
             {
-                if (weights.Value(i, j) <= 0.0)
+                if (!(weights.Value(i, j) > 0.0 && weights.Value(i, j) < double.PositiveInfinity))
                 {
                     throw new ConstructionErrorException("GeomEval_AHTBezierSurface: all weights must be > 0");
                 }

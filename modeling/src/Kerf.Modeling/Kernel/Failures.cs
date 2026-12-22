@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Kerf.Healing;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -140,6 +141,19 @@ internal static class Failures
     {
         if (result.IsFailure)
             throw In(what(), Failed(result.Diagnostics));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="point"/> is inside <paramref name="shape"/>, outside it or on it; where the kernel's classifier
+    /// couldn't decide (every line it tried touches a B-spline or Bézier face, kernel decision 2941), the failure
+    /// <see cref="ModelingDiagnostics.ClassificationUnknown"/>, never a guess.
+    /// </summary>
+    internal static Containment Classified(in Shape shape, Point3D point, double tolerance)
+    {
+        Containment state = shape.ClassifyPoint(point, tolerance);
+        return state != Containment.Unknown ? state
+            : throw Expected(ModelingDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the solid couldn't be decided: no line the classifier tried from it could be proved to cross the solid's curved faces where it does. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close)."));
     }
 
     /// <summary>
@@ -351,18 +365,35 @@ internal static class Failures
     /// <summary>
     /// As <see cref="Try{T}"/>, with the warnings raised meanwhile (<see cref="Warnings"/>) on a successful result: each with
     /// <paramref name="code"/>, or, if that's null, those raised for results (<see cref="Warnings.Warn(Diagnostic)"/>), each
-    /// with its own, keeping their shapes.
+    /// with its own, keeping their shapes. The scopes round the operation get only what the result doesn't carry, so a
+    /// caller meets each warning once; what it carries goes on only to an operation round this one, whose result then
+    /// carries it in turn (an operation that uses another's value and drops its result would lose them otherwise).
     /// </summary>
     internal static Result<T> TryWarned<T>(DiagnosticCode? code, Func<T> operation)
     {
-        using var warnings = Warnings.Capture();
-        var result = Try(operation);
-        if (!result.TryGetValue(out var value))
-            return result;
-        // Each keeps the shapes and values it was raised with
-        ImmutableArray<Diagnostic> raised = [.. warnings.RaisedWithKind.Where(r => code is not null || r.ForResults)
-                                                       .Select(r => code is { } given ? r.Warning with { Code = given } : r.Warning)];
-        return raised.IsEmpty ? result : Result<T>.Success(value, raised);
+        Result<T> result;
+        IReadOnlyList<(Diagnostic Warning, bool ForResults)> raised;
+        WarningScope? outer;
+        using (var warnings = Warnings.CaptureForResult())
+        {
+            outer = warnings.Parent;
+            result = Try(operation);
+            raised = warnings.RaisedWithKind;
+        }
+        bool succeeded = result.TryGetValue(out var value);
+        bool nested = Warnings.InOperation(outer);
+        var carried = ImmutableArray.CreateBuilder<Diagnostic>();
+        foreach (var (warning, forResults) in raised)
+        {
+            bool carries = succeeded && (code is not null || forResults);
+            // Each keeps the shapes and values it was raised with
+            if (carries)
+                carried.Add(code is { } given ? warning with { Code = given } : warning);
+            if (!carries || nested)
+                Warnings.Raise(outer, warning, forResults);
+        }
+        // Carried only on a success, so the value is there
+        return carried.Count == 0 ? result : Result<T>.Success(value!, carried.ToImmutable());
     }
 
     /// <summary>

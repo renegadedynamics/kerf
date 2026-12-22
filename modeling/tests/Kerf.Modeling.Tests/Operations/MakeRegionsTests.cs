@@ -95,7 +95,7 @@ public class MakeRegionsTests
             .ToList();
         var sketch = Regions(circles);
         Assert.True(sketch.Faces().Count > 12);
-        var discs = circles.Select(c => MakeFace(c).Faces()[0]).ToList();
+        var discs = circles.Select(c => MakeFace(c).Value.Faces()[0]).ToList();
         TilesTheUnion(sketch, discs[0].Fuse(discs.Skip(1)).Area);
     }
 

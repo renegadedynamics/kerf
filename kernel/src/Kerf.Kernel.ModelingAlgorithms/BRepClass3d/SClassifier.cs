@@ -33,7 +33,43 @@ internal class SClassifier
     //! 2 - ON.
     //! 3 - IN.
     //! 4 - OUT.
+    //! Kerf: 5 - UNKNOWN, as no line could be proved (Swarf's request 43).
     private int _state;
+
+    // Kerf (Swarf's request 43): a line was given up on because the crossings of a B-spline or Bézier face with it couldn't
+    // be proved (RayProof)
+    private bool _unproved;
+
+    // Kerf (decision 2941): the point last classified, and the patches its lines' proofs may still look at, all lines
+    // together; past them the point is UNKNOWN, and why
+    private Point3D _point;
+    private int _budget;
+    private bool _exhausted;
+
+    // The patches the proofs of one point's lines may look at in all, and, for tests, a smaller allowance on this thread
+    private const int DefaultPointBudget = 200_000;
+
+    [ThreadStatic]
+    internal static int s_pointBudget;
+
+    private static int PointBudget => s_pointBudget > 0 ? s_pointBudget : DefaultPointBudget;
+
+    // The classifications on this thread whose answer a proved crossing changed, for the tests
+    [ThreadStatic]
+    internal static int s_corrected;
+
+    /// <summary>For the tests' measures of its cost: the proof left out on this thread, as before it.</summary>
+    [ThreadStatic]
+    internal static bool s_withoutProof;
+
+    /// <summary>
+    /// For the tests that compare two ways of classifying (decision 2701): where set on this thread, each classification's
+    /// route is written to it, line by line: the face each line aimed at, the explorer's flag, the line, and where it ended
+    /// (faulty, the state and nearest crossing so far, the proof's outcome, the fallback), so that two classifiers that
+    /// agree on a point by different routes are told apart.
+    /// </summary>
+    [ThreadStatic]
+    internal static List<string>? s_route;
 
     /// <summary>An empty classifier.</summary>
     public SClassifier()
@@ -105,6 +141,7 @@ internal class SClassifier
         {
             for (int iFace = 0; iFace < faces.Count; ++iFace)
             {
+                Cancellation.ThrowIfRequested();
                 Face f = faces[iFace];
 
                 Containment state = global::Kerf.Topology.Containment.Out;
@@ -119,45 +156,37 @@ internal class SClassifier
 
                 var lin = new Line3D(point, -dn);
                 double parmin = RealLast();
-                for (aSE.InitShell(); aSE.MoreShell(); aSE.NextShell())
+                // Kerf (decision 2702): only the faces the line can reach, in the walk's order. Each face is asked over
+                // [-RealLast, parmin], inside the whole line the index is asked for, and a face it leaves out is one whose own
+                // first test says that line misses it: its Perform would find nothing, and changes nothing here
+                if (aSE.IndexForALine() is { } index)
                 {
-                    if (!aSE.RejectShell(lin))
+                    index.Candidates(lin, -RealLast(), RealLast(), _candidates);
+                    foreach (int k in _candidates)
                     {
-                        for (aSE.InitFace(); aSE.MoreFace(); aSE.NextFace())
+                        NearestFromInfinity(aSE, index.Face(k), lin, ref parmin, ref state, ref transition);
+                    }
+                }
+                else
+                {
+                    for (aSE.InitShell(); aSE.MoreShell(); aSE.NextShell())
+                    {
+                        if (!aSE.RejectShell(lin))
                         {
-                            if (!aSE.RejectFace(lin))
+                            for (aSE.InitFace(); aSE.MoreFace(); aSE.NextFace())
                             {
-                                Shape localShape = aSE.CurrentFace();
-                                Face curFace = ShapeCasts.Face(localShape);
-                                CurveSurfaceIntersector intersector3d = aSE.Intersector(curFace);
-                                intersector3d.Perform(lin, -RealLast(), parmin);
-
-                                if (intersector3d.IsDone)
+                                if (!aSE.RejectFace(lin))
                                 {
-                                    if (intersector3d.PntCount != 0)
-                                    {
-                                        int imin = 1;
-                                        for (int i = 2; i <= intersector3d.PntCount; i++)
-                                        {
-                                            if (intersector3d.WParameter(i) < intersector3d.WParameter(imin))
-                                            {
-                                                imin = i;
-                                            }
-                                        }
-
-                                        parmin = intersector3d.WParameter(imin);
-                                        state = intersector3d.State(imin);
-                                        transition = intersector3d.Transition(imin);
-                                    }
+                                    NearestFromInfinity(aSE, aSE.CurrentFace(), lin, ref parmin, ref state, ref transition);
                                 }
                             }
                         }
-                    }
-                    else
-                    {
-                        _state = 1;
-                    }
-                } // end of loop on the whole solid
+                        else
+                        {
+                            _state = 1;
+                        }
+                    } // end of loop on the whole solid
+                }
 
                 if (state == global::Kerf.Topology.Containment.In)
                 {
@@ -177,6 +206,36 @@ internal class SClassifier
             } // iteration by faces
         } // iteration by points
     }
+
+    // PerformInfinitePoint's probe line asks one face: the crossing furthest back along the line, up to the furthest yet
+    private static void NearestFromInfinity(SolidExplorer aSE, in Face curFace, in Line3D lin, ref double parmin, ref Containment state,
+                                            ref TransitionOnCurve transition)
+    {
+        CurveSurfaceIntersector intersector3d = aSE.Intersector(curFace);
+        intersector3d.Perform(lin, -RealLast(), parmin);
+
+        if (intersector3d.IsDone)
+        {
+            if (intersector3d.PntCount != 0)
+            {
+                int imin = 1;
+                for (int i = 2; i <= intersector3d.PntCount; i++)
+                {
+                    if (intersector3d.WParameter(i) < intersector3d.WParameter(imin))
+                    {
+                        imin = i;
+                    }
+                }
+
+                parmin = intersector3d.WParameter(imin);
+                state = intersector3d.State(imin);
+                transition = intersector3d.Transition(imin);
+            }
+        }
+    }
+
+    // Kerf (decision 2702): the faces a line asks, by their number in the walk; one list, kept, for every line
+    private readonly List<int> _candidates = [];
 
     /// <summary>Classifies the point <paramref name="p"/> with the tolerance <paramref name="tol"/> in the solid of <paramref name="solidExplorer"/>.</summary>
     public void Perform(SolidExplorer solidExplorer, in Point3D p, double tol)
@@ -201,7 +260,7 @@ internal class SClassifier
         // Kerf (unit 15E17, decision 2447): a point outside a finite solid's box is outside it, whatever the ray found. The
         // ray reads IN when the face intersectors miss the crossing where it enters (OCCT #1700, #1703), and that put a point
         // outside the box IN, so a distance between disjoint solids was 0, an inner solution and a success.
-        if (_state == 3 && solidExplorer.IsOutsideFiniteBounds(p, tol))
+        if (_state is 3 or 5 && solidExplorer.IsOutsideFiniteBounds(p, tol))
         {
             _state = 4;
             _face = new Face();
@@ -211,10 +270,15 @@ internal class SClassifier
     private void PerformByRay(SolidExplorer solidExplorer, in Point3D p, double tol)
     {
         // Kerf (unit 15C2): what the last point left in the explorer, its choice of face, where on an edge to aim, the faces'
-        // intersectors it made unrestricted and each intersector's flag of a line found parallel, set back to a new explorer's,
-        // so every point is classified as by a new classifier. OCCT carries them over, and a stale flag can call a point ON
+        // intersectors it made unrestricted, set back to a new explorer's (each intersector's flag of a line found parallel is
+        // its last call's alone, decision 2701), so every point is classified as by a new classifier. OCCT carries them over, and a stale flag can call a point ON
         // (occt-issues.md, "Found by unit 15C").
         solidExplorer.ForANewPoint();
+        _unproved = false;
+        _exhausted = false;
+        _why = null;
+        _point = p;
+        _budget = PointBudget;
         if (solidExplorer.Reject(p))
         {
             // Solid without faces => the whole space. Always in.
@@ -264,6 +328,7 @@ internal class SClassifier
         double parmin = 0.0;
         while (isFaultyLine)
         {
+            Cancellation.ThrowIfRequested();
             if (indFace == 0)
             {
                 iFlag = solidExplorer.Segment(p, ref l, ref par);
@@ -274,6 +339,8 @@ internal class SClassifier
             }
 
             int curInd = solidExplorer.GetFaceSegmentIndex();
+            s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"line face {curInd} flag {iFlag} at {l.Location.X:R} {l.Location.Y:R} {l.Location.Z:R} along {l.Direction.X:R} {l.Direction.Y:R} {l.Direction.Z:R} to {par:R}"));
 
             if (curInd > indFace)
             {
@@ -281,7 +348,12 @@ internal class SClassifier
             }
             else
             {
-                _state = 1; // Faulty.
+                // Kerf (Swarf's request 43): unknown, not OUT, where a line was given up on as unproved
+                // Kerf (decision 2796): every line from the faces failed (a point on a cone's axis below its apex, whose
+                // lines all run through the apex's vertex): lines in fixed directions are tried, and with none clean the
+                // point is undecided, not OUT, which OCCT reads a faulty line as
+                _state = _unproved ? 5 : FallbackLines(solidExplorer, p, tol);
+                s_route?.Add($"no more lines: {(_unproved ? "unproved" : "fallback")} {_state}");
                 return;
             }
 
@@ -365,164 +437,343 @@ internal class SClassifier
                 }
             }
 
-            for (solidExplorer.InitShell(); solidExplorer.MoreShell() && !isFaultyLine;
-                 solidExplorer.NextShell())
+            // Kerf (decision 2702): only the faces the line can reach, in the walk's order. A face the index leaves out is one whose
+            // own first test (MissesFace, over [-AddW, Min(10 par, par + AddW)], which is what a face with no polyhedron is
+            // asked; MissesHullBox, for the whole line, for a spline face) says the line misses it: its Perform would find
+            // nothing, and it would add nothing to the walk. Not where a line before this one left the point ON (a faulty line
+            // whose crossing was at the point): the walk then stops after the first face it asks, which may be one the index
+            // would leave out, so every face is walked, as before
+            FaceIndex? index = _state == 2 ? null : solidExplorer.IndexForALine();
+            if (index is not null)
             {
-                if (!solidExplorer.RejectShell(l))
+                double addW = Max(10 * tol, 0.01 * par);
+                index.Candidates(l, -addW, Min(par * 10, par + addW), _candidates);
+                foreach (int k in _candidates)
                 {
-                    for (solidExplorer.InitFace(); solidExplorer.MoreFace() && !isFaultyLine;
-                         solidExplorer.NextFace())
-                    {
-                        if (!solidExplorer.RejectFace(l))
-                        {
-                            Shape localShape = solidExplorer.CurrentFace();
-                            Face f = ShapeCasts.Face(localShape);
-                            CurveSurfaceIntersector intersector3d = solidExplorer.Intersector(f);
-
-                            // Prolong segment, since there are cases when
-                            // the intersector does not find intersection points with the original
-                            // segment due to rough triangulation of a parameterized surface.
-                            double addW = Max(10 * tol, 0.01 * par);
-                            double AddW = addW;
-
-                            // Kerf (unit 15D): not the polyhedron's box, building the polyhedron, where the line is surely clear of
-                            // it: Perform then finds nothing over any part of the line, so how far it's prolonged doesn't matter
-                            Box boxF = intersector3d.SurelyMissesPolyhedron(l) ? new Box() : intersector3d.Bounding();
-
-                            // The box must be finite in order to correctly prolong the segment to its bounds.
-                            if (!boxF.IsVoid && !boxF.IsWhole)
-                            {
-                                boxF.Get(out double _, out double _, out double _, out double _, out double _, out double _);
-
-                                double boxaddW = GetAddToParam(l, par, boxF);
-                                addW = Max(addW, boxaddW);
-                            }
-
-                            double minW = -AddW;
-                            double maxW = Min(par * 10, par + addW);
-                            intersector3d.Perform(l, minW, maxW);
-                            if (intersector3d.IsDone)
-                            {
-                                if (intersector3d.PntCount == 0)
-                                {
-                                    if (intersector3d.IsParallel)
-                                    {
-                                        // Check distance between surface and point
-                                        var bas = new FaceSurfaceAdaptor(f, false);
-                                        var proj = new ExtPS(p,
-                                                                      bas,
-                                                                      global::Kerf.Engine.Foundation.Precision.PConfusion(),
-                                                                      global::Kerf.Engine.Foundation.Precision.PConfusion(),
-                                                                      ExtFlag_MIN);
-                                        if (proj.IsDone && proj.ExtCount > 0)
-                                        {
-                                            int i, indmin = 0;
-                                            double d = RealLast();
-                                            for (i = 1; i <= proj.ExtCount; ++i)
-                                            {
-                                                if (proj.SquareDistance(i) < d)
-                                                {
-                                                    d = proj.SquareDistance(i);
-                                                    indmin = i;
-                                                }
-                                            }
-
-                                            if (indmin > 0)
-                                            {
-                                                if (d <= tol * tol)
-                                                {
-                                                    POnSurf ponS = proj.Point(indmin);
-                                                    ponS.Parameter(out double u, out double v);
-                                                    Point2D p2d = new(u, v);
-                                                    Containment st = intersector3d.ClassifyUVPoint(p2d);
-                                                    if (st == global::Kerf.Topology.Containment.In || st == On)
-                                                    {
-                                                        _state = 2;
-                                                        _face = f;
-                                                        parmin = 0.0;
-                                                        break;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                for (int i = 1; i <= intersector3d.PntCount; i++)
-                                {
-                                    if (Math.Abs(intersector3d.WParameter(i))
-                                        < Math.Abs(parmin) - global::Kerf.Engine.Foundation.Precision.PConfusion())
-                                    {
-                                        parmin = intersector3d.WParameter(i);
-                                        Containment state = intersector3d.State(i);
-                                        if (Math.Abs(parmin) <= tol)
-                                        {
-                                            _state = 2;
-                                            _face = f;
-                                            break;
-                                        }
-                                        //  Treatment of case TopAbs_ON separately.
-                                        else if (state == global::Kerf.Topology.Containment.In)
-                                        {
-                                            //-- The intersection point between the line and a face F
-                                            // -- of the solid is in the face F
-
-                                            TransitionOnCurve tran = intersector3d.Transition(i);
-                                            if (tran == TransitionOnCurve.Tangent)
-                                            {
-                                                continue; // ignore this point
-                                            }
-
-                                            Trans(parmin, ref tran, ref _state);
-                                            _face = f;
-                                        }
-                                        // If the state is TopAbs_ON, it is necessary to chose
-                                        // another line and to repeat the whole procedure.
-                                        else if (state == On)
-                                        {
-                                            isFaultyLine = true;
-                                            break;
-                                        }
-                                    }
-                                    else
-                                    {
-                                        //-- No point has been found by the Intersector3d.
-                                        //-- Or a Point has been found with a greater parameter.
-                                    }
-                                } //-- loop by intersection points
-
-                                if (_state == 2)
-                                {
-                                    break;
-                                }
-                            } //-- Face has not been rejected
-                            else
-                            {
-                                _state = 1;
-                            }
-                        }
-                    } //-- Exploration of the faces
-
-                    if (_state == 2)
+                    if (isFaultyLine || WalkFace(solidExplorer, index.Face(k), p, tol, l, par, ref parmin, ref isFaultyLine))
                     {
                         break;
                     }
-                } //-- Shell has not been rejected
-                else
-                {
-                    _state = 1;
                 }
-            } //-- Exploration of the shells
+            }
+            else
+            {
+                for (solidExplorer.InitShell(); solidExplorer.MoreShell() && !isFaultyLine;
+                     solidExplorer.NextShell())
+                {
+                    if (!solidExplorer.RejectShell(l))
+                    {
+                        for (solidExplorer.InitFace(); solidExplorer.MoreFace() && !isFaultyLine;
+                             solidExplorer.NextFace())
+                        {
+                            Cancellation.ThrowIfRequested();
+                            if (!solidExplorer.RejectFace(l)
+                                && WalkFace(solidExplorer, solidExplorer.CurrentFace(), p, tol, l, par, ref parmin, ref isFaultyLine))
+                            {
+                                break;
+                            }
+                        } //-- Exploration of the faces
+
+                        if (_state == 2)
+                        {
+                            break;
+                        }
+                    } //-- Shell has not been rejected
+                    else
+                    {
+                        _state = 1;
+                    }
+                } //-- Exploration of the shells
+            }
 
             if (nearFaultPar != RealLast()
                 && Math.Abs(parmin) >= Math.Abs(nearFaultPar) - global::Kerf.Engine.Foundation.Precision.PConfusion())
             {
                 isFaultyLine = true;
             }
+
+            // Kerf (Swarf's request 43): the crossing that decided is the nearest only if no B-spline or Bézier face's
+            // intersector missed a nearer one, which its polyhedron can where the line grazes a thin face; proved here, or
+            // the line is given up on, as for a crossing on a face's side
+            // A line that found no crossing at all (state 0) is searched too, out to the farthest the intersectors were asked
+            s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"walked faulty {isFaultyLine} state {_state} nearest {parmin:R} near fault {nearFaultPar:R}"));
+            if (!isFaultyLine && _state is 0 or 3 or 4 && !s_withoutProof)
+            {
+                RayProof.Outcome proof = Proved(solidExplorer, l, par, tol, ref parmin);
+                s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"proof {proof} state {_state} nearest {parmin:R}"));
+                switch (proof)
+                {
+                    case RayProof.Outcome.Unproved:
+                        isFaultyLine = true;
+                        _unproved = true;
+                        break;
+                    case RayProof.Outcome.Exhausted:
+                        // Out of work for this point: UNKNOWN, not another line
+                        _exhausted = true;
+                        _state = 5;
+                        _face = new Face();
+                        return;
+                }
+            }
         }
     }
 
-    /// <summary>The result of the classification (OUT also when the algorithm failed).</summary>
+    // One face of a line's walk: its crossings with the line, the nearest so far deciding the state, ON where one is within
+    // the tolerance of the point or the line lies in the face's surface near it, and the line faulty where a crossing nearer
+    // than the nearest so far is on the face's boundary. True where the point is ON, which ends the walk
+    private bool WalkFace(SolidExplorer solidExplorer, in Face f, in Point3D p, double tol, in Line3D l, double par, ref double parmin,
+                          ref bool isFaultyLine)
+    {
+            CurveSurfaceIntersector intersector3d = solidExplorer.Intersector(f);
+
+            // Prolong segment, since there are cases when
+            // the intersector does not find intersection points with the original
+            // segment due to rough triangulation of a parameterized surface.
+            double addW = Max(10 * tol, 0.01 * par);
+            double AddW = addW;
+
+            // Kerf (unit 15D): not the polyhedron's box, building the polyhedron, where the line is surely clear of
+            // it: Perform then finds nothing over any part of the line, so how far it's prolonged doesn't matter
+            Box boxF = intersector3d.SurelyMissesPolyhedron(l) ? new Box() : intersector3d.Bounding();
+
+            // The box must be finite in order to correctly prolong the segment to its bounds.
+            if (!boxF.IsVoid && !boxF.IsWhole)
+            {
+                boxF.Get(out double _, out double _, out double _, out double _, out double _, out double _);
+
+                double boxaddW = GetAddToParam(l, par, boxF);
+                addW = Max(addW, boxaddW);
+            }
+
+            double minW = -AddW;
+            double maxW = Min(par * 10, par + addW);
+            intersector3d.Perform(l, minW, maxW);
+            if (intersector3d.IsDone)
+            {
+                if (intersector3d.PntCount == 0)
+                {
+                    if (intersector3d.IsParallel)
+                    {
+                        // Check distance between surface and point
+                        var bas = new FaceSurfaceAdaptor(f, false);
+                        var proj = new ExtPS(p,
+                                                      bas,
+                                                      global::Kerf.Engine.Foundation.Precision.PConfusion(),
+                                                      global::Kerf.Engine.Foundation.Precision.PConfusion(),
+                                                      ExtFlag_MIN);
+                        if (proj.IsDone && proj.ExtCount > 0)
+                        {
+                            int i, indmin = 0;
+                            double d = RealLast();
+                            for (i = 1; i <= proj.ExtCount; ++i)
+                            {
+                                if (proj.SquareDistance(i) < d)
+                                {
+                                    d = proj.SquareDistance(i);
+                                    indmin = i;
+                                }
+                            }
+
+                            if (indmin > 0)
+                            {
+                                if (d <= tol * tol)
+                                {
+                                    POnSurf ponS = proj.Point(indmin);
+                                    ponS.Parameter(out double u, out double v);
+                                    Point2D p2d = new(u, v);
+                                    Containment st = intersector3d.ClassifyUVPoint(p2d);
+                                    if (st == global::Kerf.Topology.Containment.In || st == On)
+                                    {
+                                        _state = 2;
+                                        _face = f;
+                                        parmin = 0.0;
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for (int i = 1; i <= intersector3d.PntCount; i++)
+                {
+                    if (Math.Abs(intersector3d.WParameter(i))
+                        < Math.Abs(parmin) - global::Kerf.Engine.Foundation.Precision.PConfusion())
+                    {
+                        parmin = intersector3d.WParameter(i);
+                        Containment state = intersector3d.State(i);
+                        if (Math.Abs(parmin) <= tol)
+                        {
+                            _state = 2;
+                            _face = f;
+                            break;
+                        }
+                        //  Treatment of case TopAbs_ON separately.
+                        else if (state == global::Kerf.Topology.Containment.In)
+                        {
+                            //-- The intersection point between the line and a face F
+                            // -- of the solid is in the face F
+
+                            TransitionOnCurve tran = intersector3d.Transition(i);
+                            if (tran == TransitionOnCurve.Tangent)
+                            {
+                                continue; // ignore this point
+                            }
+
+                            Trans(parmin, ref tran, ref _state);
+                            _face = f;
+                        }
+                        // If the state is TopAbs_ON, it is necessary to chose
+                        // another line and to repeat the whole procedure.
+                        else if (state == On)
+                        {
+                            isFaultyLine = true;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        //-- No point has been found by the Intersector3d.
+                        //-- Or a Point has been found with a greater parameter.
+                    }
+                } //-- loop by intersection points
+
+                if (_state == 2)
+                {
+                    return true;
+                }
+            } //-- Face has not been rejected
+            else
+            {
+                _state = 1;
+            }
+
+        return false;
+    }
+
+    // Kerf (Swarf's request 43): whether the line's crossings nearer the point than the one that decided are known. Each
+    // B-spline or Bézier face whose poles reach that stretch of the line is searched by RayProof, over the parameters the
+    // faces' intersectors were asked for, [-AddW, ...], out to the decisive crossing; a crossing on a face nearer than it
+    // decides instead, ON within the tolerance. False where a face's crossings couldn't be proved, or one is on a face's
+    // side: the line is then faulty
+    private RayProof.Outcome Proved(SolidExplorer solidExplorer, in Line3D l, double par, double tol, ref double parmin)
+    {
+        double reach = _state == 0 ? 10 * par : Math.Abs(parmin);
+        double from = -Min(Max(10 * tol, 0.01 * par), reach);
+        // The decisive crossing may be found again, a rounding off: only a crossing nearer than this counts
+        double nearer = reach - (1e-7 * (1 + reach));
+        List<RayProof.Crossing>? found = null;
+        RayProof.Crossing? nearest = null;
+        Face nearestFace = new();
+        // Kerf (decision 2702): with an index, only its B-spline and Bézier faces, in the walk's order: MayCross is false
+        // for every other face (RayProof.IsSpline)
+        if (solidExplorer.IndexForALine() is { } index)
+        {
+            foreach (int k in index.Splines)
+            {
+                if (ProveFace(solidExplorer, index.Face(k), l, from, reach, nearer, tol, ref found, ref nearest, ref nearestFace) is var outcome
+                    and not RayProof.Outcome.Proved)
+                {
+                    return outcome;
+                }
+            }
+        }
+        else
+        {
+            for (solidExplorer.InitShell(); solidExplorer.MoreShell(); solidExplorer.NextShell())
+            {
+                for (solidExplorer.InitFace(); solidExplorer.MoreFace(); solidExplorer.NextFace())
+                {
+                    if (ProveFace(solidExplorer, solidExplorer.CurrentFace(), l, from, reach, nearer, tol, ref found, ref nearest, ref nearestFace)
+                        is var outcome and not RayProof.Outcome.Proved)
+                    {
+                        return outcome;
+                    }
+                }
+            }
+        }
+
+        if (nearest is { } first)
+        {
+            s_corrected++;
+            parmin = first.W;
+            _face = nearestFace;
+            if (Math.Abs(parmin) <= tol)
+            {
+                _state = 2;
+            }
+            else
+            {
+                TransitionOnCurve tran = first.Leaving ? TransitionOnCurve.Out : TransitionOnCurve.In;
+                Trans(parmin, ref tran, ref _state);
+            }
+        }
+
+        return RayProof.Outcome.Proved;
+    }
+
+    // One face of the proof: its crossings with the line nearer than the nearest so far, where its poles let it cross
+    private RayProof.Outcome ProveFace(SolidExplorer solidExplorer, in Face f, in Line3D l, double from, double reach, double nearer, double tol,
+                                       ref List<RayProof.Crossing>? found, ref RayProof.Crossing? nearest, ref Face nearestFace)
+    {
+        if (!RayProof.MayCross(f, l, from, reach) || solidExplorer.Patches(f) is not { } patches)
+        {
+            return RayProof.Outcome.Proved;
+        }
+
+        found ??= [];
+        found.Clear();
+        if (RayProof.Crossings(patches, l, from, reach, found, ref _budget) is var outcome and not RayProof.Outcome.Proved)
+        {
+            return outcome;
+        }
+
+        foreach (RayProof.Crossing crossing in found)
+        {
+            if (Math.Abs(crossing.W) >= (nearest is { } n ? Math.Abs(n.W) : nearer))
+            {
+                continue;
+            }
+
+            // A crossing on a face's side leaves the line faulty, unless it is within the tolerance of the point,
+            // which is then on the solid's boundary
+            Containment onFace = solidExplorer.Intersector(f).ClassifyUVPoint(new Point2D(crossing.U, crossing.V));
+            if (onFace == On && Math.Abs(crossing.W) > tol)
+            {
+                return RayProof.Outcome.Unproved;
+            }
+
+            if (onFace != Out)
+            {
+                nearest = crossing;
+                nearestFace = f;
+            }
+        }
+
+        return RayProof.Outcome.Proved;
+    }
+
+    /// <summary>
+    /// Kerf (decision 2941): the error of a point that couldn't be decided, <c>measurement.classification-unknown</c>, naming
+    /// it and why.
+    /// </summary>
+    internal global::Kerf.Engine.Foundation.UndecidedPointException Undecided() => new(Diagnostic.Error(global::Kerf.Measurement.MeasureOperations.ClassificationUnknown,
+        string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"Whether the point ({_point.X:G9}, {_point.Y:G9}, {_point.Z:G9}) is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's B-spline and Bézier faces took more than {PointBudget:N0} patches" : _why ?? "no line the classifier tried from it could be proved to cross the solid's B-spline and Bézier faces where it does")}. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close).")));
+
+    /// <summary>
+    /// Kerf (decision 2941): the result as <see cref="State"/> gives it, but <see cref="Containment.Unknown"/> where the point
+    /// couldn't be decided, for the public classification and the callers that handle it.
+    /// </summary>
+    internal Containment StateOrUnknown() => _state == 5 ? global::Kerf.Topology.Containment.Unknown : State();
+
+    /// <summary>
+    /// The result of the classification (OUT also when the algorithm failed).
+    /// </summary>
+    /// <exception cref="global::Kerf.Engine.Foundation.UndecidedPointException">Kerf (decision 2941): the point couldn't be
+    /// decided, as no line's crossings could be proved or the proof's work for it ran out; <see cref="StateOrUnknown"/>
+    /// gives <see cref="Containment.Unknown"/> there instead.</exception>
     public Containment State()
     {
         if (_state == 2)
@@ -537,6 +788,11 @@ internal class SClassifier
         {
             return (global::Kerf.Topology.Containment.Out);
         }
+        else if (_state == 5)
+        {
+            // Kerf (decision 2941): never read as OUT by a caller that doesn't ask for UNKNOWN
+            throw Undecided();
+        }
 
         // return OUT state when there is an error during execution.
         return (global::Kerf.Topology.Containment.Out);
@@ -546,7 +802,7 @@ internal class SClassifier
     public Face Face() => (_face);
 
     /// <summary>True if the classification failed (OCCT's name: the state is then OUT).</summary>
-    public bool Rejected() => (_state == 1);
+    public bool Rejected() => _state is 1 or 5;
 
     /// <summary>True when the point is on a face.</summary>
     public bool IsOnAFace => (_state == 2);
@@ -708,6 +964,451 @@ internal class SClassifier
         }
 
         return 1;
+    }
+
+    // Kerf (decision 2796): directions spread over the sphere, none along an axis or a diagonal, where lines from a point
+    // on a solid's axis of symmetry would run through its vertices and edges: eight fixed, then 32 more on a golden
+    // spiral turned off the axes, for points whose eight lines all pass an edge (on a cylinder's seam, at a pyramid's apex)
+    private static readonly Vector3D[] FallbackDirections = [.. FixedDirections(), .. SpiralDirections(32)];
+
+    private static Vector3D[] FixedDirections() =>
+    [
+        new(0.2672612419124244, 0.5345224838248488, 0.8017837257372732), new(-0.6963106238227914, 0.1740776559556979, 0.6963106238227914),
+        new(0.4850712500726659, -0.7276068751089989, 0.4850712500726659), new(-0.3713906763541037, -0.5570860145311556, -0.7427813527082074),
+        new(0.8164965809277261, 0.4082482904638631, -0.4082482904638631), new(-0.2182178902359924, 0.8728715609439696, -0.4364357804719848),
+        new(0.5883484054145521, -0.1961161351381840, -0.7844645405527362), new(-0.9045340337332909, -0.3015113445777636, 0.3015113445777636),
+    ];
+
+    // Points of a golden spiral, evenly spread over the sphere and quasi-random in angle, turned by 0.37 so none falls on
+    // an axis
+    private static Vector3D[] SpiralDirections(int count)
+    {
+        var directions = new Vector3D[count];
+        double golden = Math.PI * (3 - Math.Sqrt(5));
+        for (int k = 0; k < count; k++)
+        {
+            double z = 1 - (2 * k + 1.0) / count, r = Math.Sqrt(1 - z * z), phi = 0.37 + k * golden;
+            directions[k] = new Vector3D(r * Math.Cos(phi), r * Math.Sin(phi), z);
+        }
+        return directions;
+    }
+
+    // Kerf (decision 2796): why a point was left undecided, where that wasn't a line's proof, for its error
+    private string? _why;
+
+    // Kerf (decision 2796): where every line the explorer offered failed, a line through the point in each fallback
+    // direction in turn, both ways from it, decides it where it crosses only faces, inside them, before any vertex or edge
+    // it passes through (no crossing on a face's boundary, none tangent), the nearest crossing taken as the explorer's
+    // lines take it: IN or OUT by its transition and side. A solid all of whose faces are analytic has its crossings found
+    // in closed form, so none can be missed, and one clean line decides; for any other, three clean lines must agree.
+    // Where clean lines disagree, or too few are clean, the point is undecided (5); where none is, its winding number
+    // decides, and failing that it is undecided
+    private int FallbackLines(SolidExplorer solidExplorer, in Point3D p, double tol)
+    {
+        var faces = new List<Face>();
+        bool analytic = true;
+        for (var faceExplorer = new Explorer(solidExplorer.ExploredShape, ShapeType.Face); faceExplorer.More(); faceExplorer.Next())
+        {
+            Face face = ShapeCasts.Face(faceExplorer.Current());
+            if (new FaceSurfaceAdaptor(face, false).GetType() is not (SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone
+                                                                        or SurfaceKind.Sphere or SurfaceKind.Torus))
+            {
+                analytic = false;
+            }
+            faces.Add(face);
+        }
+
+        double reach = 2 * solidExplorer.BoxDiagonal() + 1;
+        if (faces.Count == 0 || reach <= 1)
+        {
+            return 1;
+        }
+
+        SpatialTree<int, Box> tree = solidExplorer.GetTree();
+        var selectorLine = new BndBoxTreeSelectorLine(solidExplorer.GetMapEV());
+        double confusion = global::Kerf.Engine.Foundation.Precision.PConfusion();
+        var agreed = new List<int>();
+        int alongEdges = 0;
+        foreach (Vector3D direction in FallbackDirections)
+        {
+            // From a point beyond the shape on one side to beyond it on the other: the point is at `reach` along it
+            var line = new Line3D(p.Translated(direction * -reach), new Direction3D(direction));
+            selectorLine.ClearResults();
+            selectorLine.SetCurrentLine(line, 2 * reach);
+            // The nearest the line passes through an edge or a vertex, either way from the point: a crossing beyond it
+            // can't be read, and one at the point means the point is on the boundary there
+            double fault = double.PositiveInfinity;
+            if (tree.Select(selectorLine) > 0 || !selectorLine.IsCorrect)
+            {
+                // An edge the line runs along (the selector's flag) can't be read through: not this line
+                if (!selectorLine.IsCorrect)
+                {
+                    alongEdges++;
+                    continue;
+                }
+
+                for (int i = 1; i <= selectorLine.GetNbVertParam(); i++)
+                {
+                    selectorLine.GetVertParam(i, out _, out double at);
+                    fault = Math.Min(fault, Math.Abs(at - reach));
+                }
+                for (int i = 1; i <= selectorLine.GetNbEdgeParam(); i++)
+                {
+                    selectorLine.GetEdgeParam(i, out _, out _, out double at);
+                    fault = Math.Min(fault, Math.Abs(at - reach));
+                }
+                if (fault <= tol + confusion)
+                {
+                    return 2;
+                }
+            }
+
+            double nearest = double.PositiveInfinity;
+            int state = 0;
+            bool clean = true;
+            var crossings = new List<(double W, TransitionOnCurve Transition)>();
+            foreach (Face face in faces)
+            {
+                CurveSurfaceIntersector intersector = solidExplorer.Intersector(face);
+                intersector.Perform(line, 0, 2 * reach);
+                if (!intersector.IsDone)
+                {
+                    clean = false;
+                    break;
+                }
+
+                for (int i = 1; i <= intersector.PntCount; i++)
+                {
+                    double w = intersector.WParameter(i) - reach;
+                    TransitionOnCurve tran = intersector.Transition(i);
+                    if (intersector.State(i) != In || tran == TransitionOnCurve.Tangent)
+                    {
+                        clean = false;
+                        break;
+                    }
+
+                    if (Math.Abs(w) <= tol)
+                    {
+                        _face = face;
+                        return 2;
+                    }
+
+                    crossings.Add((w, tran));
+                    int implied = 0;
+                    Trans(w, ref tran, ref implied);
+                    if (Math.Abs(w) < nearest - confusion)
+                    {
+                        (nearest, state) = (Math.Abs(w), implied);
+                        _face = face;
+                    }
+                    else if (Math.Abs(w) <= nearest + confusion && implied != state)
+                    {
+                        // As near both ways and saying different things: not this line
+                        clean = false;
+                        break;
+                    }
+                }
+
+                if (!clean)
+                {
+                    break;
+                }
+            }
+
+            // An edge or a vertex no further than the nearest crossing leaves the line unread, as the explorer's lines are;
+            // on a solid whose crossings are found on polyhedra, any edge or vertex on the line does, as a crossing near it
+            // can be missed
+            if (clean && (fault <= nearest + confusion || (!analytic && double.IsFinite(fault))))
+            {
+                clean = false;
+            }
+
+            // The line runs from beyond the solid to beyond it, so it enters and leaves in turn: crossings out of turn, or
+            // an odd number of them, mean one was missed (the review of 00656e80d: a line by an hourglass's waist, 1e-6
+            // from where its cones meet, found only one of the two crossings there, the other's parameter rounded past the
+            // apex, and read the point IN), and the line isn't read. A pair missed together can't change the point's side
+            if (clean && !InTurn(crossings))
+            {
+                clean = false;
+            }
+
+            if (clean)
+            {
+                // No crossing: the line misses the solid, so the point is outside it
+                int decided = state == 0 ? 4 : state;
+                if (analytic)
+                {
+                    return decided;
+                }
+
+                // A face whose crossings are found on its polyhedron could hide one from a line: three clean lines must
+                // agree, which they do only where none hid a crossing or all hid one alike
+                agreed.Add(decided);
+                if (agreed.Count == 3)
+                {
+                    if (agreed.All(a => a == agreed[0]))
+                    {
+                        return agreed[0];
+                    }
+                    _why = "lines from it that crossed only the insides of faces disagreed on its side";
+                    return 5;
+                }
+            }
+        }
+
+        if (agreed.Count > 0)
+        {
+            _why = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"of the {FallbackDirections.Length} lines tried from it, only {agreed.Count} crossed only the insides of faces, where three must agree on a solid with B-spline faces");
+            return 5;
+        }
+
+        // No line could be read at all (each through an edge or vertex before it crossed a face): the winding number
+        int wound = ByWindingNumber(solidExplorer.ExploredShape, p, out string? why);
+        if (wound == 5)
+        {
+            _why = (alongEdges == FallbackDirections.Length
+                       ? $"every one of the {FallbackDirections.Length} lines tried from it ran along an edge of the solid"
+                       : $"every one of the {FallbackDirections.Length} lines tried from it passed an edge or a vertex before it crossed a face")
+                   + $", and {why}";
+        }
+        return wound;
+    }
+
+    /// <summary>
+    /// For the tests: <paramref name="p"/> classified in <paramref name="solid"/> by the fallback alone, as where every line
+    /// the explorer offered failed: 2 ON, 3 IN, 4 OUT, 5 undecided, 1 faulty; and why, where undecided.
+    /// </summary>
+    internal static int ByFallback(in Shape solid, in Point3D p, double tol, out string? why)
+    {
+        var explorer = new SolidExplorer(solid);
+        explorer.ForANewPoint();
+        var classifier = new SClassifier { _point = p, _budget = PointBudget };
+        int state = classifier.FallbackLines(explorer, p, tol);
+        why = classifier._why;
+        return state;
+    }
+
+    // Whether the crossings along a line, in order, enter and leave the solid in turn, starting by entering
+    private static bool InTurn(List<(double W, TransitionOnCurve Transition)> crossings)
+    {
+        if (crossings.Count % 2 != 0)
+        {
+            return false;
+        }
+
+        crossings.Sort((x, y) => x.W.CompareTo(y.W));
+        for (int i = 0; i < crossings.Count; i++)
+        {
+            if (crossings[i].Transition != (i % 2 == 0 ? TransitionOnCurve.In : TransitionOnCurve.Out))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The triangles a mesh may have for the winding number, and what its up-front estimate may come to
+    internal const int WindingBudget = 20_000;
+
+    // Kerf (decision 2796): the generalised winding number of the solid's mesh about the point, where no line could be
+    // read: the sum of the solid angles its triangles, wound outwards, subtend at the point, over 4π, is 1 inside and 0
+    // outside a closed boundary. The mesh is made with a deflection of a quarter of the point's proved distance from the
+    // boundary, so that its triangles can't pass the point, and only a mesh that says it keeps to it is read; a number not
+    // within a quarter of 0 or 1 leaves the point undecided. Where the mesh couldn't keep within its budget, judged before
+    // it is made, it isn't made
+    internal static int ByWindingNumber(in Shape solid, in Point3D p, out string? why)
+    {
+        double distance = ProvedDistance(solid, p);
+        if (distance == 0)
+        {
+            why = null;
+            return 2;
+        }
+        if (!(distance > 0) || !double.IsFinite(distance))
+        {
+            why = "its distance from the boundary couldn't be proved, for the winding number's mesh";
+            return 5;
+        }
+
+        double deflection = distance / 4;
+        // The budget (the reviews of f7c483590, 00656e80d and f476fc251): a lower bound on the mesh's triangles, from the
+        // mesher's own steps, before any mesh is made; past the budget the point is undecided at once, and below it the
+        // mesher's budget stops it, so a mesh that would fit is never skipped
+        double expected = ExpectedTriangles(solid, deflection);
+        if (!(expected <= WindingBudget))
+        {
+            why = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"a mesh near enough to read its winding number ({deflection:G3} from the surface) would need at least about {expected:G2} triangles, past the {WindingBudget:N0} allowed");
+            return 5;
+        }
+
+        Result<global::Kerf.Meshing.ShapeMesh> meshed = global::Kerf.Meshing.Mesher.Mesh(solid, new global::Kerf.Meshing.MeshOptions
+        {
+            LinearDeflection = deflection, AngularDeflection = 0.5, Relative = false, Parallel = false, MaxTriangles = WindingBudget,
+        });
+        if (!meshed.TryGetValue(out global::Kerf.Meshing.ShapeMesh? mesh) || !meshed.IsSuccess
+            || meshed.Diagnostics.Any(d => d.Code == global::Kerf.Meshing.Mesher.DeflectionExceeded || d.Code == global::Kerf.Meshing.Mesher.FacesNotMeshed))
+        {
+            why = "no mesh near enough to read its winding number could be made within its budget";
+            return 5;
+        }
+
+        // Only a mesh whose distance from the surface is proved keeps to its deflection for certain: a bound sampled from a
+        // surface's curvature (an offset surface's) could let a triangle pass the point (the review of f476fc251)
+        if (mesh.UnprovenFaces > 0)
+        {
+            why = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"the mesh to read its winding number from has {mesh.UnprovenFaces} {(mesh.UnprovenFaces == 1 ? "face" : "faces")} whose distance from the surface couldn't be proved within its deflection");
+            return 5;
+        }
+
+        Point3D[] points = mesh.GetPoints();
+        double total = 0;
+        foreach (var triangle in mesh.GetPointTriangles())
+        {
+            Vector3D a = new(p, points[triangle.A]), b = new(p, points[triangle.B]), c = new(p, points[triangle.C]);
+            double la = a.Magnitude, lb = b.Magnitude, lc = c.Magnitude;
+            // Van Oosterom and Strackee's solid angle of a triangle
+            double numerator = a.Dot(b.Crossed(c));
+            double denominator = la * lb * lc + a.Dot(b) * lc + b.Dot(c) * la + c.Dot(a) * lb;
+            total += 2 * Math.Atan2(numerator, denominator);
+        }
+
+        double winding = total / (4 * Math.PI);
+        int state = Math.Abs(winding - 1) < 0.25 ? 3 : Math.Abs(winding) < 0.25 ? 4 : 5;
+        why = state == 5 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"its winding number, {winding:G3}, was near neither 0 nor 1") : null;
+        return state;
+    }
+
+    // A proved lower bound on the point's distance from the solid's faces (decisions 2795, 2949): each face's distance less
+    // what its search left unproved; 0 where the point is on the boundary, NaN where a face's couldn't be found
+    private static double ProvedDistance(in Shape solid, in Point3D p)
+    {
+        var point = new global::Kerf.Engine.Construction.Api.MakeVertex(p).InternalVertex();
+        double least = double.PositiveInfinity;
+        for (var faces = new Explorer(solid, ShapeType.Face); faces.More(); faces.Next())
+        {
+            var distance = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape(point, ShapeCasts.Face(faces.Current()));
+            if (!distance.IsDone || distance.SolutionCount == 0)
+            {
+                return double.NaN;
+            }
+            // Kerf (decision 2949): less what the face's own boundary may be nearer than its edges' curves
+            least = Math.Min(least, Math.Min(distance.Value(), Math.Min(distance.ProvedFloor, distance.UnprovenBelow)) - distance.BoundaryGap);
+        }
+        return least;
+    }
+
+    // A lower bound on how many triangles the mesher makes of the solid within the deflection (the review of f476fc251:
+    // an estimate of area over 8 r δ was 35 times too high on a holed block and 5.6 times too low on a bitten sphere).
+    // Each face's triangulation has T = 2I + B − 2 triangles or more (Euler's formula for I nodes inside and B on its
+    // boundary), and the mesher puts there at least what its range splitter and its edges' tessellation put, each by
+    // its own step (TangentialDeflection.ArcAngularStep: the linear deflection's chord angle, no more than the angular
+    // deflection): on a circular edge an arc's angle over that step; inside a sphere its grid of 0.7 of the step both
+    // ways, inside a torus its grid by the tube's and the outer circle's steps, inside a cone its grid round and along it;
+    // inside a cylinder (whose splitter puts nothing there), a plane or any other surface nothing counted, which only
+    // lowers the bound. Where a face doesn't fill its parameter box, the share
+    // of the grid inside it is sampled at 16 by 16 points of the box and taken at 0.8 of that, so the bound stays below
+    // the mesh's count, by a factor measured against unbudgeted meshes, not proved for any trimming
+    internal static double ExpectedTriangles(in Shape solid, double deflection, double angle = 0.5)
+    {
+        global::Kerf.Engine.Meshing.Tools.ToolParameters parameters = new global::Kerf.Meshing.MeshOptions
+        {
+            LinearDeflection = deflection, AngularDeflection = angle, Relative = false,
+        }.ToEngine();
+        double Step(double radius) =>
+            global::Kerf.Engine.Measurement.TangentialDeflection.ArcAngularStep(radius, deflection, parameters.Angle, parameters.MinSize);
+
+        double total = 0;
+        try
+        {
+            for (var faces = new Explorer(solid, ShapeType.Face); faces.More(); faces.Next())
+            {
+                Face face = ShapeCasts.Face(faces.Current());
+                double boundary = 0;
+                for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+                {
+                    Edge edge = ShapeCasts.Edge(edges.Current());
+                    if (global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge))
+                    {
+                        continue;
+                    }
+
+                    var curve = new EdgeCurveAdaptor(edge);
+                    double span = Math.Abs(curve.LastParameter() - curve.FirstParameter());
+                    boundary += curve.GetType() == CurveKind.Circle ? Math.Max(1, Math.Floor(span / Step(curve.Circle().Radius))) : 1;
+                }
+
+                double inside = InsideNodes(face, Step);
+                total += Math.Max(0, 2 * inside + boundary - 2);
+            }
+        }
+        catch (Exception e) when (global::Kerf.Engine.Foundation.Refusal.IsFailure(e))
+        {
+            // an edge or face whose form can't be read: nothing counted for the rest, which only lowers the bound
+        }
+        return total;
+    }
+
+    // The nodes the mesher's range splitter puts inside a sphere's, a torus's or a cone's face, from its grid's steps, the
+    // share in the face sampled; 0 for any other surface
+    private static double InsideNodes(in Face face, Func<double, double> step)
+    {
+        var surface = new FaceSurfaceAdaptor(face, false);
+        SurfaceKind kind = surface.GetType();
+        if (kind is not (SurfaceKind.Sphere or SurfaceKind.Torus or SurfaceKind.Cone))
+        {
+            return 0;
+        }
+
+        global::Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        double du = u1 - u0, dv = v1 - v0;
+        if (!(du > 0) || !(dv > 0))
+        {
+            return 0;
+        }
+
+        double grid;
+        if (kind == SurfaceKind.Sphere)
+        {
+            double s = 0.7 * step(surface.Sphere().Radius);
+            grid = Math.Floor(du / s) * Math.Floor(dv / s);
+        }
+        else if (kind == SurfaceKind.Cone)
+        {
+            // ConeRangeSplitter's grid: the step at the widest radius round, and along the side that over the log ratio
+            Cone3D cone = surface.Cone();
+            double sin = Math.Sin(cone.SemiAngle);
+            double radius = Math.Max(Math.Abs(cone.RefRadius + v0 * sin), Math.Abs(cone.RefRadius + v1 * sin));
+            double su = step(radius), scale = su * radius;
+            double ratio = Math.Max(1.0, Math.Log(dv / scale));
+            grid = Math.Floor(du / su) * Math.Floor(dv / scale / ratio);
+        }
+        else
+        {
+            Torus3D torus = surface.Torus();
+            double sv = step(torus.MinorRadius), su = step(torus.MajorRadius + torus.MinorRadius);
+            su *= Math.Min(sv, su) / Math.Sqrt(su * su + sv * sv);
+            double nbV = Math.Max(Math.Floor(dv / sv), 2);
+            grid = Math.Max(Math.Floor(du / su), 2) * nbV;
+        }
+
+        // the share of the box inside the face
+        var classifier = new FClass2d(face, 1e-9);
+        int inFace = 0;
+        const int n = 16;
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                if (classifier.Perform(new Point2D(u0 + du * (i + 0.5) / n, v0 + dv * (j + 0.5) / n)) == In)
+                {
+                    inFace++;
+                }
+            }
+        }
+        return grid * 0.8 * inFace / (n * n);
     }
 
     private static void Trans(double parmin, ref TransitionOnCurve tran, ref int state)

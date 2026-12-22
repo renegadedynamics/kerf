@@ -1,0 +1,2 @@
+<!-- The repro stands alone: none of Kerf's build settings (kernel/Directory.Build.props) reach it -->
+<Project />

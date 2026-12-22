@@ -337,6 +337,8 @@ internal class MakeEdge : MakeShape
                 return EdgeError.DifferentsPointAndParameter;
             case LibraryEdgeError.LineThroughIdenticPoints:
                 return EdgeError.LineThroughIdenticPoints;
+            case LibraryEdgeError.PieceTooShort:
+                return EdgeError.PieceTooShort;
         }
 
         // portage WNT

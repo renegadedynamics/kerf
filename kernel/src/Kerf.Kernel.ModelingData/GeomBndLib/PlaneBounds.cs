@@ -103,30 +103,30 @@ internal sealed class PlaneBounds : SurfaceBounds.ISurfaceEvaluator
         if (norm.IsParallel(Constants.DX(), angularTol))
         {
             box.Add(location);
-            box.OpenYmin();
-            box.OpenYmax();
-            box.OpenZmin();
-            box.OpenZmax();
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
         else if (norm.IsParallel(Constants.DY(), angularTol))
         {
             box.Add(location);
-            box.OpenXmin();
-            box.OpenXmax();
-            box.OpenZmin();
-            box.OpenZmax();
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
         else if (norm.IsParallel(Constants.DZ(), angularTol))
         {
             box.Add(location);
-            box.OpenXmin();
-            box.OpenXmax();
-            box.OpenYmin();
-            box.OpenYmax();
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
         else
         {
-            box.SetWhole();
+            box.Open(BoxSides.Whole, BoxOpening.Unbounded);
             return;
         }
 

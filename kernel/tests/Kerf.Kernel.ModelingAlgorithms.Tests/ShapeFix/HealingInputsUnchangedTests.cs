@@ -28,7 +28,7 @@ public class HealingInputsUnchangedTests
 {
     private static string Metadata(string key) =>
         typeof(HealingInputsUnchangedTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                           .Single(a => a.Key == key).Value!;
+                                           .Single(a => a.Key == key).Value.InThisCheckout()!;
 
     // A file of OCCT's test data (the heal group's inputs), frozen as a caller's shape
     private static Shape Read(string name)

@@ -22,7 +22,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class ShapeProcessTests
 {
     private static string Metadata(string theKey) =>
-        typeof(ShapeProcessTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(ShapeProcessTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string HealData => Path.Combine(Metadata("OcctSourceDir"), "tests", "heal", "data");
 

@@ -13,6 +13,10 @@ plate -= new GridLocations(60, 40, 2, 2) * new Cylinder(5, 10);
 Exporters3D.ExportStep(plate, "plate.step");
 ```
 
+**Until .NET fixes its JIT, set `<TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>` in the
+project of a program that uses Kerf, on arm64 at least:** .NET 10.0.11's on-stack replacement can quietly miscompile a
+method part way through a long loop. The kernel's README, "Runtime settings for a host", says why and what it costs.
+
 ## Building and testing
 
 `Kerf.Modeling` (namespace `Kerf.Modeling`) runs on Kerf.Kernel, managed C# with no native libraries, through the

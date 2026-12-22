@@ -1163,7 +1163,8 @@ internal class ThruSections : MakeShape
             {
                 Curve3D curveTrimmed = trimCurve; // to avoid ambiguity
                 ApproxCurve appr = new(curveTrimmed, global::Kerf.Engine.Foundation.Precision.Confusion(), C1, 16, 14);
-                if (appr.HasResult)
+                // Kerf (decision 2793): only an approximation within its tolerance; a conic converts exactly otherwise
+                if (appr.IsWithin)
                 {
                     bsCurve = appr.InternalCurve();
                 }
@@ -1362,6 +1363,22 @@ internal class ThruSections : MakeShape
 
     // Kerf: a shape the loft worked on (the caller's own) as it stands in the result (unit 10H3)
     private Shape Final(in Shape shape) => _overlay is null ? shape : _overlay.Final(shape);
+
+    /// <summary>
+    /// Kerf: the sections as the loft matched them, in order, after the compatibility check (BRepFill_CompatibleWires): each
+    /// wire's edges, in its order, made by the surface from the next wire's edges in the same place. What the result's
+    /// check reads to see that no two consecutive sections are matched mirror-wise (decision 2989).
+    /// </summary>
+    internal IReadOnlyList<Shape> MatchedSections()
+    {
+        var sections = new List<Shape>(_wires.Length());
+        for (int k = 1; k <= _wires.Length(); k++)
+        {
+            sections.Add(Final(_wires.Value(k)));
+        }
+
+        return sections;
+    }
 
     private Shape ResultShape(in Shape shape) => Final(_bfGenerator!.InternalResultShape(shape));
 

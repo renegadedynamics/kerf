@@ -6,7 +6,9 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Offsets;
 using Kerf.Engine.Offsets.Api;
 using Kerf.Engine.Topology;
+using Kerf.Construction;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 using Kerf.Engine;
 
@@ -28,7 +30,8 @@ public sealed record OffsetOptions
     // side of the shape, and removes nothing), so an option for either could only give something other than what was asked
 
     /// <summary>How the gaps between the offset faces are filled: arcs (pipes and spheres), or by extending and
-    /// intersecting them.</summary>
+    /// intersecting them. <see cref="JoinKind.Tangent"/> is refused (<see cref="OffsetOperations.JoinRefused"/>), and a value
+    /// that isn't one of <see cref="JoinKind"/>'s throws <see cref="ArgumentOutOfRangeException"/>.</summary>
     public JoinKind Join { get; init; } = JoinKind.Arc;
 
     /// <summary>Intersect every pair of offset faces, not only adjacent ones.</summary>
@@ -47,7 +50,9 @@ public sealed record Offset2DOptions
     /// <summary>The defaults: arc joins, closed result.</summary>
     public static Offset2DOptions Default { get; } = new();
 
-    /// <summary>How the corners are joined: arcs, or by extending and intersecting the edges.</summary>
+    /// <summary>How the corners are joined: arcs, or by extending and intersecting the edges. <see cref="JoinKind.Tangent"/>
+    /// is refused (<see cref="OffsetOperations.JoinRefused"/>), and a value that isn't one of <see cref="JoinKind"/>'s throws
+    /// <see cref="ArgumentOutOfRangeException"/>.</summary>
     public JoinKind Join { get; init; } = JoinKind.Arc;
 
     /// <summary>For an open wire: offset it on one side only, open, rather than around it.</summary>
@@ -67,6 +72,14 @@ public static class OffsetOperations
     /// <summary>A warning: with round joins an offset or a hollow solid came out wrong at an apex, so it was made with mitred
     /// joins instead, which passed its checks: <c>offset.join-changed</c>.</summary>
     public static DiagnosticCode JoinChanged { get; } = new("offset.join-changed");
+
+    /// <summary>
+    /// A warning: an offset in the plane is near its distance, not exact, as a polyline stood in for an edge (not a line or a
+    /// circle) bending tighter than the distance on the side offset to: <c>offset.approximate</c>. Its values are
+    /// <c>largest</c>, the furthest a point of the offset was measured from its distance, <c>distance</c>, and
+    /// <c>deflection</c>, the polyline's: a thousandth of the distance, or a hundredth where that finer polyline failed.
+    /// </summary>
+    public static DiagnosticCode Approximate { get; } = new("offset.approximate");
 
     /// <summary>The distance passes a centre a face curves about, where its offset turns inside out: a face thickened towards
     /// its axis or centre by its radius or more (the message says the most that fits), or an offset or wall that still holds
@@ -110,7 +123,66 @@ public static class OffsetOperations
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 
+    /// <summary>
+    /// The join given isn't one an offset builds: <c>offset.join-refused</c>. Offsets join with <see cref="JoinKind.Arc"/> or
+    /// <see cref="JoinKind.Intersection"/>; <see cref="JoinKind.Tangent"/>, which OCCT names but never built, is refused by
+    /// every offset, thick or hollow solid, thickening and offset in the plane, and by <see cref="OffsetVolumes"/>' checks,
+    /// before anything is made (decision 2789).
+    /// </summary>
+    public static DiagnosticCode JoinRefused { get; } = new("offset.join-refused");
+
+    /// <summary>
+    /// A face or shell thickened across the apex of a cone it comes to came out wrong, reaching further from the face than its
+    /// geometry allows, built whole and again with each such cone split in two halves along it: <c>offset.cone-apex</c>. It
+    /// names the conical face whose axis the result ran along, says where its apex is, and always carries what was made. With
+    /// mitred joins OCCT's offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
+    /// reaching the whole space), but builds each half, so the thickening is built in halves and their history carried back;
+    /// this is the failure where that too comes out wrong (decision 2709; Swarf's request 68). It is also the failure of a
+    /// cone's side that comes to its apex thickened towards its axis, built only in halves, where they failed or came out
+    /// wrong (decision 2818): that one names the face and carries nothing, as nothing right was made. And, from <c>Offset</c>,
+    /// <c>ThickSolid</c> and <c>Hollow</c> too, a face that comes to a point other than a cone's apex (a surface of revolution's
+    /// pole, a loft to a point) where the way its offset goes there can't be read soundly: the face turns over within the
+    /// offset's reach of the point, leaves it along its axis, or has no single normal there (decision 2819). It names the face and
+    /// where its point is, and carries nothing: refused before anything is made, rather than guessed. Likewise where the way is
+    /// read but the point isn't round enough for an offset across it: its offset there isn't proved a circle about an axis
+    /// through the point (the face isn't a cone, a surface of revolution about such an axis, or a B-spline or Bezier surface
+    /// whose normals round the point all make one angle with it), or, the offset going away from that axis, the face bends
+    /// somewhere across it more tightly than the offset (decision 2819, review 4).
+    /// </summary>
+    public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
+
+    /// <summary>
+    /// A mitred offset, wall or thickening whose straight mitre can't be built exactly: <c>offset.mitre-not-straight</c>. A
+    /// mitred join carries each face on along its tangent past its edge until it meets its neighbour's offset, as flat faces
+    /// are mitred (decision 2895; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
+    /// does that past the bounds of a face's parameters; where a face curved across an edge it must be carried on past
+    /// doesn't run to such a bound there along a square iso (a sphere cut by an oblique plane, a freeform face cut by a
+    /// Boolean), it is refused before anything is made, naming the face and the edge. Round joins build such shapes.
+    /// </summary>
+    public static DiagnosticCode MitreNotStraight { get; } = new("offset.mitre-not-straight");
+
+    /// <summary>
+    /// A thick solid or hollow solid whose offset walls and kept faces were glued into a shell that isn't closed:
+    /// <c>offset.shell-open</c>, naming how many free edges it has and where one is (its value <c>edges</c>). OCCT made a
+    /// solid of it marked closed; upstream's 88cc61507b refuses it (decision 2969).
+    /// </summary>
+    public static DiagnosticCode ShellOpen { get; } = new("offset.shell-open");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
+
+    /// <summary>
+    /// The failure for the tangent join, which no offset builds, or null for <see cref="JoinKind.Arc"/> and
+    /// <see cref="JoinKind.Intersection"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="join"/> isn't a value of <see cref="JoinKind"/>: misuse,
+    /// not a choice a caller could have made.</exception>
+    internal static Diagnostic? Refused(JoinKind join, string paramName = "options") => join switch
+    {
+        JoinKind.Arc or JoinKind.Intersection => null,
+        JoinKind.Tangent => Diagnostic.Error(JoinRefused,
+            "The tangent join isn't one an offset builds: OCCT names it but never built it. Join with JoinKind.Arc (rounded) or JoinKind.Intersection (sharp)."),
+        _ => throw new KernelArgumentOutOfRangeException(paramName, join, "The join must be JoinKind.Arc or JoinKind.Intersection."),
+    };
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
@@ -123,8 +195,12 @@ public static class OffsetOperations
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
             NonZero(distance, nameof(distance));
-            return Checked(s, distance, options, "The offset's result", [], isWall: false, reversed: false,
-                           (o, p) => OffsetShape(s, distance, o, p, cancellationToken), progress, cancellationToken);
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Shape>>.Failure([refused]);
+            }
+            return Unmirrored(s, (plain, _) => Checked(plain, distance, options, "The offset's result", [], isWall: false, reversed: false,
+                                                       (o, p) => OffsetShape(plain, distance, o, p, cancellationToken), progress, cancellationToken));
         }
 
         /// <summary>A face or shell made a solid of <paramref name="thickness"/> (along its normal when positive).</summary>
@@ -139,41 +215,11 @@ public static class OffsetOperations
                 throw new KernelArgumentException($"Only a face or a shell can be thickened, not a {s.Type}.", nameof(shape));
             }
             NonZero(thickness, nameof(thickness));
-            // One face is refused at or past a centre it curves about, before OCCT turns its offset inside out (decision 2578)
-            var faces = s.AllFaces();
-            if (options.CheckResult && faces.Length == 1 && OffsetLimits.Thickening(faces[0], thickness) is { } tooLarge)
+            if (Refused(options.Join) is { } refused)
             {
-                return Result<Built<Solid>>.Failure([tooLarge]);
+                return Result<Built<Solid>>.Failure([refused]);
             }
-            Result<Built<Solid>> made = EngineOperation.Run<Solid>(range =>
-            {
-                var offset = new MakeOffset();
-                // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
-                offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
-                                  options.Join, thickening: true, options.RemoveInternalEdges);
-                offset.MakeOffsetShape(range);
-                if (!offset.IsDone)
-                {
-                    return new EngineOutcome(false, static () => default, Failure: StatusDiagnostics.ToDiagnostic(offset.Error()));
-                }
-                return new EngineOutcome(true, offset.Shape, MakerOutcome.HistoryOf(new OffsetHistory(offset), [s]));
-            }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
-            // A shell of several faces can lose one that closes up, but not keep it; and none may be left out short of the
-            // thickness
-            if (!options.CheckResult || !made.TryGetValue(out Built<Solid>? built))
-            {
-                return made;
-            }
-            Diagnostic? wrong = (faces.Length > 1 ? OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), "The thickened solid") : null)
-                                ?? OffsetReach.Check(s, thickness, options.Join, built.Shape, [], OffsetReach.Kind.Thickening, "The thickened solid",
-                                                     cancellationToken);
-            return wrong switch
-            {
-                null => made,
-                { IsError: true } => Result<Built<Solid>>.Invalid(built, wrong, made.Diagnostics),
-                // Not checked, and said so
-                _ => Result<Built<Solid>>.Success(built, [.. made.Diagnostics, wrong]),
-            };
+            return Unmirrored(s, (plain, _) => Thickening(plain, thickness, options, progress, cancellationToken));
         }
 
         /// <summary>
@@ -192,10 +238,22 @@ public static class OffsetOperations
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
             NonZero(thickness, nameof(thickness));
-            NCollection_List<Shape> faces = Openings(s, openings);
-            // With no openings it's the offset, turned inside out when outwards (OCCT's MakeThickSolid); with them, a wall
-            return Checked(s, thickness, options, "The thick solid", [.. faces.Select(static f => (Face)f)], isWall: !faces.IsEmpty(), reversed: faces.IsEmpty() && thickness > 0,
-                           (o, p) => Thick<Shape>(s, faces, thickness, o, "The thick solid", p, cancellationToken), progress, cancellationToken);
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Shape>>.Failure([refused]);
+            }
+            NCollection_List<Shape> given = Openings(s, openings);
+            return Unmirrored(s, (plain, own) =>
+            {
+                var faces = new NCollection_List<Shape>();
+                foreach (Shape face in given)
+                {
+                    faces.Append(own(face));
+                }
+                // With no openings it's the offset, turned inside out when outwards (OCCT's MakeThickSolid); with them, a wall
+                return Checked(plain, thickness, options, "The thick solid", [.. faces.Select(static f => (Face)f)], isWall: !faces.IsEmpty(), reversed: faces.IsEmpty() && thickness > 0,
+                               (o, p) => Thick<Shape>(plain, faces, thickness, o, "The thick solid", p, cancellationToken), progress, cancellationToken);
+            });
         }
 
         /// <summary>A planar wire or face offset by <paramref name="distance"/> in its plane (outwards when positive).</summary>
@@ -208,14 +266,18 @@ public static class OffsetOperations
             {
                 throw new KernelArgumentException($"Only a wire or a face can be offset in its plane, not a {s.Type}.", nameof(shape));
             }
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Shape>>.Failure([refused]);
+            }
             return EngineOperation.Run<Shape>(range =>
             {
                 MakeWireOffset offset = s.Type == ShapeType.Face
                     ? new MakeWireOffset((Face)s, options.Join, options.Open)
                     : new MakeWireOffset((Wire)s, options.Join, options.Open);
                 offset.Perform(distance);
-                return MakerOutcome.Done(offset, [s], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
-                    "The offset in the plane couldn't be built: the shape may not be planar, or the distance too large."));
+                return StoodIn(MakerOutcome.Done(offset, [s], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
+                    "The offset in the plane couldn't be built: the shape may not be planar, or the distance too large.")), offset, distance);
             }, Failure, checkedAs: options.CheckResult ? "The offset's result" : null);
         }
     }
@@ -234,16 +296,38 @@ public static class OffsetOperations
             Wire w = wire;
             MakerOutcome.NotNull(w, nameof(wire));
             MakerOutcome.NotNull(plane, nameof(plane));
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Shape>>.Failure([refused]);
+            }
             return EngineOperation.Run<Shape>(range =>
             {
                 var offset = new MakeWireOffset();
                 offset.Init(plane, options.Join, options.Open);
                 offset.AddWire(w);
                 offset.Perform(distance);
-                return MakerOutcome.Done(offset, [w], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
-                    "The offset in the plane couldn't be built: the distance may be too large."));
+                return StoodIn(MakerOutcome.Done(offset, [w], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
+                    "The offset in the plane couldn't be built: the distance may be too large.")), offset, distance);
             }, Failure, checkedAs: options.CheckResult ? "The offset's result" : null);
         }
+    }
+
+    // The outcome with the warning Approximate, where a polyline stood in for edges bending tighter than the distance: the
+    // offset is right to a part in a thousand of the distance, or a hundred, and not exact, which a caller must be told
+    // (decision 1980 and this branch's) until the exact offset is made there
+    private static EngineOutcome StoodIn(EngineOutcome outcome, MakeWireOffset offset, double distance)
+    {
+        if (!outcome.IsDone || offset.StoodIn is not { } stood)
+        {
+            return outcome;
+        }
+
+        double d = Math.Abs(distance);
+        string message = FormattableString.Invariant(
+            $"The offset in the plane is near its distance, not exact: where an edge bends tighter than {d:G6}, the distance, a polyline stands in for it, so the offset there is up to {stood.Deviation:G3} from its distance ({100 * stood.Deviation / d:G2}% of it). Kerf doesn't yet make the exact offset past a curve's tightest bend.");
+        Diagnostic warning = Diagnostic.Warning(Approximate, message)
+            .WithValue("largest", stood.Deviation).WithValue("distance", d).WithValue("deflection", stood.Deflection);
+        return outcome with { Warnings = [warning] };
     }
 
     // Why the planar offset refused the parallel it made (not at its distance, or crossing itself), or null
@@ -262,7 +346,11 @@ public static class OffsetOperations
             Solid s = solid;
             MakerOutcome.NotNull(s, nameof(solid));
             NonZero(thickness, nameof(thickness));
-            var faces = new NCollection_List<Shape>();
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Solid>>.Failure([refused]);
+            }
+            var given = new NCollection_List<Shape>();
             foreach (Face face in openings)
             {
                 MakerOutcome.NotNull(face, nameof(openings));
@@ -270,10 +358,18 @@ public static class OffsetOperations
                 {
                     throw new KernelArgumentException("An opening isn't one of the solid's faces.", nameof(openings));
                 }
-                faces.Append(face);
+                given.Append(face);
             }
-            return Checked(s, thickness, options, "The hollow solid", [.. faces.Select(static f => (Face)f)], isWall: true, reversed: false,
-                           (o, p) => Thick<Solid>(s, faces, thickness, o, "The hollow solid", p, cancellationToken), progress, cancellationToken);
+            return Unmirrored(s, (plain, own) =>
+            {
+                var faces = new NCollection_List<Shape>();
+                foreach (Shape face in given)
+                {
+                    faces.Append(own(face));
+                }
+                return Checked(plain, thickness, options, "The hollow solid", [.. faces.Select(static f => (Face)f)], isWall: true, reversed: false,
+                               (o, p) => Thick<Solid>(plain, faces, thickness, o, "The hollow solid", p, cancellationToken), progress, cancellationToken);
+            });
         }
     }
 
@@ -291,6 +387,10 @@ public static class OffsetOperations
         {
             return made;
         }
+        // Decision 2900: the checks after the build (the crossing check's walks above all) hear the operation's Cancel too
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         Diagnostic? wrong = null, unverified = null;
         if (made.TryGetValue(out Built<T>? built) && (wrong = Wrong(built, options.Join, out unverified)) is null)
         {
@@ -337,6 +437,10 @@ public static class OffsetOperations
             {
                 return null;
             }
+            if (Crossing(input, distance, join, openings, outward, result.History, what) is { } crossing)
+            {
+                return crossing;
+            }
             Diagnostic? reach = OffsetReach.Check(input, distance, join, outward, openings, isWall ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
                                                   what, cancellationToken);
             if (reach is { IsError: false })
@@ -361,6 +465,188 @@ public static class OffsetOperations
             ? [meet, .. reported]
             : [.. reported, meet];
 
+    // A face or shell thickened, as Thicken: one face is refused at or past a centre it curves about, before OCCT turns its
+    // offset inside out (decision 2578); but a cone's side that comes to its apex, thickened towards its axis, is built in two
+    // halves as it is outwards, checked as any thickening is, and refused only where that fails or comes out wrong (decision 2818)
+    private static Result<Built<Solid>> Thickening(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
+                                                   CancellationToken cancellationToken)
+    {
+        // Decision 2900: the thickening's own checks after its build (Remains, the reach, Crossing's walks) hear its Cancel
+        // too (review 2's SHOULD 4)
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
+        var faces = s.AllFaces();
+        if (options.CheckResult && faces.Length == 1 && OffsetLimits.Thickening(faces[0], thickness) is { } tooLarge)
+        {
+            if (!OffsetLimits.PointedTowardsItsAxis(faces[0], thickness))
+            {
+                return Result<Built<Solid>>.Failure([tooLarge]);
+            }
+            if (OffsetLimits.PointedPastItsWideEnd(faces[0], thickness) is { } pastWideEnd)
+            {
+                return Result<Built<Solid>>.Failure([pastWideEnd]);
+            }
+            // Built in halves, as a whole turn is what OCCT can't close at the tip; part of a turn is split through its middle
+            if (SplitAtApexes(s, thickness, options, cancellationToken) is { } split)
+            {
+                return split;
+            }
+            // At the wide end's limit itself the rim's offset closes to a point on the axis, which the halves can't make (review
+            // 2: 11.1803398875 failed where a billionth either side built); a tenth of the face's tolerance under it they do, the
+            // same solid to within that tolerance, which is what a thickness within it of the limit asks (decision 2818)
+            if (OffsetLimits.PointedAtItsWideEnd(faces[0], thickness) is { } underIt
+                && SplitAtApexes(s, underIt, options, cancellationToken) is { } atLimit)
+            {
+                return atLimit;
+            }
+            return Result<Built<Solid>>.Failure([OffsetLimits.PointedRefused(faces[0])]);
+        }
+        return Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes: true);
+    }
+
+    // The thickening as OCCT builds it, checked. One that isn't valid, or reaches too far, where a face comes to a cone's apex
+    // is built again with each such cone split in two along a meridian, where splitAtApexes, as OCCT can't close a whole turn
+    // of a cone at its own tip with mitred joins but builds each half (decision 2709). Internal for the tests, which turn the
+    // split off to reach offset.cone-apex
+    internal static Result<Built<Solid>> Thickened(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
+                                                 CancellationToken cancellationToken, bool splitAtApexes)
+    {
+        Result<Built<Solid>> made = EngineOperation.Run<Solid>(range =>
+        {
+            if (OffsetLimits.PointUnread(s, thickness, [], "The thickened solid") is { } unread)
+            {
+                return new EngineOutcome(false, static () => default, Failure: unread);
+            }
+            if (OffsetLimits.NotStraight(s, thickness, options.Join, options.Tolerance, [], "The thickened solid") is { } notStraight)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notStraight);
+            }
+            var offset = new MakeOffset();
+            // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
+            offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
+                              options.Join, thickening: true, options.RemoveInternalEdges);
+            if (Straightened(() => offset.MakeOffsetShape(range), "The thickened solid") is { } notExact)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notExact);
+            }
+            if (!offset.IsDone)
+            {
+                return new EngineOutcome(false, static () => default, Failure: StatusDiagnostics.ToDiagnostic(offset.Error()));
+            }
+            return new EngineOutcome(true, offset.Shape, MakerOutcome.HistoryOf(new OffsetHistory(offset), [s]));
+        }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
+        // A shell of several faces can lose one that closes up, but not keep it; nothing may reach further than the thickness
+        // can, given the joins and the shape's angles (decision 2709); and no face may be left out short of the thickness
+        if (!options.CheckResult)
+        {
+            return made;
+        }
+        bool atApex = OffsetLimits.Apexes(s).Any();
+        if (!made.TryGetValue(out Built<Solid>? built))
+        {
+            // A cone whose seam isn't where its parameters start came out not valid ("Unorientable") rather than too far-reaching
+            return splitAtApexes && atApex && made.TryGetInvalid(out _) && SplitAtApexes(s, thickness, options, cancellationToken) is { } rebuilt
+                ? rebuilt
+                : made;
+        }
+        const string what = "The thickened solid";
+        if (s.AllFaces().Length > 1 && OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), what) is { } remains)
+        {
+            return Result<Built<Solid>>.Invalid(built, remains, made.Diagnostics);
+        }
+        double reach = OffsetLimits.ThickeningReach(s, thickness, options.Join);
+        if (OffsetVolumes.ThickeningReaches(s, reach, built.Shape, what) is { } tooFar)
+        {
+            if (atApex && splitAtApexes && SplitAtApexes(s, thickness, options, cancellationToken) is { } split)
+            {
+                return split;
+            }
+            // Said at a cone's apex only where the result ran on along a cone's axis; otherwise as any result too far-reaching
+            return OffsetLimits.ApexPassed(s, built.Shape, reach) is { } apex
+                ? ConeApexFailure(built, apex.Face, apex.Point, thickness, made.Diagnostics)
+                : Result<Built<Solid>>.Invalid(built, tooFar, made.Diagnostics);
+        }
+        Diagnostic? reachCheck = OffsetReach.Check(s, thickness, options.Join, built.Shape, [], OffsetReach.Kind.Thickening, what, cancellationToken);
+        if (reachCheck is { IsError: true })
+        {
+            return Result<Built<Solid>>.Invalid(built, reachCheck, made.Diagnostics);
+        }
+        // A thickening is an offset too, and across a cone's apex its faces can cross as an offset's can (a rounded taper's
+        // shell thickened 0.3, mitred: 148.82 for 145.95), the halves included (decision 2817)
+        if (Crossing(s, thickness, options.Join, [], built.Shape, built.History, what) is { } crossing)
+        {
+            return Result<Built<Solid>>.Invalid(built, crossing, made.Diagnostics);
+        }
+        // Not checked for a face left out, and said so
+        return reachCheck is null ? made : Result<Built<Solid>>.Success(built, [.. made.Diagnostics, reachCheck]);
+    }
+
+    // The thickening of s with every face that comes to a cone's apex split in two by the plane through the cone's axis that
+    // misses its seam, the halves thickened as a shell and their history carried back to the faces split; null where the split
+    // or that thickening fails, or what it makes fails a check. Part of a turn is split through its middle, and where that fails
+    // a quarter turn from its start, as a whole turn is: a turn a hair short of whole built only one way or the other, by where
+    // it started (review 2)
+    internal static Result<Built<Solid>>? SplitAtApexes(Shape s, double thickness, OffsetOptions options, CancellationToken cancellationToken) =>
+        SplitAtApexes(s, thickness, options, cancellationToken, atStart: false)
+        ?? (OffsetLimits.Apexes(s).Any(static a => !WholeTurn(a.Face)) ? SplitAtApexes(s, thickness, options, cancellationToken, atStart: true) : null);
+
+    // A whole turn is a face closed on itself along a seam, read from its edges, not its parameters: a turn a hair short of one
+    // (2π − 5e-7) has two edges of its own (review 2)
+    private static bool WholeTurn(Face face) => face.AllEdges().Any(e => global::Kerf.Engine.Topology.Brep.Tool.IsClosed(e, face));
+
+    private static Result<Built<Solid>>? SplitAtApexes(Shape s, double thickness, OffsetOptions options, CancellationToken cancellationToken, bool atStart)
+    {
+        BoundingBox box = s.BoundingBox();
+        double size = 2 * box.Min.DistanceTo(box.Max) + 1;
+        var tools = new List<Shape>();
+        foreach (var (face, cone) in OffsetLimits.Apexes(s))
+        {
+            // The plane holding the axis and, for a whole turn, the meridians a quarter turn either side of its seam, where its
+            // parameters start: its normal is the cone's direction at that start. For part of a turn, the plane through the
+            // meridian halfway across it (a quarter turn's own edges, a quarter turn from its start, would leave it whole), or
+            // atStart as a whole turn's
+            global::Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out double u1, out _, out _);
+            double across = atStart || WholeTurn(face) ? u0 : (u0 + u1) / 2 - Math.PI / 2;
+            Vector3D seam = new Vector3D(cone.Position.XDirection) * Math.Cos(across) + new Vector3D(cone.Position.YDirection) * Math.Sin(across);
+            var plane = new PlaneSurface(cone.Apex, new Direction3D(seam));
+            if (!Face.FromSurface(plane, (new Interval(-size, size), new Interval(-size, size))).TryGetValue(out Face cut))
+            {
+                return null;
+            }
+            tools.Add(cut);
+        }
+        if (tools.Count == 0
+            || !Kerf.Booleans.BooleanOperations.Split([s], tools, cancellationToken: cancellationToken).TryGetValue(out Built<Shape>? pieces))
+        {
+            return null;
+        }
+        var halves = pieces.Shape.AllFaces();
+        if (halves.Length <= s.AllFaces().Length)
+        {
+            return null;
+        }
+        Result<Built<Solid>> thick = Thickened(Shell.Create(halves), thickness, options, null, cancellationToken, splitAtApexes: false);
+        if (!thick.TryGetValue(out Built<Solid>? built))
+        {
+            return null;
+        }
+        return Result<Built<Solid>>.Success(new Built<Solid>(built.Shape, pieces.History.Then(built.History)), thick.Diagnostics);
+    }
+
+    // The only way offset.cone-apex is made: always with what was made, which is wrong
+    private static Result<Built<Solid>> ConeApexFailure(Built<Solid> built, Face face, Point3D apex, double thickness,
+                                                        ImmutableArray<Diagnostic> diagnostics)
+    {
+        string where = $"({OffsetLimits.Number(apex.X)}, {OffsetLimits.Number(apex.Y)}, {OffsetLimits.Number(apex.Z)})";
+        var error = Diagnostic.Error(ConeApex,
+                                     $"The thickened solid is wrong: a conical face comes to a point at {where}, its apex, and the offset "
+                                     + "couldn't be built across it, whole or split in two halves along the cone; it came out reaching "
+                                     + $"further from the face than a thickening of {OffsetLimits.Number(Math.Abs(thickness))} can. A thick "
+                                     + "cone can be made as one cone less another.")
+                              .WithShapes([face]);
+        return Result<Built<Solid>>.Invalid(built, error, diagnostics);
+    }
+
     // What became of a shape in an offset
     private static Func<Shape, IEnumerable<Shape>> Images(ShapeHistory history) => s => history.Generated(s).Concat(history.Modified(s));
 
@@ -368,9 +654,20 @@ public static class OffsetOperations
                                                     CancellationToken cancellationToken) =>
         EngineOperation.Run<Shape>(range =>
         {
+            if (OffsetLimits.PointUnread(s, distance, [], "The offset") is { } unread)
+            {
+                return new EngineOutcome(false, static () => default, Failure: unread);
+            }
+            if (OffsetLimits.NotStraight(s, distance, options.Join, options.Tolerance, [], "The offset") is { } notStraight)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notStraight);
+            }
             var offset = new MakeOffsetShape();
-            offset.PerformByJoin(s, distance, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
-                                 options.Join, options.RemoveInternalEdges, range);
+            if (Straightened(() => offset.PerformByJoin(s, distance, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
+                                                        options.Join, options.RemoveInternalEdges, range), "The offset") is { } notExact)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notExact);
+            }
             return Made(offset, s, () => StatusDiagnostics.ToDiagnostic(offset.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? "The offset's result" : null);
 
@@ -380,11 +677,60 @@ public static class OffsetOperations
         where T : struct, IShape<T> =>
         EngineOperation.Run<T>(range =>
         {
+            // The openings aren't offset, so their way at a point doesn't matter
+            if (OffsetLimits.PointUnread(s, thickness, [.. faces.Select(static f => (Face)f)], what) is { } unread)
+            {
+                return new EngineOutcome(false, static () => default, Failure: unread);
+            }
+            if (OffsetLimits.NotStraight(s, thickness, options.Join, options.Tolerance, [.. faces.Select(static f => (Face)f)], what) is { } notStraight)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notStraight);
+            }
             var thick = new MakeThickSolid();
-            thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection,
-                                       selfInter: false, options.Join, options.RemoveInternalEdges, range);
-            return Made(thick, s, () => StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
+            if (Straightened(() => thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection,
+                                                              selfInter: false, options.Join, options.RemoveInternalEdges, range), what) is { } notExact)
+            {
+                return new EngineOutcome(false, static () => default, Failure: notExact);
+            }
+            return Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
+
+    // Decision 2969: a thick solid whose walls and kept faces were glued into a shell that isn't closed, said with its free
+    // edges, where OCCT's status says only an unknown error
+    private static Diagnostic? OpenShell(MakeOffset offset, string what)
+    {
+        if (offset.OpenShellEdges is not { Count: > 0 } open)
+        {
+            return null;
+        }
+        string near = "";
+        if (open[0].TryGetCurve(out Curve3D? curve, out Interval range) && curve is not null)
+        {
+            Point3D p = curve.Value(0.5 * (range.Min + range.Max));
+            near = FormattableString.Invariant($", one near ({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+        }
+        return Diagnostic.Error(ShellOpen, FormattableString.Invariant(
+            $"{what} couldn't be built: the shell its offset walls and kept faces were glued into is open along {open.Count} edge{(open.Count == 1 ? "" : "s")} met by one face{near}, so it doesn't enclose a solid."))
+            .WithValue("edges", open.Count);
+    }
+
+    // Decision 2898: a mitred offset whose face couldn't be carried on straight exactly (GeomLib's StraightNotExactException,
+    // past the checks NotStraight makes beforehand) is refused as NotStraight refuses, never built on an approximation
+    private static Diagnostic? Straightened(Action build, string what)
+    {
+        try
+        {
+            build();
+            return null;
+        }
+        catch (global::Kerf.Engine.Geometry.Library.StraightNotExactException)
+        {
+            return Diagnostic.Error(MitreNotStraight,
+                $"{what} couldn't be built with mitred joins: a face curved across an edge where it must be carried on "
+                + "straight, along its tangent, couldn't be carried on exactly (its offset has no exact form there, and none "
+                + "within the tolerance). It is refused rather than built approximately. Round joins build it.");
+        }
+    }
 
     // What an offset or thick solid left. OCCT's join can be done and leave no shape (a prism whose one side face meets itself at
     // a corner, decision 2634): that fails, saying so, where it was a success holding a null shape
@@ -402,10 +748,253 @@ public static class OffsetOperations
             ? options with { Join = JoinKind.Intersection }
             : null;
 
-    // A conical face closed at its apex by a degenerate edge
-    private static bool HasApex(Shape s) =>
-        s.AllFaces().Any(f => f.TryGetSurface(out Surface? surface) && surface is ConicalSurface
-                              && f.AllEdges().Any(e => e.IsDegenerated));
+    // The operation run on s or, where a face of s is placed by a reflection (a placement that mirrors, which Moved and Located
+    // allow unless told to throw), on s mirrored as Mirrored mirrors it: OCCT's offset read such a face's normals against its
+    // material the wrong way round and gave valid solids inside out or of the wrong size, and Kerf measures such a solid's volume
+    // as negative (decision 2817). The shape's own placement, and that of each part of a compound, is applied to its geometry
+    // (Transformed with copyGeometry, which mirrors faces' normals with them); a reflection deeper in (a face's own, in a shell
+    // or solid) is refused, as applying it there would part the face from its neighbours. The operation is given the shape it
+    // runs on and what each of s's faces is in it; its history and the shapes its diagnostics name are carried back to s's own
+    private static Result<Built<T>> Unmirrored<T>(Shape s, Func<Shape, Func<Shape, Shape>, Result<Built<T>>> operation)
+        where T : struct, IShape<T>
+    {
+        if (!s.AllFaces().Any(Reflected))
+        {
+            return operation(s, static face => face);
+        }
+        var plainOf = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
+        Face reflected = s.AllFaces().First(Reflected);
+        if (Plain(s) is not { } plain || plain.AllFaces().FirstOrDefault(Reflected) is { IsNull: false })
+        {
+            return Result<Built<T>>.Failure([Diagnostic.Error(DiagnosticCode.InvalidInput,
+                "A face is placed by a reflection inside the shape (its own placement, in a shell or solid), which an offset can't "
+                + "apply without parting it from its neighbours: mirror the face or its shell with Mirrored, which mirrors its "
+                + "geometry, before putting it in the shape.").WithShapes([reflected])]);
+        }
+        // Each part placed by a reflection is mirrored on its own, so a part that is in the shape twice, or shares a face, an
+        // edge or a vertex with another, would come apart into two copies (review 2: a compound of one reflected solid twice)
+        if (!Paired(s, plain, plainOf) || plainOf.Values.Distinct(ShapeHasher.Instance).Count() != plainOf.Count)
+        {
+            return Result<Built<T>>.Failure([Diagnostic.Error(DiagnosticCode.InvalidInput,
+                "A part of the shape placed by a reflection is in it more than once, or shares faces, edges or vertices with "
+                + "another part, which an offset can't mirror without parting the copies: mirror the parts with Mirrored, which "
+                + "mirrors their geometry, before putting them in the shape.").WithShapes([reflected])]);
+        }
+        var givenOf = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
+        foreach (var (given, made) in plainOf)
+        {
+            givenOf[made] = given;
+        }
+        Result<Built<T>> result = operation(plain, face => plainOf[face]);
+        ImmutableArray<Diagnostic> diagnostics = [.. result.Diagnostics.Select(d => d.Shapes.IsEmpty ? d : d.WithShapes(d.Shapes.Select(x => givenOf.GetValueOrDefault(x, x))))];
+        if (result.TryGetValue(out Built<T>? built))
+        {
+            return Result<Built<T>>.Success(new Built<T>(built.Shape, Carried(plainOf, built.Shape.AsShape(), built.History)), diagnostics);
+        }
+        return result.TryGetInvalid(out Built<T>? invalid)
+            ? Result<Built<T>>.Invalid(new Built<T>(invalid.Shape, Carried(plainOf, invalid.Shape.AsShape(), invalid.History)), diagnostics)
+            : Result<Built<T>>.Failure(diagnostics);
+
+        // A face whose placement, with its surface's, mirrors
+        static bool Reflected(Face face)
+        {
+            global::Kerf.Engine.Topology.Brep.Tool.Surface(face, out Placement placement);
+            return placement.Transformation.IsNegative;
+        }
+    }
+
+    // The operation's history read for the shape given: each given sub-shape stands for its mirror copy, and has what the
+    // operation says of the copy. Where it says nothing, the copy is in the result as it was only if it is a sub-shape of it (a
+    // hollow's skin, a thickening's face); otherwise (an offset's faces, which OCCT doesn't say it removed) the given sub-shape
+    // has no image, as the mirror image's own doesn't (review 2: every face of a reflected box offset was Modified into a copy
+    // the result didn't hold)
+    private static ShapeHistory Carried(Dictionary<Shape, Shape> plainOf, Shape result, ShapeHistory history)
+    {
+        var held = new HashSet<Shape>(ShapeHasher.Instance);
+        Hold(result);
+        var entries = new List<ShapeHistoryEntry>();
+        foreach (var (given, copy) in plainOf)
+        {
+            IReadOnlyList<Shape> modified = history.Modified(copy);
+            if (modified.Count > 0)
+            {
+                entries.Add(new ShapeHistoryEntry(given, ShapeHistoryKind.Modified, [.. modified]));
+            }
+            else if (held.Contains(copy))
+            {
+                entries.Add(new ShapeHistoryEntry(given, ShapeHistoryKind.Modified, [copy]));
+            }
+            IReadOnlyList<Shape> generated = history.Generated(copy);
+            if (generated.Count > 0)
+            {
+                entries.Add(new ShapeHistoryEntry(given, ShapeHistoryKind.Generated, [.. generated]));
+            }
+            if (history.IsRemoved(copy))
+            {
+                entries.Add(new ShapeHistoryEntry(given, ShapeHistoryKind.Removed, []));
+            }
+        }
+        return ShapeHistory.Create(entries);
+
+        void Hold(Shape shape)
+        {
+            if (!held.Add(shape))
+            {
+                return;
+            }
+            for (var it = new Iterator(shape, cumOri: false, cumLoc: true); it.More(); it.Next())
+            {
+                Hold(it.Value());
+            }
+        }
+    }
+
+    // The shape with its placement applied to its geometry where it mirrors, and each part of a compound so, or null where that
+    // couldn't be done
+    private static Shape? Plain(Shape s)
+    {
+        Placement at = s.Placement;
+        Shape inner = s.Located(new Placement());
+        if (inner.Type == ShapeType.Compound)
+        {
+            var parts = new List<Shape>();
+            for (var it = new Iterator(inner, cumOri: false, cumLoc: false); it.More(); it.Next())
+            {
+                if (Plain(it.Value()) is not { } part)
+                {
+                    return null;
+                }
+                parts.Add(part);
+            }
+            inner = Compound.Create(parts).AsShape().Oriented(inner.Orientation);
+        }
+        if (!at.Transformation.IsNegative)
+        {
+            return inner.Located(at);
+        }
+        return inner.Transformed(at.Transformation, copyGeometry: true).TryGetValue(out Built<Shape>? mirrored) ? mirrored.Shape : null;
+    }
+
+    // Each sub-shape of given paired with the one in the same place in made, which has the same structure; false where it
+    // hasn't, or where a sub-shape given twice (shared) isn't made one
+    private static bool Paired(Shape given, Shape made, Dictionary<Shape, Shape> pairs)
+    {
+        if (given.Type != made.Type || (pairs.TryGetValue(given, out Shape before) && !before.IsSame(made)))
+        {
+            return false;
+        }
+        pairs[given] = made;
+        var g = new Iterator(given);
+        var m = new Iterator(made);
+        for (; g.More() && m.More(); g.Next(), m.Next())
+        {
+            if (!Paired(g.Value(), m.Value(), pairs))
+            {
+                return false;
+            }
+        }
+        return !g.More() && !m.More();
+    }
+
+    // The error if the result's faces cross, or null. Across a cone's apex OCCT's offset can run the offset cone on past a face
+    // it should meet, to its own tip: a valid solid whose faces cross, of a size the other checks pass (a rounded taper offset
+    // 0.3 whole, mitred: 741.07 for 738.19). So where the input has such an apex, the result is checked for faces that cross
+    // (OCCT's self-interference check, decision 2817): only the faces the apex's faces became and those whose boxes meet
+    // theirs, as the check costs about as much as a Boolean of the whole result (twice the offset itself, for a plate of 232
+    // faces with one drill-pointed hole), and only a crossing with an offset cone is looked for
+    private static Diagnostic? Crossing(Shape input, double distance, JoinKind join, IReadOnlyCollection<Face> openings, Shape result,
+                                        ShapeHistory history, string what)
+    {
+        // Every face whose offset is cut or carried on at a point it comes to, not only a cone's side: a crater of revolution and a
+        // loft to a point came out with faces crossing (review 3), and mitred, a loft of coaxial circles read away from its axis
+        // (review 4); not the openings, which aren't offset
+        Face[] apexes = [.. OffsetLimits.Pointed(input, distance, join, openings)];
+        if (apexes.Length == 0)
+        {
+            return null;
+        }
+        Shape near = NearImages(apexes, result, history) ?? result;
+        var check = new global::Kerf.Engine.Booleans.Api.Check(near, bTestSE: false, bTestSI: true);
+        // OCCT's check also reports sub-shapes that coincide (a cone made whole from its surface away from its seam comes out
+        // with the seam's two strips back to back, its volume exact): only those apart are faces crossing
+        return check.InternalResult().Any(static fault => fault.GetCheckStatus() != global::Kerf.Engine.Booleans.CheckStatus.SelfIntersect
+                                                          || !Coincide([.. fault.InternalGetFaultyShapes1(), .. fault.InternalGetFaultyShapes2()]))
+            ? Diagnostic.Error(DiagnosticCode.InvalidResult, OffsetLimits.Apexes(input).Any()
+                ? $"{what} is wrong: its faces cross each other where an offset cone runs on towards its apex."
+                : $"{what} is wrong: its faces cross each other near a point a face comes to.")
+            : null;
+    }
+
+    // Whether the shapes a fault names lie on each other, to a hundred times the confusion tolerance (not their own tolerances,
+    // which a wrong offset inflates to close its gaps), at their vertices and edges' midpoints. A fault naming one shape (OCCT's
+    // checker names one where a shape interferes with itself) or more than two is not a coincidence, and counts (review 2)
+    private static bool Coincide(Shape[] shapes)
+    {
+        if (shapes.Length != 2)
+        {
+            return false;
+        }
+        return On(shapes[0], shapes[1]) && On(shapes[1], shapes[0]);
+
+        static bool On(Shape from, Shape to)
+        {
+            var distance = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape();
+            distance.LoadS2(to);
+            var points = new List<Point3D>(from.AllVertices().Select(static v => v.Point));
+            foreach (Edge edge in from.AllEdges())
+            {
+                if (!edge.IsDegenerated && edge.TryGetCurve(out Curve3D? curve, out Interval range) && curve is not null)
+                {
+                    points.Add(curve.Value((range.Min + range.Max) / 2));
+                }
+            }
+            foreach (Point3D point in points)
+            {
+                distance.LoadS1(Vertex.At(point));
+                if (!distance.Perform() || !distance.IsDone || distance.Value() > 100 * Tolerances.Confusion)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    // The result's faces that the faces given, their vertices and their degenerate edges became (a round tip's sphere comes from
+    // the apex's vertex, not its face: review 2), with every face of it whose box meets theirs, as a compound; null where the
+    // history names none of them, or every face is near
+    private static Shape? NearImages(Face[] faces, Shape result, ShapeHistory history)
+    {
+        var images = new List<Face>();
+        var from = new List<Shape>();
+        foreach (Face face in faces)
+        {
+            from.Add(face);
+            from.AddRange(face.AllVertices().Select(static v => (Shape)v));
+            from.AddRange(face.AllEdges().Where(static e => e.IsDegenerated).Select(static e => (Shape)e));
+        }
+        foreach (Shape shape in from)
+        {
+            foreach (Shape image in history.Modified(shape).Concat(history.Generated(shape)))
+            {
+                images.AddRange(image.AllFaces());
+            }
+        }
+        if (images.Count == 0)
+        {
+            return null;
+        }
+        BoundingBox box = BoundingBox.Of([.. images.Select(static f => f.BoundingBox()).Where(static b => !b.IsEmpty).SelectMany(static b => new[] { b.Min, b.Max })]);
+        var all = result.AllFaces();
+        double tolerance = all.Max(static f => Math.Max(Tolerances.Confusion, global::Kerf.Engine.Topology.Brep.Tool.Tolerance(f)));
+        box = box.Enlarged(10 * tolerance);
+        Face[] near = [.. all.Where(f => f.BoundingBox() is { IsEmpty: false } b && b.Intersects(box))];
+        return near.Length == all.Length ? null : Compound.Create(near.Select(static f => (Shape)f));
+    }
+
+    // A face of s that is part of a cone and comes to its apex, found one way for the crossing check, the split and the reach
+    // (OffsetLimits.Apexes: a vertex at the apex; review 2 found the check asking for a degenerate edge instead)
+    private static bool HasApex(Shape s) => OffsetLimits.Apexes(s).Any();
 
     private static Diagnostic JoinWarning(Diagnostic wrong) =>
         Diagnostic.Warning(JoinChanged, "Made with mitred joins, not the round ones asked for, which failed: "

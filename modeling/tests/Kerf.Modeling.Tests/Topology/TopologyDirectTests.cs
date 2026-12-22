@@ -253,20 +253,21 @@ public class TopologyDirectTests
         Assert.False(step.CleanDuplicates);
 
         StlExportOptions stl = StlExportOptions.Default;
-        Assert.Equal(1e-3, stl.LinearDeflection);
-        Assert.Equal(0.1, stl.AngularDeflection);
+        Assert.Equal(0.01, stl.Tolerance);
+        Assert.Equal(0.1, stl.Angle);
+        Assert.Equal("Kerf.Modeling", stl.Producer);
         Assert.False(stl.Ascii);
 
         GltfExportOptions gltf = GltfExportOptions.Default;
         Assert.Equal(Unit.Millimeter, gltf.Unit);
         Assert.False(gltf.Binary);
-        Assert.Equal(0.001, gltf.LinearDeflection);
-        Assert.Equal(0.1, gltf.AngularDeflection);
+        Assert.Equal(0.01, gltf.Tolerance);
+        Assert.Equal(0.1, gltf.Angle);
 
         ThreeMfExportOptions threeMf = ThreeMfExportOptions.Default;
         Assert.Equal(Unit.Millimeter, threeMf.Unit);
-        Assert.Equal(0.001, threeMf.LinearDeflection);
-        Assert.Equal(0.1, threeMf.AngularDeflection);
+        Assert.Equal(0.01, threeMf.Tolerance);
+        Assert.Equal(0.1, threeMf.Angle);
 
         ImportLimits limits = ImportLimits.Default;
         Assert.Equal(1L << 30, limits.MaxBytes);
@@ -274,6 +275,7 @@ public class TopologyDirectTests
         Assert.Equal(1_000, limits.MaxDepth);
         Assert.Equal(50_000_000, limits.MaxTriangles);
         Assert.Equal(1_000_000, limits.MaxNodes);
+        Assert.Equal(2_000_000, limits.MaxExpandedShapes);
     }
 
     [Fact]

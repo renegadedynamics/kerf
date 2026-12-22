@@ -6,9 +6,10 @@ namespace Kerf.Modeling;
 /// (<c>boolean.self-interfering-shape</c>, <c>fillet.walking-failed</c>), with the operation said in the message.
 /// </summary>
 /// <remarks>
-/// A failed operation (<see cref="Operations.Fillet(IEnumerable{Edge}, double)"/>, <see cref="Part.Subtract"/>,
-/// <see cref="Importers.ImportStep(Stream, ImportLimits?, CancellationToken, string)"/>…) returns a failed
-/// <see cref="Result{T}"/> carrying these diagnostics. Misuse (a null argument, an index out of range)
+/// A failed operation (<see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/>, <see cref="Part.Subtract"/>,
+/// <see cref="Importers.ImportStep(Stream, ImportOptions?, CancellationToken)"/>…) returns a failed
+/// <see cref="Result{T}"/> carrying these diagnostics; a shorthand that can't return a result (an operator, a constructor, a
+/// property) throws them as a <see cref="ModelingException"/>. Misuse (a null argument, an index out of range)
 /// throws .NET's argument exceptions.
 /// </remarks>
 public static class ModelingDiagnostics
@@ -21,11 +22,35 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode FilletFailed { get; } = new("modeling.fillet-failed");
 
+    /// <summary>
+    /// In a 2D fillet's failure, the notice that a kernel step after the radius asked (a larger radius tried) met a fault:
+    /// <c>modeling.fillet-interrupted</c>, saying what was being tried and where; the fault's own <c>engine.fault</c>
+    /// entries follow it (kernel decision 2884, round 10).
+    /// </summary>
+    public static DiagnosticCode FilletInterrupted { get; } = new("modeling.fillet-interrupted");
+
     /// <summary>A chamfer couldn't be built, or was invalid: <c>modeling.chamfer-failed</c>.</summary>
     public static DiagnosticCode ChamferFailed { get; } = new("modeling.chamfer-failed");
 
     /// <summary>A warning from a sweep, such as which frame it fell back on: <c>modeling.sweep-warning</c>.</summary>
     public static DiagnosticCode SweepWarning { get; } = new("modeling.sweep-warning");
+
+    /// <summary>
+    /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
+    /// the whole space where no finite bound could be proved, which <c>Bounds()</c> warns of with the kernel's
+    /// <c>measurement.box-fallback</c> (kernel decision 2977), and it couldn't be measured from a mesh either (kernel
+    /// decision 2798). The shape is the diagnostic's: <c>modeling.box-not-finite</c>.
+    /// </summary>
+    public static DiagnosticCode BoxNotFinite { get; } = new("modeling.box-not-finite");
+
+    /// <summary>
+    /// A shape's box is only an enclosure, larger than the shape by an amount not known, so no box can be built of it
+    /// (<c>Operations.BoundingBox</c>): a face's box fell back to a coarser enclosure (kernel decision 2977), and it couldn't
+    /// be measured from a mesh either (kernel decision 2798): the mesh failed, missed its deflection, or couldn't be kept to a
+    /// hundredth of the face's size (its edges' tolerances raise the deflection the mesher keeps it to), as a box looser than
+    /// that is no usable size. The shape is the diagnostic's: <c>modeling.box-not-known</c>.
+    /// </summary>
+    public static DiagnosticCode BoxNotKnown { get; } = new("modeling.box-not-known");
 
     /// <summary>An offset couldn't be built: <c>modeling.offset-failed</c>.</summary>
     public static DiagnosticCode OffsetFailed { get; } = new("modeling.offset-failed");
@@ -35,6 +60,79 @@ public static class ModelingDiagnostics
 
     /// <summary>A loft was invalid and couldn't be recovered: <c>modeling.loft-failed</c>.</summary>
     public static DiagnosticCode LoftFailed { get; } = new("modeling.loft-failed");
+
+    /// <summary>
+    /// A controlled loft's connectors between two sections cross or meet (or one crosses the seams), so the loft would fold
+    /// through itself between them: <c>modeling.loft-connectors-cross</c>, its values <c>section</c> (the pair's first) and
+    /// <c>at</c> (how far round the first section, as a fraction from its seam, the crossing connector starts).
+    /// </summary>
+    public static DiagnosticCode LoftConnectorsCross { get; } = new("modeling.loft-connectors-cross");
+
+    /// <summary>
+    /// A controlled loft's seam or connector names a vertex its section hasn't (an edit took it away):
+    /// <c>modeling.loft-no-such-vertex</c>, its values <c>section</c>, <c>vertex</c> and <c>vertices</c> (how many it has).
+    /// </summary>
+    public static DiagnosticCode LoftNoSuchVertex { get; } = new("modeling.loft-no-such-vertex");
+
+    /// <summary>
+    /// A controlled loft's connector names a section with no next one: <c>modeling.loft-no-such-section</c>, its values
+    /// <c>section</c> and <c>sections</c>.
+    /// </summary>
+    public static DiagnosticCode LoftNoSuchSection { get; } = new("modeling.loft-no-such-section");
+
+    /// <summary>
+    /// A point given on a controlled loft's section doesn't lie on it: <c>modeling.loft-point-off-section</c>, its values
+    /// <c>section</c> and <c>distance</c> (mm).
+    /// </summary>
+    public static DiagnosticCode LoftPointOffSection { get; } = new("modeling.loft-point-off-section");
+
+    /// <summary>
+    /// A closed controlled loft whose connectors, followed round the ring, don't bring each point of the first section back
+    /// to where it started, so its faces can't close: <c>modeling.loft-ring-twisted</c>, its value <c>miss</c> (the largest,
+    /// as a fraction of the first section's length).
+    /// </summary>
+    public static DiagnosticCode LoftRingTwisted { get; } = new("modeling.loft-ring-twisted");
+
+    /// <summary>
+    /// A controlled loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
+    /// <c>modeling.loft-section-side-on</c>, its value <c>section</c>, the section its shape.
+    /// </summary>
+    public static DiagnosticCode LoftSectionSideOn { get; } = new("modeling.loft-section-side-on");
+
+    /// <summary>
+    /// A controlled loft's end section isn't on the faces it should be tangent to: <c>modeling.loft-face-off-section</c>,
+    /// its values <c>section</c> and <c>distance</c> (mm), the faces its shapes.
+    /// </summary>
+    public static DiagnosticCode LoftFaceOffSection { get; } = new("modeling.loft-face-off-section");
+
+    /// <summary>
+    /// A face a controlled loft should be tangent to carries on across its section within the section's plane (or along
+    /// the section), so the loft would leave the section sideways: <c>modeling.loft-face-in-section</c>, its value
+    /// <c>section</c>, the faces its shapes.
+    /// </summary>
+    public static DiagnosticCode LoftFaceInSection { get; } = new("modeling.loft-face-in-section");
+
+    /// <summary>
+    /// A controlled loft's surface couldn't be made within its tolerance: a section's curve that has no exact B-spline
+    /// form, or the direction a tangent end asks, couldn't be followed closely enough: <c>modeling.loft-inexact</c>, its
+    /// values <c>largest</c> and <c>tolerance</c> (mm, or radians for a direction).
+    /// </summary>
+    public static DiagnosticCode LoftInexact { get; } = new("modeling.loft-inexact");
+
+    /// <summary>
+    /// A warning: within a controlled loft's face, two consecutive sections' exact curves don't run evenly together, so the
+    /// pairing strays from equal arc length (or parameter) by more than a thousandth of the face's width:
+    /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
+    /// <c>section</c> (the pair's first, from 0). The joined points (vertices, connectors, seams) are exact.
+    /// </summary>
+    public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
+
+    /// <summary>
+    /// A controlled loft whose surfaces couldn't be shown free of folds or crossings near a point, though none was found
+    /// there: it is refused, as it may be wrong, with <c>modeling.loft-not-proved</c>, its values <c>x</c>, <c>y</c> and
+    /// <c>z</c>. A surface that bends very sharply (a twist close to half a turn) reaches it.
+    /// </summary>
+    public static DiagnosticCode LoftNotProved { get; } = new("modeling.loft-not-proved");
 
     /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
@@ -47,7 +145,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A convex polyhedron couldn't be made: the points' hull has no volume (fewer than four distinct points, or all on
-    /// one line or in one plane), a coordinate isn't finite, or the solid wasn't valid: <c>modeling.hull-failed</c>.
+    /// one line or in one plane), a coordinate isn't finite, or the solid wasn't valid; or <c>MakeHull</c>'s edges lie
+    /// along one line, so their hull bounds no face: <c>modeling.hull-failed</c>.
     /// </summary>
     public static DiagnosticCode HullFailed { get; } = new("modeling.hull-failed");
 
@@ -77,7 +176,17 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode LoopTouchesItself { get; } = new("modeling.loop-touches-itself");
 
-    /// <summary>An arc or line meant to end at a limit, or at another curve, never meets it: <c>modeling.limit-not-reached</c>.</summary>
+    /// <summary>
+    /// The curves given to <see cref="Operations.MakeFace(IEnumerable{Shape})"/> don't close into a loop, so they bound no
+    /// face; the message gives the open loop's ends, and the curves given are the diagnostic's shapes:
+    /// <c>modeling.loop-not-closed</c>.
+    /// </summary>
+    public static DiagnosticCode LoopNotClosed { get; } = new("modeling.loop-not-closed");
+
+    /// <summary>
+    /// An arc or line meant to end at a limit, or at another curve, never meets it; or an extrusion up to a target doesn't
+    /// reach it, or the surface it reaches doesn't cut it: <c>modeling.limit-not-reached</c>.
+    /// </summary>
     public static DiagnosticCode LimitNotReached { get; } = new("modeling.limit-not-reached");
 
     /// <summary>
@@ -137,12 +246,58 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A step of a <see cref="Selector"/> can't be applied to the shapes it was given: a group by radius over straight edges,
-    /// say, as when the model a selector was kept for has changed. <see cref="Selector.Apply"/> throws it as a
-    /// <see cref="ModelingException"/>, whose error carries the step's index, from 0 (a whole number), as its
+    /// say, as when the model a selector was kept for has changed. <see cref="Selector.Apply"/> returns it as a failure, whose
+    /// error carries the step's index, from 0 (a whole number), as its
     /// <see cref="DiagnosticValue.Step"/> value, and the shapes the step couldn't measure each alone: none where it fails only
     /// on them together, which is then not known which: <c>modeling.selector-not-applicable</c>.
     /// </summary>
     public static DiagnosticCode SelectorNotApplicable { get; } = new("modeling.selector-not-applicable");
+
+    /// <summary>
+    /// Shapes were sorted or grouped by a measure one of them hasn't (<see cref="ShapeKey"/>): a straight edge by its radius, a
+    /// planar face by a length it has none of; the shape is the diagnostic's: <c>modeling.not-measurable</c>. A selector's step
+    /// that meets it fails with <see cref="SelectorNotApplicable"/>.
+    /// </summary>
+    public static DiagnosticCode NotMeasurable { get; } = new("modeling.not-measurable");
+
+    /// <summary>
+    /// Curves that must lie in one plane to make a face (<see cref="Operations.MakeFace(IEnumerable{Shape})"/>, <c>Face.Make</c>
+    /// with no surface) don't; the curves are the diagnostic's shapes: <c>modeling.not-planar</c>. Also a solid loft's
+    /// first or last section that doesn't lie in one plane, so its end can't be capped, the section its shape.
+    /// </summary>
+    public static DiagnosticCode NotPlanar { get; } = new("modeling.not-planar");
+
+    /// <summary>
+    /// A face couldn't be made from wires that are closed and planar (or on the surface given): they bound more than one face,
+    /// or don't lie on the surface, or the kernel refused them: <c>modeling.face-failed</c>, the kernel's error after it.
+    /// </summary>
+    public static DiagnosticCode FaceFailed { get; } = new("modeling.face-failed");
+
+    /// <summary>An extrusion up to a target made nothing, or something that isn't a face or shell where it met the target:
+    /// <c>modeling.extrude-failed</c>.</summary>
+    public static DiagnosticCode ExtrudeFailed { get; } = new("modeling.extrude-failed");
+
+    /// <summary>
+    /// Edges that must join end to end into one wire don't: a sweep's path (every form of <c>Sweep</c>), a curve's offset,
+    /// <c>Wire.Make</c>. The edges are the diagnostic's shapes, the kernel's <c>construction.disconnected-wire</c> after it:
+    /// <c>modeling.path-not-joined</c>.
+    /// </summary>
+    public static DiagnosticCode PathNotJoined { get; } = new("modeling.path-not-joined");
+
+    /// <summary>
+    /// A face or shell given to <c>Split</c> doesn't divide a solid: a warning where the solid lies wholly on one side of a
+    /// planar splitter's plane (it is kept whole, or left out, by that side), a failure where that plane passes through it or
+    /// the splitter is curved (no side of it to keep), or where it divides a solid but every piece lies on one side of it (a
+    /// closed splitter, a sphere's face, has no top or bottom). The solid and the splitter are the diagnostic's shapes:
+    /// <c>modeling.not-split</c>.
+    /// </summary>
+    public static DiagnosticCode NotSplit { get; } = new("modeling.not-split");
+
+    /// <summary>
+    /// <c>Project</c> made nothing of what it was given: in algebra mode only faces project to something, so solids, shells,
+    /// edges and wires alone give nothing; what was given is the diagnostic's shapes: <c>modeling.nothing-projected</c>.
+    /// </summary>
+    public static DiagnosticCode NothingProjected { get; } = new("modeling.nothing-projected");
 
     /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
     public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");
@@ -169,21 +324,126 @@ public static class ModelingDiagnostics
     public static DiagnosticCode CurvesEncloseNothing { get; } = new("modeling.curves-enclose-nothing");
 
     /// <summary>
-    /// A warning from <see cref="Select.New"/> or <see cref="Select.Last"/> asked of an object with no record of the operation
-    /// that made it (its <see cref="ModelShape.History"/> is null): the selection is empty because what the operation made
-    /// is unknown, not because it made nothing: <c>modeling.no-history</c>.
+    /// <see cref="Select.New"/> or <see cref="Select.Last"/> asked of an object with no record of the operation that made it
+    /// (its <see cref="ModelShape.History"/> is null), or what a step made asked of or about one
+    /// (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>): what the operation made is unknown, so it fails
+    /// rather than answer "none": <c>modeling.no-history</c>.
     /// </summary>
     public static DiagnosticCode NoHistory { get; } = new("modeling.no-history");
 
     /// <summary>
-    /// What an operation made that isn't valid, from the exception a shorthand threw for it (<c>result.invalid</c>): the
-    /// operators and constructors can't return a <see cref="Result{T}"/>, whose <c>TryGetInvalid</c> gives the same. To look at
-    /// or to draw, not to build on (decision 1742). <see cref="ModelingException.TryGetInvalid"/> is the same.
+    /// What a step made can't be told of an object (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>,
+    /// <see cref="ModelShape.Trace{T}(T, ModelShape)"/>): on the way from the step to it, an operation took in a shape with
+    /// no record of how it was made, so the sub-shapes that came from it might be the step's. The failure carries them:
+    /// <c>modeling.made-by-unknown</c>.
     /// </summary>
-    public static bool TryGetInvalid(Exception failure, out Shape invalid)
-    {
-        ArgumentNullException.ThrowIfNull(failure);
-        invalid = Failures.InvalidOf(failure) ?? default;
-        return Failures.InvalidOf(failure) is not null;
-    }
+    public static DiagnosticCode MadeByUnknown { get; } = new("modeling.made-by-unknown");
+
+    /// <summary>
+    /// What was derived from some sub-shapes, or what one was derived from, can't be told
+    /// (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>,
+    /// <see cref="ModelShape.ParentsOf{T}(T, ModelShape, DerivationKind?)"/>): an operation on the way didn't say what it made
+    /// some sub-shapes from (a fillet's new vertices, an edge between two of its new faces), or was given a shape with no record, so they might be derived
+    /// from what was asked about. Nothing is guessed from the geometry. The failure carries them:
+    /// <c>modeling.derivation-unrecorded</c>.
+    /// </summary>
+    public static DiagnosticCode DerivationUnrecorded { get; } = new("modeling.derivation-unrecorded");
+
+    /// <summary>
+    /// What was derived from a sub-shape, or what one was derived from, isn't proved: a sub-shape of the source asked about
+    /// might be the one a step made something from but the history doesn't say it is (a piece of a sub-shape split after
+    /// the step used the whole, the same object given twice, or one of two copies of it)
+    /// (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>,
+    /// <see cref="ModelShape.ParentsOf{T}(T, ModelShape, DerivationKind?)"/>). Never one of them chosen. The failure carries
+    /// them: <c>modeling.derivation-ambiguous</c>.
+    /// </summary>
+    public static DiagnosticCode DerivationAmbiguous { get; } = new("modeling.derivation-ambiguous");
+
+    /// <summary>
+    /// What a step made was asked of an object not known to have been made through it: <c>modeling.not-in-history</c>.
+    /// </summary>
+    public static DiagnosticCode NotInHistory { get; } = new("modeling.not-in-history");
+
+    /// <summary>
+    /// A warning from <see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/> and its kin: sub-shapes partly made
+    /// by the step asked about and partly by another (a face of a boss flush with a plate's side, merged with the plate's)
+    /// were left out, as <see cref="MadeByIncluding.Shared"/> wasn't asked for. It carries them: <c>modeling.made-by-shared</c>.
+    /// </summary>
+    public static DiagnosticCode MadeByShared { get; } = new("modeling.made-by-shared");
+
+    /// <summary>
+    /// A tapered extrusion can't be built as asked: its profile's outline, moved in (or out) by the taper along the length,
+    /// changes shape before the far end (a side shrinks away, a gap or slot closes, the outline splits or closes up), and past
+    /// that point the sides carried straight on would cross each other, a solid that isn't the taper: <c>modeling.taper-changes-shape</c>.
+    /// The error's <see cref="DiagnosticValue.Bound"/> is how far along the extrusion the outline first changes (in the model's
+    /// units), so a taper shorter than that may be built; at the bound itself, and past it, it fails. Its shape is the profile. Kerf doesn't
+    /// build the roof such an outline makes.
+    /// </summary>
+    public static DiagnosticCode TaperChangesShape { get; } = new("modeling.taper-changes-shape");
+
+    /// <summary>
+    /// A tapered extrusion can't be built as asked: at a sharp corner its profile's outline widens, so each side must be
+    /// carried on past its end to meet the other (a line along itself, an arc round its circle, a free-form curve round its
+    /// end's circle of curvature), and the two curve away from each other so that, moved as far as the taper needs, they no
+    /// longer meet: the taper's sharp corner isn't defined there: <c>modeling.taper-corner-unmet</c>. The message names the
+    /// corner (its point on the profile) and the face; the error's <see cref="DiagnosticValue.Bound"/> is how far along the
+    /// extrusion they part, so a taper shorter than that may be built. Kerf doesn't round the corner instead unless asked:
+    /// with <see cref="TaperCorners.Rounded"/> (<see cref="Operations.ExtrudeOptions.TaperCorners"/>) such a corner is
+    /// rounded about its vertex, the true offset, and this isn't said.
+    /// </summary>
+    public static DiagnosticCode TaperCornerUnmet { get; } = new("modeling.taper-corner-unmet");
+
+    /// <summary>
+    /// A tapered extrusion can't be built because the kernel couldn't offset the profile's outline in its plane by as much
+    /// as the taper needs (as for some of a font's letters, whose sides are B-splines): <c>modeling.taper-not-offset</c>. Kerf
+    /// tapers a profile by offsetting its outline, so a straight extrusion needs none. The kernel's own diagnostics follow.
+    /// With <see cref="TaperCorners.Rounded"/> it also says a taper with rounded corners can't be built: a rounded wire whose
+    /// sides can't be ruled exactly (a rounded taper is never lofted), or one whose corner would be rounded at the far end by an
+    /// arc too small to be an edge while kept sharp it would lie further from the true offset than a tenth of the edges'
+    /// tolerance; its words say which, and that with sharp corners it may be built.
+    /// </summary>
+    public static DiagnosticCode TaperNotOffset { get; } = new("modeling.taper-not-offset");
+
+    /// <summary>
+    /// A tapered extrusion couldn't be confirmed as the taper: <c>modeling.taper-inexact</c>. Kerf measures a lofted taper
+    /// (free-form sides, or lines and arcs whose draft failed) on its sides against the taper's (decision 2934), and
+    /// refuses it where they stray further than <see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>, where its volume
+    /// is more than 0.1% from the taper's, where they couldn't be measured (the kernel couldn't offset the outline where
+    /// they're measured), or where its volume is further off than the distances measured allow. The message gives the
+    /// volumes, and the largest distance in millimetres and against the tolerance, and the error carries the volumes as its
+    /// values <c>volume</c> and <c>expected</c>. The solid is the error's shape and the failure's invalid value, to look at,
+    /// not to build on (decision 1742): for a profile with holes, the whole solid tried (the outer outline's loft cut by its
+    /// holes'), its message naming the loft refused. Where <c>volume</c> and <c>expected</c> are that loft's own rather
+    /// than the whole solid's (a hole reaching through the outer wall, or the whole solid not made, when the loft is
+    /// carried alone), the error carries <c>wire</c> too, the loft's wire (0 the outer outline, then the holes), and the
+    /// message says so; why the whole couldn't be made follows, with its own code (decision 2935). From
+    /// <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>, it carries <c>face</c> too: the 0-based
+    /// index of the face it concerns among those extruded, in the order given (decision 2933), so a caller extruding several
+    /// faces knows whose it is without extruding each alone.
+    /// </summary>
+    public static DiagnosticCode TaperInexact { get; } = new("modeling.taper-inexact");
+
+    /// <summary>
+    /// A warning: a tapered extrusion was built, but its sides stray from the taper's by more than Kerf.Modeling's
+    /// tolerance, within <see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>: <c>modeling.taper-approximate</c>
+    /// (decision 2934, for the owner to confirm). Kerf lofts a profile with free-form sides (and lines and arcs whose draft
+    /// failed) to its outline offset at the far end, and measures the loft's sides against the taper's; how far a maker
+    /// accepts within the limit is theirs to decide, so the solid is built and this says how far. Its values:
+    /// <c>largest</c>, the largest distance found, in millimetres; <c>mean</c>, that loft's mean; <c>tolerance</c>, the
+    /// tolerance it's judged by; <c>limit</c>, the limit it was built within; <c>volume-error</c>, that loft's volume's
+    /// relative error against its taper's; <c>wire</c>, the wire whose loft strays furthest (0 the outer outline, then the
+    /// holes); and, from <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>, <c>face</c>, the
+    /// 0-based index of the face it concerns among those extruded, in the order given (decision 2933), within which
+    /// <c>wire</c> names the loop. The words give the figures too.
+    /// </summary>
+    public static DiagnosticCode TaperApproximate { get; } = new("modeling.taper-approximate");
+
+    /// <summary>
+    /// Whether a point is inside a solid couldn't be decided: <c>modeling.classification-unknown</c> (kernel decision 2941).
+    /// The kernel's classifier proves its ray's crossings with each B-spline or Bézier face, and where every line it tries
+    /// touches such a face so that they can't be proved, it says the point's containment is unknown rather than guess. Said
+    /// by <see cref="Shape3DExtensions.IsInside"/>, a face's <c>IsInside</c> and the hole operations, which throw it. The
+    /// shape may be invalid (a face reaching far beyond the rest), or the point too near a curved surface.
+    /// </summary>
+    public static DiagnosticCode ClassificationUnknown { get; } = new("modeling.classification-unknown");
 }

@@ -30,13 +30,6 @@ public static partial class SketchCodes
     public static DiagnosticCode Degenerate { get; } = new("sketching.degenerate");
 }
 
-/// <summary>Something a solve reports about particular constraints or entities: a diagnostic of the <see cref="Result{T}"/>, with their ids.</summary>
-/// <param name="Severity">A warning, or the error that made the solve fail.</param>
-/// <param name="Code">The code, one of <see cref="SketchCodes"/>.</param>
-/// <param name="Message">What happened, in words, as the result's diagnostic says it.</param>
-/// <param name="Ids">The constraints and entities concerned, by id, the most concerned first.</param>
-public sealed record SketchIssue(Severity Severity, DiagnosticCode Code, string Message, ImmutableArray<string> Ids);
-
 /// <summary>A dimension's value, measured on the solved geometry (millimetres, or degrees for an angle or sweep).</summary>
 /// <param name="Id">The dimension's id.</param>
 /// <param name="Value">Its value.</param>
@@ -55,12 +48,14 @@ public sealed record SketchEdge(string Id, Edge Edge);
 /// <summary>
 /// A solved sketch: every entity where the solve put it, as numbers (<see cref="Entities"/>, <see cref="Position"/>) and
 /// as Kerf geometry (<see cref="Edges()"/>, <see cref="GlobalPoint"/>), and each driven dimension's value. A failed solve
-/// may carry one too (<see cref="Result{T}.TryGetInvalid"/>), holding the last positions reached, to look at.
+/// may carry one too (<see cref="Result{T}.TryGetInvalid"/>), holding the last positions reached, to look at. What the
+/// solve reports is the result's <see cref="Result{T}.Diagnostics"/>, which the solution holds too, as
+/// <see cref="Issues"/>.
 /// </summary>
 public sealed partial class SketchSolution
 {
     internal SketchSolution(ConstrainedSketch sketch, ImmutableArray<SketchMeasure> drivenValues, ImmutableArray<SketchResidual> residuals,
-                            int iterations, ImmutableArray<SketchIssue> issues)
+                            int iterations, ImmutableArray<Diagnostic> issues)
     {
         Sketch = sketch;
         DrivenValues = drivenValues;
@@ -104,8 +99,13 @@ public sealed partial class SketchSolution
     /// <summary>How many steps the solve took, accepted or not, in all its phases (sketching/docs/solver.md, dragging.md).</summary>
     public int Iterations { get; }
 
-    /// <summary>What the solve reports about particular constraints or entities, as the result's diagnostics say it, with their ids.</summary>
-    public ImmutableArray<SketchIssue> Issues { get; }
+    /// <summary>
+    /// What the solve reports: the result's <see cref="Result{T}.Diagnostics"/>, the same diagnostics in the same order (the
+    /// warnings, then the error of a failure), held with the solution so that it can be read without the result. Each names
+    /// the constraints and entities it concerns in <see cref="Diagnostic.Ids"/>, the most concerned first, and carries the
+    /// numbers a program needs in <see cref="Diagnostic.Values"/> (<see cref="SketchValues"/>; sketching/docs/diagnostics.md).
+    /// </summary>
+    public ImmutableArray<Diagnostic> Issues { get; }
 
     /// <summary>An entity, solved.</summary>
     /// <exception cref="ArgumentException">No entity has the id <paramref name="id"/>.</exception>

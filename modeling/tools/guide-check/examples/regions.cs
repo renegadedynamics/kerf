@@ -27,8 +27,8 @@ Part plate = Extrude(regions.Value.Faces()[0], 5).Value;
 Console.WriteLine($"2 plate {plate.Volume:F3} (guide: 3607.301)");
 
 // MakeFace takes one loop: the hole is a second, and is refused
-try { MakeFace(solution.Edges().Select(e => (Shape)e.Edge)); Console.WriteLine("3 MakeFace ACCEPTED the hole"); }
-catch (ModelingException e) { Console.WriteLine($"3 MakeFace refused: {e.Error.Code} (guide: modeling.curves-left-out)"); }
+Result<Sketch> one = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));
+Console.WriteLine(one.IsSuccess ? "3 MakeFace ACCEPTED the hole" : $"3 MakeFace refused: {one.Error!.Code} (guide: modeling.curves-left-out)");
 
 // On another plane: the same numbers, in that plane's coordinates
 SketchSolution upright = Plate(Plane.XZ).Solve().Value;

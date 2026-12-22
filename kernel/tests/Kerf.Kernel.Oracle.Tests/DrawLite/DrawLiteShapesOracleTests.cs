@@ -24,7 +24,7 @@ namespace Kerf.Kernel.Oracle.Tests;
 public partial class DrawLiteShapesOracleTests(ITestOutputHelper output)
 {
     private static string OcctSourceDirectory
-        => typeof(DrawLiteShapesOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value!;
+        => typeof(DrawLiteShapesOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!;
 
     private static string ResourcesDirectory => Path.Combine(OcctSourceDirectory, "resources", "DrawResources");
 

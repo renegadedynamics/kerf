@@ -920,7 +920,10 @@ internal static partial class GeomLib
             Point3D point;
 
             // Handle left / right positioning
-            if ((debutFin[0] != _firstParam) || (debutFin[1] != _lastParam))
+            // Kerf (decision 2897): OCCT trims only when the interval asked differs from the one it was made with, and then
+            // reads its trimmed curve unguarded: asked first for that same interval, it read a null handle (the revolution
+            // cone thickened towards its axis, reached from MakeOffset.EncodeRegularity). It trims on the first call too
+            if (_trimCurve is null || (debutFin[0] != _firstParam) || (debutFin[1] != _lastParam))
             {
                 _trimCurve = _curveOnSurface.Trim(debutFin[0], debutFin[1], global::Kerf.Engine.Foundation.Precision.PConfusion());
                 _firstParam = debutFin[0];
@@ -1461,13 +1464,23 @@ internal static partial class GeomLib
             int thePrec = 1;
             Surface surf = surface; // to resolve ambiguity
             ApproxSurface theApprox = new(surf, tol, uCont, vCont, degU, degV, nmax, thePrec);
-            if (theApprox.HasResult)
+            // Kerf (decision 2797): the approximation only within its tolerance, measured; otherwise the exact conversion,
+            // and where there is none (it fails) the approximation, said past its tolerance
+            if (theApprox.IsWithin)
             {
                 bs = theApprox.Surface();
             }
             else
             {
-                bs = global::Kerf.Engine.Geometry.Conversion.GeomConvert.SurfaceToBSplineSurface(surface);
+                try
+                {
+                    bs = global::Kerf.Engine.Geometry.Conversion.GeomConvert.SurfaceToBSplineSurface(surface);
+                }
+                catch (Exception caught) when (Refusal.IsFailure(caught) && theApprox.HasResult)
+                {
+                    bs = theApprox.Surface();
+                    global::Kerf.InexactFits.Report(theApprox.Deviation, tol, "a surface extended");
+                }
             }
         }
         // OCCT changes the caller's B-spline surface (or ApproxSurface's frozen one) in place below: the port changes a

@@ -113,7 +113,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
         for (int i = 1; i <= nbpoles; i++)
         {
             // OCCT: indexes the weights from 1 whatever their lower bound (occt-issues.md).
-            if (poleWeights[i] <= Constants.Resolution())
+            if (!RationalWeights.IsAllowed(poleWeights[i]))
             {
                 throw Refusal.Argument(new ConstructionErrorException());
             }
@@ -205,7 +205,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
         int nbpoles = PoleCount;
 
         Refusal.ArgumentIf(nbpoles >= BezierCurve2D.MaxDegree
-                                              || weight <= Constants.Resolution(), FailureKind.ConstructionError, "Geom2d_BezierCurve::InsertPoleAfter");
+                                              || !RationalWeights.IsAllowed(weight), FailureKind.ConstructionError, "Geom2d_BezierCurve::InsertPoleAfter");
 
         Refusal.RangeIf(index < 0 || index > nbpoles, FailureKind.OutOfRange, "Geom2d_BezierCurve::InsertPoleAfter");
 
@@ -438,7 +438,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
         int nbpoles = PoleCount;
 
         Refusal.RangeIf(index < 1 || index > nbpoles, FailureKind.OutOfRange, "Geom2d_BezierCurve::SetWeight");
-        Refusal.ArgumentIf(weight <= Constants.Resolution(), FailureKind.ConstructionError, "Geom2d_BezierCurve::SetWeight");
+        Refusal.ArgumentIf(!RationalWeights.IsAllowed(weight), FailureKind.ConstructionError, "Geom2d_BezierCurve::SetWeight");
 
         // compute new rationality
         bool wasrat = IsRational;

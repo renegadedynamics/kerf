@@ -51,10 +51,34 @@ internal static partial class FailureDiagnostics
     public static Diagnostic ToDiagnostic(Exception exception)
     {
         KernelArgumentNullException.ThrowIfNull(exception);
+        if (exception is BoxUnknownException unknown)
+        {
+            // A box's size asked where it isn't known says so with its own code (decision 2679)
+            return unknown.Diagnostic;
+        }
+
+        if (exception is LengthPastEndException pastEnd)
+        {
+            // A point by length that can't be given says so with its own code (decision 2988)
+            return pastEnd.Diagnostic;
+        }
+
         if (exception is UnconfirmedMeasureException unconfirmed)
         {
             // A measure not known to its precision says so with its own code (decision 2460)
             return unconfirmed.Diagnostic;
+        }
+
+        if (exception is UndecidedPointException undecided)
+        {
+            // A point the classifier couldn't decide says so with its own code (decision 2941)
+            return undecided.Diagnostic;
+        }
+
+        if (exception is UnwatchedFitException unwatched)
+        {
+            // A fit kept past its tolerance where nothing could warn of it is refused with its own code (decision 2990)
+            return unwatched.Diagnostic;
         }
 
         exception = Refusal.Unwrapped(exception);

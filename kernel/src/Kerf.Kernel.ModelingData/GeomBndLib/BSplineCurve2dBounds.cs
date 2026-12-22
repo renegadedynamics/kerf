@@ -28,9 +28,31 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
     /// <summary>Compute bounding box for full curve.</summary>
     public Box2d Box(double tol) => Box(_geom.FirstParameter, _geom.LastParameter, tol);
 
+    /// <summary>Kerf (decision 2857): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
+    /// arc: always, the curve cut to the arc, whose poles' hull holds it.</summary>
+    public Box2d Box(double u1, double u2, double tol, out bool proved)
+    {
+        proved = true;
+        return Box(u1, u2, tol);
+    }
+
     /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     public Box2d Box(double u1, double u2, double tol)
     {
+        if (!_geom.IsPeriodic && (u1 < _geom.FirstParameter || u2 > _geom.LastParameter))
+        {
+            // Kerf (decision 2683): a range past a non-periodic curve's knots is the curve continued there: the part
+            // inside them bounded as before, each end's continuation by its own poles, so the box is still proved. OCCT
+            // clamps the range to the knots, dropping the part past them
+            BSplineCurve2D g = _geom;
+            if (PastTheKnots(u1, u2, tol, g.FirstParameter, g.LastParameter, (a, b) => Box(a, b, 0), g.Degree, g.KnotSequence,
+                                g.PoleCount, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1)) is { } past)
+            {
+                return past;
+            }
+            // Every overhang on its knot (decision 2685): bounded as OCCT bounds the range, below
+        }
+
         BSplineCurve2D curve = _geom;
         double aU1 = curve.FirstParameter;
         double aU2 = curve.LastParameter;
@@ -90,6 +112,41 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
         box.Enlarge(tol);
         return box;
     }
+
+    /// <summary>As <see cref="BSplineCurveBounds.PastTheKnots"/>, in 2D.</summary>
+    internal static Box2d? PastTheKnots(double u1, double u2, double tol, double first, double last, Func<double, double, Box2d> inside,
+                                       int degree, IReadOnlyList<double> flat, int poleCount, Func<int, (Point2D, double)> pole)
+    {
+        Box2d box = u2 > first && u1 < last ? inside(Math.Max(u1, first), Math.Min(u2, last)) : new Box2d();
+        if (KnotContinuation.CurvePoles(degree, flat, poleCount, pole, u1, u2) is not { } ends)
+        {
+            box.Open(BoxSides.Whole, BoxOpening.Fallback("a continuation past its knots through a zero of its weight, which no finite box holds"));
+            return box;
+        }
+        // Each end on its knot where its overhang is proved to be rounding the growth holds (decision 2686); grown by nothing,
+        // where it is rounding both in the parameter and in UV, every reader of such a box widening it by far more
+        // (KnotContinuation.OnTheKnotUngrown)
+        if (!(tol > 0) && ends.TrueForAll(e => KnotContinuation.OnTheKnotUngrown(e.Part.A < first ? first : last, e.Part.A < first ? u2 : u1,
+                                                                             e.Part.A < first ? first - u1 : u2 - last, box, e.Poles)))
+        {
+            return null;
+        }
+        if (ends.TrueForAll(e => KnotContinuation.OnTheKnot(e.Part.A < first ? first : last, e.Part.A < first ? u2 : u1,
+                                                            e.Part.A < first ? first - u1 : u2 - last, box, e.Poles, tol)))
+        {
+            return null;
+        }
+        foreach (var (_, poles) in ends)
+        {
+            foreach (Point2D p in poles)
+            {
+                box.Add(p);
+            }
+        }
+        box.Enlarge(tol);
+        return box;
+    }
+
 
     /// <summary>Compute precise bounding box using numerical optimization.</summary>
     public Box2d BoxOptimal(double u1, double u2, double tol)

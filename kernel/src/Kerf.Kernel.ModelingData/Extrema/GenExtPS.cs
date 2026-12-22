@@ -506,12 +506,10 @@ internal class GenExtPS
 
             SurfaceGrid gridEval = new(_s!);
 
-            NCollection_Array2<Point3D> gridPoints = gridEval.EvaluateGrid(_uParams.Array1(), _vParams.Array1());
-
-            if (gridPoints.IsEmpty())
-            {
-                return;
-            }
+            // Kerf (decision 2977): a grid evaluator gives an empty grid where a point can't be evaluated; OCCT returned here
+            // with the samples unfilled, so a projection ran over default points without a word. It is an undefined value
+            NCollection_Array2<Point3D> gridPoints = GridEvaluated.Checked(
+                gridEval.EvaluateGrid(_uParams.Array1(), _vParams.Array1()));
 
             for (int noU = 1; noU <= _myusample; noU++)
             {
@@ -842,7 +840,9 @@ internal class GenExtPS
         // Use unified grid evaluator for all surface types (optimized for BSpline, Bezier, etc.)
         SurfaceGrid gridEval = new(_s);
 
-        NCollection_Array2<Point3D> gridPoints = gridEval.EvaluateGrid(_uParams.Array1(), _vParams.Array1());
+        // Kerf (decision 2977): an empty grid, where a point can't be evaluated, is an undefined value, not an index past it
+        NCollection_Array2<Point3D> gridPoints = GridEvaluated.Checked(
+            gridEval.EvaluateGrid(_uParams.Array1(), _vParams.Array1()));
 
         for (noU = 1; noU <= _myusample; noU++)
         {
@@ -1158,6 +1158,13 @@ internal class GenExtPS
             }
         }
     }
+
+    /// <summary>
+    /// Kerf (decision 2745): the nodes of the sample grid kept for the next point, its border among them; 0 until the
+    /// first <see cref="Perform"/> with the gradient algorithm builds it. For a caller that keeps the algorithm and
+    /// bounds what it holds.
+    /// </summary>
+    internal int GridNodes => _init && _algo == ExtAlgo_Grad ? (_myusample + 2) * (_myvsample + 2) : 0;
 
     /// <summary>True if the distances are found.</summary>
     public bool IsDone => _done;

@@ -36,6 +36,8 @@ internal class BinaryShapeSet : ShapeSetBase
     private readonly IndexedSet<Shape> _shapes = new(ShapeHasher.Instance);
     private readonly BinaryLocationSet _locations = new();
     private readonly BrepBuilder _builder = new();
+    // Kerf: the budget of a read through Kerf.Exchange, or null (decisions 2694 and 2696)
+    private BrepReadBudget? _budget;
     private readonly BinarySurfaceSet _surfaces = new();
     private readonly BinaryCurveSet _curves = new();
     private readonly BinaryCurve2dSet _curves2d = new();
@@ -381,11 +383,13 @@ internal class BinaryShapeSet : ShapeSetBase
     /// <summary>
     /// Clears the set and reads one written by <see cref="Write(Stream, ProgressRange)"/>. The shapes are frozen.
     /// If the stream has no header line of a known version, writes a message to the console and returns, as OCCT does.
+    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 2690.)
     /// </summary>
     /// <exception cref="FailureException">The stream isn't a binary shape set OCCT can read; for input that can't be
     /// read safely, a <see cref="StreamFormatErrorException"/>.</exception>
     public override void Read(Stream IS, ProgressRange range = default)
     {
+        _budget = BrepReadBudget.Current;
         try
         {
             ReadSet(IS, range);
@@ -454,7 +458,7 @@ internal class BinaryShapeSet : ShapeSetBase
 
         if (isFail)
         {
-            Console.Out.Write("BinTools_ShapeSet::Read: File was not written with this version of the topology" + "\n");
+            BrepReadBudget.Say("BinTools_ShapeSet::Read: File was not written with this version of the topology");
             return;
         }
 
@@ -498,10 +502,16 @@ internal class BinaryShapeSet : ShapeSetBase
             ReadFlagsAndSubs(ref s, t, IS, nbShapes);
             _shapes.Add(s);
 
-            // Kerf: untrusted input: cap the nesting, which recursive writers and explorers follow
-            int depth = 1;
+            // Kerf: untrusted input: cap the nesting, which recursive writers and explorers follow; in a read through
+            // Kerf.Exchange, the walk of a list of millions hears the cancellation (decision 2689)
+            int depth = 1, listed = 0;
             for (var its = new Iterator(s, false, false); its.More(); its.Next())
             {
+                if (_budget is not null && (++listed & 0xFFF) == 0)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
                 int sub = _shapes.IndexOf(its.Value().Located(new Placement())) + 1;
                 depth = Math.Max(depth, _depths[sub - 1] + 1);
             }
@@ -550,6 +560,9 @@ internal class BinaryShapeSet : ShapeSetBase
             ReadSubs(ref ss, IS, nbShapes);
             if (!ss.IsNull)
             {
+                // Kerf: in a read through Kerf.Exchange, counted before it is added, the cancellation heard within an
+                // entry (decisions 2687, 2689)
+                _budget?.ChargeSubShape();
                 AddShapes(ref s, ss);
             }
         } while (!ss.IsNull);
@@ -573,7 +586,16 @@ internal class BinaryShapeSet : ShapeSetBase
             if (t == ShapeType.Face)
             {
                 Face f = ShapeCasts.Face(s);
-                BrepTools.Update(f);
+                // Kerf: in a read through Kerf.Exchange, counted first and heard by the cancellation (decisions 2694, 2696)
+                if (_budget is not null)
+                {
+                    _budget.ChargeFaceFinishing(f);
+                    BrepTools.Update(f, hearCancel: true);
+                }
+                else
+                {
+                    BrepTools.Update(f);
+                }
             }
         }
     }
@@ -1053,6 +1075,7 @@ internal class BinaryShapeSet : ShapeSetBase
                                 global::Kerf.Engine.Exchange.Brep.Binary.BinTools.CheckIndex(l, 0, _locations.LocationCount, "location");
                                 if (_curves.Curve(c) is not null)
                                 {
+                                    _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                                     _builder.UpdateEdge(e, _curves.Curve(c), Locations().Location(l), tol);
                                 }
 
@@ -1061,6 +1084,7 @@ internal class BinaryShapeSet : ShapeSetBase
                                 if (_curves.Curve(c) is not null)
                                 {
                                     bool only3d = true;
+                                    _budget?.ChargeEdgeCurves(e, new Placement());
                                     _builder.Range(e, first, last, only3d);
                                 }
 
@@ -1112,6 +1136,8 @@ internal class BinaryShapeSet : ShapeSetBase
                                     break;
                                 }
 
+                                // Kerf: the update, the continuity and the range each walk the edge's curves (decision 2694)
+                                _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                                 if (closed)
                                 {
                                     if (FormatNb() == (int)BinaryFormatVersion.FormatVersion_VERSION_2
@@ -1136,6 +1162,7 @@ internal class BinaryShapeSet : ShapeSetBase
                                                              tol);
                                     }
 
+                                    _budget?.ChargeEdgeCurves(e, Locations().Location(l), Locations().Location(l));
                                     _builder.Continuity(e,
                                                          _surfaces.Surface(s),
                                                          _surfaces.Surface(s),
@@ -1166,6 +1193,7 @@ internal class BinaryShapeSet : ShapeSetBase
                                     }
                                 }
 
+                                _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                                 _builder.Range(e, _surfaces.Surface(s), Locations().Location(l), first, last);
                                 break;
 
@@ -1185,6 +1213,7 @@ internal class BinaryShapeSet : ShapeSetBase
                                     break;
                                 }
 
+                                _budget?.ChargeEdgeCurves(e, Locations().Location(l), Locations().Location(l2));
                                 _builder.Continuity(e,
                                                      _surfaces.Surface(s),
                                                      _surfaces.Surface(s2),
@@ -1200,6 +1229,7 @@ internal class BinaryShapeSet : ShapeSetBase
                                 global::Kerf.Engine.Exchange.Brep.Binary.BinTools.CheckIndex(c, 1, _polygons3D.Count, "3D polygon");
                                 global::Kerf.Engine.Exchange.Brep.Binary.BinTools.CheckIndex(l, 0, _locations.LocationCount, "location");
                                 //??? Bug?  myBuilder.UpdateEdge(E,myPolygons3D(c));
+                                _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                                 _builder.UpdateEdge(e, _polygons3D[c - 1], Locations().Location(l));
                                 break;
 
@@ -1223,6 +1253,7 @@ internal class BinaryShapeSet : ShapeSetBase
 
                                 global::Kerf.Engine.Exchange.Brep.Binary.BinTools.CheckIndex(t, 1, _triangulations.Count, "triangulation");
                                 global::Kerf.Engine.Exchange.Brep.Binary.BinTools.CheckIndex(l, 0, _locations.LocationCount, "location");
+                                _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                                 if (closed)
                                 {
                                     _builder.UpdateEdge(e,

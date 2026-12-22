@@ -141,7 +141,7 @@ public class AsyncExchangeTests
 
         // Past a limit, and not the format
         byte[] step = Written(s => Exporters3D.ExportStep(Block(), s));
-        var small = new ImportLimits { MaxBytes = 100 };
+        var small = new ImportOptions { Limits = new ImportLimits { MaxBytes = 100 } };
         Assert.Equal(Importers.ImportStep(new MemoryStream(step), small).Error!.Message, (await Importers.ImportStepAsync(new AsyncOnlyStream(step), small)).Error!.Message);
         byte[] brep = Written(s => Exporters3D.ExportBrep(Block(), s));
         Assert.Equal(Importers.ImportBrep(new MemoryStream(brep), small).Error!.Message, (await Importers.ImportBrepAsync(new AsyncOnlyStream(brep), small)).Error!.Message);

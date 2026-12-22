@@ -589,6 +589,110 @@ internal class StepReader : FrameworkReader
         }
     }
 
+    /// <summary>
+    /// The length unit of every shape representation the transfer read, in the model's order, an assembly's own among
+    /// them (its placements are lengths in its context): the part or assembly it shapes (its product's name, else the
+    /// representation's, else its entity number) and the unit's name, null where its context declares none (Kerf,
+    /// decision 2707: <see cref="FileUnits"/> reads only the roots' contexts, so a part in metres under a root in
+    /// millimetres, or a part with no unit, went unsaid). A representation counts as read where the transfer bound it,
+    /// or where it is a product's own shape (an assembly's, read through its components); others (supplemental
+    /// geometry, a PMI's) are passed over. Where the transfer bound none, every one is counted.
+    /// </summary>
+    internal List<(string Part, string? Unit, double Millimetres)> GeometryLengthUnits()
+    {
+        var result = new List<(string, string?, double)>();
+        if (WS().Model() is not { } model)
+        {
+            return result;
+        }
+
+        EntityGraph graph = WS().Graph();
+        var process = WS().TransferReader()?.TransientProcess(); // the transfer's record of what it read
+        var reps = new List<(StepShapeRepresentation Rep, int Number)>();
+        bool anyBound = false;
+        for (int i = 1; i <= model.EntityCount; i++)
+        {
+            if (model.Value(i) is StepShapeRepresentation rep && rep.NbItems() > 0)
+            {
+                // Read by the transfer: bound to what it made, or a product's own shape (an assembly's, whose placements
+                // the transfer reads through the product's components, binding the representation to nothing)
+                bool bound = process is not null && process.IsBound(rep) || ProductOf(graph, rep) is not null;
+                anyBound |= bound;
+                reps.Add((rep, bound ? i : -i));
+            }
+        }
+
+        foreach ((StepShapeRepresentation rep, int signed) in reps)
+        {
+            if (anyBound && signed < 0)
+            {
+                continue; // not read by the transfer
+            }
+
+            int i = Math.Abs(signed);
+
+            string? unit = null;
+            double millimetres = double.NaN;
+            if (rep.ContextOfItems() is { } context)
+            {
+                string[] names = ["", "", ""];
+                double[] factors = [double.NaN, double.NaN, double.NaN];
+                // Kerf (decision 2815, Swarf's request 51): a length unit found is a unit whatever its name, so one
+                // converted from another and named '' is kept, with its size, not taken for none (its lengths are
+                // converted by its factor all the same)
+                try
+                {
+                    if (FindUnits(context, names, factors) && !double.IsNaN(factors[0]))
+                    {
+                        unit = names[0];
+                        millimetres = LengthMillimetres(context);
+                    }
+                }
+                // Kerf (Swarf's request 70, decision 2889): units of damaged data whose records are missing or of the
+                // wrong kind: the transfer couldn't read them either, and failed the representation (said as
+                // exchange.entity-skipped), so it is passed over here too
+                catch (Exception e) when (Diagnostic.IsKernelBug(e))
+                {
+                    continue;
+                }
+            }
+
+            result.Add((PartOf(graph, rep, i), unit, millimetres));
+        }
+
+        return result;
+    }
+
+    // The part a shape representation shapes, as a reader would name it: the product whose shape definition uses it, else
+    // the representation's own name, else its entity number
+    private static string PartOf(EntityGraph graph, StepRepresentation rep, int number)
+    {
+        if (ProductOf(graph, rep) is { Length: > 0 } product)
+        {
+            return product;
+        }
+
+        string? own = rep.Name()?.ToCString();
+        return string.IsNullOrWhiteSpace(own) ? FormattableString.Invariant($"#{number}") : own;
+    }
+
+    // The name of the product whose shape definition uses the representation; null where none does
+    private static string? ProductOf(EntityGraph graph, StepRepresentation rep)
+    {
+        EntityIterator sharings = graph.Sharings(rep);
+        for (sharings.Start(); sharings.More(); sharings.Next())
+        {
+            if (sharings.Value() is PropertyDefinitionRepresentation sdr && ReferenceEquals(sdr.UsedRepresentation(), rep)
+                && sdr.Definition().PropertyDefinition() is { } property
+                && property.Definition().ProductDefinition()?.Formation()?.OfProduct() is { } product)
+            {
+                return product.Name()?.ToCString() ?? "";
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Sets system length unit used by transfer process. Performs only if a model is not NULL</summary>
     public void SetSystemLengthUnit(double lengthUnit)
     {
@@ -698,20 +802,41 @@ internal class StepReader : FrameworkReader
         return new global::Kerf.Engine.Healing.Process.ShapeProcess.OperationsFlags(global::Kerf.Engine.Healing.Process.ShapeProcess.Operation.FixShape);
     }
 
-    // OCCT's 1-based arrays of 3 units (length, plane angle, solid angle): 0-based here
-    private bool FindUnits(RepresentationContext repCont, string[] nameUnits, double[] factorUnits)
+    // The size of a context's length unit in millimetres, as the transfer converts its lengths (UnitContext's factor at a
+    // cascade unit of a millimetre); NaN where it can't be worked out
+    private static double LengthMillimetres(RepresentationContext repCont)
     {
-        GlobalUnitAssignedContext context = null;
+        if (GlobalUnitsOf(repCont) is not { } context)
+        {
+            return double.NaN;
+        }
+
+        var units = new UnitContext();
+        units.ComputeFactors(context);
+        return units.LengthDone() ? units.LengthFactor() : double.NaN;
+    }
+
+    private static GlobalUnitAssignedContext? GlobalUnitsOf(RepresentationContext repCont)
+    {
+        GlobalUnitAssignedContext? context = null;
 
         if (repCont.IsKind(typeof(StepGeometricRepresentationContextAndGlobalUnitAssignedContext)))
         {
-            context = (repCont as StepGeometricRepresentationContextAndGlobalUnitAssignedContext).GlobalUnitAssignedContext();
+            context = (repCont as StepGeometricRepresentationContextAndGlobalUnitAssignedContext)!.GlobalUnitAssignedContext();
         }
 
         if (repCont.IsKind(typeof(StepGeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx)))
         {
-            context = (repCont as StepGeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx).GlobalUnitAssignedContext();
+            context = (repCont as StepGeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx)!.GlobalUnitAssignedContext();
         }
+
+        return context;
+    }
+
+    // OCCT's 1-based arrays of 3 units (length, plane angle, solid angle): 0-based here
+    private bool FindUnits(RepresentationContext repCont, string[] nameUnits, double[] factorUnits)
+    {
+        GlobalUnitAssignedContext context = GlobalUnitsOf(repCont)!;
         if (context is null)
         {
             return false;
@@ -730,6 +855,12 @@ internal class StepReader : FrameworkReader
             {
                 MeasureWithUnit measWithUnit = null;
                 Transient convFactor = convUnit.ConversionFactor();
+                // Kerf (Swarf's request 70, decision 2889): a factor that couldn't be read (damaged data) is null: the
+                // unit is passed over, as one of no kind known
+                if (convFactor is null)
+                {
+                    continue;
+                }
                 if (convFactor.IsKind(typeof(MeasureWithUnit)))
                 {
                     measWithUnit = convFactor as MeasureWithUnit;
@@ -761,7 +892,7 @@ internal class StepReader : FrameworkReader
                 {
                     continue;
                 }
-                name = convUnit.Name().String();
+                name = convUnit.Name()?.String() ?? "";
                 unitFact = measWithUnit.ValueComponent();
             }
             else

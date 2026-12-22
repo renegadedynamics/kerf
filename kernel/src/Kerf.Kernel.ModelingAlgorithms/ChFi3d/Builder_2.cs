@@ -29,6 +29,24 @@ using static Kerf.Topology.Containment;
 namespace Kerf.Engine.Fillets;
 internal partial class FilletBuilderBase
 {
+    /// <summary>
+    /// Kerf (decision 2797): the corner filling furthest from its edges past their tolerance, of those this builder has
+    /// kept, as its figure and the tolerance, or null: for the fillet or chamfer that keeps the builder's result to warn of.
+    /// </summary>
+    internal (double Largest, double Tolerance, bool Measured)? CornerStrays { get; private set; }
+
+    // Kerf (decision 2797): a corner filling kept, noted where it strays past its edges' tolerance
+    internal void NoteFilling(global::Kerf.Engine.Construction.Surfaces.ConstrainedFilling filling)
+    {
+        // The worst: unmeasured before measured, then furthest past its tolerance as a share of it
+        if (filling.Strays is { } strays
+            && (CornerStrays is not { } worst || (!strays.Measured && worst.Measured)
+                || (strays.Measured == worst.Measured && strays.Largest / strays.Tolerance > worst.Largest / worst.Tolerance)))
+        {
+            CornerStrays = strays;
+        }
+    }
+
 
 
     // Simple wrapper over BRep_Tool::CurveOnSurface to get the 2d curve of an edge on a face
@@ -2119,6 +2137,7 @@ internal partial class FilletBuilderBase
                 ChFi3d_ReparamPcurv(0.0, 1.0, ref pc1);
                 ChFi3d_ReparamPcurv(0.0, 1.0, ref pc2);
                 Surface? newsurf = fil.InternalSurface(); // unfrozen: VReverse below (decision 1122)
+                NoteFilling(fil);
                 if (pointuon1)
                 {
                     newsurf.VReverse(); // we return to direction 1 from  2;
@@ -2415,6 +2434,13 @@ internal static class Builder_2
 
     internal static void ChFi3d_CoupeParPlan(in CommonPoint compoint1, in CommonPoint compoint2, SurfaceAdaptor? hConge, in Point2D uv1, in Point2D uv2, double tol3d, double tol2d, ref Curve3D? c3d, ref Curve2D? pcurve, ref double tolreached, ref double pardeb, ref double parfin, ref bool plane)
     {
+        // Upstream 3f3d32d9f3: a collapsed section does not define a stable cutting plane. Its boundary is built from the two
+        // surface parameters (decision 2971)
+        if (compoint1.Point().IsEqual(compoint2.Point(), tol3d))
+        {
+            plane = false;
+            return;
+        }
         plane = true;
         if (compoint1.IsOnArc && compoint2.IsOnArc)
         {
@@ -2983,6 +3009,18 @@ internal static class Builder_2
         return true;
     }
 
+    // Upstream 3f3d32d9f3: shares a generated point at a collapsed section, retaining source vertex identities (decision 2971)
+    private static int SectionEndPointIndex(in CommonPoint first, in CommonPoint second, int firstIndex, DsDataStructure dStr, double tolerance)
+    {
+        if (!first.IsVertex && !second.IsVertex && first.Point().IsEqual(second.Point(), tolerance))
+        {
+            ref DsPoint point = ref dStr.ChangePoint(firstIndex);
+            point.Tolerance(Max(point.Tolerance(), point.Point().DistanceTo(second.Point()) + second.Tolerance()));
+            return firstIndex;
+        }
+        return ChFi3d_IndexPointInDS(second, dStr);
+    }
+
     internal static void ChFi3d_MakeExtremities(Stripe? stripe, DsDataStructure dStr, Map efMap, double tol3d, double tol2d)
     {
         ref Spine? sp = ref stripe.ChangeSpine();
@@ -3005,7 +3043,7 @@ internal static class Builder_2
                 stripe.ChangeFirstCurve(dStr.AddCurve(crv));
                 stripe.ChangeFirstParameters(pardeb, parfin);
                 stripe.ChangeIndexFirstPointOnS1(ChFi3d_IndexPointInDS(sdf.VertexFirstOnS1(), dStr));
-                stripe.ChangeIndexFirstPointOnS2(ChFi3d_IndexPointInDS(sdf.VertexFirstOnS2(), dStr));
+                stripe.ChangeIndexFirstPointOnS2(SectionEndPointIndex(cv1, cv2, stripe.IndexFirstPointOnS1(), dStr, tol3d));
                 int iCurv = stripe.FirstCurve();
                 stripe.ChangeLastParameters(pardeb, parfin);
                 stripe.ChangeLastCurve(iCurv);
@@ -3089,7 +3127,7 @@ internal static class Builder_2
                 stripe.ChangeFirstCurve(dStr.AddCurve(crv));
                 stripe.ChangeFirstParameters(pardeb, parfin);
                 stripe.ChangeIndexFirstPointOnS1(ChFi3d_IndexPointInDS(sDdeb.VertexFirstOnS1(), dStr));
-                stripe.ChangeIndexFirstPointOnS2(ChFi3d_IndexPointInDS(sDdeb.VertexFirstOnS2(), dStr));
+                stripe.ChangeIndexFirstPointOnS2(SectionEndPointIndex(cpdeb1, cpdeb2, stripe.IndexFirstPointOnS1(), dStr, tol3d));
                 if (cpdeb1.IsOnArc)
                 {
                     ChFi3d_EnlargeBox(cpdeb1.Arc(), efMap[cpdeb1.Arc()], cpdeb1.ParameterOnArc(), ref b1);
@@ -3154,7 +3192,7 @@ internal static class Builder_2
                 stripe.ChangeLastCurve(dStr.AddCurve(crv));
                 stripe.ChangeLastParameters(pardeb, parfin);
                 stripe.ChangeIndexLastPointOnS1(ChFi3d_IndexPointInDS(sDfin.VertexLastOnS1(), dStr));
-                stripe.ChangeIndexLastPointOnS2(ChFi3d_IndexPointInDS(sDfin.VertexLastOnS2(), dStr));
+                stripe.ChangeIndexLastPointOnS2(SectionEndPointIndex(cpfin1, cpfin2, stripe.IndexLastPointOnS1(), dStr, tol3d));
                 if (cpfin1.IsOnArc)
                 {
                     ChFi3d_EnlargeBox(cpfin1.Arc(), efMap[cpfin1.Arc()], cpfin1.ParameterOnArc(), ref b1);

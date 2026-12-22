@@ -102,10 +102,10 @@ public static class HealingOperations
                     continue;
                 }
 
-                AddProblems(problems, seen, sub, new Shape(), check.Status());
+                AddProblems(problems, seen, sub, new Shape(), check.Status(), check);
                 for (check.InitContextIterator(); check.MoreShapeInContext(); check.NextShapeInContext())
                 {
-                    AddProblems(problems, seen, sub, check.ContextualShape(), check.StatusOnShape());
+                    AddProblems(problems, seen, sub, check.ContextualShape(), check.StatusOnShape(), check);
                 }
             }
 
@@ -164,7 +164,8 @@ public static class HealingOperations
         {
             Shape input = NotNull(shape.AsShape());
             options ??= UnifyOptions.Default;
-            return EngineOperation.Run<Shape>(_ =>
+            Shape? moved = null;
+            Result<Built<Shape>> unified = EngineOperation.Run<Shape>(_ =>
             {
                 var unify = new UnifySameDomain(input, options.Edges, options.Faces, options.ConcatBSplines);
                 unify.AllowInternalEdges(options.AllowInternalEdges);
@@ -179,8 +180,17 @@ public static class HealingOperations
                 }
 
                 unify.Build();
+                // Only tidying: a unification that moved the shape's boundary, which merging faces can where their curves on the
+                // surface are fitted, fails, carrying what it made (decision 2823)
+                if (!Kerf.Booleans.Unified.Kept(input, unify.Shape(), () => Validity.LargestTolerance(input) + options.LinearTolerance))
+                {
+                    moved = unify.Shape();
+                }
                 return new EngineOutcome(true, () => unify.Shape(), unify.History());
             }, Diagnostic.Error(UnifyFailed, "The shape's faces and edges couldn't be unified."), checkedAs: options.CheckResult ? "The unified shape" : null);
+            return moved is not null && unified.TryGetValue(out Built<Shape>? built)
+                ? Result<Built<Shape>>.Invalid(built, Diagnostic.Error(UnifyFailed, "Unifying the shape's faces would have moved its boundary: its volume or area changed."), unified.Diagnostics)
+                : unified;
         }
 
         /// <summary>
@@ -444,7 +454,7 @@ public static class HealingOperations
     }
 
     private static void AddProblems(ImmutableArray<ShapeProblem>.Builder problems, HashSet<ShapeProblem> seen, Shape shape, Shape context,
-                                    NCollection_List<StatusCheck> statuses)
+                                    NCollection_List<StatusCheck> statuses, ResultCheck check)
     {
         foreach (StatusCheck status in statuses)
         {
@@ -453,7 +463,10 @@ public static class HealingOperations
                 continue;
             }
 
-            (DiagnosticCode code, string message) = Describe(status);
+            // A point the solid check couldn't decide: its own code and the point (decision 2942)
+            (DiagnosticCode code, string message) = status == StatusCheck.UndecidedPoint && check is SolidCheck { Undecided: { } undecided }
+                ? (undecided.Code, undecided.Message)
+                : Describe(status);
             var problem = new ShapeProblem(shape, context, code, message);
             if (seen.Add(problem))
             {

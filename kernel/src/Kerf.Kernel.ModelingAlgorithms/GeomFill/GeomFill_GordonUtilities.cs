@@ -1171,7 +1171,7 @@ internal static class GordonUtilities
         {
             int homogeneousIdx = 4 * poleIdx;
             double weight = newHomogeneousPoles.At(homogeneousIdx + 3);
-            if (weight <= Constants.Resolution())
+            if (!RationalWeights.IsAllowed(weight))
             {
                 return false;
             }

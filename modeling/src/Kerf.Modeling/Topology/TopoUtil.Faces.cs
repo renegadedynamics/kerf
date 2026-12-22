@@ -85,9 +85,16 @@ internal static partial class TopoUtil
         _ => false,
     };
 
-    /// <summary>Whether a point lies on a face, its boundary included, within a tolerance.</summary>
-    internal static bool PointOnFace(Face face, Point3D point, double tolerance = Constants.Tolerance) =>
-        face.IsOnFace(point, tolerance);
+    /// <summary>
+    /// Whether a point lies on a face, its boundary included, within a tolerance; where the kernel couldn't decide (decision
+    /// 2942), the modelling layer's failure <see cref="ModelingDiagnostics.ClassificationUnknown"/>, as <c>IsInside</c> gives it.
+    /// </summary>
+    internal static bool PointOnFace(Face face, Point3D point, double tolerance = Constants.Tolerance)
+    {
+        var onFace = face.IsOnFace(point, tolerance);
+        return onFace.TryGetValue(out bool on) ? on
+            : throw Failures.Expected(ModelingDiagnostics.ClassificationUnknown, onFace.Error!.Message);
+    }
 
     /// <summary>BRepCheck_Analyzer's own defaults, serial: for the checks of single faces the modelling layer makes.</summary>
     internal static readonly ValidationOptions SerialCheck = new() { Parallel = false };
@@ -152,10 +159,18 @@ internal static partial class TopoUtil
     }
 
     /// <summary>
-    /// A loft through wires, optionally starting or ending with a vertex (but with no vertex between wires).
+    /// A loft through wires, optionally starting or ending with a vertex (but with no vertex between wires), checked: a loft
+    /// that folds back on itself fails (<c>construction.loft-folds</c>), a solid whose end section isn't planar, so its cap
+    /// couldn't be made, fails with <see cref="ModelingDiagnostics.NotPlanar"/>, and another that isn't valid fails, carrying
+    /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check.
     /// </summary>
-    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false)
+    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false) =>
+        MakeLoft(objs, filled, ruled, recoverable, out _);
+
+    // As the other, saying too the kernel loft's record of what each section's edges and vertices made (decision 2762)
+    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled, bool recoverable, out ShapeHistory? history)
     {
+        history = null;
         var list = objs.ToList();
         if (list.Count < 2)
             throw new ArgumentException("More than one wire is required");
@@ -173,11 +188,63 @@ internal static partial class TopoUtil
         }
         // The loft no longer writes pcurves into the sections' edges (the kernel's unit 10H3), so they aren't copied
         var sections = list.Where(o => o.IsVertex() || o.IsWire()).Select(o => o).ToList();
-        var loft = Failures.Get(Sweeps.Loft(sections, new LoftOptions { MakeSolid = filled, Ruled = ruled, CheckResult = false }), () => "loft").Shape;
-        // Sections in one plane make a "valid" solid of nothing (decision 1927)
-        if (filled && Measuring("loft", () => Math.Abs(loft.IntegrateVolume()) <= 1e-10 * Math.Pow(loft.IntegrateArea(), 1.5)))
-            throw Failures.Expected(Sweeps.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: loft);
-        return loft;
+        // Checked by the kernel: a fold, then validity, then a solid's volume. A loft's surface can fold back on itself and pass
+        // the validity check (a closed loft of three squares, 4,294.75 for about 13,258), and one that doesn't cap was returned
+        // invalid without a word
+        var made = Sweeps.Loft(sections, new LoftOptions { MakeSolid = filled, Ruled = ruled });
+        if (!made.TryGetValue(out var built) && made.Error!.Code == DiagnosticCode.InvalidResult && made.TryGetInvalid(out var invalid))
+        {
+            // A solid's ends are capped by planar faces: a section that isn't planar leaves its end open, as every operation of
+            // Kerf's that needs a planar face refuses one that isn't
+            if (filled && NonPlanarEnd(list) is { } end)
+                throw Failures.Expected(ModelingDiagnostics.NotPlanar,
+                    $"The loft's {(end.First ? "first" : "last")} section doesn't lie in one plane, so the solid's end there can't be capped and the solid isn't valid. A shell (Shell.MakeLoft) needs no caps.",
+                    made.Diagnostics, shapes: end.Wire);
+            if (recoverable)
+                built = invalid;
+        }
+        // Sections in one plane make a "valid" solid of nothing (decision 1927), which the kernel's check finds
+        if (built is null && made.Error!.Code == Sweeps.NoVolume && made.TryGetInvalid(out var flat))
+            throw Failures.Expected(Sweeps.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: flat.Shape);
+        var result = built ?? Failures.Get(made, () => "loft");
+        history = result.History;
+        return result.Shape;
+    }
+
+    // The loft's first or last section, if it's a wire that doesn't lie in one plane; a closed loft has no ends. Asked only of
+    // a loft that came out invalid, so to a billionth of its size: a section warped by less than its edges' tolerance (1e-7
+    // to 5e-7) is planar to them, yet its cap came out invalid, and it's the warp that did it
+    private static (Wire Wire, bool First)? NonPlanarEnd(List<Shape> sections)
+    {
+        if (sections.Count > 2 && sections[0].IsWire() && sections[^1].IsWire() && sections[0].IsSame(sections[^1]))
+            return null;
+        foreach (var (section, first) in new[] { (sections[0], true), (sections[^1], false) })
+            if (section.IsWire() && OutOfPlane((Wire)section) is var (off, size) && off > 1e-9 * Math.Max(1.0, size))
+                return ((Wire)section, first);
+        return null;
+    }
+
+    // How far the wire's points (nine along each edge) lie from their plane (Newell's normal through their centroid), and
+    // its size: the kernel's plane search allows the edges' tolerance, which a cap made of it doesn't
+    private static (double Off, double Size) OutOfPlane(Wire wire)
+    {
+        var points = wire.Edges().SelectMany(e => Enumerable.Range(0, 9).Select(i => e.PositionAt(i / 8.0))).ToList();
+        if (points.Count < 3)
+            return (0, 0);
+        var centre = new Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+        double nx = 0, ny = 0, nz = 0;
+        for (int i = 0; i < points.Count; i++)
+        {
+            var (a, b) = (points[i], points[(i + 1) % points.Count]);
+            nx += (a.Y - b.Y) * (a.Z + b.Z);
+            ny += (a.Z - b.Z) * (a.X + b.X);
+            nz += (a.X - b.X) * (a.Y + b.Y);
+        }
+        double length = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+        double size = points.Max(p => (p - centre).Magnitude);
+        if (!(length > 0))
+            return (double.PositiveInfinity, size);
+        return (points.Max(p => Math.Abs(((p.X - centre.X) * nx + (p.Y - centre.Y) * ny + (p.Z - centre.Z) * nz) / length)), size);
     }
 
     /// <summary>A planar face from an outer wire and holes.</summary>
@@ -193,7 +260,8 @@ internal static partial class TopoUtil
             throw new ArgumentException("Cannot build face(s): outer wire is not closed");
         var verification = MakeCompound([outerWire, .. inner]);
         if (!verification.TryFindSurface(-1, out _, onlyPlane: true))
-            throw new ArgumentException("Cannot build face(s): wires not planar");
+            throw Failures.Expected(ModelingDiagnostics.NotPlanar, "The wires don't lie in one plane, so they bound no planar face.",
+                                    shapes: [outerWire, .. inner.Select(w => (Shape)w)]);
 
         var topoWire = (Wire)Fix(outerWire);
         var holes = new List<Wire>();
@@ -206,10 +274,11 @@ internal static partial class TopoUtil
         // The fix below checks the face
         var made = Face.FromWires(topoWire, holes, onlyPlane: true, checkResult: false);
         if (!made.TryGetValue(out var face))
-            throw new ArgumentException($"Cannot build face(s): {made.Error!.Code.Value}");
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made from its wires.", made);
         // The fix can split a face too narrow for its tolerance into pieces (a superellipse 1.5e-7 wide, decision 2029)
         var fixedFace = Failures.Get(face.FixFace(checkResult), () => "fix face").Shape;
-        return fixedFace.TryAs(out Face one) ? one : throw new ArgumentException($"Cannot build face(s): fixing the face made a {fixedFace.Type}");
+        return fixedFace.TryAs(out Face one) ? one
+            : throw Failures.Expected(ModelingDiagnostics.FaceFailed, $"The wires bound no single face: fixing the face made a {fixedFace.Type}.", shapes: fixedFace);
     }
 
     /// <summary>
@@ -221,13 +290,13 @@ internal static partial class TopoUtil
         surfaceFace.TryGetSurface(out var surface);
         var made = Face.FromSurface(surface!, boundary: outerWire, holes: innerWires ?? [], checkResult: false);
         if (!made.TryGetValue(out var built))
-            throw new ArgumentException($"Cannot build face(s): {made.Error!.Code.Value}");
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made on the surface from its wires.", made);
         var fixedShape = Fix(built);
         if (fixedShape.Type != ShapeType.Face)
-            throw new InvalidOperationException("Cannot build face(s): the wires do not bound one face");
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The wires bound no single face on the surface.", shapes: fixedShape);
         var result = (Face)fixedShape;
         if (!result.Validate(SerialCheck).IsValid)
-            throw new InvalidOperationException("Cannot build face(s): the wires do not lie on the surface");
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The wires don't lie on the surface, so the face isn't valid.", shapes: result);
         return result;
     }
 

@@ -72,8 +72,10 @@ internal static partial class SketchSolver
         double objective = Objective(x, anchor, weighted);
         double damping = floor, regularisation = floor > 0 ? DragRegularisation : MultiplierRegularisation;
         int steps = 0, failures = 0;
+        var cancellation = Cancellation.Current;
         while (steps < MaxNewtonSteps && failures < MaxNewtonFailures)
         {
+            cancellation.ThrowIfCancellationRequested();
             steps++;
             for (int j = 0; j < n; j++)
                 hDiagonal[j] = (weighted is null || weighted[j] ? 1.0 : 0.0) + damping;
@@ -241,8 +243,11 @@ internal static partial class SketchSolver
     public static Result<SketchSolution> Solve(ConstrainedSketch sketch, SketchSolveOptions options)
     {
         var drags = options.Drag.IsDefault ? [] : options.Drag;
+        double within = options.OtherAnswerWithin;
+        if (!double.IsFinite(within) || within < 0)
+            throw new ArgumentOutOfRangeException(nameof(options), within, "OtherAnswerWithin must be finite and not negative.");
         if (drags.Length == 0)
-            return Solve(sketch, options.Diagnose ? Diagnostics.DiagnosticsDepth.Full : Diagnostics.DiagnosticsDepth.None);
+            return Solve(sketch, options.Diagnose ? Diagnostics.DiagnosticsDepth.Full : Diagnostics.DiagnosticsDepth.None, within);
         var system = new SketchSystem(sketch);
 
         // The coordinates dragged and their targets, coordinate by coordinate, in the order given
@@ -267,7 +272,7 @@ internal static partial class SketchSolver
         // A drag frame is diagnosed as a solve is but for the search for a conflict, which is costly and which a failed
         // frame gives no reason to run: Swarf solves plainly when the drag ends (unit 17E)
         var depth = options.Diagnose ? Diagnostics.DiagnosticsDepth.Light : Diagnostics.DiagnosticsDepth.None;
-        return Assemble(system, RunDrag(system, system.Start, dragged), depth);
+        return Assemble(system, RunDrag(system, system.Start, dragged), depth, within);
     }
 
     /// <summary>

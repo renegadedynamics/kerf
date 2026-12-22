@@ -372,8 +372,14 @@ public class EvolvingFilletOnEdgeTests
         Shape result = chfi3d.Shape();
         Assert.True(result.Validate().IsValid);
         Assert.InRange(chfi3d.InternalBuilder().EnvelopeCornerWorst, 4.7e-5, 5.1e-5);
-        // At the default precision: its corner patches can't be confirmed to 1e-9 (decision 2456), and at 1e-10 the area is NaN
-        Assert.InRange(result.IntegrateArea(), 766.9996 - 3e-4, 766.9996 + 3e-4);
+        // At the default precision: its corner patches can't be confirmed to 1e-10 (decision 2456). 767.0017 is the clamped
+        // integral: the two corner patches' pcurves leave their surfaces' bounds by about their edges' tolerance, and the
+        // integration clamps them there. Since it breaks where a boundary crosses the surface's knots (decision 2978) it gives
+        // that integral (2.894524 and 2.895298; integrating without the breaks reaches it only at 1e-12, where 1e-9 gave
+        // 2.893784 and 2.893944, 766.9996 in all); a grid of points classified in the patches gives 2.893804 and 2.893945. So
+        // the fillet's area is uncertain by about 1.4e-3, past what the measure says; a loud refusal there is a follow-up
+        // (decision 2987)
+        Assert.InRange(result.IntegrateArea(), 767.0017 - 3e-4, 767.0017 + 3e-4);
         Assert.True(result.AllEdges().Max(e => Tool.Tolerance(e)) < 1e-3);
     }
 
@@ -467,7 +473,7 @@ public class EvolvingFilletOnEdgeTests
     private static Shape? Corpus(string file)
     {
         string path = Path.Combine(typeof(EvolvingFilletOnEdgeTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                       .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", file);
+                                       .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", file);
         if (!File.Exists(path))
         {
             return null;

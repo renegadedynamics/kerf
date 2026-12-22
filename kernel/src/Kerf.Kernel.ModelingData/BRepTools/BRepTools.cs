@@ -49,6 +49,435 @@ internal static partial class BrepTools
         }
     }
 
+    /// <summary>
+    /// The UV bounds of the face as its pcurves reach, for the boxes (decision 2683): as <see cref="UVBounds(in Face, out
+    /// double, out double, out double, out double)"/>, but on a B-spline or Bézier surface a pcurve reaching past the knots
+    /// isn't clipped back to them, as the face there is the surface continued, which the boxes bound. With
+    /// <paramref name="roundingOnKnot"/>, a pcurve whose own range passes its knots by no more than its parameter's
+    /// rounding (<see cref="Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.RoundingUlps"/>) is read over the part
+    /// inside them, as OCCT reads it: what a range written to a file reaches, for a caller that proves the sliver so left
+    /// out within its box's growth (decision 2685). On a face with an edge it can't read (<see cref="HasUnreadEdge"/>),
+    /// as <see cref="UnreadUVBounds"/> gives it (decision 2748).
+    /// </summary>
+    internal static void ReachedUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax,
+                                         bool roundingOnKnot = false)
+    {
+        if (HasUnreadEdge(ff))
+        {
+            // No caller reaches this now: the size check takes such a face's loose box alone, the ray proof refuses it first,
+            // and the helicoids' strip has no pcurve to bound by. It is the range for the boxes, for any later reader
+            UnreadUVBounds(ff, out uMin, out uMax, out vMin, out vMax);
+            return;
+        }
+        if (!PcurvesReach(ff, out uMin, out uMax, out vMin, out vMax, roundingOnKnot))
+        {
+            UVBounds(ff, out uMin, out uMax, out vMin, out vMax);
+        }
+    }
+
+    /// <summary>
+    /// The range the face's pcurves reach, as <see cref="ReachedUVBounds"/> reads them, but nothing besides: false, and
+    /// zeros, where the face has no pcurve to read.
+    /// </summary>
+    internal static bool PcurvesReach(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax,
+                                      bool roundingOnKnot = false)
+    {
+        Face f = ff;
+        f.Orient(Forward);
+        Box2d box = new Box2d();
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            AddUVBounds(f, ShapeCasts.Edge(ex.Current()), ref box, reached: true, roundingOnKnot);
+        }
+        if (box.IsVoid)
+        {
+            uMin = uMax = vMin = vMax = 0.0;
+            return false;
+        }
+        box.Get(out uMin, out vMin, out uMax, out vMax);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the face lies on a surface other than a plane and has an edge it can't read (decision 2748): one with no
+    /// pcurve on it, or a seam with one pcurve where it needs two (an edge met both ways round on a periodic surface, not
+    /// closed on it, whose one pcurve runs along the period's bound and serves for both sides). A damaged shape's, which the shape check reports
+    /// (<c>NoCurveOnSurface</c>). The face's region is then bounded in part by a 3D curve alone, so its parameters' range
+    /// read from its pcurves (<see cref="UVBounds(in Face, out double, out double, out double, out double)"/>, OCCT's) can
+    /// fall short of it. On a plane an edge's pcurve is made from its 3D curve whenever it is asked for; one with neither
+    /// has nothing to read, and the plane's own path reads its edges' 3D curves.
+    /// </summary>
+    internal static bool HasUnreadEdge(in Face f)
+    {
+        Surface? s = Tool.Surface(f, out Placement _);
+        if (s is null || (s is TrimmedSurface trimmed ? trimmed.BasisSurface : s) is PlaneSurface)
+        {
+            return false;
+        }
+        // A seam needs a pcurve for each side: an edge met both ways round on the face, not closed on it, whose one pcurve is
+        // an iso-line of a periodic direction at one end of the period-wide span the face's pcurves reach that way, wherever
+        // that span starts, is one with a pcurve for one side alone. A slit, met both ways round with its one pcurve inside
+        // the span, is valid and isn't taken; a surface closed but not periodic isn't asked (that would compare a spline's
+        // poles). The few iso-line candidates are kept in a pooled array (nothing allocated once it is warm) and compared in
+        // pairs; only a pair found reads the face's span
+        bool periodicU = s.IsUPeriodic, periodicV = s.IsVPeriodic;
+        (Edge Edge, bool AlongV, double At)[]? open = null;
+        int count = 0;
+        // One tolerance for a seam, the same for telling an iso-line and for the span's ends (SeamTolerance), worked once
+        double tolU = double.NaN, tolV = double.NaN;
+        Face face = f;
+        double TolU() => double.IsNaN(tolU) ? tolU = SeamTolerance(face, s, alongV: false) : tolU;
+        double TolV() => double.IsNaN(tolV) ? tolV = SeamTolerance(face, s, alongV: true) : tolV;
+        try
+        {
+            for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+            {
+                Edge e = ShapeCasts.Edge(ex.Current());
+                if (Tool.CurveOnSurfaceToRead(e, f, out double t1, out double t2) is not { } pcurve)
+                {
+                    return true;
+                }
+                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && IsoLine(pcurve, t1, t2, s, TolU, TolV, out bool alongV, out double at))
+                {
+                    open ??= System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Rent(16);
+                    if (count == open.Length)
+                    {
+                        var larger = System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Rent(2 * count);
+                        Array.Copy(open, larger, count);
+                        System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Return(open, clearArray: true);
+                        open = larger;
+                    }
+                    open[count++] = (e, alongV, at);
+                }
+            }
+            if (count < 2)
+            {
+                return false;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                for (int j = i + 1; j < count; j++)
+                {
+                    if (open![i].Edge.IsSame(open[j].Edge) && open[i].Edge.Orientation != open[j].Edge.Orientation
+                        && AtSpanEnd(f, s, open[i].AlongV, open[i].At, open[i].AlongV ? TolV() : TolU()))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        finally
+        {
+            if (open is not null)
+            {
+                System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Return(open, clearArray: true);
+            }
+        }
+    }
+
+    // Whether a pcurve is an iso-line of a periodic direction (both its ends at one value of it, to the seam's tolerance), and
+    // of which (alongV: v is constant) and at what value. Kerf (decision 2977): to the seam's tolerance (SeamTolerance), as
+    // STEP files' seams carry noise of 1e-7 where PConfusion (1e-9) was asked
+    private static bool IsoLine(Curve2D pcurve, double t1, double t2, Surface s, Func<double> tolU, Func<double> tolV, out bool alongV, out double at)
+    {
+        Point2D a = pcurve.Value(t1), b = pcurve.Value(t2);
+        (alongV, at) = (false, a.X);
+        if (s.IsUPeriodic && Math.Abs(a.X - b.X) <= tolU())
+        {
+            return true;
+        }
+        (alongV, at) = (true, a.Y);
+        return s.IsVPeriodic && Math.Abs(a.Y - b.Y) <= tolV();
+    }
+
+    // The one tolerance of a seam in a periodic direction (decision 2977): the larger of the face's edges' tolerances as a
+    // parameter (the surface's resolution), a millionth of the period, and PConfusion. Both the iso-line's test and the
+    // span's ends read it, so they can't disagree
+    private static double SeamTolerance(in Face f, Surface s, bool alongV)
+    {
+        double edges = 0;
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            edges = Math.Max(edges, Tool.Tolerance(ShapeCasts.Edge(ex.Current())));
+        }
+        var adaptor = new global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(s);
+        double resolution = alongV ? adaptor.VResolution(edges) : adaptor.UResolution(edges);
+        double period = alongV ? s.VPeriod : s.UPeriod;
+        return Math.Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), Math.Max(resolution, 1e-6 * period));
+    }
+
+    // Whether the face's pcurves span a period in the iso-line's periodic direction, to the seam's tolerance, and the
+    // iso-line lies at either end of that span, to it too, where a seam lies; a slit lies inside the span. Kerf (decision
+    // 2977): the span may fall short of the period by the seam's noise (neighbouring arcs' pcurves ending at 2π − 1e-7) or
+    // overshoot it by as much, but no more: a face reaching further than a period by more (2π + 1) has no seam there, and a
+    // slit inside it stays a slit. OCCT's exact |high − low − period| missed a seam whose arcs carried STEP's noise, so its
+    // face was read
+    private static bool AtSpanEnd(in Face f, Surface s, bool alongV, double at, double tol)
+    {
+        if (!PcurvesReach(f, out double u1, out double u2, out double v1, out double v2))
+        {
+            return false;
+        }
+        double period = alongV ? s.VPeriod : s.UPeriod;
+        (double low, double high) = alongV ? (v1, v2) : (u1, u2);
+        if (!(Math.Abs(high - low - period) <= tol))
+        {
+            return false;
+        }
+        return Math.Abs(at - low) <= 2 * tol || Math.Abs(at - high) <= 2 * tol;
+    }
+
+    /// <summary>
+    /// The range of parameters that holds a face with an edge it can't read (<see cref="HasUnreadEdge"/>; decision 2748):
+    /// the range its pcurves reach (past a spline's knots too), and its surface's whole range, read through any trim to the
+    /// surface beneath (a trimmed surface, or a revolution's or extrusion's trimmed curve, is evaluated on past its trim). On
+    /// a surface continued past its knots (a B-spline or Bézier patch, or an offset of one, decision 2683), which no range
+    /// bounds, each unread edge's 3D curve is projected on the surface at 129 points, each verified to lie within the edge's
+    /// tolerance (and Confusion) of its point, and the range they reach, widened by the largest step between neighbours, is
+    /// joined: a sampled reading, as a curve's optimal box is (decision 2747). False where a projection fails or doesn't
+    /// verify: the face's reach is then unknown, and the range given is the rest alone.
+    /// </summary>
+    internal static bool UnreadUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax)
+    {
+        Face f = ff;
+        f.Orient(Forward);
+        Surface s = Tool.Surface(f, out Placement placed)!;
+        bool continues = Beneath(s, out double a1, out double a2, out double b1, out double b2);
+        if (PcurvesReach(f, out uMin, out uMax, out vMin, out vMax))
+        {
+            (uMin, uMax, vMin, vMax) = (Math.Min(uMin, a1), Math.Max(uMax, a2), Math.Min(vMin, b1), Math.Max(vMax, b2));
+        }
+        else
+        {
+            (uMin, uMax, vMin, vMax) = (a1, a2, b1, b2);
+        }
+        if (!continues)
+        {
+            return true;
+        }
+        Transform3D toSurface = placed.Transformation.Inverted();
+        double[] range = [uMin, uMax, vMin, vMax];
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            Edge e = ShapeCasts.Edge(ex.Current());
+            if (Tool.CurveOnSurfaceToRead(e, f, out _, out _) is not null || Tool.Degenerated(e) || !Tool.IsGeometric(e))
+            {
+                continue;
+            }
+            if (!ProjectedReach(f, e, s, toSurface, range))
+            {
+                return false;
+            }
+        }
+        (uMin, uMax, vMin, vMax) = (range[0], range[1], range[2], range[3]);
+        return true;
+    }
+
+    // Kerf (decision 2748): what lies beneath every trim of a face's surface, as it is evaluated: a trimmed surface's basis,
+    // an offset's basis, and a revolution's or extrusion's curve beneath its trims and offsets (an offset curve's parameters
+    // are its basis's). Gives that surface's whole range of parameters, the curve's own range along it for a swept surface,
+    // and whether a face of it may reach past that range, so the two answers come from one reading and can't disagree. The
+    // answer is no only for a list of kinds known not to: the analytic surfaces (plane, cylinder, cone, sphere, torus), a
+    // B-spline periodic in both directions, and a sweep of an analytic curve (line, circle, ellipse, hyperbola, parabola),
+    // with any trims and offsets over them, as the range is then their whole period or line. Every other kind, wrapper or
+    // nesting, and any kind added later, is taken to continue, so its unread edges are projected, which verifies or gives
+    // the whole space: safe and loud. A list of the ones that continue missed a wrapper three times (a swept surface's
+    // trimmed curve, then an offset curve), each leaving a face's box short without a word. A valid face reads no list at
+    // all: its range is its pcurves' reach, whatever the kind (decision 2977)
+    private static bool Beneath(Surface s, out double u1, out double u2, out double v1, out double v2)
+    {
+        while (true)
+        {
+            if (s is TrimmedSurface trimmed)
+            {
+                s = trimmed.BasisSurface;
+            }
+            else if (s is OffsetSurface offset)
+            {
+                s = offset.BasisSurface;
+            }
+            else
+            {
+                break;
+            }
+        }
+        s.ParameterBounds(out u1, out u2, out v1, out v2);
+        if (s is SweptSurface swept)
+        {
+            Curve3D c = swept.BasisCurve;
+            while (true)
+            {
+                if (c is TrimmedCurve3D t)
+                {
+                    c = t.BasisCurve;
+                }
+                else if (c is OffsetCurve3D o)
+                {
+                    c = o.BasisCurve;
+                }
+                else
+                {
+                    break;
+                }
+            }
+            if (s is RevolutionSurface)
+            {
+                (v1, v2) = (c.FirstParameter, c.LastParameter);
+            }
+            else
+            {
+                (u1, u2) = (c.FirstParameter, c.LastParameter);
+            }
+            return c is not (LineCurve3D or CircleCurve3D or EllipseCurve3D or HyperbolaCurve3D or ParabolaCurve3D);
+        }
+        return s is not (PlaneSurface or CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface)
+               && !(s is BSplineSurface { IsUPeriodic: true, IsVPeriodic: true });
+    }
+
+    // Projects the edge's 3D curve on the surface (in the surface's own frame) at 129 points along it, each found by Newton's
+    // method on the distance from the last (the first from its vertex's parameters on a neighbouring edge's pcurve, or where
+    // none has one from a grid over the range so far, grown by its span each way), and verified within the edge's tolerance
+    // and Confusion of the curve's point; widens `range` (u min, u max, v min, v max) to hold them, grown by the largest step
+    // between neighbours. False where a point doesn't converge or verify
+    private static bool ProjectedReach(in Face f, in Edge e, Surface s, in Transform3D toSurface, double[] range)
+    {
+        var curve = new global::Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e);
+        double t1 = curve.FirstParameter(), t2 = curve.LastParameter();
+        double allowed = Tool.Tolerance(e) + global::Kerf.Engine.Foundation.Precision.Confusion();
+        const int n = 128;
+        double u = 0, v = 0, stepU = 0, stepV = 0, lo = double.PositiveInfinity, hi = double.NegativeInfinity, low = double.PositiveInfinity, high = double.NegativeInfinity;
+        for (int i = 0; i <= n; i++)
+        {
+            Point3D p = curve.Value(t1 + (t2 - t1) * i / n).Transformed(toSurface);
+            double pu = u, pv = v;
+            if (i == 0 && !AtVertex(f, e, curve.Value(t1), out u, out v) && !Nearest(s, p, range, out u, out v))
+            {
+                return false;
+            }
+            if (!Projected(s, p, ref u, ref v) || !(s.Value(u, v).DistanceTo(p) <= allowed))
+            {
+                return false;
+            }
+            if (i > 0)
+            {
+                (stepU, stepV) = (Math.Max(stepU, Math.Abs(u - pu)), Math.Max(stepV, Math.Abs(v - pv)));
+            }
+            (lo, hi, low, high) = (Math.Min(lo, u), Math.Max(hi, u), Math.Min(low, v), Math.Max(high, v));
+        }
+        range[0] = Math.Min(range[0], lo - stepU);
+        range[1] = Math.Max(range[1], hi + stepU);
+        range[2] = Math.Min(range[2], low - stepV);
+        range[3] = Math.Max(range[3], high + stepV);
+        return true;
+    }
+
+    // The parameters on the face of the edge's vertex at `start` (the one nearer it), read from another edge's pcurve through
+    // that vertex: Newton's start for the first point. False where no other edge through it has a pcurve
+    private static bool AtVertex(in Face f, in Edge e, in Point3D start, out double u, out double v)
+    {
+        (u, v) = (0, 0);
+        Exploration.Vertices(e, out Vertex first, out Vertex last);
+        Vertex vertex = first.IsNull || (!last.IsNull && Tool.Pnt(last).SquareDistanceTo(start) < Tool.Pnt(first).SquareDistanceTo(start)) ? last : first;
+        if (vertex.IsNull)
+        {
+            return false;
+        }
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            Edge other = ShapeCasts.Edge(ex.Current());
+            if (other.IsSame(e) || Tool.Degenerated(other) || Tool.CurveOnSurfaceToRead(other, f, out _, out _) is not { } pcurve)
+            {
+                continue;
+            }
+            for (var vx = new Explorer(other, ShapeType.Vertex); vx.More(); vx.Next())
+            {
+                if (vx.Current().IsSame(vertex))
+                {
+                    Point2D q = pcurve.Value(Tool.Parameter(ShapeCasts.Vertex(vx.Current()), other, f));
+                    (u, v) = (q.X, q.Y);
+                    return double.IsFinite(u) && double.IsFinite(v);
+                }
+            }
+        }
+        return false;
+    }
+
+    // The grid point nearest p over the range grown by its span each way, 41 × 41, as Newton's start
+    private static bool Nearest(Surface s, in Point3D p, double[] range, out double u, out double v)
+    {
+        double du = range[1] - range[0], dv = range[3] - range[2];
+        (u, v) = (0, 0);
+        if (!double.IsFinite(du) || !double.IsFinite(dv))
+        {
+            return false;
+        }
+        double best = double.PositiveInfinity;
+        for (int i = 0; i <= 40; i++)
+        {
+            for (int j = 0; j <= 40; j++)
+            {
+                double a = range[0] - du + 3 * du * i / 40, b = range[2] - dv + 3 * dv * j / 40;
+                double d = s.Value(a, b).SquareDistanceTo(p);
+                if (d < best)
+                {
+                    (best, u, v) = (d, a, b);
+                }
+            }
+        }
+        return double.IsFinite(best);
+    }
+
+    // Newton's method (Gauss–Newton) on the squared distance from p to the surface at (u, v), the surface continued past its
+    // bounds as its evaluation runs on, until its step is within rounding, the point is degenerate there, or 64 steps;
+    // the caller verifies the point it reaches. False only where it runs off to no number
+    private static bool Projected(Surface s, in Point3D p, ref double u, ref double v)
+    {
+        for (int k = 0; k < 64; k++)
+        {
+            s.D1(u, v, out Point3D at, out Vector3D su, out Vector3D sv);
+            var r = new Vector3D(at, p);
+            double a = su.Dot(su), b = su.Dot(sv), c = sv.Dot(sv), g1 = su.Dot(r), g2 = sv.Dot(r);
+            double det = a * c - b * b;
+            if (!(det > 1e-24 * a * c))
+            {
+                break;
+            }
+            double du = (c * g1 - b * g2) / det, dv = (a * g2 - b * g1) / det;
+            if (!double.IsFinite(u + du) || !double.IsFinite(v + dv))
+            {
+                return false;
+            }
+            (u, v) = (u + du, v + dv);
+            if (Math.Abs(du) + Math.Abs(dv) <= 1e-13 * (1 + Math.Abs(u) + Math.Abs(v)))
+            {
+                break;
+            }
+        }
+        return true;
+    }
+
+    // A pcurve's proved box over [t1, t2] (u min, v min, u max, v max), then the rounding allowance it was grown by, where it
+    // is a B-spline or Bézier (trimmed or not); null for any other kind, whose box from Add2dCurve is already its own, or
+    // where the proof is refused
+    private static double[]? PcurveReach(Curve2D c, double t1, double t2, double scale)
+    {
+        // Refined to a few units in the last place of the surface's parameters, not the default ε (Confusion), so a pcurve
+        // that touches a bound isn't read past it by the search's slack (decision 2685)
+        var budget = new global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBudget(Epsilon: 4 * (Math.BitIncrement(scale) - scale));
+        while (c is TrimmedCurve2D trimmed)
+        {
+            c = trimmed.BasisCurve;
+        }
+        var box = c switch
+        {
+            BSplineCurve2D spline => global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBounds.Curve(spline, t1, t2, budget),
+            BezierCurve2D bezier => global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBounds.Curve(bezier, t1, t2, budget),
+            _ => null,
+        };
+        return box is null ? null : [.. box.Outer, box.Allowance];
+    }
+
     /// <summary>The UV bounds of the wire on the face (zeros if it has none).</summary>
     public static void UVBounds(in Face f,
                                 in Wire w,
@@ -138,7 +567,11 @@ internal static partial class BrepTools
     /// Adds the UV bounds of the edge's pcurve on the face to <paramref name="aB"/>, clipped to the surface's bounds in
     /// a non-periodic direction.
     /// </summary>
-    public static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB)
+    public static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB) => AddUVBounds(aF, aE, ref aB, reached: false, false);
+
+    // As the public overload; reached: a spline surface's pcurve past its knots is kept as it reaches (ReachedUVBounds), and
+    // roundingOnKnot: a pcurve's own range past its knots within its rounding read over the part inside them
+    private static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB, bool reached, bool roundingOnKnot)
     {
         double xmin = 0.0, ymin = 0.0, xmax = 0.0, ymax = 0.0;
         double umin, umax, vmin, vmax;
@@ -149,9 +582,21 @@ internal static partial class BrepTools
         {
             return;
         }
+        if (roundingOnKnot)
+        {
+            (t1, t2) = global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.RoundedOntoKnots(c2D, t1, t2);
+        }
 
-        //
-        Add2dCurve.Add(c2D, t1, t2, 0.0, ref boxC);
+        // Kerf (decision 2686): the face's reach for a proof reads the pcurve's box that holds it past its knots by any
+        // overhang; OCCT's range, and every other reader, the loose box, which takes a rounding overhang as on the knot
+        if (reached && !roundingOnKnot)
+        {
+            boxC = global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.ContinuedBox(c2D, t1, t2);
+        }
+        else
+        {
+            Add2dCurve.Add(c2D, t1, t2, 0.0, ref boxC);
+        }
         if (!boxC.IsVoid)
         {
             boxC.Get(out xmin, out ymin, out xmax, out ymax);
@@ -166,6 +611,20 @@ internal static partial class BrepTools
             TrimmedSurface st = (TrimmedSurface)s;
             s = st.BasisSurface;
         }
+
+        // Kerf (decisions 2683 and 2977): for the boxes, a surface's range past its bounds is the surface evaluated
+        // there (a spline continued past its knots, a trimmed surface or curve as its basis, an offset as its basis's
+        // offset), so a pcurve that reaches past them is kept as it reaches, whatever the kind: no surface stops at its
+        // bounds, so there is no list of those that continue, which missed a wrapper four times. Its box above is its
+        // poles' hull, which may straddle a bound the pcurve itself doesn't pass; whether it does is read from its proved
+        // box, and where it doesn't, the bound clips it as before
+        bool continued = reached;
+        double[]? reach = null;
+        double[] Reach() => reach ??= PcurveReach(c2D, t1, t2, Math.Max(Math.Max(Math.Abs(umin), Math.Abs(umax)), Math.Max(Math.Abs(vmin), Math.Abs(vmax)))) ?? [xmin, ymin, xmax, ymax, 0];
+        // Past a bound only where the reach passes it by more than the proof's own rounding allowance: a pcurve that only
+        // touches a bound is clipped to it as before, not read past it by its proof's growth (decision 2685)
+        bool Below(int side, double bound) => continued && Reach()[side] + Reach()[4] < bound;
+        bool Above(int side, double bound) => continued && Reach()[side] - Reach()[4] > bound;
 
         //
         if (!s.IsUPeriodic)
@@ -243,12 +702,12 @@ internal static partial class BrepTools
             {
                 if ((xmin < umin) && (umin < xmax))
                 {
-                    xmin = umin;
+                    xmin = Below(0, umin) ? Reach()[0] : umin;
                 }
 
                 if ((xmin < umax) && (umax < xmax))
                 {
-                    xmax = umax;
+                    xmax = Above(2, umax) ? Reach()[2] : umax;
                 }
             }
         }
@@ -328,12 +787,12 @@ internal static partial class BrepTools
             {
                 if ((ymin < vmin) && (vmin < ymax))
                 {
-                    ymin = vmin;
+                    ymin = Below(1, vmin) ? Reach()[1] : vmin;
                 }
 
                 if ((ymin < vmax) && (vmax < ymax))
                 {
-                    ymax = vmax;
+                    ymax = Above(3, vmax) ? Reach()[3] : vmax;
                 }
             }
         }
@@ -359,7 +818,13 @@ internal static partial class BrepTools
     }
 
     /// <summary>Updates the UV points of the face's edges, unless the face is checked, and marks it checked.</summary>
-    internal static void Update(in Face f)
+    internal static void Update(in Face f) => Update(f, hearCancel: false);
+
+    /// <summary>
+    /// <see cref="Update(in Face)"/>, hearing the cancellation every 4,096 edge uses and curves compared if
+    /// <paramref name="hearCancel"/> (Kerf, decision 2696: a read's face, which is dropped if the read is cancelled).
+    /// </summary>
+    internal static void Update(in Face f, bool hearCancel)
     {
         // Kerf: frozen: a frozen face can't have changed since it was frozen, and can't be marked (but inside a working
         // overlay it is written, as OCCT's)
@@ -370,7 +835,7 @@ internal static partial class BrepTools
 
         if (!f.Checked())
         {
-            UpdateFaceUVPoints(f);
+            UpdateFaceUVPoints(f, hearCancel);
             f.TShape()!.Checked(true);
         }
     }
@@ -465,7 +930,10 @@ internal static partial class BrepTools
     /// Resets the UV points of the face's edges to the end points of their pcurves on it. Stops at the first locked
     /// (in the port: also frozen) edge.
     /// </summary>
-    internal static void UpdateFaceUVPoints(in Face f)
+    internal static void UpdateFaceUVPoints(in Face f) => UpdateFaceUVPoints(f, hearCancel: false);
+
+    // As above, hearing the cancellation if asked (decision 2696)
+    private static void UpdateFaceUVPoints(in Face f, bool hearCancel)
     {
         // For each edge of the face <F> reset the UV points to the bounding
         // points of the parametric curve of the edge on the face.
@@ -473,7 +941,8 @@ internal static partial class BrepTools
         // Get surface of the face
         Surface? surf = Tool.Surface(f, out Placement loc);
         // Iterate on edges and reset UV points
-        var expE = new Explorer(f, ShapeType.Edge);
+        var expE = new Explorer(f, ShapeType.Edge, ShapeType.Shape, hearCancel);
+        int walked = 0;
         for (; expE.More(); expE.Next())
         {
             Edge e = ShapeCasts.Edge(expE.Current());
@@ -485,12 +954,23 @@ internal static partial class BrepTools
                 return;
             }
 
+            if (hearCancel && (++walked & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
+
             Placement eLoc = loc.Predivided(e.Placement);
             // Edge representations
             NCollection_List<CurveRepresentation> lcr = te.ChangeCurves();
             var itLCR = new NCollection_List<CurveRepresentation>.Iterator(lcr);
             for (; itLCR.More(); itLCR.Next())
             {
+                // Kerf: an edge use and a curve compared count alike (decision 2696)
+                if (hearCancel && (++walked & 0xFFF) == 0)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
                 GCurve? gc = itLCR.Value() as GCurve;
                 if (gc is not null && gc.IsCurveOnSurface(surf, eLoc))
                 {

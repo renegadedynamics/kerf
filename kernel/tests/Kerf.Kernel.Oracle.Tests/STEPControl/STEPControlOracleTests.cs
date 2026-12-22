@@ -35,7 +35,7 @@ public class STEPControlOracleTests(ITestOutputHelper theOutput) : IDisposable
     }
 
     private static string Metadata(string theKey) =>
-        typeof(STEPControlOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(STEPControlOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     internal static List<string> CorpusFiles()
     {

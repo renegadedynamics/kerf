@@ -12,7 +12,7 @@ namespace Kerf.Sketching.Tests;
 /// </summary>
 public class SingularConfigurationTests
 {
-    private static SketchIssue Touching(SketchSolution solution, params string[] ids)
+    private static Diagnostic Touching(SketchSolution solution, params string[] ids)
     {
         var issue = Assert.Single(solution.Issues);
         Assert.Equal(SketchCodes.Ambiguous, issue.Code);

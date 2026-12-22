@@ -36,7 +36,8 @@ public static class OffsetVolumes
     private const double GrowthOfMitre = 1000;
 
     /// <summary>The error if <paramref name="result"/> can't be an offset of <paramref name="input"/>, or null; <c>measurement.unconfirmed</c>
-    /// where a volume or centre it needs couldn't be confirmed to its precision (decision 2460).</summary>
+    /// where a volume or centre it needs couldn't be confirmed to its precision (decision 2460); <c>offset.join-refused</c> for a
+    /// join no offset builds (<see cref="JoinKind.Tangent"/>).</summary>
     /// <param name="input">The shape.</param>
     /// <param name="distance">How far: outwards when positive.</param>
     /// <param name="join">The join, which says how far a corner can go.</param>
@@ -45,12 +46,21 @@ public static class OffsetVolumes
     /// <param name="isWall">A hollow solid: it holds less than a whole offset, so outwards there is no lower limit; inwards it must hold less than its input.</param>
     public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall = false)
     {
+        if (OffsetOperations.Refused(join, nameof(join)) is { } refused)
+        {
+            return refused;
+        }
         try
         {
             return Checked(input, distance, join, result, what, isWall);
         }
         catch (Kerf.Engine.Foundation.UnconfirmedMeasureException e)
         {
+            return e.Diagnostic;
+        }
+        catch (Kerf.Engine.Foundation.UndecidedPointException e)
+        {
+            // A point the check needs that the classifier couldn't decide: it can't vouch for the result (decision 2941)
             return e.Diagnostic;
         }
     }
@@ -92,7 +102,8 @@ public static class OffsetVolumes
     /// </remarks>
     /// <param name="input">The solid.</param>
     /// <param name="distance">How far: outwards when positive.</param>
-    /// <param name="join">The joins it was made with, which say what it must keep inwards.</param>
+    /// <param name="join">The joins it was made with, which say what it must keep inwards; a join no offset builds
+    /// (<see cref="JoinKind.Tangent"/>) gives <c>offset.join-refused</c>.</param>
     /// <param name="result">What came of it, the right way out.</param>
     /// <param name="openings">The faces left open: none for an offset, some for a wall.</param>
     /// <param name="what">What to call it.</param>
@@ -102,6 +113,10 @@ public static class OffsetVolumes
                                          CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(openings);
+        if (OffsetOperations.Refused(join, nameof(join)) is { } refused)
+        {
+            return refused;
+        }
         return OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what,
                                  cancellationToken);
     }
@@ -158,16 +173,58 @@ public static class OffsetVolumes
             return Wrong(what, "made outwards it fills the solid it was made around");
         }
 
-        double reach = LooseBox * inputBox.Min.DistanceTo(inputBox.Max)
-               + Math.Abs(distance) * (distance < 0 ? 1 : join == JoinKind.Arc ? GrowthOfArc : GrowthOfMitre);
-        if (resultBox.Min.X < inputBox.Min.X - reach || resultBox.Min.Y < inputBox.Min.Y - reach || resultBox.Min.Z < inputBox.Min.Z - reach
-            || resultBox.Max.X > inputBox.Max.X + reach || resultBox.Max.Y > inputBox.Max.Y + reach || resultBox.Max.Z > inputBox.Max.Z + reach)
+        double growth = Math.Abs(distance) * (distance < 0 ? 1 : join == JoinKind.Arc ? GrowthOfArc : GrowthOfMitre);
+        return Reaches(input, inputBox, result, resultBox, growth, what);
+    }
+
+    /// <summary>The error if <paramref name="result"/>, a thickening of <paramref name="input"/> (a face or shell), reaches
+    /// further from it than <paramref name="reach"/>, or null: the size check of <see cref="Check"/>, which a face or shell,
+    /// having no volume to compare, gets alone, its reach worked out from its geometry (decision 2709).</summary>
+    internal static Diagnostic? ThickeningReaches(Shape input, double reach, Shape result, string what)
+    {
+        BoundingBox inputBox = input.BoundingBox(), resultBox = result.BoundingBox();
+        if (inputBox.IsEmpty || resultBox.IsEmpty)
         {
-            return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches {reach:G4} past its input's box and more"));
+            return null;
+        }
+        return Reaches(input, inputBox, result, resultBox, reach, what);
+    }
+
+    // The error if the result's box passes the input's grown by the distance's reach, refined where the loose boxes can't tell
+    private static Diagnostic? Reaches(Shape input, in BoundingBox inputBox, Shape result, in BoundingBox resultBox, double growth, string what)
+    {
+        double reach = LooseBox * inputBox.Min.DistanceTo(inputBox.Max) + growth;
+        if (Past(inputBox, resultBox, reach))
+        {
+            // A loose box bounds a face by its surface's poles, which for a turned free-form face made a B-spline (its circles
+            // three rational arcs, their poles a triangle about the circle) reach twice its radius out on one side: the tea
+            // cup's bowl shelled 3 inwards, right, was refused so (decision 2826). The result's box is refined where that is
+            // proved, each such face by its control hull split until it lies within the limit (ProvedBoxes), so it still
+            // encloses the result; the input's tight box is sampled, so may fall short of the input, which can only refuse a
+            // result that is right, loudly, never pass one that is wrong. With no tight box of the input, the loose refusal
+            // stands
+            BoundingBox tightIn = input.BoundingBox(optimal: true);
+            if (tightIn.IsEmpty)
+            {
+                return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches past its input's box grown by {reach:G4}"));
+            }
+            double allowed = TightBox * tightIn.Min.DistanceTo(tightIn.Max) + growth;
+            BoundingBox limit = tightIn.Enlarged(allowed);
+            if (!ProvedBoxes.Within(ProvedBoxes.Enclosing(result, limit), limit))
+            {
+                return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches past its input's box grown by {allowed:G4}"));
+            }
         }
 
         return null;
     }
+
+    // Past the input's tight box, this much of its diagonal is allowed, as a tight box is near its shape
+    private const double TightBox = 0.01;
+
+    private static bool Past(in BoundingBox input, in BoundingBox result, double reach) =>
+        result.Min.X < input.Min.X - reach || result.Min.Y < input.Min.Y - reach || result.Min.Z < input.Min.Z - reach
+        || result.Max.X > input.Max.X + reach || result.Max.Y > input.Max.Y + reach || result.Max.Z > input.Max.Z + reach;
 
     // The input's centre of mass, if it's inside the input by more than half the distance, inside the wall too: a proof the wall is
     // wrong. A centre that isn't well inside (a ring's) proves nothing.
@@ -175,7 +232,8 @@ public static class OffsetVolumes
     {
         Point3D centre = input.MassProperties(Dimension.Volume, Measured).CentreOfMass;
         double depth = distance / 2;
-        return input.ClassifyPoint(centre, depth) == Containment.In && wall.ClassifyPoint(centre, depth) == Containment.In;
+        // A point that can't be decided fails the offset with its code (decision 2941), never reads as no proof
+        return global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, centre, depth) == Containment.In && global::Kerf.Engine.Classification.KeptClassifiers.Decided(wall, centre, depth) == Containment.In;
     }
 
     private static Diagnostic Wrong(string what, string why) => Diagnostic.Error(DiagnosticCode.InvalidResult, $"{what} is wrong: {why}.");

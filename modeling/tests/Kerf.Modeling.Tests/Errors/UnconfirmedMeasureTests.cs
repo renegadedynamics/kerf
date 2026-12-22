@@ -40,6 +40,24 @@ public class UnconfirmedMeasureTests
     }
 
     [Fact]
+    public void A_measure_that_cant_be_confirmed_is_a_failed_result()
+    {
+        // Measure is the result the properties are shorthands of (row 2 of the API review)
+        var box = new Box(10, 10, 10);
+        var measured = box.Measure();
+        Assert.True(measured.IsSuccess);
+        Assert.Equal(1000, measured.Value.Mass, 1e-9);
+        Assert.Equal(100, new Rectangle(10, 10).Measure().Value.Mass, 1e-9);
+        Assert.Equal(40, new Rectangle(10, 10).Measure(Dimension.Length).Value.Mass, 1e-9);
+        Result<MassProperties> failed = default;
+        Unconfirmable(() => failed = box.Measure());
+        Assert.True(failed.IsFailure);
+        Assert.Equal(MeasureOperations.Unconfirmed, failed.Error!.Code);
+        // Nothing to measure is misuse
+        Assert.Throws<InvalidOperationException>(() => new Part().Measure());
+    }
+
+    [Fact]
     public void A_Boolean_whose_check_cant_be_confirmed_fails_with_the_code()
     {
         var box = new Box(10, 10, 10);

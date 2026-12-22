@@ -3,148 +3,189 @@ using Kerf.Exchange;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// build123d's importers (<c>importers.py</c>): shapes from BREP, STEP and STL data, and from glTF (not in build123d).
-/// Each reads a stream, with limits for hostile data and cancellation; the file forms open the file and read it as a
-/// stream. Data that can't be read is a failed <see cref="Result{T}"/> with the kernel's diagnostic:
+/// build123d's importers (<c>importers.py</c>): models from BREP, STEP and STL data, and from glTF (not in build123d).
+/// Each reads a stream or a file, with <see cref="ImportOptions"/> (limits for hostile data, a name for the data) and a
+/// cancellation token last, and gives the model as a <see cref="ModelShape"/>: a <see cref="Part"/>, <see cref="Sketch"/>
+/// or <see cref="Curve"/> by the dimension of what was read, or an <see cref="Assembly"/> where it has children (or mixes
+/// dimensions). Data that can't be read is a failed <see cref="Result{T}"/> with the kernel's diagnostic:
 /// <c>exchange.malformed</c> or <c>exchange.invalid-data</c> for data that isn't the format, <c>exchange.limit-exceeded</c>
-/// for data past a limit, <c>exchange.external-references</c> for STEP data that refers to other files. A missing file
+/// for data past a limit, <c>exchange.external-references</c> for STEP data that refers to other files,
+/// <c>exchange.nothing-done</c> for STEP data that parses but gives no shape. A missing file
 /// throws <see cref="FileNotFoundException"/>, and a unit that isn't a length <see cref="ArgumentException"/>.
 /// </summary>
 /// <remarks>STEP keeps its names, colours and assemblies (Kerf's STEPCAFControl).</remarks>
 public static class Importers
 {
-    /// <summary>A shape from BREP data (OCCT's text format).</summary>
-    public static Result<Shape> ImportBrep(Stream stream, ImportLimits? limits = null, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The model of BREP data (OCCT's text format): a part, sketch or curve by its dimension, else an assembly leaf. Data
+    /// that makes the read do more than <see cref="ImportLimits.MaxPlacementItems"/>, <see cref="ImportLimits.MaxWalkSteps"/>,
+    /// <see cref="ImportLimits.MaxSubShapes"/> or <see cref="ImportLimits.MaxExpandedShapes"/> allow is refused with
+    /// <c>exchange.limit-exceeded</c>, before the work (the kernel's decisions 2693 to 2695, 2687), and the token is heard
+    /// throughout. A root placed with a scale is made part of the geometry, with the kernel's warning
+    /// <c>exchange.root-scaled</c> (decision 2691).
+    /// </summary>
+    public static Result<ModelShape> ImportBrep(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var maxBytes = (limits ?? ImportLimits.Default).MaxBytes;
+        var limits = LimitsOf(options);
+        var maxBytes = limits.MaxBytes;
         if (ReadAll(stream, maxBytes, cancellationToken) is not { } bytes)
-            return Result<Shape>.Failure(Diagnostic.Error(LimitExceeded, $"The BREP data is larger than the limit of {maxBytes} bytes"));
-        return Extras.ReadBRep(bytes);
+            return Result<ModelShape>.Failure(Diagnostic.Error(LimitExceeded, $"The BREP data is larger than the limit of {maxBytes} bytes"));
+        return FromBrep(Extras.ReadBRep(bytes, limits.ToReadLimits(), cancellationToken), cancellationToken);
     }
 
-    /// <summary>A shape from a BREP file.</summary>
-    public static Result<Shape> ImportBrep(string fileName, ImportLimits? limits = null, CancellationToken cancellationToken = default)
+    // The kernel's read as a model, its walk of the compounds hearing the token; a limit named as this caller sets it
+    private static Result<ModelShape> FromBrep(Result<Shape> read, CancellationToken cancellationToken)
+    {
+        if (read.Error is { } error && error.Code == LimitExceeded)
+            return Result<ModelShape>.Failure(error with { Message = AsImportLimits(error.Message) });
+        using var cancellation = Kerf.Cancellation.Use(AsyncIo.Effective(cancellationToken));
+        return read.Map(ModelShape.For);
+    }
+
+    /// <summary>The model of a BREP file.</summary>
+    public static Result<ModelShape> ImportBrep(string fileName, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
         using var file = OpenRead(fileName);
-        return ImportBrep(file, limits, cancellationToken);
+        return ImportBrep(file, options, cancellationToken);
     }
 
     /// <summary>
-    /// <see cref="ImportBrep(Stream, ImportLimits?, CancellationToken)"/> with the data read asynchronously into memory,
+    /// <see cref="ImportBrep(Stream, ImportOptions?, CancellationToken)"/> with the data read asynchronously into memory,
     /// then parsed synchronously on the thread the read finished on. The same result.
     /// </summary>
-    public static Task<Result<Shape>> ImportBrepAsync(Stream stream, ImportLimits? limits = null, CancellationToken cancellationToken = default)
+    public static Task<Result<ModelShape>> ImportBrepAsync(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var maxBytes = (limits ?? ImportLimits.Default).MaxBytes;
+        var maxBytes = LimitsOf(options).MaxBytes;
         return Read();
 
-        async Task<Result<Shape>> Read()
+        async Task<Result<ModelShape>> Read()
         {
             if (await AsyncIo.ReadAllAsync(stream, maxBytes, AsyncIo.Effective(cancellationToken)).ConfigureAwait(false) is not { } bytes)
-                return Result<Shape>.Failure(Diagnostic.Error(LimitExceeded, $"The BREP data is larger than the limit of {maxBytes} bytes"));
-            return Extras.ReadBRep(bytes);
+                return Result<ModelShape>.Failure(Diagnostic.Error(LimitExceeded, $"The BREP data is larger than the limit of {maxBytes} bytes"));
+            return FromBrep(Extras.ReadBRep(bytes, LimitsOf(options).ToReadLimits(), cancellationToken), cancellationToken);
         }
     }
 
-    /// <summary>A shape from a BREP file, read asynchronously (see the stream form). A missing file throws at once.</summary>
-    public static Task<Result<Shape>> ImportBrepAsync(string fileName, ImportLimits? limits = null, CancellationToken cancellationToken = default)
-        => AsyncIo.ReadFileAsync(fileName, file => ImportBrepAsync(file, limits, cancellationToken));
+    /// <summary>The model of a BREP file, read asynchronously (see the stream form). A missing file throws at once.</summary>
+    public static Task<Result<ModelShape>> ImportBrepAsync(string fileName, ImportOptions? options = null, CancellationToken cancellationToken = default)
+        => AsyncIo.ReadFileAsync(fileName, file => ImportBrepAsync(file, options, cancellationToken));
 
     /// <summary>
     /// The model of STEP data, as build123d's <c>import_step</c>: the file's assembly tree as compounds whose
     /// <see cref="Assembly.Children"/> are its components, each placed by its location, with the product names
     /// as labels and the colours (a shape's own, else its product's); one free shape is returned as it is, several in a
-    /// compound of them. <paramref name="name"/> names the data in OCCT's messages. Data that refers to
-    /// other STEP files is refused, as there is no folder to read them from.
+    /// compound of them. <see cref="ImportOptions.Name"/> names the data in the messages ("STEP data" if not given). Data
+    /// that refers to other STEP files is refused, as there is no folder to read them from. The root's
+    /// <see cref="ModelShape.FileUnits"/> names the length units the file declares, from which every length was converted to
+    /// millimetres, and the reader's warnings come with it: <c>exchange.unit-missing</c> naming parts that declare none (read
+    /// as millimetres), <c>exchange.unit-unnamed</c> for a unit without a name and <c>exchange.units-mixed</c> for several.
+    /// Data that parses but gives no shape (no product or shape representation, every entity of a type the reader doesn't
+    /// support, or every root giving nothing) fails with <c>exchange.nothing-done</c> (the kernel's <c>Step.NothingDone</c>),
+    /// its message saying which, with the warnings of what was left out (the kernel's decision 3001); data that gives some
+    /// shapes and leaves others out succeeds, with those warnings (<c>exchange.entity-skipped</c>).
     /// </summary>
-    public static Result<ModelShape> ImportStep(Stream stream, ImportLimits? limits = null, CancellationToken cancellationToken = default,
-                                   string name = "STEP data")
-        => ImportStep(stream, limits, cancellationToken, name, externalFiles: false);
+    public static Result<ModelShape> ImportStep(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        var name = options?.Name ?? "STEP data";
+        var read = Step.Read(stream, StepOptions(options, externalFiles: false), cancellationToken: cancellationToken);
+        return FromStep(read, name, cancellationToken);
+    }
 
     /// <summary>
     /// The model of a STEP file (see the stream form). Other STEP files it refers to are read from its folder, as OCCT
-    /// reads them.
+    /// reads them. The messages name the file by its full path, or by <see cref="ImportOptions.Name"/> if given.
     /// </summary>
-    public static Result<ModelShape> ImportStep(string fileName, ImportLimits? limits = null, CancellationToken cancellationToken = default)
+    public static Result<ModelShape> ImportStep(string fileName, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
         using var file = OpenRead(fileName);
-        return ImportStep(file, limits, cancellationToken, Path.GetFullPath(fileName), externalFiles: true);
+        var path = Path.GetFullPath(fileName);
+        var read = Step.Read(path, StepOptions(options, externalFiles: true), cancellationToken: cancellationToken);
+        return FromStep(read, options?.Name ?? path, cancellationToken);
     }
 
-    private static Result<ModelShape> ImportStep(Stream stream, ImportLimits? limits, CancellationToken cancellationToken, string name, bool externalFiles)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-        var options = new StepReadOptions { Limits = (limits ?? ImportLimits.Default).ToReadLimits(), ExternalReferences = externalFiles };
-        var read = externalFiles ? Step.Read(name, options, cancellationToken: cancellationToken)
-                                 : Step.Read(stream, options, cancellationToken: cancellationToken);
-        return FromStep(read, name);
-    }
+    private static StepReadOptions StepOptions(ImportOptions? options, bool externalFiles) =>
+        new() { Limits = LimitsOf(options).ToReadLimits(), ExternalReferences = externalFiles };
+
+    private static ImportLimits LimitsOf(ImportOptions? options) => options?.Limits ?? ImportLimits.Default;
 
     /// <summary>
-    /// <see cref="ImportStep(Stream, ImportLimits?, CancellationToken, string)"/> with the data read asynchronously into
+    /// <see cref="ImportStep(Stream, ImportOptions?, CancellationToken)"/> with the data read asynchronously into
     /// memory, then parsed and translated synchronously on the thread the read finished on. The same result.
     /// </summary>
-    public static Task<Result<ModelShape>> ImportStepAsync(Stream stream, ImportLimits? limits = null, string name = "STEP data",
-                                                           CancellationToken cancellationToken = default)
+    public static Task<Result<ModelShape>> ImportStepAsync(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        ArgumentNullException.ThrowIfNull(name);
-        var options = new StepReadOptions { Limits = (limits ?? ImportLimits.Default).ToReadLimits() };
+        var name = options?.Name ?? "STEP data";
+        var stepOptions = StepOptions(options, externalFiles: false);
         return Read();
 
         async Task<Result<ModelShape>> Read() =>
-            FromStep(await Step.ReadAsync(stream, options, cancellationToken: cancellationToken).ConfigureAwait(false), name);
+            FromStep(await Step.ReadAsync(stream, stepOptions, cancellationToken: cancellationToken).ConfigureAwait(false), name, cancellationToken);
     }
 
     /// <summary>
     /// The model of a STEP file, read asynchronously (see the stream form). A missing file throws at once. Other STEP
     /// files it refers to are read from its folder, synchronously, while it is translated.
     /// </summary>
-    public static Task<Result<ModelShape>> ImportStepAsync(string fileName, ImportLimits? limits = null, CancellationToken cancellationToken = default)
+    public static Task<Result<ModelShape>> ImportStepAsync(string fileName, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fileName);
         if (!File.Exists(fileName))
             throw new FileNotFoundException($"No such file: {fileName}", fileName);
-        var name = Path.GetFullPath(fileName);
-        var options = new StepReadOptions { Limits = (limits ?? ImportLimits.Default).ToReadLimits(), ExternalReferences = true };
-        var reading = Step.ReadAsync(name, options, cancellationToken: cancellationToken);
+        var path = Path.GetFullPath(fileName);
+        var reading = Step.ReadAsync(path, StepOptions(options, externalFiles: true), cancellationToken: cancellationToken);
+        var name = options?.Name ?? path;
         return Read();
 
-        async Task<Result<ModelShape>> Read() => FromStep(await reading.ConfigureAwait(false), name);
+        async Task<Result<ModelShape>> Read() => FromStep(await reading.ConfigureAwait(false), name, cancellationToken);
     }
 
-    // The model of STEP data read, or the reader's failure, saying which data
-    private static Result<ModelShape> FromStep(Result<ModelNode> read, string name)
+    // The model of STEP data read, or the reader's failure, saying which data. A model read shares its repeated nodes, each
+    // made an object of its own at every place it is placed, as many as the reader's limit allows: so the walk hears
+    // the cancellation (Swarf's request 70)
+    private static Result<ModelShape> FromStep(Result<ModelNode> read, string name, CancellationToken cancellationToken)
     {
         if (read.Error is { } error)
         {
-            // Data refused for its references says so; other data that can't be read says which and why
+            // Data refused for its references says so; data past a limit says so, naming the limit as this caller sets it
+            // (Swarf's request 70, review 1); other data that can't be read says which and why
             if (error.Code.Value is "exchange.external-references")
                 return Result<ModelShape>.Failure(read.Diagnostics);
+            if (error.Code == LimitExceeded)
+                return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it is past the import's limits. {AsImportLimits(error.Message)}" });
+            // Data that parsed but gave no shape says why, with the warnings of what was left out (the kernel's decision
+            // 3001): an empty model would look like a valid model of nothing
+            if (error.Code == Step.NothingDone)
+                return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: {error.Message}" }, [.. read.Diagnostics.Where(d => !d.IsError)]);
             return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it isn't readable STEP data. {error.Message}" });
         }
         var root = read.Value;
-        ModelShape model = root.Shape is null && root.Children.IsEmpty ? new Assembly(TopoUtil.EmptyCompound()) : FromModel(root);
+        var token = AsyncIo.Effective(cancellationToken);
+        ModelShape model = root.Shape is null && root.Children.IsEmpty ? new Assembly(TopoUtil.EmptyCompound()) : FromModel(root, token);
+        // The units the file declares, on the root, as the kernel's model has them (Swarf's request 49)
+        model = model.WithFileUnits(root.FileUnits);
         // The reader's warnings come with the model: the entities it had to leave out (the kernel's decision 2308)
         return Result<ModelShape>.Success(model, [.. read.Diagnostics]);
     }
 
-    private static ModelShape FromModel(ModelNode node)
+    private static ModelShape FromModel(ModelNode node, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var label = node.Name ?? "";
         Color? color = node.Color;
         if (node.Shape is { } shape)
             return Leaf(shape, label, color);
-        // A mesh read (glTF): the faces holding only its triangles, as they were read
+        // A mesh read (glTF): a face holding only its triangles, as they were read
         if (node.Mesh is { } mesh)
-            return Leaf(mesh.TriangulatedShape, label, color);
+            return Leaf(mesh.ToFace(), label, color);
         // An assembly placed with a scale, which a shape's placement doesn't take (the kernel's decision 2452): one shape,
         // its parts with the scale made part of their geometry
         if (Math.Abs(Math.Abs(node.Placement.Transformation.ScaleFactor) - 1.0) > 1e-14)
             return Leaf(node.ToShape(), label, color);
-        var children = node.Children.Select(FromModel).ToList();
+        var children = node.Children.Select(child => FromModel(child, cancellationToken)).ToList();
         var assembly = new Assembly(children, label, color);
         return node.Placement.IsIdentity ? assembly : assembly.Located(new Location(node.Placement));
     }
@@ -159,56 +200,53 @@ public static class Importers
     };
 
     /// <summary>
-    /// A face holding the triangles of STL data (binary or ASCII), with no surface: fast to read and to show, as
-    /// build123d's. <paramref name="modelUnit"/> is the data's unit, scaled to millimetres (Blender writes metres).
-    ///
+    /// The model of STL data (binary or ASCII): a <see cref="Sketch"/> of one face holding the triangles, with no surface,
+    /// fast to read and to show, as build123d's. <paramref name="modelUnit"/> is the data's unit, scaled to millimetres
+    /// (Blender writes metres). The kernel's <c>Stl.Read</c> gives the triangles themselves, a <c>TriangleMesh</c>, whose
+    /// <c>ToFace</c> the sketch holds. Text whose line can't be read fails, naming it (<c>exchange.malformed</c> with its
+    /// <c>line</c>), and a triangle with two corners at one point is left out, said (<c>exchange.triangles-dropped</c>).
     /// </summary>
-    public static Result<Face> ImportStl(Stream stream, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = null,
-                                 CancellationToken cancellationToken = default)
+    public static Result<ModelShape> ImportStl(Stream stream, Unit modelUnit = Unit.Millimeter, ImportOptions? options = null,
+                                               CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var options = new StlReadOptions
-        {
-            Limits = (limits ?? ImportLimits.Default).ToReadLimits(),
-            Unit = ExchangeUnits.LengthUnit(modelUnit, "model_scale"),
-        };
+        var stlOptions = StlOptions(modelUnit, options);
         // The face holding the triangles read, with no surface
-        return Stl.Read(stream, options, cancellationToken).Map(mesh => (Face)mesh.TriangulatedShape);
+        return Stl.Read(stream, stlOptions, cancellationToken).Map(mesh => ModelShape.For(mesh.ToFace()));
     }
 
-    /// <summary>A face holding the triangles of an STL file.</summary>
-    public static Result<Face> ImportStl(string fileName, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = null,
-                                 CancellationToken cancellationToken = default)
+    private static StlReadOptions StlOptions(Unit modelUnit, ImportOptions? options) =>
+        new() { Limits = LimitsOf(options).ToReadLimits(), Unit = ExchangeUnits.LengthUnit(modelUnit, "model_scale") };
+
+    /// <summary>The model of an STL file: a sketch of one face holding its triangles.</summary>
+    public static Result<ModelShape> ImportStl(string fileName, Unit modelUnit = Unit.Millimeter, ImportOptions? options = null,
+                                               CancellationToken cancellationToken = default)
     {
         using var file = OpenRead(fileName);
-        return ImportStl(file, modelUnit, limits, cancellationToken);
+        return ImportStl(file, modelUnit, options, cancellationToken);
     }
 
     /// <summary>
-    /// <see cref="ImportStl(Stream, Unit, ImportLimits?, CancellationToken)"/> with the data read asynchronously into
+    /// <see cref="ImportStl(Stream, Unit, ImportOptions?, CancellationToken)"/> with the data read asynchronously into
     /// memory, then parsed synchronously on the thread the read finished on. The same result.
     /// </summary>
-    public static Task<Result<Face>> ImportStlAsync(Stream stream, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = null,
-                                                    CancellationToken cancellationToken = default)
+    public static Task<Result<ModelShape>> ImportStlAsync(Stream stream, Unit modelUnit = Unit.Millimeter, ImportOptions? options = null,
+                                                          CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var options = new StlReadOptions
-        {
-            Limits = (limits ?? ImportLimits.Default).ToReadLimits(),
-            Unit = ExchangeUnits.LengthUnit(modelUnit, "model_scale"),
-        };
+        var stlOptions = StlOptions(modelUnit, options);
         return Read();
 
-        async Task<Result<Face>> Read() =>
-            (await Stl.ReadAsync(stream, options, cancellationToken).ConfigureAwait(false)).Map(mesh => (Face)mesh.TriangulatedShape);
+        async Task<Result<ModelShape>> Read() =>
+            (await Stl.ReadAsync(stream, stlOptions, cancellationToken).ConfigureAwait(false)).Map(mesh => ModelShape.For(mesh.ToFace()));
     }
 
-    /// <summary>A face holding the triangles of an STL file, read asynchronously (see the stream form). A missing file throws at once.</summary>
-    public static Task<Result<Face>> ImportStlAsync(string fileName, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = null,
-                                                    CancellationToken cancellationToken = default)
+    /// <summary>The model of an STL file, read asynchronously (see the stream form). A missing file throws at once.</summary>
+    public static Task<Result<ModelShape>> ImportStlAsync(string fileName, Unit modelUnit = Unit.Millimeter, ImportOptions? options = null,
+                                                          CancellationToken cancellationToken = default)
     {
         ExchangeUnits.LengthUnit(modelUnit, "model_scale");
-        return AsyncIo.ReadFileAsync(fileName, file => ImportStlAsync(file, modelUnit, limits, cancellationToken));
+        return AsyncIo.ReadFileAsync(fileName, file => ImportStlAsync(file, modelUnit, options, cancellationToken));
     }
 
     /// <summary>
@@ -217,53 +255,46 @@ public static class Importers
     /// colour; a scene of several parts or a node hierarchy is an assembly (<see cref="Assembly.Children"/>).
     /// Not in build123d.
     /// </summary>
-    public static Result<ModelShape> ImportGltf(Stream stream, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = null,
-                                   CancellationToken cancellationToken = default)
+    public static Result<ModelShape> ImportGltf(Stream stream, Unit modelUnit = Unit.Millimeter, ImportOptions? options = null,
+                                                CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var options = new GltfReadOptions
-        {
-            Limits = (limits ?? ImportLimits.Default).ToReadLimits(),
-            Unit = ExchangeUnits.LengthUnit(modelUnit, "model_unit"),
-        };
-        return Gltf.Read(stream, options, cancellationToken).Map(FromModel);
+        return Gltf.Read(stream, GltfOptions(modelUnit, options), cancellationToken).Map(node => FromModel(node, AsyncIo.Effective(cancellationToken)));
     }
 
+    private static GltfReadOptions GltfOptions(Unit modelUnit, ImportOptions? options) =>
+        new() { Limits = LimitsOf(options).ToReadLimits(), Unit = ExchangeUnits.LengthUnit(modelUnit, "model_unit") };
+
     /// <summary>The model of a glTF 2.0 file. External buffers aren't read.</summary>
-    public static Result<ModelShape> ImportGltf(string fileName, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = null,
-                                   CancellationToken cancellationToken = default)
+    public static Result<ModelShape> ImportGltf(string fileName, Unit modelUnit = Unit.Millimeter, ImportOptions? options = null,
+                                                CancellationToken cancellationToken = default)
     {
         using var file = OpenRead(fileName);
-        return ImportGltf(file, modelUnit, limits, cancellationToken);
+        return ImportGltf(file, modelUnit, options, cancellationToken);
     }
 
     /// <summary>
-    /// <see cref="ImportGltf(Stream, Unit, ImportLimits?, CancellationToken)"/> with the data read asynchronously into
+    /// <see cref="ImportGltf(Stream, Unit, ImportOptions?, CancellationToken)"/> with the data read asynchronously into
     /// memory, then parsed synchronously on the thread the read finished on. The same result.
     /// </summary>
-    public static Task<Result<ModelShape>> ImportGltfAsync(Stream stream, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = null,
+    public static Task<Result<ModelShape>> ImportGltfAsync(Stream stream, Unit modelUnit = Unit.Millimeter, ImportOptions? options = null,
                                                            CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var options = new GltfReadOptions
-        {
-            Limits = (limits ?? ImportLimits.Default).ToReadLimits(),
-            Unit = ExchangeUnits.LengthUnit(modelUnit, "model_unit"),
-        };
+        var gltfOptions = GltfOptions(modelUnit, options);
         return Read();
 
         async Task<Result<ModelShape>> Read() =>
-            (await Gltf.ReadAsync(stream, options, cancellationToken).ConfigureAwait(false)).Map(FromModel);
+            (await Gltf.ReadAsync(stream, gltfOptions, cancellationToken).ConfigureAwait(false)).Map(node => FromModel(node, AsyncIo.Effective(cancellationToken)));
     }
 
     /// <summary>The model of a glTF 2.0 file, read asynchronously (see the stream form). A missing file throws at once. External buffers aren't read.</summary>
-    public static Task<Result<ModelShape>> ImportGltfAsync(string fileName, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = null,
+    public static Task<Result<ModelShape>> ImportGltfAsync(string fileName, Unit modelUnit = Unit.Millimeter, ImportOptions? options = null,
                                                            CancellationToken cancellationToken = default)
     {
         ExchangeUnits.LengthUnit(modelUnit, "model_unit");
-        return AsyncIo.ReadFileAsync(fileName, file => ImportGltfAsync(file, modelUnit, limits, cancellationToken));
+        return AsyncIo.ReadFileAsync(fileName, file => ImportGltfAsync(file, modelUnit, options, cancellationToken));
     }
-
 
     internal static FileStream OpenRead(string fileName)
     {
@@ -274,6 +305,18 @@ public static class Importers
     }
 
     private static readonly DiagnosticCode LimitExceeded = new("exchange.limit-exceeded");
+
+    // The kernel's words name its ReadLimits; a caller of the importers sets ImportLimits, which has the same names for
+    // the limits it passes on (no name of theirs begins another's)
+    private static string AsImportLimits(string message)
+    {
+        foreach (string limit in (ReadOnlySpan<string>)["MaxBytes", "MaxEntities", "MaxDepth", "MaxTriangles", "MaxNodes", "MaxExpandedShapes", "MaxPlacementItems", "MaxWalkSteps", "MaxSubShapes"])
+        {
+            message = message.Replace($"ReadLimits.{limit}", $"ImportLimits.{limit}", StringComparison.Ordinal);
+        }
+
+        return message;
+    }
 
     // The stream's bytes, or null past the limit
     private static byte[]? ReadAll(Stream stream, long maxBytes, CancellationToken cancellationToken)

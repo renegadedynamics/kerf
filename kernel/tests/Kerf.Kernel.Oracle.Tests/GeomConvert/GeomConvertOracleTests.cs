@@ -144,6 +144,9 @@ public class GeomConvertOracleTests(ITestOutputHelper output)
     [Fact]
     public void Curves_to_BSpline_curves()
     {
+        // The engine's routines called as native OCCT's are, from no public operation: the test is their boundary, and
+        // watches for a fit kept past its tolerance, which native keeps without a word (decisions 2797, 2990)
+        using InexactFits.Scope fits = InexactFits.Watch();
         var anOracle = new Oracle(output);
         int aNbThrows = 0;
         foreach (int i in Tape.Budget(1500))
@@ -490,10 +493,10 @@ public class GeomConvertOracleTests(ITestOutputHelper output)
             }
 
             using N.GeomConvert_ApproxCurve aNOwned = aN!;
-            anOracle.Same(aN!.IsDone(), aP!.IsDone, aWhat + " IsDone");
+            anOracle.Same(aN!.IsDone(), aP!.Occt.Done, aWhat + " IsDone");
             anOracle.Same(aN.HasResult(), aP.HasResult, aWhat + " HasResult");
-            anOracle.Same(aN.MaxError(), aP.MaxError(), aWhat + " MaxError");
-            aNbDone += aP.IsDone ? 1 : 0;
+            anOracle.Same(aN.MaxError(), aP.Occt.Error, aWhat + " MaxError");
+            aNbDone += aP.Occt.Done ? 1 : 0;
             if (!aP.HasResult)
             {
                 aNbNoResult++;

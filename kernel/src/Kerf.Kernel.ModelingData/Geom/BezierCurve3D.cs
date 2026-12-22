@@ -125,7 +125,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
         for (int i = 1; i <= nbpoles; i++)
         {
             // OCCT: indexes Weights from 1 whatever its lower bound, as Rational does (out of range otherwise)
-            if (weights[i] <= Constants.Resolution())
+            if (!RationalWeights.IsAllowed(weights[i]))
             {
                 throw Refusal.Argument(new ConstructionErrorException());
             }
@@ -214,7 +214,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
         int nbpoles = PoleCount;
 
         // OCCT: refuses a 25-pole curve, though the constructors accept MaxDegree() + 1 = 26 poles
-        if (nbpoles >= BezierCurve3D.MaxDegree || weight <= Constants.Resolution())
+        if (nbpoles >= BezierCurve3D.MaxDegree || !RationalWeights.IsAllowed(weight))
         {
             throw Refusal.Argument(new ConstructionErrorException("Geom_BezierCurve::InsertPoleAfter"));
         }
@@ -467,7 +467,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
         {
             throw Refusal.Range(new OutOfRangeException("Geom_BezierCurve::SetWeight"));
         }
-        if (weight <= Constants.Resolution())
+        if (!RationalWeights.IsAllowed(weight))
         {
             throw Refusal.Argument(new ConstructionErrorException("Geom_BezierCurve::SetWeight"));
         }

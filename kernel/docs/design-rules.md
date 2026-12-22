@@ -167,7 +167,20 @@ plainest cases as the code compiles.
   - Misuse: a null argument, a negative radius, an index out of range. These throw .NET's own exceptions
     (`ArgumentNullException.ThrowIfNull`, `ArgumentOutOfRangeException.ThrowIfNegative`), not OCCT's `Standard_…` types.
 - **`Try…(out T)`** where a single bool says enough (`TryGetPlane`), with `[NotNullWhen(true)]`.
-- **Callers who want exceptions** use the result's `Value` (it throws with the diagnostics), or `GetValueOrThrow()`.
+- **A query that may have no answer for a shape's kind is `T?` or `Try…`, and never throws** (an edge's `Radius` is null
+  for a line, a solid's `Center(CenterOf.Geometry)` null). No `NotImplementedException` or `NotSupportedException` in
+  the public API: what isn't done yet is null, said so in its documentation.
+- **One way to fail, in both layers** (batch A1 of the 0.10 API review). An operation whose failure a caller should
+  expect returns a `Result<T>`, whose diagnostics carry a code, the shapes concerned and numbers as values; exceptions
+  are only for misuse (a null, a NaN, a value out of range, the wrong kind of input) and cancellation. A member that
+  can't return a `Result` (a constructor, an operator, a property) is a documented shorthand of one that does, and
+  throws exactly one type for its failure: in the modelling layer `ModelingException`, carrying that result's
+  diagnostics. Inside the layer a failure is never found out by catching .NET's own exception types: a step that
+  can't be measured throws the layer's failure, which is caught by its type.
+- **Each warning travels with its value by one channel, and reaches a caller once:** a warning a result carries isn't
+  raised to the ambient `Warnings.Capture()` scopes as well; a scope collects what no result carries.
+- **Callers who want exceptions** use the result's `Value`: it throws `InvalidOperationException` with the first
+  error's code and message (a programmer's error, as `Nullable<T>.Value`'s is).
 - **Never catch and continue silently.** The engine's OCCT exceptions-as-statuses are replaced on hot paths and at the
   boundary first (2.5); none may cross the public API.
 - **Messages** say what failed and why, in plain English, without OCCT's names.
@@ -278,7 +291,7 @@ process of its own (`DrawCaseProcess`, decisions 1699 to 1702):
 The process's own growth is the list of readings, 64 to 250 bytes a cycle, and with a 1 kB reading that can't fail. A
 retained box is 12 kB a cycle and a Boolean's result 11 kB, each surviving as objects of its own, so the steps agree
 to a kilobyte or two and the check fails at its third reading; a reading would have to be about 20 kB from what
-survived to let one pass (decision 9701). The reading is the collector's own count, made during the collection:
+survived to let one pass (decision 2801). The reading is the collector's own count, made during the collection:
 `GC.GetTotalMemory`, read after it, read more than survived, sometimes 8 to 10 kB more, which once let a kept box
 pass. Something small kept in a structure that grows in chunks is seen less surely: 1.4 kB strings appended to one
 list, which grows by up to 16 kB at a time, failed 7 thirty-cycle runs of 10 on macOS. Under about 1 kB a cycle may or may not

@@ -63,6 +63,46 @@ public class BooleanVolumeTests
         // Depth under a thousandth of the size proves nothing
         Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 10 - 1e-3), Compound()));
 
+    // Decision 2952: a result as large as one input, or a cut that left nothing, says that input lies inside the other; a point
+    // of it outside the other by more than ten times their tolerances proves it doesn't. Boxes 5e-3 apart are inside each
+    // other to the rules of volume and to points a thousandth of their size deep (OCCT #1766 has spheres 1e-3 apart)
+    [Fact]
+    public void A_common_as_large_as_the_object_fires_where_the_object_reaches_past_the_tool() =>
+        Fires(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 5e-3), Box(10)), "it's as large as the object",
+              "on the object's faces outside the other input", "are on its boundary, not outside it");
+
+    [Fact]
+    public void A_common_as_large_as_the_tool_fires_where_the_tool_reaches_past_the_object() =>
+        Fires(Check(BooleanVolumeRule.Common, Box(10, at: 5e-3), Box(10), Box(10)), "it's as large as the tool", "the tool's faces");
+
+    [Fact]
+    public void An_empty_cut_fires_where_the_object_reaches_past_the_tool() =>
+        Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(10, at: 5e-3), Compound()), "it's empty", "aren't on its boundary");
+
+    [Fact]
+    public void A_fuse_as_large_as_the_object_fires_where_the_tool_reaches_past_it() =>
+        Fires(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 5e-3), Box(10)), "it's as large as the object", "the tool's faces", "aren't on its boundary");
+
+    [Fact]
+    public void Results_of_an_input_inside_the_other_pass()
+    {
+        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(20), Box(10)));
+        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(20), Compound()));
+        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(20), Box(10), Box(20)));
+        Shape inner = Solid.Box(4, 4, 4).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(3, 3, 3))));
+        Assert.Null(Check(BooleanVolumeRule.Common, inner, Box(10), inner));
+        Assert.Null(Check(BooleanVolumeRule.Cut, inner, Box(10), Compound()));
+        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(10), inner, Box(10)));
+    }
+
+    [Fact]
+    public void Inputs_apart_by_less_than_ten_times_their_tolerances_pass()
+    {
+        Assert.Null(Check(BooleanVolumeRule.Common, Box(10), Box(10, at: 5e-7), Box(10)));
+        Assert.Null(Check(BooleanVolumeRule.Cut, Box(10), Box(10, at: 5e-7), Compound()));
+        Assert.Null(Check(BooleanVolumeRule.Fuse, Box(10), Box(10, at: 5e-7), Box(10)));
+    }
+
     [Fact]
     public void A_cut_that_removed_nothing_fires_if_the_tool_overlaps() =>
         Fires(Check(BooleanVolumeRule.Cut, Box(10), Box(5), Box(10)), "it removed nothing", "still in the result");
@@ -227,12 +267,17 @@ public class BooleanVolumeTests
         Fires(Check(BooleanVolumeRule.Cut, overlapping, Box(1), Box(8)), "more than its tool");
     }
 
+    // The tools overlap, so their sum can't be held against the result; the cut as made, the object less x below 15, passes.
+    // A box of 5 stood in for a result here until decision 2944, when a cut by several tools was asked only of its volume:
+    // its points now show it isn't the cut
     [Fact]
     public void Overlapping_tools_only_loosen_a_cut()
     {
-        Diagnostic? good = BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], [Box(10), Box(10, at: 5)], Box(5));
-        Assert.Null(good);
-        Fires(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], [Box(10), Box(10, at: 5)], Box(21)), "larger than its object");
+        Shape[] tools = [Box(10), Box(10, at: 5)];
+        Shape made = BooleanOperations.Cut([Box(20)], tools, new BooleanOptions { CheckResult = false }).Value.Shape;
+        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], tools, made));
+        Fires(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], tools, Box(5)), "aren't on its boundary");
+        Fires(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], tools, Box(21)), "larger than its object");
     }
 
     [Fact]

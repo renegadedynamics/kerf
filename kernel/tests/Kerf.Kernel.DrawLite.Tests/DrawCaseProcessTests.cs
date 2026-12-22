@@ -69,13 +69,13 @@ public sealed class DrawCaseProcessTests : IDisposable
     // so the first cycles would keep nothing new
     [InlineData("box k$i 10 10 10", 256)]
     [InlineData("bop b1 b2; bopcut r$i", 100)] // the result of a Boolean, what bug7287 asks about; 11 kB a cycle
-    // a plain string, 16 kB a cycle. Smaller ones are seen too, but less surely (decision 9701)
+    // a plain string, 16 kB a cycle. Smaller ones are seen too, but less surely (decision 2801)
     [InlineData("box b 10 10 10; lappend keep [string repeat x 8000]", 256)]
     [InlineData("box b 10 10 10; lappend keep [string repeat x 8000]", 0)]
     public void A_cycle_that_holds_on_to_what_it_made_fails(string theCycle, int theTolerance)
     {
         // Each of these fails at the third reading, where the first two steps agree to a kilobyte or two. To pass, a
-        // reading would have to be about 20 kB from what survived, early in the run (decision 9701). The heap reading
+        // reading would have to be about 20 kB from what survived, early in the run (decision 2801). The heap reading
         // used to read more than survived, now and then 8 to 10 kB more, and a kept box passed a run on Windows that way.
         // Thirty cycles, where the real cases have nine or ten, as before
         DrawCaseRun aRun = Run(Case("keeps", Trend(theCycle, theTolerance, theCycles: 30)));

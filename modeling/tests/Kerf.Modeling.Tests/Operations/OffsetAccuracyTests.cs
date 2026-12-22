@@ -59,7 +59,7 @@ public class OffsetAccuracyTests
     {
         // At -9, where this blob closes up, the finer polyline gave an open wire flagged as closed, on which Face.Make threw;
         // the kernel now falls back to OCCT's polyline there, and Offset2D fails such a wire if one still comes
-        var blob = MakeFace(new Spline([P(0, 0), P(10, -3), P(20, 2), P(15, 12), P(4, 10)], periodic: true));
+        var blob = MakeFace(new Spline([P(0, 0), P(10, -3), P(20, 2), P(15, 12), P(4, 10)], periodic: true)).Value;
         var made = Offset(blob, -9);
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, made.Error!.Code);

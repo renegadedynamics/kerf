@@ -9,12 +9,12 @@ namespace Kerf.Sketching.Tests;
 /// </summary>
 public class ConflictSearchTests
 {
-    private static SketchIssue Conflict(Result<SketchSolution> result)
+    private static Diagnostic Conflict(Result<SketchSolution> result)
     {
         Assert.False(result.IsSuccess);
         Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var last));
-        return last.Issues[0];
+        return last.Issues[^1];
     }
 
     public static TheoryData<string, string[], int> Large => new()

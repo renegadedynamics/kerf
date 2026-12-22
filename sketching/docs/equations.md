@@ -178,6 +178,25 @@ touch a curve at the same point with no point held there are the exception, repo
 its derivative says nothing, so the diagnostics counted the point free (one freedom where it had none, of two the
 constraint took away).
 
+## Copies (Swarf's request 36)
+
+One row for each of the copy's coordinates, in millimetres, owned by the image constraint; the copy's own equations (an
+arc's |start − c| = |end − c|, an elliptical arc's ends on its ellipse) are left out of a system holding it, as the
+original's give them. P is each point of the copy, P₀ the same point of the original (by position: a line's start, an
+arc's centre, start and end, a spline's control points).
+
+| Constraint | Rows |
+|---|---|
+| Translated by `step` (S to E), k | P − P₀ − k·(E − S) = 0, x and y (`Linear`) |
+| Rotated about C by θ, k | P − C − R(k·θ)(P₀ − C) = 0, x and y, cos and sin of k·θ (taken modulo 360°) once by Kerf's own angles (`Linear`) |
+| Either, a circle's radius or an ellipse's minor radius | r − r₀ = 0 |
+| Offset of a line by d | P − P₀ − d·n = 0 at each end, n = the unit normal to the left of S₀→E₀ (the new `Unit` term: c·dot(w, B − A)/|B − A|) |
+| Offset of a circle by d | C − C₀ = 0, r − (r₀ − d) = 0 |
+| Offset of an arc by d | C − C₀ = 0; each end P − P₀ + d·(P₀ − C₀)/|P₀ − C₀| = 0 (`Unit`) |
+| An offset's end that meets | a line's: its signed distance from the original's line, less d (`PointLine`); an arc's: |P − C| − |P₀ − C₀| + d = 0 |
+
+Checked after: an arc's or circle's r₀ − d more than the tolerance (below).
+
 ## Checks after the equations hold
 
 Some constraints say more than an equation can. Once every residual is within the tolerance, the solve checks them, and
@@ -193,7 +212,10 @@ fails with `sketching.unsatisfied`, naming them, if any doesn't hold:
   drawn, s·cross(d, c − A) > 0; two circles or arcs outside each other as drawn, dot(P₁ − c₁, P₂ − c₂) < 0, or one inside
   the other, > 0, with the one drawn the larger still the larger.
 
-Then every entity is checked for collapse (`sketching.degenerate`): a line no longer than the tolerance, a circle or arc
+Before them, every offset of an arc or circle (request 36) is checked to have r₀ − d, its copy's radius, more than the
+tolerance: at or past the centre the rows still hold (the copy's points pass through the centre and out the other side),
+so it fails with `sketching.degenerate`, naming the offset, the copy and the original. Then every entity is checked for
+collapse (`sketching.degenerate`): a line no longer than the tolerance, a circle or arc
 of radius no more than it, an arc whose ends are no further apart than it, a spline whose first or last leg is no
 longer than it (its tangent there would be undefined, and a tangency there met by nothing).
 

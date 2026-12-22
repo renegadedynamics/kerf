@@ -5,6 +5,1538 @@ version may break the API.
 
 ## Unreleased
 
+## 0.10.0
+
+0.10.0 is mostly about right answers. Many results that came back as a success while wrong are now right, or fail
+with a code saying why, and many new warnings say where a figure is only approximate. A program that took every
+success as right should read the new codes and warnings. Each entry under "In detail" names its decision.
+
+### New
+
+- **Closed meshes are solids** (Swarf's request 38): `TriangleMesh` holds a mesh file's triangles exactly (`Stl.Read`
+  gives one); `TriangleMesh.ToSolid` and `MakeSolid` make a solid of flat faces from closed meshes; `MeshParts` finds
+  the meshes in any shape, so Booleans, `MassProperties`, boxes, `Distance`, `ClassifyPoint` and `Step.Write` take an
+  STL's faces as their solid, or fail with a `mesh.*` code (`MeshDiagnostics`).
+- **Diagnostics carry data:** `Diagnostic.Values` with `TryGetValue` and `WithValue` (`DiagnosticValue.Limit`, `Bound`
+  and `Step` among the names), `Diagnostic.Ids` and `WithIds`, and `Diagnostic.IsKernelBug`.
+- **Boxes say what they know:** `CheckedBoundingBox()` gives a `ShapeBox` whose `Kind` is `Known`, `Measured` (a size
+  to within its `Tolerance`), `Enclosure` or `Unknown`, with its `Reason`.
+- **Distances say how sure they are:** `DistanceResult.Allowance`, and the warning `measurement.distance-unproven`
+  where the least distance isn't proved. A bolt's distance to its tapped hole is proved in closed form.
+- **Bounded file reads:** `ReadLimits.MaxPlacementItems`, `MaxWalkSteps`, `MaxSubShapes` and `MaxExpandedShapes`;
+  `MaxNodes` now bounds STEP too; `BrepBudget` bounds several BREP reads together. Cancel is heard throughout BREP and
+  STEP reads.
+- **Mesh writers:** `Tolerance` and `Angle` in the model's units, a `Producer` mark, `Stl.Write(ModelNode)`,
+  `ThreeMf.Write(IReadOnlyList<ModelNode>)`; `StepWriteOptions.FileUnit` and `ThreeMfWriteOptions.FileUnit` write in
+  another unit, and `ModelNode.FileUnits` names a STEP file's units.
+- **Construction and geometry:** `Edge.FromCurves`, `Edge.Degenerate`, `Edge.LengthAlong`,
+  `ConversionOptions.Parametrization` (`ConicParametrization`), `WeakShape`, `BooleanOperations.Turned` and
+  `ToleranceGrowth`, `OffsetVolumes.CheckFaces`.
+- **New codes**, among them `offset.face-left-out`, `offset.faces-meet`, `offset.cone-apex`,
+  `offset.mitre-not-straight`, `offset.join-refused`, `offset.shell-open`, `offset.approximate`, `offset.unverified`;
+  `construction.loft-folds`, `construction.sweep-folds`, `construction.sweep-misses-section`,
+  `construction.piece-too-short`, `construction.curves-apart`; `fillet.not-rounded`, `fillet.too-small`,
+  `fillet.leaves-sliver`, `fillet.interrupted`; `boolean.tolerance-grown`, `boolean.spheres-turned`,
+  `boolean.not-simplified`; `geometry.conversion-inexact`; `measurement.classification-unknown`,
+  `measurement.length-past-end`, `measurement.box-fallback`, `measurement.box-measured`, `measurement.box-unknown`;
+  `meshing.deflection-estimated`, `meshing.deflection-unknown`, `meshing.points-unshared`; and for files
+  `exchange.not-finite`, `exchange.out-of-range`, `exchange.root-scaled`, `exchange.unit-missing`,
+  `exchange.units-mixed`, `exchange.unit-unnamed`, `exchange.triangles-dropped`, `exchange.unterminated`,
+  `exchange.trailing-data`, `exchange.part-not-written`, `exchange.primitive-skipped` and `exchange.extension-ignored`.
+  `docs/api/diagnostics.md` lists each code with its values.
+- **For hosts:** set `<TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>` in your program
+  until .NET fixes its JIT: .NET 10.0.11's on-stack replacement on arm64 can miscompile a long loop without an error.
+  The kernel README's "Runtime settings for a host" says why.
+
+### Fixed: wrong results that are now right or fail
+
+Each of these was a success with no diagnostic.
+
+- **Booleans:** a cut that kept a piece of its object inside a tool, or kept faces it couldn't use as a shell of their
+  own (threads cut with their core); Booleans of spheres crossing near their poles (OCCT #1766), which cut to nothing
+  or gave the whole first sphere as the common; results whose edges' tolerance grew past a tenth of their size.
+  Threads cut as Swarf cuts them no longer fail "Unorientable shape".
+- **Point classification:** a line grazing a thin B-spline face (a thread's flank) put the point on the wrong side; a
+  point on a cone's axis below its apex was outside.
+- **Offsets and thickening:** a pointed cone thickened outward reached the whole space; moved or turned cones and
+  spheres were refused or offset wrong at the apex; faces whose normals point toward a cone's axis were offset the
+  wrong way; offsets that left a face out (a box shrunk past its hole kept no hole); a rounded taper's offset 0.4% too
+  big; mitred offsets of splines with C1 knots off by parts in a thousand; a pointed face a hair off its axis.
+- **Lofts and sweeps:** lofts that fold back on themselves, or whose sections were matched mirror-wise, came back
+  valid with a fraction of their volume; a sweep through its own axis was valid; multi-section sweeps along splines
+  missed their middle sections; a closed loft whose last section is its first ended the process (stack overflow).
+- **Fillets and chamfers:** a fillet past a convex arc beside its contour came back valid and up to 1,363 mm³ low, and
+  `FilletLimit` overstated it; corners shallower than 0.1 rad were left sharp; `Face.Chamfer2D` longer than its edge
+  built the wrong face.
+- **Measures:** areas, volumes, centers, inertia and lengths over splines with short spans or extreme weights (up to
+  79% off); a point's distance to a rational surface of revolution (2.14 for 0.00046); distances between spline faces
+  that OCCT only sampled (0.12 for touching).
+- **Boxes:** loose and optimal boxes that fell short of a face past its knots, across a periodic seam, of a tilted
+  torus, of an offset cone past its apex, of a face with an edge it can't read, or of a trimmed analytic face. A box
+  is now never short: it is coarser and says so where it can't be had.
+- **Meshes:** a mesh further from its surface than asked on any surface but a sphere or torus now warns; a bent
+  degree-1 edge was meshed five times past its deflection; a face meshed to nothing was passed over; a placed shape's
+  mesh, and every mesh file of it, was open along its edges.
+- **Approximations:** `ToBSpline` and the engine kept approximations far past their tolerance (0.2 mm for 1e-7); now
+  within it, or warned or refused with `geometry.conversion-inexact`.
+- **Files:** STEP B-splines with knots going down read as solids of the wrong volume; a STEP face whose outer loop
+  failed became the whole plane; text STL with a bad vertex line was read in part; a binary STL with a header of zeros
+  read as nothing; BREP placements that aren't rigid were squared up.
+- **Wires:** `Wire.FromEdges` left out an edge that didn't meet the wire built so far, so a square's four edges given
+  out of order made an open wire of three.
+- **Empty reads:** a STEP read that gave no shape at all was a success, a model of empty parts.
+- **2D:** `Curve2D.Intersect` skipped crossings after a failed solve (4 of 9); `Offset2D` of a circle on a plane facing
+  −Z went to the wrong side.
+
+### Breaking changes
+
+These no longer compile or link; each says what to do instead.
+
+- `OffsetOptions.Mode`, `OffsetOptions.SelfIntersection` and `Kerf.Offsets.OffsetMode` are removed: only the skin
+  offset was ever built. Delete them; for both sides, thicken each way and fuse.
+- `IsOnFace` returns `Result<bool>`, a failure with `measurement.classification-unknown` where it threw. Read the
+  result.
+- `Stl.Read` and `ReadAsync` give a `Result<TriangleMesh>`, `Stl.Write` and `WriteAsync` take a `TriangleMesh`,
+  `ModelNode.Mesh` is a `TriangleMesh` and `ModelNode.Part` takes one, and `ShapeMesh.TriangulatedShape` is gone. Write
+  `mesh.ToTriangleMesh()!` for a `ShapeMesh`, and `read.Value.ToFace()` for `TriangulatedShape`.
+- `StlWriteOptions`, `ThreeMfWriteOptions`, `ObjWriteOptions` and `GltfWriteOptions` lose `Mesh` for `Tolerance` and
+  `Angle`; `GltfWriteOptions.Generator` is `Producer`. Write `{ Tolerance = 0.01, Angle = 0.2 }`.
+- `Renderer.DefaultMeshOptions` returns a `Result<MeshOptions>`. Read `.Value`, or pass on its warning.
+
+These compile but behave differently; each says what to do.
+
+- **Undecided points:** `ClassifyPoint` and `Classify` can return `Containment.Unknown`, and operations that classify
+  fail with `measurement.classification-unknown`. Treat `Unknown` as undecided, never as `Out`.
+- **Offsets:** `JoinKind.Tangent` is refused (`offset.join-refused`): use `Intersection` or `Arc`. A mitred offset of a
+  curved face is the straight mitre, so results move by up to a few parts in a thousand and such analytic faces come
+  back as B-splines or surfaces of revolution; one that can't be exact fails `offset.mitre-not-straight`: use round joins. Offsets, shells and
+  thickenings that were wrong fail with `offset.face-left-out`, `offset.faces-meet`, `offset.cone-apex`,
+  `offset.shell-open` or `result.invalid`. A face placed by a reflection inside a shell or solid is refused
+  (`input.invalid`): mirror it with `ShapeTransforms.Mirrored` first. `Offset2D` warns `offset.approximate` where a
+  polyline stood in for a tight curve.
+- **Lofts and sweeps:** a loft that folds, or whose sections are matched mirror-wise, fails `construction.loft-folds`;
+  a sweep that folds or crosses itself fails `construction.sweep-folds`. Read the code; `CheckResult = false` builds
+  unchecked. Multi-section and guided sweeps along paths not parametrized by length change shape, now passing through
+  each section: recheck stored figures.
+- **Fillets and chamfers:** a fillet past a convex arc fails `fillet.too-large`, and `FilletLimit` is smaller; an edge
+  a fillet or chamfer would leave as it is fails `fillet.not-rounded`; `Face.Chamfer2D` longer than its edge fails
+  `fillet.too-large`; 2D sizes too small fail `fillet.too-small` or `fillet.leaves-sliver`. Use the `limit` value.
+- **Meshes:** `meshing.deflection-exceeded` comes on faces of any kind; a shape none of whose faces meshes fails
+  `meshing.failed` in `Mesh`, `ToScene` and every writer, and faces left unmeshed are named in
+  `meshing.faces-not-meshed`. A placed shape's mesh positions change in their last digits. STL is written by Kerf (the
+  header is the `Producer` mark, numbers the shortest that read back, no triangles of no area at a pole); 3MF writes
+  single-precision vertices and OBJ shares a part's vertices.
+- **Approximations:** `ToBSpline` fails `geometry.conversion-inexact` where it can't reach the tolerance; operations
+  warn with it; where nothing watches, it is thrown as an `ArithmeticException`, where an `InvalidOperationException`
+  was.
+- **Distances:** a point within 0.001 inside a solid is 0 away (`IsInnerSolution`); `DistanceResult.Allowance` is what
+  the method proves, often far less than a thousandth of the distance.
+- **Wires:** `Wire.FromEdges` fails with `construction.disconnected-wire` (values `edge` and `gap`, the edge as its
+  shape) at an edge that doesn't meet the wire built so far, where it left the edge out. Give the edges in order, or
+  use `Wire.Connect`, which takes them in any order.
+- **Empty STEP reads:** `Step.Read` and `ReadAsync` of data that parses but gives no shape fail with
+  `exchange.nothing-done` (`Step.NothingDone`), saying why, where an empty model was a success. Treat it as any failed
+  read; a test for an empty model after a successful read can go.
+- **Short pieces:** `Edge.FromCurve`, `Edge.Arc` and `Face.FromSurface` refuse a piece of a periodic curve or surface
+  shorter than 1e-9 of its parameter (`construction.piece-too-short`), where it was the whole curve.
+- **Reads:** BREP data past the new limits, with a placement that isn't rigid, a reference of an unknown orientation,
+  or a complaint from its reader is refused; a scaled BREP root warns `exchange.root-scaled`. A STEP model of more than
+  1,000,000 nodes is refused: raise `MaxNodes`. A STEP shared assembly is one `ModelNode` in every place it's placed:
+  key by path, not by identity or in a `HashSet`. A STEP part with bad spline data is read as the faces that could be
+  made, with `exchange.entity-skipped`; reads warn of missing, mixed or unnamed units. Malformed or truncated STL, and
+  coordinates that aren't finite or lie past 1e9, are refused, and the writers refuse such coordinates.
+- **Smaller ones:** `Placement.Powered` past what an item holds throws `ArgumentException`; `HealingOperations.Unify`
+  that would move a boundary on near-coincident spheres fails `healing.unify-failed`; diagnostics compare their values,
+  ids and shapes (by `IsSame`); a Boolean made again on turned spheres has new seams and poles, so edges there can come
+  back split.
+
+Lines under "In detail" marked breaking for `MeshParts`, `CheckedBoundingBox` and `ShapeBox`, new in 0.10.0,
+break nothing from 0.9.0.
+
+### Performance
+
+- **Quicker:** a point classified in a solid of many faces asks only the faces its line can reach, so a checked cut of
+  a polyhedral sphere of 100,000 faces takes about 22 s, where it took 345 s, and a point in it under 1 ms; solids with
+  B-spline faces keep each face's extrema, so classifying points takes about half the time; a STEP assembly of a
+  million nodes reads in 0.25 s and 3 MB (1 s and 359 MB), and a shared representation is read once; a BREP read's
+  sub-shape references allocate 60% less.
+- **Slower, for right answers:** meshing 5% to 10% (each face's distance bounded); a checked loft up to 1.75 times; a
+  distance between hard rational faces up to 4 times; classifying points on B-spline solids up to 27% more bytes; the
+  check of a cut by several tools 27% to 53% more bytes and 30% to 60% more time; the check of offsets for left-out
+  faces 1.3% to 11.8% of the operation's time and up to 55% more allocation; a box that falls back is measured from a
+  mesh on its first read (0.13 to 0.26 s for a thickened cone's tip).
+- **Slower than 0.9.0 on whole models, with the same results:** a part made of many Booleans with several tools each
+  takes 25% to 40% longer and allocates about 30% more (the checks of cuts by several tools, history kept through the
+  chain, and faces' measured boxes). Kerf.Modeling's hollowing and offsets with openings are slower still (below).
+
+### In detail
+
+- **Breaking: a shape's checked box says whether it is known** (decision 2679). `CheckedBoundingBox()` returns a
+  `ShapeBox` where it returned a `Result<BoundingBox>`: `Kind` is `Known` (the box), `Enclosure` (a finite box that holds
+  the shape but may be larger by an amount not known: a face held by its loose box, or a tight box that isn't finite where
+  the loose one is) or `Unknown` (no finite box is known to hold it: a damaged face, a spline continued through a zero of
+  its weight, a face on a whole plane); `Reason` says why, with the code `measurement.box-fallback` (its value `faces` 0
+  where no face fell back and the geometry itself reaches infinity). `Box` throws `measurement.box-unknown`
+  (`MeasureOperations.BoxUnknown`, through `Diagnostic.FromException`) where the box isn't known, and `Enclosure` where
+  no finite box is: an unknown box is never a figure. **What a caller does:** read `.Box` (or `TryGetBox`) where it read
+  `.Value` as a size, `.Enclosure` (or `TryGetEnclosure`) where it needs only a box that holds the shape, and `.Reason`
+  where it read `.Diagnostics`. The box is worked out once for a frozen shape at each placement and kept with its
+  geometry, safely between threads, and reading it reports nothing to any scope open round it, so its reason reaches
+  every reader, not the first. Where it is known it is `BoundingBox()`'s box to the bit.
+- **Breaking: `Renderer.DefaultMeshOptions` returns a `Result<MeshOptions>`, and Kerf's mesh defaults cope with a box
+  that isn't known** (decision 2680; Swarf's request 66). It took a thousandth of the shape's loose box's diagonal,
+  so 3.5e97 for a damaged face whose box is the whole space, meshed with six triangles without a word. Where the box is
+  known the figure is today's to the bit; where it is only an enclosure, a thousandth of that; where no finite box is
+  known, a thousandth of the extent of the shape's edges, each by its tight box (a rational edge's loose box is its
+  control polygon's, which may be far larger), leaving out any edge with no finite box (an infinite line beside a part),
+  counted by the warning's `unbounded-edges`; each of the last two with the new warning `meshing.deflection-estimated`
+  giving the figure and why, and carrying the box's reason's `faces`; and where no edge has a finite box either, a
+  failure with the new `meshing.deflection-unknown`. `shape.Render(camera)` and `ModelNode.ToScene()` carry the warning and the failure.
+  `Mesher.EstimatedDeflection` is the rule. **What a caller does:** read `.Value` of `DefaultMeshOptions`, or pass on its
+  warning. **Meshes that move:** only those made with the defaults of a shape whose box isn't known; every other mesh is
+  as it was.
+- **A mesh export judges a part whose box isn't known by its mesh, and says what it wrote** (decision 2682). 3MF, glTF
+  and OBJ refused a part whose box is the whole space (a damaged face) as reaching infinity from the origin, though its
+  mesh fits; STL, which judges by the mesh, wrote it. Such a part is now judged by its points meshed as the writer meshes
+  it, and written, with the box's reason (`measurement.box-fallback`, naming the part); a part that can't be meshed (a
+  face on a whole plane) fails with its meshing's error rather than being refused as out of range. And the glTF, 3MF and
+  OBJ writers now say a part's faces the mesher reports it couldn't mesh, `meshing.faces-not-meshed`, as STL's did: they
+  wrote such a part with a face missing without a word, whatever its box. A face the mesher left without triangles
+  without reporting it (the revolved offset of a cusp) is said since decision 2742. The triangles written are unchanged.
+- **Every reader of an evaluated grid refuses an empty one** (decision 2681). A grid evaluator gives an empty grid where a
+  point can't be evaluated (an offset whose normal isn't defined there); the extrema of a curve and a surface
+  (`GenExtCS`), of two surfaces (`GenExtSS`) and of a point and a curve, the intersections' polyhedra and Gordon's
+  fallback indexed past it, an index fault reported as a bug (`engine.fault`). Each now refuses with an undefined value,
+  as the boxes and the projection of a point on a surface did (decision 2977).
+- **A box holds a face whose range reaches past its B-spline or Bézier surface's knots** (decisions 2683 to 2685; the
+  owner's "wrong must be loud"). A face's range comes from its pcurves, which in files often reach past the surface's
+  knots, by a rounding or by 1e-8. Past the knots the surface is its end span continued, which is what evaluating it
+  there gives, but each box took the range its own way: the loose box (`BoundingBox()`) took the poles alone within 1e-9
+  past the knots and sampled a grid beyond, the optimal box (`BoundingBox(optimal: true)`) clamped the range to the
+  knots, the proved core of K-40b lost the range's side past the knots, and `BRepTools.UVBounds` clips a pcurve that
+  crosses the knots back to them. Each fell short: NASA CRM-HL's body01 face 6 (u from −2.9e-8 on knots from 0) by 0.063
+  loose, a CRM-HL wing face by 0.003 of its own pcurves, the proved core by 1.436 mm on NASA nlgr01's face 1 (2.5e-13
+  past) with every side said tight. Every box now bounds the continuation by the hull of its own poles, cut out by
+  blossoming, whatever the overhang, over the range the face's pcurves reach; B-spline and Bézier curves' boxes (3D and
+  2D), surfaces of revolution and extrusion of them, and the offset size check's enclosure (decision 2826) alike.
+  Unclamped knots are read from the surface's bounds, a Bézier part from below 0 is cut from below (a thin one gave
+  1e17), surfaces of revolution and extrusion of spline curves and offsets of splines are continued at the face too, and
+  the distance's pole bounds carry their end patches on (decision 2685). **What a caller sees:** a face inside its
+  surface's bounds is bounded as before, to rounding; past them its box holds it, a little larger than before. A rational surface
+  whose continuation runs through a zero of its weight has no finite bound there: its loose and optimal boxes are then
+  the whole space, never short.
+- **A loose box over a range past its knots by no more than the parameter's rounding is OCCT's, where its growth is
+  proved to hold the sliver** (decision 2686). A range written to a file and read back often ends a unit or two of the
+  last place past a knot; where the overhang is within 64 of them and every pole of its continuation lies within half
+  the box's growth, the box is taken as on the knot, bit for bit as OCCT's, so shapes read from files keep the boxes
+  they had. Anything further, or a sliver the growth can't be proved to hold, is continued as before. A
+  pcurve's own box, grown by nothing, takes such an overhang as on the knot as OCCT does, so `UVBounds` is OCCT's
+  again; Kerf's proofs over a face's range read one that holds the pcurve past its knots.
+- **A BREP read counts the sub-shapes its table of shapes lists as it reads them, and refuses past
+  `ReadLimits.MaxSubShapes`, 10,000,000 by default** (decision 2687, Swarf's FreeCAD requests). Each entry of the table
+  lists the shapes it holds, and the read builds each as it reads it, so one entry could name millions, bounded only by
+  the data's bytes: a shell naming one face 20,000,000 times, 683 KB zipped, held 4 GB before the read's walk refused it.
+  Each name is now counted before it is built, in text and binary, in every entry whether the root uses it or not, and
+  refused with `exchange.limit-exceeded`, its `count` and `limit`: that shell in 1.6 to 2.3 s at a peak of 1.2 GB (its
+  117 MB of text, decoded, counts in it), and one of 40,000,000 names, which ran out of a 6 GB heap, in 3.6 s at 1.7 GB.
+  OCCT's 2,376 BREP files list at most 9,723; 20,000 distinct boxes list 1.24 million. Reading a sub-shape's reference
+  allocates 60% less than it did (one buffer for the table, cleared for each). **Breaking:** BREP data listing more than 10,000,000 sub-shapes, which was read, is
+  refused: a caller reading so large a shape raises the limit.
+- **New: `BrepBudget`, what several BREP reads may make and walk together, and what each counted** (decision 2688). A
+  caller reading many shapes into one document passes one budget to each read (`Brep.Read(stream, limits, budget,
+  token)`, and `ReadAsync`): each read is bounded by what is left of its placement items, walk steps and sub-shapes as
+  well as by its own limits, and is charged what it counted, so the document is bounded as a whole in one read of each
+  shape, by Kerf's own counts. `PlacementItemsUsed`, `WalkStepsUsed` and `SubShapesUsed` report them; a budget of
+  `long.MaxValue` bounds nothing and reports. A read refused by its own limit charges only the work it did before the
+  refusal, at most that limit. A read refused past what was left of the budget says so in its words
+  (`BrepBudget.SubShapes`), its `limit` what was left, and `Exceeded` names the allowance (`BrepCount`). A budget is
+  charged by one read at a time; a second read given it at once throws `InvalidOperationException` (`ReadAsync`'s task
+  faults with it).
+- **Cancel is heard within one entry of a BREP table** (decision 2689): every 4,096 sub-shapes an entry lists, as it is
+  read (text and binary) and in the walks that count it after, where an entry of 4,000,000 names was read whole and deaf
+  for up to 2.2 s: heard now within 5 ms.
+- **`Brep.Read` writes nothing to the console** (decision 2690). Where OCCT's readers print a line to standard output
+  ("Not a TShape table", "File was not written with this version of the topology", "Not a surface table" and the
+  others), a read through `Brep.Read` keeps it and gives it in its failure ("The BREP data holds no shape. Its reader
+  said: "Not a TShape table"."). Engine reads outside `Brep.Read` (Draw's) still print it, as OCCT does. **Breaking
+  (loud):** a read that kept such a line and still made a shape (a box whose `Locations` header is misspelt), which was
+  read, is refused, `exchange.malformed`, as the shape after a misplaced table may not be the data's.
+- **A BREP shape whose root is placed with a scale is read with the warning `exchange.root-scaled`, giving the
+  `scale`** (decision 2691; `Brep.RootScaled`). Kerf makes the scale part of the geometry (decision 2452), which it did
+  without a word; a caller that places the shape as the data's unscaled one, or wants it refused, now knows. The
+  refusal of its copy past `MaxExpandedShapes` gives the `scale` too. Two of OCCT's 2,376 BREP files have a scaled root,
+  and read as before, with the warning. **Breaking (diagnostics):** such a read's `Diagnostics`, empty before, holds the
+  warning; a caller taking an empty list as nothing to say sees it.
+- **A BREP text reference whose orientation isn't one OCCT writes is refused** (decision 2692): OCCT reads `+`, `-`,
+  `i` and `e`, and took any other character's reference as the shape the table holds, so `x25 0` read as a forward
+  reference without a word; `exchange.malformed` now, as the binary reader already refused. **Breaking (loud):** such
+  data, which was read, is refused.
+- **A BREP read is bounded by what the data makes it do, and hears Cancel throughout** (decisions 2693 to 2697, Swarf's
+  request 70). Data a few kilobytes long could make `Brep.Read` hold gigabytes or ignore Cancel for minutes: a table of
+  placements whose products each keep a thousand items (953 KB ran out of memory at a 6 GB heap); sub-shapes placed by
+  long chains, or listed many times over at each level (a wire listing an edge a thousand times in a face listing it a
+  thousand times, and so up: a check that never ended, deaf to Cancel); thousands of curves on one edge (14 s); the
+  faces of version-1 data, finished whether used or not (12 s from 217 KB); a scaled root over a million placed boxes
+  (3.6 GB). Each is now counted before the work and refused past a limit, with `exchange.limit-exceeded`, its `count`
+  and `limit`, in well under a second. **New: `ReadLimits.MaxPlacementItems`**, 2,000,000 by default: the items the
+  table of placements makes. **New: `ReadLimits.MaxWalkSteps`**, 200,000,000 by default: the steps of the read's walks
+  where the data's listings set their length (the check of every placement for a scale, each curve of an edge compared
+  as another is added, each version-1 face's edge uses). **`ReadLimits.MaxExpandedShapes` now bounds BREP too**: the
+  copy that makes a root's scale part of the geometry. Cancel is heard in each of these walks, and in reading a binary
+  table of placements, within tens of milliseconds where it waited 12 to 117 s. OCCT's 2,376 BREP files read
+  identically (shape, sub-shape counts, the BREP written back, text and binary, volume and area), with each limit at
+  least five times what any of them needs. **Breaking:** BREP data past a limit, which was read, is refused: a caller
+  reading a shape whose placements or listings are this large raises the limit. The engine's own guards met in a BREP
+  read (compounds nested past 64, a compound walk past 100,000,000 shapes) are `exchange.limit-exceeded`, where they
+  were `exchange.malformed`.
+- **`Brep.Read` no longer throws on a root scaled past what the geometry holds** (decision 2697): a scale of 1e100,
+  which threw `DomainErrorException`, is `exchange.malformed`, saying the scale, as is a root scale that composing
+  scaling placements (a large power, or a product of tiny scales) takes past what a number holds or to zero (0.5 to the
+  power 2,000 read as a shape folded to a point); any other fault of the reader's own is `engine.fault`, never an
+  exception.
+- **A BREP placement that isn't rigid is refused, not squared up** (decision 2698): a shear or a scale that differs along
+  its axes, which OCCT and Kerf made orthogonal without a word (a shear turned a box 45°), is `exchange.malformed` with
+  the placement's number in the table (`placement`) and how far it departs from a turn (`departure`), at the root or
+  anywhere below it, used or not. Rigid placements and mirrors read as before, and a turn written to ten or more
+  significant digits (OCCT writes fifteen) reads alike at the root and below it, squared up to the turn, where below the
+  root one written to fewer than about fourteen was refused as "a scale". A uniform scale within 1e-9 of one can't be
+  told from such a turn and is read as the turn too, its scale dropped: a point moves by at most 1e-9 of its distance
+  from the placement's origin, under 1e-7 mm on a 100 mm part and under 1e-5 mm on a 10 m part, the size of the shear the
+  check already squares up. Uniform scales further from one read as before (made part of the geometry at the root,
+  refused below it, where one within 1e-6 of one is said to be perhaps a turn written short). **Breaking:** data with a
+  placement that isn't rigid, which was read squared up, is refused.
+- **A BREP read counts each placement item by its power's bits** (decision 2699): an item composed works out its
+  turn to its power, a round for each bit, so 22 KB whose items held the power 2^30 + 1 walked for 35 to 48 s within
+  `MaxWalkSteps`, which took each item as one step. Each item the table makes and each item the walks compose or invert,
+  the walk's own compositions included, is now counted at its power's bit length (one for a power of one, so real data
+  counts as before), and that file is refused by `MaxWalkSteps` before its walk. Any power an item holds is read: a
+  shape moved a million times by one placement, which Kerf's own `Brep.Write` writes as one item to the power
+  1,000,000, reads back alike. A power past the 2,147,483,647 either way an item holds (made by raising a placement to a
+  power, or by a datum meeting itself) is `exchange.malformed`, with the `power` and, where the table makes it, the
+  `placement`; OCCT wraps it without a word.
+- **`Placement` refuses an item's power past what it holds rather than wrapping it** (decision 2699): `Powered`, and a
+  composition where a datum meets itself, worked out the power in 32 bits as OCCT does, so a power past 2,147,483,647
+  either way silently became another, and `Powered(int.MinValue)` of a placement of several items recursed until the
+  stack ran out (of one item, it threw `OverflowException`). Both now throw `ArgumentException`
+  (`ArgumentOutOfRangeException` for `Powered(int.MinValue)` of any placement but the identity, with the power as
+  asked), holding the engine's `Standard_Overflow`, as a public type's guards do.
+- **`ToBSpline` no longer returns an approximation further off than asked: it checks the approximation densely, makes it
+  piece by piece where the whole misses, and otherwise fails with the new `geometry.conversion-inexact`** (decision
+  2700; the owner's "wrong must be loud"). OCCT's approximation returned a result whether or not it reached its
+  tolerance, and `ToBSpline` kept it: the offset of a closed cubic of 31 spans, asked for 1e-7, came back 0.2 mm off with
+  no diagnostic. An approximation is now kept where a check at the ends of the curve's and the approximation's spans and
+  eight points between each two finds it within the tolerance, at the same parameter. Otherwise
+  the curve is approximated between its own breaks of continuity, halved up to four times where a piece still misses,
+  and the pieces joined, keeping the parameter, each join as smooth as the options ask where the curve allows. The
+  failure carries `largest` (the nearest found) and `tolerance`. A curve approximated well whole is as before.
+  **Behaviour changes, each a silent miss that is now right or a failure:** a long offset curve is now within its
+  tolerance (the spike's bumped circles); one that can't be approximated within it fails. **What a caller does:** read
+  `geometry.conversion-inexact` where a conversion used to succeed.
+- **Ported conversions of a conic keep its approximation only within its tolerance**, converting the conic exactly
+  otherwise (`ShapeConstruct`'s, `ShapeCustom`'s B-spline restriction and `ShapeUpgrade`'s conversions to Béziers;
+  decision 2700, occt-issues.md). No case is known where the approximation missed.
+- Each point classified in a solid no longer clears a flag on every face's intersector first (decision 2701): each
+  intersection now clears its own. The same states, by the same route, on 35,319 points of 93 solids. The offset check
+  (`OffsetReach`) changes answer where a line it tried lay in a planar face's plane: a later line crossing that face is
+  now judged there, where it went unjudged, so an offset it couldn't judge can now be found wrong.
+- A point is classified in a solid of many faces by asking only the faces its line can reach, from trees of their boxes
+  (decision 2702): the same states, by the same route, as asking them all. A Boolean check finds the result's planes
+  parallel to an input's face from cells of their normals instead of a scan of them all (decision 2703). A checked cut of
+  a polyhedral sphere of 100,000 faces took 345 s and now takes about 22 s, and of 20,000 faces 14.5 s and now 5.5 s,
+  with the same results; a point classified in it, 35 ms and now under 1 ms in the median.
+- **A closed solid's mesh is closed wherever it is placed, and every mesh file of it too** (Swarf's request 47;
+  decision 2704). A Join or Cut of parts moved before the Boolean, then turned, meshed open: its faces gave an edge's
+  points through their own placements, rounded apart by about 1e-15, and the STL, 3MF, OBJ and glTF written from it were
+  open along those edges. The mesher now shares each vertex's and each edge's points between the faces meeting there, by
+  the shape's topology (never by distance), and applies a shape's own rigid placement last, once, in double precision.
+  New public API: `ShapeMesh.Points`, `NodePoints`, `PointCount`, `GetPoints()` and `GetPointTriangles()` (the
+  triangles on the shared points, those of no area at a pole left out). **Breaking:** a placed shape's `Positions` and
+  `FaceMesh.GetNodes()` change in the last digits, each node now its point's numbers, and a shape moved, turned or
+  mirrored meshes as its as-drawn mesh moved, where it was meshed placed (a few such shapes get other diagonals);
+  counts and layout are unchanged. A caller comparing a placed mesh with a stored one takes the new one. New warning:
+  `meshing.points-unshared` (`Mesher.PointsUnshared`), from `Mesh` and the writers given a shape, naming edges whose
+  points couldn't be shared (a face without the edge's polygon, or polygons of different lengths), where the mesh may be
+  open.
+- **The mesh writers mesh to a distance and an angle, and nothing else** (Swarf's request 16; decision 2705).
+  **Breaking:** `StlWriteOptions`, `ThreeMfWriteOptions`, `ObjWriteOptions` and `GltfWriteOptions` lose `Mesh` (a
+  `MeshOptions`, which could be relative) for `Tolerance`, the most a facet may stand off the surface in the model's
+  units, and `Angle`, in radians, with `MeshOptions.Default`'s numbers (0.001 and 0.5). A caller writes
+  `new ThreeMfWriteOptions { Tolerance = 0.01, Angle = 0.2 }` for `{ Mesh = new MeshOptions { LinearDeflection = 0.01,
+  AngularDeflection = 0.2 } }`; one that meshed relative to each edge's size works out the distance it wants, or meshes
+  itself with `Mesher.Mesh` and writes the mesh.
+- **The writers write meshes already made, mark their files, and write STL themselves** (decision 2706). New:
+  `Stl.Write(ModelNode)` (every part's triangles, shapes meshed, meshes as they are); `ThreeMf.Write(IReadOnlyList<ModelNode>)`,
+  each node a build item and an object named by its name, a mesh's at no transform; `Producer` on each writer's
+  options, "Kerf" by default, null for none: the binary STL's header, 3MF's `Application`, glTF's generator, OBJ's
+  first comment. **Breaking:** `GltfWriteOptions.Generator` is `Producer`; `StlWriteOptions.Producer` refuses a mark
+  longer than 80 characters, not printable ASCII, or beginning "solid". STL is written by Kerf, not OCCT's
+  `StlAPI_Writer`: the same triangles but those of no area at a sphere's pole, its header the mark, and ASCII numbers
+  the shortest that read back the same. A 3MF's vertices are in single precision and its numbers never have an
+  exponent; a mesh part is one object whose triangles share its vertices (it was a face's nodes apart, open by index);
+  OBJ shares a part's vertices between its faces (`f v//vn`).
+- **A STEP or 3MF file in another unit holds its lengths converted** (Swarf's request 40; decision 2707). New:
+  `StepWriteOptions.FileUnit` and `ThreeMfWriteOptions.FileUnit`, the file's unit (null: the shapes' own `Unit`).
+  New: `ModelNode.FileUnits`, the length units a STEP file read declares for its parts and assemblies, by its names,
+  on the model's root; and the warnings `exchange.unit-missing` (a part whose context declares none, named, read as
+  millimetres; `Step.UnitMissing`) and `exchange.units-mixed` (parts in more than one unit; `Step.UnitsMixed`). **A
+  behaviour change:** such a read now warns.
+- **A binary STL is read as binary by its length; a corner that isn't finite is refused** (Swarf's request 39;
+  decision 2708). A binary STL of 10,800 triangles of small coordinates under a header of zeros read as no triangles,
+  taken for text; data whose length is 84 bytes and 50 for each triangle it counts is now binary, whatever its first
+  bytes. **Breaking:** a corner holding NaN, an infinity or text such as `1e999` fails with `exchange.not-finite`
+  (`Stl.NotFinite`), and one further than `Stl.MaxCoordinate` (1e9, a thousand kilometres in millimetres) from the
+  origin with `exchange.out-of-range` (`Stl.OutOfRange`, carrying the `limit`), each with its `triangle` value, the
+  first such triangle from 1; such data was read, or threw `ArgumentException` from the mesh's normals. A caller that
+  wants such data repairs it first. A mesh's normals no longer overflow, whatever its size: a large triangle (5e9 and
+  more) threw "input vector has zero norm".
+- **Fixed: a pointed cone's side thickened outwards with mitred joins was a success reaching the whole space** (decision
+  2709; Swarf's request 68). `Thicken` of a whole turn of a cone's side that comes to a point, outwards, with
+  `JoinKind.Intersection` (as Kerf.Modeling thickens), gave a solid every check called valid whose outer cone ran on
+  past its own tip: a box of ±1e100 and a volume of 3.7e102, with nothing said. It now gives the right solid, the outer
+  cone carried on to its own tip (1671.27663 for `Cone(10, 0, 20)` thickened by 2): where the offset can't close the
+  whole turn, the cone is split in two along its axis, the halves thickened together, and their history carried back to
+  the face. A thickening's result is now checked for size, against a reach worked out from its geometry (the thickness
+  with round joins; with mitred joins the sharpest of a cone's tip, the mitre between two faces and a corner of three,
+  or a thousand times the thickness where four faces or more meet), which a face or shell, having no volume, didn't
+  get; one past it fails with `result.invalid`, or across a cone's apex, where the halves fail too, with the new
+  `offset.cone-apex` (`OffsetOperations.ConeApex`), naming the conical face and where its apex is, and carrying what was
+  made. **What a caller does:** nothing.
+- **An edge's or face's distance to an edge or face is searched to the end where OCCT samples it** (decisions 2719 to
+  2734). OCCT's extrema refine only the nearest pair of a 20 by 20 grid on each face, so a ball touching an ordinary
+  revolved spline was given 0.12 apart and a gap of 0.05 as 0.17, without a word, solid to solid as fit checks ask.
+  Edge–edge, edge–face and face–face pairs with a spline (B-spline, Bézier, their sweeps, offsets) are now searched over
+  both shapes' parameters with bounds from their poles; a sphere, a plane and two sweeps along one direction (a peg in
+  its offset hole) are searched in fewer. Analytic pairs whose extrema OCCT samples (a tube against a torus, skew
+  cylinders, a ball in a toroidal race, a tilted peg in its hole) are measured in closed form or along a core, each
+  proved (decision 2726); a race's ball had been given 0.010 for 0.050. A pair is proved to within the deflection or a thousandth of the distance; where it can't
+  be, the result carries `measurement.distance-unproven` with `found` and `lower`, as a point's does. Swarf's ordinary
+  fits cost the same; hard rational faces up to 4 times the time, measured in decision 2724.
+- A periodic B-spline face, or a sweep of a periodic spline, is now searched in a point's distance too (decision 2719),
+  where its distance warned it couldn't be.
+- **`DistanceResult.Allowance`**: what the distance is proved the least to, the deflection or a thousandth of it
+  (decision 2727). The warning `measurement.distance-unproven` is given only where even that isn't proved.
+- A point's distance to an edge near its end is the foot's, refined within the edge (decision 2733): OCCT took a foot
+  within its parameter tolerance of an end to be the end, and lost one exactly the deflection nearer than a vertex. The
+  solutions of a distance are given nearest first.
+- **A point's distance to a face whose extrema OCCT samples is searched to the end** (decisions 2735 to 2739). OCCT's
+  grid (`Extrema_GenExtPS`) stepped over narrow basins: a rational curve (weights 20) revolved about an axis it
+  touches gave 2.1429 for a point 0.00046 from it, without a word; a sweep of 1,605 points found 18 such, on
+  revolutions and extrusions of curves with weights of 20 or more, up to 2.34 too far. A vertex's distance to a
+  B-spline or Bézier face, a revolution or extrusion of a spline, or an offset of one is now proved by branch and bound
+  over the face's parameters with bounds from its poles, and a point nearer than OCCT's replaces it. Planes,
+  cylinders, cones, spheres, tori and sweeps of lines and conics, solved in closed form, aren't searched. On ordinary
+  parts it costs 0 to 3% bytes; on a lone rational or trimmed face measured from close by, up to 2.2 times the bytes.
+- **New: `MeasureOperations.DistanceUnproven` (`measurement.distance-unproven`), a warning on a distance that isn't
+  proved the least**, with the values `found` (the distance returned, which two real points are apart) and `lower` (the
+  least it may be), where a face near enough to be nearer couldn't be searched to the end: a periodic B-spline, an
+  offset seen from between it and its basis, a surface without poles to bound it, or a search that didn't settle.
+  What a caller does: nothing, unless it needs the least rather than a bound; then it reads the warning.
+- An edge's or face's distance to a face is still OCCT's, isn't proved and says nothing: a ball touching a revolved
+  spline was given 0.12 apart (decisions 2737, 2739).
+- **Breaking (behaviour): a face that meshes to nothing is never passed in silence** (decision 2742). A face left
+  without triangles, or with triangles of no area though it is wider than the deflection asked (at a relative
+  deflection, its share of the face's size, not the face's own, which the mesher raises to its edges' tolerances), now
+  counts as not meshed whether or not a step of the mesher said so: the revolved offset of a cusp meshed to no
+  triangles, and three torus faces of the OCCT corpus's `shading_170` (area up to 891) to strips of no area, without a
+  word, at an absolute or a relative deflection. A face of no area, or a sliver no wider than the deflection, meshed to
+  no area is meshed as it is. `Mesh`, `Render`, `ModelNode.ToScene()`, the polygonal drawing and the STL, glTF, 3MF and
+  OBJ writers now say it,
+  `meshing.faces-not-meshed`, which names the faces (`Shapes`, and their places among the shape's faces in the message;
+  STL puts the part's name before it, as the other writers name it);
+  beside a cube in one compound, every format wrote the cube's 12 triangles alone with no warning. A shape none of whose
+  faces is meshed fails with `meshing.failed`, naming them, in `Mesh` and `ToScene` (an empty mesh, as
+  a success, before) and in every mesh writer (3MF, glTF and OBJ wrote an empty file; STL refused it as
+  `exchange.write-failed`). **What a caller does:** treat `meshing.failed` from such a part as the mesh it couldn't
+  make (`TryGetInvalid` still carries the edges' polylines); give it another deflection or mend the face. **Meshes that
+  move:** none; only what is said, and whether a shape none of whose faces is meshed succeeds. The winding-number
+  classifier (a Boolean's last resort for a point it can't otherwise place) refuses a mesh with such a face, as it does
+  one with faces the mesher reported.
+- **A mesh writer says a part it writes nothing of** (decision 2743): a part with no faces (a line, an edge, a wire)
+  carries the new warning `exchange.part-not-written`, naming it, where 3MF, glTF and OBJ wrote it as nothing, and beside
+  other parts every format left it out, without a word. STL with nothing at all to write still refuses.
+- **A glTF, 3MF or OBJ write that stops at a part keeps the warnings it had collected** for the parts before it
+  (decision 2744), as its out-of-range failure did.
+- **Faster point classification in solids with B-spline faces** (decisions 2745 and 2746): the solid classifier's explorer
+  keeps each face's point-surface extrema, whose sample grid of the whole surface it rebuilt for every face and every
+  point, for the face's next point (a frozen shape's, up to 2^19 grid nodes, about 32 MiB, an explorer, and 2^22, about
+  256 MiB, across the process; past those, as before), and BRepExtrema's
+  distance from a C0 edge to a face keeps one face extrema for all the edge's interval ends. Results are unchanged, bit
+  for bit. The Boolean check's classification of points, `ClassifyPoint` and everything that classifies against such a
+  solid gain: classifying 20,000 points in the perf repros' operands took about half the time, and a planar section of the
+  repros' jacket, whose Boolean check classifies points, under two fifths of it.
+- **A face's optimal box reads its boundary both ways, its pcurves on the surface as well as its edges' 3D curves**
+  (decision 2747; Swarf's request 65). An edge's 3D curve may part from its pcurve on the surface by up to the edge's
+  tolerance (more on a damaged shape), and the optimal box (`BoundingBox(optimal: true)`, modeling's `Bounds()`) read
+  the 3D curves alone wherever it took a face's box from its edges (a face bounded by its edges, or a side cut back to
+  them), and no pcurve of a face it took for its surface's whole range: NIST CTC-02's face 368 was 2.3e-5 short in y at
+  tolerances of 7.4e-3, NIST FTC-07's sphere face 0.0013. Every face's optimal box now ends by joining its boundary, each
+  edge's 3D curve and its pcurve's image on the surface, as far as OCCT's numerical search of each finds them (sampled,
+  then refined; not a proved bound). A face is taken for its surface's whole range only where each pcurve is proved on a
+  bound, and the loose box of a sphere's face whose pcurves run past a pole is the whole sphere's. **What a caller sees:**
+  where a shape's 3D curves lie on their pcurves the box is as before, to rounding; where they part, the box holds the
+  face and its 3D curves, larger than before by at most the gap.
+- **A face with an edge it can't read is bounded by what holds it** (decision 2748). Such a face (on a surface other
+  than a plane, in a damaged shape, which the shape check reports: an edge with no pcurve on the face, or a seam with
+  one pcurve where it needs two) is bounded in part by that edge's 3D curve alone, but its range of parameters was read
+  from its other pcurves, so its boxes fell short of it without a word: `BoundingBox()` by up to 19 on a spline face
+  and 2.6 on a sphere's, `BoundingBox(optimal: true)` (and modeling's `Bounds()`) by up to 0.17; 0.024 on a spline
+  face whose edge runs past its knots where the surface continued peaks, and 0.038 on a trimmed sphere's face that
+  runs past its trim. Such a face is now bounded by its edges and the surface over the range its other pcurves reach
+  where its surface is ruled (a cylinder, cone, extrusion, a ruled spline), and otherwise by its surface over its
+  whole range (read through any trim) with its edges, which on an unbounded surface is an open box; on a spline
+  continued past its knots the edge's 3D curve is projected on the surface to find its reach, and where that projection
+  doesn't hold the box is the whole space. A damaged shape's 3D curves are trusted to lie within their tolerance of
+  the face. The offset size check accepts such a face only where its box is an enclosure by its kind (a ruled surface,
+  an untrimmed sphere, torus or offset sphere) and refuses it otherwise, and the ray classification proof gives way to
+  its general path on any such face. **What a caller sees:** larger boxes for these faces only, as far as they were
+  short, or the whole space.
+- **A revolution's or extrusion's box reaches past its curve's trim** (decision 2748). It clamped its range to a trimmed
+  meridian's or section's trim, as OCCT does, though the surface runs on past it, so a face whose pcurves overshoot the
+  trim (as STEP files' often do) had a box cut short there. It now boxes the curve beneath the trim; a range within the
+  trim is boxed as before. A range past an offset of a spline curve's knots is no longer clamped either, as a spline's
+  is not.
+- **A torus face's optimal box holds it far from zero** (decision 2748). Over angles more than a turn from zero it
+  drifted as the loose boxes did before decision 2950 (0.39 short over u in [1e12, 1e12 + 0.5]); its range is now
+  moved into a turn by the same rule, widened by the error that may make. A range given high to low, which gave the
+  whole space, is the same patch as low to high.
+- **A thread's distance is proved to the model's tolerance** (decision 2750): `MeasureOperations.Distance` between a bolt
+  and its tapped hole (or any shapes whose faces are ruled helicoids of one screw, such as Swarf's threads, B-splines
+  ruled between one-turn helices) proves the least in closed form at each angle between their faces and by a search in
+  that angle, so `DistanceResult.Allowance` is 2e-7 where it was up to a thousandth of the gap, and the
+  `measurement.distance-unproven` warning that M8 to M12 bolts in step gave is gone. Measured M3 to M12, coarse and fine,
+  in step and out of step, either hand, and a two-start thread: within 2.6e-8 of a reference worked out from the thread form alone. With a lead-in
+  and a chamfered tip the allowance is the proved distance of the Boolean's section edges from the flanks they lie on (up
+  to 4.6e-6). The helicoid faces are recognised by a proof that they are within 1e-6 of the exact form; threads of
+  another pitch, hand or axis are searched as before. The values are unchanged.
+- **A distance from a solid is no longer given an allowance of twice the solids' largest edge tolerance where it is
+  further than that** (decision 2751): that floor stands for a vertex inside the solid by less than the classifier's
+  margin, which can't give a value further than the margin. A Boolean's result with section edges of tolerance 5e-6 had
+  an allowance of at least 1e-5 at any distance; it is now 2e-7 where proved. Distances within twice the margin keep it.
+- **`WeakShape` names a shape without keeping its data alive** (decision 2756): `new WeakShape(shape)`, and
+  `TryGetShape(out shape)` gives the shape back, as it was named, while anything else holds its data, and nothing once
+  nothing does. For a record that names shapes which may since have gone and is only compared with shapes its reader
+  holds, as Kerf.Modeling's `Trace` is. New public API.
+- **The records of `ThickSolid`, `Hollow`, `Thicken` and `Sweeps.Sweep` name what they keep** (Swarf's request 27(a);
+  decision 2763). A thick solid's walls, a thickened face's own side and their edges and vertices are in the result
+  as new shapes the kernel wrote into; each is now modified into what stands for it, where the record named it
+  nowhere and so called it new. A sweep's first profile's edges and vertices are modified into their copies at the
+  start of the result, and the last profile's generate their copies at the end. A face's offset still there past its
+  centre is still found (`offset.too-large`), a face kept as a wall not mistaken for it.
+- **A thick solid's record names the pieces of an edge between two openings** (decision 2765). With two faces side by
+  side left open, the edge between them is cut where the walls meet it, and the pieces left under those walls are
+  now named as it, modified, where the record called it removed.
+- **A diagnostic names the things it concerns by the ids its caller gave them** (batch K4; decision 2775). New public
+  API: `Diagnostic.Ids` (an `ImmutableArray<string>`, the most concerned first; empty means not known which) and
+  `Diagnostic.WithIds(...)`, as `Values` carries numbers and `Shapes` sub-shapes. Kerf.Sketching's diagnostics carry a
+  sketch's constraint and entity ids there, in place of its own `SketchIssue`. **A behaviour change:** two diagnostics
+  are equal only if their ids are too, in order; diagnostics with no ids compare as before.
+- **Breaking: every offset refuses the tangent join, `JoinKind.Tangent`, with the new `offset.join-refused`**
+  (`OffsetOperations.JoinRefused`; decision 2789, the owner's ruling of 24 November 2026 on decision 1960). OCCT names the
+  join but never built it: in the plane it gave the intersection join's result on 613 of 638 cases tried and nothing on
+  22 (outwards from a triangle or a star), and in 3D neither join step ran. `Offset`, `Thicken`, `ThickSolid`, `Hollow`
+  and both `Offset2D`s (an `OffsetOptions` or `Offset2DOptions` with `Join = JoinKind.Tangent`) now return a failed result
+  with it before anything is made, where they gave a mitred offset, nothing, or a solid built with no join step;
+  `OffsetVolumes.Check` and `CheckFaces` return it as their error. A value that isn't one of the enumeration's (`(JoinKind)7`)
+  throws `ArgumentOutOfRangeException`, as misuse. The enumeration keeps `Tangent`, as OCCT's has it. **What a caller does:** join with
+  `JoinKind.Intersection` where it passed `JoinKind.Tangent` (what the plane's offsets mostly gave), or `JoinKind.Arc`.
+  Kerf.Modeling's `Kind` already had no tangent join (decision 1982), so nothing through it changes.
+- **`meshing.deflection-exceeded` says whether the mesh is off or only may be, as a value** (decision 2791): `proven` is
+  1 where a point is proven further from the surface than the deflection (the message's "is further") and 0 where only
+  the bound couldn't confirm the mesh within it ("may be further"). The warning and its other values are unchanged.
+- **Breaking: a point just inside a solid is no distance from it** (decision 2792). A vertex up to 0.001 inside a solid
+  was given its distance to the boundary, up to 0.00099, as OCCT classifies with that tolerance; it is now 0, with
+  `IsInnerSolution` true and the vertex as the solution (29 of 43 points just inside a rational revolution, and 4 of 6
+  just inside a box, were given their depth). Where the classifier can't decide a vertex that near, the distance comes
+  with `measurement.distance-unproven`, `lower` 0. **What a caller does:** nothing, unless it read a small distance or
+  `IsInnerSolution` false as two shapes not overlapping: shapes overlapping by less than 0.001 are now inner at 0.
+  Touching shapes are as before.
+- **An approximation kept further off than its tolerance is said** (decision 2793): where the engine keeps an
+  approximation past its tolerance with no exact form to fall back on (an offset curve converted to a B-spline in
+  healing, the last approximation of a surface conversion, a swept surface past the sweep's `Tolerance`), the operation
+  (any that runs on the kernel's engine, and `Step.Write`) succeeds with the warning `geometry.conversion-inexact`, the
+  worst's distance as `largest` and its tolerance as `tolerance`. Where an exact form exists (a conic, a Bézier, a joined
+  curve, the surface before smoothing), the routines that kept OCCT's approximation whatever its error now keep it only
+  within its tolerance, by its own error, and the exact form otherwise: OCCT's "done" is given when it stops cutting,
+  within or not (an offset curve "done" 0.24 off when asked for 1e-7), which decision 2700's conic fixes relied on. No
+  ordinary case tried meets the warning; results are the same where approximations were within.
+- Tests only: the reliability tests' scenarios and the corpus's cases, each run in a process of its own, end when the
+  test process that started them has gone, so a case that spins isn't left running after a killed run (decision 2794).
+- **Breaking: `DistanceResult.Allowance` is what the method that settled the distance proves** (decision 2795): the
+  deflection (1e-7 by default), or twice the classifier's margin (2e-7) where a solid is measured, where the near pairs
+  are settled in closed form (planes, lines and circles but skew circles, spheres, cylinders by their axes, coaxial
+  cylinders and cones, a point against a face), and up to a thousandth of the value where a search or an iteration
+  proves only that share (free-form faces, spline edges, most pairs with a cone, two skew circles). It was a thousandth of the value whatever
+  settled it, so a pin 0.2 inside a hole, exactly, was 0.2 give or take 0.0002. **What a caller does:** nothing, unless
+  it relied on the allowance being at least a thousandth: a clearance compared with the allowance is now decided where
+  it is exact.
+- **A point on a cone's axis below its apex is inside the cone** (decision 2796): the solid classifier read it as
+  outside, at any tolerance, so `Solid.IsInside` was false there and a vertex there was its distance to the side from the
+  cone, not 0. Where every line the classifier tries from a point fails, it now tries lines in 40 fixed and spiral
+  directions, each read only where its crossings enter and leave the solid in turn; where those disagree, or none can
+  be read and the winding number of a mesh near enough to the point would be past its budget, the point is undecided
+  (`measurement.classification-unknown`, saying why). A point is no longer read as outside because every line from it
+  failed. The mesher's budget (`MeshOptions.MaxTriangles`) now stops a B-spline face's refinement as it grows, not after.
+- **Breaking: an approximation is within its tolerance only where that is proved** (decision 2797): the kernel's
+  approximators bound their fit's distance from what it stands for, by the fit's and a B-spline source's polynomial
+  pieces, or by bounds on an analytic or offset source's derivatives, and keep it only where that bound is within the
+  tolerance, falling back to the exact form where there is one; where there is none, the operation warns
+  `geometry.conversion-inexact` with the bound as `largest`, or, for a source whose derivatives can't be bounded (a
+  projection), that the fit couldn't be proved within its tolerance, without `largest`. A narrow bump that the measure
+  before sampled past (a degree-5 B-spline's) is found. `GeometryOperations.ToBSpline` with its default options
+  approximated an offset curve within a fixed 1e-4 whatever the tolerance asked (6.4e-5 off for 1e-7); it now comes
+  within the tolerance or fails. Every public operation watches for these, so the warning always reaches the result.
+  A line, a conic or an elementary surface is proved by the linear equation it satisfies, in milliseconds.
+  **What a caller does:** expect the warning where a loss of accuracy was silent; the suites meet none.
+- **A fillet's corner filling further from its edges than their tolerance is said** (decision 2797): the corner of
+  three or four edges filled by OCCT's constrained filling has its distance from its boundaries proved, and the fillet
+  warns `geometry.conversion-inexact` where it is past their tolerance or can't be proved within it.
+- **A surface approximation within its tolerance is said to be within** (decision 2797, amended): the approximators'
+  `Deviation` is the proved bound alone, no longer the larger of it and AdvApp2Var's own figure, which overstated a fit
+  0.00845 off as 0.021 against a tolerance of 0.01. A healing or conversion that kept such a fit as past its tolerance,
+  or warned, now keeps it as within.
+- **The classifier's winding number skips only meshes that can't fit** (decision 2796, amended): its estimate of the
+  mesh's triangles is a lower bound from the mesher's own steps, within twice the real count on spheres, tori, cones and
+  cylinders, where it was up to 35 times too high on a holed block; and it reads only a mesh whose every face is proved
+  within its deflection.
+- Of two `geometry.conversion-inexact` warnings an operation run inside another meets, the result keeps the worse.
+- **A box that falls back is measured from a fine mesh** (decision 2798; the owner's ruling of 6 December 2026).
+  `ShapeBox` has a fourth kind, `ShapeBoxKind.Measured`: where a face's box falls back (an offset whose apex isn't
+  proved off the face, a surface that can't be evaluated where its box reads it), `CheckedBoundingBox` meshes the faces
+  that fell back at a ten-thousandth of their size and gives the box of the mesh grown by the deflection the mesh is kept
+  to, a size to within `ShapeBox.Tolerance` on each side of the tight box, holding the shape (a loose box may lie further
+  past it on the large side, as a known loose box does, never short); its `Reason` is the new warning
+  `measurement.box-measured` (`MeasureOperations.BoxMeasured`), saying the tolerance, the faces measured and whether
+  the mesh's distance from the surface is proven, with the fallback's reason. Where the mesh fails, leaves a face without
+  triangles, is or may be further from the surface than its deflection, or can't be kept to a hundredth of the face's
+  size (the owner's ruling: a box looser than that is no usable size), the box stays an enclosure or unknown, as before.
+  A face whose mesh's distance from its surface is bounded by sampling rather than proven (an offset) is measured, as the
+  owner ruled, its note saying "not proven" (value `proven` 0). An offset of a cone, a whole turn from its apex (a thickened
+  cone's tip), was an enclosure 2.58 by 2.58 by 2.29; it is now measured 1.415 by 1.415 by 0.292 to within 0.00043.
+  **Known boxes don't change**, to the bit, and cost nothing more. **The cost where a box falls back:** measuring meshes
+  each fallen face once or twice, once for the shape's geometry (kept, as the box is): about 0.13 to 0.26 s and 30 to 40 MB
+  for the thickened tip the first time, nothing after; a face whose mesh is then refused can take 1 to 4 s first (rational
+  domes in the review's probe), its refusal kept too. The read can now be cancelled by an ambient cancellation, which
+  throws `OperationCanceledException` and keeps nothing.
+  - **New:** `ShapeBoxKind.Measured` (appended), `ShapeBox.Tolerance` (0 where known, the measured box's, infinite for an
+    enclosure or unknown box), `MeasureOperations.BoxMeasured`.
+  - **Breaking (behaviour): `ShapeBox.Box` and `TryGetBox` give a measured box** (a size, to its tolerance), where they
+    threw or gave nothing for an enclosure or unknown box. `IsKnown` is still only `Known`. **What a caller does:** one
+    that needs an exact box reads `IsKnown`; one that takes a size reads `Box` and, where `Kind` is `Measured`, says the
+    `Reason`; a `switch` on `Kind` adds `Measured`.
+  - Kerf's meshing defaults (`Renderer.DefaultMeshOptions`, `Mesher.EstimatedDeflection`) take a thousandth of a measured
+    box's diagonal, with `meshing.deflection-estimated` saying it was measured. The mesh writers judge a measured part by
+    its box, as an enclosure within their limit.
+- **In relative mode, a face whose box is open is asked a share of its mesh's extent** by the rule for faces meshed to no
+  area (decision 2799; the empty-faces review's SHOULD 1): it was asked a share of the whole space, about 1e99, so the
+  rule passed it whatever its mesh.
+- **Draw-lite's `meminfo h`, in a corpus case's own process, is the collector's own count of what survived its full
+  collection, where it was `GC.GetTotalMemory` read afterwards** (decision 2801). That read more than survived: on
+  macOS twice the growth, and on Windows some readings 8 to 10 kB high, which once let a kept box pass a leak check
+  (`DrawCaseProcessTests.A_cycle_that_holds_on_to_what_it_made_fails`). `checktrend` and the 1 kB resolution are
+  unchanged, and the OCCT cases that read the heap pass as before. Draw-lite only: no public API changes.
+- **A closed mesh is a solid Kerf's Booleans cut and join, and its measures are exact for its triangles** (Swarf's
+  request 38; decisions 2802 to 2807). New: `TriangleMesh.ToSolid(MeshSolidOptions?)`, a `Result<Shape>`: the solid (a
+  compound for several pieces, a piece inside another its cavity) of flat faces, the triangles in one plane to within
+  `TriangleMesh.PlanarTolerance` (2^-22 of the mesh's size, at least 1e-7; for an STL at least 2^-22 of its largest
+  coordinate, as its corners are single precision) merged into one face, its edges shared
+  by index so nothing is sewn, its vertices' and edges' tolerances holding how far they are off their faces' planes, and
+  checked valid and of the mesh's volume before it is returned. `MeshSolidOptions { PlanarTolerance, MemoryLimit }`
+  (a gibibyte by default, about 500,000 faces). New: `TriangleMesh.Area`, `TriangleMesh.Bounds` (the points' box,
+  exactly) and `TriangleMesh.Measure(Dimension)`, area or volume with centre and inertia in closed form, and
+  `MassProperties.Error`, the bound on a mesh measure's rounding (null for an integrated one). New: `TriangleMesh.Of(Shape)`,
+  the triangles of a shape of mesh-only faces (null for any other). New codes, `MeshDiagnostics`: errors `mesh.open`,
+  `mesh.non-manifold`, `mesh.non-orientable`, `mesh.degenerate`, `mesh.self-intersecting` (checked exactly, every
+  time), `mesh.nested` (a piece inside another facing the same way) and `mesh.limit-exceeded`; warnings `mesh.flipped`
+  and `mesh.inside-out`, the triangles turned round to face out, and `mesh.faces-merged`, saying the planar tolerance
+  where a merged face's tolerance is past 1e-7. A compound holding a mesh beside other shapes measures it by its
+  triangles. **A behaviour change:** a mesh-only face's (an STL's) `IntegrateVolume`, `IntegrateArea`, `MassProperties` and
+  `Measure` read its triangles: its volume is the one they enclose, or a failure (`mesh.open`, …) where they enclose
+  none; its area the triangles'; and `BoundingBox` reads the triangles whether asked to or not.
+- **A mesh anywhere in a shape is measured, bounded and cut by its triangles** (decision 2808). New: `MeshParts.Of(shape)`
+  (`Mesh`, `Rest`, `Problem`, `HasMesh`, `ToSolid()`), the one resolver every measure, box and Boolean asks: an STL
+  beside a part in a compound, one compound down, or a mesh split over several faces counts by its triangles, its box
+  joins the rest's, and a Boolean takes it as its solid or fails with its own code. New error `mesh.mixed`
+  (`MeshParts.Mixed`): a shell or solid holding both faces of triangles and faces with surfaces. An STL's precision
+  floor is fixed when it is read, from the file's own coordinates, wherever it is placed after.
+- **Each closed mesh in a shape is a solid of its own, and every consumer takes a mesh as its solid** (decision 2809).
+  **Breaking:** `MeshParts.Mesh` is `MeshParts.Meshes`: each mesh-only face that closes alone, and one of those that
+  don't. Two closed meshes side by side measure and cut as two solids do. `Distance`, `ClassifyPoint` (a point inside a
+  mesh is `In`), `IsOnFace`, `Intersect` with a line and `ShapeProjections.Project` take a mesh as its solid, or fail with
+  its code. `Step.Write` writes a mesh as its solid, or fails with its code (it wrote an empty part); `Brep.Write` refuses
+  a mesh without its triangles; `ModelNode.ToShape` holds mesh parts as their faces (they were left out). A shell holding
+  a mesh face beside faces with surfaces has an area. New: `TriangleMesh.MakeSolid`, the solid with what merging did
+  (`MeshSolid`: `PlanarTolerance`, `LargestTolerance`, `RaisedFaces`); `MeshSolidOptions.MergeWarningThreshold` (0.001 by
+  default), past which `mesh.faces-merged` is given.
+- **Separate closed outward meshes are separate solids and their volumes sum; inward pieces are cavities of what they
+  meet** (decision 2810). A closed face facing in is gathered with every closed face whose box meets or touches its own,
+  so a cavity written as its own face or glTF primitive is the cavity of the mesh around it (a 10 mm box with a 4 mm
+  cavity: 936), one poking out is `mesh.self-intersecting` and one touching at a point `mesh.non-manifold`; a lone
+  inward mesh is turned round with its warning. A closed face facing out is never gathered.
+  New: `MeshParts.SolidOf(shape)`, the shape with its meshes made solids, kept for the same shape placed the same way, so
+  classifying, measuring the distance to or cutting the same shape again doesn't make its solid (or its classifier) again.
+  `ClassifyPoint` and `Intersect` with a line document the `ArithmeticException` they throw for a mesh that bounds no
+  solid.
+- **A mesh's pieces are shells in a containment tree** (decision 2811). All of a shape's mesh faces are one mesh of units
+  (each face that closes alone, and the faces open alone gathered), each unit one object; each closed piece a shell.
+  Shells of one object are checked against each other and nested as one object's (a piece inside another facing the
+  same way: `mesh.nested`); shells of different objects are judged together only where one faces in, so outward meshes
+  of different objects are separate solids whose volumes sum. Each shell's parent is the smallest shell holding it; its
+  facing should alternate with depth, and one facing the other way is turned round with `mesh.inside-out`. Each shell
+  merges at its own planar tolerance. `MeshParts.Meshes` holds one mesh of all the shape's mesh faces.
+- New warning `mesh.cavity-ambiguous` (`MeshDiagnostics.CavityAmbiguous`): a cavity inside several outward solids of
+  other objects at once, which overlap there, made the cavity of the smallest alone (decision 2811).
+- **A mesh file's triangles are a value of their own, `TriangleMesh`, and every mesh writer writes one exactly**
+  (Swarf's request 48; decision 2812). New: `TriangleMesh` (`Kerf.Meshing`), points in double precision and three point
+  indices a triangle, kept as given and in order: `new TriangleMesh(positions, corners)`, `Positions`, `Corners`,
+  `PointCount`, `TriangleCount`, `GetPoint(i)`, and `ToFace()`, a face holding the triangles with no surface, whose mesh
+  is those triangles on those points in that order; and `ShapeMesh.ToTriangleMesh()`, a shape's triangles on its shared
+  points (null for none). The constructor refuses no triangle, a buffer whose length isn't a multiple of three, a
+  coordinate that isn't finite, an index that isn't a point's and a triangle with two corners at one index
+  (`ArgumentException`, naming it). **Breaking:** `Stl.Read` and `Stl.ReadAsync` give a `Result<TriangleMesh>` (was
+  `ShapeMesh`); `Stl.Write` and `Stl.WriteAsync` take a `TriangleMesh`; `ModelNode.Mesh` is a `TriangleMesh` and
+  `ModelNode.Part` takes one; `ShapeMesh.TriangulatedShape` is gone, and a `ShapeMesh` always has its shape. A caller
+  writes `Stl.Write(mesh.ToTriangleMesh()!, stream)` for `Stl.Write(mesh, stream)` and `ModelNode.Part(mesh.ToTriangleMesh()!)`
+  for `ModelNode.Part(mesh)`, which write the same triangles as before (STL, 3MF and OBJ); takes `read.Value.ToFace()`
+  for `read.Value.TriangulatedShape`; reads `PointCount` and `Corners` for a read mesh's `NodeCount` and `Triangles`,
+  and its normals from `Mesher.Mesh(read.Value.ToFace())`. A glTF of a mesh part is one primitive on its points (it was a
+  primitive per face of a `ShapeMesh`); a part read from glTF is one `TriangleMesh` of its primitives, and one with no
+  triangles is an empty assembly.
+- **STL that can't be read is refused, naming the line, never read in part** (Swarf's request 50; decision 2813).
+  **Breaking:** text STL with a vertex line that isn't `vertex` and three numbers (a word, a decimal comma such as
+  `1,5`, a line cut short), a facet without its `outer loop`, `endloop` or `endfacet` (a fourth vertex among them), or
+  text ending inside a facet fails with `exchange.malformed` and its `line` value, from 1; binary data ending before
+  the triangles its header counts fails with the first missing `triangle`. Each was read as the triangles before it,
+  with success, and `vertex 10 20 1,5` as the corner (10, 20, 1). Blank lines between facets are now passed over.
+  New warning: `exchange.unterminated` (`Stl.Unterminated`), text ending without `endsolid`, its last `line`.
+- **A triangle the STL reader leaves out is said** (decision 2814). New warning: `exchange.triangles-dropped`
+  (`Stl.TrianglesDropped`), for triangles with two corners at one point, left out as before, its first `triangle` and
+  the `count`; glTF's reader gives it too, for a triangle with an index repeated. **A behaviour change:** such a read now
+  warns. A triangle with three corners in a line is kept, as before.
+- **A STEP length unit with an empty name is a unit** (Swarf's request 51; decision 2815). `CONVERSION_BASED_UNIT('', …)`
+  was left out of `ModelNode.FileUnits` and warned of as missing (`exchange.unit-missing`, "read as millimetres"),
+  though its lengths were converted by its factor, rightly. **A behaviour change:** it is in `FileUnits` as `""`, and
+  the new warning `exchange.unit-unnamed` (`Step.UnitUnnamed`) names its parts with its size as `millimetres`.
+- **No mesh writer writes a coordinate Kerf wouldn't read back** (decision 2816). **Breaking:** STL, 3MF, OBJ and glTF
+  writes fail with `exchange.out-of-range` (`Stl.OutOfRange`, with the mesh's `point` and the `limit`) for a coordinate
+  further than `Stl.MaxCoordinate` (1e9) from the origin in the file's unit; such a coordinate was written (as
+  `Infinity` past single precision), or threw from glTF's JSON writer. A caller with such a model moves or scales it.
+- **`TriangleMesh.Make(positions, corners)`**, a `Result<TriangleMesh>` for data that may be wrong (a file's): triangles
+  with a repeated index or two corners of equal numbers are left out with `exchange.triangles-dropped`; a coordinate
+  that isn't finite or is past the limit, or a corner that isn't a point's, fails with the readers' codes.
+- **More of what the STL and glTF readers pass over is said** (decision 2816). New warnings: `exchange.trailing-data`
+  (`Stl.TrailingData`), bytes after a binary header's triangles that aren't another binary file (a count one short
+  among them, whose last triangle isn't read); `exchange.primitive-skipped` (`Gltf.PrimitiveSkipped`), a glTF primitive
+  of points or lines; `exchange.extension-ignored` (`Gltf.ExtensionIgnored`). `exchange.unit-unnamed` is one warning
+  for each size of unnamed unit. **Breaking:** text STL cut after `endloop` fails with its `line`; a binary header
+  counting none over triangles fails; STL past the limits fails with `exchange.limit-exceeded` (was
+  `exchange.malformed`). `-0` and `0` are one point, and a Ctrl-Z after `endsolid` ends the text.
+- **Fixed, a behaviour change: offsets and thickenings of moved or turned pointed cones, hemispheres and spheres are built,
+  and exactly** (decision 2817). They were refused with `offset.bad-normals` ("A face's normal is undefined somewhere."),
+  as OCCT's check of the input read each face's surface without its location; where the same shape unmoved built, it now
+  builds moved the same. Mending that found three silent wrong answers, now fixed: a moved cone's offset met its apex
+  where the unmoved cone's is (a valid solid of the wrong volume, `Solid.Cone(10, 0, 20)` moved and offset by −1 with
+  mitred joins: 1221.59 for 1233.38); the round join's sphere at a whole cone's tip was turned by rounding wherever the
+  cone's axis isn't along z (failing, or a valid solid of the wrong volume, 1664.08 for 1665.55, with or without a
+  location); and a face placed by a reflection came out inside out. **Results change:** an offset or thickening of a
+  moved, turned or tilted cone or sphere that failed now succeeds, and a tilted cone's round-joined tip that came out
+  wrong now comes out right.
+- **Fixed, a behaviour change: a shape placed by a reflection** (a mirroring `Placement` given to `Moved` or `Located`,
+  its own or a compound's part's) **is offset as its mirror image** by `Offset`, `Thicken`, `ThickSolid` and `Hollow`,
+  as `ShapeTransforms.Mirrored` would make it, with its history and the faces a diagnostic names its own (decision
+  2817). It came out inside out (−2.3e102) or wrong. A face on its own placed so is thickened as that face mirrored on
+  its own. **Breaking:** a face placed by a reflection inside a shell or solid (its own placement, as `Shell.Create` of
+  such faces makes) is refused with `input.invalid`, naming it. **What a caller does:** mirror the faces or the shell
+  with `ShapeTransforms.Mirrored` before building the shell.
+- **Changed: a pointed cone's side thickened towards its axis is built, where it was refused** (decision 2818, amending
+  2582). Split in two halves along the cone, as outwards (decision 2709), the thickening is the cone carried down its
+  axis by the thickness over the sine of its half-angle (1168.6218053 for `Cone(10, 0, 20)` thickened by −2), with either
+  join, checked as any thickening is; part of a turn is its part of that (half a cone's side by −2: 584.3109027). A
+  thickening is the solid bounded by the face, its offset and the strips joining their edges, not every point its
+  normals sweep (the owner's ruling): near the tip the normals cross the axis. Past the thickness where the wide end's
+  rim reaches the axis (its radius over the cosine of the half-angle) it is refused with `offset.too-large`, saying the
+  most that fits and carrying it as a `DiagnosticValue.Bound`; where the halves fail, with `offset.cone-apex`, naming
+  the face, with no size. **What a caller does:** nothing; a caller that relied on the refusal gets the solid.
+- **Fixed: a face whose normal points towards the axis of a cone it comes to was offset the wrong way at the apex**
+  (decision 2819). OCCT's offset took a positive offset as away from every cone's axis, whatever the face's normal, so
+  a shell or solid turned round or mirrored, a solid with a drill-pointed hole, or a solid turned inside out, offset or
+  thickened with round joins, came out the mitred solid or otherwise wrong, nothing said: `Solid.Cone(10, 0, 20)`'s
+  closed shell turned round and thickened by −2, 2579.50 for 2573.77; two half-cone faces sewn into a shell and
+  thickened by 2, 1671.28 for 1665.55; a cylinder with a drill-pointed hole offset by 0.3, 3480.52174 for 3480.52241.
+  Each face is now offset the way its own normal points, in any shell or solid: a shape turned round gives the same
+  solid as the shape thickened the other way, and a pointed hole shrunk with round joins gets its spherical tip. Where
+  such an offset can't be built (a pointed hole grown, or offset with mitred joins, where the hole's cone was made tip
+  down; a cone made as a surface of revolution, towards its axis) it fails, as before or where it was wrong. **What a
+  caller does:** nothing; results that were wrong are right or fail.
+- **Fixed: a face that comes to a point on its axis other than a cone's apex (a surface of revolution's pole, a loft to a
+  point) was offset the wrong way there, or cut short of the axis** (decision 2819, review 3). Its way at the point is
+  now read at the point itself, from the limit of the face's normal there; a crater whose meridian rises from its apex and
+  then falls (a revolved Bezier (0, 10), (3, 13), (10, 0) offset by 0.3 with round joins: 1894.5747 for 1894.5776,
+  nothing said) is now refused, and the same crater turned inside out is exact again. Where the way can't be read soundly
+  (the face turns over within the offset's reach of the point, leaves it along its axis, or has no single normal there)
+  `Offset`, `ThickSolid`, `Hollow` and `Thicken` fail with `offset.cone-apex`, naming the face and where its point is,
+  rather than guess. Where such a face's offset is cut at the axis, it is cut where the offset meets the axis, not where
+  the tangent at the point does (a loft of a point and four circles offset by 0.3, round: 1910.98965 for 1910.98963; it
+  was 1910.98383 with faces crossing). The check for faces crossing (decision 2817) now covers every face whose offset
+  is cut at a point it comes to, not only cones; its failure there reads "… its faces cross each other near a point a
+  face comes to.".
+  **Results change:** such offsets that were wrong are right or fail; a few that built may now fail with
+  `offset.cone-apex`. **What a caller does:** nothing; a refusal names the face, which can be offset in parts or made
+  with its point's region rounded.
+- **Changed, a behaviour change: an offset or thickening across a point other than a cone's apex is built only where that
+  point is provably round** (decision 2819, review 4). OCCT caps or cuts such a point (a surface of revolution's pole, a
+  loft to a point) as if its offset were a circle about the axis there, and offsets the face near it as it is: a ruled
+  loft of a point and a 10 × 6 ellipse offset by 0.3 with round joins came out 1487.0831 for 1487.0102, an oblique cone
+  and a revolved rational meridian with a weight near nought likewise, and a tip flaring outwards more tightly than the
+  offset kept a fold, all valid, nothing said, and several refused before. `Offset`, `ThickSolid`, `Hollow` and `Thicken`
+  now build across such a point only where the face is a cone, a surface of revolution about an axis through the point,
+  or a B-spline or Bézier surface whose normals round the point all make one angle with an axis through it (a loft of
+  coaxial circles), and, where the offset goes away from that axis, where the face bends nowhere across it more tightly
+  than the offset (read at 64 points across, halving where the tangent turns by more than 0.02 rad between two of them:
+  an S-shaped dimple narrower than that spacing can be missed, as decision 2580's sampling can miss one elsewhere).
+  The rest fail with `offset.cone-apex` before the offset runs, naming the face: "… a face comes to a
+  point at (x, y, z) that isn't round enough for an offset across it …". **Results change:** such offsets that were wrong
+  fail; a few that were right fail too (a tip bending more tightly than the offset, whose fold the round join's cap
+  swallowed). **What a caller does:** make the thick shape as one shape less another, or round or cut off the point first.
+- **Fixed: a mitred offset or thickening across a point other than a cone's apex, where the offset goes away from the
+  axis, could be a valid solid whose faces cross** (decision 2819, review 4): a loft of a point and coaxial circles offset
+  by 0.3 came out 1767.06, faces crossing, on the base too. It is checked for faces crossing, as the other way is, and
+  fails with `result.invalid`, carrying what was made. A thick solid's or hollow's openings, which aren't offset, are no
+  longer checked so. **What a caller does:** nothing.
+- **Changed: where an offset across a point is cut at the axis, every part of the cut lands on the face's side of the
+  axis** (decision 2819, review 4), with the vertex there covering it. OCCT's check of that cut face for crossing itself
+  still turns on rounding there: a loft crater's offset, exact, is refused in some placements and not others (moved, moved
+  far from the origin, scaled by 1000), loud, never wrong.
+- **Fixed: the history of `Offset`, and of `ThickSolid` with no openings, of a shape placed by a reflection named faces
+  that weren't in the result** (decision 2817): every face was recorded as modified into its mirror copy. It now answers
+  as the mirror image's history does. **What a caller does:** nothing.
+- **Fixed: a pointed cone's side thickened towards its axis by exactly the most that fits failed** (decision 2818),
+  with `offset.cone-apex`, where a billionth either side built: within the face's tolerance of the limit it builds.
+- **Fixed: an offset of a solid with a cone's apex could be a valid solid whose faces cross** (decision 2817). A rounded
+  taper (Kerf.Modeling's) offset whole with mitred joins came out 0.4% too big, its offset cones running on past the
+  floor, and every check passed it; its shell thickened by 0.3 came out 148.82 for 145.95. `Offset`, `ThickSolid`,
+  `Hollow` and `Thicken` of a shape with a cone closed at its apex now check the faces near the cone's offset for faces
+  that cross, failing with `result.invalid` and carrying what was made. **What a caller does:**
+  nothing; a result that was wrong now fails.
+- **Booleans of spheres crossing near their poles are right** (decision 2820; OCCT #1766). Two spheres of radius 100,
+  1e-3 to 1e-5 apart along x: the cut was refused (decision 2952) and the common and fuse right only to a tolerance grown
+  5000 times; along y every Boolean was refused or, at 1e-4 and 1e-5, the common was the whole first sphere; along
+  (1, 1, 0) the common was the whole first sphere, passed because a vertex grew to 1.2e-3. The poles and seam of a sphere
+  are only where its parameters close, and near the crossing of near-coincident surfaces they lay on the other surface
+  within its tolerance, which OCCT took as part of the section. Such a Boolean, wrong, invalid, or right only to a
+  tolerance (an edge's or a vertex's) grown past ten times its inputs', where a pole lies on the other input within ten
+  tolerances, is now made again with those spheres turned (the same solids, their poles and
+  seam away from the crossing): right to the crescent's closed form, along x, y, (1, 1, 0) and posed, for whole spheres,
+  caps and spheres cut by a plane, with the new warning `boolean.spheres-turned`
+  (`BooleanOperations.BuiltWithSpheresTurned`) and the history from the inputs as given. `BooleanOperations.Turned` (new)
+  does it for a result a caller made and checked itself. **What a caller sees:** the result's spherical faces lie on the
+  turned spheres, so their seams and poles move: an edge on them may come back split where a new seam crosses it, and the
+  old seams and poles are removed in the history. A result the check passes as made is returned untouched: ordinary
+  Booleans, a ball inscribed in a box or a filleted box with its box among them, are made as before, at the same cost.
+- **A Boolean's claim that one input lies inside the other, or that the inputs barely overlap, is judged by the inputs'
+  tolerances where it's tested** (decision 2822): a retry's grown tolerance or fuzzy value, or one loose vertex far away,
+  no longer excuses it, and near-coincident inputs are asked more finely. A filleted box moved 1e-5 along its diagonal,
+  whose common was the whole box, a ball on its corner patch moved 1e-5 out, cut to nothing, and a common of two spheres a
+  hair apart that was a sliver of 9e-10 are now refused or made right.
+- **A result whose edges' tolerance the Boolean grew past a tenth of its size is refused** (decision 2821): a hemisphere fused
+  with its copy 1e-4 along (1, 1, 1) succeeded with edges at 199, a third of it missing; a ball cut off a box's face 5e-6
+  from it, right by volume with edges at two thirds of its size, took a hole that removed nothing. Each is made again or
+  refused.
+- **A Boolean's simplification never moves a valid result's boundary on near-coincident spheres** (decision 2823): where
+  merging faces on a sphere made turned, or near-coincident with another of the shape's spheres, would, the result is returned as made, with the new warning `boolean.not-simplified`
+  (`BooleanOperations.NotSimplified`); a cap fused with its copy 1e-3 along y was simplified 1.46 short. **Breaking,
+  narrowly:** `HealingOperations.Unify` that would so move a shape's boundary fails `healing.unify-failed`, with what it
+  made for `TryGetInvalid`. Other merges are not measured, and cost what they did.
+- **A Boolean that ran for hours ends** (decision 2824): a hemisphere fused with its copy 1e-4 along (1, 1, 0) stepped
+  the face classifier through 1.7e9 periods of its sphere, past any cancellation; it is now refused in 16 s, and the
+  Boolean builder and the solid classifier look at the cancellation more often.
+- **Breaking: `OffsetOptions.Mode`, `OffsetOptions.SelfIntersection` and the public enum `Kerf.Offsets.OffsetMode` are
+  removed, as nothing but the skin was ever built** (decision 2825; the owner's "wrong must be loud"). OCCT's offset
+  takes a mode and a flag to remove self-intersections and uses neither, so asking for a pipe (`OffsetMode.Pipe`), both
+  sides (`OffsetMode.RectoVerso`) or self-intersections removed gave the skin offset, with success and no diagnostic, on
+  every path that takes `OffsetOptions`: `Offset`, `ThickSolid`, `Hollow` and `Thicken`. **What a caller does:** delete
+  `Mode = OffsetMode.Skin` and `SelfIntersection = false` where they are set, which changes nothing; code that set
+  `Mode = OffsetMode.Pipe` or `OffsetMode.RectoVerso`, or `SelfIntersection = true`, was given the skin offset and kept
+  no self-intersection out, and now doesn't compile, so it can be changed to ask for what is built. For both sides of a
+  face or shell, thicken it each way (`Thicken(t)` and `Thicken(-t)`) and fuse the two, as Kerf.Modeling's
+  `ThickenOptions.Both` does. Results are unchanged. `OffsetMode` is internal to the engine again
+  (`Kerf.Engine.Offsets`), keeping OCCT's signatures. Kerf.Modeling never set anything but the skin, and its public API
+  doesn't change.
+- **An offset or shell of a solid is refused as too large only where a box that encloses it reaches past its input's**
+  (decision 2826). The size check read loose boxes, which bound a face by its surface's poles: an inward shell of a
+  solid turned from a spline, whose inner wall the offset makes a B-spline of three rational arcs about the axis, has a
+  loose box twice its radius out on one side, so a right shell was refused `result.invalid` ("it reaches … past its
+  input's box and more"): build123d's tea cup's bowl shelled 3 inwards, and other spline bowls shelled open at one or
+  both ends. The loose boxes are still read first; where they fail, each face of the result past the limit is bounded
+  again by its control hull, split by knot insertion until it fits (B-spline surfaces, surfaces of revolution of a
+  B-spline or Bézier, planes by their edges, and offsets of these), and the result is refused where that enclosure reaches past the input's tight box
+  grown by a hundredth of its diagonal. **What a caller sees:** those shells build, within 2.4e-8 of an independent
+  figure; a refusal reads "it reaches past its input's box grown by" the allowance. The public API is unchanged.
+- **Breaking: `IsOnFace` returns `Result<bool>`, a failure with `measurement.classification-unknown` where the
+  classifier can't decide the point** (decision 2837; batch A1 of the 0.10 API review), naming the point and why, where
+  it threw an `ArithmeticException` whose `Diagnostic.FromException` was that code. **What a caller does:** read the
+  result (`shape.IsOnFace(p).TryGetValue(out bool on)`); `.Value` where the point is known not to graze a B-spline face.
+- **The public API records (`docs/api/public-api.txt` and the modelling and sketching layers') print generic
+  constraints, tuple element names and a type parameter's nullability exactly** (decision 2838): `Result<T>.Value` is
+  `T`, not `T?`, as its annotation says. No API changed with it.
+- **Set `TieredCompilationQuickJitForLoops` to false in your own program until .NET fixes its JIT** (decision 2844).
+  .NET 10.0.11's JIT on arm64 (Apple silicon, found on macOS) miscompiles a method swapped for optimised code part way
+  through a long loop (on-stack replacement): a struct whose last field is a `Vector3` is stored with a 16-byte store
+  that overwrites the local beside it, so a value read afterwards is wrong, with no error. It was found in Swarf's code
+  and reproduced in 70 lines with neither Swarf nor Kerf (`kernel/tools/jit-osr-repro`, with the disassembly and a bug
+  report ready for dotnet/runtime). Kerf's own code holds `System.Numerics` vectors only in its renderer (`Drawing`'s `Renderer` and `Png`), and its tests
+  give the same outcome for every one of 17,180 tests in eight projects with the setting and without it, on this Mac; but the fault's cause in the JIT isn't known to be confined to `Vector3`, so a program that runs Kerf on arm64
+  should set, in its project, `<TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>`
+  (or `System.Runtime.TieredCompilation.QuickJitForLoops` false in its `runtimeconfig.json`): methods with loops are then
+  compiled optimised from their first call, with no on-stack replacement. A library can't set it for its callers, so
+  Kerf's packages don't; Kerf's test, benchmark and sample projects now do. It costs some start-up (unit 11C measured
+  opening Bento's examples 597 ms against 512, performance.md). `DOTNET_TC_OnStackReplacement=0` also avoids it, but only in the
+  environment. WebAssembly (Mono, no tiered JIT) is not affected. The kernel README's "Runtime settings for a host" says
+  the same.
+- **A face's box holds the face across the seam of a periodic B-spline surface** (decision 2846; the owner's "wrong must
+  be loud"). A face whose range crosses the seam (u from −0.5 to 0.5 on a surface periodic over [0, 8], kept as
+  [7.5, 8.5]) or lies past the stored period was bounded by a grid of samples, which the surface bulges past: a
+  rational one's box fell 0.015 short of a face 5 across. Such a range is now bounded by the hull of the poles acting
+  over it, read by whole periods. The loose box feeds the distance between shapes' pruning, the Booleans and the offset
+  size check, so each could have missed what lay outside it. **What a caller sees:** `BoundingBox()` of such a face
+  holds it; boxes inside the period are unchanged.
+- **A face on part of a Bézier surface is bounded by the hull of that part's own poles** (decision 2847), where it was
+  a grid of samples that could miss the surface's extreme between them. Its box can be a little larger than before,
+  and now holds it.
+- **The offset size check refines a face across the seam of a periodic B-spline surface** (decision 2849), from the
+  two parts of its range either side of the seam, where it kept the loose box and could refuse a right result.
+- **The optimal box of a face on an offset of a ruled B-spline or Bézier surface is no longer the box of its edges**
+  (decision 2850): the offset bulges past them (by 0.17 in one case). It is bounded as other curved faces are.
+- **Known gaps:** a trimmed curved face's optimal box (`BoundingBox(optimal: true)`) can still fall short of the face
+  where it is cut back to the box of the face's edges (decision 2848), and an optimal box's numerical search can fall
+  short at extreme weights (decision 2851). Both are OCCT's behaviour, kept until unit K-40b makes the optimal box
+  enclosing and tight.
+- **A periodic B-spline's box over a range too many periods from its stored one to move exactly is the hull of every
+  pole** (decision 2846): it holds the surface, where moving the range could round its way to the wrong poles. A
+  range inside the stored period is read there, however large its parameters.
+- **A distance's allowance is what its searches proved, for every pair, not a thousandth of the distance** (decisions 2852
+  to 2854, before 1.0): each search over a pair of faces or edges now reports the least bound it proved, and
+  `DistanceResult.Allowance` is read from it; a search settled to the share divides its nearest boxes on, to the
+  tolerance, within a small budget. A whole sphere against a face, a point against a spline edge (now searched along
+  the edge) and two skew circles (now searched) are credited too. Before, only pairs beside a thread's faces were
+  (decision 2752); every other searched pair kept up to a thousandth of its distance. Values, solutions and warnings
+  are unchanged; allowances only shrink. The share stays where a search shows no bound: where the other shape is a cone
+  and the search runs along a core (its bound there is first order), the floor stays near the share.
+- A credited allowance comes only from a search that proved its pair (decision 2856): a whole sphere's closed form
+  that couldn't settle, combined with another search, no longer lends its unproved figure; and a search no longer
+  leans on the distance found so far to take a box as outside a trimmed face, which it now reads from the face's
+  pcurves. Values and warnings are unchanged.
+- A trimmed face is taken as outside a box only where its pcurves' boxes are proved (as the bounds code itself says of each
+  box: closed forms and poles' hulls, not samples); a face with any other kind of pcurve is divided by its bounds instead (decision
+  2857).
+- **Breaking: a piece of a periodic curve or surface too short to resolve is refused, not made whole** (decision 2859).
+  `Edge.FromCurve`, `Edge.Arc` and `Face.FromSurface` took a range on a periodic curve or surface spanning less than
+  `Tolerances.Parametric` (1e-9) of its parameter for the whole period, as OCCT does, so 5e-10 of a circle was the whole
+  circle, with nothing said. They now fail with `construction.piece-too-short` (`ShapeFactory.PieceTooShort`, new). The span
+  is judged as asked, before it is brought into the period: the same parameter twice is the whole curve, as is a turn or
+  more, even one over by rounding; a piece just short of the whole turn was and is that piece; curves that
+  aren't periodic are unchanged. A trimmed curve or surface keeps the span it was asked for where bringing large
+  parameters into the period widened it to a whole period (3.5e-10 at 1e5·2π was the whole circle). `Step.Read` of a
+  file with such an edge succeeds with the warning `construction.piece-too-short` naming it, the edge as the file gives
+  it.
+  **What a caller does:** nothing, unless it asked for pieces that short, which it now gets refused rather than whole.
+- **Breaking: a mesh further from its surface than its deflection says so, whatever the surface** (decisions 2860,
+  2868, 2869). Only spheres and tori were measured, so a B-spline extrusion meshed at 0.001 came out 0.0107 off (10.7
+  times), a spline revolved at 0.01 1.037 times, a duct loft at 0.01 1.027 times, with no warning. Every face's mesh is
+  now bounded once made: a plane's, a sphere's and a cylinder's triangles exactly, a cone's in closed form, any other
+  surface's by its points' distances on a grid over each triangle plus the interpolation's error from the surface's
+  second derivatives (in closed form on a torus, from the poles on B-splines, Béziers and their extrusions and
+  revolutions, and sampled and doubled elsewhere, an offset surface among them, which the warning says isn't proven),
+  and `meshing.deflection-exceeded` names the faces whose bound is past their deflection. New: the warning's values
+  `largest` (the bound), `measured` (the furthest point measured) and `tolerance` (the deflection that face was kept to);
+  its message gives the bound and the point, the point's distance exactly, as at least, or from its foot only, and a
+  face "is" further only where a point is proven past its deflection, otherwise "may be". A guard's own figure for a
+  sphere or a torus is no longer said: it was the mesh's before the guard's last pass. Meshes are the same, triangle for triangle. **What a caller does:** expect
+  the warning on faces of any kind, and more faces in it (data/occ's Bottom at a relative 0.005: thirteen, where three
+  tori were); a figure can rise where the bound finds a triangle further than a guard's points did (a fillet torus 1.005
+  to about 1.02 times). Meshing takes longer: see decision 2868.
+- **Breaking: a 2D offset that is near its distance, not exact, says so** (decision 2861). New: `OffsetOperations.Approximate`
+  (`offset.approximate`), a warning from `Offset2D` where a polyline stood in for an edge (not a line or a circle) bending
+  tighter than the distance on the side offset to (decision 1980): Liberation Sans's S offset by 0.705 is 7e-4 off.
+  Its values: `largest`, the furthest a point of the offset was measured from its distance, `distance` and `deflection`
+  (the polyline's: a thousandth of the distance, or a hundredth where that failed). The offset is the same. **What a
+  caller does:** a caller that treated any warning as a problem, or showed none, now meets this one on text offset
+  outwards and ellipses offset inwards.
+- **Breaking: `Sweeps.Loft` fails, with the new `Sweeps.LoftFolds` (`construction.loft-folds`), where its surface folds
+  back on itself** (decision 2862). A closed loft of three squares 9 wide at 120° on a radius of 30 was returned valid,
+  holding 4,294.75 where its sections hold about 13,258. The check (`LoftOptions.CheckResult`, on by default) now samples
+  each free-form face for normals that turn over, before validity and volume; the failure names the face and a point and
+  carries the loft (`TryGetInvalid`). **What a caller does:** read the code; more sections, a ruled loft or sections
+  turned alike may build such a loft. `CheckResult = false` builds it unchecked, as before. A checked loft takes up to
+  about 1.75 times as long (closed lofts the most).
+- **Breaking: `Sweeps.Sweep` fails, with the new `Sweeps.SweepFolds` (`construction.sweep-folds`), where its surface folds
+  back on itself or crosses itself, or a solid's volume comes out below nothing** (decision 2866). A circle of radius 4.5
+  swept round a bend of radius 3 was returned valid, of exactly the Pappus volume, passing through its own axis. The
+  loft's check finds crossings and folds within short knot spans too, and refuses a solid of negative volume: a closed
+  ring of five hexagons was valid at -2,670. **What a caller does:** read the code; a smaller profile or a gentler bend
+  may build the sweep. `CheckResult = false` builds it unchecked. A checked loft through crossing wires now fails with
+  `construction.loft-folds` where it failed with `result.invalid`, carrying the loft as before.
+- **Breaking: `Face.Chamfer2D` refuses a chamfer longer than its edge with `fillet.too-large`, checked or not**
+  (decision 2867), before it's built, naming the edge, with the most each chamfer could take of it as `limit`, where it built a valid face of the wrong shape (a 10
+  by 2 rectangle chamfered 2.5 at both corners of a short side kept its area of 20) or failed with an internal error.
+- **`Fillet2D` and `Chamfer2D` fail in plain words** (decision 2881). Each failure says what was asked, why it can't be
+  done and which corner, by its point ("A fillet of radius 50 doesn't fit the corner at (10, 0, 3): nothing of that size
+  touches both of its edges within their lengths, so the size is too large for them…"), where it said only "The edges
+  at the corner are tangent." or, for a status without a message, its OCCT name ("The corner couldn't be built
+  (FirstEdgeDegenerated)."). The codes a caller can meet are unchanged (`fillet.not-planar`, `fillet.computation-error`,
+  `fillet.connexion-error`, `fillet.tangency-error`, `fillet.not-authorized`) and now listed one by one in
+  diagnostics.md; the statuses these operations aren't expected to meet fail with `fillet.failed`, where each had a code
+  of its own. **What a caller does:** nothing, unless it matched on the messages' words, or on a code it can't meet.
+- **`FeatureOperations.Draft` fails in plain words** (decision 2883): "The draft failed (EdgeRecomputation).", OCCT's
+  status name, met when a face is drafted so far that it reaches the face across from it, now says that the edge where a
+  drafted face meets its neighbour couldn't be computed, what most often causes it, and that a smaller angle or a neutral
+  plane about which the faces are drafted less far may build. The code, `draft.face-failed`, is unchanged.
+- **`Fillet2D` and `Chamfer2D` refuse a size too small to build** (decision 2884), with `fillet.too-small`
+  (`FilletOperations.TooSmall`, new), naming the corner by its point and, where one was built, a size shown to build
+  there. The result is built and checked: an edge it makes or cuts back shorter than the tolerance (1e-7) is too small,
+  as is OCCT's builder failing at the corner, or an invalid face, where a larger size then builds there. A fillet of
+  1e-9 on a square's corner failed with `engine.not-done` ("command not done"); one of 1e-12 was built with an arc
+  shorter than the tolerance; a chamfer of 1e-10 made an invalid face, and at sharp corners a chamfer whose distances
+  were above the tolerance was built with its own edge below it. `Chamfer2D` at a closed edge's seam now fails with
+  `fillet.connexion-error`, as `Fillet2D` does, where it threw `ArgumentException`.
+- **`Fillet2D` at a closed edge's seam says it isn't a corner** (decision 2884): a disc's vertex failed with
+  `fillet.computation-error` saying the radius was too large; it now fails with `fillet.connexion-error`, saying the
+  vertex is a closed edge's seam. `fillet.computation-error`'s message no longer says as a fact that the size is too
+  large, only that it may be, and a chamfer's says what a chamfer couldn't do.
+- **`Fillet2D` and `Chamfer2D` say when a size all but uses an edge up** (decision 2884, round 4): a fillet of 0.99999999
+  at both ends of a 10 by 2 rectangle's short side, or of 9.99999995 at a 10 square's corner, failed with
+  `result.invalid`, "Unorientable shape (and 1 more kind of fault)". It now fails with `fillet.leaves-sliver` (new),
+  naming the edge and how much would be left, the invalid face still carried; a cut-back edge under the tolerance is
+  refused the same way. A size is called too small only where a larger one was shown to build; `engine.fault` is never
+  taken as one.
+- **A 2D chamfer past its edge by less than the tolerance says it overruns it** (decision 2884, round 5): it was said to
+  "leave only" some of the edge. `FilletOperations.LeavesSliver` (`fillet.leaves-sliver`) is public, and its amounts are
+  printed to six figures.
+- **How much of an edge a 2D fillet or chamfer leaves, or overruns, is measured along it** (decision 2884, round 6): on
+  an arc edge the straight line from the corner was used, so a semicircle chamfered from both ends all but to its middle
+  was said to leave 1.57 of its 15.7. A chamfer within the tolerance of using an edge up is now refused before it is
+  built. New: `Edge.LengthAlong(from, point)` (`MeasureOperations`), how far along an edge's curve a point lies.
+- **`Fillet2D` and `Chamfer2D` no longer pass OCCT's "command not done" to the caller** (decision 2884, round 7): a
+  failure of OCCT's builder that isn't judged too small or a sliver is `fillet.failed`, naming the corner and what was
+  asked, saying the builder failed there without saying why; a fault's own diagnostic follows it.
+- **A fault in the 2D fillet and chamfer builder is said to be one** (decision 2884, round 8): the plain `fillet.failed`
+  says the builder failed through a fault in the kernel (a bug), its own diagnostic following.
+- **A fault met while a 2D fillet or chamfer tries a larger size is reported as that** (decision 2884, round 9): the
+  asked size's own failure first, then a notice of what was being tried and where, then the fault; it was reported as
+  the asked size's own. A bug in reading an invalid face for a sliver is reported, where it was taken as no sliver.
+- **The notice of a fault met after the size asked has its own code, `fillet.interrupted`** (`FilletOperations.FaultInterrupted`,
+  decision 2884, round 10), the fault's `engine.fault` entries after it, so a fault is counted once; the asked size's own
+  failure names no corner where nothing showed one. New: `Diagnostic.IsKernelBug(Exception)`, for layers over the kernel,
+  the kernel's one list of the exceptions that are bugs in the port.
+- **A STEP read is bounded by what the data makes it do, and hears Cancel throughout** (decisions 2885 to 2892, Swarf's
+  request 70). Data of a few kilobytes placing a shared assembly in a shared assembly many deep (52 KB, 11 million
+  nodes: 6.5 s and 4 GB; 25 KB of mapped items: 154 s and 14 GB) is refused in about 0.25 s and 3 MB, however its
+  records are spelt (short names, subtypes of `MAPPED_ITEM`, padded entity numbers), as Kerf counts the nodes of the
+  model it will build, over the shared structure, before building any. **`ReadLimits.MaxNodes` now bounds STEP too** (it
+  was glTF's alone), 1,000,000 by default: the model's nodes, each shared assembly or part counted at every place it is
+  placed; past it, `exchange.limit-exceeded` with the `count` and the `limit`. **New: `ReadLimits.MaxExpandedShapes`**,
+  2,000,000 by default: the sub-shapes a read copies to give a mapped item or a placement a scale (each counted at every
+  place it is used), counted before each copy; past it, the same failure (28 KB of scaled mapped items made 100,000
+  boxes in 20 s and 7.5 GB; now refused at 2.6 s). Data past Kerf's own guards on a shape during the read (a compound
+  whose walk would visit more than 100,000,000 shapes, compounds nested more than 64 deep), which read as "Nothing was
+  read or written" or as a near-empty model (a part placed 100,000 times gave one node), is refused whole the same way,
+  with what was counted and the limit, which no option raises. Files within the limits read as before to the bit (OCCT's
+  336 STEP test files compared, every coordinate), faster where they share: a million-node assembly reads in 0.25 s and
+  3 MB, not 1 s and 359 MB, and products given one shared representation read it once (6.2 s and 3.5 GB for six of them
+  on 111,111 mapped boxes, now 0.24 s). Cancel is heard where it waited seconds: within 25 ms at nearly every point
+  measured, and within 0.21 s at worst (the end of a copy of 1.7 million sub-shapes, and once in a 22 MB file's
+  loading). **Breaking:** a STEP model of more than a million nodes, which was read, is refused: a caller reading larger
+  assemblies raises `MaxNodes`; and the model holds one node for a shared assembly or part, in every place it is placed
+  (the same in value; `ReferenceEquals` of two placings' children is now true, and, as `ModelNode` is a record whose
+  children compare by identity, so is `Equals` of two subtrees equal in value reached through a shared product), so a
+  caller that kept something by node identity, or in a `HashSet<ModelNode>` or through `Distinct()`, keys it by path
+  instead.
+- **`Step.Read` no longer throws on damaged data** (decision 2889): a colour, name, validation property or layer whose
+  records refer to one missing, of the wrong kind or in a ring (about 1 in 50 of Swarf's mutations of OCCT's files threw
+  a `NullReferenceException`, and an overriding style overriding itself overflowed the stack and ended the process) is
+  passed over and named in `exchange.entity-skipped` (a record of an external file by its number in that file and the
+  file's name), and the shapes are read; any other fault of the reader's own is a failed `Result` with `engine.fault`,
+  never an exception.
+- **Changed, a behaviour change: a mitred offset of a curved face is the straight mitre** (decision 2893, the owner's decision
+  9). `Offset`, `ThickSolid`, `Hollow` and `Thicken` with `JoinKind.Intersection` carry each face on along its tangent past
+  its edge until it meets its neighbour's offset, as flat faces are mitred; OCCT carried it on round its own curve. **Results
+  change:** every mitred offset or thick solid of a curved face whose offset is carried on past an edge where it parts from
+  its neighbour moves, by up to a few parts in a thousand: the revolved ogive (0, 10), (6, 6), (10, 0) offset +1 is
+  2221.4875532 (was 2221.1773625), a hemisphere of radius 10 on its flat +1 is 3167.7725924 (was 3166.7253948: the band
+  below its equator is now a straight cylinder), a quarter cylinder `Cylinder(10, 10, π/2)` +1 is 1416.3981333 (was
+  1416.0340447). A face tangent to its neighbours (a fillet) keeps its own surface. Round joins build as before, but for a
+  pointed face a hair off its axis (below), which they built wrong and is now refused.
+- **New: `offset.mitre-not-straight` (`OffsetOperations.MitreNotStraight`)** (decision 2895). A mitred offset whose straight
+  mitre can't be built exactly is refused before anything is made, naming the face and the edge: a face curved across an edge
+  that isn't one of its own lines (a sphere cut by an oblique plane, a freeform face cut by a Boolean, a skewed spline's
+  side). Round joins build them. **Breaking for callers that mitred such shapes:** use round joins. A face carried on
+  towards its axis (a sphere above its equator, a domed button, a spline ring) is its tangent cone, built exactly: a dome r 15
+  from its equator to 60° +1 is 9188.3985857 (was 9187.3413152, OCCT's curved mitre); a spline ring +0.3 3425.6024771, as
+  before. Past an opening's edge (a bead above its equator hollowed inwards) a sphere or torus carried on towards its axis
+  is still refused.
+- **Fixed: a pointed face whose point is a hair off its axis** (a meridian starting 1e-9 or 1e-8 from the axis, closed by
+  tolerance): offset with mitred joins it ran for minutes and said nothing, and with round joins it was built wrong,
+  silently (+0.3: 1512.2828140 for 1511.9933346; +1: 2167.7989504 for 2166.1862450); with either join it is now refused at
+  once (`offset.cone-apex`), as its offset isn't whole at the point (decision 2894). Cancel now reaches the curve and surface
+  intersection's long loops.
+- **Fixed: the bend rule reads each knot span of a spline** (decision 2896): a dimple between the 64 points it read, a turn
+  one way and back tighter than the offset, was let through and built wrong, silently; it is now found, and the offset
+  refused (`offset.cone-apex`).
+- **Fixed: a cone whose reference radius is at its apex** (`Solid.Cone(0, r, h)`, tip down) is offset, hollowed and
+  thickened as the upright cone is, exactly, where it failed (`result.invalid`) with mitred joins either way and inwards with
+  round joins (decision 2897). **Results change:** those calls now succeed.
+- **No longer faults: two cases became coded failures** (decision 2897): a cone made by revolving a line thickened either
+  way with mitred joins, and a lemon (a face of revolution with two points) eroded or offset, failed with `engine.fault` (a null
+  reference, an invalid cast); they now fail as `result.invalid`, carrying what was made.
+- **Fixed: a mitred offset of a face whose curve has a C1 knot** (a degree-2 spline, or a degree-3 one with a double knot:
+  a sketch's spline, or arcs and lines made one curve) came out wrong, silently, by up to a few parts in a thousand where the
+  face is carried on straight (a prism of such a spline +1: 1370.6458574 for 1366.0332862); it is now exact, and a face
+  carried on straight is built exactly, or within the offset's tolerance with the warning `geometry.conversion-inexact`
+  where it has no exact form, or refused (`offset.mitre-not-straight`), never on an approximation past its tolerance
+  unsaid (decision 2898). Revolved spline profiles, whole turns and sectors, mitred outwards, which came out wrong by up
+  to 1e-4 on the base (OCCT's mitre) or by 5e-5 or failed on the branch before, are exact.
+- **Fixed: thick solids and hollow solids with an opening** carried a wall that must reach the opening past its edge round
+  its own curve with mitred joins, silently (a sphere from its pole to 60° hollowed −1 through its top: 2505.0673948 for the
+  straight 2502.3466957); such a wall is now carried on straight or refused (`offset.mitre-not-straight`), and one whose
+  offset reaches past the opening is built, exact (the same sphere thickened +1: 2775.1839254, its outer face still a
+  sphere) where it was refused (decision 2899).
+- **Fixed: Cancel reaches the checks after an offset**, and a mitred offset of a loft to a point that ran without end in its
+  crossing check is refused at once (decision 2900).
+- **Changed: an analytic face carried on straight is a B-spline** (decision 2893): a cylinder, cone, sphere or torus face of
+  a mitred offset curved across an edge where it parts from its neighbour comes back as a B-spline (a sector) or a surface
+  of revolution (a whole turn), as one face holds both the surface and its straight continuation; within the face's old
+  bounds it is the analytic surface to 1e-12. A face that needs no continuation (a cup's wall, a sphere cut by an opening it
+  reaches past, a fillet) keeps its type.
+- **An offset, shell or thickening whose result is wrong in a way its volume and validity didn't show fails with the new
+  `offset.face-left-out` (`OffsetOperations.FaceLeftOut`), naming the faces and edges of the input concerned**
+  (decision 2901). **Behaviour changes, each a success that is now a failure carrying what was made:** a box
+  40 × 30 × 20 with a hole of radius 1.5 along it, 4 below the middle, offset (`ThickSolid` with no openings, as
+  Kerf.Modeling offsets) by −7.9, −8 or −9, gave the box shrunk without its hole (1344 at −8, 528 at −9), where nothing
+  is left from about −7.88; it now fails, "The thick solid is wrong: it keeps material 4.5 from a cylindrical face of
+  radius 1.5, nearer than the 9 it was moved inwards, so that face's offset was left out.", naming the hole's face. A
+  plate with 50 fins shrunk by 2.6 (48 slivers where nothing is left), a box with a pocket shrunk until the pocket covers
+  it, and a box with a boss shrunk until only a sliver under the boss is left (a lens 20 times too big) fail the same
+  way, `offset.faces-meet` first where two flat faces have met. A plate 60 × 40 × 5 with four holes of 3.2 near its
+  corners, shrunk by 2 with mitred joins, gave one corner sliver of 0.44 where 1866.1 in five solids is right; it now
+  fails, "…it lacks material 2.08 in from 10 of the input's faces, …, so material an offset keeps is missing."
+  **What is checked:** each face of the input is tried at up to nine points, and each edge between two faces of an
+  offset at three, along the normal from just behind the face to 2% short of the distance. Moved inwards the result may
+  have no face that near, nor hold the point just behind the face, and must hold a point a little past the distance
+  wherever that point is shown to be further than the distance from every face (with mitred joins only on a solid with
+  no concave edge, where a mitre rightly takes more); moved outwards it may have no face that near and must hold the
+  point behind the face; a wall or a thickened face or shell must have faces along that way where the input has them and
+  nowhere else, and not hold the point behind the face. Every point found on the wrong side is classified again first,
+  so a failure is a proof; a pass is not: a feature between the points tried, material missing near a freeform face or
+  within the distance of a face, and material kept further than the distance outside an offset outwards can still pass.
+  A face that rightly goes (a rounded edge past its radius, a fin thinner than twice the distance) passes. It costs, on
+  success in the cases measured, 1.3% to 11.8% of the operation's time and 0.8% to 54.7% more allocation (54.7% on a
+  plate with 64 holes offset outwards by 1, a box's shell 11.8% of the time).
+- **A result that couldn't be checked so says, with the new warning `offset.unverified` (`OffsetOperations.Unverified`)**
+  (decision 2901): a distance no more than about 120 times the largest tolerance of the faces, or no point of any face
+  that could be tried. The faces' tolerances are used, not the edges', which a repair can make far larger.
+- **`OffsetVolumes.CheckFaces(input, distance, join, result, openings, what)`**, new public API: the same check of a
+  result made another way, for Kerf.Modeling's repair of an invalid offset. It returns the error, null where nothing was
+  found, or the `offset.unverified` warning where nothing could be tried (as for an input or result with no solid).
+- **`offset.faces-meet` names the pair that leaves nothing once it has met** (decision 2902). **A behaviour change:** an
+  L (an arm 2 high beside a block 20 high) offset by −11 named the arm's faces, 2 apart, with no size; it now names the
+  block's faces 20 apart, which hold the whole L between them, carrying 10 as its `bound`.
+- **A diagnostic carries the numbers a program needs by name** (Swarf's request 14; decision 2904). New public API:
+  `Diagnostic.Values` (an `ImmutableArray<DiagnosticValue>`), `Diagnostic.TryGetValue(name, out double)`,
+  `Diagnostic.WithValue(name, value)`, and the `DiagnosticValue` record struct (`Name`, `Value`, and the shared names
+  `DiagnosticValue.Limit`, `DiagnosticValue.Bound` and `DiagnosticValue.Step`). Each code's entry in diagnostics.md
+  says which values it carries, and a shared name makes one promise for every code: `limit`, a size a thousandth under
+  it builds and none beyond it can; `bound`, none beyond it can, but less may still fail; `step`, a whole index from 0.
+  Two diagnostics are equal only if their values are too, in order. **A behaviour change:** their shapes now compare one
+  by one by `IsSame`, where the array was compared by reference, so two diagnostics naming the same edge, made apart,
+  are equal; diagnostics with neither values nor shapes compare as before.
+- **`fillet.too-large` carries the most that fits as its `limit` value** (decision 2905), where it was only in the
+  message's words: `box.Fillet([edge], 11).Error!.TryGetValue(DiagnosticValue.Limit, out double most)` gives 10 for a
+  10 mm cube. Fillets and chamfers against a face's width or inset, chamfers at a convex arc, and a chamfer of two
+  lengths against the face it's measured on. `offset.too-large` on a face thickened carries it too, where the face's
+  own geometry gives it (a cylinder's, cone's, sphere's or torus's radius), and carries `bound` where only a freeform
+  face's samples do; on an offset or wall that kept a face past its centre it carries no size, as such a face can
+  rightly go.
+- **An offset, thick solid or hollow solid moved inwards whose faces meet, or come within a hundredth of it, fails
+  with the new `offset.faces-meet` (`OffsetOperations.FacesMeet`), naming the two faces** (decision 2908). **A
+  behaviour change:** a box 40 × 30 × 20 given `ThickSolid` or `Hollow` by −16 with its top open failed with
+  `result.invalid` ("its volume is 24000 from 24000"); it now fails first with "The thick solid can't be made: moved
+  inwards by 16, two faces facing each other 30 apart meet at 15, so no more than that can fit, and less may not
+  either.", carrying 15 as its `bound`, the `result.invalid` error after it; from 14.99, which the check of a wall
+  can't tell from full, it says they "come within 0.02 of each other". An `Offset` inwards that made nothing
+  (`offset.failed`, "it made no shape") or wasn't valid fails first with it too where two planar faces meet; after any
+  other status the kernel gave, which stays first. Where they meet is carried as `limit` for a solid offset (not a
+  wall) of a convex solid of flat faces that holds a ball of that radius between them (`Offset` by −11 of that box:
+  10), as `bound` where the whole solid lies between them otherwise, and not at all where the solid goes on past them.
+  Only planar faces facing each other across the solid, or a face and an opening facing it, are looked for, and only
+  once the result is known to be wrong or not made; the search obeys cancellation.
+- **`fillet.too-large` at its limit names only the edges at it** (decision 2907). **A behaviour change:** where the
+  size is the limit and the case can't be built yet, it named every edge given; it now names those whose size is at
+  their limit (a box 40 × 30 × 20 filleted all round at 10: the eight horizontal edges, not the four upright ones).
+  A diagnostic's `Shapes` holds only what Kerf named; empty means not known which (diagnostics.md).
+- **`Sweeps.LoftSectionsDiffer`**, a new property for the existing code `construction.loft-sections-differ`, which
+  Kerf.Modeling's `Loft` now also gives for sections with different numbers of holes (decision 2910).
+- **Fixed: the section measure of a multi-section sweep could take a point off a face as on it** (decision 2913).
+  Whether a face is the whole of its parameter box, which spares the classifier, was decided from nine samples of each
+  edge's curve; it is now proved from the curves' bounds, and a face it can't be proved for is classified as any other.
+  No sweep's figure changes. The documentation of `construction.sweep-misses-section` now says the measure's samples are
+  evidence, not proof: a sweep that strays from a section only between them isn't seen.
+- **Breaking: a sweep through several sections passes through each of them, and doesn't depend on how its path is
+  parametrised** (decision 2917). `Sweeps.Sweep` with several profiles placed each at its arc length but ran through
+  the sections in proportion to the path's parameter, so along a spline, an ellipse or a Bézier it missed the sections
+  between the ends, with no warning: build123d's handle by 2.2e-3, 22 times the tolerance of 1e-4, and a sweep of mixed
+  sections along a cubic spline by up to 0.29. The sweep now runs through the sections by length along the path, so it
+  comes within its tolerance of every section, and the same path in space gives the same solid however it is
+  parametrised (a cone of circles along a straight Bézier with uneven poles is the exact 28π, as along a line). The
+  geometry and volume of multi-section sweeps along such paths change, two-section ones too (the handle's from 94.7809
+  to 94.9431). Sweeps along lines and circular arcs (to 1e-14) and sweeps of a single profile (exactly) are unchanged.
+  Guided sweeps (`SweepFrame.Auxiliary`) run by length too, so they change as well (one test's from 23.782 to 23.862).
+- **New: `construction.sweep-misses-section`** (`Sweeps.SweepMissesSection`, decision 2917), a warning on a sweep
+  through two or more profiles that passes further from one of them than its tolerance, measured after it is built at
+  25 or more samples along each edge of each profile (at least 3 to each knot span of a B-spline); values `largest`,
+  `tolerance` and `section` (its place, from 1). A sweep that couldn't be measured says so with the same code, without
+  `largest`. The sweep is kept. The default tolerance of 1e-4 is large for sections a few thousandths across: give a
+  smaller one there.
+- **New: `Edge.Degenerate`, a degenerate edge: a point of space that is a line in a surface's parameters**, as a cone's
+  apex or a sphere's pole is, starting and ending at one vertex and carrying only its curve on the surface (OCCT's
+  `BRep_Builder::Degenerated`), so a face on such a surface whose boundary passes through the point can close its
+  boundary in the surface's parameters (decision 2923: a tapered extrusion's rounded corners are cones from the profile's
+  vertices). It fails with `construction.curves-apart` where its curve strays from its point past its tolerance.
+- **New: `Edge.FromCurves`, an edge carrying its curve on several surfaces, so faces built on them share it with no
+  sewing**, and its failure `construction.curves-apart` (`ShapeFactory.CurvesApart`) where a curve on a surface strays
+  from the edge's curve past its tolerance (decision 2927). A surface given twice is a seam.
+- **New: `ConversionOptions.Parametrization`** (`ConicParametrization`: `HalfAngleTangent`, the default and OCCT's;
+  `QuasiAngular`, one span of degree 6 smooth throughout; `RationalC1`) for how `ToBSpline` converts a circle or an
+  ellipse exactly (decision 2932). The default's spans meet at knots of full multiplicity, a curve only C0 as a B-spline,
+  which a surface made from it carries into the kernel's offset as a refusal.
+- **A point near a B-spline or Bézier face is classified on its side: the solid classifier can no longer miss where its
+  line crosses such a face** (decision 2941; Swarf's request 43; the owner's "wrong must be loud"). The classifier reads
+  the nearest crossing of a line from the point with the solid's faces, and found a free-form face's crossings from a
+  polyhedron of it; a line grazing a thin face (a thread's flank, at 5°) passed between its facets, the crossing was
+  missed, and the point was put on the wrong side. Each B-spline or Bézier face's crossings nearer than the one that
+  decided, or along the whole line where none was found, are now proved from the surface's poles (Bézier patches halved
+  until each is clear of the line or shown to cross it once, then Newton's method), with every rounding guard absolute,
+  so the proof holds as well far from the origin as near it. **Behaviour changes, each a wrong answer that is now
+  right:** on a plate tapped M5 (faces ruled between helices, as Swarf cuts a thread), `ClassifyPoint` of a point 0.01
+  into the groove was IN and is OUT, and one exactly on a flank was OUT and is ON; `Common` of the plate and a bolt
+  through it with a 0.1 gap failed ("The common's result is wrong: it's empty, but the point … and others are inside
+  both inputs") and now succeeds, empty, and `Cut` likewise. **Cost,** measured: nothing on solids of planes and
+  quadrics; on B-spline solids up to 27% more bytes per point classified (a helical thread of 174 faces), and up to 46%
+  more time on a loaded machine; the Booleans of a tapped plate and its bolt within 6%, or, where they were refused,
+  +38% bytes for the right result. Faces of other free-form kinds (offset, extrusion, revolution) are classified as
+  before.
+- **Breaking: `ClassifyPoint` and `Classify` can return `Containment.Unknown`** (decision 2942). Where every line the
+  classifier tries touches a B-spline or Bézier face too closely to prove where it crosses (tangent to it, or lying in
+  it), or proving it takes more than 200,000 patches for the point, they say so, where before they gave an answer that
+  might be wrong; a point outside a solid's box is still `Out`. No test Kerf runs reaches it but by a test switch.
+  **What a caller does:** treat `Unknown` as undecided, never as `Out`: classify another point that serves, or fail.
+  Code that tests `state == Containment.In` alone reads `Unknown` as "not inside", which may be wrong.
+- **Breaking: operations that classify points fail with the new `measurement.classification-unknown` where a point can't
+  be decided, and `IsOnFace` throws** (decision 2942). No caller inside the kernel reads an undecided point as outside.
+  Booleans and their checks, distances, offsets, thickening and shelling, fillets, chamfers, features and healing fail
+  with the code, naming the point, after trying another point where they can (a face's state from another of its points;
+  the Boolean check's points a hair beside). `IsOnFace` throws an `ArithmeticException` whose `Diagnostic.FromException`
+  is the code, as an unconfirmed measure's does. `Validate` never throws for it: a point the solid check can't decide (a
+  point of one shell against another) is a `ShapeProblem` with the code and the point, and the shape isn't valid, as the
+  check can't vouch for it. A Boolean that fails so names its inputs that aren't valid, with the first of their
+  problems, after the error. **A change Kerf's tests show:** `Cut` of a 20 mm box over-filleted at 11 (its broken faces
+  reach some 1e20 out, made with `CheckResult = false`) by a cylinder failed with `result.invalid`, carrying the invalid
+  result, and with `CheckResult = false` succeeded with it; it now fails with `measurement.classification-unknown`
+  either way, as the builder must classify a point about 1e20 out, which no line can place near the box to better than
+  about 1e4, and names the box as invalid. **What a caller does:** nothing, unless it relies on an operation never
+  failing for this reason: such a failure means the result couldn't be shown right. New public API:
+  `MeasureOperations.ClassificationUnknown`.
+- **A split face whose surface meets itself along its boundary is rebuilt with closed wires, so threads cut as Swarf
+  cuts them no longer fail "Unorientable shape"** (decision 2943; Swarf's request 44). The Booleans' face builder told a
+  vertex apart by its place on the face only at a seam; a face ruled between a helix and the same helix a pitch higher
+  (a thread's wall) has one vertex at two of its corners, and where the face was split the builder closed a loop there
+  that was closed in 3D and open on the face. **Behaviour changes, each a failure that is now a right result:** a
+  threaded hole's sleeve (a cylinder less a screw of faces ruled between one-turn helices, its core and a bore) failed
+  `result.invalid` in 20 of 224 cases from M3 to M12, and in 28 of 224 with the lead-in cone in the same cut; all 448
+  now succeed first time, valid, at the volume worked out independently. Faces of other kinds are rebuilt as before.
+- **The Boolean check proves wrong results that kept faces its builders couldn't use, and a cut by several tools is
+  checked at points as a cut by one is** (decision 2944; the review of decision 2943). Where a section passes within a
+  few tolerances of a vertex, the builders can be left with edges shorter than the tolerance and faces they can't join,
+  and keep those faces as a shell of their own or as faces internal to a solid, or grow a vertex over the gap: a valid
+  result of the wrong volume, which the check passed, as its point proofs asked only Booleans of one object and one tool
+  and measured depth by the result's own tolerances. Now a result whose solid has a shell bounding no volume, or faces
+  internal where no input's are, is wrong; a cut of one solid by several tools has its object's and tools' faces asked
+  against the tools together, and points through the object's box; and a point that disagrees, deep by the inputs'
+  tolerances but not by a tolerance the result grew for itself, means the result can't be shown right. **Behaviour
+  changes, each a wrong success that is now right or a failure:** a thread's sleeve with the screw 1e-6 to 5e-6 from
+  touching the blank's top (112 cases at M5, M6 and M10) gave the blank whole or less only its core, valid; each is now
+  made again (`boolean.fuzzy-value`) and right. A three-start M10 thread that removed nothing now fails with
+  `result.invalid`, "The cut's result can't be shown right: … its tolerance, 10.850852, which its inputs' don't explain, is
+  too large to tell". **What a caller does:** nothing, unless it relies on such a Boolean succeeding: a new failure says
+  the result couldn't be shown right. A cut by several tools costs more to check: a thread's sleeve by its screw, core and bore 27% to 53% more bytes and 30% to 60% more time than on the base, and a plate less 25 cylinders and spheres 14% more bytes; a Boolean of one object and one tool costs what it did.
+- **The Boolean check asks points of the inputs' faces that lie on the result's boundary, and faces the result kept
+  whole, against the other input** (decision 2945). It passed such points as agreeing, so a result that kept a piece of
+  material bounded by faces deep inside a tool passed: request 44's box with the screw and core moved 1e-6 or 2e-6 along
+  the axis kept a column of the blank inside the core, a second solid of 11.1, valid and a success. A point on the
+  result's boundary that belongs inside or outside it, deep in or out of the other input, now proves the result wrong.
+  **Behaviour changes, each a wrong success that is now right:** those cuts are made again (`boolean.fuzzy-value`) and
+  right. **What a caller does:** nothing. A check costs 0% to 5% more bytes on ordinary cuts by several tools.
+- **A distance's allowance covers its faces' own boundaries where their edges are tolerant** (decision 2949): a face is
+  the part of its surface its pcurves bound, but its boundary is measured as its edges' curves, which an edge's tolerance
+  lets lie off the pcurves. `DistanceResult.Allowance` now adds the gap between the two (proved where it can be, whatever
+  the edge's tolerance says, else the tolerance) for the edges near the nearest pair in pairs whose proof read the faces'
+  boundaries as their edges' curves, both shapes' added, for any shapes with faces; before,
+  only a solid's classifier margin was allowed for, so a face or shell with tolerant edges could be proved further than
+  it is (a thread's flank against a sector whose edges' curves were 1.9e-4 off its pcurves: 5.33e-6 with an allowance of
+  1e-7, where the truth is 3e-11; now an allowance of 1.9e-4). An exact edge counts its proved gap (1e-13 for a line on
+  a plane, up to 5e-9 for a B-spline); a pair the thread's screw proves adds none, as its bound is the faces' own. Values
+  are unchanged. Measuring costs about 1.2 to 1.3 times on a thread fit (the gaps' proofs, kept for each edge's geometry
+  while it lives, so measuring the same shapes again pays nothing).
+- **A solid's classifier margin is taken only from an edge or vertex near the other shape's vertices** (decision 2949,
+  amending 2751): one sloppy edge away from the nearest pair no longer widens the allowance of a distance within twice
+  its tolerance (two cubes 0.0015 apart, one with an edge of tolerance 1e-3 on its far side: 2e-3, now 2e-7).
+- A bolt in its tapped hole at M12 has an allowance of 2.9e-7 where it was 2e-7, and with a lead-in and a chamfered tip
+  8.0e-6 where it was 4.0e-6: their Boolean's section edges lie off their pcurves (1.4e-7 on the flanks; 4.0e-6 on the
+  chamfer's cone, whose tolerance says 1e-7), measured and proved.
+- **The loose boxes of tori, spheres past a pole and cones ending by their apex hold their surfaces** (decision 2950).
+  A torus's loose box (`BoundingBox()` of a torus face or a shape holding one, and of an offset of a torus) took the
+  tube's cross-section at its eight 45° points, on the circle, so it fell short of a tilted torus: 0.185 at radii 10 and
+  3 tilted π/8 (0.212 the worst over twenty frames), 0.22 for a horn torus, and up to 2.0 for a spindle torus (major radius below the minor), which it
+  bounded as if its axis were the world's z. It now encloses the tube's arc by a polygon circumscribed about it, cut to
+  the arc's own box, and sweeps each corner round the axis as before, so it holds every torus, ring, horn or spindle,
+  over any range. A sphere's box over a range of v past a pole read the parallel there the wrong way (0.15 short at
+  radius 5); it is now the sphere the range covers, for every caller, an offset sphere's face's too. A cone's end
+  circle within 1e-7 of its apex was taken for its centre (8.9e-8 short); it is now boxed as an arc. **What a caller
+  sees:** a tilted or spindle torus face's loose box is larger, as far as it was short; an axis-aligned torus face's is
+  unchanged where its range of v is whole, and otherwise tighter (OCCT also took eighths of the tube outside the range,
+  the one past its end among them); a sphere face whose pcurves run past a pole has a loose box no larger than the sphere it
+  covers, where it was the whole sphere's. The offset size check (decision 2826), which takes these boxes as
+  enclosures, can no longer pass a tilted torus face that reaches past its limit, and a face's optimal box leaves out
+  a torus's pcurve images, and a sphere's past its pole, wherever their proved bound shows they can't enlarge it.
+  An arc's or an analytic patch's loose box over angles more than a turn from zero (circles, ellipses, cylinders, cones,
+  spheres and tori, in 3D and 2D) reduced them by the double 2π and fell short there: a torus over u in
+  [1e12, 1e12 + 0.5] by 1.9e-4, a 2D circle's arc by 0.051. Such a range is now moved exactly to within half a turn of
+  zero and widened by the error that can make; boxes over angles within a turn of zero are unchanged. A face flagged a
+  natural restriction is taken for its surface's whole range only where every edge has a pcurve proved within its
+  bounds.
+  **Figures that move:** meshes of tilted tori, and of shapes holding them, at a relative deflection (BRepMesh takes
+  each edge's deflection from a box about it: MODERN_Sink_1_opened's by up to 3.2e-10 relative), and at an absolute
+  one wherever a caller derives it from the loose box; OCCT's
+  test bugs/step/bug32239, whose loose box is now 0.077 tighter in x and 0.054 looser in y than OCCT's, both holding
+  the shape; edge/face intersections near tori report a different least distance where they find no common part,
+  and B-spline edges on planes bounded by arcs past a turn cross them up to 4.2e-7 further along. No Boolean result
+  in the corpus or the tests changed its verdict.
+- **A loft whose last section is its first builds, where it killed the process** (decision 2951; OCCT #1783, upstream's
+  f24a3e5ecc). `Sweeps.Loft` through sections of different edge counts, the last the first's own wire (a ring of a
+  capsule, an upright circle and the capsule moved), overflowed the stack, which no caller can catch. It now builds,
+  valid, with the first section's history (each of its edges generates faces); the matching of sections can no longer
+  recurse, and a cycle in its history would fail the loft loudly. **What a caller does:** nothing.
+- **A Boolean whose result says one input lies inside the other is checked at that input's faces** (decision 2952; OCCT
+  #1766). Two spheres of radius 100, 1e-3, 1e-4 or 1e-5 apart along x: `BooleanOperations.Cut` succeeded empty (31.42,
+  3.14 and 0.31 should be left) and `Common` with the whole first sphere, with warnings alone. `BooleanVolumes.Check`
+  now proves such a result wrong (`result.invalid`) where a point of the input it says is inside lies outside the other
+  by more than ten times their tolerances: an empty cut, a common or a fuse as large as one input. A right Boolean asks
+  no more points than before (none of OCCT's corpus's 3803 is refused by it). The Boolean is then
+  made again the ways a wrong result is: the common and fuse of those spheres come back made the other way round, the
+  lens and the union to the result's tolerance; spheres of radius 1, 1e-4 apart, are made right with their crossings
+  held apart; the cut of the large spheres fails, saying it is empty though the object reaches past the tool. Solids
+  within ten times their tolerances of each other are one solid to the check, as before. **What a caller does:**
+  nothing; a cut that came back empty there now fails.
+- **A Boolean whose result's tolerance grew far past its inputs' says so** (decision 2955): the warning
+  `boolean.tolerance-grown` (`BooleanOperations.ToleranceGrown`, new) on a checked `Cut`, `Common` or `Fuse` whose
+  result's exact edges' (lines, circles, conics) tolerance is at least 300 times its inputs' and 1e-7 of its size, naming both ("5e-4, grown from its
+  inputs' 1e-7"): its faces meet, and its volume and area are sure, only to within it. `BooleanOperations.ToleranceGrowth`
+  (new) gives it for a result made otherwise. It is on none of the 3803 Booleans of OCCT's corpus; a T of two cylinders,
+  whose crossings' vertex grows, and a hole widened from a tube's bore, whose B-spline sections are approximated to
+  1.3e-4, say nothing. **What a caller does:**
+  nothing; read it where a near-coincident Boolean's figures matter.
+- **The wire correction after a Boolean measures the shorter edge at a vertex** (decision 2953; upstream's 3f3d32d9f3),
+  so a wire that crosses itself near a vertex isn't hidden under a grown vertex tolerance.
+- **A STEP B-spline whose data can't be a spline's is refused and named, not read as another shape** (decisions 2956 and
+  2957; upstream `573b4be651`, extended to surfaces). Knots that go down, which OCCT merged into the knot before (a part
+  read as a valid solid of 120.21 mm³ for 124.79, a loft as 333.26 for 344.19, without a word), knots past the
+  multiplicities and weights past the poles (ignored), an infinite or huge knot, pole or weight (a free curve of length
+  NaN), a multiplicity of 0 or less, multiplicities that overflow or don't fit the poles, and a degree out of range: each
+  curve (3D or 2D, Bezier, uniform, quasi-uniform, rational or not), surface (in either direction) and polyline is
+  refused, and `Step.Read` names it in `exchange.entity-skipped` with why ("The first says: The knots of a B-spline
+  curve go down (9.472135955 then 5)."). A curve, point or surface of a geometric set that makes nothing, which went
+  missing without a word, is named the same way, and a free point that isn't finite is no longer a vertex at infinity.
+  OCCT's STEP files read as before. **Breaking (loud):** a part with such a curve or surface, which was read as a solid,
+  is read as the faces that could be made, with the warning.
+- **A STEP face one of whose loops couldn't be made is left out and named** (decision 2961): OCCT made it of the loops
+  left, a plane's face without its outer loop being the whole plane (an area of 4E+100). The warning names the loop and
+  the face.
+- **Every external STEP reference is read, whatever format it names, and what isn't read is said** (decisions 2958 and
+  2960; upstream `8f95c78c7c`; the owner's ruling). With `ExternalReferences`, a file that gave "STEP AP242" (or
+  another format) in a `SHAPE_REPRESENTATION` read as an assembly of empty parts, without a word; every reference is
+  now read, and its file decides by its content. The format is now only the document's item named `data format` (OCCT
+  took its first descriptive item, which real files make 'creating system' or the authoring system); one other than
+  STEP AP203, AP214 or AP242 is said as information (`exchange.external-references`, a warning). A referenced file
+  that isn't STEP data, or gives no shape, and a reference that names no file or no part, which left their parts empty
+  without a word, are named with why (`exchange.external-references`, a warning).
+- **A real in BREP text is read whole, up to 4,096 characters** (decision 2959; upstream `d9518ceb77`): a number of
+  more than 30 characters (another writer's, with more digits than a double holds) was read as two, and the read failed
+  with `exchange.malformed`; it now reads. A word longer than 4,096 characters, or one that isn't wholly a number
+  ("1.5abc", "one"), which was read as its numeric prefix or 0, is refused with `exchange.malformed`. OCCT's BREP files
+  read as before.
+- **A bent degree-1 B-spline edge is meshed within its deflection** (decision 2962; upstream's 4dbfdcc448). Its polyline
+  was one chord wherever every sample's angle was under the angular deflection: a face bounded by one bent 0.05 over
+  1000 was meshed 5 times past a deflection of 0.01, saying nothing. Each sample must now lie within the deflection of
+  the chord too. A curve that kept its deflection is sampled exactly as before. **What a caller does:** nothing.
+- **A rational weight must be positive and finite** (decision 2963). A Bézier curve or surface took a NaN weight and
+  dropped its weights, a polynomial curve for the rational one asked; every rational type took an infinite weight and
+  gave NaN points. The makers and copies of all six rational types (`BezierCurve3D`/`2D`, `BezierSurface`,
+  `BSplineCurve3D`/`2D`, `BSplineSurface`, their `WithWeight` and `WithPole`) now refuse both. **What a caller does:**
+  nothing, unless it passed such weights.
+- **2D curve intersections find every crossing after a failed solve** (decision 2964; upstream's 3270746444). One failed
+  solve made every later candidate point be skipped: two B-splines crossing 9 times gave 4, as a success. Reached by
+  `Curve2D.Intersect`, face classification, 2D offsets and HLR. The chamfer by 0.05 of a loft from a square to a circle
+  is now ChFi3d's own (valid, its contacts at the length), where ChFi3d failed for a missing crossing and Kerf's bands
+  built it. **What a caller does:** nothing.
+- **A cone whose seam's pcurves lean by 1e-8 or more meshes** (decision 2965; upstream's b98a5bf471). It failed with
+  `meshing.failed` (`meshing.faces-not-meshed` in a solid). **What a caller does:** nothing.
+- **Joined Béziers keep a cusp where their tangents reverse** (decision 2966; upstream's 3270746444): approximated
+  section and projected curves no longer smooth it away.
+- **`Offset2D` of one circle or arc goes to the side asked, and a wire offset on a plane face keeps its sign** (decision
+  2967; #1760, upstream's da3425a05d). A circle on a plane facing −Z went to the wrong side, and `Offset2D(wire,
+  distance, plane)` gave an open result on one side for both signs and refused a closed one for one sign
+  (`offset.wrong-side`): 12 silent and 8 refused of upstream's matrix. The side is now stated in offsets-features.md:
+  outwards for a positive distance on a closed wire, to the right as it runs on an open one. **What a caller does:**
+  nothing; a caller that flipped the sign to get round it should stop.
+- **SVD skips a zero Givens pair** (decision 2968; upstream's 88cc61507b), where it would divide by zero; no Kerf input is
+  known to reach it.
+- **A thick solid whose glued shell is open fails, saying where** (decision 2969; upstream's 88cc61507b): `ThickSolid`
+  and `Hollow` fail with `offset.shell-open` (`OffsetOperations.ShellOpen`, new), naming how many free edges the shell
+  has and near where one is, where OCCT made a solid marked closed that isn't one. A letter "h" tapered and shelled 0.1
+  with round joins is one such: it came out in 2 solids, which Kerf.Modeling's shell check refused; the kernel now
+  refuses it itself. **What a caller does:** nothing; read the new code where an offset's failure is read.
+- **Breaking (loud): a fillet past a convex arc in a plane beside its contour is refused, and `FilletLimit` says so**
+  (decision 2974). OCCT built a fillet whose ball can't roll round such an arc: upstream's trefoil slab, lobes of radius
+  10, its top loop filleted 10 to 17.75, came back valid and 68 to 1,363 mm³ low, and `MaxFillet` found 17.75. A radius
+  past the tightest such arc (or a convex ellipse's tightest curvature) on the contour, by more than the shape's
+  tolerance, now fails with `fillet.too-large`, saying the most that fits, each contour judged by its own radius (a
+  varying one by its largest); a constant radius within that tolerance above it is taken as the limit, where the fillet
+  is right. `FilletLimit` and `FilletSizeLimit` include it, rounded down, so the trefoil's limit is 9.999999645, which
+  builds right. A B-spline outline isn't judged yet.
+- **A corner shallower than 0.1 radians is rounded or chamfered** (decision 2973; upstream `3f3d32d9f3`). OCCT took
+  faces within 0.1 radians as tangent, so such a corner was never rounded, and with other edges the result left it
+  sharp without a word. Only an edge stored G1 or more, or tangent within 1e-6 radians, is smooth now, and for a
+  fillet of radius r, one within √(8e-7/r) radians, whose fillet would differ from it by under 1e-7, is left out too. A prism or
+  revolution codes a profile's corner G1 only within 1e-12 radians (it was 0.1 degree), which changes the smooth edges
+  of their meshes and drawings where a profile has such a corner.
+- **Breaking (loud): an edge a fillet or chamfer would leave as it is fails it, named** (decision 2972), with the new
+  code `fillet.not-rounded` (`FilletOperations.NotRounded`): one that bounds one face only. A smooth
+  edge asked for is still left out without a word.
+- **A closed fillet's surface no longer carries a C0 knot inside it** where its loop's ends meet G1 but not G2
+  (decision 2975; upstream `f2929057ea`).
+- Upstream's fixes for a collapsed fillet normal and section (decision 2971, `3f3d32d9f3`) and for the two-corner
+  fillet's check of its edge (decision 2976, `9065615d8f`) are taken.
+- **A valid face's boxes hold it on every kind of surface** (decision 2977). A face whose pcurves run past its
+  surface's bounds is the surface there, but `BoundingBox()` stopped at the bounds unless the surface was a B-spline or
+  Bézier patch or a sweep of a spline curve: a trimmed cylinder's or cone's face, an offset trimmed plane's, sphere's or
+  torus's, an offset sphere's past a pole, and the faces of revolutions and extrusions of trimmed or offset curves were
+  short by up to 1.5, and by up to 20.8 on an offset rational spline. Every kind now reads the range the face's pcurves
+  reach; a face inside its bounds is bounded as before, to the bit.
+- **A face's optimal box is cut back to its edges only where that is proved** (decision 2977).
+  `BoundingBox(optimal: true)` (and modeling's `Bounds()`) cut a side back to the face's edges wherever a sampled search
+  found no extremum of the surface beyond them, which proves nothing: an offset spline's face was 0.118 short. A side is
+  now cut only where no interior critical point of that coordinate is proved to lie beyond the edges (B-spline and Bézier
+  surfaces and offsets of them, spheres and tori); otherwise it is the surface's box over the face's range. **What a
+  caller sees:** optimal boxes that held mostly stay as large or grow: of a sweep of 638 that held, 241
+  grew, 99 by more than 0.5 and the most 4.7 (12% of the face's size), mostly faces of revolutions, for which no cut is
+  proved yet, and 33 shrank a little, where the proof cuts a side the old search left, every one still holding its face; build123d's `box_and_sphere` box is now ±2.5 in x and y where the solid reaches ±2, and a filling
+  surface's face with a hole is boxed down to −5.12766 where the face stops at −5.11339. A proof that classifies a
+  face's region will tighten them.
+- **A box query returns a box, and says when it is coarser** (decision 2977). A face of an offset surface whose normal
+  isn't defined somewhere on it (an offset of a turned line or a cone across its apex, of a turned parabola or
+  hyperbola) could throw from either box; its optimal box is now its loose box there, and its loose box the whole space
+  where that can't be had. Each such face is reported by the warning `measurement.box-fallback`: on the new
+  `CheckedBoundingBox()` (a `Result<BoundingBox>`, `MeasureOperations.BoxFallback` its code), on modeling's `Bounds()`,
+  and on every engine operation's result. Only an undefined value or derivative falls back; any other failure throws.
+  A box that is the whole space where its face is finite (a spline continued through a zero of its weight, a surface
+  that can't be evaluated where its box is read) is reported the same way; it was silent. A box is never short of a
+  face: it holds each, coarser where one falls back.
+- **An offset cone's box holds it past its apex** (decision 2977). Past the apex an offset cone is evaluated two ways,
+  2d apart: through its equivalent cone as made, and through its normal once reversed or transformed. Its boxes held
+  only the first, and a reversed offset cone's face across its apex was 0.84 short; a range past the apex is now bounded
+  by the basis grown by the offset, which holds both.
+- **An offset of a turned line or a cone is bounded by its edges only where it is ruled** (decision 2977): where the
+  line is parallel to the axis, or the face is proved off the apex (and, for a cone, on its reference nappe). An offset
+  of a turned skew line (a hyperboloid) isn't ruled, and is now searched.
+- **A seam with one pcurve is found through STEP's noise** (decision 2977). A face whose seam has one pcurve where it
+  needs two was read as valid where its arcs' pcurves ended 1e-7 short of the period or ran past it; such a face is now
+  bounded as decision 2748 bounds a face with an edge it can't read.
+- **An area, volume, centre, inertia or length over a spline with a short span or an extreme weight is right, or fails
+  saying so** (decisions 2978 to 2982). The adaptive integration put no point in a span short beside its neighbours, or
+  near the end of a rational span whose weights differ widely, and its two Gauss orders, and the confirmation's finer
+  integrations, agreed without it: a prism of a cubic with the span 0.995 to 1 measured 2.3% low, a revolved polyline with
+  a span of 1e-5 79% low, a quintic's edge length 20% short, a conic of weight 1e8 12% low, each a success. It now breaks
+  at every knot of a face's surface or its basis (an extrusion's, revolution's or offset's), at points graded towards the
+  ends of such a rational span, and where a face's boundary crosses the surface's spans; an edge's length breaks at the
+  curve's knots; a swept or offset face is integrated with as many points as its basis's degrees ask; a face's inertia is
+  confirmed as its mass and centre are; and a measure whose faces' differences from the figures that confirmed them could
+  add up to more than half its tolerance of the whole is measured again finer (a loft crater's offset was 2.1e-6 out at the
+  default 1e-6), failing with `measurement.unconfirmed` where that doesn't settle it. `IntegrateVolume`, `IntegrateArea`,
+  `CentreOfArea`, `MassProperties`, `Measure`, `IntegrateLength` and `Kerf.Modeling`'s measures move where they were out,
+  and in their last bits on extrusion, revolution and offset faces of splines, rational ones and faces whose boundary
+  crosses a B-spline surface's knots; the Booleans', offsets', sweeps', chamfers' and fillets' checks read the new figures.
+  The weight-1e-8 revolved conic of offsets2's review (1807.46 for 1864.01) was the measure, not the solid.
+- **`UseTriangulation` measures a face that carries no mesh as `Tolerance` says** (decision 2981): it took OCCT's fixed
+  Gauss points for those faces, up to 76% out on a spline with an extreme weight, so with a tolerance it can now fail
+  with `measurement.unconfirmed` as any confirmed measure can. A face with a mesh is still measured on it, and
+  `Tolerance = 0` is still OCCT's fixed points, unchecked: it can be far out on such splines (decision 2983).
+- **Lengths along a curve and points by length are right on such splines, and never past the curve's end** (decision
+  2986): `EdgeCurve.Length`, `EdgeCurve.LengthBetween`, `WireCurve`'s, `Curve3D.LengthBetween` and `ParameterAtLength`
+  were up to a fifth short on a quintic with a short span, and `ParameterAtLength` could return a parameter past the end,
+  so Kerf.Modeling's positions by length and `TrimToLength` landed wrong. A length within the curve now always gives a
+  parameter within its range, and a length past the end one past it, run on along the curve as before; where a spline's
+  extension turns back and the search comes back within the curve, `ParameterAtLength` throws an
+  `InvalidOperationException` with the new `measurement.length-past-end` (`MeasureOperations.LengthPastEnd`,
+  `Diagnostic.FromException`; decision 2988), which Kerf.Modeling's positions and trims by length return as a failure. A
+  walk from outside the curve's range, or along a periodic curve, is as it was. A spline's search may still be held at
+  its end, as on the base, and then the end itself is returned: a length past the end isn't sure to land past it, so
+  `Edge.PositionAt` past 1 and `TrimToLength` past the edge's length can give the end, shorter than asked.
+- **Breaking: a loft whose consecutive sections are matched mirror-wise fails with `construction.loft-folds`, on every
+  platform** (decision 2989). The loft matches each section's edges and starting point to the next one's; in a closed ring
+  it can match a section to the next one turned over, so the surface between them turns inside out and crosses itself.
+  A ruled ring of five hexagons was built and valid on Windows at 1,853 mm³ where its segments hold 9,266 (the Mac
+  refused it, by the luck of its rounding), and so were ruled rings of five squares and four hexagons and smooth rings of
+  three squares and three triangles. The check now reads the sections as matched, which no rounding decides. It runs
+  after the loft's other checks, so a loft they refused fails as before, with the same code and message: two sections in
+  one plane (half a ring apart, or a closed ring of two) still fail `construction.no-volume`. **What a caller does:** a
+  loft built before and refused now fails `construction.loft-folds`, the code a folded loft already had; no loft refused
+  before changes its code.
+- **Breaking: an approximation kept past its tolerance where no operation watches for it is refused with
+  `geometry.conversion-inexact` as an error, thrown as an `ArithmeticException`, where it threw `InvalidOperationException`**
+  (decision 2990). `Diagnostic.FromException` gives the error, with `largest` and `tolerance`, and `IsKernelFailure` is true
+  for it, as for an unconfirmed measure. Booleans now watch the whole of their work, so a fit past its tolerance in their
+  volume check or retries is a warning on the result, as in the Boolean itself. **What a caller does:** where it caught
+  `InvalidOperationException` from a kernel member for this, catch `ArithmeticException` or read the code; no route was
+  found to throw it from the public API with a real input, but the call graph has them. Where the fit's distance couldn't
+  be bounded, the message says so ("kept by an amount that couldn't be bounded within its tolerance").
+- **Known gap: a sweep through two or more sections names the wrong edge along the path for two vertices of each
+  section** (decision 2996). In the history `Construction.Sweeps.Sweep` returns, the two vertices of each section's first
+  edge generate each other's edge along the path; the other vertices, every section's edges and the caps are named
+  right, and through one section every vertex is right. A selection Kerf.Modeling builds on that history
+  (`ModelHistory.FromHistory`) takes the same wrong edges for those vertices; its own sweep through sections keeps no
+  history, so its selections don't meet it. **What a caller does:** where it needs the edge along the path from a
+  section's vertex, find it from the geometry (the edge through the vertex) until the fix.
+- **Breaking: `Wire.FromEdges` fails on an edge that doesn't meet the wire so far, where it left the edge out** (decision
+  3000). It takes the edges in the order given, each meeting the wire the edges before it make, as OCCT's
+  `BRepBuilderAPI_MakeWire` adds them one by one; but OCCT's builder leaves out an edge that doesn't and is done again
+  once a later one does, so a square's four edges given out of order came back as a wire of three, open, with no
+  diagnostic. It now fails with `construction.disconnected-wire` at the first such edge, never leaving one out. The
+  message names the edge by its index (from 0) and says how far each of its ends is from the wire's open ends ("Edge 1
+  doesn't meet the wire of edge 0: its ends, at (10, 10, 0) and (0, 10, 0), are 10 and 10 from the wire's open ends at
+  (0, 0, 0) and (10, 0, 0)…"), and points to `Wire.Connect` for edges in any order. New: the failure's values `edge`
+  (the index) and `gap` (the nearest of those distances), and the edge as its shape. Edges that meet in order make the
+  same wire as before. **What a caller does:** nothing, if its edges meet in the order given; otherwise pass them to
+  `Wire.Connect`, or put them in order.
+- **Breaking: a STEP read that gives nothing fails, saying why** (decision 3001; the owner's ruling of 7 December 2026,
+  amending decisions 2308 and 2315). `Step.Read` and `Step.ReadAsync` of data that parses but gives no shape (no face,
+  edge or vertex in the model) fail with `exchange.nothing-done`, now also `Step.NothingDone`, where a model of empty
+  parts was a success: an empty success looked like a valid model of nothing. The message says why: the data holds no
+  product or shape representation to read (how many of its entities are of types the reader doesn't support, naming
+  them), every entity is of such a type, or its roots for transfer, how many and of which STEP types, gave no shape, and
+  how many failed, with the first failure's text; the values `entities` and `roots`. The read's warnings come with the
+  error (`exchange.entity-skipped` naming what was left out). A read that gives some shapes and leaves others out is a
+  success with its warnings, as before. A model of tessellated faces, which have no vertices, is no longer called empty
+  in `exchange.entity-skipped`'s message. **What a caller does:** treat the failure as it treats any failed read; a
+  caller that tested a model for emptiness after a successful read can drop the test.
+
 ## 0.9.0
 
 - **Silent wrong answers fixed:** a public `Cut` of a long threaded part that left material behind as a success

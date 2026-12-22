@@ -8,7 +8,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// <summary>
 /// A diagnostic compares by what it says: its severity, code, message, values and the sub-shapes it names, each shape by the
 /// kernel's own sameness (<c>IsSame</c>), not by which array holds them. Two diagnostics naming the same edge, made apart, were
-/// unequal while two carrying the same values were equal: half by content (Swarf's request 14, the review of decision 31401).
+/// unequal while two carrying the same values were equal: half by content (Swarf's request 14, the review of decision 2904).
 /// </summary>
 public class DiagnosticEqualityTests
 {

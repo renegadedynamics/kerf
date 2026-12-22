@@ -15,7 +15,7 @@ namespace Kerf.Kernel.DataExchange.Tests.StepGen;
 public sealed class StepRoundTripTests(ITestOutputHelper theOutput)
 {
     internal static string Metadata(string theKey) =>
-        typeof(StepRoundTripTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(StepRoundTripTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     /// <summary>StepAP214's protocol, with its modules in the global libraries (once per process, decision 1182).</summary>
     internal static global::Kerf.Engine.Exchange.Step.Ap214.Ap214Protocol Protocol()

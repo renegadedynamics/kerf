@@ -14,8 +14,32 @@ public static partial class ShapeExtensions
     {
         if (shape.IsEmpty)
             return BoundingBox.Empty;
-        var box = shape.BoundingBox(optimal);
-        return box.IsEmpty ? shape.BoundingBox(optimal: false, useTriangulation: true) : box;
+        var box = CheckedBoxOf(shape, optimal);
+        if (box.IsKnown)
+            return box.Box;
+        // Measured from a mesh where the box asked fell back (the kernel's decision 2798): a size to within its tolerance,
+        // its note (measurement.box-measured) raised each time it is asked
+        if (box.Kind == ShapeBoxKind.Measured)
+        {
+            Warnings.Note(box.Reason!);
+            return box.Box;
+        }
+        // The kernel's warning measurement.box-fallback, where a face is held by a coarser enclosure (decision 2977), raised
+        // each time the box is asked; a box that isn't finite though no face fell back is the geometry's, and not warned of
+        if (box.Reason is { } reason && reason.TryGetValue("faces", out var faces) && faces > 0)
+            Warnings.Note(reason);
+        var figure = shape.BoundingBox(optimal);
+        return figure.IsEmpty ? shape.BoundingBox(optimal: false, useTriangulation: true) : figure;
+    }
+
+    // The box as far as it is known (the kernel's decision 2679), kept with the shape's geometry; by a mesh's triangles where
+    // the shape has nothing else to bound, as BoxOf
+    private static ShapeBox CheckedBoxOf(Shape shape, bool optimal)
+    {
+        if (shape.IsEmpty)
+            return default;
+        var box = shape.CheckedBoundingBox(optimal);
+        return box.TryGetBox(out var known) && known.IsEmpty ? shape.CheckedBoundingBox(optimal: false, useTriangulation: true) : box;
     }
 
     extension<TSelf>(TSelf self) where TSelf : IShape
@@ -193,9 +217,35 @@ public static partial class ShapeExtensions
         /// <summary>
         /// A box aligned with the axes containing this shape: tight unless <paramref name="optimal"/> is false, falling back
         /// on a mesh for a shape with no geometry to bound, and empty for an empty shape. The kernel's <c>BoundingBox()</c>
-        /// is the fast, loose one, and doesn't fall back.
+        /// is the fast, loose one, and doesn't fall back. Where a face's surface couldn't be evaluated where the box reads
+        /// it, the box is measured from a fine mesh of that face (the kernel's decision 2798), a size to within a tolerance,
+        /// and the kernel's note <c>measurement.box-measured</c> is raised (<see cref="Warnings"/>), each time it is asked;
+        /// where it can't be measured (the mesh fails, or can't keep to its deflection) it holds that face by a coarser
+        /// enclosure, and <c>measurement.box-fallback</c> is raised. A figure even where the box isn't known (the whole space,
+        /// ±1e100, or a box larger than the shape): <see cref="CheckedBounds"/> says which.
         /// </summary>
+        /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
+        /// face, up to seconds for one whose mesh is then refused), and so can be cancelled by the ambient cancellation, which
+        /// a box read never could before.</remarks>
+        /// <exception cref="OperationCanceledException">The ambient operation was cancelled while the box was measured.</exception>
         public BoundingBox Bounds(bool optimal = true) => BoxOf(self.AsShape(), optimal);
+
+        /// <summary>
+        /// This shape's box as far as it is known (the kernel's <see cref="ShapeBox"/>, decision 2679), tight unless
+        /// <paramref name="optimal"/> is false: <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives;
+        /// <see cref="ShapeBoxKind.Measured"/>, measured from a fine mesh where the box asked fell back, a size to within its
+        /// <see cref="ShapeBox.Tolerance"/>, which <see cref="Bounds"/> gives with its note (decision 2798); only an
+        /// <see cref="ShapeBoxKind.Enclosure"/>, a finite box holding it but larger by an amount not known (a face held by a
+        /// coarser enclosure than asked); or <see cref="ShapeBoxKind.Unknown"/>, where no finite box is known to hold it (a
+        /// damaged face, a spline continued through a zero of its weight, an unbounded face), with the reason. Its size where
+        /// it isn't known throws (<c>measurement.box-unknown</c>): an unknown box is never a figure.
+        /// </summary>
+        /// <remarks>
+        /// Worked out once for the shape's geometry at its placement and kept with it, so a part asked again, or a moved copy
+        /// moved back, isn't bounded again; safe between threads. It raises nothing into <see cref="Warnings"/>: the reason
+        /// is in the value, for every reader alike. An empty shape's box is known and empty.
+        /// </remarks>
+        public ShapeBox CheckedBounds(bool optimal = true) => CheckedBoxOf(self.AsShape(), optimal);
 
         /// <summary>The smallest box in any orientation containing this shape.</summary>
         public OrientedBoundBox OrientedBoundingBox()
@@ -205,13 +255,21 @@ public static partial class ShapeExtensions
 
         // ---- Distances ----
 
-        /// <summary>The minimal distance between this shape and another.</summary>
+        /// <summary>
+        /// The minimal distance between this shape and another. Where it isn't proved the least (a face near enough
+        /// couldn't be searched to the end), the kernel's warning <c>measurement.distance-unproven</c> is raised
+        /// (<see cref="Warnings"/>), with the least it may be as its value <c>lower</c>; the same holds for the other
+        /// distances and closest points here. Otherwise it is proved the least to within the kernel's
+        /// <c>DistanceResult.Allowance</c>: the model's tolerance, or twice it against a solid, where it is settled in closed
+        /// form (planes, cylinders, spheres, lines and circles, coaxial cones), up to a thousandth of it where a search or
+        /// an iteration proves only that (free-form faces, spline edges, cones, skew circles): compare clearances with that.
+        /// </summary>
         /// <exception cref="InvalidOperationException">Either shape is empty.</exception>
         public double Distance(Shape other)
         {
             if (self.IsEmpty || other.IsEmpty)
                 throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
-            return Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
+            return Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
         }
 
         /// <summary>The minimal distance between this shape and another shape.</summary>
@@ -253,7 +311,7 @@ public static partial class ShapeExtensions
 
         private (double, Point3D, Point3D) DistanceToTopo(Shape other)
         {
-            var distance = Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance");
+            var distance = Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance");
             var nearest = distance.Solutions[0];
             return (distance.Value, nearest.OnA, nearest.OnB);
         }
@@ -267,7 +325,7 @@ public static partial class ShapeExtensions
             {
                 if (other.IsEmpty)
                     throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
-                yield return Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
+                yield return Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
             }
         }
 
@@ -335,7 +393,8 @@ public static partial class ShapeExtensions
                 case CenterOf.Mass:
                 {
                     var totalMass = list.Sum(o => o.ComputeVolume());
-                    var sum = list.Select(o => o.Center(CenterOf.Mass).ToVector() * o.ComputeVolume()).Aggregate((a, b) => a + b);
+                    // A shape with no centre of mass (a shell) has no volume to weigh it by either
+                    var sum = list.Select(o => (o.Center(CenterOf.Mass) ?? o.Center()).ToVector() * o.ComputeVolume()).Aggregate((a, b) => a + b);
                     return (sum * (1.0 / totalMass)).ToPoint();
                 }
                 case CenterOf.BoundingBox:

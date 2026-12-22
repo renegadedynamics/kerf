@@ -128,13 +128,41 @@ public class InvalidResultTests
         Assert.False(result.TryGetInvalid(out _));
     }
 
+    // The over-filleted box's broken faces reach some 1e20 out, and the Boolean's builder must classify a point there, where
+    // no line from it can be placed near the box to better than about 1e4: it can't be decided (decision 2942), so the
+    // Boolean fails saying so, with its check or without, and names its invalid object. Before, the classifier's guess was
+    // read as outside, the Boolean built an invalid result, and failed with result.invalid, or succeeded with the check off.
+    // Whether that point is decided hangs on the broken faces' last bits, which the platforms' maths libraries round apart
+    // (decision 2588): on the Mac it isn't; on Windows x64, the reference platform, it is, and the Boolean builds and fails
+    // result.invalid, carrying its result, or with the check off succeeds as asked. Both are loud where checked, and neither
+    // is a wrong result, so either is taken (decision 2993)
     [Fact]
     public void A_boolean_of_an_invalid_shape_fails()
     {
         // Through the middle of the box
         Shape cylinder = Solid.Cylinder(5, 40).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(10, 10, -10))).Value.Shape;
-        Carries(Invalid().Cut(cylinder), "The Boolean's result isn't valid: ");
-        Assert.True(Invalid().Cut(cylinder, new BooleanOptions { CheckResult = false }).IsSuccess);
+        Result<Built<Shape>> checkedCut = Invalid().Cut(cylinder), uncheckedCut = Invalid().Cut(cylinder, new BooleanOptions { CheckResult = false });
+        Assert.True(checkedCut.IsFailure);
+        Assert.False(checkedCut.TryGetValue(out _));
+        if (checkedCut.Error!.Code == MeasureOperations.ClassificationUnknown)
+        {
+            foreach (Result<Built<Shape>> result in new[] { checkedCut, uncheckedCut })
+            {
+                Assert.True(result.IsFailure);
+                Assert.Equal(MeasureOperations.ClassificationUnknown, result.Error!.Code);
+                Assert.Contains("couldn't be decided", result.Error.Message, StringComparison.Ordinal);
+                Assert.False(result.TryGetValue(out _));
+                // The invalid object is named after it, validated only now that the Boolean has failed so
+                Assert.Contains(result.Diagnostics, d => d.IsError && d.Message.StartsWith("The Boolean's object 1 isn't valid", StringComparison.Ordinal));
+            }
+        }
+        else
+        {
+            // The point decided: the Boolean's result is checked, found invalid and carried; unchecked, it is what was asked for
+            Carries(checkedCut, "The Boolean's result isn't valid: ");
+            Assert.True(uncheckedCut.IsSuccess || uncheckedCut.Error!.Code == MeasureOperations.ClassificationUnknown);
+        }
+
         Assert.True(Box20().Cut(cylinder).IsSuccess);
     }
 
@@ -176,7 +204,10 @@ public class InvalidResultTests
     {
         Wire top = Wire.Polygon([new Point3D(0, 0, 10), new Point3D(0, 10, 10), new Point3D(10, 10, 10), new Point3D(10, 0, 10)], closed: true).Value;
         var options = new LoftOptions { MakeSolid = true, Ruled = true };
-        Carries(Sweeps.Loft([Bowtie(), top], options), "The loft's result isn't valid: ");
+        // Found crossing itself before its validity is checked (decision 2866), and carried as the invalid one was
+        Result<Built<Shape>> loft = Sweeps.Loft([Bowtie(), top], options);
+        Assert.Equal(Sweeps.LoftFolds, loft.Error!.Code);
+        Assert.True(loft.TryGetInvalid(out _));
         Assert.True(Sweeps.Loft([Bowtie(), top], options with { CheckResult = false }).IsSuccess);
     }
 
@@ -184,8 +215,10 @@ public class InvalidResultTests
     public void A_2D_chamfer_past_the_face_fails()
     {
         Face square = Face.FromPlane(new Plane3D(Point3D.Origin, new Direction3D(0, 0, 1)), Wire.Polygon([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], closed: true).Value).Value;
-        Carries(square.Chamfer2D(square.AllVertices(), 6), static b => b.Shape, "isn't valid: ");
-        Assert.True(square.Chamfer2D(square.AllVertices(), 6, checkResult: false).IsSuccess);
+        // Chamfers of 6 at both ends of each side 10 long overlap: refused before they're built, checked or not, as their
+        // result can't be right (decision 2867), where it was built and found invalid
+        Assert.Equal(FilletOperations.TooLarge, square.Chamfer2D(square.AllVertices(), 6).Error!.Code);
+        Assert.Equal(FilletOperations.TooLarge, square.Chamfer2D(square.AllVertices(), 6, checkResult: false).Error!.Code);
         Assert.True(square.Chamfer2D(square.AllVertices(), 2).IsSuccess);
     }
 

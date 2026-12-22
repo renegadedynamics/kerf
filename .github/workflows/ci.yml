@@ -36,7 +36,7 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
   # Tests that fail off Windows, left out there: kernel/docs/ci.md lists each and why (a Windows-only C runtime call, or
   # results that hang on the last bits of the C runtime's sines and powers)
-  LINUX_FILTER: "FullyQualifiedName!=Kerf.Kernel.Foundation.Tests.Standard_StreamInputTests.Atoi_is_the_C_runtimes&FullyQualifiedName!=Kerf.Kernel.ModelingData.Tests.AdvApp2Var_ApproxAFunc2VarTests.SinCos_C0_ReproducesOcctsUnderestimatedError&FullyQualifiedName!=Kerf.Modeling.Tests.Errors.ReliabilityTests.A_lofts_chamfer_that_OCCT_cant_build_is_built"
+  LINUX_FILTER: "FullyQualifiedName!=Kerf.Kernel.Foundation.Tests.Standard_StreamInputTests.Atoi_is_the_C_runtimes&FullyQualifiedName!=Kerf.Kernel.ModelingData.Tests.AdvApp2Var_ApproxAFunc2VarTests.SinCos_C0_ReproducesOcctsUnderestimatedError"
 
 jobs:
   linux:

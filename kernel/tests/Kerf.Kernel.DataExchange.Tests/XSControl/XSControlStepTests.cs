@@ -20,7 +20,7 @@ public class XSControlStepTests
     private static string? DataStep(string theName)
     {
         string aDir = typeof(XSControlStepTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                .Single(a => a.Key == "OcctSourceDir").Value!;
+                                                .Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!;
         string aPath = Path.Combine(aDir, "data", "step", theName);
         return File.Exists(aPath) ? aPath : null;
     }

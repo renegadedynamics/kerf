@@ -43,6 +43,11 @@
   Exit codes: 0, nothing stops the release; 1, a case stops it, or the check couldn't run.
 .PARAMETER Last
   The last release's version on nuget.org. By default the newest version there that isn't a prerelease.
+.PARAMETER LastPackages
+  The last release's packages from a folder (what tools/pack-nuget.ps1 wrote for it, nuget-release\<version>) in place
+  of nuget.org, for a machine without the network; -Last is then required, and the folder must hold its Kerf.Modeling.
+  Kerf's packages come from the folders alone (package source mapping), so with both sides from folders nuget.org is
+  never asked, and NuGet's audit is off for both builds.
 .PARAMETER Candidate
   The candidate as a version on nuget.org (to check a published release against an earlier one).
 .PARAMETER CandidatePackages
@@ -72,9 +77,12 @@
   kernel/tools/release-check.ps1 -CandidatePackages ../nuget-release/0.7.0
 .EXAMPLE
   kernel/tools/release-check.ps1 -Last 0.3.0 -Candidate 0.4.0
+.EXAMPLE
+  kernel/tools/release-check.ps1 -Last 0.9.0 -LastPackages ../nuget-release/0.9.0 -CandidatePackages ../nuget-release/0.10.0
 #>
 param(
   [string] $Last = '',
+  [string] $LastPackages = '',
   [string] $Candidate = '',
   [string] $CandidatePackages = '',
   [int] $Runs = 9,
@@ -142,7 +150,12 @@ function Test-ReadyToRun([string] $assembly) {
 }
 
 if ($Candidate -and $CandidatePackages) { throw 'Give -Candidate or -CandidatePackages, not both' }
-if (-not $Last) {
+if ($LastPackages) {
+  if (-not $Last) { throw 'Give -Last with -LastPackages' }
+  $LastPackages = (Resolve-Path $LastPackages).Path
+  if (-not (Test-Path (Join-Path $LastPackages "Kerf.Modeling.$Last.nupkg"))) { throw "no Kerf.Modeling.$Last.nupkg in $LastPackages" }
+}
+elseif (-not $Last) {
   $listed = Invoke-RestMethod 'https://api.nuget.org/v3-flatcontainer/kerf.modeling/index.json'
   $Last = @($listed.versions | Where-Object { $_ -notmatch '-' } | Sort-Object { [Version] $_ })[-1]
   if (-not $Last) { throw "nuget.org lists no release of Kerf.Modeling" }
@@ -201,6 +214,8 @@ function New-Side([string] $name, [string] $version, [string] $localPackages) {
   "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<configuration>`n$config  <packageSources>`n    <clear />`n$local    <add key=`"nuget.org`" value=`"$nugetOrg`" />`n  </packageSources>`n$mapping</configuration>`n" |
     Set-Content -Encoding utf8 (Join-Path $dir 'nuget.config')
   $properties = @(if ($version) { "-p:KerfPackageVersion=$version" } else { "-p:KerfModelingRoot=$repo/modeling/" })
+  # NuGet's audit asks nuget.org, which a side from folders alone (-LastPackages) mustn't need
+  if ($LastPackages) { $properties += '-p:NuGetAudit=false' }
   # Published ReadyToRun, with the crossgen settings Kerf's own win-x64 builds were compiled with (decision 1689), for
   # whatever on the side isn't compiled already
   if ($ReadyToRun) { $properties += '-p:PublishReadyToRun=true', '-p:PublishReadyToRunCrossgen2ExtraArgs=--opt-cross-module:*%3B--Ot' }
@@ -339,10 +354,10 @@ try {
   Say "Release check: users' cases, warm, interleaved, median of $Runs"
   Say $(if ($ReadyToRun) { 'Compiled: both published ReadyToRun for win-x64, as an application publishing ReadyToRun runs them (-ReadyToRun)' }
     else { 'Compiled: JIT against JIT, DOTNET_ReadyToRun=0 on both sides, whatever their packages carry' })
-  Say "Last release: Kerf.Modeling $Last from nuget.org"
+  Say "Last release: Kerf.Modeling $Last from $(if ($LastPackages) { $LastPackages } else { 'nuget.org' })"
   Say "Candidate:    $candidateText"
   Say "Building both sides in $Work"
-  $lastSide = New-Side 'last' $Last ''
+  $lastSide = New-Side 'last' $Last $LastPackages
   $candidateSide = if ($CandidatePackages) { New-Side 'candidate' $candidateVersion $CandidatePackages }
   elseif ($Candidate) { New-Side 'candidate' $Candidate '' }
   else { New-Side 'candidate' '' '' }

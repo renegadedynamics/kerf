@@ -181,20 +181,20 @@ public class FilletLimitTests
     {
         // A sphere's worth of edges: one exact face (decision 1908)
         var box = new Box(10, 10, 10);
-        var made = Fillet(box.Edges(), 5);
+        var made = Fillet(box, box.Edges(), 5);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(GeomType.Sphere, Assert.Single(made.Value.Faces()).GeomType);
-        Assert.True(Fillet(box.Edges(), 4.99).IsSuccess);
+        Assert.True(Fillet(box, box.Edges(), 4.99).IsSuccess);
     }
 
     [Fact]
     public void MaxFillet_finds_the_limit_itself()
     {
         var box = new Box(10, 10, 10);
-        Assert.Equal(10, box.MaxFillet([At(box, 5, 5, 0)]));
-        Assert.Equal(5, box.MaxFillet([At(box, 5, 0, 5), At(box, -5, 0, 5)]));
+        Assert.Equal(10, box.MaxFillet([At(box, 5, 5, 0)]).Value);
+        Assert.Equal(5, box.MaxFillet([At(box, 5, 0, 5), At(box, -5, 0, 5)]).Value);
         // Below it, for what can't yet be built, by the search as it was
-        double all = box.MaxFillet(box.Edges());
+        double all = box.MaxFillet(box.Edges()).Value;
         Assert.InRange(all, 4.9, 5);
     }
 
@@ -204,7 +204,7 @@ public class FilletLimitTests
         // It used to throw, having found radii that work, because the last of its ten tries didn't
         var cylinder = new Cylinder(5, 20);
         var rim = cylinder.Edges().Where(e => Math.Abs(e.Center().Z - 10) < 1e-9 && e.GeomType == GeomType.Circle);
-        Assert.InRange(cylinder.MaxFillet(rim), 4.9, 5);
+        Assert.InRange(cylinder.MaxFillet(rim).Value, 4.9, 5);
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public class FilletLimitTests
         SizeLimit limit = cut.AsShape().FilletSizeLimit([longest])!.Value;
         Assert.Equal(10, limit.Value);
         Assert.Equal(1e-7, limit.Tolerance, 1e-20);
-        Assert.Equal(10, cut.MaxFillet([longest]));
+        Assert.Equal(10, cut.MaxFillet([longest]).Value);
         Assert.True(Fillet(cut, longest, limit.JustBelow).IsSuccess);
     }
 

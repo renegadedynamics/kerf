@@ -83,7 +83,7 @@ public sealed class BSplineCurve3D : BoundedCurve3D
     public int Degree { get; }
     public bool IsRational { get; }
     public ReadOnlySpan<Point3D> Poles { get; }                 // 0-based
-    public ReadOnlySpan<double> Weights { get; }               // empty when not rational
+    public ReadOnlySpan<double> Weights { get; }               // empty when not rational; each positive and finite
     public ReadOnlySpan<double> Knots { get; }
     public ReadOnlySpan<int> Multiplicities { get; }
     public BSplineCurve3D WithPole(int index, Point3D pole);   // copies (immutability)
@@ -137,7 +137,10 @@ Tangents2D.Circles(TangentTarget2D a, TangentTarget2D b, TangentTarget2D c, doub
 
 Options: `InterpolationOptions` (`Periodic`, `Tangents`, `Parameters`, `Tolerance`), `ApproximationOptions`
 (`MinDegree`, `MaxDegree`, `Continuity`, `Tolerance`, `Parametrisation`), `ConversionOptions` (`Tolerance`,
-`MaxDegree`, `MaxSegments`).
+`MaxDegree`, `MaxSegments`, `Continuity`, `ForceApproximation`, and `Parametrization`, how a circle or an ellipse is
+converted exactly: `ConicParametrization.HalfAngleTangent`, OCCT's quadratic spans, only C0 as a B-spline;
+`QuasiAngular`, one smooth span of degree 6; `RationalC1`). An approximation is checked densely and made piece by piece
+where the whole misses; one that can't reach the tolerance fails with `geometry.conversion-inexact`.
 
 ## Examples
 

@@ -56,8 +56,7 @@ internal static class OneD
                 sum = self.Fuse(summands);
             }
         }
-        if (SkipClean.Clean)
-            sum = sum.Clean();
+        sum = sum.Clean();
         // A single edge is returned as an Edge, with the record of how it was made
         return sum.Edges().Count == 1 ? (Shape)sum.SingleEdge().MadeBy(sum.History) : sum;
     }
@@ -92,21 +91,72 @@ internal static class OneD
             var common = VertexExtensions.CommonVertex(given, otherEdge);
             if (common.IsEmpty)
                 continue;
-            var u1 = given.ParameterOf(common);
-            var u2 = otherEdge.ParameterOf(common);
-            var actual = given.ToCurve().ContinuityWith(otherEdge.ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance);
-            var level = actual switch
+            var level = ContinuityLevel.C0;
+            if (continuity > ContinuityLevel.C0 && MeetsSmoothly(given, otherEdge))
             {
-                Continuity.C0 => ContinuityLevel.C0,
-                Continuity.G1 or Continuity.C1 => ContinuityLevel.C1,
-                _ => ContinuityLevel.C2,
-            };
+                // The kernel grades continuity only of edges that run on one into the other (one ends where the next starts),
+                // so two smooth edges that both end at the vertex read as a corner (Swarf's request 20): graded both ways,
+                // the better is the one that runs on, as the smoothness was decided without the edges' directions
+                var u1 = given.ParameterOf(common);
+                var u2 = otherEdge.ParameterOf(common);
+                var actual = (Continuity)Math.Max(
+                    (int)given.ToCurve().ContinuityWith(otherEdge.ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance),
+                    (int)given.ToCurve().ContinuityWith(((Edge)otherEdge.Reversed()).ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance));
+                level = actual switch
+                {
+                    Continuity.C0 or Continuity.G1 or Continuity.C1 => ContinuityLevel.C1,
+                    _ => ContinuityLevel.C2,
+                };
+            }
             if (level >= continuity && !connected.Any(c => c.IsSame(other)))
                 connected.Add(other);
         }
         return relocation.IsIdentity
             ? new ShapeList<Edge>(connected.Select(e => (Edge)e))
             : new ShapeList<Edge>(connected.Select(e => (Edge)e.Moved(relocation)));
+    }
+
+    /// <summary>
+    /// Whether two edges meet smoothly: at each end they share they leave it in opposite directions, within
+    /// <see cref="Constants.Tolerance"/> radians; false if they share none. Judged by the directions leaving the vertex, so
+    /// which way each edge runs doesn't count.
+    /// </summary>
+    internal static bool MeetsSmoothly(Edge a, Edge b)
+    {
+        if (a.IsEmpty || b.IsEmpty)
+            throw new ArgumentException("An edge is empty: there is nothing to meet.");
+        if (a.IsSame(b))
+            throw new ArgumentException("The two edges are the same edge.");
+        bool shared = false;
+        foreach (var va in a.Explore<Vertex>())
+        {
+            if (!b.Explore<Vertex>().Any(vb => vb.IsSame(va)))
+                continue;
+            shared = true;
+            var point = va.Point;
+            var leavingA = Leaving(a, point);
+            var leavingB = Leaving(b, point);
+            // Smooth here if some way off along one is straight back along the other
+            if (!leavingA.Any(la => leavingB.Any(lb => la.AngleTo(-lb) <= Constants.Tolerance)))
+                return false;
+        }
+        return shared;
+
+        // The directions an edge leaves a point at its ends: one, or two for a closed edge's seam
+        static List<Vector3D> Leaving(Edge edge, Point3D at)
+        {
+            // The nearer end is the vertex's; a closed edge's ends are both
+            var (start, end) = (edge.StartPoint(), edge.EndPoint());
+            bool closed = (start - end).Magnitude <= Constants.Tolerance;
+            bool atStart = closed || (start - at).Magnitude <= (end - at).Magnitude;
+            bool atEnd = closed || !atStart;
+            var directions = new List<Vector3D>(2);
+            if (atStart)
+                directions.Add(edge.TangentAt(0));
+            if (atEnd)
+                directions.Add(-edge.TangentAt(1));
+            return directions;
+        }
     }
 
     internal static List<Face> ConnectedFaces(Edge edge, Shape parent) => ConnectedFaces((IShape1D)edge, parent);
@@ -270,6 +320,144 @@ internal static class OneD
     internal static List<Wire>? PiecesOf(Exception e) => e.Data[PiecesKey] as List<Wire>;
 
     /// <summary>
+    /// <see cref="Shape1DExtensions"/>' <c>Offset2D</c>, with the kernel's warnings handed to <paramref name="warn"/>: the public
+    /// method raises them, and a taper, which offsets each wire many times to measure its loft, keeps the worst.
+    /// </summary>
+    internal static IShape1D Offset2D(IShape1D self, double distance, Kind kind, Side side, bool closed, Plane? plane, bool asBSpline,
+                                      Action<Diagnostic> warn)
+    {
+        var join = kind switch
+        {
+            Kind.Arc => JoinKind.Arc,
+            Kind.Intersection => JoinKind.Intersection,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is Kind.Arc or Kind.Intersection."),
+        };
+        var line = TopoUtil.AsWire(self);
+        var lineEdges = line.Edges();
+        var start = line.PositionAt(0);
+        var tangent = line.TangentAt(0);
+        var startAxis = new Axis(start, tangent);
+        bool isStraight = lineEdges.All(e => e.GeomType == GeomType.Line
+                                             && new Axis(e.PositionAt(0), e.TangentAt(0)).IsCoaxial(startAxis));
+
+        // The normal of the plane of the offset: the curve fixes the plane but not which way its normal points (and a
+        // straight one doesn't fix the plane), so both are settled by the curve's location, or failing that Plane.XY
+        Vector3D[] references = [self.Location.ZAxis.Direction, lineEdges[0].Location.ZAxis.Direction, new Vector3D(0, 0, 1)];
+        Vector3D? normal = null;
+        if (plane is not null)
+            normal = plane.ZDir;
+        else if (isStraight)
+        {
+            foreach (var r in references)
+                if (Math.Abs(r.Dot(tangent)) < Constants.Tolerance)
+                {
+                    normal = r;
+                    break;
+                }
+        }
+        else if (line.CommonPlane() is { } own)
+        {
+            normal = own.ZDir;
+            foreach (var r in references)
+                if (Math.Abs(own.ZDir.Dot(r)) > 1 - Constants.Tolerance)
+                {
+                    normal = r;
+                    break;
+                }
+        }
+
+        var signedDistance = distance;
+        if (side != Side.Both && line.IsClosed && normal is { } n)
+        {
+            // OCCT offsets a closed wire outwards for a positive distance; which side is outside depends on the winding
+            int steps = Math.Max(16, 8 * lineEdges.Count);
+            var points = Enumerable.Range(0, steps).Select(i => line.PositionAt(i / (double)steps)).ToList();
+            double twiceArea = 0;
+            for (int i = 1; i < steps - 1; i++)
+                twiceArea += (points[i] - points[0]).Cross(points[i + 1] - points[0]).Dot(n);
+            bool leftIsOutside = twiceArea < 0;
+            bool outwards = leftIsOutside == (side == Side.Left);
+            signedDistance = outwards ? Math.Abs(distance) : -Math.Abs(distance);
+        }
+
+        // Avoiding a bug when the wire contains a single edge
+        Wire topoWire = lineEdges.Count == 1
+            ? Wire.Make([lineEdges[0].Trim(0.0, 0.5), lineEdges[0].Trim(0.5, 1.0)])
+            : line;
+        var options = new Offset2DOptions { Join = join };
+        // A straight line has no plane of its own to offset within
+        var offsetted = isStraight && normal is { } sn
+            ? topoWire.Offset2D(signedDistance, ShapeExtensions.MakePlaneFace(new Plane(start, zDir: sn)), options)
+            : topoWire.Offset2D(signedDistance, options);
+        if (!offsetted.TryGetValue(out var built))
+            throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset by {Formatting.Number(distance)} in the plane failed.",
+                                    offsetted.Diagnostics);
+        // The kernel's warnings: an offset near its distance, not exact, where a polyline stood in for a tight bend
+        foreach (var diagnostic in offsetted.Diagnostics)
+            if (!diagnostic.IsError)
+                warn(diagnostic);
+        // A closed curve offset inwards far enough leaves nothing, or splits into several (a waist pinched off): a failure
+        // either way for one curve, which a face's offset reads to drop the face or keep each piece (unit 12S)
+        var pieces = built.Shape.Wires();
+        if (pieces.Count != 1)
+            throw OneD.Pieces(pieces, distance);
+        var offsetWire = pieces[0];
+        // At the distance where a closed curve closes up, the kernel can give an open wire flagged as closed (a spline
+        // blob at -9, unit 12T): not an offset of the curve, so a failure, not a success or a face that can't be made
+        if (line.IsClosed && !offsetWire.IsClosed)
+            throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
+                                    $"The offset by {Formatting.Number(distance)} in the plane failed: the offset of a closed curve came out open.",
+                                    offsetted.Diagnostics);
+        if (asBSpline)
+            offsetWire = OneD.OffsetCurvesToBSplines(offsetWire);
+
+        if (side != Side.Both && !line.IsClosed)
+        {
+            // Remove the end arcs
+            Point3D[] endpoints = [line.PositionAt(0), line.PositionAt(1)];
+            var offsetEdges = offsetWire.Edges().Where(
+                e => !(e.GeomType == GeomType.Circle && endpoints.Any(pt => (e.ArcCenter!.Value - pt).Magnitude < Constants.Tolerance))).ToShapeList();
+            var wires = OneD.EdgesToWires(offsetEdges);
+            if (normal is null)
+            {
+                var angles = wires.Select(w => line.TangentAt(0).GetSignedAngle(w.PositionAt(0.5) - line.PositionAt(0))).ToList();
+                offsetWire = side == Side.Left ? wires[angles[0] > angles[1] ? 1 : 0] : wires[angles[0] <= angles[1] ? 1 : 0];
+            }
+            else
+            {
+                // Each side starts beside the start of the line; a side can be missing, as when an arc is offset inwards
+                // by more than its radius
+                var toTheLeft = normal.Value.Cross(tangent);
+                var onSide = wires.Where(w =>
+                {
+                    var besideStart = new[] { w.PositionAt(0), w.PositionAt(1) }.MinBy(e => (e - start).Magnitude);
+                    return (besideStart - start).Dot(toTheLeft) > 0 == (side == Side.Left);
+                }).ToList();
+                if (onSide.Count == 0)
+                    throw new ArgumentException(
+                        $"Nothing is left of an offset of {distance} on the {side.ToString().ToUpperInvariant()} side - "
+                        + "reduce the distance or use the other side");
+                offsetWire = onSide[0];
+            }
+            if (closed)
+            {
+                var self0 = line.PositionAt(0);
+                var self1 = line.PositionAt(1);
+                var end0 = offsetWire.PositionAt(0);
+                var end1 = offsetWire.PositionAt(1);
+                Edge edge0, edge1;
+                if ((self0 - end0).Magnitude - Math.Abs(distance) <= Constants.Tolerance)
+                    (edge0, edge1) = (Edge.MakeLine(self0, end0), Edge.MakeLine(self1, end1));
+                else
+                    (edge0, edge1) = (Edge.MakeLine(self0, end1), Edge.MakeLine(self1, end0));
+                offsetWire = Wire.Make([.. line.Edges(), .. offsetWire.Edges(), edge0, edge1]);
+            }
+        }
+        var result = offsetWire.Edges();
+        return result.Count == 1 ? result[0] : offsetWire;
+    }
+
+    /// <summary>
     /// The wire with its offset curves (which STEP export, among others, can't handle) replaced by B-splines within a
     /// tenth of the tolerance; a wire without offset curves is returned as it is.
     /// </summary>
@@ -299,8 +487,9 @@ internal static class OneD
                 MaxDegree = 9,
                 ForceApproximation = true,
             };
-            if (!trimmed.ToBSpline(options).TryGetValue(out var spline))
-                throw new InvalidOperationException("2D offset curve could not be converted to a spline");
+            // An offset the kernel can't approximate within the tolerance fails with its code
+            // (geometry.conversion-inexact), rather than replacing it with a curve further off
+            var spline = Failures.Get(trimmed.ToBSpline(options), () => "offset curve as a B-spline");
             var made = Failures.Get(Edge.FromCurve(spline), () => "edge");
             // The curve is stored without the placement or direction of its edge
             var placed = made.Located(edge.Placement);
@@ -335,131 +524,7 @@ public static partial class Shape1DExtensions
         public IShape1D Offset2D(double distance, Kind kind = Kind.Arc, Side side = Side.Both, bool closed = true, Plane? plane = null,
                                 bool asBSpline = true)
         {
-            var join = kind switch
-            {
-                Kind.Arc => JoinKind.Arc,
-                Kind.Intersection => JoinKind.Intersection,
-                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is Kind.Arc or Kind.Intersection."),
-            };
-            var line = TopoUtil.AsWire(self);
-            var lineEdges = line.Edges();
-            var start = line.PositionAt(0);
-            var tangent = line.TangentAt(0);
-            var startAxis = new Axis(start, tangent);
-            bool isStraight = lineEdges.All(e => e.GeomType == GeomType.Line
-                                                 && new Axis(e.PositionAt(0), e.TangentAt(0)).IsCoaxial(startAxis));
-
-            // The normal of the plane of the offset: the curve fixes the plane but not which way its normal points (and a
-            // straight one doesn't fix the plane), so both are settled by the curve's location, or failing that Plane.XY
-            Vector3D[] references = [self.Location.ZAxis.Direction, lineEdges[0].Location.ZAxis.Direction, new Vector3D(0, 0, 1)];
-            Vector3D? normal = null;
-            if (plane is not null)
-                normal = plane.ZDir;
-            else if (isStraight)
-            {
-                foreach (var r in references)
-                    if (Math.Abs(r.Dot(tangent)) < Constants.Tolerance)
-                    {
-                        normal = r;
-                        break;
-                    }
-            }
-            else if (line.CommonPlane() is { } own)
-            {
-                normal = own.ZDir;
-                foreach (var r in references)
-                    if (Math.Abs(own.ZDir.Dot(r)) > 1 - Constants.Tolerance)
-                    {
-                        normal = r;
-                        break;
-                    }
-            }
-
-            var signedDistance = distance;
-            if (side != Side.Both && line.IsClosed && normal is { } n)
-            {
-                // OCCT offsets a closed wire outwards for a positive distance; which side is outside depends on the winding
-                int steps = Math.Max(16, 8 * lineEdges.Count);
-                var points = Enumerable.Range(0, steps).Select(i => line.PositionAt(i / (double)steps)).ToList();
-                double twiceArea = 0;
-                for (int i = 1; i < steps - 1; i++)
-                    twiceArea += (points[i] - points[0]).Cross(points[i + 1] - points[0]).Dot(n);
-                bool leftIsOutside = twiceArea < 0;
-                bool outwards = leftIsOutside == (side == Side.Left);
-                signedDistance = outwards ? Math.Abs(distance) : -Math.Abs(distance);
-            }
-
-            // Avoiding a bug when the wire contains a single edge
-            Wire topoWire = lineEdges.Count == 1
-                ? Wire.Make([lineEdges[0].Trim(0.0, 0.5), lineEdges[0].Trim(0.5, 1.0)])
-                : line;
-            var options = new Offset2DOptions { Join = join };
-            // A straight line has no plane of its own to offset within
-            var offsetted = isStraight && normal is { } sn
-                ? topoWire.Offset2D(signedDistance, ShapeExtensions.MakePlaneFace(new Plane(start, zDir: sn)), options)
-                : topoWire.Offset2D(signedDistance, options);
-            if (!offsetted.TryGetValue(out var built))
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset by {Formatting.Number(distance)} in the plane failed.",
-                                        offsetted.Diagnostics);
-            // A closed curve offset inwards far enough leaves nothing, or splits into several (a waist pinched off): a failure
-            // either way for one curve, which a face's offset reads to drop the face or keep each piece (unit 12S)
-            var pieces = built.Shape.Wires();
-            if (pieces.Count != 1)
-                throw OneD.Pieces(pieces, distance);
-            var offsetWire = pieces[0];
-            // At the distance where a closed curve closes up, the kernel can give an open wire flagged as closed (a spline
-            // blob at -9, unit 12T): not an offset of the curve, so a failure, not a success or a face that can't be made
-            if (line.IsClosed && !offsetWire.IsClosed)
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
-                                        $"The offset by {Formatting.Number(distance)} in the plane failed: the offset of a closed curve came out open.",
-                                        offsetted.Diagnostics);
-            if (asBSpline)
-                offsetWire = OneD.OffsetCurvesToBSplines(offsetWire);
-
-            if (side != Side.Both && !line.IsClosed)
-            {
-                // Remove the end arcs
-                Point3D[] endpoints = [line.PositionAt(0), line.PositionAt(1)];
-                var offsetEdges = offsetWire.Edges().Where(
-                    e => !(e.GeomType == GeomType.Circle && endpoints.Any(pt => (e.ArcCenter - pt).Magnitude < Constants.Tolerance))).ToShapeList();
-                var wires = OneD.EdgesToWires(offsetEdges);
-                if (normal is null)
-                {
-                    var angles = wires.Select(w => line.TangentAt(0).GetSignedAngle(w.PositionAt(0.5) - line.PositionAt(0))).ToList();
-                    offsetWire = side == Side.Left ? wires[angles[0] > angles[1] ? 1 : 0] : wires[angles[0] <= angles[1] ? 1 : 0];
-                }
-                else
-                {
-                    // Each side starts beside the start of the line; a side can be missing, as when an arc is offset inwards
-                    // by more than its radius
-                    var toTheLeft = normal.Value.Cross(tangent);
-                    var onSide = wires.Where(w =>
-                    {
-                        var besideStart = new[] { w.PositionAt(0), w.PositionAt(1) }.MinBy(e => (e - start).Magnitude);
-                        return (besideStart - start).Dot(toTheLeft) > 0 == (side == Side.Left);
-                    }).ToList();
-                    if (onSide.Count == 0)
-                        throw new ArgumentException(
-                            $"Nothing is left of an offset of {distance} on the {side.ToString().ToUpperInvariant()} side - "
-                            + "reduce the distance or use the other side");
-                    offsetWire = onSide[0];
-                }
-                if (closed)
-                {
-                    var self0 = line.PositionAt(0);
-                    var self1 = line.PositionAt(1);
-                    var end0 = offsetWire.PositionAt(0);
-                    var end1 = offsetWire.PositionAt(1);
-                    Edge edge0, edge1;
-                    if ((self0 - end0).Magnitude - Math.Abs(distance) <= Constants.Tolerance)
-                        (edge0, edge1) = (Edge.MakeLine(self0, end0), Edge.MakeLine(self1, end1));
-                    else
-                        (edge0, edge1) = (Edge.MakeLine(self0, end1), Edge.MakeLine(self1, end0));
-                    offsetWire = Wire.Make([.. line.Edges(), .. offsetWire.Edges(), edge0, edge1]);
-                }
-            }
-            var result = offsetWire.Edges();
-            return result.Count == 1 ? result[0] : offsetWire;
+            return OneD.Offset2D(self, distance, kind, side, closed, plane, asBSpline, Warnings.Warn);
         }
     }
 

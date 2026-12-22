@@ -7,6 +7,7 @@ using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
+using BrepTool = Kerf.Engine.Topology.Brep.Tool;
 
 namespace Kerf.Construction;
 
@@ -48,6 +49,144 @@ public static class ShapeFactory
                              buildCurve: computeCurve3D);
         }
 
+        /// <summary>
+        /// An edge along <paramref name="curve"/> over <paramref name="range"/>, from <paramref name="start"/> to
+        /// <paramref name="end"/>, carrying its curve on each of <paramref name="onSurfaces"/> in that surface's parameters,
+        /// over the same range (OCCT's <c>BRep_Builder::UpdateEdge</c>): the edge that faces made on those surfaces share
+        /// as it is, so a shell of them needs no sewing. A surface given twice is a seam of a face on it, the first curve
+        /// being the edge's as it runs forward there. Each curve on a surface is checked against
+        /// <paramref name="curve"/>, at the same parameter, at points along the range; where one strays further than
+        /// <paramref name="tolerance"/>, which is the edge's, the edge fails with <see cref="CurvesApart"/>.
+        /// </summary>
+        /// <exception cref="ArgumentException">A null curve, surface or vertex, a range that isn't finite and increasing,
+        /// or a tolerance that isn't positive.</exception>
+        public static Result<Edge> FromCurves(Curve3D curve, Interval range, Vertex start, Vertex end,
+                                              IEnumerable<(Curve2D Curve, Surface Surface)> onSurfaces, double tolerance = Tolerances.Confusion)
+        {
+            KernelArgumentNullException.ThrowIfNull(curve);
+            KernelArgumentNullException.ThrowIfNull(onSurfaces);
+            MakerOutcome.NotNull(start, nameof(start));
+            MakerOutcome.NotNull(end, nameof(end));
+            if (!double.IsFinite(range.Min) || !double.IsFinite(range.Max) || range.Max <= range.Min)
+            {
+                throw new KernelArgumentException("An edge's range must be finite and increasing.", nameof(range));
+            }
+            if (!(tolerance > 0) || !double.IsFinite(tolerance))
+            {
+                throw new KernelArgumentException("An edge's tolerance must be a positive distance.", nameof(tolerance));
+            }
+            (Curve2D Curve, Surface Surface)[] pieces = [.. onSurfaces];
+            foreach (var (c, s) in pieces)
+            {
+                KernelArgumentNullException.ThrowIfNull(c, nameof(onSurfaces));
+                KernelArgumentNullException.ThrowIfNull(s, nameof(onSurfaces));
+            }
+            return Guarded(() =>
+            {
+                // Each curve on a surface must be the edge's curve there: the worst of 33 points along the range
+                foreach (var (c, s) in pieces)
+                {
+                    double largest = 0;
+                    for (int k = 0; k <= 32; k++)
+                    {
+                        double t = range.Min + (range.Max - range.Min) * k / 32;
+                        Point2D uv = c.Evaluate(t);
+                        largest = Math.Max(largest, s.Evaluate(uv.X, uv.Y).DistanceTo(curve.Evaluate(t)));
+                    }
+                    if (largest > tolerance)
+                    {
+                        return Result<Edge>.Failure(Diagnostic.Error(CurvesApart, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                            $"The edge's curve on a surface strays {largest:G3} from its curve, past its tolerance of {tolerance:G3}.")).WithValue("largest", largest));
+                    }
+                }
+                var maker = new MakeEdge(curve, start, end, range.Min, range.Max);
+                if (!maker.IsDone)
+                {
+                    return Result<Edge>.Failure(StatusDiagnostics.ToDiagnostic(maker.Error()) ?? Failed("edge"));
+                }
+                Edge edge = ShapeCasts.Edge(maker.InternalShape());
+                var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+                var placement = new Placement();
+                foreach (var group in pieces.GroupBy(p => p.Surface))
+                {
+                    var onIt = group.ToArray();
+                    if (onIt.Length > 2)
+                    {
+                        throw new KernelArgumentException("A surface can carry at most two curves of an edge, a seam's.", nameof(onSurfaces));
+                    }
+                    if (onIt.Length == 2)
+                    {
+                        builder.UpdateEdge(edge, onIt[0].Curve, onIt[1].Curve, group.Key, placement, tolerance);
+                    }
+                    else
+                    {
+                        builder.UpdateEdge(edge, onIt[0].Curve, group.Key, placement, tolerance);
+                    }
+                }
+                builder.Range(edge, range.Min, range.Max);
+                builder.SameRange(edge, true);
+                builder.SameParameter(edge, true);
+                builder.UpdateEdge(edge, tolerance);
+                edge.TShape()?.FreezeGraph();
+                return edge;
+            });
+        }
+
+        /// <summary>
+        /// A degenerate edge: a point of space that is a line in a surface's parameters, as a cone's apex is, or a sphere's
+        /// pole, over <paramref name="range"/> of <paramref name="curve"/> on <paramref name="surface"/>, starting and
+        /// ending at <paramref name="vertex"/> (OCCT's <c>BRep_Builder::Degenerated</c>). It has no 3D curve; a face on the
+        /// surface whose boundary passes through such a point needs it to close its boundary in the surface's parameters.
+        /// The curve must map to the vertex's point all along the range: where a point of it strays further than
+        /// <paramref name="tolerance"/>, the edge's, it fails with <see cref="CurvesApart"/>.
+        /// </summary>
+        /// <exception cref="ArgumentException">A null curve, surface or vertex, a range that isn't finite and increasing,
+        /// or a tolerance that isn't positive.</exception>
+        public static Result<Edge> Degenerate(Vertex vertex, Curve2D curve, Surface surface, Interval range, double tolerance = Tolerances.Confusion)
+        {
+            KernelArgumentNullException.ThrowIfNull(curve);
+            KernelArgumentNullException.ThrowIfNull(surface);
+            MakerOutcome.NotNull(vertex, nameof(vertex));
+            if (!double.IsFinite(range.Min) || !double.IsFinite(range.Max) || range.Max <= range.Min)
+            {
+                throw new KernelArgumentException("An edge's range must be finite and increasing.", nameof(range));
+            }
+            if (!(tolerance > 0) || !double.IsFinite(tolerance))
+            {
+                throw new KernelArgumentException("An edge's tolerance must be a positive distance.", nameof(tolerance));
+            }
+            return Guarded(() =>
+            {
+                // The curve must be the point all along: the worst of 33 points along the range
+                Point3D at = vertex.Point;
+                double largest = 0;
+                for (int k = 0; k <= 32; k++)
+                {
+                    Point2D uv = curve.Evaluate(range.Min + (range.Max - range.Min) * k / 32);
+                    largest = Math.Max(largest, surface.Evaluate(uv.X, uv.Y).DistanceTo(at));
+                }
+                if (largest > tolerance)
+                {
+                    return Result<Edge>.Failure(Diagnostic.Error(CurvesApart, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The degenerate edge's curve on its surface strays {largest:G3} from its point, past its tolerance of {tolerance:G3}.")).WithValue("largest", largest));
+                }
+                var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+                Edge edge = new();
+                builder.MakeEdge(ref edge);
+                builder.UpdateEdge(edge, curve, surface, new Placement(), tolerance);
+                builder.Degenerated(edge, true);
+                Vertex first = vertex, last = vertex;
+                first.Orient(Orientation.Forward);
+                last.Orient(Orientation.Reversed);
+                builder.Add(edge, first);
+                builder.Add(edge, last);
+                builder.Range(edge, range.Min, range.Max);
+                builder.UpdateEdge(edge, tolerance);
+                edge.TShape()?.FreezeGraph();
+                return edge;
+            });
+        }
+
         /// <summary>The closed edge of a whole circle.</summary>
         public static Result<Edge> Circle(in Circle3D circle)
         {
@@ -65,8 +204,20 @@ public static class ShapeFactory
 
     extension(Wire)
     {
-        /// <summary>A wire of <paramref name="edges"/>, connected in order (OCCT's <c>BRepBuilderAPI_MakeWire</c>: each edge
-        /// must meet the wire so far; vertices within tolerance are merged).</summary>
+        /// <summary>
+        /// A wire of <paramref name="edges"/> in the order given (OCCT's <c>BRepBuilderAPI_MakeWire</c>, each edge added in
+        /// turn): each edge must meet the wire so far, sharing a vertex with it or ending within a vertex's tolerance of
+        /// one, where the two vertices are merged. An edge that doesn't fails the wire with
+        /// <c>construction.disconnected-wire</c>, never leaving the edge out: the message names the edge by its index
+        /// (from 0) and says how far each of its ends is from the wire's open ends; the diagnostic carries the index as its
+        /// value <c>edge</c>, the nearest of those distances as <c>gap</c>, and the edge as its shape. For edges in any
+        /// order, use <c>Wire.Connect</c>. No edges is <c>construction.empty-wire</c>.
+        /// </summary>
+        /// <example><code>
+        /// // A square's edges, the third and second swapped: edge 1 (the top) doesn't meet the bottom, edge 0
+        /// Result&lt;Wire&gt; inOrder = Wire.FromEdges([bottom, top, right, left]);        // fails, naming edge 1
+        /// Result&lt;Wire&gt; anyOrder = Wire.Connect([bottom, top, right, left]);         // the closed square
+        /// </code></example>
         /// <exception cref="ArgumentException">An edge is null.</exception>
         public static Result<Wire> FromEdges(IEnumerable<Edge> edges)
         {
@@ -79,9 +230,15 @@ public static class ShapeFactory
             return Guarded(() =>
             {
                 var wire = new MakeWire();
-                foreach (Edge e in list)
+                for (int i = 0; i < list.Length; i++)
                 {
-                    wire.Add(e);
+                    wire.Add(list[i]);
+                    // OCCT's builder leaves out an edge that doesn't meet the wire and is done again once a later one does:
+                    // the wire would come back without it (decision 3000)
+                    if (wire.Error() == WireError.DisconnectedWire)
+                    {
+                        return Result<Wire>.Failure(NotConnected(list, i));
+                    }
                 }
                 return wire.IsDone ? wire.Wire() : Result<Wire>.Failure(StatusDiagnostics.ToDiagnostic(wire.Error()) ?? Failed("wire"));
             });
@@ -152,6 +309,16 @@ public static class ShapeFactory
             return true;
         }
     }
+
+    /// <summary>An edge's curve on a surface strays from its 3D curve past the edge's tolerance (<c>Edge.FromCurves</c>):
+    /// <c>construction.curves-apart</c>, with the distance found as its value <c>largest</c>.</summary>
+    public static DiagnosticCode CurvesApart { get; } = new("construction.curves-apart");
+
+    /// <summary>A piece of a periodic curve or surface spanning less of its parameter than the kernel resolves
+    /// (<see cref="Tolerances.Parametric"/>, 1e-9, for curves and surfaces in space): <c>construction.piece-too-short</c>.
+    /// OCCT takes a piece that short for the whole curve (a whole circle for 5e-10 of one); the kernel refuses it
+    /// (decision 2859). A range that is empty, or a whole number of periods, within rounding is still the whole curve.</summary>
+    public static DiagnosticCode PieceTooShort { get; } = new("construction.piece-too-short");
 
     /// <summary>Some edges' 3D curves couldn't be computed from their curves on faces: <c>construction.curves-3d-incomplete</c>.</summary>
     public static DiagnosticCode Curves3DIncomplete { get; } = new("construction.curves-3d-incomplete");
@@ -478,12 +645,74 @@ public static class ShapeFactory
     private static Diagnostic Failed(string what) =>
         Diagnostic.Error(Primitives.Failed, $"The {what} couldn't be built.");
 
-    // The engine's failures as a failed result
+    // Wire.FromEdges' failure at edges[index], which meets none of the wire the edges before it make: the edge by its
+    // index, and its ends against that wire's open ends (its vertices used by one edge), or against all its vertices
+    // where it has none (closed, or branching)
+    private static Diagnostic NotConnected(Edge[] edges, int index)
+    {
+        var before = new MakeWire();
+        for (int i = 0; i < index; i++)
+        {
+            before.Add(edges[i]);
+        }
+        var vertices = new List<Vertex>();
+        var uses = new List<int>();
+        foreach (Edge e in before.Wire().AllEdges())
+        {
+            Exploration.Vertices(e, out Vertex first, out Vertex last);
+            foreach (Vertex v in (ReadOnlySpan<Vertex>)[first, last])
+            {
+                if (v.IsNull)
+                {
+                    continue;
+                }
+                int at = vertices.FindIndex(w => w.IsSame(v));
+                if (at < 0)
+                {
+                    vertices.Add(v);
+                    uses.Add(1);
+                }
+                else
+                {
+                    uses[at]++;
+                }
+            }
+        }
+        List<Point3D> open = [.. vertices.Where((_, i) => uses[i] == 1).Select(v => BrepTool.Pnt(v))];
+        bool hasOpenEnds = open.Count > 0;
+        if (!hasOpenEnds)
+        {
+            open = [.. vertices.Select(v => BrepTool.Pnt(v))];
+        }
+
+        Exploration.Vertices(edges[index], out Vertex start, out Vertex end);
+        Point3D[] ends = [.. new[] { start, end }.Where(v => !v.IsNull).Select(v => BrepTool.Pnt(v))];
+        double[] gaps = [.. ends.Select(p => open.Count == 0 ? double.PositiveInfinity : open.Min(q => p.DistanceTo(q)))];
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        string At(Point3D p) => string.Create(invariant, $"({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+        string so = index == 1 ? "edge 0" : $"edges 0 to {index - 1}";
+        string against = hasOpenEnds
+            ? $"the wire's open end{(open.Count == 1 ? "" : "s")} at {string.Join(" and ", open.Select(At))}"
+            : "the nearest vertex of the wire, which has no open end";
+        string where = ends.Length == 2
+            ? string.Create(invariant, $"its ends, at {At(ends[0])} and {At(ends[1])}, are {gaps[0]:G3} and {gaps[1]:G3} from {against}")
+            : ends.Length == 1
+                ? string.Create(invariant, $"its end, at {At(ends[0])}, is {gaps[0]:G3} from {against}")
+                : "it has no vertices";
+        var diagnostic = Diagnostic.Error(new DiagnosticCode("construction.disconnected-wire"),
+            $"Edge {index} doesn't meet the wire of {so}: {where}. Wire.FromEdges takes the edges in the order given, each "
+            + "meeting the wire so far; Wire.Connect takes them in any order.")
+            .WithValue("edge", index)
+            .WithShapes(edges[index]);
+        return gaps.Length > 0 && double.IsFinite(gaps.Min()) ? diagnostic.WithValue("gap", gaps.Min()) : diagnostic;
+    }
+
+    // The engine's failures as a failed result, and approximations kept past their tolerance as a warning (decision 2797)
     private static Result<T> Guarded<T>(Func<Result<T>> run)
     {
         try
         {
-            return run();
+            return InexactFits.Watched(run);
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {

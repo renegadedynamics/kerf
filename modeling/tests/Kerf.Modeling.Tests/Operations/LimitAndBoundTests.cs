@@ -7,7 +7,7 @@ using Kerf.Modeling;
 using OffsetOperations = Kerf.Offsets.OffsetOperations;
 
 /// <summary>
-/// The two shared names for a size a failure gives, each with one promise (Swarf's request 14, the review of decision 31402).
+/// The two shared names for a size a failure gives, each with one promise (Swarf's request 14, the review of decision 2905).
 /// <see cref="DiagnosticValue.Limit"/>: a size a thousandth under it builds, and none beyond it can. <see cref="DiagnosticValue.Bound"/>:
 /// none beyond it can, but less may still fail. Every code that carries a limit is built here just under and just over it, at
 /// three sizes of part, so that a program offering "try the limit, a little less" never misleads.

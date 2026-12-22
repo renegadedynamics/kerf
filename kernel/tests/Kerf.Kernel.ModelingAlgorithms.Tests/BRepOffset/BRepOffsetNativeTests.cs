@@ -30,7 +30,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class BRepOffsetNativeTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(BRepOffsetNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(BRepOffsetNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static readonly Regex s_flags = new(@"^[01]{7}$", RegexOptions.Multiline);
 

@@ -177,34 +177,28 @@ internal sealed class OffsetWire
         if ((c is CircleCurve3D && Tool.IsClosed(e)) || // closed circle
             isOpenResult)
         {
-            double offset = myOffset;
+            // Kerf: upstream's da3425a05d (#1760): the pcurve's offset signed by the edge's orientation alone, for every
+            // kind of pcurve; a circle's radius then grows by it only where the circle is direct. 8.0.1 flipped the sign
+            // again for an arc, and read neither the circle's sense, so one sign of an arc's offset, and a circle on a
+            // plane facing -Z, went to the wrong side (decision 2967)
+            double offset = e.Orientation == Forward ? -myOffset : myOffset;
 
             Curve2D pCurve = Tool.CurveOnSurface(e, mySpine, out f, out l)!;
             CurveAdaptor2D ahc = new(pCurve, f, l);
             Curve2D oc;
             if (ahc.GetType() == Line)
             {
-                if (e.Orientation == Forward)
-                {
-                    offset *= -1;
-                }
                 OffsetCurveAdaptor2D off = new(ahc, offset);
                 oc = new LineCurve2D(off.Line());
             }
             else if (ahc.GetType() == Circle)
             {
-                if (e.Orientation == Forward)
+                Circle2D circle = ahc.Circle();
+                // A positive curve offset increases the radius only for a direct circle.
+                double radius = circle.Radius + (circle.IsDirect ? offset : -offset);
+                if (radius > 0.0)
                 {
-                    offset *= -1;
-                }
-                if (!Tool.IsClosed(e))
-                {
-                    offset *= -1;
-                }
-                Circle2D theCirc = ahc.Circle();
-                if (offset > 0.0 || Math.Abs(offset) < theCirc.Radius)
-                {
-                    oc = new CircleCurve2D(theCirc.Position, theCirc.Radius + offset);
+                    oc = new CircleCurve2D(circle.Position, radius);
                 }
                 else
                 {
@@ -216,10 +210,6 @@ internal sealed class OffsetWire
             }
             else
             {
-                if (e.Orientation == Forward)
-                {
-                    offset *= -1;
-                }
                 TrimmedCurve2D g2dT = new(pCurve, f, l);
                 oc = new OffsetCurve2D(g2dT, offset);
             }
@@ -428,6 +418,9 @@ internal sealed class OffsetWire
         // stands)
         bool keptItsDistance = false;
         RefusedBecause = null;
+        StoodIn = null;
+        // Kerf: the polyline's deflection as a share of the offset, where one stood in for edges bending tighter than it
+        double standIn = 0.0;
         try
         {
             _callGen = false;
@@ -467,11 +460,13 @@ internal sealed class OffsetWire
                     done = false;
                 }
                 keptItsDistance = done;
+                standIn = .001;
                 if (!done)
                 {
                     _mapSpine = mapSpine;
                     _workSpine = oldWorkSpine;
                     PerformOnPolylines(badEdges, offset, alt, .01);
+                    standIn = .01;
                 }
             }
             else
@@ -526,7 +521,21 @@ internal sealed class OffsetWire
             RefusedBecause = (CrossesItselfCode, $"The offset in the plane crosses itself, at {Where(where)}.");
             throw new ConstructionErrorException("Offset wire crosses itself.");
         }
+
+        // Kerf: a polyline stood in for edges bending tighter than the offset, so the parallel there is only near its distance:
+        // measured, for the warning a caller gets until the exact offset replaces it (decision 1980 and this branch's)
+        if (standIn > 0 && !_shape.IsNull)
+        {
+            StoodIn = (StandInDeviation(_spine, _shape, alt, offset), standIn * Math.Abs(offset));
+        }
     }
+
+    /// <summary>
+    /// Kerf: where a polyline stood in for edges bending tighter than the offset in the last <see cref="Perform"/>
+    /// (<c>CheckBadEdges</c>, decision 1980), the furthest a point of the parallel was measured from its distance, and the
+    /// polyline's deflection; null where none did.
+    /// </summary>
+    internal (double Deviation, double Deflection)? StoodIn { get; private set; }
 
     // Kerf: the diagnostic codes of the two refusals
     internal const string NotAtDistanceCode = "offset.not-at-distance";
@@ -897,10 +906,24 @@ internal sealed class OffsetWire
                    && (join == global::Kerf.Geometry.JoinKind.Intersection || most <= MostOfTheOffset * distance));
     }
 
+    /// <summary>
+    /// Kerf: how far, at most, a point of the parallel is from the offset, of those whose nearest point of the spine is
+    /// inside an edge, not at its end: a corner's join, an arc or a mitre, is at its own distance from the corner, which isn't
+    /// the polyline's error. The quarter points of each edge, as <see cref="KeepsItsDistance"/> measures; the middle of a
+    /// polyline's segment, where its chord is furthest from the curve, is one of them.
+    /// </summary>
+    internal static double StandInDeviation(in Shape spine, in Shape parallel, double alt, double offset)
+    {
+        DistanceRange(spine, parallel, alt, out double least, out double most, insideOnly: true);
+        double distance = Math.Abs(offset);
+        return least > most ? 0.0 : Math.Max(distance - least, most - distance);
+    }
+
     // The least and the most of the distances, in the spine's plane, from the quarter points of the parallel's edges to
     // the spine (each the distance to the nearest of the spine's edges, those whose boxes are further than the nearest
-    // found left out)
-    private static void DistanceRange(in Shape spine, in Shape parallel, double alt, out double least, out double most)
+    // found left out); with insideOnly, only of points whose nearest point of the spine is inside an edge
+    private static void DistanceRange(in Shape spine, in Shape parallel, double alt, out double least, out double most,
+                                      bool insideOnly = false)
     {
         least = double.MaxValue;
         most = 0.0;
@@ -952,6 +975,7 @@ internal sealed class OffsetWire
                 }
                 Array.Sort(byBox);
                 double nearest = double.MaxValue;
+                bool atAnEnd = false;
                 foreach ((double boxSquare, int index) in byBox)
                 {
                     if (boxSquare >= nearest)
@@ -962,16 +986,24 @@ internal sealed class OffsetWire
                     // The ends of the edge are measured whether or not a foot of a perpendicular is found
                     extrema.Perform(point);
                     extrema.TrimmedSquareDistances(out double atFirst, out double atLast, out _, out _);
-                    nearest = Math.Min(nearest, Math.Min(atFirst, atLast));
+                    if (Math.Min(atFirst, atLast) < nearest)
+                    {
+                        nearest = Math.Min(atFirst, atLast);
+                        atAnEnd = true;
+                    }
                     if (extrema.IsDone)
                     {
                         for (int n = 1; n <= extrema.ExtCount; n++)
                         {
-                            nearest = Math.Min(nearest, extrema.SquareDistance(n));
+                            if (extrema.SquareDistance(n) < nearest)
+                            {
+                                nearest = extrema.SquareDistance(n);
+                                atAnEnd = false;
+                            }
                         }
                     }
                 }
-                if (nearest == double.MaxValue)
+                if (nearest == double.MaxValue || (insideOnly && atAnEnd))
                 {
                     continue;
                 }

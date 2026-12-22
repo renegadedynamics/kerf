@@ -94,6 +94,20 @@ internal static class OffsetReach
     internal static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, Kind kind,
                                       string what, CancellationToken cancellationToken)
     {
+        try
+        {
+            return Checked(input, distance, join, result, openings, kind, what, cancellationToken);
+        }
+        catch (Kerf.Engine.Foundation.UndecidedPointException e)
+        {
+            // A point the check must classify that the classifier couldn't decide: it can't vouch for the result (decision 2941)
+            return e.Diagnostic;
+        }
+    }
+
+    private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, Kind kind,
+                                       string what, CancellationToken cancellationToken)
+    {
         var (missed, unverified) = Missed(input, distance, join, result, openings, kind, cancellationToken);
         if (missed.Count == 0)
         {
@@ -172,6 +186,11 @@ internal static class OffsetReach
                 openingBoxes.Add(box.Enlarged(asked + tolerance));
             }
         }
+        // A thickening is the solid bounded by the faces, their offsets and strips joining their edges, not every point the faces'
+        // normals sweep (the owner's ruling, decision 2818): towards a cone's axis the normals from near its apex cross the axis
+        // short of the thickness, and past it a part of a turn (half a cone) rightly holds nothing, so there they are tried
+        // only up to the axis
+        var apexes = kind == Kind.Thickening ? OffsetLimits.Apexes(input).ToList() : [];
         int judged = 0;
         foreach (Face face in input.AllFaces())
         {
@@ -180,7 +199,8 @@ internal static class OffsetReach
             {
                 continue;
             }
-            switch (TryFace(face, judge, openingBoxes, out double depth, out Fault fault))
+            Axis3D? axis = apexes.FirstOrDefault(a => a.Face.IsSame(face)) is { Face.IsNull: false } apex ? apex.Cone.Axis : null;
+            switch (TryFace(face, judge, openingBoxes, axis, out double depth, out Fault fault))
             {
                 case Verdict.Wrong:
                     missed.Add(new Finding(face, depth, fault));
@@ -344,7 +364,8 @@ internal static class OffsetReach
 
     // Whether the result is right at the points of a face, or wrong, with the depth along a segment from it at which that was
     // found; unjudged where no point could be tried
-    private static Verdict TryFace(Face face, Judge judge, List<BoundingBox> openingBoxes, out double depth, out Fault fault)
+    // An axis given is that of the cone the face is, coming to its apex: a segment that meets it stops short of it
+    private static Verdict TryFace(Face face, Judge judge, List<BoundingBox> openingBoxes, Axis3D? axis, out double depth, out Fault fault)
     {
         depth = 0;
         fault = Fault.Crossed;
@@ -386,7 +407,16 @@ internal static class OffsetReach
                         continue;
                     }
                 }
-                switch (judge.Try(new Line3D(point, direction), judge.Start, judge.Length, face, out depth, out fault))
+                double length = judge.Length;
+                if (axis is { } towards && ToAxis(point, direction, towards, faceTolerance) is { } across && across - judge.Margin < length)
+                {
+                    length = across - judge.Margin;
+                    if (length <= 2 * judge.Start)
+                    {
+                        continue;
+                    }
+                }
+                switch (judge.Try(new Line3D(point, direction), judge.Start, length, face, out depth, out fault))
                 {
                     case Verdict.Wrong:
                         return Verdict.Wrong;
@@ -397,6 +427,20 @@ internal static class OffsetReach
             }
         }
         return verdict;
+    }
+
+    // How far along the line from the point the way given it meets the axis, or null where it doesn't, or meets it behind
+    private static double? ToAxis(Point3D point, Direction3D way, Axis3D axis, double tolerance)
+    {
+        Vector3D d = new(way), a = new(axis.Direction), w = new(point, axis.Location);
+        double cos = d.Dot(a), sin2 = 1 - cos * cos;
+        if (sin2 <= 1e-12)
+        {
+            return null;
+        }
+        double along = (w.Dot(d) - cos * w.Dot(a)) / sin2;
+        Point3D near = point.Translated(d * along);
+        return along > 0 && new Line3D(axis).DistanceTo(near) <= 10 * tolerance ? along : null;
     }
 
     private static bool NearAny(List<BoundingBox> boxes, in BoundingBox box)
@@ -446,6 +490,8 @@ internal static class OffsetReach
         public double Start => _start;
 
         public double Length => _length;
+
+        public double Margin => _margin;
 
         private Crossings InputFaces => _inputFaces ??= new Crossings(_input, _tolerance);
 
@@ -533,9 +579,10 @@ internal static class OffsetReach
         private static double Measurable(double w, double start) => w > start ? w : 0;
 
         // Whether the solid classifier agrees a point is on that side, not on the result's boundary, before the result is
-        // called wrong: the rays above can miss where faces don't quite meet
+        // called wrong: the rays above can miss where faces don't quite meet. A point it can't decide fails the offset with
+        // its code (decision 2941): it can neither confirm the fault nor clear it
         private bool Confirmed(in Point3D point, Side side) =>
-            _result.ClassifyPoint(point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
+            global::Kerf.Engine.Classification.KeptClassifiers.Decided(_result, point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
 
         private static bool Holds(in BoundingBox box, in Point3D p) =>
             !box.IsEmpty && p.X >= box.Min.X && p.X <= box.Max.X && p.Y >= box.Min.Y && p.Y <= box.Max.Y && p.Z >= box.Min.Z && p.Z <= box.Max.Z;
@@ -679,11 +726,11 @@ internal static class OffsetReach
 
     // A crossing of a line with a face: where, whether its side can be told (inside the face, not tangent, the face bounding
     // material), and whether the line goes into the solid there
-    private readonly record struct Hit(double W, bool Clear, bool Enters);
+    internal readonly record struct Hit(double W, bool Clear, bool Enters);
 
     // Where a line meets a shape's faces, each face tried only where its box meets the segment's: OCCT's intersector of a shape
     // tries every face, and a torus (an offset's round join) with no box of its own at all. Its hits are kept for the next call
-    private sealed class Crossings
+    internal sealed class Crossings
     {
         private readonly (Face Face, BoundingBox Box, Plane3D? Plane, bool Bounds)[] _faces;
         private readonly CurveSurfaceIntersector?[] _intersectors;
@@ -759,6 +806,8 @@ internal static class OffsetReach
                     Hits.Clear();
                     return false;
                 }
+                // The flag is this Perform's alone (decision 2701): a line in a planar face's plane before this one no longer
+                // leaves this line's crossings of that face unclear
                 bool parallel = intersector.IsParallel;
                 for (int k = 1; k <= intersector.PntCount; k++)
                 {

@@ -49,27 +49,27 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
             // Propagate curve openness through the extrusion rather than returning whole space.
             if (curveBox.IsOpenXmin)
             {
-                box.OpenXmin();
+                box.Open(BoxSides.XMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenXmax)
             {
-                box.OpenXmax();
+                box.Open(BoxSides.XMax, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenYmin)
             {
-                box.OpenYmin();
+                box.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenYmax)
             {
-                box.OpenYmax();
+                box.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenZmin)
             {
-                box.OpenZmin();
+                box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenZmax)
             {
-                box.OpenZmax();
+                box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
 
             if (isVMinInf && isVMaxInf)
@@ -143,36 +143,17 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         return box;
     }
 
-    /// <summary>Clamps [theU1, theU2] to a non-periodic basis curve's range, as both of OCCT's methods do inline.</summary>
-    private static void ClampCurveRange(Curve3D aBasisCurve, ref double aCurveU1, ref double aCurveU2)
+    // Kerf (decision 2748): a trimmed curve is evaluated on past its trim, and a face's section may run past it: a valid face's
+    // pcurves often overshoot a trimmed curve in a STEP file, and a face with an edge it can't read is taken over its
+    // surface's whole range. So the box reads the curve beneath the trim, never clamped to any range (decision 2977): a trimmed
+    // curve's parameters are its basis's, so a range within the trim is boxed as before, and one past it isn't cut short
+    private static Curve3D Untrimmed(Curve3D curve)
     {
-        if (!aBasisCurve.IsPeriodic)
+        while (curve is TrimmedCurve3D trimmed)
         {
-            double first = aBasisCurve.FirstParameter;
-            double last = aBasisCurve.LastParameter;
-            if (aCurveU1 < first)
-            {
-                aCurveU1 = first;
-            }
-            else if (aCurveU1 > last)
-            {
-                aCurveU1 = last;
-            }
-            if (aCurveU2 < first)
-            {
-                aCurveU2 = first;
-            }
-            else if (aCurveU2 > last)
-            {
-                aCurveU2 = last;
-            }
-            if (aCurveU1 > aCurveU2)
-            {
-                double tmp = aCurveU1;
-                aCurveU1 = aCurveU2;
-                aCurveU2 = tmp;
-            }
+            curve = trimmed.BasisCurve;
         }
+        return curve;
     }
 
     /// <summary>Compute bounding box for full surface.</summary>
@@ -188,13 +169,13 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         try
         {
             // P(U, V) = BasisCurve(U) + V * Direction
-            Curve3D basisCurve = _geom.BasisCurve;
+            Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Direction3D dir = _geom.Direction;
             Xyz dirXYZ = dir.XYZ();
 
             double curveU1 = uMin;
             double curveU2 = uMax;
-            ClampCurveRange(basisCurve, ref curveU1, ref curveU2);
+            // Kerf (decision 2977): never clamped to the curve's range, as OCCT does: every curve is evaluated on past it
 
             CurveBounds curveEval = new(basisCurve);
             Box curveBox = curveEval.Box(curveU1, curveU2, 0.0);
@@ -229,13 +210,13 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         try
         {
             // Use the tight basis curve box for a more precise result.
-            Curve3D basisCurve = _geom.BasisCurve;
+            Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Direction3D dir = _geom.Direction;
             Xyz dirXYZ = dir.XYZ();
 
             double curveU1 = uMin;
             double curveU2 = uMax;
-            ClampCurveRange(basisCurve, ref curveU1, ref curveU2);
+            // Kerf (decision 2977): never clamped to the curve's range, as OCCT does: every curve is evaluated on past it
 
             CurveBounds curveEval = new(basisCurve);
             Box curveBox = curveEval.BoxOptimal(curveU1, curveU2, 0.0);

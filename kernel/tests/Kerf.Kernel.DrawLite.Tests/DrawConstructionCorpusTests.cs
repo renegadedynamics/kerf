@@ -48,8 +48,10 @@ public class DrawConstructionCorpusTests(ITestOutputHelper output) : ICorpusTest
     // unit 7W's dversion made bugs/mesh/bug32241 runnable: it reads the triangulation DRAWEXE's checkview -display makes
     // (an attributed failure of DrawCheapGapsCorpusTests)
     private static void Check(DrawCaseRun theRun)
-        => Assert.True(theRun.Passed || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
-                       || DrawCheapGapsCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id), $"{theRun.Case.Id}: {theRun.Status}");
+        => Assert.True(DrawCheapGapsCorpusTests.CheckExact(theRun) || theRun.Passed || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
+                       || DrawCheapGapsCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id)
+                       // offset/bugs/bug26030, a mitred offset refused (decision 2898)
+                       || DrawOffsetDraftCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id), $"{theRun.Case.Id}: {theRun.Status}");
 
     /// <summary>The cases the corpus test runs, a row each in DrawConstructionCorpusShard*Tests (decision 2082).</summary>
     public static CorpusPlan Corpus { get; } =

@@ -84,16 +84,16 @@ public class PublicMemberCheckedTests
             return stream.Length;
         }
 
-        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1 }));
-        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { LinearDeflection = 1, AngularDeflection = 1 }));
+        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { Tolerance = 1e-3, Angle = 0.1 }));
+        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { Tolerance = 1, Angle = 1 }));
         Assert.True(coarseStl < fineStl, $"{coarseStl} against {fineStl}");
 
-        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = Unit.Millimeter }));
-        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = Unit.Millimeter }));
+        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { Tolerance = 1e-3, Angle = 0.1, Unit = Unit.Millimeter }));
+        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { Tolerance = 1, Angle = 1, Unit = Unit.Millimeter }));
         Assert.True(coarseGltf < fineGltf, $"{coarseGltf} against {fineGltf}");
 
-        long fine3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = Unit.Millimeter }));
-        long coarse3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = Unit.Millimeter }));
+        long fine3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { Tolerance = 1e-3, Angle = 0.1, Unit = Unit.Millimeter }));
+        long coarse3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { Tolerance = 1, Angle = 1, Unit = Unit.Millimeter }));
         Assert.True(coarse3mf < fine3mf, $"{coarse3mf} against {fine3mf}");
     }
 
@@ -182,12 +182,12 @@ public class PublicMemberCheckedTests
     public void The_bounding_box_operation_on_a_shape_and_a_sketch()
     {
         Shape box = Solid.MakeBox(1, 2, 3).AsShape();
-        Assert.Equal(6.0, ((Part)BoundingBox(box)).Volume, 9);
+        Assert.Equal(6.0, ((Part)BoundingBox(box).Value).Volume, 9);
 
         // a circle of radius 2's box: a square of side 4
         Sketch sketch = new Circle(2);
-        Assert.Equal(16.0, ((Sketch)BoundingBox(sketch)).Area, 6);
-        Assert.True(((Sketch)BoundingBox(new Sketch())).IsEmpty);
+        Assert.Equal(16.0, ((Sketch)BoundingBox(sketch).Value).Area, 6);
+        Assert.True(((Sketch)BoundingBox(new Sketch()).Value).IsEmpty);
     }
 
     [Fact]
@@ -198,16 +198,16 @@ public class PublicMemberCheckedTests
         Check.Near(new Point3D(-1, 1, 1), mirrored.Center());
         Assert.Equal(8.0, mirrored.Volume, 6);
 
-        ModelShape top = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Top);
+        ModelShape top = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Top).Value;
         Assert.Equal(4.0, top.Volume, 6);
         Assert.True(top.Center().Z > 0);
-        ModelShape bottom = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Bottom);
+        ModelShape bottom = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Bottom).Value;
         Assert.True(bottom.Center().Z < 0);
 
         // a planar face bisects as its plane does
         Face bisector = Face.MakeRect(10, 10);
         IShape2D shape2D = bisector;
-        ModelShape byFace = Split(new Part[] { new Box(2, 2, 2) }, shape2D, Keep.Top);
+        ModelShape byFace = Split(new Part[] { new Box(2, 2, 2) }, shape2D, Keep.Top).Value;
         Assert.Equal(4.0, byFace.Volume, 6);
     }
 

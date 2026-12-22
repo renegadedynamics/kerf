@@ -1,5 +1,3 @@
-using Kerf.Measurement;
-
 namespace Kerf.Modeling;
 
 // Holes cut into a part. The hole objects (Hole, CounterBoreHole, CounterSinkHole) are tools of a given depth, as
@@ -8,7 +6,7 @@ namespace Kerf.Modeling;
 // than asked (starting inside the part or in the air, pointing into it, removing nothing, its head with nothing to sit
 // on) is a failure, and one that takes away or splits a solid says so, not a part returned as if it had been drilled.
 //
-// What a hole is (decision 9901): its location gives a start plane, through the location's origin and normal to its Z,
+// What a hole is (decision 2946): its location gives a start plane, through the location's origin and normal to its Z,
 // and an axis down its -Z. Ahead of that plane the hole removes everything inside its outline, to its depth or through
 // the part. Behind it, it removes only what lies between the plane and the surface of the face it starts on, on the
 // material side of that surface, inside the outline: the wedge of a tilted or curved start face. That is decided by the
@@ -54,7 +52,7 @@ public static partial class Operations
     /// one face runs smoothly into another (unless square to both), has no one face, and fails.
     /// </para>
     /// <para>
-    /// The holes are cut by one <see cref="Part.Subtract(IEnumerable{Shape})"/>, so the result's
+    /// The holes are cut by one <see cref="Part.Subtract(IEnumerable{IShape})"/>, so the result's
     /// <see cref="ModelShape.History"/> is that cut's: <see cref="Select.Last"/> gives the holes' walls and floors, and
     /// <see cref="Select.New"/> the edges where they meet the part. If the holes take away a whole solid of the part, or
     /// split one, the result carries the warning <see cref="ModelingDiagnostics.HoleChangedSolids"/>.
@@ -225,7 +223,7 @@ public static partial class Operations
             var reachBehind = corners.Max(c => Along(c, p, z));
             var margin = Math.Max(0.05 * Math.Max(reachAhead, reachBehind), widest);
 
-            var onPart = shape.ClassifyPoint(p, tolerance);
+            var onPart = Failures.Classified(shape, p, tolerance);
             if (onPart == Containment.In)
                 throw Refused($"{where} starts inside the part. A hole starts on the part's surface, its Z pointing out of the part " +
                               "(a face's LocationAt gives one), and cuts down its -Z.");
@@ -390,7 +388,7 @@ public static partial class Operations
     {
         var next = Crossings(shape, p, d, tolerance).FirstOrDefault(double.NaN);
         var s = double.IsNaN(next) ? far : next / 2;
-        return shape.ClassifyPoint(new Point3D(p.X + s * d.X, p.Y + s * d.Y, p.Z + s * d.Z), tolerance);
+        return Failures.Classified(shape, new Point3D(p.X + s * d.X, p.Y + s * d.Y, p.Z + s * d.Z), tolerance);
     }
 
     // How far along d from p the line through them crosses the shape's surface, beyond p, nearest first

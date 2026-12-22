@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -28,7 +29,12 @@ public sealed class ModelHistory
 {
     // The kernel's record, immutable
     private readonly ShapeHistory _wrapped;
-    private (ShapeTrace Before, ShapeTrace Brought)? _traces;
+    // Both traces, worked out when first asked for and then shared. One object, published by one reference write, as a
+    // record is read from many threads at once: a nullable pair, as this was, is written a field at a time, and a thread
+    // reading while another wrote it saw it set with its traces still null (Swarf's report of 4 December 2026)
+    private Traced? _traces;
+
+    private sealed record Traced(ShapeTrace Before, ShapeTrace Brought);
 
     /// <summary>The sub-shape types BRepTools_History records; wires, shells and compounds are containers.</summary>
     internal static readonly ShapeType[] TrackedTypes =
@@ -188,6 +194,148 @@ public sealed class ModelHistory
     }
 
     /// <summary>
+    /// The sub-shapes of <paramref name="inputs"/> whose fate this record doesn't say: not among what it starts from, or
+    /// neither still in <paramref name="result"/>, rebuilt or generated into something that is, nor removed. A record that
+    /// leaves some unsaid would have them taken for gone and their rebuilt selves for new.
+    /// </summary>
+    internal List<Shape> Unaccounted(IEnumerable<Shape> inputs, Shape result)
+    {
+        var started = new HashSet<Shape>(TrackedSubshapes(Before.Concat(Brought)), ShapeComparer.Same);
+        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
+        var unsaid = new List<Shape>();
+        foreach (var sub in TrackedSubshapes(inputs))
+        {
+            // A solid is what holds the rest: the kernel's records name what became of its faces, edges and vertices,
+            // seldom of the solid itself, and its fate says nothing of who made them
+            if (sub.Type == ShapeType.Solid)
+                continue;
+            if (!started.Contains(sub))
+                unsaid.Add(sub);
+            else if (!present.Contains(sub) && !IsRemoved(sub) && !Modified(sub).Any(present.Contains) && !Generated(sub).Any(present.Contains))
+                unsaid.Add(sub);
+        }
+        return unsaid;
+    }
+
+    /// <summary>
+    /// Whether this record says where every vertex, edge and face of <paramref name="kept"/> is in <paramref name="result"/>:
+    /// each is still there, or was rebuilt into something that is. For an operation that keeps what it was given in some
+    /// form (a profile an extrusion or sweep stands on, a face a thickening keeps as one side, the walls a shell keeps), one
+    /// the record calls removed, or only generated something, was rebuilt without being named, and the record would call
+    /// its rebuilt self new (decision 2763). A shape generated from it isn't it. With <paramref name="everyPiece"/>, each
+    /// piece in the result of those and of <paramref name="alsoPiecesOf"/> (a shell's openings) must be named too
+    /// (<see cref="NamesEveryPieceOf(IEnumerable{Shape}, Shape)"/>).
+    /// </summary>
+    internal bool KeepsAllOf(IEnumerable<Shape> kept, Shape result, bool everyPiece = false, IEnumerable<Shape>? alsoPiecesOf = null)
+    {
+        var resultSubs = TrackedSubshapes([result]);
+        var keptSubs = TrackedSubshapes(kept);
+        var present = new HashSet<Shape>(resultSubs, ShapeComparer.Same);
+        foreach (var sub in keptSubs)
+        {
+            if (sub.Type == ShapeType.Solid || present.Contains(sub))
+                continue;
+            if (!_wrapped.Modified(sub).Any(present.Contains))
+                return false;
+        }
+        return !everyPiece || NamesEveryPieceOf(alsoPiecesOf is null ? keptSubs : [.. keptSubs, .. TrackedSubshapes(alsoPiecesOf)], resultSubs);
+    }
+
+    /// <summary>
+    /// Whether every vertex, edge and face of <paramref name="result"/> that lies on one of <paramref name="given"/>'s, whole
+    /// or in part, is named by this record: as that shape, or as rebuilt or generated from something given. A piece of what
+    /// an operation was given that the record names nowhere would be called new, and its maker the operation, and
+    /// <see cref="KeepsAllOf"/> doesn't see it when the record calls the whole removed (an edge between a shell's two
+    /// openings, cut where the walls meet it), or names only another of its pieces (decision 2765). Only what the record
+    /// names nowhere is measured, which is seldom anything: a shape it says was generated is taken at its word. Erring the
+    /// other way, a new shape that merely lies on a given one drops the record, which is loud, not wrong.
+    /// </summary>
+    internal bool NamesEveryPieceOf(IEnumerable<Shape> given, Shape result) =>
+        NamesEveryPieceOf(TrackedSubshapes(given), TrackedSubshapes([result]));
+
+    private bool NamesEveryPieceOf(Shape[] givenSubs, Shape[] resultSubs)
+    {
+        var named = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (var sub in givenSubs)
+        {
+            if (sub.Type == ShapeType.Solid || !IsSupportedType(sub))
+                continue;
+            named.Add(sub);
+            named.UnionWith(_wrapped.Modified(sub));
+            named.UnionWith(_wrapped.Generated(sub));
+        }
+        // The given shapes' loose boxes, each made only when something the record names nowhere is to be measured against
+        // it. A piece lies within what it is a piece of, so only a given shape whose box holds the piece's is measured: the
+        // walls a thickening or a taper generates, which their records don't all name, reach past the profile's box
+        BoundingBox?[]? boxes = null;
+        foreach (var piece in resultSubs)
+        {
+            if (piece.Type == ShapeType.Solid || named.Contains(piece))
+                continue;
+            boxes ??= new BoundingBox?[givenSubs.Length];
+            var box = piece.BoundingBox();
+            for (int i = 0; i < givenSubs.Length; i++)
+            {
+                var sub = givenSubs[i];
+                if (sub.Type != piece.Type)
+                    continue;
+                boxes[i] ??= Margined(sub.BoundingBox());
+                if (Holds(boxes[i]!.Value, box) && LiesOn(piece, sub))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // A given shape's box with room for a piece's loose box to differ from its own a little: the tolerance, and a thousandth
+    // of its size (too much room only measures more)
+    private static BoundingBox Margined(BoundingBox box) =>
+        box.IsEmpty ? box : box.Enlarged(OnTolerance + 1e-3 * box.Min.DistanceTo(box.Max));
+
+    // Whether the box holds the piece's; a piece with no box is measured, erring loud
+    private static bool Holds(BoundingBox box, BoundingBox piece) =>
+        piece.IsEmpty || box.IsEmpty || box.Contains(piece.Min) && box.Contains(piece.Max);
+
+    // How near a piece must be to lie on what it came from: ten times the modelling tolerance, as a piece cut from an edge
+    // where an intersection meets it can sit a little off it, and catching too much only drops a record (loud)
+    private const double OnTolerance = 10 * Constants.Tolerance;
+
+    // Whether the result's piece lies on the given shape: a vertex at it, an edge along it (five points of it on it), a face
+    // bounded by edges that all lie on it and with a point inside it on it too (a disc whose rim lies on a cylinder isn't
+    // a piece of the cylinder)
+    private static bool LiesOn(Shape piece, Shape on) => piece.Type switch
+    {
+        ShapeType.Vertex => ((Vertex)piece).Point.DistanceTo(((Vertex)on).Point) <= OnTolerance,
+        ShapeType.Edge => !((Edge)piece).IsDegenerated && EdgeLiesOn((Edge)piece, on),
+        ShapeType.Face => TopoUtil.Unique(piece, ShapeType.Edge).Select(e => (Edge)e).Where(e => !e.IsDegenerated).ToList() is { Count: > 0 } edges
+                          && edges.All(e => EdgeLiesOn(e, on))
+                          && (PointInside((Face)piece) is not { } inside || on.DistanceTo(inside) <= OnTolerance),
+        _ => false,
+    };
+
+    private static readonly double[] Samples = [0.5, 0, 1, 0.25, 0.75];
+
+    private static bool EdgeLiesOn(Edge edge, Shape on) => Samples.All(t => on.DistanceTo(edge.PositionAt(t)) <= OnTolerance);
+
+    // A point inside the face: its centre, or a point of its surface's parameter range, whichever is on it first; none if
+    // none is (a face only its edges are then tested by, which errs loud)
+    private static Point3D? PointInside(Face face)
+    {
+        try
+        {
+            if (face.Center(CenterOf.Mass) is Point3D centre && TopoUtil.PointOnFace(face, centre))
+                return centre;
+            foreach (var (u, v) in ((double, double)[])[(0.5, 0.5), (0.25, 0.25), (0.75, 0.75), (0.25, 0.75), (0.75, 0.25)])
+                if (TopoUtil.FacePosition(face, u, v) is var p && TopoUtil.PointOnFace(face, p))
+                    return p;
+        }
+        catch (Exception e) when (e is ModelingException or InvalidOperationException || Failures.IsKernelFailure(e))
+        {
+        }
+        return null;
+    }
+
+    /// <summary>
     /// This record extended with the knowledge that <paramref name="before"/> was rebuilt into
     /// <paramref name="after"/>: for what an algorithm did but doesn't say.
     /// </summary>
@@ -197,6 +345,107 @@ public sealed class ModelHistory
             return this;
         var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Modified, [after])]);
         return new ModelHistory(history, Before, Brought);
+    }
+
+    /// <summary>
+    /// This record extended with the knowledge that <paramref name="after"/> was made from <paramref name="before"/>, a
+    /// sub-shape of another kind or a copy left beside it: for what an algorithm did but doesn't say.
+    /// </summary>
+    internal ModelHistory AddGenerated(Shape before, Shape after)
+    {
+        if (!IsSupportedType(before))
+            return this;
+        var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Generated, [after])]);
+        return new ModelHistory(history, Before, Brought);
+    }
+
+    /// <summary>
+    /// This record extended with what each of <paramref name="made"/> was made from, a sub-shape of another kind or of its own
+    /// (decision 2759). Rebuilt with the removals first: a merged record can name a sub-shape both removed and modified,
+    /// and a kernel history built from its entries in their own order would drop the modification.
+    /// </summary>
+    internal ModelHistory AddingGenerated(IReadOnlyList<(Shape From, Shape Made)> made)
+    {
+        if (made.Count == 0)
+            return this;
+        var entries = _wrapped.Entries.ToList();
+        var ordered = entries.Where(e => e.Kind == ShapeHistoryKind.Removed)
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Modified))
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
+            .Concat(made.Where(m => IsSupportedType(m.From)).Select(m => new ShapeHistoryEntry(m.From, ShapeHistoryKind.Generated, [m.Made])));
+        return new ModelHistory(ShapeHistory.Create(ordered), Before, Brought);
+    }
+
+    /// <summary>
+    /// This record with the walls between a profile and its far copy named (decision 2759), for an operation that keeps
+    /// each face it is given as one side and generates the other (a thickening): each edge's wall is the one face of the
+    /// result bounded by both the edge, as kept, and the far edge it generated; each vertex's edge across, the one edge
+    /// joining it, as kept, to the far vertex it generated. Found from what the record names and the result's topology, so
+    /// never guessed: where either isn't exactly one, it is left unnamed, and so unrecorded.
+    /// </summary>
+    internal ModelHistory NamingWalls(IEnumerable<Face> profiles, Shape result)
+    {
+        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
+        var faces = result.Faces();
+        var edges = result.Edges();
+        var added = new List<(Shape, Shape)>();
+        Shape? Near(Shape sub)
+        {
+            var near = Modified(sub).Where(present.Contains).Concat(present.Contains(sub) ? [sub] : []).Distinct(ShapeComparer.Same).ToList();
+            return near.Count == 1 ? near[0] : null;
+        }
+        Shape? Far(Shape sub, Shape near)
+        {
+            var far = Generated(sub).Where(g => g.Type == sub.Type && present.Contains(g) && !g.IsSame(near)).Distinct(ShapeComparer.Same).ToList();
+            return far.Count == 1 ? far[0] : null;
+        }
+        void Name(Shape from, Shape made)
+        {
+            if (!Modified(from).Concat(Generated(from)).Any(m => m.IsSame(made)))
+                added.Add((from, made));
+        }
+        foreach (var profile in profiles)
+        {
+            foreach (var edge in profile.Edges())
+            {
+                if (Near(edge) is not { } near || Far(edge, near) is not { } far)
+                    continue;
+                var walls = faces.Where(f => f.Edges().Any(e => e.IsSame(near)) && f.Edges().Any(e => e.IsSame(far))).Select(f => (Shape)f).Distinct(ShapeComparer.Same).ToList();
+                if (walls.Count == 1)
+                    Name(edge, walls[0]);
+            }
+            foreach (var vertex in profile.Vertices())
+            {
+                if (Near(vertex) is not { } near || Far(vertex, near) is not { } far)
+                    continue;
+                var across = edges.Where(e => !e.IsDegenerated && e.Vertices().Any(v => v.IsSame(near)) && e.Vertices().Any(v => v.IsSame(far)))
+                                  .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+                if (across.Count == 1)
+                    Name(vertex, across[0]);
+            }
+        }
+        return AddingGenerated(added);
+    }
+
+    /// <summary>
+    /// This record with what it says each of <paramref name="sources"/> was modified into said as generated from it instead:
+    /// for an operation whose result there lies wholly beside the source rather than being it trimmed (an outward shell's
+    /// rim round an opening, decision 2758). Rebuilt with the removals first, as <see cref="AddingGenerated"/> is.
+    /// </summary>
+    internal ModelHistory GeneratingInsteadOfModifying(IReadOnlyCollection<Shape> sources)
+    {
+        var from = new HashSet<Shape>(sources, ShapeComparer.Same);
+        var entries = _wrapped.Entries.ToList();
+        var turned = entries.Where(e => e.Kind == ShapeHistoryKind.Modified && from.Contains(e.Initial))
+                            .Select(e => new ShapeHistoryEntry(e.Initial, ShapeHistoryKind.Generated, e.Results)).ToList();
+        if (turned.Count == 0)
+            return this;
+        var ordered = entries.Where(e => e.Kind == ShapeHistoryKind.Removed)
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Modified && !from.Contains(e.Initial)))
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
+            .Concat(turned)
+            .Concat(sources.Where(IsSupportedType).Select(s => new ShapeHistoryEntry(s, ShapeHistoryKind.Removed, [])));
+        return new ModelHistory(ShapeHistory.Create(ordered), Before, Brought);
     }
 
     /// <summary>This record extended with the operation that came after it.</summary>
@@ -211,7 +460,17 @@ public sealed class ModelHistory
     public ModelHistory WithInputs(IEnumerable<Shape> before, IEnumerable<Shape> brought) =>
         new(_wrapped, before, brought);   // the kernel's history is immutable, so it is shared
 
-    private (ShapeTrace Before, ShapeTrace Brought) Traces => _traces ??= (new ShapeTrace(this, Before), new ShapeTrace(this, Brought));
+    // Two threads that both work it out make equal traces, and whichever is kept answers the same
+    private Traced Traces
+    {
+        get
+        {
+            if (Volatile.Read(ref _traces) is { } kept)
+                return kept;
+            var made = new Traced(new ShapeTrace(this, Before), new ShapeTrace(this, Brought));
+            return Interlocked.CompareExchange(ref _traces, made, null) ?? made;
+        }
+    }
 
     /// <summary>
     /// Did the operation bring this sub-shape of the result in, or create it? A sub-shape that descends from

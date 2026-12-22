@@ -26,25 +26,22 @@ public static partial class Operations
     // ---- draft ----
 
     /// <summary>
-    /// The solid the faces were taken from, with a draft of <paramref name="angle"/> degrees applied to the faces about
+    /// <paramref name="target"/>, a solid, with a draft of <paramref name="angle"/> degrees applied to the faces about
     /// <paramref name="neutralPlane"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">The faces' shape isn't a single solid.</exception>
+    /// <exception cref="ArgumentException">The target isn't a single solid.</exception>
     /// <returns>
     /// The drafted part, or the failure (<see cref="ModelingDiagnostics.DraftFailed"/>) if the draft can't be made, a face
     /// isn't a plane, cylinder or cone (those faces are its shapes), or <see cref="ModelingDiagnostics.ForeignSelection"/> if a
     /// face isn't the target's own.
     /// </returns>
-    public static Result<Part> Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
-        Failures.Try(() => DraftOrThrow(TargetOf(faces, "draft"), faces, neutralPlane, angle));
+    public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
+        Failures.Try(() => DraftOrThrow(Given(target), faces, neutralPlane, angle, target as ModelShape));
 
-    /// <summary>The faces of <paramref name="target"/> drafted (see <see cref="Draft(IEnumerable{Face}, Plane, double)"/>).</summary>
-    public static Result<Part> Draft(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
-        Failures.Try(() => DraftOrThrow(target, faces, neutralPlane, angle));
-
-    internal static Part DraftOrThrow(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle)
+    internal static Part DraftOrThrow(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle, ModelShape? given)
     {
         using var log = HistoryLog.Open();
+        log.Bring(given);
         var faceList = faces.ToList();
 
         // Faces from another copy of the part are a selection's failure, as for a fillet or chamfer
@@ -73,11 +70,11 @@ public static partial class Operations
         var newSolid = parentSolids[0].Draft(faceList, neutralPlane, angle);
 
         // Phase 5: in builder mode the drafted solid replaces the builder's part
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]));
+        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft");
     }
 
-    /// <inheritdoc cref="Draft(IEnumerable{Face}, Plane, double)"/>
-    public static Result<Part> Draft(Shape target, Face face, Plane neutralPlane, double angle) => Draft(target, [face], neutralPlane, angle);
+    /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Plane, double)"/>
+    public static Result<Part> Draft(IShape target, Face face, Plane neutralPlane, double angle) => Draft(target, [face], neutralPlane, angle);
 
     // ---- extrude ----
 
@@ -90,19 +87,27 @@ public static partial class Operations
     /// <param name="options">The direction, both ways, a taper and the clean; null for the defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="toExtrude"/> is null.</exception>
     /// <exception cref="ArgumentException">A face is non-planar and no direction is given.</exception>
-    /// <exception cref="InvalidOperationException">The tapered solid can't be built, as when the taper collapses the face.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toExtrude"/> has no faces but
-    /// isn't empty (a sketch of points, a curve), carrying what it has. An empty one gives an empty part.
+    /// isn't empty (a sketch of points, a curve), carrying what it has. An empty one gives an empty part. A taper fails
+    /// rather than be wrong: <see cref="ModelingDiagnostics.TaperChangesShape"/> past the length at which a face's outline,
+    /// moved by the taper, changes shape (that length its <see cref="DiagnosticValue.Bound"/>);
+    /// <see cref="ModelingDiagnostics.TaperNotOffset"/> where the kernel can't offset the outline;
+    /// <see cref="ModelingDiagnostics.TaperInexact"/> where the solid built can't be confirmed as the taper, carrying it. A
+    /// taper built whose sides stray from the taper's beyond the tolerance carries the warning
+    /// <see cref="ModelingDiagnostics.TaperApproximate"/>, saying how far; so do the warnings of the steps it took.
     /// </returns>
-    public static Result<Part> Extrude(Shape toExtrude, double amount, ExtrudeOptions? options = null) =>
-        Failures.Try(() => ExtrudeOrThrow(toExtrude, amount, options));
+    public static Result<Part> Extrude(IShape toExtrude, double amount, ExtrudeOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(toExtrude);
+        return Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude.AsShape(), amount, options, [toExtrude]));
+    }
 
-    internal static Part ExtrudeOrThrow(Shape toExtrude, double amount, ExtrudeOptions? options)
+    internal static Part ExtrudeOrThrow(Shape toExtrude, double amount, ExtrudeOptions? options, IEnumerable<IShape>? given = null)
     {
         // Phase 5: in builder mode the faces default to the pending faces (on their pending planes), and the result is
         // combined with mode
-        return ExtrudeCore(FacesToExtrude(toExtrude), amount, null, null, options ?? ExtrudeOptions.Default);
+        return ExtrudeCore(FacesToExtrude(toExtrude), amount, null, null, options ?? ExtrudeOptions.Default, given);
     }
 
     // A face's or sketch's faces, which must be some if it isn't empty: a sketch of points would extrude to nothing
@@ -114,9 +119,9 @@ public static partial class Operations
         return faces;
     }
 
-    /// <inheritdoc cref="Extrude(Shape, double, ExtrudeOptions?)"/>
+    /// <inheritdoc cref="Extrude(IShape, double, ExtrudeOptions?)"/>
     public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, ExtrudeOptions? options = null) =>
-        Failures.Try(() => ExtrudeOrThrow(toExtrude, amount, options));
+        Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude, amount, options));
 
     internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, double amount, ExtrudeOptions? options)
     {
@@ -138,15 +143,18 @@ public static partial class Operations
     /// A face is non-planar and no direction is given, the target is empty, or the extrusion doesn't reach it.
     /// </exception>
     /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> as for the extrusion by an amount.</returns>
-    public static Result<Part> Extrude(Shape toExtrude, Until until, Shape target, ExtrudeOptions? options = null) =>
-        Failures.Try(() => ExtrudeOrThrow(toExtrude, until, target, options));
-
-    internal static Part ExtrudeOrThrow(Shape toExtrude, Until until, Shape target, ExtrudeOptions? options)
+    public static Result<Part> Extrude(IShape toExtrude, Until until, Shape target, ExtrudeOptions? options = null)
     {
-        return ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ExtrudeOptions.Default);
+        ArgumentNullException.ThrowIfNull(toExtrude);
+        return Failures.Try(() => ExtrudeOrThrow(toExtrude.AsShape(), until, target, options, [toExtrude]));
     }
 
-    /// <inheritdoc cref="Extrude(Shape, Until, Shape, ExtrudeOptions?)"/>
+    internal static Part ExtrudeOrThrow(Shape toExtrude, Until until, Shape target, ExtrudeOptions? options, IEnumerable<IShape>? given = null)
+    {
+        return ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ExtrudeOptions.Default, given);
+    }
+
+    /// <inheritdoc cref="Extrude(IShape, Until, Shape, ExtrudeOptions?)"/>
     public static Result<Part> Extrude(IEnumerable<Face> toExtrude, Until until, Shape target, ExtrudeOptions? options = null) =>
         Failures.Try(() => ExtrudeOrThrow(toExtrude, until, target, options));
 
@@ -156,9 +164,13 @@ public static partial class Operations
         return ExtrudeCore([.. toExtrude], null, until, target, options ?? ExtrudeOptions.Default);
     }
 
-    private static Part ExtrudeCore(IReadOnlyList<Face> faces, double? amount, Until? until, Shape? target, ExtrudeOptions options)
+    private static Part ExtrudeCore(IReadOnlyList<Face> faces, double? amount, Until? until, Shape? target, ExtrudeOptions options,
+                                    IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
+        // The object given, so what each sub-shape was derived from is known (decision 2759); all of it is the extrusion's
+        if (given is not null)
+            log.Bring(given);
         var (dir, both, taper, clean) = (options.Direction, options.Both, options.Taper, options.Clean);
         // Only the direction is read, so a face's centre of mass isn't worked out
         var normals = new List<Direction3D>();
@@ -180,6 +192,8 @@ public static partial class Operations
         if (normals.Count != faces.Count)
             throw new ArgumentException("A direction is needed to extrude a non-planar face.", nameof(options));
 
+        // The corners a taper rounds, the vertices named checked against the faces (decision 2923)
+        var rounding = SolidExtensions.TaperRounding(options.TaperCorners, options.RoundedCorners.IsDefault ? [] : options.RoundedCorners, faces);
         var newSolids = new List<Shape>();
         for (int i = 0; i < faces.Count; i++)
         {
@@ -190,7 +204,7 @@ public static partial class Operations
                 {
                     newSolids.Add(taper == 0
                         ? Solid.Extrude(face, normal * a * sign)
-                        : Solid.ExtrudeTaper(face, normal * a * sign, taper));
+                        : SolidExtensions.ExtrudeTaperOf(face, normal * a * sign, taper, options.TaperDeviationLimit, i, rounding));
                 }
                 else
                 {
@@ -214,9 +228,13 @@ public static partial class Operations
             newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s : s.Clean())];
         }
 
-        // A taper records nothing: its draft rebuilds the profile's edges without naming them, so they would be called new.
-        // Select.New says it doesn't know, rather than give a wrong list
-        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(taper == 0 ? Recorded([.. faces], newSolids) : null);
+        // A taper's record is kept only where it names what became of every part of the profile: a step that rebuilds the
+        // profile's edges without naming them (the loft a taper falls back on) would have them called new. Then Select.New
+        // says it doesn't know, rather than give a wrong list. Who made what needs no record: all of it is the extrusion's
+        var record = Recorded([.. faces], newSolids);
+        if (taper != 0 && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
+            record = null;
+        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude");
     }
 
     // ---- loft ----
@@ -242,12 +260,13 @@ public static partial class Operations
     /// many each has, carrying the sections' faces; <c>result.invalid</c>, carrying it, when the loft is invalid and can't be
     /// recovered.
     /// </returns>
-    public static Result<Part> Loft(IEnumerable<Shape> sections, bool ruled = false, bool clean = true) =>
-        Failures.Try(() => LoftOrThrow(sections, ruled, clean));
+    public static Result<Part> Loft(IEnumerable<IShape> sections, bool ruled = false, bool clean = true) => Loft<IShape>(sections, ruled, clean);
 
-    internal static Part LoftOrThrow(IEnumerable<Shape> sections, bool ruled, bool clean)
+    internal static Part LoftOrThrow(IEnumerable<Shape> sections, bool ruled, bool clean, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
+        if (given is not null)
+            log.Bring(given);
         // Phase 5: in builder mode the sections default to the pending faces, and the result is combined with mode
         var sectionList = sections?.ToList() ?? [];
         if (sectionList.Count == 0)
@@ -330,10 +349,20 @@ public static partial class Operations
             }
         }
 
-        // Perform lofts
-        Shape newSolid = SolidExtensions.MakeLoft(loftSections, ruled);
+        // Perform lofts: checked, but one that isn't valid is kept for the recovery below, which checks what it makes (a fold,
+        // which recovery can't mend, fails at once)
+        static Shape Lofted(IEnumerable<Shape> sections, bool ruled) =>
+            Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(sections, true, ruled, recoverable: true));
+        ShapeHistory? loftHistory = null;
+        Shape newSolid = Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(loftSections, true, ruled, recoverable: true, out loftHistory));
+        // The loft's own record (decision 2762): what each section's edges and vertices made, and each end face as the cap
+        // on its wire. Kept only for a loft of faces with no holes, made valid at once: the cut of the holes' lofts and the
+        // recovery below rebuild what it names, so then it keeps none, and what it made is unrecorded
+        bool recorded = holeSections.Count == 0 && newSolid.IsValid && faces.Count == loftSections.Count && loftHistory is not null;
+        if (recorded)
+            newSolid = newSolid.MadeBy(LoftRecord(faces, loftHistory!, newSolid));
         if (holeSections.Count > 0)
-            newSolid = newSolid.Cut(holeSections.Select(holes => (Shape)SolidExtensions.MakeLoft(holes.Select(w => (Shape)w), ruled)));
+            newSolid = newSolid.Cut(holeSections.Select(holes => Lofted(holes.Select(w => (Shape)w), ruled)));
 
         // Try to recover an invalid loft
         if (!newSolid.IsValid)
@@ -358,7 +387,80 @@ public static partial class Operations
         if (clean)
             newSolid = newSolid.Clean();
 
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]));
+        var record = recorded ? Recorded([.. faces], [newSolid]) : null;
+        // The record must say where every part of the end faces went, as caps, or it is dropped (decision 2763's guard),
+        // and the loft keeps the record from nothing it always had
+        if (record is not null && !record.KeepsAllOf(new[] { faces[0], faces[^1] }.Distinct().Select(f => (Shape)f), newSolid, everyPiece: true))
+            record = null;
+        // Dropped: as before, a cleaned loft's record starts from nothing, and an unclean one has none
+        record ??= clean ? ModelHistory.FromHistory(newSolid.History?.ToHistory()) : null;
+        return (Part)new Part([newSolid]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
+    }
+
+    // A loft's record (decision 2762): the kernel's answers for each section's edges and vertices (the sides each edge's
+    // column made, the edges along each vertex's), with what it rebuilds and names nowhere named from those: a section's
+    // edge is the edge of a side it made that isn't an edge along and whose ends are its own ends, or, split to match another
+    // section's corners, the edges of its sides lying on it; a vertex, the end of an edge along it made that is at it; an end
+    // face, the cap bounded by exactly its edges so found. The positions are a check of what the record names, not a search:
+    // what isn't found exactly is left unnamed, and where that leaves an end face's part unnamed the record is dropped
+    private static ModelHistory LoftRecord(List<Face> faces, ShapeHistory history, Shape result)
+    {
+        var record = ModelHistory.FromAlgorithm(s => history.Modified(s), s => history.Generated(s), faces.Select(f => (Shape)f), result);
+        var along = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (var face in faces)
+            foreach (var vertex in face.Vertices())
+                along.UnionWith(history.Generated(vertex).Where(g => g.IsEdge()));
+        var images = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        var split = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
+        foreach (var face in faces)
+        {
+            foreach (var vertex in face.Vertices())
+            {
+                var at = vertex.Point;
+                var found = history.Generated(vertex).Where(g => g.IsEdge()).SelectMany(e => e.Vertices())
+                                   .Where(v => v.Point.DistanceTo(at) <= Near(vertex, v)).Select(v => (Shape)v).Distinct(ShapeComparer.Same).ToList();
+                if (found.Count == 1 && !found[0].IsSame(vertex))
+                    images[vertex] = found[0];
+            }
+            foreach (var edge in face.Edges())
+            {
+                var ends = edge.Vertices().Select(v => v.Point).ToList();
+                var found = history.Generated(edge).Where(f => f.IsFace()).SelectMany(f => f.Edges()).Where(e => !along.Contains(e) && !e.IsDegenerated)
+                                   .Where(e => e.Vertices().Count == ends.Count && e.Vertices().All(v => ends.Any(p => p.DistanceTo(v.Point) <= Near(edge, v))))
+                                   .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+                if (found.Count == 1 && !found[0].IsSame(edge))
+                {
+                    images[edge] = found[0];
+                    continue;
+                }
+                // Split where the loft matched another section's corners (a circle lofted to a square): its pieces, each an
+                // edge of a side it made, not along, lying on it at both ends and between
+                var pieces = history.Generated(edge).Where(f => f.IsFace()).SelectMany(f => f.Edges()).Where(e => !along.Contains(e) && !e.IsDegenerated)
+                                    .Where(e => new[] { 0.0, 0.5, 1.0 }.All(t => edge.DistanceTo(e.PositionAt(t)) <= Near(edge, e.Vertices()[0])))
+                                    .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+                if (found.Count == 0 && pieces.Count > 1)
+                    split[edge] = pieces;
+            }
+        }
+        foreach (var (from, to) in images)
+            record = record.AddModified(from, to);
+        foreach (var (from, to) in split)
+            foreach (var piece in to)
+                record = record.AddModified(from, piece);
+        var resultFaces = result.Faces();
+        foreach (var face in new[] { faces[0], faces[^1] }.Distinct())
+        {
+            var bound = face.Edges().SelectMany(e => images.TryGetValue(e, out var image) ? [image] : split.TryGetValue(e, out var pieces) ? pieces : [(Shape)e])
+                            .ToHashSet(ShapeComparer.Same);
+            var caps = resultFaces.Where(f => f.Edges().Count == bound.Count && f.Edges().All(e => bound.Contains(e))).Select(f => (Shape)f).ToList();
+            if (caps.Count == 1 && !caps[0].IsSame(face))
+                record = record.AddModified(face, caps[0]);
+        }
+        return record;
+
+        // How near a rebuilt end must be to the section's: the section's vertex's or edge's tolerance, the rebuilt vertex's, and
+        // ten times the modelling one
+        static double Near(Shape a, Vertex b) => (a.TryAs(out Vertex av) ? av.Tolerance : ((Edge)a).Tolerance) + b.Tolerance + 10 * Constants.Tolerance;
     }
 
     /// <summary>The permutations of 0 … n - 1 in lexicographic order, as Python's <c>itertools.permutations</c>.</summary>
@@ -429,9 +531,11 @@ public static partial class Operations
     public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = null, double revolutionArc = 360.0, bool clean = true) =>
         Failures.Try(() => RevolveOrThrow(profiles, axis, revolutionArc, clean));
 
-    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis? axis, double revolutionArc, bool clean)
+    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis? axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
+        if (given is not null)
+            log.Bring(given);
         // Phase 5: in builder mode the profiles default to the pending faces, and the result is combined with mode
         var profileList = profiles?.ToList() ?? [];
 
@@ -455,12 +559,15 @@ public static partial class Operations
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
-        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids));
+        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve");
     }
 
     /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, double, bool)"/>
-    public static Result<Part> Revolve(Shape profile, Axis? axis = null, double revolutionArc = 360.0, bool clean = true) =>
-        Revolve([profile], axis, revolutionArc, clean);
+    public static Result<Part> Revolve(IShape profile, Axis? axis = null, double revolutionArc = 360.0, bool clean = true)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, revolutionArc, clean, [profile]));
+    }
 
     // ---- section ----
 
@@ -468,7 +575,16 @@ public static partial class Operations
     /// The cross sections of an object by planes (by default Plane.XZ), each moved <paramref name="height"/> along its
     /// normal.
     /// </summary>
-    public static Sketch Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0.0, bool clean = true)
+    /// <returns>The sections, in a sketch (an empty object gives an empty one), or a failure where the kernel can't
+    /// intersect the object with a plane, with its code.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sectionBy"/> is null.</exception>
+    public static Result<Sketch> Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0.0, bool clean = true)
+    {
+        ArgumentNullException.ThrowIfNull(sectionBy);
+        return Failures.TryWarned(null, () => SectionOrThrow(obj, sectionBy, height, clean));
+    }
+
+    private static Sketch SectionOrThrow(Shape obj, IEnumerable<Plane> sectionBy, double height, bool clean)
     {
         // Phase 5: in builder mode the object defaults to the builder's part and the planes to its workplanes
 
@@ -493,7 +609,7 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Section(Shape, IEnumerable{Plane}, double, bool)"/>
-    public static Sketch Section(Shape obj, Plane? sectionBy = null, double height = 0.0, bool clean = true) =>
+    public static Result<Sketch> Section(Shape obj, Plane? sectionBy = null, double height = 0.0, bool clean = true) =>
         Section(obj, [sectionBy ?? Plane.XZ], height, clean);
 
     // ---- thicken ----
@@ -504,24 +620,31 @@ public static partial class Operations
     /// says which way is up.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="toThicken"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="amount"/> is zero or not a number.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toThicken"/> has no faces but
     /// isn't empty, carrying what it has.
     /// </returns>
-    public static Result<Part> Thicken(Shape toThicken, double amount, ThickenOptions? options = null) =>
-        Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
+    public static Result<Part> Thicken(IShape toThicken, double amount, ThickenOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(toThicken);
+        // A thickness of nothing, or not a number, is misuse, checked first as Hollow checks it
+        if (!double.IsFinite(amount) || amount == 0)
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
+        return Failures.Try(() => ThickenOrThrow(toThicken.AsShape(), amount, options, [toThicken]));
+    }
 
-    internal static Part ThickenOrThrow(Shape toThicken, double amount, ThickenOptions? options)
+    internal static Part ThickenOrThrow(Shape toThicken, double amount, ThickenOptions? options, IEnumerable<IShape>? given = null)
     {
         // Phase 5: in builder mode the faces default to the pending faces, and the result is combined with mode.
         // Phase 7: a sheet Shell with SheetMetalParameters (and BuildSheet's pending sheets) is thickened as sheet material
         var faces = toThicken.Faces();
         if (faces.Count == 0 && !toThicken.IsEmpty)
             throw Failures.NoFaces("thicken", [toThicken]);
-        return ThickenCore(faces, amount, options ?? ThickenOptions.Default);
+        return ThickenCore(faces, amount, options ?? ThickenOptions.Default, given);
     }
 
-    /// <inheritdoc cref="Thicken(Shape, double, ThickenOptions?)"/>
+    /// <inheritdoc cref="Thicken(IShape, double, ThickenOptions?)"/>
     public static Result<Part> Thicken(IEnumerable<Face> toThicken, double amount, ThickenOptions? options = null) =>
         Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
 
@@ -531,10 +654,11 @@ public static partial class Operations
         return ThickenCore([.. toThicken], amount, options ?? ThickenOptions.Default);
     }
 
-    private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ThickenOptions options)
+    private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ThickenOptions options, IEnumerable<IShape>? given = null)
     {
-        // No record: the kernel's names the far face, but not the face it keeps (a copy, as the kernel never writes into its
-        // input) nor the walls, which would all be called new. Select.New says it doesn't know, rather than give a wrong list
+        using var log = HistoryLog.Open();
+        if (given is not null)
+            log.Bring(given);
         var (normalOverride, both, clean) = (options.NormalOverride, options.Both, options.Clean);
         var newSolids = new List<Shape>();
         foreach (var face in faces)
@@ -544,9 +668,18 @@ public static partial class Operations
                 newSolids.Add(Solid.Thicken(face, amount, faceNormal * sign));
         }
         if (newSolids.Count > 1)
-            newSolids = [newSolids[0].Fuse(newSolids.Skip(1))];
+            newSolids = [newSolids[0].Fuse(newSolids.Skip(1)).AfterSteps(newSolids)];
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
-        return new Part(newSolids);
+        // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record
+        // that doesn't say where a face, edge or vertex went would call its kept self new, so it is dropped and Select.New
+        // says it doesn't know (decision 2763). Thickened both ways, the face is inside and goes, so that is unknown too
+        var record = Recorded([.. faces], newSolids);
+        if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
+            record = null;
+        // The walls, which the kernel's record names nowhere, named from what it does name (decision 2759)
+        record = record?.NamingWalls(faces, TopoUtil.MakeCompound(newSolids));
+        // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
+        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken");
     }
 }

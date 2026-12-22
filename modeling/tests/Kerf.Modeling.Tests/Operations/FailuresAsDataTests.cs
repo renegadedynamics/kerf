@@ -26,18 +26,22 @@ public class FailuresAsDataTests
     }
 
     [Fact]
-    public void A_fillet_that_fails_for_another_reason_names_its_edges()
+    public void A_fillet_past_a_rounded_corner_says_the_most_that_fits_and_names_the_arc()
     {
-        // A box's vertical edge filleted at 2, then a top edge ending at it at 4: the walk fails along the top edge and the two
-        // tangent edges it runs on to. Before, modeling.fillet-failed named no edge; the kernel's contour errors did
+        // A box's vertical edge filleted at 2, then a top edge ending at it at 4: the contour runs on round the corner's arc of 2,
+        // where no ball of 4 rolls. Before, ChFi3d's walk failed along the top edge and the two tangent edges it ran on to, and
+        // modeling.fillet-failed named those three; now it's refused before ChFi3d (kernel decision 2974), naming the arc
         Part box = new Box(10, 10, 10);
         Part rounded = Fillet(box, box.Edges().ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last(), 2).Value;
         var top = rounded.Edges().GroupBy(Axis.Z).Last().ParallelTo(Axis.X).GroupBy(Axis.Y).Last();
         var r = Fillet(rounded, top, 4);
         Assert.Equal(ModelingDiagnostics.FilletFailed, r.Error!.Code);
-        Assert.Equal(3, r.Error.Shapes.Length);
-        Assert.Contains(r.Error.Shapes, s => s.IsSame(top[0]));
-        Assert.All(r.Diagnostics.Skip(1), d => Assert.NotEqual(FilletOperations.TooLarge, d.Code));
+        Assert.Contains("the most that fits is 2, ", r.Error.Message, StringComparison.Ordinal);
+        var tooLarge = r.Diagnostics.Where(d => d.Code == FilletOperations.TooLarge).ToList();
+        Assert.NotEmpty(tooLarge);
+        Assert.All(tooLarge, d => Assert.True(d.TryGetValue(DiagnosticValue.Limit, out double most) && most == 2));
+        Assert.Single(r.Error.Shapes);
+        Assert.Equal(GeomType.Circle, new Part(r.Error.Shapes[0]).Edges().First().GeomType);
     }
 
     [Fact]
@@ -103,29 +107,35 @@ public class FailuresAsDataTests
     [Fact]
     public void A_selector_step_that_doesnt_suit_the_shapes_names_the_step_and_the_shapes()
     {
-        // Threw InvalidOperationException "Shape could not be reduced to a circle" from Radius, with no code
+        // Threw InvalidOperationException "Shape could not be reduced to a circle" from Radius, with no code; then threw
+        // ModelingException; now a failed result (row 1 of the API review)
         // A plate with a round hole: its four vertical edges and the hole's seam are straight
         Part plate = new Box(20, 20, 5) - new Cylinder(3, 5);
         var byRadius = new Selector(ShapeType.Edge, [new Selector.ParallelTo(Axis.Z), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
-        var e = Assert.Throws<ModelingException>(() => byRadius.Apply(plate));
-        Assert.Equal(ModelingDiagnostics.SelectorNotApplicable, e.Error.Code);
-        Assert.Equal("Step 2 of Edges().ParallelTo(Axis.Z).GroupBy(ShapeKey.Radius).First(), GroupBy(ShapeKey.Radius).First(), can't be applied "
-                     + "to all of the 5 edges it was given: Shape could not be reduced to a circle", e.Error.Message);
-        Assert.True(e.Error.TryGetValue(DiagnosticValue.Step, out double step));
+        var applied = byRadius.Apply(plate);
+        Assert.True(applied.IsFailure);
+        var e = applied.Error!;
+        Assert.Equal(ModelingDiagnostics.SelectorNotApplicable, e.Code);
+        Assert.StartsWith("Step 2 of Edges().ParallelTo(Axis.Z).GroupBy(ShapeKey.Radius).First(), GroupBy(ShapeKey.Radius).First(), can't be applied "
+                          + "to all of the 5 edges it was given: ", e.Message, StringComparison.Ordinal);
+        Assert.EndsWith(" has no radius", e.Message, StringComparison.Ordinal);
+        Assert.True(e.TryGetValue(DiagnosticValue.Step, out double step));
         Assert.Equal(1, step);
         // An index, held as a double as every value is: always a whole number
         Assert.True(double.IsInteger(step));
-        Assert.Equal(5, e.Error.Shapes.Length);
+        Assert.Equal(5, e.Shapes.Length);
+        // Reading its value is the caller's choice, and throws as any failed result's does
+        Assert.Throws<InvalidOperationException>(() => applied.Value);
 
         // Over the top face's edges, only the four straight ones can't be measured, not the hole's circle
         var topByRadius = new Selector(ShapeType.Edge, [new Selector.GroupByAxis(Axis.Z, -1), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
-        var some = Assert.Throws<ModelingException>(() => topByRadius.Apply(plate)).Error;
+        var some = topByRadius.Apply(plate).Error!;
         Assert.Contains("can't be applied to 4 of the 5 edges", some.Message, StringComparison.Ordinal);
         Assert.All(some.Shapes, s => Assert.Equal(GeomType.Line, ((Edge)s).GeomType));
 
         // Where every shape suits it, it selects as before
         var circles = new Selector(ShapeType.Edge, [new Selector.OfGeomType(GeomType.Circle), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
-        Assert.Equal(2, circles.Apply(plate).Count);
+        Assert.Equal(2, circles.Apply(plate).Value.Count);
     }
 
     [Fact]

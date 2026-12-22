@@ -434,10 +434,58 @@ internal class Triangulation : Transient
         }
 
         // Normalize all vectors
+        bool overflowed = false;
         foreach (ref NCollection_Vec3<float> norm3f in _normals.AsSpan())
         {
             float mod = norm3f.Modulus();
+            if (!float.IsFinite(mod))
+            {
+                overflowed = true;
+                break;
+            }
             norm3f = mod == 0.0f ? new NCollection_Vec3<float>(0.0f, 0.0f, 1.0f) : (norm3f / mod);
+        }
+
+        // Kerf: OCCT sums and squares the normals in single precision, which overflows once a triangle spans about 4e9
+        // (its cross product past 1.8e19, squared past a float), leaving a node's normal zero or NaN, which threw when read
+        // as a direction. Then the normals are worked out again in double precision, the same directions; a mesh within
+        // the range keeps OCCT's numbers bit for bit
+        if (overflowed)
+        {
+            ComputeNormalsInDouble();
+        }
+    }
+
+    // The nodal normals as ComputeNormals works them out, summed and normalised in double precision: unit vectors, or
+    // (0, 0, 1) where a node's triangles have no area, whatever the triangles' size
+    private void ComputeNormalsInDouble()
+    {
+        var sums = new Xyz[_nodes.Length()];
+        Span<int> elem = [0, 0, 0];
+        foreach (ref readonly Triangle1 tri in _triangles.AsSpan())
+        {
+            tri.Get(out elem[0], out elem[1], out elem[2]);
+            Xyz node0 = _nodes.Value(elem[0] - 1).XYZ();
+            Xyz triNorm = (_nodes.Value(elem[1] - 1).XYZ() - node0) ^ (_nodes.Value(elem[2] - 1).XYZ() - node0);
+            for (int nodeIter = 0; nodeIter < 3; ++nodeIter)
+            {
+                sums[elem[nodeIter] - 1] += triNorm;
+            }
+        }
+
+        Span<NCollection_Vec3<float>> normals = _normals.AsSpan();
+        for (int i = 0; i < sums.Length; i++)
+        {
+            // Scaled by its largest component first, so the square can't overflow either
+            Xyz sum = sums[i];
+            double largest = Math.Max(Math.Abs(sum.X()), Math.Max(Math.Abs(sum.Y()), Math.Abs(sum.Z())));
+            if (!(largest > 0) || !double.IsFinite(largest))
+            {
+                normals[i] = new NCollection_Vec3<float>(0.0f, 0.0f, 1.0f);
+                continue;
+            }
+            double x = sum.X() / largest, y = sum.Y() / largest, z = sum.Z() / largest, mod = Math.Sqrt(x * x + y * y + z * z);
+            normals[i] = new NCollection_Vec3<float>((float)(x / mod), (float)(y / mod), (float)(z / mod));
         }
     }
 

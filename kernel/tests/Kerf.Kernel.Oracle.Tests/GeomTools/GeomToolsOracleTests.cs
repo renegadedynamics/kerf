@@ -245,7 +245,7 @@ public class GeomToolsOracleTests(ITestOutputHelper output) : IDisposable
         get
         {
             string aSource = typeof(GeomToolsOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                          .Single(a => a.Key == "OcctSourceDir").Value!;
+                                                          .Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!;
             string aDirectory = Path.Combine(aSource, "data", "occ");
             Assert.True(Directory.Exists(aDirectory), $"No OCCT source at {aSource}: run tools/get-occt.ps1");
             return aDirectory;

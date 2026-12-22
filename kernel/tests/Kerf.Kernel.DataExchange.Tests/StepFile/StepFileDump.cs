@@ -184,7 +184,7 @@ internal static class StepFileDump
     }
 
     internal static string Metadata(string theKey) =>
-        typeof(StepFileDump).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(StepFileDump).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     /// <summary>The path of a corpus input: testdata/... in OCCT's dataset, src/... in OCCT's source; null if absent.</summary>
     internal static string? CorpusPath(string theName)

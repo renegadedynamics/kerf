@@ -29,8 +29,8 @@ public class TutorialExamplesTests
     public void AFilletedBox()
     {
         Part box = new Box(30, 20, 10);
-        Result<Part> rounded = Fillet(box.Edges().ParallelTo(Axis.Z), 3);
-        Result<Part> tooLarge = Fillet(box.Edges(), 20);
+        Result<Part> rounded = Fillet(box, box.Edges().ParallelTo(Axis.Z), 3);
+        Result<Part> tooLarge = Fillet(box, box.Edges(), 20);
         string shown = tooLarge.Match(p => $"{p.Volume:F0} mm³", error => error.Message);
 
         Assert.True(rounded.TryGetValue(out var part));

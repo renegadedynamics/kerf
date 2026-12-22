@@ -454,7 +454,7 @@ public class FilletLimitSweepTests
             Assert.Equal(all, fewer);
 
             // And it's the limit that's the answer, as each of these is now built there (decision 1909)
-            Assert.Equal(limit, shape.MaxFillet(list));
+            Assert.Equal(limit, shape.MaxFillet(list).Value);
             Assert.True(after < before, $"{after} tries, from {before}");
         }
     }

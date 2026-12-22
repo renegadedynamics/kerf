@@ -36,7 +36,7 @@ public class FunctionsTests
         var sMinusC = s - c;
         var seams = TopologyUtils.NewEdges([c, s], sMinusC);
         Assert.Single(seams);
-        Check.AlmostEqual(1, seams[0].Radius, 5);
+        Check.AlmostEqual(1, seams[0].Radius!.Value, 5);
     }
 
     [Fact]

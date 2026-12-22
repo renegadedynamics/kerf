@@ -5,57 +5,14 @@ using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
-/// <summary>
-/// Skips the clean that booleans normally do, for operator-driven code where passing <c>clean: false</c> isn't
-/// possible: <c>using (new SkipClean()) { … }</c>. Scopes nest, and apply to the current async flow only.
-/// </summary>
-/// <remarks>
-/// A scope is in force from its construction until it is disposed, on the flow that opened it and in the tasks and
-/// parallel loops started from it, and nowhere after: disposing it ends it everywhere, on whichever thread or task the
-/// <c>Dispose</c> runs, and a task that outlives it cleans again (unless an enclosing scope is still open). Other
-/// callers, on other threads, never see it.
-/// </remarks>
-public sealed class SkipClean : IDisposable
-{
-    // The innermost scope opened on this flow; an ended one is passed over to its parent
-    private static readonly AsyncLocal<SkipClean?> Innermost = new();
-    private readonly SkipClean? _parent;
-    private volatile bool _ended;
-
-    /// <summary>Starts skipping the clean until disposed.</summary>
-    public SkipClean()
-    {
-        _parent = Live(Innermost.Value);
-        Innermost.Value = this;
-    }
-
-    /// <summary>Whether booleans clean their results: true outside every <see cref="SkipClean"/> scope still open.</summary>
-    public static bool Clean => Live(Innermost.Value) is null;
-
-    /// <summary>Ends the scope, wherever it is disposed: on the flow that opened it, and in the tasks started from it.</summary>
-    public void Dispose()
-    {
-        _ended = true;
-        if (ReferenceEquals(Innermost.Value, this))
-            Innermost.Value = Live(_parent);
-    }
-
-    // The innermost scope from this one out that hasn't ended
-    private static SkipClean? Live(SkipClean? scope)
-    {
-        while (scope is { _ended: true })
-            scope = scope._parent;
-        return scope;
-    }
-}
-
 public static partial class ShapeExtensions
 {
     /// <summary>A boolean operation, its result one shape or, of a kind of shape less than a compound, a compound of its pieces.</summary>
     internal static Shape BoolOp(IEnumerable<Shape> args, IEnumerable<Shape> tools, BooleanKind operation, BooleanOptions? options = null)
     {
-        var argList = args.ToList();
-        var toolList = tools.ToList();
+        // A mesh takes part as the solid it bounds (Swarf's request 38), or the Boolean fails saying why it bounds none
+        var argList = args.Select(Meshes.AsSolid).ToList();
+        var toolList = tools.Select(Meshes.AsSolid).ToList();
         var highest = argList.Concat(toolList).Select(OrderOf).Max();
 
         var arg = argList.Where(o => !TopoUtil.IsNothing(o)).ToList();
@@ -123,6 +80,24 @@ public static partial class ShapeExtensions
                                           ModelHistory.FromHistory(again.History, arg, tool), made, proved: true);
         }
 
+        // A result right only to a tolerance grown over a sphere's pole, where an input's pole lies on the other inputs, is made
+        // again with the spheres turned, their poles away from where the inputs cross, and kept if that's checked right without
+        // the growth (kernel decision 2820); cleaned and checked as the first was
+        if (made && wrong is null && invalid is null && RuleOf(operation) is { } overPole
+            && BooleanOperations.Turned(overPole, arg, tool, result, (options ?? BooleanOptions.Default) with { Simplify = false, CheckResult = true }) is { } turned
+            && turned.TryGetValue(out var turnedBuilt))
+        {
+            foreach (var diagnostic in turned.Diagnostics)
+                if (!diagnostic.IsError)
+                    Warnings.Warn(diagnostic);
+            (result, history, _) = Finish(operation, arg, tool, options, TopoUtil.Downcast(turnedBuilt.Shape),
+                                          ModelHistory.FromHistory(turnedBuilt.History, arg, tool), made, proved: true);
+        }
+
+        // Where the result's tolerance grew far past its inputs', it is said (kernel decision 2955)
+        if (made && RuleOf(operation) is not null && BooleanOperations.ToleranceGrowth(arg, tool, result) is { } grown)
+            Warnings.Warn(grown);
+
         // Remove an unnecessary compound around a single shape
         if (result.IsCompound())
             result = TopoUtil.UnwrapCompound((Compound)result);
@@ -147,33 +122,28 @@ public static partial class ShapeExtensions
     {
         string what = $"The {TopoUtil.BooleanName(operation)}'s result";
         var (uncleaned, uncleanedHistory) = (result, history);
-        if (SkipClean.Clean)
+        if (result.Unify(CleanOptions).TryGetValue(out var unified))
         {
-            if (result.Unify(CleanOptions).TryGetValue(out var unified))
-            {
-                var cleaned = TopoUtil.Downcast(unified.Shape);
-                var report = made ? cleaned.Validate() : null;
-                // Cleaning is only tidying, so a clean that spoils a good result is left out (unit 11R: 8 of the 600 cases
-                // of the Boolean suites)
-                if (report is { IsValid: false } && result.Validate().IsValid)
-                    Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
-                else
-                {
-                    if (report is { IsValid: false })
-                        throw Failures.Invalid(cleaned, report, what);
-                    result = cleaned;
-                    history = history.Merge(ModelHistory.FromHistory(unified.History));
-                }
-            }
+            var cleaned = TopoUtil.Downcast(unified.Shape);
+            var report = made ? cleaned.Validate() : null;
+            // Cleaning is only tidying, so a clean that spoils a good result is left out (unit 11R: 8 of the 600 cases
+            // of the Boolean suites)
+            if (report is { IsValid: false } && result.Validate().IsValid)
+                Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
             else
             {
-                Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean");
-                if (made)
-                    result = Failures.Valid(result, what);
+                if (report is { IsValid: false })
+                    throw Failures.Invalid(cleaned, report, what);
+                result = cleaned;
+                history = history.Merge(ModelHistory.FromHistory(unified.History));
             }
         }
-        else if (made)
-            result = Failures.Valid(result, what);
+        else
+        {
+            Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean");
+            if (made)
+                result = Failures.Valid(result, what);
+        }
 
         return Checked(operation, arg, tool, options, result, history, uncleaned, uncleanedHistory, made, proved);
     }
@@ -190,7 +160,10 @@ public static partial class ShapeExtensions
         if (made && !(proved && result.IsSame(uncleaned)) && RuleOf(operation) is { } rule
             && BooleanVolumes.Check(rule, arg, tool, result, options?.FuzzyValue ?? 0) is { } wrong)
         {
-            if (result.IsSame(uncleaned) || !proved && BooleanVolumes.Check(rule, arg, tool, uncleaned, options?.FuzzyValue ?? 0) is not null)
+            // The result as made stands in only if it's valid too: a sphere less a box over half of it, as made, was invalid with a
+            // vertex of 49.9, which no point of the check could see past, and was returned (kernel decision 2944)
+            if (result.IsSame(uncleaned) || !proved && BooleanVolumes.Check(rule, arg, tool, uncleaned, options?.FuzzyValue ?? 0) is not null
+                || !uncleaned.Validate().IsValid)
                 return (result, history, wrong);
             Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would change its result's volume");
             return (uncleaned, uncleanedHistory, null);
@@ -307,13 +280,15 @@ public static partial class ShapeExtensions
                                           bool? parallelVolumes = null)
         {
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
-            var list = toIntersect.Select(o => o.Target).ToList();
+            // A mesh, wherever it is held, takes part as the solid it bounds (the kernel's decision 2808), before the
+            // compounds are taken apart below
+            var list = toIntersect.Select(o => o.Target is Shape shape ? Meshes.AsSolid(shape) : o.Target).ToList();
             if (list.Count == 0 || self.IsEmpty)
                 return [];
             if (list.Any(o => o is IShape { IsEmpty: true }))
                 return [];
 
-            var commonSet = new List<Shape> { self.AsShape() };
+            var commonSet = new List<Shape> { Meshes.AsSolid(self.AsShape()) };
             foreach (var other in list)
             {
                 var nextSet = new List<Shape>();
@@ -394,7 +369,9 @@ public static partial class ShapeExtensions
                 IShape s => s.AsShape(),
                 _ => throw new ArgumentException($"Can't split with a {tool.GetType().Name}"),
             };
-            var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [self.AsShape()], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
+            // A mesh is split as the solid it bounds (the kernel's decision 2808)
+            var whole = Meshes.AsSolid(self.AsShape());
+            var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [whole], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
             var splitResult = TopoUtil.Downcast(split.Shape);
             if (splitResult.IsCompound())
                 splitResult = TopoUtil.UnwrapCompound((Compound)splitResult);
@@ -402,7 +379,7 @@ public static partial class ShapeExtensions
             // Each piece noted with the split's record, for an operation that reads it back (an extrusion up to a face)
             if (HistoryLog.Current is not null)
             {
-                var record = ModelHistory.FromHistory(split.History, [self.AsShape()], [trimTool]);
+                var record = ModelHistory.FromHistory(split.History, [whole], [trimTool]);
                 foreach (var piece in pieces)
                     piece.MadeBy(record);
             }

@@ -145,16 +145,16 @@ public class ForeignSelectionTests
         Assert.Equal(ModelingDiagnostics.ForeignSelection, hollow.Error.Code);
         Assert.Equal("The face to leave open isn't the shape's own: it was taken from another shape, or from another copy of this one. Select it from the shape itself.",
                      hollow.Error.Message);
-        var fillet = Assert.Throws<ModelingException>(() => solid.MaxFillet(s_copy.Edges()));
-        Assert.Equal(ModelingDiagnostics.ForeignSelection, fillet.Error.Code);
+        var fillet = solid.MaxFillet(s_copy.Edges());
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, fillet.Error!.Code);
         Assert.Equal(12, fillet.Error.Shapes.Length);
-        var chamfer = Assert.Throws<ModelingException>(() => solid.MaxChamfer([s_copy.Edges()[0]]));
-        Assert.Equal(ModelingDiagnostics.ForeignSelection, chamfer.Error.Code);
+        var chamfer = solid.MaxChamfer([s_copy.Edges()[0]]);
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, chamfer.Error!.Code);
         Assert.StartsWith("The edge to chamfer isn't the shape's own", chamfer.Error.Message, StringComparison.Ordinal);
 
         // Their own, as before
         Assert.Equal(1000 - 512, solid.Hollow([], -1).Volume, 6);
-        Assert.Equal(10, solid.MaxFillet([solid.Edges()[0]]), 6);
+        Assert.Equal(10, solid.MaxFillet([solid.Edges()[0]]).Value, 6);
     }
 
     // A polyline of three edges, two inner corners
@@ -169,7 +169,7 @@ public class ForeignSelectionTests
         Curve curve = Corners();
         Assert.Equal(5, Fillet(curve, curve.Edges()[1].Vertices(), 1).Value.Edges().Count);
         Assert.Equal(5, Fillet(curve, curve.Wires()[0].Vertices(), 1).Value.Edges().Count);
-        Assert.Equal(5, Fillet(curve.Wires()[0].Vertices(), 1).Value.Edges().Count);
+        Assert.Equal(5, Fillet(curve, curve.Wires()[0].Vertices(), 1).Value.Edges().Count);
         var made = Wire.Make(curve.Edges());
         Assert.All(made.Vertices(), v => Assert.Contains(curve.Vertices(), o => o.IsSame(v)));
         Assert.Equal(5, Fillet(curve, made.Vertices(), 1).Value.Edges().Count);
@@ -202,12 +202,12 @@ public class ForeignSelectionTests
         Part box = new Box(10, 10, 10);
         Part moved = new Pos(20, 0, 0) * box;
         var solid = moved.SingleSolid();
-        Assert.Equal(5, solid.MaxFillet(moved.Edges()), 6);
-        Assert.Equal(10, solid.MaxFillet([moved.Edges()[0]]), 6);
+        Assert.Equal(5, solid.MaxFillet(moved.Edges()).Value, 6);
+        Assert.Equal(10, solid.MaxFillet([moved.Edges()[0]]).Value, 6);
         var hollow = solid.Hollow([moved.Faces().OrderBy(Axis.Z).Last()], -1);
         Assert.Equal(1000 - 8 * 8 * 9, hollow.Volume, 6);
         Assert.Equal(20, hollow.Center().X, 6);
-        Assert.Equal(ModelingDiagnostics.ForeignSelection, Assert.Throws<ModelingException>(() => solid.MaxFillet(box.Edges())).Error.Code);
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, solid.MaxFillet(box.Edges()).Error!.Code);
         Assert.Equal(ModelingDiagnostics.ForeignSelection,
                      Assert.Throws<ModelingException>(() => solid.Hollow([box.Faces().OrderBy(Axis.Z).Last()], -1)).Error.Code);
     }

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Kerf.Modeling;
 
 /// <summary>
@@ -14,7 +16,7 @@ namespace Kerf.Modeling;
 /// <para>
 /// <b>Threads:</b> an object may be shared between threads without a lock, and any number of operations may read it at
 /// once (measure, select, fillet, cut, mesh, draw, export): each gives what it gives alone, and the object is unchanged
-/// after. The ambient scopes (<see cref="Warnings.Capture"/>, <see cref="SkipClean"/>, <c>Cancellation.Use</c>) apply to
+/// after. The ambient scopes (<see cref="Warnings.Capture"/>, <c>Cancellation.Use</c>) apply to
 /// the flow that opened them and the tasks started from it, until disposed (the guide, section 9).
 /// </para>
 /// </remarks>
@@ -24,6 +26,12 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // The root Location the history describes: the shape's Location when it was recorded. A relocated copy shares
     // the record, so selection maps its sub-shapes back by the difference between this and its own.
     private Placement? _historyAt;
+    // Who made each sub-shape, keyed where the history is (_historyAt): worked out as the operation ran (Lineage)
+    private Lineage? _lineage;
+    // The refinement of every sub-shape's key by the moves made of this object since its lineage was worked out (decision
+    // 2759, round 4): a move makes a copy that may be used beside the original, so its sub-shapes are told apart from the
+    // original's. One small chain for the object, not one a sub-shape
+    private CopyPath? _path;
 
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
     {
@@ -92,20 +100,35 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     public bool ForConstruction { get; private set; }
 
     /// <summary>
+    /// The length units the STEP file this object was read from declares, by the names it gives them ("INCH",
+    /// "millimetre"; "" for a unit it converts without naming), each once, in the order met: its lengths were converted
+    /// from them to millimetres (the kernel's decisions 2707 and 2815). Set on the root of what <c>ImportStep</c> returns
+    /// and kept as it is moved, turned, located, labelled or coloured, which share its geometry; empty otherwise, and on
+    /// every object an operation makes from it with new geometry: a scale and a Boolean, and a mirror too, which builds a
+    /// mirrored copy of the geometry though it changes no length (decision 2816: one rule, by what is built, not by
+    /// which transformations happen to keep lengths).
+    /// </summary>
+    public System.Collections.Immutable.ImmutableArray<string> FileUnits { get; private set; } = [];
+
+    /// <summary>
     /// What the operation that made this object did to its inputs' sub-shapes, by the kernel's own record of it. Used by
     /// <see cref="Select.Last"/> and <see cref="Select.New"/>.
     /// </summary>
     /// <remarks>
     /// The objects (<see cref="Box"/>, <see cref="Rectangle"/>, <see cref="Line"/>…) have a record with no inputs, as
     /// everything in them is new; the Booleans, <c>Extrude</c> without a taper, <c>Revolve</c>, <c>Loft</c>, a solid's
-    /// <c>Offset</c> without openings, <c>Mirror</c>, <c>Fillet</c>, <c>Chamfer</c> and <c>Draft</c> record what they did.
-    /// Null for an object that was given its shape (<c>new Part(solid)</c>, an import) or made by an operation that records
-    /// nothing: a tapered <c>Extrude</c>, <c>Sweep</c>, <c>Thicken</c>, a shell (<c>Offset</c> with openings), a sketch's or
-    /// curve's <c>Offset</c>, a <c>Loft</c> without its clean, <c>Split</c>, <c>Scale</c>, <c>Section</c> and the like.
-    /// Then <see cref="Select.Last"/> and <see cref="Select.New"/> select nothing, with the warning
-    /// <see cref="ModelingDiagnostics.NoHistory"/>.
+    /// <c>Offset</c> without openings, <c>Mirror</c>, <c>Fillet</c>, <c>Chamfer</c> and <c>Draft</c> record what they did. A
+    /// tapered <c>Extrude</c> keeps its record only where it names what became of every part of the profile. Null for an
+    /// object that was given its shape (<c>new Part(solid)</c>, an import) or made by an operation that records nothing: a
+    /// shell (<c>Offset</c> with openings), <c>Sweep</c>, <c>Thicken</c>, a sketch's or curve's <c>Offset</c>, a <c>Loft</c>
+    /// without its clean, <c>Split</c>, <c>Scale</c>, <c>Section</c>, <c>ToSplines</c> and the like. Then <see cref="Select.Last"/> and
+    /// <see cref="Select.New"/> fail with <see cref="ModelingDiagnostics.NoHistory"/>: what the operation made is unknown.
+    /// What a step before this one made is asked with <see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/> and its kin.
     /// </remarks>
     public ModelHistory? History { get; private set; }
+
+    /// <summary>Who made each sub-shape of this object, if it is known (<see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/>).</summary>
+    internal Lineage? Lineage => _lineage;
 
     /// <summary>The kind of shape held: a compound for an empty object.</summary>
     public ShapeType ShapeType => TopoUtil.IsNothing(_shape) ? ShapeType.Compound : _shape.Type;
@@ -136,6 +159,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         copy._shape = TopoUtil.Downcast(shape);
         copy.History = null;
         copy._historyAt = null;
+        copy.FileUnits = [];
+        copy._lineage = null;
+        copy._path = null;
         return copy;
     }
 
@@ -144,15 +170,196 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         History = new ModelHistory();
         _historyAt = _shape.Placement;
+        _lineage = Lineage.Uniform(new HistoryStep(GetType().Name), _shape);
     }
 
-    /// <summary>A copy of this object noting the record of how it was made.</summary>
-    internal ModelShape MadeBy(ModelHistory? history)
+    /// <summary>
+    /// A copy of this object as faces made from curves by the step <paramref name="name"/> (<c>MakeFace</c>,
+    /// <c>MakeRegions</c>): all of it the step's own, as a primitive's, derived from nothing (decision 2762: a sketch's face
+    /// isn't made from its edges in a maker's sense). It keeps no record: what it was given are curves, so
+    /// <see cref="Select.New"/> is unanswered as before.
+    /// </summary>
+    internal ModelShape MadeFromCurves(string name)
+    {
+        var copy = (ModelShape)MemberwiseClone();
+        copy._historyAt = copy._shape.Placement;
+        copy._lineage = Lineage.Uniform(new HistoryStep(name), copy._shape);
+        copy._path = null;
+        return copy;
+    }
+
+    /// <summary>
+    /// A copy of this object noting the record of how it was made, and the lineage that record gives it: who made each
+    /// sub-shape, from what the open <see cref="HistoryLog"/> was given (<see cref="HistoryLog.Bring"/>) and
+    /// <paramref name="rule"/>. With no record, all of it is unknown from this step, unless the step consumed all it was
+    /// given, when all of it is the step's.
+    /// </summary>
+    /// <param name="history">The operation's record, or null if it recorded nothing.</param>
+    /// <param name="rule">How the operation's inputs are credited.</param>
+    /// <param name="name">The operation, for messages: "Join", "Fillet".</param>
+    /// <param name="madeFromGone">Input sub-shapes whose own kind the step generated, and whose images are its own though
+    /// they are gone from the result: an outward shell's openings (the owner's exception to rule B, decision 2758).</param>
+    internal ModelShape MadeBy(ModelHistory? history, CreditRule rule, string name, IEnumerable<Shape>? madeFromGone = null)
+    {
+        var copy = WithRecord(history);
+        copy._lineage = LineageOf(copy, history, rule, new HistoryStep(name), madeFromGone);
+        copy._path = null;
+        return copy;
+    }
+
+    /// <summary>A copy of this object noting the record of how it was made, keeping the lineage it has.</summary>
+    internal ModelShape WithRecord(ModelHistory? history)
     {
         var copy = (ModelShape)MemberwiseClone();
         copy.History = history;
         copy._historyAt = copy._shape.Placement;
         return copy;
+    }
+
+    /// <summary>
+    /// A copy of this object around new geometry made from its own by a later part of the same step (a clean, a
+    /// transformation of the geometry): <paramref name="record"/> is what that part did, and the object's record and
+    /// lineage are carried through it.
+    /// </summary>
+    internal ModelShape ThroughStep(Shape result, ModelHistory? history, ModelHistory record, bool copies = false)
+    {
+        var before = this;
+        var copy = Placed(result).WithRecord(history);
+        // A transformation (a mirror, a scale, a turn) makes what may be used beside the original: its sub-shapes are copies,
+        // each refined by a move's mark; a clean keeps them the same
+        copy._lineage = _lineage?.Through(record, before._shape, before.KeyOf, copy._shape, copies && _lineage is { } moved ? CopyPath.Then(_path, Mark.Moved(moved.Ancestors)) : _path);
+        copy._path = null;
+        // New geometry: its lengths aren't the file's (FileUnits), as Rewrapped's
+        copy.FileUnits = [];
+        return copy;
+    }
+
+    /// <summary>The lineage of an object an operation made, from its record and the inputs brought into the open log.</summary>
+    private static Lineage LineageOf(ModelShape made, ModelHistory? record, CreditRule rule, HistoryStep step, IEnumerable<Shape>? madeFromGone = null)
+    {
+        var inputs = HistoryLog.Current?.Inputs ?? [];
+        // A copying step's copy (Ops.Mirror's) is what it copies placed again, as a move places it, so each input is read as
+        // a moved copy of itself, with a move's mark of its own: one rule for every kind of copy (the owner's image rule, 28
+        // November 2026; decision 2759). Its shape is the same, so the record still names its sub-shapes
+        if (rule == CreditRule.CopyAll)
+            inputs = [.. inputs.Select(i => i.AsMovedCopy())];
+        var ancestors = ImmutableArray<HistoryStep>.Empty;
+        var gaps = ImmutableArray<HistoryStep>.Empty;
+        foreach (var input in inputs)
+            if (input._lineage is { } lineage)
+            {
+                ancestors = CreditSet.Union(ancestors, lineage.Ancestors);
+                gaps = CreditSet.Union(gaps, lineage.Gaps);
+            }
+        // Everything consumed is the step's own, whatever the record says or doesn't. What each sub-shape was derived from
+        // is the record's to say (decision 2759): with no record, or nothing given that has a lineage, nothing it made can
+        // be told to come from anything asked about, and with a record, from what it names
+        if (rule == CreditRule.ConsumeAll && inputs.All(i => i._lineage is null))
+            return Lineage.Uniform(step, made._shape, ancestors);
+        if (rule == CreditRule.ConsumeAll && record is null)
+            return Lineage.Of(step, ancestors, new ModelHistory(), made._shape, _ => null, rule, gaps);
+        if (record is null)
+            return Lineage.AllUnknown(step, ancestors, gaps, made._shape);
+        // A record that doesn't say what became of every part of what the step was given would credit the rest, rebuilt
+        // unnamed, to the step: unknown instead, said by FacesMadeBy (the operations that keep what they were given guard
+        // their records more closely: KeepsAllOf)
+        if (rule != CreditRule.ConsumeAll && record.Unaccounted(inputs.Select(i => i._shape), made._shape).Count > 0)
+            return Lineage.AllUnknown(step, ancestors, gaps, made._shape);
+        var credits = new Dictionary<Shape, Credit>(ShapeComparer.Same);
+        foreach (var input in inputs)
+        {
+            if (input._lineage is not { } lineage)
+                continue;
+            // Read once, as the operation works out its own lineage: no index kept for it
+            var read = input.KeysReader(keepIndex: false);
+            var subs = ModelHistory.TrackedSubshapes([input._shape]);
+            var read1 = new Credit[subs.Length];
+            // A key two of the input's sub-shapes share: the same object given twice (a move or a split makes keys of their
+            // own, decision 2759), so a link to either is marked as not telling which
+            HashSet<SubKey>? seen = null, twice = null;
+            for (int i = 0; i < subs.Length; i++)
+            {
+                read1[i] = read(subs[i]);
+                foreach (var key in read1[i].Born.IsDefault ? [] : read1[i].Born)
+                    if (!(seen ??= []).Add(key))
+                        (twice ??= []).Add(key);
+            }
+            for (int j = 0; j < subs.Length; j++)
+            {
+                var sub = subs[j];
+                var credit = read1[j];
+                if (twice is not null && !credit.Born.IsDefault && credit.Born.Any(twice.Contains))
+                    credit = credit.AsShared();
+                if (!credits.TryGetValue(sub, out var had))
+                    credits[sub] = credit;
+                else if (rule != CreditRule.ConsumeBrought && !ReferenceEquals(had, credit))
+                    // Brought by two inputs (a tool extruded from the target's own face): a join or an intersection doesn't
+                    // depend on which operand is which, so it is both's, and shared (ruling 2, then ruling 1)
+                    credits[sub] = Credit.Merged([had, credit]);
+                // A cut keeps the target's, brought first, as it was there before the tool was made from it
+            }
+        }
+        bool given = inputs.Count > 0 || record.Before.Count + record.Brought.Count > 0;
+        return Lineage.Of(step, ancestors, record, made._shape, s => credits.TryGetValue(s, out var c) ? c : null, rule, gaps, given,
+                          madeFromGone: madeFromGone);
+    }
+
+    /// <summary>A sub-shape of this object where its history and lineage recorded it: moved back if the object has moved since.</summary>
+    private Shape KeyOf(Shape sub)
+    {
+        var here = _shape.Placement;
+        if (_historyAt is not { } at || TopoUtil.IsSamePlacement(at, here))
+            return sub;
+        return sub.Moved(at.Multiplied(here.Inverted()));
+    }
+
+    /// <summary>A sub-shape where this object's history recorded it, moved to where the object is now.</summary>
+    private Shape HereOf(Shape key)
+    {
+        var here = _shape.Placement;
+        if (_historyAt is not { } at || TopoUtil.IsSamePlacement(at, here))
+            return key;
+        return key.Moved(here.Multiplied(at.Inverted()));
+    }
+
+    /// <summary>
+    /// This object, already moved into place as one of a pattern's copies (<see cref="AsMovedCopy"/>), as a copy made by
+    /// <paramref name="step"/>: its sub-shapes keyed and derived as the move keyed them, so it answers as a moved copy does
+    /// (the owner's image rule, 28 November 2026), and made by the pattern, remembering what it copies.
+    /// </summary>
+    internal ModelShape CopiedBy(HistoryStep step)
+    {
+        var copy = (ModelShape)MemberwiseClone();
+        copy._lineage = _lineage is { } lineage ? Lineage.CopyOf(step, lineage, _path) : null;
+        // The moves that placed it are the lineage's now (Lineage.CopyOf)
+        copy._path = null;
+        return copy;
+    }
+
+    /// <summary>
+    /// This object moved as the caller moves it (<c>Pos * a</c>, <c>Moved</c>, <c>Located</c>), or copied by a pattern or
+    /// <c>Ops.Mirror</c>: its sub-shapes refined by a move's mark of its own, so the copy, used beside the original, is told
+    /// apart from it, and asked of the original, is its image (decision 2759).
+    /// </summary>
+    internal ModelShape AsMovedCopy()
+    {
+        if (_lineage is null)
+            return this;
+        var copy = (ModelShape)MemberwiseClone();
+        // A primitive's, all its own: keyed by a move step of its own, as cheaply as any key; else its keys refined by a path
+        if (_path is null && _lineage.MovedAsItsOwn() is { } moved)
+            copy._lineage = moved;
+        else
+            copy._path = CopyPath.Then(_path, Mark.Moved(_lineage.Ancestors));
+        return copy;
+    }
+
+    /// <summary>What is derived from and what was derived from this object's sub-shapes reads their keys so: refined by its moves.</summary>
+    internal Func<Shape, Credit> KeysReader(bool keepIndex = true)
+    {
+        var read = _lineage!.Reader(withKeys: true, keepIndex);
+        var path = _path;
+        return path is null ? key => read(KeyOf(key)) : key => read(KeyOf(key)).Refined(path);
     }
 
     internal ModelShape WithLabelCore(string label)
@@ -166,6 +373,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         var copy = (ModelShape)MemberwiseClone();
         copy.Color = color;
+        return copy;
+    }
+
+    internal ModelShape WithFileUnits(System.Collections.Immutable.ImmutableArray<string> units)
+    {
+        var copy = (ModelShape)MemberwiseClone();
+        copy.FileUnits = units;
         return copy;
     }
 
@@ -216,7 +430,10 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         ModelShape wrapped;
         Shape held = this.IsEmpty ? TopoUtil.EmptyCompound() : _shape.IsCompound() ? _shape : TopoUtil.MakeCompound([_shape]);
         wrapped = typeof(T) == typeof(Part) ? new Part(held) : typeof(T) == typeof(Sketch) ? new Sketch(held) : new Curve(held);
-        return (T)CopyAttributesTo(wrapped).MadeBy(History);
+        var typedCopy = (T)CopyAttributesTo(wrapped).WithRecord(History);
+        typedCopy._lineage = _lineage;
+        typedCopy._path = _path;
+        return typedCopy;
     }
 
     /// <summary>This object without an unnecessary compound around one compound: the same class if it can be rebuilt, else a plain one.</summary>
@@ -232,55 +449,747 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     // ---- Selection ----
 
-    /// <summary>All the vertices in this object, or those <paramref name="select"/> picks.</summary>
-    public ShapeList<Vertex> Vertices(Select select = Select.All) => SelectFrom(ShapeExtensions.Vertices(this), select);
+    /// <summary>All the vertices in this object.</summary>
+    public ShapeList<Vertex> Vertices() => ShapeExtensions.Vertices(this);
 
-    /// <summary>All the non-degenerate edges in this object, or those <paramref name="select"/> picks.</summary>
-    public ShapeList<Edge> Edges(Select select = Select.All) => SelectFrom(ShapeExtensions.Edges(this), select);
+    /// <summary>All the non-degenerate edges in this object.</summary>
+    public ShapeList<Edge> Edges() => ShapeExtensions.Edges(this);
 
-    /// <summary>All the wires in this object, or those <paramref name="select"/> picks.</summary>
-    public virtual ShapeList<Wire> Wires(Select select = Select.All) => SelectFrom(ShapeExtensions.Wires(this), select);
+    /// <summary>All the wires in this object.</summary>
+    public virtual ShapeList<Wire> Wires() => ShapeExtensions.Wires(this);
 
-    /// <summary>All the faces in this object, or those <paramref name="select"/> picks.</summary>
-    public ShapeList<Face> Faces(Select select = Select.All) => SelectFrom(ShapeExtensions.Faces(this), select);
+    /// <summary>All the faces in this object.</summary>
+    public ShapeList<Face> Faces() => ShapeExtensions.Faces(this);
 
-    /// <summary>All the shells in this object, or those <paramref name="select"/> picks.</summary>
-    public ShapeList<Shell> Shells(Select select = Select.All) => SelectFrom(ShapeExtensions.Shells(this), select);
+    /// <summary>All the shells in this object.</summary>
+    public ShapeList<Shell> Shells() => ShapeExtensions.Shells(this);
 
-    /// <summary>All the solids in this object, or those <paramref name="select"/> picks.</summary>
-    public ShapeList<Solid> Solids(Select select = Select.All) => SelectFrom(ShapeExtensions.Solids(this), select);
+    /// <summary>All the solids in this object.</summary>
+    public ShapeList<Solid> Solids() => ShapeExtensions.Solids(this);
+
+    /// <summary>The vertices <paramref name="select"/> picks, by the record of the operation that made this object.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="select"/> is neither <see cref="Select.Last"/> nor
+    /// <see cref="Select.New"/> (<c>default(Select)</c>, which selects nothing).</exception>
+    /// <returns>
+    /// The vertices, none if it made none; or the failure <see cref="ModelingDiagnostics.NoHistory"/> where this object has
+    /// no record (<see cref="History"/> is null), so what its operation made is unknown.
+    /// </returns>
+    public Result<ShapeList<Vertex>> Vertices(Select select) => SelectFrom(Vertices(), select);
+
+    /// <summary>The edges <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
+    public Result<ShapeList<Edge>> Edges(Select select) => SelectFrom(Edges(), select);
+
+    /// <summary>The wires <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
+    public virtual Result<ShapeList<Wire>> Wires(Select select) => SelectFrom(Wires(), select);
+
+    /// <summary>The faces <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
+    public Result<ShapeList<Face>> Faces(Select select) => SelectFrom(Faces(), select);
+
+    /// <summary>The shells <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
+    public Result<ShapeList<Shell>> Shells(Select select) => SelectFrom(Shells(), select);
+
+    /// <summary>The solids <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
+    public Result<ShapeList<Solid>> Solids(Select select) => SelectFrom(Solids(), select);
+
+    /// <summary>
+    /// The object's mass properties as a result (the kernel's <c>Measure</c>, to the precision <c>Volume</c> and <c>Area</c>
+    /// use): its volume, centre of mass and moments for a part or an object of solids; its area's for a sketch; its
+    /// length's for a curve; or by <paramref name="dimension"/>, if given. A failure, the kernel's
+    /// <c>measurement.unconfirmed</c> naming the face and why, where a figure couldn't be confirmed to that precision
+    /// (decision 2460). <c>Volume</c>, <c>Area</c> and <c>Center()</c> are its shorthands, which throw that failure as a
+    /// <see cref="ModelingException"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The object is empty: it has nothing to measure.</exception>
+    public Result<global::Kerf.Measurement.MassProperties> Measure(global::Kerf.Measurement.Dimension? dimension = null)
+    {
+        var measured = dimension ?? Dimension switch
+        {
+            1 => global::Kerf.Measurement.Dimension.Length,
+            2 => global::Kerf.Measurement.Dimension.Area,
+            _ => global::Kerf.Measurement.Dimension.Volume,
+        };
+        this.NeedsGeometry("mass properties");
+        return global::Kerf.Measurement.MeasureOperations.Measure(_shape, measured, TopoUtil.MeasuredMoments);
+    }
 
     /// <summary>Narrows a list of this object's sub-shapes by what the last operation did.</summary>
-    private protected ShapeList<T> SelectFrom<T>(ShapeList<T> shapes, Select select) where T : IShape
+    private protected Result<ShapeList<T>> SelectFrom<T>(ShapeList<T> shapes, Select select) where T : IShape
     {
-        if (select == Select.All)
-            return shapes;
+        // default(Select) is no selection: misuse, said before anything else
+        if (select is not (Select.Last or Select.New))
+            throw new ArgumentOutOfRangeException(nameof(select), select, "Select.Last or Select.New; all of an object's faces is Faces().");
         if (History is not { } record)
         {
-            // Nothing can be said to be new or last without a record. Not an error to throw: it is asked of whatever the
-            // model holds. Nothing, as when the operation made nothing, but loud: the warning says it is unknown, not none
-            Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.NoHistory,
-                $"Select.{select} selected nothing: this {GetType().Name} has no record of the operation that made it, so what "
+            // Unknown, not none: a failure, which an empty list would hide (decision 1742; the owner, 24 November 2026)
+            return Result<ShapeList<T>>.Failure(Diagnostic.Error(ModelingDiagnostics.NoHistory,
+                $"Select.{select} can't be answered: this {GetType().Name} has no record of the operation that made it, so what "
                 + "that operation made is unknown. It was given its shape, imported, or made by an operation that records none."));
-            return [];
         }
         // The record names the sub-shapes where the shape was when it was recorded. If the shape has been
         // relocated since, map each sub-shape back there to look it up.
-        var here = _shape.Placement;
-        Func<T, Shape> key;
-        if (_historyAt is not { } at || TopoUtil.IsSamePlacement(at, here))
-            key = s => s.AsShape();
-        else
-        {
-            var back = at.Multiplied(here.Inverted());
-            key = s => s.AsShape().Moved(back);
-        }
         return select switch
         {
-            Select.Last => shapes.Where(s => record.IsLast(key(s))),
-            Select.New => shapes.Where(s => record.IsNew(key(s))),
+            Select.Last => Result<ShapeList<T>>.Success(shapes.Where(s => record.IsLast(KeyOf(s.AsShape())))),
+            Select.New => Result<ShapeList<T>>.Success(shapes.Where(s => record.IsNew(KeyOf(s.AsShape())))),
             _ => throw new ArgumentOutOfRangeException(nameof(select)),
         };
+    }
+
+    // ---- What a step made ----
+
+    /// <summary>
+    /// The faces of this object that <paramref name="step"/>'s operation made: <paramref name="step"/> being the object it
+    /// made, this object being it or one made from it through any number of later steps (Swarf's request 27).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A face is credited to the step that made it, not to a Boolean that combined it (the owner, 24 November 2026). A step
+    /// makes what it creates from nothing and what it generates from sub-shapes of another kind (a fillet's faces, from
+    /// edges); what a later step keeps or rebuilds stays its maker's, trimmed. A join or an intersection makes only what it
+    /// truly creates, whichever operand is which; a cut makes what its tool leaves (a pocket's walls and floor), and the
+    /// target's faces stay the target's; an extrusion, revolution, loft, sweep or thickening makes everything of its result;
+    /// a mirror or a pattern makes its copies (<c>IEnumerable&lt;Location&gt; * part</c> is a pattern), each remembering what
+    /// it copies. A face made from one of its own kind is the step's where the face it was made from is still in the result
+    /// (a shell's inner walls, beside the walls it keeps), and stands for that face, staying its maker's, where it is gone (a
+    /// solid's offset); edges and vertices alike.
+    /// </para>
+    /// <para>
+    /// A face merged from faces of two steps (a boss flush with a plate's side, joined) is left out and said, as the warning
+    /// <see cref="ModelingDiagnostics.MadeByShared"/> carrying them, unless <paramref name="including"/> asks for it
+    /// (<see cref="MadeByIncluding.Shared"/>); the faces generated from what the step made and the copies of what it made
+    /// are added on request likewise.
+    /// </para>
+    /// </remarks>
+    /// <param name="step">The object the step made, or a copy of it moved or relabelled.</param>
+    /// <param name="including">What to add to the faces wholly the step's.</param>
+    /// <returns>
+    /// The faces, in this object's order, none if none of what the step made is left; or a failure:
+    /// <see cref="ModelingDiagnostics.NoHistory"/> where this object or the step has no record;
+    /// <see cref="ModelingDiagnostics.MadeByUnknown"/> where the chain from the step to this object passes an operation
+    /// that recorded nothing, so some faces might be the step's (it carries those faces);
+    /// <see cref="ModelingDiagnostics.NotInHistory"/> where the step isn't one this object is known to have been made through.
+    /// </returns>
+    public Result<ShapeList<Face>> FacesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own) =>
+        FacesMadeBy([step], including);
+
+    /// <summary>
+    /// The faces of this object made by any of <paramref name="steps"/> (see <see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/>):
+    /// for a feature made by several operations, such as an extrusion joined to its target, and a face is shared when it is
+    /// partly theirs and partly another step's.
+    /// </summary>
+    public Result<ShapeList<Face>> FacesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own) =>
+        MadeByCore(Faces(), steps, including, "faces");
+
+    /// <summary>The edges of this object that <paramref name="step"/> made (see <see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/>).</summary>
+    public Result<ShapeList<Edge>> EdgesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own) =>
+        EdgesMadeBy([step], including);
+
+    /// <summary>The edges of this object made by any of <paramref name="steps"/> (see <see cref="FacesMadeBy(IEnumerable{ModelShape}, MadeByIncluding)"/>).</summary>
+    public Result<ShapeList<Edge>> EdgesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own) =>
+        MadeByCore(Edges(), steps, including, "edges");
+
+    /// <summary>The vertices of this object that <paramref name="step"/> made (see <see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/>).</summary>
+    public Result<ShapeList<Vertex>> VerticesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own) =>
+        VerticesMadeBy([step], including);
+
+    /// <summary>The vertices of this object made by any of <paramref name="steps"/> (see <see cref="FacesMadeBy(IEnumerable{ModelShape}, MadeByIncluding)"/>).</summary>
+    public Result<ShapeList<Vertex>> VerticesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own) =>
+        MadeByCore(Vertices(), steps, including, "vertices");
+
+    /// <summary>
+    /// The sub-shapes of <paramref name="maker"/> that <paramref name="subShape"/>, a sub-shape of this object, came from,
+    /// where <paramref name="maker"/>'s step made it (Swarf's request 22): an edge's own edge in the object that made it,
+    /// through every step since, and so which of its ends is which (trace each of its vertices).
+    /// </summary>
+    /// <param name="subShape">A vertex, edge or face of this object.</param>
+    /// <param name="maker">The object a step before this one made, or a copy of it moved or relabelled: the sub-shapes
+    /// returned are where it is.</param>
+    /// <returns>
+    /// The sub-shapes of <paramref name="maker"/>, one or, where it was merged from several, more; none where
+    /// <paramref name="maker"/>'s step didn't make it (a later step did, or another). Or a failure, as
+    /// <see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/>'s, and <see cref="ModelingDiagnostics.ForeignSelection"/>
+    /// where <paramref name="subShape"/> isn't this object's.
+    /// </returns>
+    /// <exception cref="ArgumentException"><paramref name="subShape"/> is a solid, shell, wire or compound, which hold
+    /// sub-shapes of many makers rather than come from one.</exception>
+    public Result<ShapeList<T>> Trace<T>(T subShape, ModelShape maker) where T : struct, IShape<T>
+    {
+        ArgumentNullException.ThrowIfNull(maker);
+        if (!subShape.AsShape().IsNull && subShape.AsShape().Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+            throw new ArgumentException($"Trace follows a vertex, edge or face, not a {subShape.AsShape().Type}.", nameof(subShape));
+        if (Unanswerable(_lineage, [maker], out var asked, out var before) is { } failure)
+            return Result<ShapeList<T>>.Failure(failure);
+        var lineage = _lineage!;
+        var sub = subShape.AsShape();
+        if (sub.IsNull || !TopoUtil.Unique(_shape, sub.Type).Any(s => s.IsSame(sub)))
+            return Result<ShapeList<T>>.Failure(Diagnostic.Error(ModelingDiagnostics.ForeignSelection,
+                $"The {sub.Type.ToString().ToLowerInvariant()} to trace isn't one of this {GetType().Name}'s.").WithShapes(sub));
+        var credit = lineage.CreditOf(KeyOf(sub));
+        if (Hidden(credit.Set, asked, before) is { Count: > 0 } hidden)
+            return Result<ShapeList<T>>.Failure(Unknown([sub], hidden, "where it came from"));
+        if (!AnyAsked(credit.Makers, asked))
+            return Result<ShapeList<T>>.Success(new ShapeList<T>([]));
+        // The origins are where their makers recorded them; those of this maker's object are its, moved to where it is
+        var own = new HashSet<Shape>(TopoUtil.Unique(maker._shape, sub.Type), ShapeComparer.Same);
+        var found = credit.Origins.Select(maker.HereOf).Where(own.Contains).Select(s => s.As<T>());
+        return Result<ShapeList<T>>.Success(new ShapeList<T>(found, maker));
+    }
+
+    // ---- What was derived from what ----
+
+    /// <summary>
+    /// The faces of this object derived from <paramref name="parents"/>, sub-shapes of <paramref name="source"/>: an
+    /// earlier object, this one made from it through any number of later steps (K-26). A face is derived from what its
+    /// operation made it from, as that operation's record says: a fillet's round from the edge it rounded, an extrusion's
+    /// side from the profile's edge and its caps from the profile's face, a shell's inner wall from the wall it was offset
+    /// from; and from what those were derived from, and so on, unless <paramref name="directly"/> asks for one generation
+    /// only.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Derivation is for sub-shapes that are new. One a later step kept, trimmed or split is the same sub-shape, not one
+    /// derived from it, so it is never among the answer for itself; and it stays derived from what it was derived from, so
+    /// a selection "the face swept from this arc" finds the face however the part was changed since, and however the sketch
+    /// was edited, as long as the arc is still there to select (decision 2759).
+    /// </para>
+    /// <para>
+    /// Nothing is guessed from the geometry: where an operation didn't say what it made a face from (a sweep of curves, a
+    /// fillet's new corners, a shape taken in with no record), that face is "derivation unrecorded", and the answer fails,
+    /// carrying it, wherever it might have been derived from the parents. A copy (a move, <c>part.Mirror(plane)</c>, a
+    /// pattern's copy, <c>Ops.Mirror</c>'s) is what it copies placed again, never derived from it, and its sub-shapes are
+    /// its own: asked of an object holding the copy, they are the copy's; asked of one made before the copy, they are its
+    /// sub-shapes placed again, images of them, so what was made on the copy is found (the owner's image rule, 28 November
+    /// 2026). A piece of a split sub-shape is part of the whole. A face is derived
+    /// from a parent only where that is proved: where a parent asked about might be the one it was made from but isn't
+    /// proved to be (it was split after, and the face was made from the whole; or the same object was given twice), the
+    /// answer is <see cref="ModelingDiagnostics.DerivationAmbiguous"/>, never one chosen (decision 2759).
+    /// </para>
+    /// </remarks>
+    /// <param name="parents">Vertices, edges or faces of <paramref name="source"/>.</param>
+    /// <param name="source">The object the parents are sub-shapes of: the one whose step made them, or one made from it
+    /// through steps that kept them, moved or relabelled.</param>
+    /// <param name="directly">Only the faces made from the parents by one step, not those made from those in turn.</param>
+    /// <returns>
+    /// The faces, in this object's order, none if none is derived from the parents; or a failure:
+    /// <see cref="ModelingDiagnostics.NoHistory"/> where this object or <paramref name="source"/> has no record;
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> where a parent isn't <paramref name="source"/>'s;
+    /// <see cref="ModelingDiagnostics.NotInHistory"/> (or <see cref="ModelingDiagnostics.MadeByUnknown"/>, where a step that
+    /// recorded nothing might hide it) where this object isn't known to have been made through <paramref name="source"/>;
+    /// <see cref="ModelingDiagnostics.DerivationUnrecorded"/>, carrying the faces, where an operation on the way didn't say
+    /// what some faces were made from and they might be derived from the parents.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="parents"/> or <paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentException">No parents are given, or one is a solid, shell, wire or compound.</exception>
+    public Result<ShapeList<Face>> FacesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape =>
+        DerivedFromCore(Faces(), parents, source, directly, "faces");
+
+    /// <summary>The edges of this object derived from <paramref name="parents"/> (see <see cref="FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).</summary>
+    public Result<ShapeList<Edge>> EdgesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape =>
+        DerivedFromCore(Edges(), parents, source, directly, "edges");
+
+    /// <summary>The vertices of this object derived from <paramref name="parents"/> (see <see cref="FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).</summary>
+    public Result<ShapeList<Vertex>> VerticesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape =>
+        DerivedFromCore(Vertices(), parents, source, directly, "vertices");
+
+    /// <summary>
+    /// The sub-shapes of <paramref name="source"/> that <paramref name="subShape"/>, a sub-shape of this object, was derived
+    /// from by the step that made it (K-26): the edge a fillet's round rounded, the profile edge an extrusion's side came
+    /// from, the two faces a Boolean's section edge is where they meet. Traced back through every step since, however the
+    /// part has been moved or turned, as <see cref="Trace{T}(T, ModelShape)"/> is.
+    /// </summary>
+    /// <param name="subShape">A vertex, edge or face of this object.</param>
+    /// <param name="source">An object the parents are sub-shapes of: the one the step was given, or one this object was made
+    /// through before it (the parents' sub-shapes as they were there, or moved since). The sub-shapes returned are where it
+    /// is.</param>
+    /// <param name="kind">Only the parents it was derived from so; null for all.</param>
+    /// <returns>
+    /// The parents found in <paramref name="source"/>, in its order: none where the sub-shape wasn't derived (a primitive's
+    /// face, or one a later step only kept or trimmed: the parents are those of the step that made it) or its parents
+    /// aren't <paramref name="source"/>'s. Or a failure, as <see cref="FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>'s:
+    /// <see cref="ModelingDiagnostics.DerivationUnrecorded"/> where the step that made it didn't say what from and the
+    /// parents might be <paramref name="source"/>'s; <see cref="ModelingDiagnostics.ForeignSelection"/> where
+    /// <paramref name="subShape"/> isn't this object's.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="subShape"/> is a solid, shell, wire or compound.</exception>
+    public Result<ShapeList<Shape>> ParentsOf<T>(T subShape, ModelShape source, DerivationKind? kind = null) where T : struct, IShape<T>
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var sub = subShape.AsShape();
+        if (!sub.IsNull && sub.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+            throw new ArgumentException($"ParentsOf follows a vertex, edge or face, not a {sub.Type}.", nameof(subShape));
+        if (Unanswerable(_lineage, [source], out _, out _) is { } failure)
+            return Result<ShapeList<Shape>>.Failure(failure);
+        if (sub.IsNull || !TopoUtil.Unique(_shape, sub.Type).Any(s => s.IsSame(sub)))
+            return Result<ShapeList<Shape>>.Failure(Diagnostic.Error(ModelingDiagnostics.ForeignSelection,
+                $"The {sub.Type.ToString().ToLowerInvariant()} to find the parents of isn't one of this {GetType().Name}'s.").WithShapes(sub));
+        var credit = KeysReader()(sub);
+        var derived = credit.Derived;
+        if (derived is null)
+            return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>([]));
+        if (!derived.IsRecorded)
+        {
+            // Unrecorded: its parents might be the source's if the source's step came before the one that didn't say
+            var sourceSteps = source._lineage!.Ancestors;
+            if (sourceSteps.Any(derived.MightHide))
+                return Result<ShapeList<Shape>>.Failure(Unrecorded([sub], [derived], $"what this {sub.Type.ToString().ToLowerInvariant()} was derived from"));
+            return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>([]));
+        }
+        var standing = SourceStanding(source);
+        var moved = MovesSinceMade(credit);
+        var found = new List<Shape>();
+        var ambiguous = new List<Shape>();
+        foreach (var parent in derived.Parents.Where(p => kind is null || p.Kind == kind))
+        {
+            // The parent is the source's sub-shape only where it is provably the one (decision 2759, round 5): the only
+            // candidate, the same sub-shape or the whole it was a piece of, by a link that didn't name one of two the same, and
+            // made from what this sub-shape was made from by the same moves. Otherwise, where any might be it, loud
+            // Merged from sub-shapes moved differently, which parent came with which isn't kept: one only where it is so
+            // whichever it came with
+            var each = moved.Select(m => standing.Candidates(parent, m).DistinctBy(c => c.Sub.Shape, ShapeComparer.Same).ToList()).ToList();
+            var candidates = each.SelectMany(c => c).DistinctBy(c => c.Sub.Shape, ShapeComparer.Same).ToList();
+            if (candidates.Count == 0)
+                continue;
+            if (each.All(c => c.Count == 1) && candidates.Count == 1 && candidates[0].Proved && !parent.Shared)
+                found.Add(candidates[0].Sub.Shape);
+            else
+                ambiguous.AddRange(candidates.Select(c => c.Sub.Shape));
+        }
+        if (ambiguous.Count > 0)
+            return Result<ShapeList<Shape>>.Failure(Ambiguous([sub, .. ambiguous],
+                $"which of the {ambiguous.Distinct(ShapeComparer.Same).Count()} sub-shapes of the source it might be derived from this {sub.Type.ToString().ToLowerInvariant()} was derived from"));
+        var order = ModelHistory.TrackedSubshapes([source._shape]).ToList();
+        var distinct = found.Distinct(ShapeComparer.Same).OrderBy(f => order.FindIndex(o => o.IsSame(f))).ToList();
+        return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>(distinct, source));
+    }
+
+    // The moves a sub-shape was moved by since the step that made it, oldest first, one list for each place it was made at
+    // (more than one only where it was merged from sub-shapes of different copies): its parents were moved with it, so the
+    // link's parent is the one it named moved so too (decision 2759, round 5)
+    private static List<CopyPath?> MovesSinceMade(Credit credit)
+    {
+        var moves = new List<CopyPath?>();
+        if (credit.Born.IsDefaultOrEmpty)
+            return [null];
+        foreach (var born in credit.Born)
+        {
+            var only = MovesOf(born.Normal().Path);
+            if (!moves.Contains(only))
+                moves.Add(only);
+        }
+        return moves;
+    }
+
+    // The moves of a path, oldest first, without its pieces
+    private static CopyPath? MovesOf(CopyPath? path)
+    {
+        CopyPath? result = null;
+        foreach (var mark in CopyPath.Marks(path))
+            if (!mark.IsPiece)
+                result = CopyPath.Then(result, mark);
+        return result;
+    }
+
+    // A sub-shape of the source as its keys read: the moves and the pieces since the step that made it, apart, as each is
+    // compared on its own (decision 2759, round 5)
+    private sealed record SourceSub(Shape Shape, Mark[] Moves, Mark[] Pieces);
+
+    // A source's sub-shape that a link's parent might be: Proved, where the parent is it, a piece of it, or it moved on the way
+    // from the source; else it might be (a piece of the parent, or the source is moved further than the parent), unproved
+    private readonly record struct Candidate(SourceSub Sub, bool Proved);
+
+    private sealed class Standing(Dictionary<(HistoryStep, int), List<SourceSub>> byKey, HistoryStep frame, Mark[] ownMoves)
+    {
+        public Dictionary<(HistoryStep, int), List<SourceSub>> ByKey { get; } = byKey;
+
+        /// <summary>
+        /// The source's sub-shapes the parent a link names might be, the sub-shape derived from it having been moved by
+        /// <paramref name="since"/> since it was made (decision 2759, round 6), compared by their paths alone. The parent's
+        /// path is the link's with every move since: a move takes the whole object, so a parent still there was moved with
+        /// what was derived from it. Moves and pieces are compared apart, the history fixing how they interleave:
+        /// <list type="bullet">
+        /// <item>Moves: the same; or the source sub-shape's and then more, each a move of an object made through the source
+        /// (its newest step among those the move's object was made through), so the parent is the source's own sub-shape moved
+        /// on the way from it, an image of it; a move made before the source, or of what didn't come through it, isn't. The
+        /// source's sub-shape moved further than the parent: another copy, none; unless by the source's own moves alone, which
+        /// leave its lineage its unmoved original's, so it might be asked in the original's stead: unproved. Moves that don't
+        /// lead to each other: copies made apart, none.</item>
+        /// <item>Pieces: the same, or the parent a piece of the source's sub-shape (part of it): proved. The source's a piece of
+        /// the parent, split after the link was made: unproved. Pieces that don't lead to each other are disjoint: none.</item>
+        /// </list>
+        /// </summary>
+        public IEnumerable<Candidate> Candidates(ParentLink link, CopyPath? since)
+        {
+            var key = link.Key.Normal();
+            if (!ByKey.TryGetValue((key.Step, key.Index), out var subs))
+                yield break;
+            var marks = CopyPath.Marks(key.Path);
+            var moves = marks.Where(m => !m.IsPiece).Concat(CopyPath.Marks(since)).ToArray();
+            var pieces = marks.Where(m => m.IsPiece).ToArray();
+            foreach (var sub in subs)
+            {
+                bool movesProved;
+                if (Leads(sub.Moves, moves))
+                {
+                    // Moves past the source's that didn't move what came through it: a copy made apart from it, none
+                    if (!ImagesOfSource(moves, sub.Moves.Length))
+                        continue;
+                    movesProved = true;
+                }
+                else if (Leads(moves, sub.Moves) && ownMoves.Length > 0 && sub.Moves.AsSpan(moves.Length).ToArray().All(ownMoves.Contains))
+                    // The source moved further by its own moves alone, its lineage its unmoved original's: which of the two
+                    // the object was made through isn't kept
+                    movesProved = false;
+                else
+                    // Moves the parent hasn't: a copy the parent isn't, or moves that don't lead to each other, made apart
+                    continue;
+                if (Leads(sub.Pieces, pieces))
+                    yield return new Candidate(sub, movesProved);
+                else if (Leads(pieces, sub.Pieces))
+                    yield return new Candidate(sub, Proved: false);
+            }
+        }
+
+        private bool ImagesOfSource(Mark[] moves, int from)
+        {
+            for (int i = from; i < moves.Length; i++)
+                if (!moves[i].Moves(frame))
+                    return false;
+            return true;
+        }
+
+        // Whether the marks of one lead to the other's: the same, or the same and more after
+        private static bool Leads(Mark[] first, Mark[] then) => first.Length <= then.Length && first.AsSpan().SequenceEqual(then.AsSpan(0, first.Length));
+    }
+
+    private static Standing SourceStanding(ModelShape source)
+    {
+        var read = source.KeysReader();
+        var byKey = new Dictionary<(HistoryStep, int), List<SourceSub>>();
+        foreach (var candidate in ModelHistory.TrackedSubshapes([source._shape]))
+        {
+            if (candidate.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+                continue;
+            var born = read(candidate).Born;
+            foreach (var raw in born.IsDefault ? [] : born)
+            {
+                var key = raw.Normal();
+                if (!byKey.TryGetValue((key.Step, key.Index), out var list))
+                    byKey[(key.Step, key.Index)] = list = [];
+                var marks = CopyPath.Marks(key.Path);
+                list.Add(new SourceSub(candidate, [.. marks.Where(m => !m.IsPiece)], [.. marks.Where(m => m.IsPiece)]));
+            }
+        }
+        // The source as a step: the newest it was made through, which every object made from it was made through too
+        var frame = source._lineage!.Ancestors.MaxBy(s => s.Serial)!;
+        Mark[] own = [.. CopyPath.Marks(source._path).Where(m => !m.IsPiece)];
+        return new Standing(byKey, frame, own);
+    }
+
+    private static Diagnostic Ambiguous(IEnumerable<Shape> shapes, string what) =>
+        Diagnostic.Error(ModelingDiagnostics.DerivationAmbiguous,
+            $"Kerf can't say {what}: the history doesn't tell which of the source's sub-shapes it was (a piece of what was split "
+            + "after it was used, or one of the same object given twice, or of two copies of it). Ask of the object the step "
+            + "that made it was given, or name every piece.").WithShapes(shapes.Distinct(ShapeComparer.Same));
+
+    // Which of the given sub-shapes of this object are derived from the parents, sub-shapes of the source
+    private Result<ShapeList<T>> DerivedFromCore<T, TParent>(ShapeList<T> shapes, IEnumerable<TParent> parents, ModelShape source, bool directly, string kind)
+        where T : IShape where TParent : IShape
+    {
+        ArgumentNullException.ThrowIfNull(parents);
+        ArgumentNullException.ThrowIfNull(source);
+        var parentList = parents.Select(p => p.AsShape()).ToList();
+        if (parentList.Count == 0)
+            throw new ArgumentException("No parents are given: name the sub-shapes of the source to find what was derived from.", nameof(parents));
+        if (parentList.FirstOrDefault(p => !p.IsNull && p.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face)) is { IsNull: false } bad)
+            throw new ArgumentException($"A parent is a vertex, edge or face, not a {bad.Type}.", nameof(parents));
+        if (Unanswerable(_lineage, [source], out _, out _) is { } failure)
+            return Result<ShapeList<T>>.Failure(failure);
+        if (Failures.Foreign(ModelHistory.TrackedSubshapes([source._shape]), parentList, "sub-shape", "to find what was derived from") is { } foreign)
+            return Result<ShapeList<T>>.Failure(foreign.Error);
+        var standing = SourceStanding(source);
+        var askedShapes = new HashSet<Shape>(parentList, ShapeComparer.Same);
+        var bornSteps = standing.ByKey
+            .Where(kv => kv.Value.Any(s => askedShapes.Contains(s.Shape)))
+            .Select(kv => kv.Key.Item1).Distinct().ToList();
+        var read = KeysReader();
+        // Each derivation's answer for the moves since, once a query: derived, ambiguous, unknown (an unrecorded one on the
+        // way might hide it), or not
+        var answers = new Dictionary<(Derivation, CopyPath?[]), Found>(new AnswerComparer());
+        var selected = new List<T>();
+        var unknown = new List<Shape>();
+        var ambiguous = new List<Shape>();
+        var hiding = new List<Derivation>();
+        foreach (var shape in shapes)
+        {
+            var credit = read(shape.AsShape());
+            if (credit.Derived is not { } derived)
+                continue;
+            switch (Resolve(derived, [.. MovesSinceMade(credit)], directly))
+            {
+                case Found.Derived:
+                    selected.Add(shape);
+                    break;
+                case Found.Unknown:
+                    unknown.Add(shape.AsShape());
+                    break;
+                case Found.Ambiguous:
+                    ambiguous.Add(shape.AsShape());
+                    break;
+            }
+        }
+        if (ambiguous.Count > 0)
+            return Result<ShapeList<T>>.Failure(Ambiguous(ambiguous,
+                $"whether these {ambiguous.Count} {kind} were derived from what was asked about"));
+        if (unknown.Count > 0)
+            return Result<ShapeList<T>>.Failure(Unrecorded(unknown, hiding, $"which of these {unknown.Count} {kind} were derived from what was asked about"));
+        return Result<ShapeList<T>>.Success(new ShapeList<T>(selected, this));
+
+        // Whether a parent is one asked about, the sub-shape derived from it moved since by those moves (decision 2759,
+        // round 5): derived only where provably, every one of the source's sub-shapes it might be being asked about and each
+        // the parent or the whole it is a piece of, by a link that didn't name one of two the same. Where one asked about
+        // might be it but that isn't proved, ambiguous
+        // Merged from sub-shapes moved differently (since holds more than one), which parent came with which isn't kept: derived
+        // only where it is so whichever it came with, and none only where none is
+        Found Matches(ParentLink parent, CopyPath?[] since)
+        {
+            var each = since.Select(m => MatchesMoved(parent, m)).Distinct().ToList();
+            return each.Count == 1 ? each[0] : Found.Ambiguous;
+        }
+
+        Found MatchesMoved(ParentLink parent, CopyPath? since)
+        {
+            var candidates = standing.Candidates(parent, since).DistinctBy(c => c.Sub.Shape, ShapeComparer.Same).ToList();
+            if (!candidates.Any(c => askedShapes.Contains(c.Sub.Shape)))
+                return Found.No;
+            if (parent.Shared || candidates.Any(c => !c.Proved) || candidates.Any(c => !askedShapes.Contains(c.Sub.Shape)))
+                return Found.Ambiguous;
+            return Found.Derived;
+        }
+
+        Found Resolve(Derivation derived, CopyPath?[] since, bool oneGeneration)
+        {
+            if (answers.TryGetValue((derived, since), out var known))
+                return known;
+            // A derivation links only to earlier ones, so this ends; marked first so a shared one is worked out once
+            answers[(derived, since)] = Found.No;
+            Found answer;
+            if (!derived.IsRecorded)
+            {
+                answer = bornSteps.Any(derived.MightHide) ? Found.Unknown : Found.No;
+                if (answer == Found.Unknown)
+                    hiding.Add(derived);
+            }
+            else
+            {
+                answer = Found.No;
+                foreach (var parent in derived.Parents)
+                {
+                    answer = Better(answer, Matches(parent, since));
+                    if (answer == Found.Derived)
+                        break;
+                }
+                // The parent's own parents were moved with it: by its moves when the link was made, then these
+                if (answer != Found.Derived && !oneGeneration)
+                    foreach (var parent in derived.Parents)
+                        if (parent.Up is { } up && Resolve(up, [.. since.Select(m => CopyPath.Joined(MovesOf(parent.Key.Normal().Path), m)).Distinct()], oneGeneration) is var further && further != Found.No)
+                        {
+                            answer = Better(answer, further);
+                            if (answer == Found.Derived)
+                                break;
+                        }
+            }
+            answers[(derived, since)] = answer;
+            return answer;
+        }
+    }
+
+    // Derived wins, then a loud answer (ambiguous before unknown), then none
+    private static Found Better(Found a, Found b) => (Found)Math.Max((int)a, (int)b);
+
+    // A derivation by identity, with the moves since by their marks
+    private sealed class AnswerComparer : IEqualityComparer<(Derivation, CopyPath?[])>
+    {
+        public bool Equals((Derivation, CopyPath?[]) x, (Derivation, CopyPath?[]) y) =>
+            ReferenceEquals(x.Item1, y.Item1) && x.Item2.AsSpan().SequenceEqual(y.Item2);
+
+        public int GetHashCode((Derivation, CopyPath?[]) x)
+        {
+            var hash = new HashCode();
+            hash.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(x.Item1));
+            foreach (var m in x.Item2)
+                hash.Add(m);
+            return hash.ToHashCode();
+        }
+    }
+
+    // In order of precedence, the greatest winning: none, unknown, ambiguous, derived
+    private enum Found
+    {
+        No,
+        Unknown,
+        Ambiguous,
+        Derived,
+    }
+
+    private static Diagnostic Unrecorded(IEnumerable<Shape> shapes, IEnumerable<Derivation> at, string what)
+    {
+        var steps = at.Select(d => d.UnrecordedAt).OfType<HistoryStep>().Distinct().ToList();
+        bool given = at.Any(d => d.UnknownInput);
+        var names = steps.Select(s => s.Name).ToList();
+        var where = names.Count == 1 ? $"a {names[0]}" : $"{names.Count} steps ({string.Join(", ", names)})";
+        return Diagnostic.Error(ModelingDiagnostics.DerivationUnrecorded,
+            $"Kerf can't say {what}: on the way to this object, {where} didn't say what it made some sub-shapes from"
+            + (given ? ", or was given a shape with no record of how it was made" : "") + ", so they might be derived from them.").WithShapes(shapes);
+    }
+
+    // What any of the steps made, of the given sub-shapes of this object, by the rulings in FacesMadeBy's remarks
+    private Result<ShapeList<T>> MadeByCore<T>(ShapeList<T> shapes, IEnumerable<ModelShape> steps, MadeByIncluding including, string kind)
+        where T : IShape
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        var stepList = steps.ToList();
+        if (stepList.Count == 0)
+            throw new ArgumentException("No step is given: name the object the step made.", nameof(steps));
+        if (stepList.Any(s => s is null))
+            throw new ArgumentNullException(nameof(steps), "A step is null.");
+        if (Unanswerable(_lineage, stepList, out var asked, out var before) is { } failure)
+            return Result<ShapeList<T>>.Failure(failure);
+        var read = _lineage!.SetReader();
+        var selected = new List<T>();
+        var shared = new List<Shape>();
+        var unknown = new List<Shape>();
+        var unknownAt = new List<HistoryStep>();
+        foreach (var shape in shapes)
+        {
+            var credit = read(KeyOf(shape.AsShape()));
+            // Most sub-shapes' makers are known: the lists of what hides them are made only for those that aren't
+            if (!credit.IsKnown || (including.HasFlag(MadeByIncluding.Copies) && !credit.CopyOfUnknownAt.IsEmpty))
+            {
+                var hidden = Hidden(credit, asked, before);
+                // A copy of something whose maker is unknown: whether it copies what the steps made is unknown, if that's asked
+                if (including.HasFlag(MadeByIncluding.Copies))
+                    hidden.AddRange(credit.CopyOfUnknownAt.Where(at => !before.Contains(at) || asked.Contains(at)));
+                if (hidden.Count > 0)
+                {
+                    unknown.Add(shape.AsShape());
+                    unknownAt.AddRange(hidden);
+                    continue;
+                }
+            }
+            bool theirs = AnyAsked(credit.Makers, asked);
+            bool wholly = theirs && credit.IsKnown && AllAsked(credit.Makers, asked);
+            bool include = wholly
+                || (theirs && including.HasFlag(MadeByIncluding.Shared))
+                || (including.HasFlag(MadeByIncluding.Generated) && AnyAsked(credit.GeneratedFrom, asked))
+                || (including.HasFlag(MadeByIncluding.Copies) && AnyAsked(credit.CopyOf, asked));
+            if (include)
+                selected.Add(shape);
+            else if (theirs)
+                shared.Add(shape.AsShape());
+        }
+        if (unknown.Count > 0)
+            return Result<ShapeList<T>>.Failure(Unknown(unknown, unknownAt, $"which of these {unknown.Count} {kind} it made"));
+        ImmutableArray<Diagnostic> warnings = shared.Count == 0 ? [] :
+        [
+            Diagnostic.Warning(ModelingDiagnostics.MadeByShared,
+                $"{shared.Count} {(shared.Count == 1 ? kind.TrimEnd('s').Replace("vertice", "vertex", StringComparison.Ordinal) + " is" : kind + " are")} partly "
+                + "made by the step asked about and partly by another, so left out; MadeByIncluding.Shared includes them.").WithShapes(shared),
+        ];
+        return Result<ShapeList<T>>.Success(new ShapeList<T>(selected, this), warnings);
+    }
+
+    // Loops rather than LINQ over a method group: asked of every sub-shape, they would make a delegate and an enumerator each
+    private static bool AnyAsked(ImmutableArray<HistoryStep> steps, HashSet<HistoryStep> asked)
+    {
+        foreach (var step in steps)
+            if (asked.Contains(step))
+                return true;
+        return false;
+    }
+
+    private static bool AllAsked(ImmutableArray<HistoryStep> steps, HashSet<HistoryStep> asked)
+    {
+        foreach (var step in steps)
+            if (!asked.Contains(step))
+                return false;
+        return true;
+    }
+
+    // The steps where what made a credited sub-shape became unknown and might have hidden the asked steps' making it. One
+    // that took in a shape with no record hides only what came before it: the asked steps, if they came before it (it isn't
+    // among the steps they were made through). One that recorded nothing hides its own making too: the asked steps, if
+    // they came before it or are it
+    private static List<HistoryStep> Hidden(CreditSet credit, HashSet<HistoryStep> asked, StepsBefore before)
+    {
+        var hidden = new List<HistoryStep>();
+        foreach (var at in credit.UnknownAt)
+            if (!before.Contains(at))
+                hidden.Add(at);
+        foreach (var at in credit.UnrecordedAt)
+            if (!before.Contains(at) || asked.Contains(at))
+                hidden.Add(at);
+        return hidden;
+    }
+
+    // Why "made by" can't be asked of this object about these steps, if it can't: either has no lineage, or the steps aren't
+    // among what it was made through (unknown if a gap hides them). The steps asked and every step they were made through
+    private static Diagnostic? Unanswerable(Lineage? lineage, IReadOnlyList<ModelShape> steps, out HashSet<HistoryStep> asked,
+                                             out StepsBefore before)
+    {
+        asked = [];
+        var ancestors = new List<ImmutableArray<HistoryStep>>(steps.Count);
+        before = new StepsBefore(ancestors);
+        foreach (var step in steps)
+        {
+            if (step._lineage is not { } made)
+                return Diagnostic.Error(ModelingDiagnostics.NoHistory,
+                    $"What the {step.GetType().Name} asked about made can't be told: it has no record of the operation that made it "
+                    + "(it was given its shape, imported, or made by an operation that records none), so it can't be told apart as a step.");
+            asked.Add(made.Step);
+            ancestors.Add(made.Ancestors);
+        }
+        if (lineage is null)
+            return Diagnostic.Error(ModelingDiagnostics.NoHistory,
+                "What an earlier step made can't be told of this object: it has no record of the operation that made it (it was "
+                + "given its shape, imported, or made by an operation that records none).");
+        if (!AnyAsked(lineage.Ancestors, asked))
+        {
+            var known = before;
+            var hiding = lineage.Gaps.Where(g => !known.Contains(g)).ToList();
+            return hiding.Count > 0
+                ? Unknown([], hiding, "whether this object was made from it")
+                : Diagnostic.Error(ModelingDiagnostics.NotInHistory,
+                    "The step asked about isn't one this object is known to have been made through: ask of the object made from it.");
+        }
+        return null;
+    }
+
+    // The steps the asked steps were made through, as a set made only when first asked of: most queries never ask, as only
+    // a sub-shape whose maker is unknown does, and a long chain's ancestors would be a set of hundreds made every query
+    private sealed class StepsBefore(List<ImmutableArray<HistoryStep>> ancestors)
+    {
+        private HashSet<HistoryStep>? _set;
+
+        public bool Contains(HistoryStep step)
+        {
+            if (_set is null)
+            {
+                _set = [];
+                foreach (var steps in ancestors)
+                    _set.UnionWith(steps);
+            }
+            return _set.Contains(step);
+        }
+    }
+
+    private static Diagnostic Unknown(IEnumerable<Shape> shapes, IEnumerable<HistoryStep> at, string what)
+    {
+        var names = at.Distinct().Select(s => s.Name).ToList();
+        var where = names.Count == 1 ? $"a {names[0]}" : $"{names.Count} steps ({string.Join(", ", names)})";
+        return Diagnostic.Error(ModelingDiagnostics.MadeByUnknown,
+            $"Kerf can't say {what}: on the way to this object, {where} recorded nothing of what became of what it was given, or "
+            + "was given a shape with no record of how it was made, so what came before it is unknown.").WithShapes(shapes);
     }
 
     // ---- Equality ----
@@ -339,8 +1248,10 @@ public partial class Curve : ModelShape, IShape1D
     internal override ModelShape MakeZero() => new Curve();
 
     /// <summary>The wires made from the curve's edges.</summary>
-    public override ShapeList<Wire> Wires(Select select = Select.All) =>
-        Shape.Type == ShapeType.Wire && select == Select.All ? base.Wires(select) : Wire.Combine(Edges(select));
+    public override ShapeList<Wire> Wires() => Shape.Type == ShapeType.Wire ? base.Wires() : Wire.Combine(Edges());
+
+    /// <summary>The wires made from the edges <paramref name="select"/> picks.</summary>
+    public override Result<ShapeList<Wire>> Wires(Select select) => Edges(select).Map(edges => Wire.Combine(edges));
 
     private Wire AsWire() => Shape.TryAs(out Wire wire) && !Shape.IsNull ? wire : Wire.Make(Edges());
 
@@ -392,6 +1303,45 @@ public partial class Part : ModelShape
     internal override int? Dimension => 3;
 
     internal override ModelShape MakeZero() => new Part();
+
+    /// <summary>
+    /// The most a fillet's radius on <paramref name="edges"/> can be, from their geometry, without trying (the kernel's
+    /// <c>FilletSizeLimit</c>, on the part's shape): no fillet fits above it, though other things can stop one sooner. Null
+    /// if the edges say nothing. <see cref="Shape3DExtensions.MaxFillet"/> finds the largest that builds.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentException">No edges are given.</exception>
+    /// <exception cref="InvalidOperationException">The part is empty.</exception>
+    /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>,
+    /// as <c>Fillet</c> fails), carrying it.</exception>
+    public global::Kerf.Fillets.SizeLimit? FilletSizeLimit(IEnumerable<Edge> edges) =>
+        global::Kerf.Fillets.FilletOperations.FilletSizeLimit(Shape, OwnEdges(edges, "to fillet"));
+
+    // The edges, checked as Fillet checks them: another copy's are the selection's failure, not the kernel's argument error
+    private List<Edge> OwnEdges(IEnumerable<Edge> edges, string purpose)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        this.NeedsGeometry("edges");
+        var list = edges.ToList();
+        if (list.Count == 0)
+            throw new ArgumentException("No edges are given.", nameof(edges));
+        if (Failures.Foreign(Edges().Select(e => (Shape)e), list, "edge", purpose) is { } foreign)
+            throw foreign;
+        return list;
+    }
+
+    /// <summary>
+    /// The most one chamfer length on both faces of <paramref name="edges"/> can be, from their geometry, without trying (the
+    /// kernel's <c>ChamferSizeLimit</c>, on the part's shape). Null if the edges say nothing.
+    /// <see cref="Shape3DExtensions.MaxChamfer"/> finds the largest that builds.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentException">No edges are given.</exception>
+    /// <exception cref="InvalidOperationException">The part is empty.</exception>
+    /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>),
+    /// carrying it.</exception>
+    public global::Kerf.Fillets.SizeLimit? ChamferSizeLimit(IEnumerable<Edge> edges) =>
+        global::Kerf.Fillets.FilletOperations.ChamferSizeLimit(Shape, OwnEdges(edges, "to chamfer"));
 }
 
 /// <summary>

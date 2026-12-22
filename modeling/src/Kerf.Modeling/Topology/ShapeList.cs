@@ -325,15 +325,22 @@ internal sealed class KeyComparer<TKey> : IComparer<TKey>, IEqualityComparer<TKe
     }
 }
 
-/// <summary>The measures that only some kinds of shape have, for sorting and grouping by them.</summary>
+/// <summary>
+/// The measures that only some kinds of shape have, for sorting and grouping by them. Asking a shape for one it hasn't (a
+/// straight edge's radius) is <see cref="ModelingDiagnostics.NotMeasurable"/>, thrown as a <see cref="ModelingException"/>
+/// naming the shape: a selector kept for a model that has since changed meets it, so it's a failure, not misuse.
+/// </summary>
 internal static class Measures
 {
-    internal static double Length(Shape s)
+    internal static double Length(Shape s) => LengthOrNull(s) ?? throw NotMeasurable(s, "length");
+
+    // A shape's length: an edge's or wire's, a planar face's along its plane's X; null for other shapes
+    private static double? LengthOrNull(Shape s)
     {
         if (s.TryAs(out Edge edge) && s.IsEdge()) return edge.Length;
         if (s.TryAs(out Wire wire) && s.IsWire()) return wire.Length;
-        if (s.TryAs(out Face face) && s.IsFace()) return face.Length ?? throw new InvalidOperationException($"{face.Describe()} has no length");
-        throw new InvalidOperationException($"a {TopoUtil.KindName(s)} has no length");
+        if (s.TryAs(out Face face) && s.IsFace()) return face.Length;
+        return null;
     }
 
     internal static bool HasRadius(Shape s) => s.IsEdge() || s.IsWire() || s.IsFace();
@@ -350,25 +357,13 @@ internal static class Measures
     };
 
     /// <summary>The radius, or null where the shape hasn't one (a line, a plane).</summary>
-    internal static double? RadiusOrNull(Shape s)
-    {
-        try
-        {
-            return HasRadius(s) ? RadiusCore(s) : null;
-        }
-        catch (Exception e) when (Failures.IsKernelFailure(e) || e is InvalidOperationException or ArgumentException or NotImplementedException)
-        {
-            return null;
-        }
-    }
+    internal static double? RadiusOrNull(Shape s) =>
+        !HasRadius(s) ? null : s.IsEdge() ? ((Edge)s).Radius : s.IsWire() ? ((Wire)s).Radius : ((Face)s).Radius;
 
-    private static double? RadiusCore(Shape s) =>
-        s.IsEdge() ? ((Edge)s).Radius : s.IsWire() ? ((Wire)s).Radius : ((Face)s).Radius;
+    internal static double Radius(Shape s) => RadiusOrNull(s) ?? throw NotMeasurable(s, "radius");
 
-    internal static double Radius(Shape s)
-    {
-        if (!HasRadius(s))
-            throw new InvalidOperationException($"a {TopoUtil.KindName(s)} has no radius");
-        return RadiusCore(s) ?? throw new InvalidOperationException($"{s.Describe()} has no radius");
-    }
+    private static ModelingException NotMeasurable(Shape s, string measure) =>
+        Failures.Expected(ModelingDiagnostics.NotMeasurable,
+                          HasRadius(s) ? $"{s.Describe()} has no {measure}" : $"A {TopoUtil.KindName(s)} has no {measure}",
+                          shapes: s);
 }

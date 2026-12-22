@@ -7,15 +7,26 @@ public static partial class ShapeExtensions
 {
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
-        /// <summary>The volume of the shape: zero for shapes without one; of a compound, of the solids and shells directly in it.</summary>
+        /// <summary>
+        /// The volume of the shape: zero for shapes without one; of a compound, of the solids and shells directly in it. A mesh
+        /// (an STL's triangles, anywhere in the shape) counts as the volume it encloses. Separate meshes' closed outward
+        /// pieces are separate solids and their volumes sum, overlapping, apart or one inside another, as solids in a compound
+        /// do (a Boolean decides what overlaps); within one mesh they are one object's, and may not overlap or nest facing the
+        /// same way. Inward pieces are cavities of the smallest piece holding them. A mesh with a hole has no volume, and this
+        /// throws <see cref="ModelingException"/> with <c>mesh.open</c>.
+        /// </summary>
         public double Volume => VolumeOf(self.AsShape());
 
         /// <summary>The centre of the shape, by the calculation its kind uses by default.</summary>
         public Point3D Center() => CenterOfShape(self.AsShape());
 
-        /// <summary>The centre of the shape by a chosen calculation.</summary>
-        /// <exception cref="NotSupportedException">The kind of shape doesn't offer a choice.</exception>
-        public Point3D Center(CenterOf centerOf) => CenterOfShape(self.AsShape(), centerOf);
+        /// <summary>
+        /// The centre of the shape by a chosen calculation, or null where its kind has no centre of that kind: a solid's or a
+        /// compound's <see cref="CenterOf.Geometry"/>, a shell's but by its <see cref="CenterOf.BoundingBox"/>. A vertex's is its
+        /// point, whichever is asked.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The shape is empty.</exception>
+        public Point3D? Center(CenterOf centerOf) => CenterOfShape(self.AsShape(), centerOf);
 
         /// <summary>Where this shape touches <paramref name="other"/> at its boundary: for faces, solids and compounds.</summary>
         public ShapeList<Shape> Touch(Shape other, double tolerance = 1e-6) => TouchOf(self.AsShape(), other, tolerance);
@@ -33,6 +44,12 @@ public static partial class ShapeExtensions
     {
         if (TopoUtil.IsNothing(s))
             return 0.0;
+        // A mesh's volume is the one its triangles enclose, or none at all where they don't close (Swarf's request 38),
+        // wherever the shape holds it, beside the rest's (the kernel's decision 2808)
+        if (Meshes.Parts(s) is { HasMesh: true } parts)
+        {
+            return Meshes.Volume(parts) + (parts.Rest.IsNull ? 0 : VolumeOf(parts.Rest));
+        }
         return s.Type switch
         {
             ShapeType.Vertex or ShapeType.Edge or ShapeType.Wire or ShapeType.Face => 0.0,
@@ -45,6 +62,14 @@ public static partial class ShapeExtensions
     private static Point3D CenterOfShape(Shape s)
     {
         s.NeedsGeometry("center");
+        // A mesh's centre is its volume's, as a solid's is; beside other shapes, the whole's, its warnings raised
+        if (Meshes.Parts(s) is { HasMesh: true } parts)
+        {
+            if (parts is { Meshes: [var mesh], Rest.IsNull: true, Problem: null })
+                return Meshes.Measure(mesh, Kerf.Measurement.Dimension.Volume).CentreOfMass;
+            Meshes.Volume(parts);
+            return CompoundExtensions.CenterOf(s, CenterOf.Mass);
+        }
         return s.Type switch
         {
             ShapeType.Vertex => ((Vertex)s).CenterOfVertex(),
@@ -57,18 +82,24 @@ public static partial class ShapeExtensions
         };
     }
 
-    private static Point3D CenterOfShape(Shape s, CenterOf centerOf)
+    private static Point3D? CenterOfShape(Shape s, CenterOf centerOf)
     {
         if (TopoUtil.IsNothing(s))
             s.NeedsGeometry("center");
-        return s.Type switch
+        if (Meshes.Parts(s) is { HasMesh: true })
+            return centerOf == CenterOf.BoundingBox ? s.Bounds().Center() : CenterOfShape(s);
+        return (s.Type, centerOf) switch
         {
-            ShapeType.Edge => ((Edge)s).CenterOfShape1D(centerOf),
-            ShapeType.Wire => ((Wire)s).CenterOfShape1D(centerOf),
-            ShapeType.Face => ((Face)s).CenterOfFace(centerOf),
-            ShapeType.Solid => ((Solid)s).CenterOfShape3D(centerOf),
-            ShapeType.Compound or ShapeType.CompSolid => CompoundExtensions.CenterOf(s, centerOf),
-            _ => throw new NotSupportedException($"{s.Type}.Center doesn't take a CenterOf"),
+            (ShapeType.Vertex, _) => ((Vertex)s).CenterOfVertex(),
+            (ShapeType.Edge, _) => ((Edge)s).CenterOfShape1D(centerOf),
+            (ShapeType.Wire, _) => ((Wire)s).CenterOfShape1D(centerOf),
+            (ShapeType.Face, _) => ((Face)s).CenterOfFace(centerOf),
+            // A solid, a compound and a shell have no geometric centre apart from their mass's or their box's
+            (ShapeType.Shell, CenterOf.BoundingBox) or (ShapeType.Solid or ShapeType.Compound or ShapeType.CompSolid, CenterOf.BoundingBox) =>
+                s.Bounds().Center(),
+            (ShapeType.Solid, CenterOf.Mass) => ((Solid)s).CenterOfShape3D(CenterOf.Mass),
+            (ShapeType.Compound or ShapeType.CompSolid, CenterOf.Mass) => CompoundExtensions.CenterOf(s, CenterOf.Mass),
+            _ => null,
         };
     }
 

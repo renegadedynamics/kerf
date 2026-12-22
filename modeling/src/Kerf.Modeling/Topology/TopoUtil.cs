@@ -2,6 +2,7 @@ using Kerf.Booleans;
 using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Offsets;
+using System.Runtime.InteropServices;
 
 namespace Kerf.Modeling;
 
@@ -214,9 +215,39 @@ internal static partial class TopoUtil
         ShapeType.Edge or ShapeType.Wire => 1,
         ShapeType.Face or ShapeType.Shell => 2,
         ShapeType.Solid => 3,
-        ShapeType.Compound => TopLevelShapes(shape).Select(Dim).Distinct().ToList() is [var d] ? d : null,
+        ShapeType.Compound => CompoundDim(shape),
         _ => null,
     };
+
+    // The one dimension of a compound's shapes below its compounds, as TopLevelShapes lists them, or null: walked without
+    // listing them, as compounds placed in compounds can hold tens of millions (a BREP file of kilobytes), and hearing the
+    // cancellation in force every 4,096 (the kernel's decision 2696)
+    private static int? CompoundDim(Shape shape)
+    {
+        int? found = null;
+        bool any = false;
+        int walked = 0;
+        var stack = new Stack<Shape>([shape]);
+        while (stack.Count > 0)
+        {
+            foreach (var child in stack.Pop().Children)
+            {
+                if ((++walked & 0xFFF) == 0)
+                    Kerf.Cancellation.Current.ThrowIfCancellationRequested();
+                if (child.IsCompound())
+                {
+                    stack.Push(child);
+                    continue;
+                }
+                var d = Dim(child);
+                if (!any)
+                    (found, any) = (d, true);
+                else if (d != found)
+                    return null;
+            }
+        }
+        return found;
+    }
 
     /// <summary>Strips compounds holding a single shape; with <paramref name="fully"/> false one compound is kept.</summary>
     internal static Shape UnwrapCompound(Compound compound, bool fully = true)
@@ -234,17 +265,21 @@ internal static partial class TopoUtil
     /// <summary>The distinct sub-shapes of a type, in exploration order (OCCT reaches a shared sub-shape more than once).</summary>
     internal static List<Shape> Entities(Shape shape, ShapeType type)
     {
-        // Keyed by hash, as build123d is, so orientations of one sub-shape count once; the last one found is kept
-        var index = new Dictionary<ulong, int>();
+        // Once each by IsSame (the same TShape at the same location), so orientations of one sub-shape count once, in the
+        // place it was first reached and the orientation it was last reached in, as build123d keeps it. build123d keys
+        // them by hash alone, and Kerf did, but a TShape's hash is 31 random bits: two different sub-shapes share one
+        // about once in 2³¹ pairs, and one of them went missing from the list (decision 2790). The hash only finds the
+        // candidates here; IsSame decides.
+        var index = new Dictionary<Shape, int>(ShapeComparer.Same);
         var found = new List<Shape>();
         foreach (var item in Explore(shape, type))
         {
-            var hash = item.StdHash();
-            if (index.TryGetValue(hash, out var i))
+            ref int i = ref CollectionsMarshal.GetValueRefOrAddDefault(index, item, out bool exists);
+            if (exists)
                 found[i] = item;
             else
             {
-                index[hash] = found.Count;
+                i = found.Count;
                 found.Add(item);
             }
         }
@@ -337,7 +372,7 @@ internal static partial class TopoUtil
     {
         face.TryGetSurface(out var surface);
         if (surface is null || !surface.TryProjectNearest(surfacePoint, out var nearest))
-            throw new InvalidOperationException("The point can't be projected onto the face's surface");
+            throw Failures.Expected(DiagnosticCode.NotConverged, "The point couldn't be projected onto the face's surface.", shapes: face);
         return FaceNormalVector(face, nearest.U, nearest.V).Normalized();
     }
 

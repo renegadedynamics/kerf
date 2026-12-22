@@ -49,7 +49,7 @@ public sealed partial class DrawLiteIncMeshOracleTests(ITestOutputHelper output)
     }
 
     private static string Metadata(string theKey)
-        => typeof(DrawLiteIncMeshOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(DrawLiteIncMeshOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string ResourcesDirectory => Path.Combine(Metadata("OcctSourceDir"), "resources", "DrawResources");
 

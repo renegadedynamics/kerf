@@ -871,10 +871,10 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
     // ---- the thrusection corpus (OCCT's tests/thrusection: the cases that restore their sections) ----
 
     private static string OcctSourceDirectory
-        => typeof(BRepOffsetAPIThruSectionsOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value!;
+        => typeof(BRepOffsetAPIThruSectionsOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!;
 
     private static string OcctTestDataDirectory
-        => typeof(BRepOffsetAPIThruSectionsOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!;
+        => typeof(BRepOffsetAPIThruSectionsOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!;
 
     [Fact]
     public void The_thrusection_corpus()

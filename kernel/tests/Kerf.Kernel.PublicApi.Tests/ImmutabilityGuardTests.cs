@@ -35,6 +35,8 @@ public class ImmutabilityGuardTests
         ["Kerf.Meshing.FaceMesh.GetNodes"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
         ["Kerf.Meshing.FaceMesh.GetSurfaceParameters"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
         ["Kerf.Meshing.ShapeMesh.GetTriangles"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
+        ["Kerf.Meshing.ShapeMesh.GetPoints"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
+        ["Kerf.Meshing.ShapeMesh.GetPointTriangles"] = "A copy for a renderer or a file; the mesh's own buffers are ReadOnlyMemory.",
         ["Kerf.Topology.SubShapes.Enumerator.MoveNext"] = "An enumerator moves by contract, as List<T>.Enumerator does; it isn't a value anyone shares.",
     };
 

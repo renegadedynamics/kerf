@@ -16,20 +16,111 @@ public static class Brep
     // The binary format's first line after a line end (BinTools_ShapeSet), which text's never is
     private static ReadOnlySpan<byte> BinaryHeader => "Open CASCADE Topology V"u8;
 
+    // The types whose placements HasScale checks
+    private static readonly ShapeType[] ScaleTypes = [ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid];
+
     /// <summary>
     /// The shape of BREP data, text or binary (recognised by its first line), within <see cref="ReadLimits.MaxBytes"/>.
     /// The shape keeps any meshes stored with it; the public API reads them only through <see cref="Brep.Write"/>.
     /// </summary>
-    /// <returns>The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>.</returns>
+    /// <remarks>
+    /// The read is bounded by what the data makes it do, not only by its size (decisions 2693 to 2697, 2687): the items
+    /// its table of placements makes (<see cref="ReadLimits.MaxPlacementItems"/>); the steps of its walks where shapes are
+    /// listed many times over, of each edge's curves and of version-1 faces (<see cref="ReadLimits.MaxWalkSteps"/>); the
+    /// sub-shapes its table of shapes lists, each built as it is read (<see cref="ReadLimits.MaxSubShapes"/>); and, where
+    /// the root's placement has a scale, the sub-shapes of the copy that makes it part of the geometry
+    /// (<see cref="ReadLimits.MaxExpandedShapes"/>, a refusal that gives the <c>scale</c> too). Each is counted before the
+    /// work, and past its limit the data is refused with <c>exchange.limit-exceeded</c>, its <c>count</c> and
+    /// <c>limit</c>. Cancellation is heard throughout, within one entry of the table too (decision 2689). A root scaled
+    /// uniformly is made part of the geometry, and said: the warning <see cref="RootScaled"/>, with the <c>scale</c>
+    /// (decision 2691). Nothing is written to the console: where OCCT's readers write a line ("Not a TShape table"), the
+    /// failure gives it (decision 2690).
+    /// A placement that isn't rigid (a shear, or a scale that differs along its axes), which OCCT squares up without a
+    /// word, is refused with <c>exchange.malformed</c> and the placement's number as <c>placement</c> (decision 2698); a
+    /// turn written to ten or more significant digits is read as the turn, at the root and below it, and a uniform scale
+    /// within 1e-9 of one, which can't be told from such a turn, is read as the turn too. Each item of a placement
+    /// composed in the walks is counted by its power's bits, and a placement whose items' powers would pass the
+    /// 2,147,483,647 an item holds, which OCCT wraps without a word, is <c>exchange.malformed</c> with the <c>power</c>
+    /// (decision 2699).
+    /// </remarks>
+    /// <returns>
+    /// The shape, with the warning <c>exchange.root-scaled</c> where its root was scaled; or a failure:
+    /// <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault of the reader's own.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<Shape> Read(Stream stream, ReadLimits? limits = null, CancellationToken cancellationToken = default)
+        => Read(stream, limits, (BrepBudget?)null, cancellationToken);
+
+    /// <summary>
+    /// <see cref="Read(Stream, ReadLimits?, CancellationToken)"/> charging a budget shared between reads (decision 2688):
+    /// the read is bounded by what is left of <paramref name="budget"/> as well as by <paramref name="limits"/>, each count
+    /// by the smaller, and on return (a shape, a failure, or cancellation) the budget is charged what the read counted:
+    /// its placement items, walk steps and sub-shapes listed. A caller reading many shapes passes one budget to each read,
+    /// so they are bounded together in one read of each; or reads with a budget that bounds nothing
+    /// (<see cref="long.MaxValue"/> in each) to learn what a read counts.
+    /// </summary>
+    /// <remarks>
+    /// A read refused past what was left of the budget, rather than its own limit, is <c>exchange.limit-exceeded</c> with
+    /// what was left as its <c>limit</c>, names the budget's allowance in its words, and leaves that allowance in
+    /// <see cref="BrepBudget.Exceeded"/>. See the other form for everything else the read does.
+    /// </remarks>
+    /// <returns>
+    /// The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault
+    /// of the reader's own.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="budget"/> is being charged by another read.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static Result<Shape> Read(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(stream);
         limits ??= ReadLimits.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        if (budget is null)
+        {
+            using OperationContext.Scope own = BrepReadBudget.Enter(limits.MaxPlacementItems, limits.MaxWalkSteps, limits.MaxSubShapes);
+            return Read(stream, limits, BrepReadBudget.Current!, cancellationToken);
+        }
+
+        // The smaller of each limit and what is left of the budget, named as the caller set it (decision 2688)
+        (long items, long steps, long subShapes) = budget.Begin();
+        BrepReadBudget? counts = null;
+        try
+        {
+            using OperationContext.Scope shared = BrepReadBudget.Enter(
+                Bound(limits.MaxPlacementItems, "ReadLimits.MaxPlacementItems", items, "BrepBudget.PlacementItems"),
+                Bound(limits.MaxWalkSteps, "ReadLimits.MaxWalkSteps", steps, "BrepBudget.WalkSteps"),
+                Bound(limits.MaxSubShapes, "ReadLimits.MaxSubShapes", subShapes, "BrepBudget.SubShapes"));
+            counts = BrepReadBudget.Current!;
+            return Read(stream, limits, counts, cancellationToken);
+        }
+        finally
+        {
+            budget.End(counts?.PlacementItems ?? 0, counts?.WalkSteps ?? 0, counts?.SubShapes ?? 0, SharedExceeded(counts));
+        }
+    }
+
+    // A count's bound: the read's own limit, or what is left of the budget where that is smaller
+    private static BrepReadBudget.Bound Bound(long limit, string limitName, long left, string leftName)
+        => left < limit ? new(left, leftName, true) : new(limit, limitName, false);
+
+    // The budget's allowance that refused the read, if one did
+    private static BrepCount? SharedExceeded(BrepReadBudget? counts) => counts?.Exceeded switch
+    {
+        BrepReadBudget.Count.PlacementItems when counts.PlacementItemsBound.Shared => BrepCount.PlacementItems,
+        BrepReadBudget.Count.WalkSteps when counts.WalkStepsBound.Shared => BrepCount.WalkSteps,
+        BrepReadBudget.Count.SubShapes when counts.SubShapesBound.Shared => BrepCount.SubShapes,
+        _ => null,
+    };
+
+    // The read within the budget in force (decisions 2693 to 2699, 2687 to 2690)
+    private static Result<Shape> Read(Stream stream, ReadLimits limits, BrepReadBudget budget, CancellationToken cancellationToken)
+    {
+        // The engine's own guards on a shape refuse the read with its limit, as STEP's do (decisions 2892, 2697)
+        using OperationContext.Scope inRead = ReadLimitExceededException.EnterRead();
         Shape shape;
         try
         {
@@ -47,46 +138,186 @@ public static class Brep
                 StreamUtilities.SetInputLength(reader, text.Length);
                 BrepTools.Read(out shape, reader, range);
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (shape.IsNull)
+            {
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The BREP data holds no shape." + Said(budget)));
+            }
+
+            if (budget.Notes.Count > 0)
+            {
+                // A reader that found a table missing and read on (decision 2690): no data OCCT writes does, and what was
+                // read after it may not be what the data says
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The BREP data's tables aren't where OCCT writes them, so the shape read may not be the data's." + Said(budget)));
+            }
+
+            // Kerf (unit 15E17, decision 2452): a shape's placement with a scale, which the kernel's operations don't hold
+            // under, is made part of the geometry where it is the root's own; anywhere below, the data is refused. The
+            // check walks every sub-shape at every place it is used, so it is counted first (decision 2694)
+            Shape inner = shape.Located(new Placement());
+            (long steps, long uses) = budget.ExplorationSteps(inner, ScaleTypes);
+            budget.ChargeWalk(steps, BrepReadBudget.ScaleWalk);
+            // The copy that makes a root's scale part of the geometry holds each sub-shape at every place it is used, as a
+            // STEP read's scaled copies do: counted with the check's steps, so refused before the check is walked (decision 2695)
+            double scale = shape.Placement.Transformation.ScaleFactor;
+            bool scaled = Math.Abs(Math.Abs(scale) - 1.0) > Placement.ScalePrec();
+            if (!(double.IsNormal(scale) && double.IsNormal(scale * scale * scale)))
+            {
+                // A scale no entry of the table may hold (decision 2698's test of its determinant), made by composing
+                // scaling placements, as a large power or a product of entries each scaled by 1e-60 does: zero would fold
+                // the shape to a point without a word (decision 2699)
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant(
+                    $"The BREP data places its shape with a scale of {scale:G3}, past what Kerf can compute (made by composing scaling placements, as a large power or a product of tiny scales does), which would make the shape a point or fill all space. The data is refused as malformed.")));
+            }
+
+            if (scaled && uses > limits.MaxExpandedShapes)
+            {
+                // with the scale, which tells this refusal from any other past a limit (decision 2691)
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, FormattableString.Invariant(
+                        $"The BREP data places its shape with a scale of {scale:G}, which Kerf makes part of the geometry by a copy holding {uses} sub-shapes, each at every place the shape uses it, more than the limit of {limits.MaxExpandedShapes} (ReadLimits.MaxExpandedShapes). Data this small that needs so large a copy may be made to fill memory; a real shape this large can be read with a higher limit, or scaled after it is read unscaled."))
+                    .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes).WithValue("scale", scale));
+            }
+
+            if (ScaleBelow(inner) is { } below)
+            {
+                // A scale this near one may be a turn written short, and the words say so (decision 2698, review 2's N1): its
+                // table's entries within RigidTolerance of a turn were squared up as they were read, so it is a real scale
+                // or a turn whose columns' lengths stray together, which rounding seldom does
+                double off = Math.Abs(Math.Abs(below) - 1.0);
+                string message = off <= ShortTurn
+                    ? FormattableString.Invariant($"The BREP data places a shape inside it with a scale of {below:R}, {off:G3} from one, which Kerf doesn't take below the root, so the data is refused: scale its geometry instead. A scale this near one may also be a turn written to fewer than ten significant digits whose columns' lengths all stray from one by more than the {BrepReadBudget.RigidTolerance:G} Kerf squares up (OCCT writes fifteen digits); Kerf can't tell the two apart.")
+                    : double.IsFinite(below)
+                    ? FormattableString.Invariant($"The BREP data places a shape inside it with a scale of {below:G6}, which Kerf doesn't take: scale its geometry instead.")
+                    : "The BREP data places a shape inside it with a scale past what a number holds (made by composing scaling placements, as a large power or a product of tiny scales does), which Kerf doesn't take, and which no geometry could.";
+                Diagnostic refused = Diagnostic.Error(ExchangeTree.Malformed, message);
+                // a value is a finite number: a scale that isn't is said in the words alone
+                return Result<Shape>.Failure(double.IsFinite(below) ? refused.WithValue("scale", below) : refused);
+            }
+
+            if (shape.Placement.IsIdentity)
+            {
+                return shape;
+            }
+
+            if (scaled)
+            {
+                try
+                {
+                    // Said, not silent (decision 2691): the shape read is the data's scaled, which a caller placing it
+                    // where it took the data to be rigid may not want
+                    Shape placed = global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+                    return Result<Shape>.Success(placed, [Diagnostic.Warning(RootScaled, FormattableString.Invariant(
+                            $"The BREP data places its shape with a scale of {scale:G}, which Kerf has made part of the geometry: the shape read is the data's shape scaled by it, as OCCT places it, at its root placement's turn and move without the scale. Kerf's operations don't take a scaled placement (a scale below the root is refused)."))
+                        .WithValue("scale", scale)]);
+                }
+                catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
+                {
+                    // A scale so large or small that the geometry can't take it, which threw (decision 2697)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant(
+                        $"The BREP data places its shape with a scale of {scale:G}, which Kerf couldn't make part of its geometry: its numbers would pass what the geometry can hold. A scale this far from one is likely damaged data.")));
+                }
+            }
+
+            return global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+        }
+        catch (ReadLimitExceededException e)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, e.Message)
+                .WithValue("count", e.Count).WithValue(DiagnosticValue.Limit, e.Limit));
+        }
+        catch (BrepDataRefusedException e)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Diagnostic refused = Diagnostic.Error(ExchangeTree.Malformed, e.Message).WithValue("placement", e.Placement);
+            if (e.Departure is { } departure && double.IsFinite(departure))
+            {
+                refused = refused.WithValue("departure", departure);
+            }
+
+            if (e.Power is { } power)
+            {
+                refused = refused.WithValue("power", power);
+            }
+
+            return Result<Shape>.Failure(refused);
+        }
+        catch (Exception e) when (e is not OperationCanceledException && Overflowed(e) is { } overflow)
+        {
+            // An item composed in the read's walks, its own or the engine's, to a power past what it holds (decision 2699)
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant(
+                    $"The BREP data's placements compose an item to the power {overflow.Power}, past the {int.MaxValue} either way that an item holds (as in OCCT, 32 bits): a datum meets itself, from one level of the shape to the next, so many times over that the power can't be held. OCCT would wrap it without a word, placing the shapes as the data doesn't say; no writer writes such data, so it is refused as malformed."))
+                .WithValue("power", overflow.Power));
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<Shape>.Failure(ExchangeTree.BadData(e, "BREP"));
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        if (shape.IsNull)
+        catch (Exception e) when (Diagnostic.IsKernelBug(e))
         {
-            return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The BREP data holds no shape."));
+            // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
+            // (decisions 2889, 2697)
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<Shape>.Failure(ExchangeTree.ReaderFault(e, "BREP"));
         }
-
-        // Kerf (unit 15E17, decision 2452): a shape's placement with a scale, which the kernel's operations don't hold
-        // under, is made part of the geometry where it is the root's own; anywhere below, the data is refused
-        Shape inner = shape.Located(new Placement());
-        if (HasScale(inner))
-        {
-            return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed,
-                "The BREP data places a shape inside it with a scale, which Kerf doesn't take: scale its geometry instead."));
-        }
-
-        return shape.Placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
     }
 
-    // Whether any shape in the shape is placed with a scale
-    private static bool HasScale(in Shape shape)
+    // A power past what an item holds, met where placements were composed, however the readers wrapped it
+    private static PowerOverflowException? Overflowed(Exception? e)
     {
-        foreach (ShapeType type in (ReadOnlySpan<ShapeType>)[ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid])
+        for (; e is not null; e = e.InnerException)
         {
-            for (var exp = new Explorer(shape, type); exp.More(); exp.Next())
+            if (PowerOverflowException.In(e) is { } overflow)
             {
-                if (Math.Abs(Math.Abs(exp.Current().Placement.Transformation.ScaleFactor) - 1.0) > 1e-14)
+                return overflow;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// <c>exchange.root-scaled</c>, a warning: the data places its shape with a uniform scale, which the read made part of
+    /// the geometry (decisions 2452, 2691). Its <c>scale</c> is the scale.
+    /// </summary>
+    public static DiagnosticCode RootScaled { get; } = new("exchange.root-scaled");
+
+    // What the readers said where OCCT writes to the console, for the failure's words (decision 2690)
+    private static string Said(BrepReadBudget budget) => budget.Notes.Count == 0
+        ? ""
+        : " Its reader said: " + string.Join("; ", budget.Notes.Select(n => "\"" + n.Trim() + "\"")) + ".";
+
+    // The scale of a placement within which a scale below the root may be a turn written short: a turn written to six
+    // digits strays by about 5e-7
+    private const double ShortTurn = 1e-6;
+
+    // The scale of the first shape in the shape placed with one, or null. Its explorers hear the cancellation, as does
+    // the loop over what they find, every 256 steps: a step may compose a placement of a thousand items (decision 2696)
+    private static double? ScaleBelow(in Shape shape)
+    {
+        int found = 0;
+        foreach (ShapeType type in ScaleTypes)
+        {
+            for (var exp = new Explorer(shape, type, ShapeType.Shape, hearCancel: true); exp.More(); exp.Next())
+            {
+                if ((++found & 0xFF) == 0)
                 {
-                    return true;
+                    Cancellation.ThrowIfRequested();
+                }
+
+                double scale = exp.Current().Placement.Transformation.ScaleFactor;
+                if (Math.Abs(Math.Abs(scale) - 1.0) > 1e-14)
+                {
+                    return scale;
                 }
             }
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>
@@ -99,10 +330,23 @@ public static class Brep
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
     public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits = null, CancellationToken cancellationToken = default)
+        => ReadAsync(stream, limits, null, cancellationToken);
+
+    /// <summary>
+    /// <see cref="Read(Stream, ReadLimits?, BrepBudget?, CancellationToken)"/> with its input read asynchronously, as the
+    /// other asynchronous form reads it: the budget is charged when the parse ends.
+    /// </summary>
+    /// <returns>The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="budget"/> is being charged by another read: not thrown, but the task faults with it.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
+    public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(stream);
         limits ??= ReadLimits.Default;
-        return MemorySpool.ReadThenAsync(stream, limits.MaxBytes, data => Read(data, limits, cancellationToken), cancellationToken);
+        return MemorySpool.ReadThenAsync(stream, limits.MaxBytes, data => Read(data, limits, budget, cancellationToken), cancellationToken);
     }
 
     /// <summary>
@@ -139,6 +383,13 @@ public static class Brep
         }
 
         options ??= BrepWriteOptions.Default;
+        // A mesh-only face is nothing but its triangles: written without them it would be a face of nothing, quietly
+        if (!options.WithTriangles && Kerf.Meshing.MeshParts.Of(shape).HasMesh)
+        {
+            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed,
+                "The shape holds a mesh (faces of triangles with no surface), which BREP written without triangles (BrepWriteOptions.WithTriangles false) would lose: write it with them, or make it a solid first (TriangleMesh.ToSolid, Operations.MeshToSolid)."));
+        }
+
         if (options.Binary)
         {
             BinTools.Write(shape, stream, options.WithTriangles, options.WithNormals, BinaryFormatVersion.FormatVersion_CURRENT);

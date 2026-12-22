@@ -7,16 +7,18 @@ using Kerf.Modeling;
 /// <summary>Selectors written as plain values, and found for a face, edge or vertex picked in a viewer.</summary>
 public class SelectorTests
 {
+    private static readonly Part Holed = new Box(20, 10, 4) - new Cylinder(2, 10);
+
     private static readonly Shape Part =
-        Ops.Fillet((new Box(20, 10, 4) - new Cylinder(2, 10)).Edges().GroupBy(Axis.Z).Last().Where(GeomType.Line), 1).Value;
+        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis.Z).Last().Where(GeomType.Line), 1).Value;
 
     [Fact]
     public void ASelectorIsTheSelectionItDescribes()
     {
         var selector = new Selector(ShapeType.Face, [new Selector.OfGeomType(GeomType.Plane), new Selector.GroupByAxis(Axis.Z, -1)]);
-        Assert.Equal(Part.Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last().Upcast().ToList(), selector.Apply(Part).ToList());
+        Assert.Equal(Part.Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last().Upcast().ToList(), selector.Apply(Part).Value.ToList());
         Assert.Equal("Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last()", selector.ToString());
-        Assert.Equal(Part.Faces().Where(GeomType.Plane).GroupBy(Axis.Z)[^1].Upcast().ToList(), selector.Apply(Part).ToList());
+        Assert.Equal(Part.Faces().Where(GeomType.Plane).GroupBy(Axis.Z)[^1].Upcast().ToList(), selector.Apply(Part).Value.ToList());
     }
 
     [Fact]
@@ -24,13 +26,13 @@ public class SelectorTests
     {
         var byX = Part.Faces().GroupBy(Axis.X);
         Selector Group(int index) => new(ShapeType.Face, [new Selector.GroupByAxis(Axis.X, index)]);
-        Assert.Equal(byX[2].Upcast().ToList(), Group(2).Apply(Part).ToList());
-        Assert.Equal(byX[byX.Count - 2].Upcast().ToList(), Group(-2).Apply(Part).ToList());
+        Assert.Equal(byX[2].Upcast().ToList(), Group(2).Apply(Part).Value.ToList());
+        Assert.Equal(byX[byX.Count - 2].Upcast().ToList(), Group(-2).Apply(Part).Value.ToList());
         Assert.Equal("Faces().GroupBy(Axis.X)[2]", Group(2).ToString());
         Assert.Equal("Faces().GroupBy(Axis.X)[^2]", Group(-2).ToString());
         Assert.Equal("Faces().GroupBy(Axis.X).First()", Group(0).ToString());
         // Past the groups of a changed model: nothing
-        Assert.Empty(Group(99).Apply(Part));
+        Assert.Empty(Group(99).Apply(Part).Value);
     }
 
     [Fact]
@@ -63,7 +65,7 @@ public class SelectorTests
         Assert.Equal(Make().GetHashCode(), Make().GetHashCode());
         Assert.NotEqual(Make(), new Selector(ShapeType.Edge, [new Selector.ParallelTo(Axis.Z)]));
         Assert.Equal("Edges().ParallelTo(Axis.Z).GroupBy(ShapeKey.Length).First()", Make().ToString());
-        Assert.Equal(Part.Edges().ParallelTo(Axis.Z).GroupBy(ShapeKey.Length).First().Upcast().ToList(), Make().Apply(Part).ToList());
+        Assert.Equal(Part.Edges().ParallelTo(Axis.Z).GroupBy(ShapeKey.Length).First().Upcast().ToList(), Make().Apply(Part).Value.ToList());
         Assert.Throws<ArgumentException>(() => new Selector(ShapeType.Solid, []));
     }
 
@@ -77,7 +79,7 @@ public class SelectorTests
             Assert.NotEmpty(found);
             foreach (var selector in found)
             {
-                var picked = Assert.Single(selector.Apply(Part));
+                var picked = Assert.Single(selector.Apply(Part).Value);
                 Assert.True(picked.IsSame(face), $"{selector} picks another face");
             }
         }
@@ -88,9 +90,9 @@ public class SelectorTests
     {
         var box = new Box(3, 2, 1);
         foreach (var edge in box.Edges())
-            Assert.True(Assert.Single(Selector.For(box, edge, count: 1)[0].Apply(box)).IsSame(edge));
+            Assert.True(Assert.Single(Selector.For(box, edge, count: 1)[0].Apply(box).Value).IsSame(edge));
         foreach (var vertex in box.Vertices())
-            Assert.True(Assert.Single(Selector.For(box, vertex, count: 1)[0].Apply(box)).IsSame(vertex));
+            Assert.True(Assert.Single(Selector.For(box, vertex, count: 1)[0].Apply(box).Value).IsSame(vertex));
     }
 
     [Fact]
@@ -113,7 +115,7 @@ public class SelectorTests
         var hole = Part.Faces().Where(GeomType.Cylinder).WithValue(ShapeKey.Radius, 2).Single();
         var found = Selector.For(Part, hole);
         Assert.NotEmpty(found);
-        Assert.All(found, s => Assert.True(Assert.Single(s.Apply(Part)).IsSame(hole)));
+        Assert.All(found, s => Assert.True(Assert.Single(s.Apply(Part).Value).IsSame(hole)));
     }
 
     [Fact]
@@ -122,8 +124,9 @@ public class SelectorTests
         // Found on one model, applied to a bigger one, it picks the corresponding face
         var top = Part.Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last().Single();
         var selector = Selector.For(Part, top)[0];
-        var bigger = Ops.Fillet((new Box(30, 15, 6) - new Cylinder(3, 10)).Edges().GroupBy(Axis.Z).Last().Where(GeomType.Line), 1).Value;
-        var picked = Assert.Single(selector.Apply(bigger));
+        Part biggerHoled = new Box(30, 15, 6) - new Cylinder(3, 10);
+        var bigger = Ops.Fillet(biggerHoled, biggerHoled.Edges().GroupBy(Axis.Z).Last().Where(GeomType.Line), 1).Value;
+        var picked = Assert.Single(selector.Apply(bigger).Value);
         Assert.Equal(3, picked.Center().Z, 6);
     }
 
@@ -165,7 +168,7 @@ public class SelectorTests
         var wanted = picked.ToHashSet(ShapeComparer.Same);
         foreach (var selector in found)
         {
-            var result = selector.Apply(shape);
+            var result = selector.Apply(shape).Value;
             Assert.True(result.Count == wanted.Count && wanted.SetEquals(result), $"{selector} picks something else");
         }
     }

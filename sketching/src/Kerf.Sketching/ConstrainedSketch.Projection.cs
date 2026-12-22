@@ -103,12 +103,14 @@ public sealed partial class ConstrainedSketch
     /// bit on any platform, where projecting again uses Kerf.Modeling's geometry, which may differ in the last bits
     /// (sketching/docs/determinism.md): <c>Line("edge", start, end).Reference("edge")</c> is the projected line.
     /// </summary>
-    /// <exception cref="ArgumentException">No entity has that id.</exception>
+    /// <exception cref="ArgumentException">No entity has that id, or it is a copy (<see cref="Translated"/> and its kin).</exception>
     public ConstrainedSketch Reference(string id)
     {
         var entity = ResolveEntity(id, nameof(id));
         if (entity.IsReference)
             return this;
+        if (CopiedBy(id) is { } holder)
+            throw new ArgumentException($"'{id}' is a copy, held by '{holder.Id}'; a copy can't also be fixed as reference geometry.", nameof(id));
         var reference = entity.AsReference(null);
         return new(Plane, Entities.Replace(entity, reference), Constraints, _entityById.SetItem(id, reference), _constraintById);
     }

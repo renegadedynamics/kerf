@@ -228,7 +228,7 @@ with no native code, and calls its types directly (unit 10B).
   (`TopoDS_Builder.MakeCompound`, `MakeShell`, `MakeSolid`).
 - **Meshing** is the kernel's `Mesher`, which meshes in a working overlay and never writes a shape (decision 1349,
   question 59); a shape no longer carries a mesh, so `Meshed` went in 10M1. A mesh read (STL, glTF) keeps the shape read,
-  faces holding only triangles (`ShapeMesh.TriangulatedShape`), which `ImportStl` returns as build123d's does.
+  faces holding only triangles (`ShapeMesh.TriangulatedShape`), which `ImportStl` returns, in a `Sketch`, as build123d's does.
 - **The kernel's public API alone** (unit 10M1). `src/Kerf.Modeling` uses no engine type (`Kerf.Engine.*`, `Occt`): it
   calls the kernel's public operations (`Kerf.Construction`, `Kerf.Booleans`, `Kerf.Healing`, `Kerf.Measurement`,
   `Kerf.Exchange`, `Kerf.Meshing`, `Kerf.Geometry`…), and the kernel gives it no `InternalsVisibleTo`. Where an
@@ -264,9 +264,9 @@ build123d's `importers.py` and `exporters3d.py` are `Importers` and `Exporters3D
 - **Streams first.** Each function reads or writes a `Stream`; the file forms open the file and call it. Bento does its
   own file access and hands over bytes (bento-integration.md, section 7). An export is made in memory and written
   only when whole, so a failure leaves no partial file.
-- **Hostile input.** `ImportLimits` (bytes, STEP records, nesting depth, triangles, glTF nodes; generous defaults)
-  is passed to the readers, which stop with an error rather than allocate past it. Each importer returns a
-  `Result<T>` (unit 10M3): data past a limit, or that isn't the format, is a failure with the exchange's diagnostic
+- **Hostile input.** `ImportLimits` (bytes, STEP records, nesting depth, triangles, glTF nodes; generous defaults),
+  in an `ImportOptions` with the cancellation token after it, is passed to the readers, which stop with an error
+  rather than allocate past it. Each importer returns a `Result<ModelShape>` (unit 10M3; one type since 0.10): data past a limit, or that isn't the format, is a failure with the exchange's diagnostic
   (`exchange.failed`, `exchange.malformed`, `exchange.limit-exceeded`, `exchange.external-references`). A missing file
   still throws `FileNotFoundException`.
 - **Exports return results too** (unit 10P2), with an options record each (`StepExportOptions`, `StlExportOptions`,
@@ -342,17 +342,23 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
   caller should expect returns a `Result<T>` whose failure's diagnostics carry codes: the kernel's
   (`boolean.self-interfering-shape`), or the layer's own (`ModelingDiagnostics`: `modeling.fillet-failed`,
   `chamfer-failed`, `offset-failed`, `loft-failed`, `thicken-failed`, `draft-failed`, `spline-failed`) followed by the
-  kernel's that led to it. They are `Operations`' `Fillet`, `Chamfer`, `Extrude`, `Loft`, `Revolve`, `Sweep`, `Offset`,
-  `Thicken` and `Draft`, the algebra's `Add`, `Subtract` and `Common`, and the importers. A chain of them reads as a
+  kernel's that led to it. They are every operation in `Operations` that can fail (`Fillet`, `Chamfer`, `Extrude`, `Loft`,
+  `Revolve`, `Sweep`, `Offset`, `Hollow`, `Thicken`, `Draft`, `Split`, `Project`, `MakeFace`, `MakeHull`, `FullRound`,
+  `Section`, `Trace`, the objects' `Make…` twins; the pure computations on a valid shape, `Mirror`, `Scale`,
+  `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`, return the value), the algebra's `Add`, `Subtract` and `Common`, a `Selector`'s `Apply`, `MaxFillet` and `MaxChamfer`,
+  `Measure`, and the importers. A chain of them reads as a
   LINQ query (`from … in … select …`) or with `Bind` and `Map`; `Match` turns the result into one value either way, as
   a cell needs. Misuse throws .NET's argument exceptions (a null operand: `ArgumentNullException`), and reading a
   failure's `Value` is misuse too (`InvalidOperationException`). Messages are .NET sentences: no snake_case names,
   `None` or builder names.
-- **The shorthands.** The operators (`+ - &`), the objects' constructors (`new Box(…)`) and the topological shapes' own
-  methods (`solid.Fillet(…)`, `Solid.Sweep(…)`, `Face.MakeSurface(…)`) can't return a result (a constructor, an
-  operator that must chain) or are the layer's lower level. They return the value, and a failure throws
-  `InvalidOperationException` with the same message as the result's first error, the kernel's failure inside: they are
-  for inputs known to work, as `plate -= holes` is. Kerf has no exception type of its own.
+- **The shorthands.** The operators (`+ - &`), the objects' constructors (`new Box(…)`), the properties (`Volume`,
+  `Area`) and the topological shapes' own methods (`solid.Fillet(…)`, `Solid.Sweep(…)`, `Face.MakeSurface(…)`,
+  `part.Hollow(…)`) can't return a result (a constructor, an operator that must chain, a property) or are the layer's
+  lower level. Each is a documented shorthand of a member that returns a result, and throws exactly one type for its
+  failure, `ModelingException` (an `InvalidOperationException`), carrying that result's diagnostics and, where one was
+  made, its invalid shape (`TryGetInvalid`): they are for inputs known to work, as `plate -= holes` is. A query that may
+  have no answer for a shape's kind is `T?` (an edge's `Radius`, `Center(CenterOf)`) and never throws (batch A1 of the
+  0.10 API review, which settled this as design-rules section 5 states it).
 - **No `Mode`, no tuples.** Objects take no `Mode`; the tuple conversions (`(1, 2, 3)` to a point, a `Rotation`,
   an `Alignment`, a `Tangent`) went, for constructors: `new Point3D(1, 2, 3)`, `new Alignment(Align.Min, Align.Max)`,
   `new Tangent(edge, Tangency.Enclosing)`. The implicit conversions that aren't tuples stay (an `Align` to an

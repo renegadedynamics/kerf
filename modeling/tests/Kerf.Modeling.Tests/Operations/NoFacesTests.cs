@@ -77,7 +77,7 @@ public class NoFacesTests
     {
         // Swarf's example threw ArgumentException "Invalid object dimension"
         var mixed = Mixed();
-        var r = Fillet(mixed.Vertices(), 1);
+        var r = Fillet(mixed, mixed.Vertices(), 1);
         Assert.Equal(ModelingDiagnostics.MixedDimensions, r.Error!.Code);
         Assert.Equal("Can't fillet a shape that mixes 1 face with 1 vertex: a fillet works on shapes of one dimension. Fillet the faces on their own.",
                      r.Error.Message);
@@ -85,7 +85,7 @@ public class NoFacesTests
         Assert.Equal(ModelingDiagnostics.MixedDimensions, Chamfer(mixed, mixed.Vertices(), 1).Error!.Code);
         // The faces on their own fillet as before
         var faces = new Sketch(mixed.Faces());
-        Assert.True(Fillet(faces.Vertices(), 1).IsSuccess);
+        Assert.True(Fillet(faces, faces.Vertices(), 1).IsSuccess);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class NoFacesTests
     [Fact]
     public void A_fillet_or_chamfer_of_points_alone_fails()
     {
-        NoFaces(Fillet(s_points.Vertices(), 1), "There's nothing to fillet: no faces or curves were given, only 1 vertex.");
-        NoFaces(Chamfer(s_points.Vertices(), 1), "There's nothing to chamfer: no faces or curves were given, only 1 vertex.");
+        NoFaces(Fillet(s_points, s_points.Vertices(), 1), "There's nothing to fillet: no faces or curves were given, only 1 vertex.");
+        NoFaces(Chamfer(s_points, s_points.Vertices(), 1), "There's nothing to chamfer: no faces or curves were given, only 1 vertex.");
     }
 }

@@ -510,8 +510,11 @@ internal sealed class TangentialDeflection
                         l2 = v2.Modulus();
                         if (l2 > lTol)
                         {
-                            double angle = v2.CrossMagnitude(v1) / (l1 * l2);
-                            isLine = (angle < aTol);
+                            // Kerf: upstream's 4dbfdcc448 (#1741): a small angle doesn't bound the linear deflection
+                            // on a long chord (a bent degree-1 B-spline was one chord, far past its deflection).
+                            double crossMagnitude = v2.CrossMagnitude(v1);
+                            double angle = crossMagnitude / (l1 * l2);
+                            isLine = angle < aTol && crossMagnitude / l1 <= _curvatureDeflection;
                         }
                     }
                 }
@@ -1146,8 +1149,11 @@ internal sealed class TangentialDeflection
                         l2 = v2.Modulus();
                         if (l2 > lTol)
                         {
-                            double angle = v2.CrossMagnitude(v1) / (l1 * l2);
-                            isLine = (angle < aTol);
+                            // Kerf: upstream's 4dbfdcc448 (#1741): a small angle doesn't bound the linear deflection
+                            // on a long chord (a bent degree-1 B-spline was one chord, far past its deflection).
+                            double crossMagnitude = v2.CrossMagnitude(v1);
+                            double angle = crossMagnitude / (l1 * l2);
+                            isLine = angle < aTol && crossMagnitude / l1 <= _curvatureDeflection;
                         }
                     }
                 }

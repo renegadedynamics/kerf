@@ -25,23 +25,23 @@ internal static class InfiniteHelpers
         if (dir.IsParallel(Constants.DX(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.X > 0.0)
-                box.OpenXmin();
+                box.Open(BoxSides.XMin, BoxOpening.Unbounded);
             else
-                box.OpenXmax();
+                box.Open(BoxSides.XMax, BoxOpening.Unbounded);
         }
         else if (dir.IsParallel(Constants.DY(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.Y > 0.0)
-                box.OpenYmin();
+                box.Open(BoxSides.YMin, BoxOpening.Unbounded);
             else
-                box.OpenYmax();
+                box.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
         else if (dir.IsParallel(Constants.DZ(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.Z > 0.0)
-                box.OpenZmin();
+                box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             else
-                box.OpenZmax();
+                box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
         else
         {
@@ -57,23 +57,23 @@ internal static class InfiniteHelpers
         if (dir.IsParallel(Constants.DX(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.X > 0.0)
-                box.OpenXmax();
+                box.Open(BoxSides.XMax, BoxOpening.Unbounded);
             else
-                box.OpenXmin();
+                box.Open(BoxSides.XMin, BoxOpening.Unbounded);
         }
         else if (dir.IsParallel(Constants.DY(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.Y > 0.0)
-                box.OpenYmax();
+                box.Open(BoxSides.YMax, BoxOpening.Unbounded);
             else
-                box.OpenYmin();
+                box.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
         else if (dir.IsParallel(Constants.DZ(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.Z > 0.0)
-                box.OpenZmax();
+                box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             else
-                box.OpenZmin();
+                box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
         }
         else
         {
@@ -89,16 +89,16 @@ internal static class InfiniteHelpers
     /// </summary>
     internal static void OpenAlong(in Xyz v, ref Box box)
     {
-        if (v.X() > 0.0) box.OpenXmax(); else if (v.X() < 0.0) box.OpenXmin();
-        if (v.Y() > 0.0) box.OpenYmax(); else if (v.Y() < 0.0) box.OpenYmin();
-        if (v.Z() > 0.0) box.OpenZmax(); else if (v.Z() < 0.0) box.OpenZmin();
+        if (v.X() > 0.0) box.Open(BoxSides.XMax, BoxOpening.Unbounded); else if (v.X() < 0.0) box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+        if (v.Y() > 0.0) box.Open(BoxSides.YMax, BoxOpening.Unbounded); else if (v.Y() < 0.0) box.Open(BoxSides.YMin, BoxOpening.Unbounded);
+        if (v.Z() > 0.0) box.Open(BoxSides.ZMax, BoxOpening.Unbounded); else if (v.Z() < 0.0) box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
     }
 
     /// <inheritdoc cref="OpenAlong(in Xyz, ref Box)"/>
     internal static void OpenAlong(in Xy v, ref Box2d box)
     {
-        if (v.X() > 0.0) box.OpenXmax(); else if (v.X() < 0.0) box.OpenXmin();
-        if (v.Y() > 0.0) box.OpenYmax(); else if (v.Y() < 0.0) box.OpenYmin();
+        if (v.X() > 0.0) box.Open(BoxSides.XMax, BoxOpening.Unbounded); else if (v.X() < 0.0) box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+        if (v.Y() > 0.0) box.Open(BoxSides.YMax, BoxOpening.Unbounded); else if (v.Y() < 0.0) box.Open(BoxSides.YMin, BoxOpening.Unbounded);
     }
 
     /// <summary>
@@ -117,27 +117,27 @@ internal static class InfiniteHelpers
     {
         if (dir.IsParallel(Constants.DX(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            box.OpenXmax();
-            box.OpenXmin();
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
         }
         else if (dir.IsParallel(Constants.DY(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            box.OpenYmax();
-            box.OpenYmin();
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
         else if (dir.IsParallel(Constants.DZ(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            box.OpenZmax();
-            box.OpenZmin();
+            box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
         }
         else
         {
-            box.OpenXmin();
-            box.OpenYmin();
-            box.OpenZmin();
-            box.OpenXmax();
-            box.OpenYmax();
-            box.OpenZmax();
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
     }
 
@@ -150,16 +150,16 @@ internal static class InfiniteHelpers
         if (dir.IsParallel(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.X > 0.0)
-                box.OpenXmin();
+                box.Open(BoxSides.XMin, BoxOpening.Unbounded);
             else
-                box.OpenXmax();
+                box.Open(BoxSides.XMax, BoxOpening.Unbounded);
         }
         else if (dir.IsParallel(Constants.DY2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.Y > 0.0)
-                box.OpenYmin();
+                box.Open(BoxSides.YMin, BoxOpening.Unbounded);
             else
-                box.OpenYmax();
+                box.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
         else
         {
@@ -173,16 +173,16 @@ internal static class InfiniteHelpers
         if (dir.IsParallel(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.X > 0.0)
-                box.OpenXmax();
+                box.Open(BoxSides.XMax, BoxOpening.Unbounded);
             else
-                box.OpenXmin();
+                box.Open(BoxSides.XMin, BoxOpening.Unbounded);
         }
         else if (dir.IsParallel(Constants.DY2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (dir.Y > 0.0)
-                box.OpenYmax();
+                box.Open(BoxSides.YMax, BoxOpening.Unbounded);
             else
-                box.OpenYmin();
+                box.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
         else
         {
@@ -195,20 +195,20 @@ internal static class InfiniteHelpers
     {
         if (dir.IsParallel(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            box.OpenXmax();
-            box.OpenXmin();
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
         }
         else if (dir.IsParallel(Constants.DY2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            box.OpenYmax();
-            box.OpenYmin();
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
         else
         {
-            box.OpenXmin();
-            box.OpenYmin();
-            box.OpenXmax();
-            box.OpenYmax();
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
     }
 }

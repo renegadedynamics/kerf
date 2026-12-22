@@ -29,100 +29,205 @@ public static partial class Operations
     // ---- full_round ----
 
     /// <summary>
-    /// The face an edge was taken from, with the edge replaced by the arc of the largest empty circle that fits in the
-    /// face between the edge and its two neighbours: the end of the face rounded off (or, with <paramref name="invert"/>,
-    /// hollowed out).
+    /// The face an edge was taken from, with the edge replaced by an arc of the circle that touches the edge and both its
+    /// neighbours from inside the face: the end of the face rounded off (or, with <paramref name="invert"/>, hollowed out).
+    /// The circle is exact (decision 2749): for lines and circular arcs it is found in closed form (for three lines, the
+    /// incentre or an excentre of the triangle they make), for other curves by Newton's method, and it is checked against
+    /// the edges before it is used. Each edge's inner side is the face's; where more than one circle touches all three
+    /// within their extents, the largest is taken. The neighbours are cut back to where the circle touches them; one it
+    /// touches within the modelling tolerance of its far end is replaced by the arc whole, the arc ending at that vertex.
+    /// The face made is checked before it is given: valid, within the original (and, hollowed, outside the circle), the arc
+    /// touching each cut-back neighbour. The parent's other faces are kept as they are.
     /// </summary>
     /// <param name="edge">The edge to replace, taken from a face or sketch.</param>
     /// <param name="parent">The shape the edge is an edge of, which is rebuilt.</param>
-    /// <param name="invert">Make the arc concave instead of convex.</param>
+    /// <param name="invert">Make the arc concave instead of convex: the other way round the same circle.</param>
     /// <param name="voronoiPointCount">
-    /// The number of points along each edge used to find the Voronoi vertices, the candidates for the centre of the
-    /// largest empty circle.
+    /// The number of points along each edge used to find the Voronoi vertices, build123d's estimate of the circle, which
+    /// is used only as the start for Newton's method where an edge is neither a line nor a circular arc. The circle found
+    /// doesn't depend on it.
     /// </param>
-    /// <exception cref="ArgumentException">The edge wasn't taken from a shape, or the geometry is unsuitable.</exception>
-    public static Sketch FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100)
+    /// <returns>
+    /// The face rounded, or a failure, <see cref="ModelingDiagnostics.NoSolution"/>, where the geometry takes no full round,
+    /// saying why: the edge hasn't a neighbour at each end; the face isn't flat; no circle touches the three from inside
+    /// the face; the circle touches an edge's curve beyond the edge's end (a neighbour too short, or the neighbours opening
+    /// away from each other, or a corner turning back; a curve's end it passes through at an angle doesn't count as
+    /// touched); its arc crosses another edge of the face; it lies outside the face (or the hollow would be deeper than
+    /// the face); the round would cut away a hole; or the face made fails its check. Where several circles fail, the
+    /// reason given is the one of the circle that came nearest.
+    /// </returns>
+    /// <exception cref="ArgumentException">The edge wasn't taken from a shape.</exception>
+    public static Result<Sketch> FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100) =>
+        Failures.Try(() => FullRoundOrThrow(edge, parent, invert, voronoiPointCount));
+
+    private static Sketch FullRoundOrThrow(Edge edge, Shape parent, bool invert, int voronoiPointCount)
     {
         // Phase 5: in builder mode the result is combined with mode (replacing the builder's sketch by default)
+        // Note: full_round could be enhanced to handle the case of a face composed of two edges.
+        // The misuse check: an edge or parent that is empty throws
+        _ = OneD.ConnectedEdges(edge, parent);
 
-        // Generate a set of evenly spaced points along the given edge and the edges connected to it and use them to
-        // generate the Voronoi vertices as possible locations for the center of the largest empty circle. Note:
-        // full_round could be enhanced to handle the case of a face composed of two edges.
-        var connectedEdges = OneD.ConnectedEdges(edge, parent);
-        if (connectedEdges.Count != 2)
-            throw new ArgumentException("Invalid geometry - 3 or more edges required");
+        // The face holding the edge, and the three edges as the face holds them, as their direction there tells which
+        // side the face is on. The neighbours are the face's own: an edge of another face meeting at a corner isn't one
+        var holding = parent.Faces().Select(f => (Face: f, Own: TopoUtil.FindSame(edge, f.Edges().Select(e => (Shape)e))))
+            .Where(h => h.Own is not null).ToList();
+        if (holding.Count == 0)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, "A full round is made in a face, and this edge isn't on one of the shape's faces.", shapes: edge);
+        if (holding.Count > 1)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A full round is made in one face, and this edge is shared by {holding.Count} of the shape's faces.", shapes: edge);
+        Face? face = holding[0].Face;
+        var middle = (Edge)holding[0].Own!.Value;
+        var neighbours = OneD.ConnectedEdges(middle, face.Value).ToList();
+        if (neighbours.Count != 2)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A full round replaces an edge between two neighbours in its face, and this one has {neighbours.Count}: the face needs 3 or more edges.",
+                shapes: edge);
 
-        List<Edge> edgeGroup = [edge, .. connectedEdges];
-        var fractions = Enumerable.Range(0, voronoiPointCount + 1).Select(i => i / (double)voronoiPointCount).ToList();
-        var voronoiEdgePoints = edgeGroup.SelectMany(e => e.Positions(fractions)).ToList();
-        var voronoiVertices = VoronoiVertices(voronoiEdgePoints.Select(p => (p.X, p.Y)).ToList())
-            .Select(v => new Point3D(v.X, v.Y, 0)).ToList();
-
-        // Refine the largest empty circle center estimate by averaging the best three candidates. The minimum distance
-        // between the edges and this center is the circle radius.
-        var bestThree = new List<(double Difference, int Index)>
+        FullRoundCircle.Found? found = null;
+        try
         {
-            (double.PositiveInfinity, 0), (double.PositiveInfinity, 0), (double.PositiveInfinity, 0),
-        };
-        for (int i = 0; i < voronoiVertices.Count; i++)
+            var circle = FullRoundCircle.Find(face.Value, middle, neighbours[0], neighbours[1], invert, voronoiPointCount);
+            found = circle;
+            var rounded = RebuildRounded(face.Value, middle, neighbours, circle, invert);
+            Face[] others = [.. parent.Faces().Where(f => !f.IsSame(face.Value))];
+            return new Sketch([rounded, .. others]);
+        }
+        catch (Exception e) when (e is not OperationCanceledException && !(e is ModelingException m && m.Diagnostics.Any(d => d.Code == ModelingDiagnostics.NoSolution)))
         {
-            var distances = edgeGroup.Select(e => e.DistanceTo(voronoiVertices[i])).ToList();
-            var avgDistance = distances.Sum() / 3;
-            var difference = distances.Max(d => Math.Abs(d - avgDistance));
+            // The kernel's own words (a wire that doesn't close, a face its fixing couldn't make valid) say nothing a
+            // maker can act on: the round is refused in the operation's words, the kernel's failure kept as the cause
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                found is not { } built
+                    ? "The full round's circle couldn't be worked out from these edges: there is no full round here."
+                    : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The full round (radius {built.Radius:G9}) couldn't be built into a valid face from the cut-back edges and its arc{ShortPiece(built)}."),
+                inner: e, shapes: edge);
+        }
+    }
 
-            // Prefer vertices with minimal difference
-            if (difference < bestThree[^1].Difference)
+    /// <summary>
+    /// The face with the edge replaced by the round's arc and its neighbours cut back, checked: a hole the round would cut
+    /// away, a face that isn't valid or that reaches outside the original (or, hollowed, into the circle) is refused.
+    /// </summary>
+    private static Face RebuildRounded(Face face, Edge middle, IReadOnlyList<Edge> neighbours, FullRoundCircle.Found circle, bool invert)
+    {
+        // The wire holding the edge, its edges in order with the edge and its neighbours replaced; a neighbour the arc
+        // reaches the far end of is replaced by it whole
+        var wires = face.Wires();
+        var own = wires.Single(w => w.Edges().Any(e => e.IsSame(middle)));
+        var replaced = new List<Edge>();
+        foreach (var e in own.Edges())
+        {
+            if (e.IsSame(middle))
+                replaced.Add(circle.Arc);
+            else if (circle.Kept.Select(k => (k.Original, k.Trimmed)).Where(k => k.Original.IsSame(e)).ToList() is [var kept])
             {
-                bestThree[^1] = (difference, i);
-                bestThree = [.. bestThree.OrderBy(b => b.Difference)];
+                if (kept.Trimmed is { } trimmed)
+                    replaced.Add(trimmed);
             }
+            else
+                replaced.Add(e);
         }
+        var combined = Wire.Combine(replaced);
+        if (combined.Count != 1)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, "The full round's arc and the cut-back edges don't join into one closed wire.", shapes: middle);
+        var newWire = combined[0];
+        bool outer = own.IsSame(face.OuterWire());
+        var holes = face.InnerWires().Where(w => !w.IsSame(own)).ToList();
 
-        // Refine by averaging the best three
-        var voronoiCircleCenter = (bestThree.Aggregate(Vector3D.Zero, (sum, b) => sum + voronoiVertices[b.Index].ToVector()) * (1.0 / 3)).ToPoint();
+        // A hole the round (or the hollow) takes in would be cut away with it: refused, as the round can't keep it. Rounding
+        // the outer wire, every other hole must stay inside it; rounding a hole's wire, every other hole must stay outside
+        // the hole it becomes
+        var bounded = Face.Make(newWire);
+        foreach (var hole in holes)
+            if (bounded.IsInside(hole.Edges()[0].PositionAt(0.5)) != outer)
+                throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                    $"The full round would cut away a hole of the face: the hole lies in the part {(invert ? "the hollow scoops out" : "the round cuts off")}.",
+                    shapes: hole);
+        var pending = outer ? Face.Make(newWire, holes) : Face.Make(face.OuterWire(), [.. holes, newWire]);
 
-        // Determine where the connected edges intersect with the largest empty circle
-        var connectedEdgesEndPoints = connectedEdges.Select(e => e.DistanceToWithClosestPoints(voronoiCircleCenter).OnThis).ToList();
+        // Flip the face to match the original
+        if (!face.NormalAt().IsNear(pending.NormalAt()))
+            pending = (Face)(-pending);
+        CheckRounded(face, pending, circle, invert, middle);
+        return pending;
+    }
 
-        // Determine where the target edge intersects with the largest empty circle
-        var middleEdgeArcPoint = edge.DistanceToWithClosestPoints(voronoiCircleCenter).OnThis;
+    /// <summary>
+    /// The result itself checked before it is given: valid, not empty, within the original face (and, hollowed, outside
+    /// the circle), and the arc meeting each cut-back neighbour with one tangent.
+    /// </summary>
+    // Whether the arc and a neighbour (cut back, or whole where the arc ends at its far vertex) meet at an end of the
+    // arc with one tangent: the angle within the modelling tolerance over the arc's radius, what moving the arc's end by
+    // the tolerance turns it by. The size of the cross product is the sine of the angle, which is as small for tangents
+    // pointing opposite ways, so the way the arc leaves its end is checked too: along the neighbour towards the corner it
+    // shares with the edge rounded, where the round takes the corner's place, and away from it hollowed, where the arc
+    // turns back along the neighbour at a cusp. The other way round it would double back on the neighbour, or bulge
+    // where it should hollow, with every tangent line right
+    internal static bool TouchesAtEnd(Edge arc, Edge neighbour, Point3D corner, bool invert)
+    {
+        var end = new[] { arc.PositionAt(0), arc.PositionAt(1) }.MinBy(p => neighbour.DistanceTo(p));
+        if (neighbour.DistanceTo(end) > Constants.Tolerance)
+            return false;
+        var along = neighbour.TangentAt(end);
+        double angle = arc.TangentAt(end).Crossed(along).Magnitude;
+        if (angle > 2 * Constants.Tolerance / arc.Radius!.Value + 1e-12)
+            return false;
+        bool atStart = arc.PositionAt(0).DistanceTo(end) <= arc.PositionAt(1).DistanceTo(end);
+        var leaving = atStart ? arc.TangentAt(0) : -arc.TangentAt(1);
+        // The neighbour's tangent runs from its start to its end: towards the corner where the corner is its start
+        bool cornerAtStart = neighbour.PositionAt(0).DistanceTo(corner) <= neighbour.PositionAt(1).DistanceTo(corner);
+        var towardsCorner = cornerAtStart ? -along : along;
+        double dot = leaving.Dot(towardsCorner);
+        return invert ? dot < 0 : dot > 0;
+    }
 
-        // Trim the connected edges to allow room for the circular feature
-        var origin = (connectedEdgesEndPoints.Aggregate(Vector3D.Zero, (sum, p) => sum + p.ToVector()) / 2).ToPoint();
-        var xDir = (connectedEdgesEndPoints[1] - connectedEdgesEndPoints[0]).Normalized();
-        var toArcVec = origin - middleEdgeArcPoint;
-        // Project `to_arc_vec` onto the plane perpendicular to `x_dir`
-        var zDir = (toArcVec - xDir * toArcVec.Dot(xDir)).Normalized();
+    // Where a neighbour's piece left beyond the round is short, the likely reason a face couldn't be made with it, as words
+    // for the refusal: the kernel resolves a parameter to about 1e-9, and a piece spanning little more may still defeat
+    // the face's fixing
+    private static string ShortPiece(FullRoundCircle.Found circle)
+    {
+        var shortest = circle.Kept.Where(k => k.Trimmed is not null)
+            .Select(k => (k.Trimmed!.Value.Length, Span: Math.Abs(k.Trimmed!.Value.ParamAt(1) - k.Trimmed!.Value.ParamAt(0))))
+            .Where(k => k.Span < 1e-7).OrderBy(k => k.Span).ToList();
+        return shortest.Count == 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $": the piece of a neighbour left beyond the round, {shortest[0].Length:G3} long (spanning {shortest[0].Span:G3} of its curve's parameter), is too short for the kernel to keep in a face");
+    }
 
-        var splitPlane = new Plane(origin, xDir, zDir);
-        var trimmedConnectedEdges = new List<Edge>();
-        foreach (var connected in connectedEdges)
-        {
-            var trimmed = connected.Split(splitPlane);
-            if (trimmed.Count == 0)
-                throw new ArgumentException("Invalid geometry to create the end arc");
-            trimmedConnectedEdges.Add((Edge)trimmed[0]);
-        }
+    // Whether the rounded face lies within the original: its boundary does, each edge at 65 points within ten times the
+    // tolerance of the original face (the holes are the original's, and those the round would cut away are refused before).
+    // A backstop behind the exact checks before it, the arc clear of the face's other edges and the holes kept: on its own
+    // it would miss a crossing less than ten times the tolerance deep, or one between its points.
+    // A boolean subtraction of the two, which this was, is noise at large radii: with sides of radius 1e6 and pieces
+    // spanning 1.01e-9 and 1.02e-9 of them, and of radius 1e5 and 1.3e-9, it gave the whole face as outside (decision
+    // 2749, round 6)
+    private static bool BoundaryWithin(Face rounded, Face original) =>
+        rounded.Edges().All(e => Enumerable.Range(0, 65).All(i => original.IsInside(e.PositionAt(i / 64.0), 10 * Constants.Tolerance)));
 
-        // Flip the middle point if the user wants the concave solution
-        if (invert)
-            middleEdgeArcPoint = (voronoiCircleCenter.ToVector() * 2 - middleEdgeArcPoint.ToVector()).ToPoint();
-
-        // Generate the new circular edge
-        var newArc = Edge.MakeThreePointArc(connectedEdgesEndPoints[0], middleEdgeArcPoint, connectedEdgesEndPoints[1]);
-
-        // Recover other edges
-        var otherEdges = parent.Edges().Except(OneD.ConnectedEdges(edge, parent)).Except([edge]);
-
-        // Rebuild the face. Note that the longest wire must be the perimeter and others holes
-        var faceWires = Wire.Combine([.. trimmedConnectedEdges, newArc, .. otherEdges]).OrderByDescending(ShapeKey.Length);
-        var pendingFace = Face.Make(faceWires[0], faceWires.Skip(1));
-
-        // Flip the face to match the original parent
-        if (!parent.Faces()[0].NormalAt().IsNear(pendingFace.NormalAt()))
-            pendingFace = (Face)(-pendingFace);
-
-        return new Sketch([pendingFace]);
+    private static void CheckRounded(Face original, Face rounded, FullRoundCircle.Found circle, bool invert, Edge middle)
+    {
+        string? why = null;
+        double slack = 10 * Constants.Tolerance * original.Edges().Sum(e => e.Length);
+        if (!rounded.IsValid)
+            why = "isn't valid";
+        else if (!(rounded.Area > slack))
+            why = "is empty";
+        else if (!BoundaryWithin(rounded, original))
+            why = "reaches outside the original face";
+        else if (invert && TopoUtil.Area(ShapeAlgebra.CommonOfCompound(rounded, [Face.Make(Wire.MakeCircle(circle.Radius, new Plane(circle.Centre, null, original.NormalAt())))])) > slack)
+            why = "reaches into the circle it is hollowed by";
+        else if (Math.Abs(circle.Arc.Radius!.Value - circle.Radius) > Constants.Tolerance)
+            why = "has an arc of another radius than the circle's";
+        else if (circle.Kept.Any(k => !TouchesAtEnd(circle.Arc, k.Original, VertexExtensions.CommonVertex(middle, k.Original).Point, invert)))
+            // Every neighbour, cut back or replaced whole (the arc then at its far vertex), must leave the arc's end along
+            // the arc's own direction: the arc is never bent to a vertex it doesn't touch, nor leaves it the wrong way
+            why = "has the arc meeting a neighbour at a corner, not touching it";
+        if (why is not null)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The full round (radius {circle.Radius:G9}) gives a face that {why}{(why == "isn't valid" ? ShortPiece(circle) : "")}: there is no full round here."),
+                shapes: middle);
     }
 
     /// <summary>
@@ -224,17 +329,24 @@ public static partial class Operations
     /// tail, a second closed curve) is an error, where build123d's <c>make_face</c> drops it silently. An edge given twice,
     /// or one lying along another, isn't left out. For faces from any set of curves, use <c>MakeRegions</c>.
     /// </summary>
-    /// <exception cref="ArgumentException">An object isn't an edge, wire or curve, or the edges don't close into a loop
-    /// ("Face can only be created with closed wires").</exception>
-    /// <exception cref="ModelingException">Edges given aren't part of the closed loop, <c>modeling.curves-left-out</c>: the
-    /// message says how many and where the first is, and the error's shapes are those edges.</exception>
-    /// <exception cref="ModelingException">The loop touches itself (two lobes meeting at a corner), so it bounds no single
-    /// face, <c>modeling.loop-touches-itself</c>: the message says where, and the error's shapes are the loop's edges.</exception>
-    public static Sketch MakeFace(IEnumerable<Shape> edges)
+    /// <returns>
+    /// The face, in a sketch (no edges give an empty one), or a failure: <see cref="ModelingDiagnostics.LoopNotClosed"/>
+    /// where the edges don't close into a loop, carrying them; <see cref="ModelingDiagnostics.CurvesLeftOut"/> where edges
+    /// given aren't part of the closed loop, the message saying how many and where the first is, the error's shapes those
+    /// edges; <see cref="ModelingDiagnostics.LoopTouchesItself"/> where the loop touches itself (two lobes meeting at a
+    /// corner), so it bounds no single face, the message saying where, the error's shapes the loop's edges.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
+    public static Result<Sketch> MakeFace(IEnumerable<Shape> edges)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        return Failures.Try(() => MakeFaceOrThrow(edges));
+    }
+
+    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges)
     {
         // Phase 5: in builder mode the edges default to the pending edges, and the face is combined with mode
-        if (edges is null)
-            throw new ArgumentException("No objects to create a face");
         var outerEdges = new List<Edge>();
         foreach (var item in edges)
         {
@@ -250,6 +362,11 @@ public static partial class Operations
         // One closed wire of them all is the face, as it always was; otherwise the loop among them, if there is one, so
         // that what's left out is said whatever the order (unit 16F)
         var loop = wires.Count == 1 && wires[0].IsClosed ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
+        if (!loop.IsClosed)
+            throw Failures.Expected(ModelingDiagnostics.LoopNotClosed,
+                $"MakeFace makes one face from one closed loop, and the edges given don't close: the loop is open from "
+                + $"{Point(loop.PositionAt(0))} to {Point(loop.PositionAt(1))}. Close it, or use MakeRegions for faces from any set of curves.",
+                shapes: [.. outerEdges.Select(e => (Shape)e)]);
         Face pendingFace;
         try
         {
@@ -269,7 +386,8 @@ public static partial class Operations
             throw CurvesLeftOut(leftOut, outerEdges.Count);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
-        return new Sketch([pendingFace]);
+        // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
+        return (Sketch)new Sketch([pendingFace]).MadeFromCurves("MakeFace");
     }
 
     // The first closed wire the edges make once those given twice (or lying along an earlier one) and those with a free
@@ -376,29 +494,66 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="MakeFace(IEnumerable{Shape})"/>
-    public static Sketch MakeFace(Shape edges) => MakeFace([edges]);
+    public static Result<Sketch> MakeFace(Shape edges) => MakeFace([edges]);
 
     // ---- make_hull ----
 
     /// <summary>A face (in a Sketch) from the convex hull of the edges.</summary>
-    public static Sketch MakeHull(IEnumerable<Edge> edges)
+    /// <returns>The face, in a sketch (no edges give an empty one), or a failure, <see cref="ModelingDiagnostics.HullFailed"/>,
+    /// where the hull bounds no face (the edges lie along one line), carrying them.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    public static Result<Sketch> MakeHull(IEnumerable<Edge> edges)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        return Failures.Try(() => MakeHullOrThrow(edges));
+    }
+
+    private static Sketch MakeHullOrThrow(IEnumerable<Edge> edges)
     {
         // Phase 5: in builder mode the edges default to the pending edges and the sketch's edges, and the face is
         // combined with mode
-        if (edges is null)
-            throw new ArgumentException("No objects to create a hull");
         var hullEdges = edges.ToList();
         if (hullEdges.Count == 0)
             return new Sketch();   // a hull of no edges is nothing
 
-        var pendingFace = Face.Make(Wire.MakeConvexHull(hullEdges));
+        Shape[] given = [.. hullEdges.Select(e => (Shape)e)];
+        Wire hull;
+        try
+        {
+            // Through Doing, so the kernel's own failure (its null object) is the layer's to catch
+            hull = Failures.Doing(() => "hull", () => Wire.MakeConvexHull(hullEdges));
+        }
+        catch (ModelingException e)
+        {
+            // Edges of next to no size have no hull the kernel can make: said as the hull's failure, the kernel's after it
+            throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges couldn't be made: they have next to no size.",
+                                    e.Diagnostics, e, given);
+        }
+        // Edges along one line have a hull that runs there and back, closed or not: it bounds no face, or one of no area
+        if (!hull.IsClosed || AlongOneLine(hull))
+            throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges bounds no face: they lie along one line.",
+                                    shapes: given);
+        var pendingFace = Face.Make(hull);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
         return new Sketch([pendingFace]);
     }
 
     /// <inheritdoc cref="MakeHull(IEnumerable{Edge})"/>
-    public static Sketch MakeHull(Edge edge) => MakeHull([edge]);
+    public static Result<Sketch> MakeHull(Edge edge) => MakeHull([edge]);
+
+    // Whether a hull is straight lines whose corners all lie on one line, within the tolerance or a billionth of its size
+    private static bool AlongOneLine(Wire hull)
+    {
+        if (hull.Edges().Any(e => e.GeomType != GeomType.Line))
+            return false;
+        var points = hull.Vertices().Select(v => v.Point).ToList();
+        var a = points[0];
+        var b = points.MaxBy(p => (p - a).Magnitude);
+        var along = b - a;
+        double length = along.Magnitude, within = Constants.Tolerance + 1e-9 * length;
+        return length <= within || points.All(p => (p - a).Cross(along).Magnitude / length <= within);
+    }
 
     // ---- trace ----
 
@@ -406,11 +561,22 @@ public static partial class Operations
     /// Faces made from edges, wires or curves by sweeping a perpendicular line of <paramref name="lineWidth"/> along them,
     /// fused into a Sketch. Connected edges are traced together, for neat transitions.
     /// </summary>
-    public static Sketch Trace(IEnumerable<Shape> lines, double lineWidth = 1)
+    /// <returns>The faces, in a sketch (nothing to trace gives an empty one), or a failure where the sweep or the fuse
+    /// can't be built, with the kernel's code.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="lineWidth"/> isn't a positive number.</exception>
+    public static Result<Sketch> Trace(IEnumerable<Shape> lines, double lineWidth = 1)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        // A width of nothing, or less, traces nothing a caller could mean: misuse, checked before any geometry
+        if (!(lineWidth > 0) || double.IsInfinity(lineWidth))
+            throw new ArgumentOutOfRangeException(nameof(lineWidth), lineWidth, "A trace's line width must be a positive number.");
+        return Failures.TryWarned(null, () => TraceOrThrow(lines, lineWidth));
+    }
+
+    private static Sketch TraceOrThrow(IEnumerable<Shape> lines, double lineWidth)
     {
         // Phase 5: in builder mode the lines default to the pending edges, and the faces are combined with mode
-        if (lines is null)
-            throw new ArgumentException("No objects to trace");
         var traceEdges = lines.SelectMany(l => l.Edges()).ToList();
         if (traceEdges.Count == 0)
             return new Sketch();   // tracing nothing is nothing
@@ -430,5 +596,5 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Trace(IEnumerable{Shape}, double)"/>
-    public static Sketch Trace(Shape lines, double lineWidth = 1) => Trace([lines], lineWidth);
+    public static Result<Sketch> Trace(Shape lines, double lineWidth = 1) => Trace([lines], lineWidth);
 }

@@ -303,7 +303,7 @@ public class TangencyTests
         Assert.False(result.IsSuccess);
         Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var failed));
-        Assert.Equal(["t"], failed!.Issues[0].Ids.AsEnumerable());
+        Assert.Equal(["t"], failed!.Issues[^1].Ids.AsEnumerable());
         Assert.Contains("'t' touches on the other side of the line from the one drawn", result.Error.Message);
     }
 
@@ -326,6 +326,6 @@ public class TangencyTests
         Assert.False(result.IsSuccess);
         Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var failed));
-        Assert.Equal(["a", "h1", "v1"], failed!.Issues[0].Ids.AsEnumerable());
+        Assert.Equal(["a", "h1", "v1"], failed!.Issues[^1].Ids.AsEnumerable());
     }
 }

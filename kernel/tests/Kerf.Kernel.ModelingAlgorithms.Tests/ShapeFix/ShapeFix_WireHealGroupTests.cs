@@ -27,7 +27,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class ShapeFix_WireHealGroupTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(ShapeFix_WireHealGroupTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(ShapeFix_WireHealGroupTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static List<string> HealFiles()
     {

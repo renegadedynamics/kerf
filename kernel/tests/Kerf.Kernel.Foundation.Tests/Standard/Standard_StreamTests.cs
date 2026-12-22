@@ -102,14 +102,9 @@ public class Standard_StreamTests
         }
     }
 
-    [Fact]
+    [WindowsFact]
     public void FormatReal_writes_what_the_C_runtime_writes()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return; // compares with the Windows C runtime
-        }
-
         int aCount = 0;
         foreach (double aValue in Values(20000))
         {
@@ -123,14 +118,9 @@ public class Standard_StreamTests
         Assert.True(aCount > 100000);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Strtod_reads_what_the_C_runtime_reads()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return; // compares with the Windows C runtime
-        }
-
         var aTexts = new List<string>
         {
             "", " ", "abc", "1", "-1", "+2.5", ".5", "5.", ".", "-.", "1e5", "1e", "1e+", "1e-x", "1E-3", "  42abc",

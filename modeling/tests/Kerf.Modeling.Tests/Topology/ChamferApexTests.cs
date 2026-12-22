@@ -37,7 +37,7 @@ public class ChamferApexTests
             Assert.Equal(volume, made.Value.Volume, 1e-6);
             Assert.Equal(faces, made.Value.Faces().Count);
         }
-        Assert.Equal(limit, part.MaxChamfer(own), 1e-9);
+        Assert.Equal(limit, part.MaxChamfer(own).Value, 1e-9);
         Result<Part> past = Chamfer(part, own, limit + 0.01);
         Assert.True(past.IsFailure);
         Assert.False(past.TryGetInvalid(out _));

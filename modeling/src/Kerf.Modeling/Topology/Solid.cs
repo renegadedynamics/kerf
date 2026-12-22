@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kerf.Construction;
 using Kerf.Features;
 using Kerf.Healing;
@@ -17,9 +18,9 @@ public static partial class SolidExtensions
         internal Solid TopoSolid => (Solid)self;
 
         /// <summary>The solid with a draft of <paramref name="angle"/> degrees applied to planar, cylindrical or conical faces.</summary>
-        /// <exception cref="InvalidOperationException">
-        /// The draft can't be added to a face, or built: the shorthand's failure.
-        /// <see cref="Operations.Draft(IEnumerable{Face}, Plane, double)"/> returns it as a result, with the code
+        /// <exception cref="ModelingException">
+        /// The draft can't be added to a face, or built, or a face isn't a plane, cylinder or cone: the shorthand's failure.
+        /// <see cref="Operations.Draft(IShape, IEnumerable{Face}, Plane, double)"/> returns it as a result, with the code
         /// <see cref="ModelingDiagnostics.DraftFailed"/> and the face as the error's shape.
         /// </exception>
         public Solid Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle)
@@ -27,9 +28,8 @@ public static partial class SolidExtensions
             var faceList = faces.ToList();
             foreach (var face in faceList)
                 if (face.GeomType is not (GeomType.Plane or GeomType.Cylinder or GeomType.Cone))
-                    throw new ArgumentException(
-                        $"Face {face} has unsupported geometry type {face.GeomType.ToString().ToUpperInvariant()}. "
-                        + "Only PLANAR, CYLINDRICAL, and CONICAL faces are supported.");
+                    throw Failures.Expected(ModelingDiagnostics.DraftFailed,
+                        $"The face to draft is a {face.GeomType}: a draft takes planes, cylinders and cones only.", shapes: face);
             var dir = neutralPlane.ZDir.ToDirection();
             var pln = neutralPlane.ToPlane3D();
             var drafted = self.Draft(faceList.Select(f => f), dir, angle * Constants.DegToRad, pln);
@@ -286,12 +286,32 @@ public static partial class SolidExtensions
 
         /// <summary>
         /// A face extruded with a taper (degrees; positive narrows away from the profile). Along the profile's normal with
-        /// planar, cylindrical or conical sides the sides are drafted, which keeps them planes and cones; otherwise the profile
-        /// is lofted to an offset copy. <paramref name="flipInner"/> tapers holes the opposite way, for mould release.
+        /// planar, cylindrical or conical sides the sides are drafted, which keeps them planes and cones; otherwise each edge's
+        /// side is ruled exactly to its own offset at the far end (decision 2927), or, where a wire's can't be, the wire is
+        /// lofted to its offset, saying why. <paramref name="flipInner"/> tapers holes the opposite way, for mould release.
+        /// <paramref name="deviationLimit"/> is how far a taper's sides that aren't drafted may stray from the taper's and still be built,
+        /// with the warning <see cref="ModelingDiagnostics.TaperApproximate"/> (<see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>).
+        /// <paramref name="corners"/> is how the outline's corners are made (<see cref="Operations.ExtrudeOptions.TaperCorners"/>):
+        /// sharp, or rounded where the taper opens them out, at <paramref name="roundedAt"/>, the profile's vertices to round,
+        /// or at every such corner where it is null or empty.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The taper can't be built, as when it collapses the profile.</exception>
-        public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true) =>
-            Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner));
+        /// <exception cref="ModelingException">
+        /// The taper can't be built right: its profile's outline changes shape before the far end
+        /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, saying how far along as its <see cref="DiagnosticValue.Bound"/>), the
+        /// kernel can't offset the outline (<see cref="ModelingDiagnostics.TaperNotOffset"/>), or the solid built isn't the taper
+        /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>
+        /// returns them as a failed result.
+        /// </exception>
+        /// <exception cref="ArgumentException">Vertices to round are given with sharp corners, or one isn't a vertex of the profile.</exception>
+        public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true,
+                                         double deviationLimit = Operations.ExtrudeOptions.DefaultTaperDeviationLimit,
+                                         TaperCorners corners = TaperCorners.Sharp, IEnumerable<Vertex>? roundedAt = null)
+        {
+            if (!(double.IsFinite(deviationLimit) && deviationLimit >= 0))
+                throw new ArgumentOutOfRangeException(nameof(deviationLimit), deviationLimit, "A deviation limit must be a distance of zero or more.");
+            var rounding = SolidExtensions.TaperRounding(corners, roundedAt?.ToList() ?? [], [profile]);
+            return Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner, deviationLimit, rounding: rounding));
+        }
 
         /// <summary>
         /// A face extruded along <paramref name="direction"/> until it meets a surface of <paramref name="target"/>: the next
@@ -327,7 +347,7 @@ public static partial class SolidExtensions
         public static Shape Sweep(IShape2D section, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepMode? mode = null,
                                   Transition transition = Transition.Transformed) =>
             section.AsShape().TryAs(out Face face)
-                ? SolidExtensions.SweepCore(face.OuterWire(), face.InnerWires(), path, makeSolid, isFrenet, mode, transition)
+                ? SolidExtensions.SweepCore(face.OuterWire(), face.InnerWires(), path, makeSolid, isFrenet, mode, transition, face)
                 : throw new ArgumentException("section must be a Face or a Wire");
 
         /// <inheritdoc cref="Sweep(IShape2D, IShape1D, bool, bool, SweepMode?, Transition)"/>
@@ -340,16 +360,23 @@ public static partial class SolidExtensions
             Solid.SweepMulti(profiles.Select(p => p.OuterWire()), path, makeSolid, isFrenet, binormal);
 
         /// <inheritdoc cref="SweepMulti(IEnumerable{Face}, IShape1D, bool, bool, SweepMode?)"/>
+        /// <exception cref="ArgumentException"><paramref name="makeSolid"/> is false: that sweep is a shell, which
+        /// <c>Shell.SweepMulti</c> makes (it was a cast of the shell to a solid, which failed).</exception>
         public static Solid SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepMode? binormal = null) =>
-            Failures.Doing(() => "multi-section sweep", () => SolidExtensions.SweepMultiCore(profiles, path, makeSolid, isFrenet, binormal));
+            makeSolid
+                ? Failures.Doing(() => "multi-section sweep", () => (Solid)SolidExtensions.SweepMultiCore(profiles, path, true, isFrenet, binormal))
+                : throw new ArgumentException("A multi-section sweep that isn't made a solid is a shell: Shell.SweepMulti makes it.", nameof(makeSolid));
 
         /// <summary>
         /// A face or shell thickened along its normals by <paramref name="depth"/> (positive or negative). For a face,
         /// <paramref name="normalOverride"/> says which way is up, flipping the face's normal if it points the other way.
         /// </summary>
-        /// <exception cref="InvalidOperationException">OCCT can't thicken the surface.</exception>
+        /// <exception cref="ModelingException">The surface can't be thickened (<see cref="ModelingDiagnostics.ThickenFailed"/>,
+        /// or the kernel's code): the shorthand of <see cref="Operations.Thicken(IShape, double, Operations.ThickenOptions?)"/>.</exception>
         public static Solid Thicken(IShape2D surface, double depth, Vector3D? normalOverride = null) =>
-            Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(surface, depth, normalOverride));
+            double.IsFinite(depth) && depth != 0
+                ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(surface, depth, normalOverride))
+                : throw new ArgumentOutOfRangeException(nameof(depth), depth, "A thickness must be a non-zero number.");
     }
 
 
@@ -388,11 +415,100 @@ public static partial class SolidExtensions
             : ((Solid)difference);
     }
 
-    private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner)
+    /// <summary>
+    /// <see cref="ExtrudeTaper"/> of the face at <paramref name="index"/> among those an <c>Extrude</c> was given, its
+    /// taper diagnostics carrying that index as their value <c>face</c> (decision 2933).
+    /// </summary>
+    internal static Solid ExtrudeTaperOf(Face profile, Vector3D direction, double taper, double deviationLimit, int index, TaperOutline.Rounding? rounding = null) =>
+        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, true, deviationLimit, index, rounding: rounding));
+
+    /// <summary>
+    /// The corners a taper rounds, from <see cref="Operations.ExtrudeOptions.TaperCorners"/> and the vertices to round
+    /// (<paramref name="at"/>, empty for every corner the taper opens out), checked against the faces extruded: null for
+    /// sharp corners. Vertices given with sharp corners would round nothing, and one that isn't a vertex of any of
+    /// <paramref name="faces"/> would round nothing either, so each is refused.
+    /// </summary>
+    internal static TaperOutline.Rounding? TaperRounding(TaperCorners corners, IReadOnlyList<Vertex> at, IReadOnlyList<Face> faces)
+    {
+        if (!Enum.IsDefined(corners))
+            throw new ArgumentOutOfRangeException(nameof(corners), corners, "Corners are sharp or rounded.");
+        if (corners == TaperCorners.Sharp)
+            return at.Count == 0 ? null : throw new ArgumentException("Vertices to round were given with sharp corners, which round none: ask for TaperCorners.Rounded.", nameof(at));
+        var points = new List<Point3D>();
+        foreach (var vertex in at)
+        {
+            var point = vertex.Point;
+            if (!faces.Any(f => f.Vertices().Any(v => v.Point.DistanceTo(point) <= Constants.Tolerance)))
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                    $"The vertex at ({point.X:G6}, {point.Y:G6}, {point.Z:G6}) to round isn't a vertex of the profile extruded."), nameof(at));
+            points.Add(point);
+        }
+        return new TaperOutline.Rounding(points);
+    }
+
+    /// <summary>
+    /// <see cref="ExtrudeTaper"/> built only exactly, for a shell's inner wall (decision 2940): drafted, or every wire's sides
+    /// ruled, with no loft and nothing warned. Where its outline changes shape it throws <see cref="TaperHollow.PieceChanges"/>,
+    /// saying what changed; where it can't be built exactly, <see cref="TaperHollow.NotExact"/>; its warnings, if any, are
+    /// the caller's to collect.
+    /// </summary>
+    internal static Solid ExtrudeTaperExactly(Face profile, Vector3D direction, double taper, bool flipInner, TaperOutline.Rounding? rounding = null) =>
+        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, flipInner, Operations.ExtrudeOptions.DefaultTaperDeviationLimit,
+                                                                        exactOnly: true, rounding: rounding));
+
+    private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner, double deviationLimit, int? index = null,
+                                          bool exactOnly = false, bool shortOfChange = false, TaperOutline.Rounding? rounding = null)
     {
         var pull = direction.Normalized();
+        // A side split in two (two edges on one line to the tolerance, or on one circle, meeting smoothly) would be drafted
+        // as two faces, the shorter shrinking away on its own: it is made one first, so the draft, the check and the words
+        // are the profile's (MitredOutline.Merged; each corner merged away lies within the tolerance of the new side)
+        var local = new Plane(profile);
+        var outer = local.ToLocalCoords(profile.OuterWire());
+        var holes = profile.InnerWires().Select(w => local.ToLocalCoords(w)).ToList();
+        var merged = new[] { outer }.Concat(holes).Select(MitredOutline.Merged).ToList();
+        if (merged.Any(m => m is not null))
+        {
+            var wires = merged.Select((m, i) => local.FromLocalCoords(m ?? (i == 0 ? outer : holes[i - 1]))).ToList();
+            profile = Face.Make(wires[0], wires.Skip(1));
+        }
         var profileWires = new List<Wire> { profile.OuterWire() };
         profileWires.AddRange(profile.InnerWires());
+
+        // The outline the sections follow: a taper past where it changes shape would be a solid crossing itself, so it
+        // fails first, saying how far along (Swarf's request 32), as does one the kernel can't offset (31)
+        var outline = new TaperOutline(profile, direction, taper, flipInner, index, rounding);
+        if (outline.FirstShapeChange() is { } changes)
+        {
+            // The first change is the earlier of a wire's own and two wires meeting: each wire is checked alone, so where its
+            // holes meet its outline is found from the taper built short of the wire's change (the K3f self-attack:
+            // Liberation Sans's a, whose hole meets its outline 0.187 in, was refused as a side shrinking away 0.281 in, and
+            // the thickness said to keep it didn't)
+            // (a thousandth short: nearer, a side shrinking away is too short to build, and the change is found again within
+            // its bound's resolution, which isn't a meeting)
+            if (!exactOnly)
+                throw changes.Failure;
+            if (profileWires.Count > 1 && changes.Fraction > 1e-6 && !shortOfChange)
+            {
+                var shorter = changes.Fraction * (1 - 1e-3);
+                try
+                {
+                    ExtrudeTaperCore(profile, shorter * direction, taper, flipInner, deviationLimit, index, exactOnly: true, shortOfChange: true, rounding: rounding);
+                }
+                catch (TaperHollow.PieceChanges earlier) when (earlier.Change.Failure.Error.Code == ModelingDiagnostics.TaperChangesShape && earlier.Meeting)
+                {
+                    throw new TaperHollow.PieceChanges(earlier.Change with { Fraction = earlier.Change.Fraction * shorter }) { Meeting = true };
+                }
+                catch (TaperHollow.PieceChanges)
+                {
+                }
+                catch (Exception e) when (e is TaperHollow.NotExact || Failures.IsKernelFailure(e))
+                {
+                    throw new TaperHollow.NotExact($"it couldn't be built short of where its outline changes shape to see where its wires meet ({e.Message})");
+                }
+            }
+            throw new TaperHollow.PieceChanges(changes);
+        }
 
         // The prism shares the profile's face, which the draft no longer edits (the kernel's unit 10H5): no copy is made
 
@@ -414,7 +530,11 @@ public static partial class SolidExtensions
         }
         bool alongNormal = Math.Abs(pull.Dot(profile.NormalAt())) > 1 - Constants.Tolerance;
         Solid? result = null;
-        if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone))
+        string? draftWrong = null;
+        // Built only exactly, a profile with holes is ruled, each wire's solid its own, so where its wires meet is found
+        // (nor where a corner is rounded, which the draft would keep sharp: decision 2923)
+        if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone) && !(exactOnly && profileWires.Count > 1)
+            && !outline.Rounded)
         {
             // Draft the sides about the plane of the profile, which keeps its size
             var center = profile.Center();
@@ -426,41 +546,373 @@ public static partial class SolidExtensions
             // Not if the draft's sides run into each other, as when a hole widens through a wall: that fails, as not valid
             if (drafted.TryGetValue(out var built) && built.Shape.IsSolid())
             {
-                draft = built;
-                result = (Solid)built.Shape;
+                // Nor if it came out wrong: judged by its far end against the outline worked out by hand, which costs no
+                // volume (TaperOutline.FarEndWrong)
+                if (outline.FarEndWrong(built.Shape) is not { } wrong)
+                {
+                    draft = built;
+                    result = (Solid)built.Shape;
+                }
+                else
+                    draftWrong = $"The draft of its sides wasn't the taper ({wrong}), and a loft was tried instead. ";
             }
             if (result is { } madeBy)
-                result = madeBy.MadeBy(
-                    ModelHistory.FromAlgorithm(s => prismBuilt.History.Modified(s), s => prismBuilt.History.Generated(s), [(Shape)profile], prism)
-                    .Merge(ModelHistory.FromAlgorithm(s => draft!.History.Modified(s), s => draft!.History.Generated(s), [prism], result.Value)));
+            {
+                // The draft rebuilds the profile's edges and vertices, on its sides' new surfaces, and names them nowhere: each
+                // is where the profile's face, rebuilt, meets the side its edge made (decision 2763)
+                var rebuilt = ProfileRebuilt(profile, prism, prismBuilt.History, draft!.History, madeBy);
+                var record = ModelHistory.FromAlgorithm(s => prismBuilt.History.Modified(s), s => prismBuilt.History.Generated(s), [(Shape)profile], prism)
+                    .Merge(ModelHistory.FromAlgorithm(s => rebuilt.TryGetValue(s, out var image) ? [.. draft!.History.Modified(s), image] : draft!.History.Modified(s),
+                                                      s => draft!.History.Generated(s), [prism], result.Value));
+                result = madeBy.MadeBy(DraftDerived(record, profile, prismBuilt.History, draft.History, madeBy));
+            }
         }
         if (result is null)
         {
-            // Loft to the profile offset by the amount that gives the taper
-            var offset = -direction.Magnitude * Math.Tan(taper * Constants.DegToRad);
-            List<Solid> solids;
+            // Each wire's sides ruled exactly, each edge's to its own offset at the far end (decision 2927), the holes'
+            // solids then cut from the outer one's. A wire whose sides can't be ruled is lofted to its offset instead, and
+            // the words say why. Each solid is measured on its sides against the taper's (decision 2934): its volume can't
+            // decide, as a loft's errors either side of the true surface cancel in it
+            var lofts = new List<Solid>();
+            var figures = new List<(double Made, double Expected, double Tolerance)>();
+            var ruled = new List<TaperOutline.RuledPieces?>();
+            var unruled = new Dictionary<int, string>();
+            (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured, bool LargerLimit)? unconfirmed = null;
+            (int Wire, TaperOutline.Deviation Measured, double VolumeError)? furthest = null;
+            var freeForm = !sideFaces.All(f => f.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone);
+            ModelingException? unmade = null;
+            for (int i = 0; i < profileWires.Count && unmade is null; i++)
+            {
+                try
+                {
+                    Solid loft;
+                    bool folds = false;
+                    try
+                    {
+                        var pieces = outline.Ruled(i);
+                        ruled.Add(pieces);
+                        loft = pieces.Solid;
+                    }
+                    catch (TaperOutline.RuledFailure why)
+                    {
+                        // Built only exactly, a wire that would be lofted is refused (a shell's inner wall: decision 2940)
+                        if (exactOnly)
+                            throw new TaperHollow.NotExact($"its sides couldn't be ruled exactly, as {why.Message}");
+                        // A rounded wire isn't lofted: the loft's far end is the kernel's offset, with sharp corners (decision 2923)
+                        if (outline.RoundedWire(i))
+                            throw outline.Unroundable(i, why.Message);
+                        // The loft, only as the fallback: why the sides weren't ruled is said wherever its figures are
+                        ruled.Add(null);
+                        unruled[i] = why.Message;
+                        try
+                        {
+                            loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
+                        }
+                        // A loft that folds back on itself is refused below as the taper's, with its figures and the whole
+                        // solid carried, as one too far from the taper is (decision 2865): it's the taper that came out wrong
+                        catch (ModelingException e) when (e.Error.Code == Sweeps.LoftFolds && e.TryGetInvalid(out var folded) && folded.TryAs(out Solid foldedSolid))
+                        {
+                            loft = foldedSolid;
+                            folds = true;
+                        }
+                        // The loft failing otherwise: its own failure follows, after why the sides weren't ruled, so the
+                        // words never give only "the loft failed" for a taper that wasn't meant to be lofted
+                        catch (ModelingException loftFailed) when (unconfirmed is null)
+                        {
+                            var how = SolidExtensions.TaperHow(outline, i, false, why.Message, freeForm, alongNormal);
+                            var first = loftFailed.Error;
+                            var said = Diagnostic.Error(first.Code, $"The tapered extrusion of {TaperOutline.Number(taper)}° over "
+                                                                    + $"{TaperOutline.Number(outline.Length)} can't be built: {char.ToUpperInvariant(how[0])}{how[1..]}, and "
+                                                                    + $"the loft failed: {first.Message}").WithShapes([(Shape)profile]);
+                            throw Failures.Failed([said, .. loftFailed.Diagnostics.Where(d => !ReferenceEquals(d, first))], loftFailed);
+                        }
+                    }
+                    var (expected, tolerance) = outline.Expected(i);
+                    var made = loft.Volume;
+                    lofts.Add(loft);
+                    figures.Add((made, expected, tolerance));
+                    // (a solid after one that can't be confirmed is made only so the whole solid can be carried)
+                    if (unconfirmed is not null)
+                        continue;
+                    // (a rounded wire of lines and arcs, its sides planes and cones in closed form, by its far end, as a draft is:
+                    // decision 2926)
+                    var (measured, why2) = ruled[i] is { } pieces2 && outline.RoundedFarEnd(i, pieces2) is { } exactly
+                        ? (exactly, "")
+                        : outline.Measure(i, loft, trimmed: ruled[i] is not null);
+                    var volumeError = (made - expected) / Math.Abs(expected);
+                    var noun = ruled[i] is null ? "loft" : "ruled solid";
+                    if (folds)
+                        unconfirmed = (i, "folds back on itself, so it crosses itself and holds the wrong volume, which no limit would accept"
+                                          + (measured is not { } strays ? ""
+                                             : $"; it strays from the taper's sides by up to {outline.Distance(strays)}"
+                                               + (strays.Largest > deviationLimit
+                                                   ? $", further than the limit of {TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit): Kerf can't loft this outline nearer the taper than that"
+                                                   : "")), true, measured, false);
+                    else if (measured is not { } deviation)
+                        unconfirmed = (i, $"couldn't be measured against the taper: {why2}", false, null, false);
+                    // Further than the limit, it is refused: Kerf can't build this outline nearer the taper than that, and
+                    // the limit is the caller's (decision 2934)
+                    else if (deviation.Largest > deviationLimit)
+                        // A larger limit accepts it only where its volume is within the bound too; otherwise the volume's
+                        // rule refuses it at any limit, and the words say so rather than offer a limit that can't help
+                        unconfirmed = (i, $"strays from the taper's sides by up to {outline.Distance(deviation)}, further than the limit of "
+                                          + $"{TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit): Kerf can't {(ruled[i] is null ? "loft" : "build")} this outline "
+                                          + $"nearer the taper than that. That {noun} holds {TaperOutline.Percent(volumeError)} its taper's volume"
+                                          + (Math.Abs(volumeError) > MostVolumeError
+                                              ? $", past the {TaperOutline.Percent(MostVolumeError, signed: false)} Kerf accepts, so no limit would accept it"
+                                              : ""), true, deviation, Math.Abs(volumeError) <= MostVolumeError);
+                    // A volume this far out is refused whatever its sides measure, a second guard (the half disc of radius
+                    // 10 widening 60° over 5.5 was lofted 1% short)
+                    else if (Math.Abs(volumeError) > MostVolumeError)
+                        unconfirmed = (i, $"holds a volume {TaperOutline.Percent(volumeError)} its taper's, past the {TaperOutline.Percent(MostVolumeError, signed: false)} "
+                                          + $"Kerf accepts (its sides stray from the taper's by up to {outline.Distance(deviation)})", true, deviation, false);
+                    // The volume, a third guard: a solid whose sides lie on average d from the taper's holds within d times
+                    // their area of its volume (twice that, for the sampling), so a volume further off means the sides
+                    // were measured wrongly, and it is refused rather than taken on their word. The volume and the areas
+                    // the taper's is worked out from are each measured to a relative 1e-6 (TopoUtil.Measured), which on a
+                    // large part is more than the sides' allowance: the bumped circle of radius 50 of the review
+                    else if (Math.Abs(made - expected) > tolerance + 2 * deviation.Mean * outline.SideArea(i)
+                                                         + 2 * TopoUtil.Measured.Tolerance * Math.Abs(expected))
+                        unconfirmed = (i, "holds a volume further from the taper's than its sides, as measured, allow, so they can't have been "
+                                          + "measured truly", true, deviation, false);
+                    else if (furthest is not { } far || deviation.Largest > far.Measured.Largest)
+                        furthest = (i, deviation, volumeError);
+                }
+                // A solid that can't be made after one that can't be confirmed leaves that one to be carried alone, said so
+                catch (ModelingException e) when (unconfirmed is not null)
+                {
+                    unmade = e;
+                }
+            }
+            // Why each wire was built as it was, said truly in the words: ruled, or lofted and why it couldn't be ruled
+            string How(int wire) => SolidExtensions.TaperHow(outline, wire, ruled[wire] is not null, unruled.GetValueOrDefault(wire), freeForm, alongNormal);
+            if (unconfirmed is { } u)
+                throw SolidExtensions.TaperLoftUnconfirmed(outline, profileWires, lofts, figures, u, unmade, draftWrong, How(u.Wire),
+                                                           ruled[u.Wire] is not null, freeForm && ruled[u.Wire] is null);
+            // Each ruled wire's record, where every wire was ruled: what each of the profile's edges and vertices became or
+            // made, and the profile the caps (decision 2930); a loft names none of it, so then the taper keeps none
+            if (HistoryLog.Current is not null && ruled.All(r => r is not null))
+                for (int i = 0; i < lofts.Count; i++)
+                    if (outline.RuledRecord(i, ruled[i]!, profileWires[i], profile) is { } record)
+                        lofts[i] = lofts[i].MadeBy(record);
+            result = lofts.Count > 1 ? ((Solid)lofts[0].Cut(lofts.Skip(1))).AfterSteps([.. lofts.Select(l => (Shape)l)]) : lofts[0];
+            // A hole that meets the outer outline or another hole changes the outline's shape: each wire is right alone, but
+            // cut from the outer one they no longer take away their own volumes, and the solid isn't the taper of the profile
+            // (decision 2937, amended: a plate whose hole widens through its wall was built so, silently)
+            if (lofts.Count > 1 && TaperHollow.WiresMeet(outline, lofts, figures.Select(f => f.Expected).ToList(), result.Value, direction) is { } meeting)
+            {
+                // Built for a shell's wall it is refused; asked for, it is built as the wires' tapers cut, which is what
+                // the profile's wires tapered each alone make, and warned (decision 2937, amended)
+                if (exactOnly)
+                    throw new TaperHollow.PieceChanges(meeting) { Meeting = true };
+                Warnings.Warn(outline.MeetingWarning(meeting));
+            }
+            // Beyond the tolerance, within the limit, it is built and said to be approximate, with how far it strays: how
+            // much a maker accepts within the limit is theirs to decide (decision 2934). Built only exactly, it isn't built
+            if (exactOnly && furthest is { } off && off.Measured.Largest > Constants.Tolerance)
+                throw new TaperHollow.NotExact($"its sides stray from the taper's by {outline.Distance(off.Measured)}");
+            if (furthest is { } f && f.Measured.Largest > Constants.Tolerance)
+                Warnings.Warn(outline.Approximate(result.Value, f.Wire, f.Measured, f.VolumeError, deviationLimit, How(f.Wire), ruled[f.Wire] is not null));
+        }
+        // The outline's offsets it was checked against, where one was only near its distance: said once
+        if (exactOnly && outline.ApproximateOffset is { } inexact)
+            throw new TaperHollow.NotExact($"it was checked against an offset of its outline that isn't exact ({inexact.Message})");
+        if (outline.ApproximateOffset is { } approximate)
+            Warnings.Warn(approximate with { Message = $"The taper was checked against an offset of its outline that isn't exact. {approximate.Message}" });
+        return result.Value;
+    }
+
+    // The most a lofted taper's volume may differ from its taper's, relatively, and still be built (decision 2934: the
+    // half disc of the review, 1% short, its sides about 0.4 mm off)
+    private const double MostVolumeError = 1e-3;
+
+    /// <summary>
+    /// How wire <paramref name="wire"/> of a tapered profile was built, in words that start a sentence's clause: its sides
+    /// ruled exactly (decision 2927), or lofted to its outline offset at the far end, saying why they couldn't be ruled
+    /// (<paramref name="why"/>) and, for a profile of lines and arcs, why the draft wasn't used.
+    /// </summary>
+    internal static string TaperHow(TaperOutline outline, int wire, bool ruled, string? why, bool freeForm, bool alongNormal)
+    {
+        var whose = outline.Count == 1 ? "its" : wire == 0 ? "its outer outline's" : outline.Count == 2 ? "its hole's" : $"hole {wire}'s";
+        if (ruled)
+            return $"Kerf ruled {whose} sides exactly, each edge's to its own offset at the far end, a free-form edge's offset approximated within "
+                   + $"{TaperOutline.Millimetres(1e-7)}";
+        var because = freeForm ? "" : alongNormal ? "the draft of its sides failed, and " : "Kerf drafts only along a profile's normal, and ";
+        return $"{because}{whose} sides couldn't be ruled exactly, as {why}, so Kerf lofted {(freeForm ? "them" : "its lines and arcs")} to "
+               + "their outline offset at the far end";
+    }
+
+    /// <summary>
+    /// The failure of a tapered extrusion whose solid for wire <c>unconfirmed.Wire</c> (its sides ruled, or lofted) couldn't
+    /// be confirmed as the taper (<see cref="ModelingDiagnostics.TaperInexact"/>): its sides couldn't be measured, or are
+    /// further off than the limit, or its volume is further off than they allow. It carries the whole solid attempted, the
+    /// outer wire's cut by the holes', with the profile's figures where they're the whole solid's. Where they aren't (a
+    /// hole reaching through the outer wall, which the cut clips) the figures are the wire's own, and where the whole can't
+    /// be made (a later wire's or the cut failed) the wire's solid is carried alone; either way the error's <c>wire</c>
+    /// value says whose the figures are, and the message names it (decision 2935): a hole's must never read as the
+    /// profile's solid. <paramref name="how"/> says how that wire was built; <paramref name="drawnAsLines"/> offers
+    /// drawing its free-form sides as lines and arcs, which the draft builds exactly.
+    /// </summary>
+    private static ModelingException TaperLoftUnconfirmed(TaperOutline outline, List<Wire> wires, List<Solid> lofts,
+                                                          List<(double Made, double Expected, double Tolerance)> figures,
+                                                          (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured, bool LargerLimit) unconfirmed, ModelingException? unmade, string? draftWrong,
+                                                          string how, bool ruled, bool drawnAsLines)
+    {
+        var i = unconfirmed.Wire;
+        var (made, expected, _) = figures[i];
+        var verdict = unconfirmed.Wrong ? "came out wrong" : "couldn't be confirmed";
+        var noun = ruled ? "ruled solid" : "loft";
+        // Advice that holds for the case: a straight extrusion is exact whatever the outline; free-form sides drawn as lines
+        // and arcs may be drafted exactly instead; a larger limit accepts a solid refused by it
+        var advice = (drawnAsLines ? "Drawn as lines and arcs its sides may be drafted exactly instead; " : "")
+                     + (unconfirmed.LargerLimit ? $"a larger limit accepts the {noun} as it is; " : "")
+                     + "a straight extrusion is exact.";
+        advice = char.ToUpperInvariant(advice[0]) + advice[1..];
+        var because = char.ToUpperInvariant(how[0]) + how[1..];
+        if (wires.Count == 1)
+            return outline.Inexact(lofts[0], unconfirmed.Measured, verdict, "its solid", made, expected, null,
+                                   $"{draftWrong}{because}, and the {noun} {unconfirmed.Why}. {advice}");
+        var which = i == 0 ? "its outer outline" : wires.Count == 2 ? "its hole" : $"hole {i} of its {wires.Count - 1}";
+        var piece = $"The {noun} of {which} holds {TaperOutline.Figure(made, expected)}, where its sides carried along the taper hold "
+                    + $"{TaperOutline.Figure(expected, made)}";
+        var said = $"{draftWrong}{because}, and the {noun} of {which} {unconfirmed.Why}";
+        Solid? whole = null;
+        if (unmade is null)
+        {
             try
             {
-                var plane = new Plane(profile);
-                var taperWires = new List<Wire>();
-                for (int i = 0; i < profileWires.Count; i++)
-                {
-                    var flip = i > 0 && flipInner ? -1 : 1;
-                    var local = plane.ToLocalCoords(profileWires[i]);
-                    var localTaper = local.Offset2D(flip * offset, kind: Kind.Intersection);
-                    taperWires.Add(Wire.Make(plane.FromLocalCoords(localTaper).Edges()).Moved(new Location(direction)));
-                }
-                solids = [.. profileWires.Zip(taperWires).Select(p => Solid.MakeLoft([p.First, p.Second]))];
+                whole = (Solid)lofts[0].Cut(lofts.Skip(1));
             }
-            catch (Exception e) when (e is InvalidOperationException || Failures.IsKernelFailure(e))
+            catch (ModelingException e)
             {
-                throw new InvalidOperationException(
-                    $"Tapered extrusion of {Formatting.Number(taper)} degrees over {Formatting.Number(direction.Magnitude)} could not be built. "
-                    + "The taper may collapse the profile - reduce the taper or the extrusion distance", e);
+                unmade = e;
             }
-            result = solids.Count > 1 ? (Solid)solids[0].Cut(solids.Skip(1)) : solids[0];
         }
-        return result.Value;
+        if (whole is { } solid)
+        {
+            // The profile's figures, the outer wire's taper less its holes', where the solid is the outer one less the
+            // holes' whole: a hole the cut clips (reaching through the wall) leaves the solid holding more, and then only
+            // the wire's own figures are true
+            var volume = solid.Volume;
+            var pieces = figures[0].Made - figures.Skip(1).Sum(f => f.Made);
+            if (Math.Abs(volume - pieces) <= figures.Sum(f => f.Tolerance))
+                return outline.Inexact(solid, unconfirmed.Measured, verdict, "its solid", volume, figures[0].Expected - figures.Skip(1).Sum(f => f.Expected), null,
+                                       $"{said}. {piece}. {advice}");
+            return outline.Inexact(solid, unconfirmed.Measured, verdict, $"the {noun} of {which} (the solid carried is the whole profile's, which a hole reaching through its wall leaves no figure for)",
+                                   made, expected, i, $"{said}. {advice}");
+        }
+        // The reason the whole couldn't be made follows, with its own code
+        return outline.Inexact(lofts[i], unconfirmed.Measured, verdict, $"the {noun} of {which}, carried alone as the whole solid couldn't be made,", made, expected, i,
+                               $"{said}. {advice}", unmade?.Diagnostics ?? []);
+    }
+
+    /// <summary>
+    /// Where a tapered extrusion's draft put the profile's edges and vertices, keyed by the prism's (the profile's own, or the
+    /// copies the prism made where it had to write into them, which its record names): an edge is the one edge the profile's
+    /// face, as the draft rebuilt it, shares with the drafted side the edge made; a vertex the one vertex the images of its
+    /// edges share. One that isn't exactly one shape is left out, and the record, unnamed for it, is dropped by its check.
+    /// </summary>
+    /// <summary>
+    /// <paramref name="record"/>, a drafted taper's, with what each of the profile's edges and vertices made named too
+    /// (decision 2759): the draft generates each side afresh from the prism's and rebuilds every edge and vertex on the new
+    /// surfaces, so the record names neither the sides, the far edges, the edges along the taper nor the far corners as
+    /// coming from the profile. Each is found where the faces the record does name meet: an edge's side is the drafted
+    /// form of the prism's side it generated; its far edge, the one edge that side shares with the far cap; a vertex's edge
+    /// along the taper, the one edge at its near corner that isn't on the near cap; its far corner, that edge's other end.
+    /// Where any of these isn't exactly one, it is left unnamed, and so unrecorded (loud), never guessed.
+    /// </summary>
+    private static ModelHistory DraftDerived(ModelHistory record, Face profile, ShapeHistory prismHistory, ShapeHistory draft, Solid result)
+    {
+        var present = new HashSet<Shape>(ModelHistory.TrackedSubshapes([result]), ShapeComparer.Same);
+        var nearCaps = record.Modified(profile).Where(present.Contains).Concat(present.Contains(profile) ? [(Shape)profile] : []).ToList();
+        var farCaps = record.Generated(profile).Where(f => f.IsFace() && present.Contains(f) && !nearCaps.Any(n => n.IsSame(f))).Distinct(ShapeComparer.Same).ToList();
+        if (nearCaps.Count != 1 || farCaps.Count != 1)
+            return record;
+        // Only what the record doesn't name already: a kernel history can't have a shape both modified and generated from one
+        var added = new List<(Shape, Shape)>();
+        ModelHistory Named(ModelHistory into, Shape from, Shape made)
+        {
+            if (!into.Modified(from).Concat(into.Generated(from)).Any(m => m.IsSame(made)))
+                added.Add((from, made));
+            return into;
+        }
+        var nearEdges = new HashSet<Shape>(nearCaps[0].Edges().Select(e => (Shape)e), ShapeComparer.Same);
+        var farEdges = new HashSet<Shape>(farCaps[0].Edges().Select(e => (Shape)e), ShapeComparer.Same);
+        var farVertices = new HashSet<Shape>(farCaps[0].Vertices().Select(v => (Shape)v), ShapeComparer.Same);
+        foreach (var edge in profile.Edges())
+        {
+            var sides = prismHistory.Generated(edge).Where(s => s.IsFace()).SelectMany(s => draft.Generated(s).Concat(draft.Modified(s)))
+                                    .Where(present.Contains).Distinct(ShapeComparer.Same).ToList();
+            if (sides.Count != 1)
+                continue;
+            record = Named(record, edge, sides[0]);
+            var far = sides[0].Edges().Where(e => farEdges.Contains(e) && !nearEdges.Contains(e)).Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+            if (far.Count == 1)
+                record = Named(record, edge, far[0]);
+        }
+        var resultEdges = result.Edges();
+        foreach (var vertex in profile.Vertices())
+        {
+            var near = record.Modified(vertex).Where(present.Contains).Concat(present.Contains(vertex) ? [(Shape)vertex] : []).Distinct(ShapeComparer.Same).ToList();
+            if (near.Count != 1)
+                continue;
+            var along = resultEdges.Where(e => !nearEdges.Contains(e) && !e.IsDegenerated && e.Vertices().Any(v => v.IsSame(near[0])))
+                                   .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+            if (along.Count != 1)
+                continue;
+            record = Named(record, vertex, along[0]);
+            var farCorner = along[0].Vertices().Where(v => !v.IsSame(near[0]) && farVertices.Contains(v)).Select(v => (Shape)v).ToList();
+            if (farCorner.Count == 1)
+                record = Named(record, vertex, farCorner[0]);
+        }
+        return record.AddingGenerated(added);
+    }
+
+    private static Dictionary<Shape, Shape> ProfileRebuilt(Face profile, Shape prism, ShapeHistory prismHistory, ShapeHistory draft, Solid result)
+    {
+        var images = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        var inPrism = new HashSet<Shape>(ModelHistory.TrackedSubshapes([prism]), ShapeComparer.Same);
+        // The prism's own form of a sub-shape of the profile, or null where that isn't one shape
+        Shape? InPrism(Shape sub)
+        {
+            if (inPrism.Contains(sub))
+                return sub;
+            var copies = prismHistory.Modified(sub).Where(inPrism.Contains).ToList();
+            return copies.Count == 1 ? copies[0] : null;
+        }
+        var present = new HashSet<Shape>(result.Faces().Select(f => (Shape)f), ShapeComparer.Same);
+        if (InPrism(profile) is not { } prismProfile)
+            return images;
+        var bottoms = draft.Modified(prismProfile).Where(present.Contains).ToList();
+        if (bottoms.Count != 1)
+            return images;
+        var bottomEdges = bottoms[0].Edges();
+        var edgeImages = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        foreach (var edge in profile.Edges())
+        {
+            if (InPrism(edge) is not { } prismEdge)
+                continue;
+            if (bottomEdges.Any(e => e.IsSame(prismEdge)))
+            {
+                edgeImages[edge] = prismEdge;
+                continue;
+            }
+            var sides = prismHistory.Generated(edge).Where(s => s.IsFace()).SelectMany(s => draft.Generated(s).Concat(draft.Modified(s)))
+                                    .Where(present.Contains).ToList();
+            var shared = bottomEdges.Where(e => sides.Any(side => side.Edges().Any(se => se.IsSame(e)))).ToList();
+            if (shared.Count == 1)
+                images[prismEdge] = edgeImages[edge] = shared[0];
+        }
+        foreach (var vertex in profile.Vertices())
+        {
+            var meeting = profile.Edges().Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
+            if (meeting.Count == 0 || !meeting.All(e => edgeImages.ContainsKey(e)) || InPrism(vertex) is not { } prismVertex)
+                continue;
+            var common = edgeImages[meeting[0]].Vertices().Where(v => meeting.All(e => edgeImages[e].Vertices().Any(w => w.IsSame(v)))).ToList();
+            if (common.Count == 1 && !common[0].IsSame(prismVertex))
+                images[prismVertex] = common[0];
+        }
+        return images;
     }
 
     private static Solid ExtrudeUntilCore(Face profile, Shape target, Vector3D direction, Until until)
@@ -479,7 +931,8 @@ public static partial class SolidExtensions
         var intersectOp = Failures.Get(TopoUtil.Boolean(BooleanKind.Common, [target], [extrusion]), () => "intersect");
         var intersection = intersectOp.Shape;
         if (!intersection.Explore<Face>().Any())
-            throw new ArgumentException("No intersection: extrusion does not contact target");
+            throw Failures.Expected(ModelingDiagnostics.LimitNotReached,
+                                    "The extrusion doesn't reach the target: it passes beside it or runs away from it.", shapes: target);
         var history = intersectOp.History;
         var modifiedTargetFaces = new List<Shape>();
         foreach (var targetFace in target.Explore<Face>())
@@ -490,13 +943,15 @@ public static partial class SolidExtensions
         var surfaces = TopoUtil.TopLevelShapes(sewn).Select(s =>
             s.IsFace() ? (IShape2D)(Face)s
             : s.IsShell() ? (Shell)s
-            : throw new InvalidOperationException($"Invalid sewn shape {TopoUtil.TypeName(s)}")).ToList();
+            : throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed,
+                                     $"Where the extrusion meets the target it made a {TopoUtil.TypeName(s)}, not faces it could stop at.", shapes: s)).ToList();
         var limit = SolidExtensions.SurfaceReached(surfaces, profile, until == Until.Next);
 
         // 4: split the extrusion by that surface
         var pieces = extrusion.Split(limit.AsShape(), Keep.All);
         if (pieces.Count < 2)
-            throw new ArgumentException("the surface reached does not cut the extrusion - the profile lies in it, or only touches it");
+            throw Failures.Expected(ModelingDiagnostics.LimitNotReached,
+                                    "The surface the extrusion reaches doesn't cut it: the profile lies in it, or only touches it.", shapes: limit.AsShape());
 
         // 5: the profile is the extrusion's own base face and survives the split, so return the piece that holds it, its
         // record the extrusion's then the split's
@@ -510,7 +965,7 @@ public static partial class SolidExtensions
             if (piece.Faces().Any(f => Math.Abs(f.Area - profile.Area) <= Constants.Tolerance * Math.Max(1, profile.Area)
                                        && (f.Center() - center).Magnitude <= Constants.Tolerance))
                 return (Solid)piece;   // a copy of the profile no record names, so none answers for the profile
-        throw new InvalidOperationException("The extrusion is empty.");
+        throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, "The extrusion up to the target is empty: no piece of it holds the profile.", shapes: profile);
     }
 
     /// <summary>
@@ -548,25 +1003,63 @@ public static partial class SolidExtensions
     }
 
     private static Shape SweepCore(Wire outerWire, IReadOnlyList<Wire> innerWires, IShape1D path, bool makeSolid, bool isFrenet,
-                                   SweepMode? mode, Transition transition) =>
-        Failures.Doing(() => "sweep", () => SolidExtensions.SweepShapes(outerWire, innerWires, path, makeSolid, isFrenet, mode, transition));
+                                   SweepMode? mode, Transition transition, Face? profile = null) =>
+        Failures.Doing(() => "sweep", () => SolidExtensions.SweepShapes(outerWire, innerWires, path, makeSolid, isFrenet, mode, transition, profile));
+
+    // A swept face's record (decision 2763): the kernel's names where each edge and vertex of its wire went, the copy at the start
+    // modified from it and the one at the end generated; the face itself is the cap at the start, which those copies bound, and
+    // generates the cap at the end. A cap that isn't one face holding them all is left unnamed, so the record is dropped later
+    private static Shape SweptFrom(Built<Shape> swept, Wire wire, Face? profile, bool outer)
+    {
+        if (HistoryLog.Current is null)
+            return swept.Shape;
+        var record = ModelHistory.FromHistory(swept.History, [wire]);
+        if (profile is { } face)
+        {
+            if (outer)
+            {
+                var edges = wire.Edges().Select(e => (Shape)e).ToList();
+                // The walls the edges swept out, which a one-edge profile's copy bounds too
+                var walls = edges.SelectMany(e => record.Generated(e)).Where(g => g.IsFace()).ToList();
+                if (CapOf(swept.Shape, edges.SelectMany(e => record.Modified(e)), walls) is { } start)
+                    record = record.AddModified(face, start);
+                if (CapOf(swept.Shape, edges.SelectMany(e => record.Generated(e)).Where(g => g.IsEdge()), walls) is { } end)
+                    record = record.AddGenerated(face, end);
+            }
+            record = record.WithInputs([face], []);
+        }
+        return swept.Shape.MadeBy(record);
+
+        // The one face of the sweep, not a wall, bounded by every one of the copies, or null
+        static Shape? CapOf(Shape swept, IEnumerable<Shape> copies, List<Shape> walls)
+        {
+            var bounds = copies.ToList();
+            if (bounds.Count == 0)
+                return null;
+            var caps = swept.Faces().Where(f => !walls.Any(w => w.IsSame(f)) && bounds.All(b => f.Edges().Any(e => e.IsSame(b)))).ToList();
+            return caps.Count == 1 ? caps[0] : null;
+        }
+    }
 
     private static Shape SweepShapes(Wire outerWire, IReadOnlyList<Wire> innerWires, IShape1D path, bool makeSolid, bool isFrenet,
-                                     SweepMode? mode, Transition transition)
+                                     SweepMode? mode, Transition transition, Face? profile)
     {
         var shapes = new List<Shape>();
         var pathWire = TopoUtil.AsWire(path);
         var options = SolidExtensions.SweepFrameOf(path, mode, isFrenet) with { Transition = FaceExtensions.TransitionMode(transition), MakeSolid = makeSolid };
         foreach (var wire in innerWires.Prepend(outerWire))
         {
-            // A sweep that folds over itself is done, but not valid
-            var swept = Sweeps.Sweep(wire, pathWire, makeSolid ? options : options with { CheckResult = false });
+            // Checked, a shell too: a sweep that folds over itself or crosses itself fails with the kernel's own code
+            // (construction.sweep-folds), valid or not, where a shell was returned unchecked (decision 2866)
+            var swept = Sweeps.Sweep(wire, pathWire, options);
             if (swept.TryGetInvalid(out var edgeOn) && swept.Error?.Code == Sweeps.NoVolume)
                 SolidExtensions.EnclosingSomething(edgeOn.Shape, mode);
+            if (swept.Error?.Code == Sweeps.SweepFolds)
+                Failures.Get(swept, () => "sweep");
             shapes.Add(swept.TryGetInvalid(out _)
                 ? throw Failures.Expected(Sweeps.SweepFailed, "A path with a sharp corner needs transition=Transition.RIGHT or "
                                           + "Transition.ROUND, or a filleted path, and the section must be small enough to turn each corner.", swept)
-                : Failures.GetWarned(swept, () => "sweep").Shape);
+                : SweptFrom(Failures.GetWarned(swept, () => "sweep"), wire, profile, outer: shapes.Count == 0));
             // The holes turn as the outside does, in the frame it ended up in
             options = options with
             {
@@ -578,7 +1071,7 @@ public static partial class SolidExtensions
         }
         var outer = shapes[0];
         if (shapes.Count > 1)
-            outer = outer.Cut(shapes.Skip(1));
+            outer = outer.Cut(shapes.Skip(1)).AfterSteps(shapes);
         return makeSolid ? SolidExtensions.EnclosingSomething(outer, mode) : outer;
     }
 
@@ -618,17 +1111,32 @@ public static partial class SolidExtensions
         return new SweepOptions { Frame = isFrenet ? SweepFrame.Frenet : SweepFrame.CorrectedFrenet };
     }
 
-    private static Solid SweepMultiCore(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid, bool isFrenet, SweepMode? binormal)
+    internal static Shape SweepMultiCore(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid, bool isFrenet, SweepMode? binormal)
     {
         var pathWire = TopoUtil.AsWire(path);
         var options = SolidExtensions.SweepFrameOf(path, binormal, isFrenet) with { MakeSolid = makeSolid };
-        var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, makeSolid ? options : options with { CheckResult = false });
+        // Checked, a shell too (decision 2866)
+        var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, options);
+        if (made.Error?.Code == Sweeps.SweepFolds)
+            Failures.Get(made, () => "sweep");
         if (made.TryGetInvalid(out _))
             throw Failures.Expected(Sweeps.SweepFailed, "The profiles may be too large for the curvature of the path "
                                     + "or cross each other along it.", made);
-        var swept = (Solid)Failures.GetWarned(made, () => "sweep").Shape;
-        return makeSolid ? SolidExtensions.EnclosingSomething(swept, binormal) : swept;
+        var swept = Failures.GetWarned(made, () => "sweep").Shape;
+        return makeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, binormal) : swept;
     }
+
+    // The kernel's failed thickening as the layer's: a thickness past a centre the face curves about says the most that fits
+    // (decision 2582); one built wrong across a cone's apex says where the apex is and why (decision 2709), so no advice is
+    // added to it
+    internal static ModelingException ThickenFailure(Result<Built<Kerf.Topology.Solid>> thickened) =>
+        Failures.Expected(ModelingDiagnostics.ThickenFailed,
+                          thickened.Error?.Code == OffsetOperations.TooLarge
+                              ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
+                              : thickened.Error?.Code == OffsetOperations.ConeApex
+                                  ? ""
+                                  : "The surface can't be thickened.",
+                          thickened);
 
     private static Solid ThickenCore(IShape2D surface, double depth, Vector3D? normalOverride)
     {
@@ -648,17 +1156,13 @@ public static partial class SolidExtensions
         };
         var thickened = surface.AsShape().Thicken(adjusted, options);
         if (!thickened.TryGetValue(out var solid))
-            // A thickness past a centre the face curves about says the most that fits (decision 2582)
-            throw Failures.Expected(ModelingDiagnostics.ThickenFailed,
-                                    thickened.Error?.Code == OffsetOperations.TooLarge
-                                        ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
-                                        : "The surface can't be thickened.",
-                                    thickened);
+            throw ThickenFailure(thickened);
         // A thickening that couldn't be checked says so (offset.unverified)
         foreach (var warning in thickened.Diagnostics)
             if (!warning.IsError)
                 Warnings.Warn(warning);
-        return (solid.Shape);
+        // The kernel's record names the side it keeps, a copy, as modified into it (decision 2763)
+        return solid.Shape.MadeFrom(solid.History, [surface.AsShape()]);
     }
 }
 

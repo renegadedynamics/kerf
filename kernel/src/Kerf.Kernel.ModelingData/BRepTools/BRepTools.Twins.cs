@@ -82,12 +82,12 @@ internal static partial class BrepTools
         => OnCopy(s, aCopy => Update(aCopy), out history);
 
     /// <summary>
-    /// The functional twin of <see cref="UpdateFaceUVPoints"/>: a copy of the face whose edges' UV points are reset to
+    /// The functional twin of <see cref="UpdateFaceUVPoints(in Face)"/>: a copy of the face whose edges' UV points are reset to
     /// the end points of their pcurves.
     /// </summary>
     public static Face FaceUVPointsUpdated(in Face f) => FaceUVPointsUpdated(f, out _);
 
-    /// <summary>The functional twin of <see cref="UpdateFaceUVPoints"/>, with the history from the face to the copy.</summary>
+    /// <summary>The functional twin of <see cref="UpdateFaceUVPoints(in Face)"/>, with the history from the face to the copy.</summary>
     public static Face FaceUVPointsUpdated(in Face f, out History history)
         => ShapeCasts.Face(OnCopy(f, aCopy => UpdateFaceUVPoints(ShapeCasts.Face(aCopy)), out history));
 

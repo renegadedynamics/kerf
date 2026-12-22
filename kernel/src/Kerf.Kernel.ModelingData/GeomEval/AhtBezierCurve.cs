@@ -440,7 +440,7 @@ internal sealed class AhtBezierCurve : BoundedCurve3D
         }
         for (int idx = weights.Lower(); idx <= weights.Upper(); ++idx)
         {
-            if (weights.Value(idx) <= 0.0)
+            if (!(weights.Value(idx) > 0.0 && weights.Value(idx) < double.PositiveInfinity))
             {
                 throw new ConstructionErrorException("GeomEval_AHTBezierCurve: all weights must be > 0");
             }

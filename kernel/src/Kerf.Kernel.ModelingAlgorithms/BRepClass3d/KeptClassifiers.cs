@@ -18,8 +18,8 @@ namespace Kerf.Engine.Classification;
 /// A classifier's explorer makes an intersector for each face, the tree of its edges' and vertices' boxes and the faces of each
 /// edge, and each intersector its face's box and 2D classifier when first asked: all functions of the shape, its placement and
 /// its orientation, which a frozen <c>TShape</c> never changes. What one point leaves for the next is the explorer's choice of
-/// face and of where on an edge to aim (OCCT's <c>myFirstFace</c> and <c>myParamOnEdge</c>) and each intersector's flag of a
-/// line found parallel, which every classification sets back first to what a new classifier starts from
+/// face and of where on an edge to aim (OCCT's <c>myFirstFace</c> and <c>myParamOnEdge</c>), which every classification sets
+/// back first to what a new classifier starts from
 /// (<see cref="SolidExplorer.ForANewPoint"/>); a classification sets the rest afresh. So a kept classifier gives each point
 /// what a new one would. Nothing is kept or read inside an open working overlay,
 /// where a frozen <c>TShape</c> can read as its working copy, nor for a shape that isn't frozen.
@@ -51,9 +51,27 @@ internal static class KeptClassifiers
     {
         SolidClassifier classifier = Rent(shape, out Slots? slots);
         classifier.Perform(point, tolerance);
-        Containment state = classifier.State();
+        Containment state = classifier.StateOrUnknown();
         slots?.Return(shape, classifier);
         return state;
+    }
+
+    /// <summary>
+    /// As <see cref="State"/>, for the kernel's own callers: where the point couldn't be decided, an
+    /// <see cref="Kerf.Engine.Foundation.UndecidedPointException"/>, never <see cref="Containment.Unknown"/> (decision 2941).
+    /// </summary>
+    internal static Containment Decided(in Shape shape, in Point3D point, double tolerance)
+    {
+        SolidClassifier classifier = Rent(shape, out Slots? slots);
+        try
+        {
+            classifier.Perform(point, tolerance);
+            return classifier.State();
+        }
+        finally
+        {
+            slots?.Return(shape, classifier);
+        }
     }
 
     private static SolidClassifier Rent(in Shape shape, out Slots? slots)

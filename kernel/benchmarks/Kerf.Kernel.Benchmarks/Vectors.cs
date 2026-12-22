@@ -56,7 +56,7 @@ public class RenderBenchmarks
     public void Setup()
     {
         Shape shape = Cases.PortRead(Path.Combine(Cases.DataOcc, Shape));
-        ShapeMesh mesh = shape.Mesh(Renderer.DefaultMeshOptions(shape)).Value;
+        ShapeMesh mesh = shape.Mesh(Renderer.DefaultMeshOptions(shape).Value).Value;
         _scene = new Scene(new SceneItem(mesh));
         _options = Options == "viewer"
             ? RenderOptions.Default with { Parallel = false }

@@ -55,8 +55,7 @@ public class FilletFailuresTests
         Assert.Contains("the most that fits is 10,", failed.Error.Message, StringComparison.Ordinal);
         Assert.False(failed.TryGetInvalid(out _));
         Assert.Throws<InvalidOperationException>(() => failed.Value);
-        Assert.False(ModelingDiagnostics.TryGetInvalid(Assert.Throws<ModelingException>(() => box.Fillet(11, box.Edges())), out _));
-        Assert.False(ModelingDiagnostics.TryGetInvalid(new InvalidOperationException(), out _));
+        Assert.False(Assert.Throws<ModelingException>(() => box.Fillet(11, box.Edges())).TryGetInvalid(out _));
         Assert.True(box.Fillet(9.99, box.Edges()).IsValid);
     }
 
@@ -64,7 +63,8 @@ public class FilletFailuresTests
     public void Operation()
     {
         // The fillet operation reports the same edges as the method
-        var failed = Ops.Fillet(Box(20, 20, 2).Edges(), radius: 3);
+        var plate = Box(20, 20, 2);
+        var failed = Ops.Fillet(plate, plate.Edges(), radius: 3);
         Assert.Equal(PlateMessage, failed.Error!.Message);
     }
 
@@ -195,7 +195,7 @@ public class Shape3DTests
     public void MaxFilletObjectInstance()
     {
         var box = Box(1, 1, 1);
-        var maxRadius = box.MaxFillet(box.Edges().OrderBy(Axis.Z)[^1..]);
+        var maxRadius = box.MaxFillet(box.Edges().OrderBy(Axis.Z)[^1..]).Value;
         Assert.True(maxRadius > 0);
     }
 
@@ -276,7 +276,7 @@ public class Shape3DTests
     [Fact]
     public void Center()
     {
-        Assert.Throws<ArgumentException>(() => Solid.MakeBox(1, 1, 1).Center(CenterOf.Geometry));
-        Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), Solid.MakeBox(1, 1, 1).Center(CenterOf.BoundingBox), 5);
+        Assert.Null(Solid.MakeBox(1, 1, 1).Center(CenterOf.Geometry));   // a solid has no geometric centre: null, not a throw
+        Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), Solid.MakeBox(1, 1, 1).Center(CenterOf.BoundingBox)!.Value, 5);
     }
 }

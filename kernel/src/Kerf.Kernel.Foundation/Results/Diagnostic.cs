@@ -83,8 +83,9 @@ public readonly partial record struct DiagnosticCode
 /// <summary>
 /// Something an operation reports: a warning, or the error that made it fail. It has a stable <see cref="Code"/> for
 /// programs, a plain <see cref="Message"/> for people and, through Kerf.Kernel.ModelingData's <c>Shapes</c>, the
-/// sub-shapes it concerns. Where a number matters to a program (the most a fillet's radius can be), it carries it by
-/// name in <see cref="Values"/>, besides saying it in words.
+/// sub-shapes it concerns, or in <see cref="Ids"/> the things it concerns that its caller named. Where a number matters
+/// to a program (the most a fillet's radius can be), it carries it by name in <see cref="Values"/>, besides saying it in
+/// words.
 /// </summary>
 public sealed record Diagnostic
 {
@@ -139,6 +140,38 @@ public sealed record Diagnostic
         }
     }
 
+    /// <summary>
+    /// The things the diagnostic concerns by the ids the caller gave them, the most concerned first: a sketch's constraints
+    /// and entities, say (Kerf.Sketching). Empty where the operation names nothing by id, which means not known which,
+    /// never that nothing is concerned. Each code's documentation says what its ids are. Compared in order, ordinally.
+    /// </summary>
+    /// <exception cref="ArgumentException">An id is null or empty.</exception>
+    public ImmutableArray<string> Ids
+    {
+        get => field.IsDefault ? [] : field;
+        init
+        {
+            foreach (string id in value.IsDefault ? [] : value)
+                if (string.IsNullOrEmpty(id))
+                    throw new KernelArgumentException("An id can't be null or empty", nameof(value));
+            // Empty is kept as default, so that a diagnostic given no ids equals one given an empty list
+            field = value.IsDefaultOrEmpty ? default : value;
+        }
+    }
+
+    /// <summary>The diagnostic, concerning the things <paramref name="ids"/> name in place of any it named.</summary>
+    /// <exception cref="ArgumentException">An id is null or empty.</exception>
+    public Diagnostic WithIds(params ReadOnlySpan<string> ids) => this with { Ids = ImmutableArray.Create(ids) };
+
+    /// <summary>The diagnostic, concerning the things <paramref name="ids"/> name in place of any it named.</summary>
+    /// <exception cref="ArgumentException">An id is null or empty.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="ids"/> is null.</exception>
+    public Diagnostic WithIds(IEnumerable<string> ids)
+    {
+        KernelArgumentNullException.ThrowIfNull(ids);
+        return this with { Ids = [.. ids] };
+    }
+
     /// <summary>The number named <paramref name="name"/>, if the diagnostic carries it.</summary>
     /// <example><code>
     /// if (diagnostic.Code == FilletOperations.TooLarge &amp;&amp; diagnostic.TryGetValue(DiagnosticValue.Limit, out double most))
@@ -177,7 +210,7 @@ public sealed record Diagnostic
     /// <summary>
     /// Whether the two are the same diagnostic: the same severity, code and message, the same sub-shapes in the same order,
     /// each the same shape as the kernel judges it (<c>IsSame</c>: the same data and placement, either orientation), and the
-    /// same values in the same order (0 and -0 equal, as doubles are).
+    /// same ids in the same order, and the same values in the same order (0 and -0 equal, as doubles are).
     /// </summary>
     public bool Equals(Diagnostic? other) =>
         other is not null
@@ -186,6 +219,7 @@ public sealed record Diagnostic
         && Message == other.Message
         // ModelingData's holder of the shapes compares them by IsSame, which Foundation can't name
         && Equals(ShapeData, other.ShapeData)
+        && Ids.SequenceEqual(other.Ids, StringComparer.Ordinal)
         && Values.SequenceEqual(other.Values);
 
     /// <inheritdoc/>
@@ -196,6 +230,8 @@ public sealed record Diagnostic
         hash.Add(Code);
         hash.Add(Message);
         hash.Add(ShapeData);
+        foreach (string id in Ids)
+            hash.Add(id, StringComparer.Ordinal);
         foreach (var named in Values)
         {
             hash.Add(named.Name);
@@ -218,17 +254,45 @@ public sealed record Diagnostic
     /// operations report it under (<c>engine.construction-error</c>, say), as a failed result carries it.
     /// </summary>
     /// <remarks>The operations turn the engine's failures into results; the values and evaluators refuse misuse (a
-    /// direction of zero length) with .NET's exceptions, and a caller that catches one can report it the same way.</remarks>
+    /// direction of zero length) with .NET's exceptions, and a caller that catches one can report it the same way. For layers
+    /// built over the kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with it); an application
+    /// never needs it, as every failure it meets is a result or the modelling layer's <c>ModelingException</c>. It leaves the
+    /// public API once the kernel's members that throw give <see cref="Result{T}"/> twins and the modelling layer checks its
+    /// own arguments (decision 2830).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="exception"/> is null.</exception>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static Diagnostic FromException(Exception exception) => Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(exception);
+
+    /// <summary>
+    /// Whether an exception is a bug in the port: of the kinds the engine catches as OCCT catches signals (a null reference,
+    /// a bad cast, an index or argument out of range, an integer division by zero) but not one of the engine's own failures
+    /// or refusals. Such an exception becomes an <c>engine.fault</c> diagnostic (<see cref="FromException"/>), and is never
+    /// to be taken as OCCT's failure to do what it was asked.
+    /// </summary>
+    /// <remarks>For layers built over the kernel, so that their classification of a bug is the kernel's own, from one list
+    /// (Kerf.Modeling's 2D fillet uses it; decision 2884, round 10).</remarks>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static bool IsKernelBug(Exception exception) =>
+        !Kerf.Engine.Foundation.Refusal.IsFailure(exception) && Kerf.Engine.Foundation.Refusal.IsBugKind(exception);
 
     /// <summary>
     /// Whether an exception is a refusal of the kernel's: the .NET exception a value or evaluator throws on misuse, as
     /// opposed to one that didn't come from the kernel's checks; and a measure that couldn't be confirmed (an
-    /// <see cref="ArithmeticException"/> with <c>measurement.unconfirmed</c>, decision 2460).
+    /// <see cref="ArithmeticException"/> with <c>measurement.unconfirmed</c>, decision 2460), or a point the solid classifier
+    /// couldn't decide (one with <c>measurement.classification-unknown</c>, decision 2941), or an approximation kept past its
+    /// tolerance where nothing could warn of it (one with <c>geometry.conversion-inexact</c>, decision 2990), or a point by
+    /// length that can't be given (an <see cref="InvalidOperationException"/> with <c>measurement.length-past-end</c>,
+    /// decision 2988).
     /// </summary>
+    /// <remarks>For layers built over the kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with
+    /// it); an application never needs it, as every failure it meets is a result or the modelling layer's
+    /// <c>ModelingException</c>. It leaves the public API once the kernel's members that throw give <see cref="Result{T}"/>
+    /// twins and the modelling layer checks its own arguments (decision 2830).</remarks>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelFailure(Exception exception) =>
-        Kerf.Engine.Foundation.Refusal.IsFailure(exception) || exception is Kerf.Engine.Foundation.UnconfirmedMeasureException;
+        Kerf.Engine.Foundation.Refusal.IsFailure(exception) || exception is Kerf.Engine.Foundation.UnconfirmedMeasureException
+        || exception is Kerf.Engine.Foundation.UndecidedPointException || exception is Kerf.Engine.Foundation.UnwatchedFitException
+        || exception is Kerf.Engine.Foundation.LengthPastEndException;
 
     /// <summary>
     /// Whether an exception is one of the kernel's argument exceptions: an <see cref="ArgumentException"/> (or
@@ -237,8 +301,14 @@ public sealed record Diagnostic
     /// caller's own checks or by .NET's code.
     /// </summary>
     /// <remarks>It is told by the exception's type, so it doesn't depend on where the runtime compiled the check: a check
-    /// the JIT has inlined into the caller's method throws the same exception (decision 2028).</remarks>
-    public static bool IsKernelArgumentError(Exception exception) => exception is Kerf.Engine.Foundation.IKernelArgumentError;
+    /// the JIT has inlined into the caller's method throws the same exception (decision 2028). For layers built over the
+    /// kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with it); an application never needs
+    /// it, as every failure it meets is a result or the modelling layer's
+    /// <c>ModelingException</c>. It leaves the public API once the kernel's members that throw give <see cref="Result{T}"/>
+    /// twins and the modelling layer checks its own arguments (decision 2830).</remarks>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static bool IsKernelArgumentError(Exception exception) =>
+        exception is Kerf.Engine.Foundation.IKernelArgumentError;
 
     /// <summary>Whether this is an error.</summary>
     public bool IsError => Severity == Severity.Error;

@@ -20,7 +20,7 @@ public class ProjectionTests
 
     // The plate's circular edge at height z
     private static Edge Rim(Shape solid, double z) =>
-        solid.Edges().Single(e => e.GeomType == GeomType.Circle && Math.Abs(e.ArcCenter.Z - z) < 1e-9);
+        solid.Edges().Single(e => e.GeomType == GeomType.Circle && Math.Abs(e.ArcCenter!.Value.Z - z) < 1e-9);
 
     // The plate's straight edge from a to b (either way)
     private static Edge StraightEdge(Shape solid, Point3D a, Point3D b) =>
@@ -251,7 +251,7 @@ public class ProjectionTests
         Assert.Equal(0, solution.DegreesOfFreedom);
         Assert.Same(ellipse, solution.Entity("t"));
         Assert.Empty(solution.Edges());
-        var face = Operations.MakeFace([(Shape)Assert.Single(solution.Edges(includeReferences: true)).Edge]);
+        var face = Operations.MakeFace([(Shape)Assert.Single(solution.Edges(includeReferences: true)).Edge]).Value;
         Near(Math.PI * 5 * 2.5, face.Area, 1e-9);
 
         // At 45°, 5/√2 across
@@ -370,7 +370,7 @@ public class ProjectionTests
         var r = sketch.MinorRadius("b", "t", 3).Solve();
         Assert.Equal(SketchCodes.Conflicting, r.Error!.Code);
         Assert.True(r.TryGetInvalid(out var s));
-        Assert.Equal(["b", "t"], s.Issues[0].Ids.ToArray());
+        Assert.Equal(["b", "t"], s.Issues[^1].Ids.ToArray());
         Assert.Throws<ArgumentException>(() => sketch.WithMinorRadius("t", 3));
     }
 
@@ -389,7 +389,7 @@ public class ProjectionTests
         Assert.False(result.IsSuccess);
         Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var reached));
-        var issue = reached.Issues[0];
+        var issue = reached.Issues[^1];
         Assert.Equal(["d", "corner", "front"], issue.Ids.ToArray());
         Assert.Equal("The constraint 'd' conflicts with the projected geometry 'corner' and 'front', which doesn't move: they can't all hold. "
                      + "Where the projected geometry stays, 'd' is 5 mm from holding and can't be brought nearer; remove or change 'd'.", issue.Message);
@@ -405,7 +405,7 @@ public class ProjectionTests
             .Horizontal("h", "s").Solve();
         Assert.Equal(SketchCodes.Conflicting, slanted.Error!.Code);
         Assert.True(slanted.TryGetInvalid(out var s));
-        Assert.Equal(["h", "s"], s.Issues[0].Ids.ToArray());
+        Assert.Equal(["h", "s"], s.Issues[^1].Ids.ToArray());
     }
 
     [Fact]

@@ -49,7 +49,7 @@ internal sealed class OtherSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
 
         // OCCT samples the grid without enlarging the box by a deflection estimate (occt-issues.md).
         SurfaceGrid evaluator = new(surf);
-        NCollection_Array2<Point3D> grid = evaluator.EvaluateGrid(uParams, vParams);
+        NCollection_Array2<Point3D> grid = GridEvaluated.Checked(evaluator.EvaluateGrid(uParams, vParams));
         for (int i = grid.LowerRow(); i <= grid.UpperRow(); i++)
         {
             for (int j = grid.LowerCol(); j <= grid.UpperCol(); j++)
@@ -97,7 +97,7 @@ internal sealed class OtherSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         }
 
         SurfaceGrid evaluator = new(surf);
-        NCollection_Array2<Point3D> fineGrid = evaluator.EvaluateGrid(uParams, vParams);
+        NCollection_Array2<Point3D> fineGrid = GridEvaluated.Checked(evaluator.EvaluateGrid(uParams, vParams));
 
         NCollection_Array2<Xyz> pnts = new(1, nu, 1, nv);
         for (int i = 1; i <= nu; i++)

@@ -80,6 +80,13 @@ public static class DrawingOperations
 
         cancellationToken.ThrowIfCancellationRequested();
         double size = Size(inputs);
+        // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
+        return InexactFits.Watched(() => Drawn(inputs, camera, options, projector, size, cancellationToken));
+    }
+
+    private static Result<LineDrawing> Drawn(List<Shape> inputs, Camera camera, DrawingOptions options, AlgorithmProjector projector,
+                                             double size, CancellationToken cancellationToken)
+    {
         try
         {
             if (options.Method == HiddenLineMethod.Exact)
@@ -101,7 +108,7 @@ public static class DrawingOperations
         {
             throw;
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<LineDrawing>.Failure(OperationDiagnostics.FromException(e));

@@ -211,10 +211,11 @@ public partial class ExchangeTests
     }
 
     [Fact]
-    public void StepThatRefersToAnEntityItDoesntHaveImportsWithAWarning()
+    public async Task StepThatRefersToAnEntityItDoesntHaveFailsWhereNothingIsLeft()
     {
         // A box's STEP data with one vertex's point changed to an identifier the data doesn't have (the kernel's
-        // decision 2308): the import said nothing, and gave whatever the kernel made of it
+        // decision 2308): the import said nothing, and gave whatever the kernel made of it; then an empty model with the
+        // warning; now a failure saying why, with the warning (the kernel's decision 3001)
         var stream = new MemoryStream();
         Assert.True(Exporters3D.ExportStep(new Box(10, 10, 10), stream).IsSuccess);
         string step = Encoding.ASCII.GetString(stream.ToArray());
@@ -224,13 +225,50 @@ public partial class ExchangeTests
 
         var read = Importers.ImportStep(new MemoryStream(Encoding.ASCII.GetBytes(broken)));
 
-        Assert.True(read.IsSuccess);
-        var skipped = Assert.Single(read.Diagnostics);
+        Assert.False(read.IsSuccess);
+        Assert.Equal("exchange.nothing-done", read.Error!.Code.Value);
+        Assert.Equal(global::Kerf.Exchange.Step.NothingDone, read.Error.Code);
+        Assert.StartsWith("Could not import STEP data: Nothing was read: its root for transfer in the STEP data (1 ", read.Error.Message);
+        var skipped = Assert.Single(read.Diagnostics, d => !d.IsError);
         Assert.Equal("exchange.entity-skipped", skipped.Code.Value);
         // the solid holding the vertex is left out with it, and with it all the box: the warning says the model is empty
         // (the kernel's decision 2315)
         Assert.EndsWith("Nothing else was read: the model is empty.", skipped.Message);
         Assert.Empty(Importers.ImportStep(new MemoryStream(Encoding.ASCII.GetBytes(step))).Diagnostics);
+
+        // Every entry point agrees: the stream's and the file's, synchronous and not
+        var async = await Importers.ImportStepAsync(new MemoryStream(Encoding.ASCII.GetBytes(broken)));
+        Assert.Equal(read.Diagnostics.Select(d => (d.Code, d.Message)), async.Diagnostics.Select(d => (d.Code, d.Message)));
+        string file = Path.Combine(Path.GetTempPath(), $"kerf-nothing-{Guid.NewGuid():N}.step");
+        try
+        {
+            File.WriteAllText(file, broken);
+            var fromFile = Importers.ImportStep(file);
+            var fromFileAsync = await Importers.ImportStepAsync(file);
+            Assert.Equal("exchange.nothing-done", fromFile.Error!.Code.Value);
+            Assert.Equal(read.Error.Message.Replace("STEP data:", Path.GetFullPath(file) + ":", StringComparison.Ordinal), fromFile.Error.Message);
+            Assert.Equal(fromFile.Diagnostics.Select(d => (d.Code, d.Message)), fromFileAsync.Diagnostics.Select(d => (d.Code, d.Message)));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void StepOfNoProductFailsSayingSo()
+    {
+        // Data that parses but holds nothing to read was an empty assembly, a success (the kernel's decision 3001)
+        const string step = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\n"
+                            + "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 3 1 1 1 }'));\nENDSEC;\nDATA;\n"
+                            + "#1=CARTESIAN_POINT('',(0.,0.,0.));\n#2=KERF_UNHEARD_OF('');\nENDSEC;\nEND-ISO-10303-21;\n";
+
+        var read = Importers.ImportStep(new MemoryStream(Encoding.ASCII.GetBytes(step)));
+
+        Assert.False(read.IsSuccess);
+        Assert.Equal("exchange.nothing-done", read.Error!.Code.Value);
+        Assert.Equal("Could not import STEP data: Nothing was read: the STEP data holds no product or shape representation to read among its 2 entities, 1 of them of types the reader doesn't support (KERF_UNHEARD_OF).",
+                     read.Error.Message);
     }
 
     [Fact]
@@ -279,7 +317,7 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStep(Block(), stream);
         stream.Position = 0;
-        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportLimits(MaxBytes: 1000)).Error!.Code.Value);
+        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportOptions { Limits = new ImportLimits(MaxBytes: 1000) }).Error!.Code.Value);
     }
 
     [Fact]
@@ -289,7 +327,85 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStep(Block(), stream);
         stream.Position = 0;
-        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportLimits(MaxEntities: 50)).Error!.Code.Value);
+        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportOptions { Limits = new ImportLimits(MaxEntities: 50) }).Error!.Code.Value);
+    }
+
+    [Fact]
+    public void StepPastTheNodeLimitIsRefusedBeforeItsModelIsBuilt()
+    {
+        // Each placing of a shared part is a node, counted before any is built (the kernel's decision 2888)
+        var part = Kerf.Exchange.ModelNode.Part(Block().AsShape(), "block");
+        var model = Kerf.Exchange.ModelNode.Assembly([.. Enumerable.Range(0, 5).Select(i =>
+            Kerf.Exchange.ModelNode.Assembly([part], $"at {i}", new Kerf.Topology.Placement(Kerf.Geometry.Transform3D.Translation(new Kerf.Geometry.Vector3D(20 * i, 0, 0)))))]);
+        var stream = new MemoryStream();
+        Assert.True(Kerf.Exchange.Step.Write(model, stream).IsSuccess);
+
+        var read = Importers.ImportStep(new MemoryStream(stream.ToArray()), new ImportOptions { Limits = new ImportLimits(MaxNodes: 11) });
+        var refused = Importers.ImportStep(new MemoryStream(stream.ToArray()), new ImportOptions { Limits = new ImportLimits(MaxNodes: 10) });
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(5, read.Value.Solids().Count);
+        Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
+        // Said as past a limit, naming the limit as this caller sets it (review 1, S5)
+        Assert.StartsWith("Could not import STEP data: it is past the import's limits. ", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("(ImportLimits.MaxNodes)", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("readable", refused.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImportLimitsGiveTheKernelEveryLimit()
+    {
+        var limits = new ImportLimits(1, 2, 3, 4, 5, 6, 7, 8, 9).ToReadLimits();
+        Assert.Equal(new Kerf.Exchange.ReadLimits { MaxBytes = 1, MaxEntities = 2, MaxDepth = 3, MaxTriangles = 4, MaxNodes = 5, MaxExpandedShapes = 6,
+                                                    MaxPlacementItems = 7, MaxWalkSteps = 8, MaxSubShapes = 9 }, limits);
+        // the defaults alike, the BREP read's new limit among them
+        Assert.Equal(Kerf.Exchange.ReadLimits.Default, ImportLimits.Default.ToReadLimits());
+    }
+
+    // A box whose solid lists its shell `copies` times: each copy is walked again by the read's check of the placements
+    private static byte[] BrepListingTheShell(int copies)
+    {
+        var text = Encoding.Latin1.GetString(WrittenBrep(new Box(10, 10, 10))).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var shell = Regex.Match(text, @"\nSo\n\n\d+\n(\+\d+ \d+ )\*\n");
+        Assert.True(shell.Success);
+        var listed = string.Concat(Enumerable.Repeat(shell.Groups[1].Value, copies));
+        return Encoding.Latin1.GetBytes(text[..shell.Groups[1].Index] + listed + text[(shell.Groups[1].Index + shell.Groups[1].Length)..]);
+    }
+
+    private static byte[] WrittenBrep(ModelShape shape)
+    {
+        var stream = new MemoryStream();
+        Exporters3D.ExportBrep(shape, stream);
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public void BrepPastTheWalkLimitIsRefusedNamingTheImportLimit()
+    {
+        // Each listing of the shell is walked again (the kernel's decision 2694): 1,000 listings pass a limit of 10,000 steps
+        var data = BrepListingTheShell(1_000);
+
+        var read = Importers.ImportBrep(new MemoryStream(data));
+        var refused = Importers.ImportBrep(new MemoryStream(data), new ImportOptions { Limits = new ImportLimits(MaxWalkSteps: 10_000) });
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
+        Assert.Contains("(ImportLimits.MaxWalkSteps)", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BrepPastTheSubShapesLimitIsRefusedNamingTheImportLimit()
+    {
+        // The solid lists its shell 1,000 times: 1,000 names in one entry, each built as it is read (the kernel's decision 2687)
+        var data = BrepListingTheShell(1_000);
+
+        var refused = Importers.ImportBrep(new MemoryStream(data), new ImportOptions { Limits = new ImportLimits(MaxSubShapes: 500) });
+
+        Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
+        Assert.Contains("(ImportLimits.MaxSubShapes)", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -302,8 +418,9 @@ public partial class ExchangeTests
         Assert.Contains("'INCH'", text);
         Assert.DoesNotContain("PCURVE", text);
         inches.Position = 0;
-        // The shapes were in inches and are written as such: read back in millimetres, they are 25.4 times larger
-        Check.AlmostEqual(10 * 20 * 30 * Math.Pow(25.4, 3), Importers.ImportStep(inches).Value.Volume, 3);
+        // The model's millimetres are converted to inches (the kernel's decision 2707: they were labelled as inches, and read
+        // back 25.4 times larger): read back in millimetres, the box is the box
+        Check.AlmostEqual(10 * 20 * 30, Importers.ImportStep(inches).Value.Volume, 3);
     }
 
     [Fact]
@@ -316,6 +433,33 @@ public partial class ExchangeTests
         stream.Position = 0;
         Assert.ThrowsAny<OperationCanceledException>(() => Importers.ImportStep(stream, cancellationToken: cancelled.Token));
         Assert.ThrowsAny<OperationCanceledException>(() => Exporters3D.ExportStep(Block(), new MemoryStream(), cancellationToken: cancelled.Token));
+        // The BREP importer gives the kernel's read its token, which it ignored before (the kernel's decision 2696)
+        Assert.ThrowsAny<OperationCanceledException>(() => Importers.ImportBrep(new MemoryStream(WrittenBrep(new Box(1, 1, 1))), cancellationToken: cancelled.Token));
+    }
+
+    [Fact]
+    public void BrepImportHearsCancelInTheKernelsRead()
+    {
+        // 200,000 listings of the shell: about 26 million steps of the kernel's check of the placements, a second or so,
+        // with the limit raised past them. Cancelled part-way through, the read stops soon after: the importer gives the
+        // kernel its token, which it didn't before (the kernel's decision 2696)
+        var data = BrepListingTheShell(200_000);
+        var options = new ImportOptions { Limits = new ImportLimits(MaxWalkSteps: 1_000_000_000) };
+        using var cancel = new CancellationTokenSource();
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        long asked = -1;
+        using var timer = new Timer(_ => { Interlocked.Exchange(ref asked, time.ElapsedMilliseconds); cancel.Cancel(); }, null, 100, Timeout.Infinite);
+        try
+        {
+            _ = Importers.ImportBrep(new MemoryStream(data), options, cancel.Token);
+            // Read whole before the Cancel was asked: only a very fast machine; nothing to judge
+            Assert.Equal(-1, Interlocked.Read(ref asked));
+        }
+        catch (OperationCanceledException)
+        {
+            // A generous ceiling for a loaded machine
+            Assert.InRange(time.ElapsedMilliseconds - Interlocked.Read(ref asked), 0, 3_000);
+        }
     }
 
     // ---- STL, glTF and 3MF ----
@@ -348,7 +492,8 @@ public partial class ExchangeTests
             else
                 Assert.Equal(84 + 12 * 50, stream.Length);
             stream.Position = 0;
-            var face = Importers.ImportStl(stream).Value;
+            // One return type for a model read from a file: an STL's is a sketch of the one face holding its triangles
+            var face = Assert.IsType<Sketch>(Importers.ImportStl(stream).Value).SingleFace();
             var (vertices, triangles) = face.Tessellate(1);
             Assert.Equal(12, triangles.Count);
             Assert.Equal(8, vertices.Count);   // nodes merged
@@ -377,7 +522,7 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStl(new Box(1, 2, 3), stream);
         stream.Position = 0;
-        var face = Importers.ImportStl(stream, Unit.Meter).Value;
+        var face = Importers.ImportStl(stream, Unit.Meter).Value.SingleFace();
         var (min, max) = Extent(face);
         Check.AlmostEqual(3000, max.Z - min.Z, 3);
         Assert.Throws<ArgumentException>(() => Importers.ImportStl(new MemoryStream(), Unit.Gram));
@@ -389,7 +534,8 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStl(new Sphere(5), stream);
         stream.Position = 0;
-        Assert.Equal("exchange.malformed", Importers.ImportStl(stream, limits: new ImportLimits(MaxTriangles: 10)).Error!.Code.Value);
+        // Past a limit is said as one, as the importers' documentation has it (the kernel's decision 2816)
+        Assert.Equal("exchange.limit-exceeded", Importers.ImportStl(stream, options: new ImportOptions { Limits = new ImportLimits(MaxTriangles: 10) }).Error!.Code.Value);
         Assert.Equal("exchange.malformed", Importers.ImportStl(new MemoryStream("solid x\nfacet garbage"u8.ToArray())).Error!.Code.Value);
     }
 

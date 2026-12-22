@@ -263,7 +263,7 @@ public class BRepFill_OffsetWireTests
         // gave a closed loop of three edges, one the wrong way round (a face on it not closed and unorientable), as a
         // success; OCCT's polyline closes up, as natively (decisions 1980 and 1984)
         string aPath = Path.Combine(typeof(BRepFill_OffsetWireTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", "offset_wire_044.brep");
+                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "offset_wire_044.brep");
         if (!File.Exists(aPath) || !BrepTools.Read(out Shape aShape, aPath))
         {
             return;
@@ -284,7 +284,7 @@ public class BRepFill_OffsetWireTests
         // polyline fails, "Offset is not done"; at 0.001 (decision 1980) it's built: one closed wire, a valid face on it,
         // 10.6026 long. Why it changed at 12T (decision 2058)
         string aPath = Path.Combine(typeof(BRepFill_OffsetWireTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", "offset_wire_001.brep");
+                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "offset_wire_001.brep");
         if (!File.Exists(aPath) || !BrepTools.Read(out Shape aShape, aPath))
         {
             return;
@@ -315,7 +315,7 @@ public class BRepFill_OffsetWireTests
         // its coarser polyline, whose map its patch against loops breaks off) comes within 5.96 of it and crosses
         // itself (OCC24255)
         string aPath = Path.Combine(typeof(BRepFill_OffsetWireTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", "offset_wire_081.brep");
+                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "offset_wire_081.brep");
         if (!File.Exists(aPath) || !BrepTools.Read(out Shape aShape, aPath))
         {
             return;
@@ -345,7 +345,7 @@ public class BRepFill_OffsetWireTests
         // one before the patch acts (decision 2265), the maps end, and the offset is one valid wire, 29.184825 from the
         // wire all along (and all of it: a grid of points in the wire's plane has none deeper that is outside it)
         string aPath = Path.Combine(typeof(BRepFill_OffsetWireTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", "offset_wire_081.brep");
+                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "offset_wire_081.brep");
         if (!File.Exists(aPath) || !BrepTools.Read(out Shape aShape, aPath))
         {
             return;
@@ -414,7 +414,7 @@ public class BRepFill_OffsetWireTests
         // than 2% nearer the spine than the offset, or further with round corners, is no success, whatever went wrong in
         // making it (decisions 1742, 2279, 2281). wire_unclosed_outside_0_025/B3, which was another, is below
         string aPath = Path.Combine(typeof(BRepFill_OffsetWireTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", theFile);
+                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", theFile);
         if (!File.Exists(aPath) || !BrepTools.Read(out Shape aShape, aPath))
         {
             return;
@@ -434,7 +434,7 @@ public class BRepFill_OffsetWireTests
         // for OCCT's 738.873, but crosses itself, and was returned, valid by BRepCheck, a success (decision 2406). The
         // check of decision 2422 refuses it, and the public offset fails, saying where
         string aPath = Path.Combine(typeof(BRepFill_OffsetWireTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", "offset_wire_034.brep");
+                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "offset_wire_034.brep");
         if (!File.Exists(aPath) || !BrepTools.Read(out Shape aShape, aPath))
         {
             return;
@@ -527,7 +527,7 @@ public class BRepFill_OffsetWireTests
         Assert.True(aGood.IsDone);
         Assert.Null(aGood.RefusedBecause);
         string aPath = Path.Combine(typeof(BRepFill_OffsetWireTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", "case_3_wire2.brep");
+                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "case_3_wire2.brep");
         if (!File.Exists(aPath) || !BrepTools.Read(out Shape aShape, aPath))
         {
             return;
@@ -617,7 +617,7 @@ public class BRepFill_OffsetWireTests
     public void A_parallel_level_with_the_wires_vertices_is_on_its_side()
     {
         string aPath = Path.Combine(typeof(BRepFill_OffsetWireTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", "OCC745_pocket1.brep");
+                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "OCC745_pocket1.brep");
         if (!File.Exists(aPath) || !BrepTools.Read(out Shape aShape, aPath))
         {
             return;
@@ -667,7 +667,7 @@ public class BRepFill_OffsetWireTests
     public void An_inward_offset_left_open_at_a_vertex_with_one_edge_is_refused(double theFraction)
     {
         string aPath = Path.Combine(typeof(BRepFill_OffsetWireTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", "offset_wire_018.brep");
+                                        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", "offset_wire_018.brep");
         if (!File.Exists(aPath) || !BrepTools.Read(out Shape aShape, aPath))
         {
             return;

@@ -509,6 +509,14 @@ public sealed class DrawCorpus(string theTestsDirectory)
                                 theLog => HasOnlyShapeCountDifferences(theLog, "Face     = 415  ( 414 )")),
             ["de/step_2/U8"] = ("upstream's newer reference (ec0167b409): 414 faces (414) for 8.0.1's 415 (415) (decisions 2424, 2425)",
                                 theLog => HasOnlyShapeCountDifferences(theLog, "Face     = 414  ( 414 )")),
+            // OCCT's script holds 7.05e-7, the distance between the two shapes' nearest vertices' points: OCCT's edge-edge
+            // extrema don't return a range's ends, which it leaves to the vertex pairs. Kerf's search, credited with the
+            // bound it proves (decisions 2852 to 2857), finds the pair on the two edges' own circles at their range ends,
+            // 1.51e-10 apart (each point on its curve to rounding), the true least distance; both are far under the
+            // vertices' tolerances (up to 1.07e-5). Recorded at the 0.10.0 release (decision 2997)
+            ["bugs/modalg_8/bug33173"] = ("the edges' own nearest points, 1.51e-10 apart, where OCCT's script holds its vertices' 7.05e-7 (decisions 2852 to 2857)",
+                                          theLog => theLog.Contains("Error: MinDist = 7.049107166484117e-07 is not equal to expected 1.5099589783935092e-10", StringComparison.Ordinal)
+                                                    && !theLog.Contains("Tcl Exception", StringComparison.Ordinal)),
             // OCCT's script holds the 1.5e-7 of a walked tangency (it's about big tolerances): a sphere of a pipe's minor
             // radius is analytic now, and its curve exact (decision 1818)
             ["lowalgos/intss/bug26684_1"] = ("a sphere touching a torus along a circle is analytic (decision 1818)",

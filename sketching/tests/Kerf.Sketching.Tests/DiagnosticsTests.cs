@@ -17,10 +17,12 @@ public class DiagnosticsTests
         Assert.False(result.IsSuccess);
         Assert.Equal(code, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var last));
-        var issue = Assert.Single(last.Issues);
-        Assert.Equal(code, issue.Code);
-        Assert.Equal(Severity.Error, issue.Severity);
-        Assert.Equal(result.Error.Message, issue.Message);
+        // The solution's issues are the result's diagnostics: the error last, after a not-converged one's suspected set
+        Assert.Equal(result.Diagnostics, last.Issues);
+        var issue = Assert.Single(last.Issues, i => i.IsError);
+        Assert.Same(result.Error, issue);
+        Assert.Same(issue, last.Issues[^1]);
+        Assert.All(last.Issues, i => Assert.True(i.IsError || i.Code == SketchCodes.SuspectedConflict, i.ToString()));
         return last;
     }
 
@@ -183,7 +185,7 @@ public class DiagnosticsTests
         // drawing: the bottom 38 long, level), the angle row is |u|·sin(φ − θ) = 38·sin 10° = 6.599 mm (φ = −90°, θ = ∓80°,
         // and at +80° it is 38·sin 170°, the same), and no motion keeping them changes the angle between the lines
         var last = Failed(ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", degrees).Solve(), SketchCodes.Conflicting);
-        var issue = last.Issues[0];
+        var issue = last.Issues[^1];
         Assert.Equal(["tilt", "h1", "v1"], issue.Ids.AsEnumerable());
         Assert.Equal("The constraints 'h1', 'tilt' and 'v1' conflict: they can't all hold. Where 'h1' and 'v1' hold, 'tilt' is 6.599 mm from "
                      + "holding and can't be brought nearer without breaking them; remove or change one of them.", issue.Message);
@@ -199,7 +201,7 @@ public class DiagnosticsTests
             .Coincident("corner", "left.end", "bottom.start").Fix("pin", "bottom.start")
             .Horizontal("h", "bottom").Vertical("v", "left").Angle("tilt", "bottom", "left", -80);
         Assert.Equal(SketchCodes.Degenerate, SketchSolver.Solve(sketch, DiagnosticsDepth.Light).Error!.Code);
-        var issue = Failed(sketch.Solve(), SketchCodes.Conflicting).Issues[0];
+        var issue = Failed(sketch.Solve(), SketchCodes.Conflicting).Issues[^1];
         Assert.Equal(["tilt", "h", "v"], issue.Ids.AsEnumerable());
         Assert.Contains("'tilt' is 5.209 mm from holding", issue.Message);
     }
@@ -209,7 +211,7 @@ public class DiagnosticsTests
     {
         // The rectangle without its height, with its top fixed where drawn, (39, 19) to (1, 21): it can't be horizontal.
         // Where the fix holds, h2 = 21 − 19 = 2 mm
-        var issue = Failed(ClassicSketches.RectangleSketch().Remove("height").Fix("pin", "top").Solve(), SketchCodes.Conflicting).Issues[0];
+        var issue = Failed(ClassicSketches.RectangleSketch().Remove("height").Fix("pin", "top").Solve(), SketchCodes.Conflicting).Issues[^1];
         Assert.Equal(["h2", "pin"], issue.Ids.AsEnumerable());
         Assert.Contains("Where 'pin' holds, 'h2' is 2 mm from holding and can't be brought nearer without breaking it", issue.Message);
     }
@@ -223,7 +225,7 @@ public class DiagnosticsTests
             .Line("ab", new(0, 0), new(4, 0)).Line("bc", new(4, 0), new(1, 3)).Line("ca", new(1, 3), new(0, 0))
             .Coincident("k1", "ab.end", "bc.start").Coincident("k2", "bc.end", "ca.start").Coincident("k3", "ca.end", "ab.start")
             .Fix("o", "ab.start").Horizontal("h", "ab").Length("la", "ab", 10).Length("lb", "bc", 3).Length("lc", "ca", 4);
-        var issue = Failed(sketch.Solve(), SketchCodes.Conflicting).Issues[0];
+        var issue = Failed(sketch.Solve(), SketchCodes.Conflicting).Issues[^1];
         Assert.Equal(["k1", "k2", "k3", "la", "lb", "lc"], issue.Ids.Order(StringComparer.Ordinal));
         Assert.StartsWith("The constraints 'k1', 'k2', 'k3', 'la', 'lb' and 'lc' conflict: they can't all hold near the drawing.", issue.Message);
         Assert.Contains("0.5 mm from holding", issue.Message);
@@ -234,7 +236,7 @@ public class DiagnosticsTests
     {
         // Its top must be 60 − 5 − 5 = 50 long: 49 can't hold. The smallest clash found takes the width, the two vertical
         // sides, the top's arcs at their radius, and the joints and tangencies between them
-        var issue = Failed(ClassicSketches.RoundedRectangle().Length("extra", "top", 49).Solve(), SketchCodes.Conflicting).Issues[0];
+        var issue = Failed(ClassicSketches.RoundedRectangle().Length("extra", "top", 49).Solve(), SketchCodes.Conflicting).Issues[^1];
         Assert.Contains("extra", issue.Ids);
         Assert.Contains("width", issue.Ids);
         Assert.Contains("fillet", issue.Ids);
@@ -261,12 +263,17 @@ public class DiagnosticsTests
         // residuals), so it is reported as not converged, the four named as the fewest the solver can't meet
         var last = Failed(new ConstrainedSketch().Point("a", new(0, 0)).Point("b", new(10, 0)).Point("p", new(5, 0))
             .Fix("fa", "a").Fix("fb", "b").Distance("da", "a", "p", 6).Distance("db", "b", "p", 6).Solve(), SketchCodes.NotConverged);
-        var issue = last.Issues[0];
+        var issue = last.Issues[^1];
         Assert.Equal(["da", "db", "fa", "fb"], issue.Ids.Order(StringComparer.Ordinal));
         Assert.StartsWith("The sketch didn't converge: after ", issue.Message);
         // The four rows are short by 0.5 mm each, equal only to within rounding, so which three come first isn't asserted
-        Assert.Matches(@"the furthest '(da|db|fa|fb)' \(0\.5 mm\), '(da|db|fa|fb)' \(0\.5 mm\), '(da|db|fa|fb)' \(0\.5 mm\) and 1 more", issue.Message);
-        Assert.Contains("No conflict among them is certain: 'da', 'db', 'fa' and 'fb' are the fewest constraints the solver can't meet together", issue.Message);
+        Assert.Matches(@"the furthest '(da|db|fa|fb)' \(0\.5 mm\), '(da|db|fa|fb)' \(0\.5 mm\), '(da|db|fa|fb)' \(0\.5 mm\) and 1 more\.$", issue.Message);
+        // The fewest the solver can't meet are a warning of their own (Swarf's request 28), not words added to the error
+        var suspected = last.Issues[0];
+        Assert.Equal(SketchCodes.SuspectedConflict, suspected.Code);
+        Assert.Equal(["da", "db", "fa", "fb"], suspected.Ids.AsEnumerable());
+        Assert.StartsWith("'da', 'db', 'fa' and 'fb' are the fewest constraints the solver can't meet together, but no conflict among them is certain",
+                          suspected.Message);
         Near(0.5, last.MaxResidual, 1e-6);
     }
 
@@ -278,8 +285,9 @@ public class DiagnosticsTests
         // solve never reaches it: not converged, and not a conflict
         var result = new ConstrainedSketch().Line("l", new(-10, 0), new(0, 0)).Arc("a", new(0, 4), new(0, 0), new(4, 4))
             .Fix("fl", "l").Coincident("j", "l.end", "a.start").Tangent("t", "l.end", "a.start").Fix("fe", "a.end", new(5, -5)).Solve();
-        var issue = Failed(result, SketchCodes.NotConverged).Issues[0];
-        Assert.Contains("No conflict among them is certain", issue.Message);
+        var last = Failed(result, SketchCodes.NotConverged);
+        Assert.Equal(SketchCodes.SuspectedConflict, last.Issues[0].Code);
+        Assert.Contains("no conflict among them is certain", last.Issues[0].Message);
     }
 
     // ---- Flips ----

@@ -10,6 +10,7 @@ using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -38,6 +39,12 @@ internal sealed class DistanceSS
     private readonly double _eps; //!< Deflection
     private readonly ExtFlag _flag; //!< Extrema flag indicating what solutions to look for
     private readonly ExtAlgo _algo; //!< Extrema algo to be used to look for solutions
+    private double _boxDistance; // Kerf: the distance between the shapes' boxes
+    private double _unproven = double.PositiveInfinity; // Kerf: see UnprovenBelow
+    private double _provedFloor = double.PositiveInfinity; // Kerf: see ProvedFloor
+    private bool _coversFirst, _coversSecond; // Kerf: see CoversFirst
+    private bool _whole; // Kerf: see Whole
+    private double _scale; // Kerf: the largest coordinate of the pair's boxes, for the floors' rounding (decision 2852)
 
     /// <summary>
     /// Computes the distance between two shapes (face, edge or vertex), starting from the distance
@@ -67,6 +74,34 @@ internal sealed class DistanceSS
     /// <summary>The distance value.</summary>
     public double DistValue() => _dstRef;
 
+    /// <summary>
+    /// Kerf (decision 2735): a bound below the distance to the parts of a face that couldn't be searched for a point
+    /// nearer than the one found, or infinity where every face was searched (or needed none).
+    /// </summary>
+    public double UnprovenBelow => _unproven;
+
+    /// <summary>
+    /// Kerf (decision 2795): the least distance a proven search of this pair rules out no nearer than: the pair's
+    /// distance found less what it was proved to (a closed form's tolerance, a search's share of the distance); infinity
+    /// where no search ran (OCCT's closed forms, exact).
+    /// </summary>
+    public double ProvedFloor => _provedFloor;
+
+    /// <summary>
+    /// Kerf (decision 2729): whether what was proved of the pair holds for every point of the first (second) shape, its
+    /// boundary too: the pair set aside by its boxes' distance, or a search whose proof covers it (a whole sphere's).
+    /// </summary>
+    public bool CoversFirst => _coversFirst;
+
+    /// <summary>As <see cref="CoversFirst"/>, for the second shape.</summary>
+    public bool CoversSecond => _coversSecond;
+
+    /// <summary>
+    /// Kerf (decision 2949): the pair was proved over its faces' own regions, bounded by their pcurves, not their edges'
+    /// curves (PairNearest.Outcome.Whole), so their edges' gaps from their pcurves needn't be added for it.
+    /// </summary>
+    public bool Whole => _whole;
+
     /// <summary>The solutions on the first shape (a copy).</summary>
     public IReadOnlyList<SolutionElem> Seq1Value() => ImmutableArrays.Own([.. _seqSolShape1]);
 
@@ -80,6 +115,30 @@ internal sealed class DistanceSS
     internal NCollection_Sequence<SolutionElem> InternalSeq2Value() => _seqSolShape2;
 
     //=================================================================================================
+
+    // Kerf (decision 2852): the largest coordinate a box reaches, how large the points its bounds are worked out from are
+    private static double Extent(in Box box)
+    {
+        if (box.IsVoid)
+        {
+            return 0;
+        }
+
+        box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        return Math.Max(Math.Max(Math.Max(Math.Abs(x0), Math.Abs(x1)), Math.Max(Math.Abs(y0), Math.Abs(y1))), Math.Max(Math.Abs(z0), Math.Abs(z1)));
+    }
+
+    // Kerf (decision 2852): a floor taken into the proved floor, less what its bounds' rounding may have raised it by: the
+    // bounds are worked out from points as large as the boxes' coordinates and from the distance, each within a few dozen
+    // roundings of its exact value
+    private void Credit(double floor, double distance) => _provedFloor = Math.Min(_provedFloor, floor - Rounding * (_scale + Math.Abs(distance)));
+
+    // 256 roundings of a double (its machine epsilon, 2^-52)
+    private const double Rounding = 256 * 2.220446049250313e-16;
+
+    // Kerf (decision 2733): OCCT's (d < ref - eps) || |d - ref| < eps, which is d < ref + eps but for d = ref - eps exactly:
+    // a point on a line 1e-7 past its first vertex, with the deflection 1e-7, lost its foot to the vertex's distance
+    private static bool NoFurther(double d, double dstRef, double eps) => d < dstRef + eps;
 
     private static bool TRI_SOLUTION(NCollection_Sequence<SolutionElem> seqSol, in Point3D pt)
     {
@@ -584,7 +643,7 @@ internal sealed class DistanceSS
                         }
                         dstmin = Math.Sqrt(dstmin);
 
-                        if ((dstmin < dstRef - eps) || (Math.Abs(dstmin - dstRef) < eps))
+                        if (NoFurther(dstmin, dstRef, eps))
                         {
                             for (ii = 1; ii <= nbExtrema; ii++)
                             {
@@ -624,7 +683,7 @@ internal sealed class DistanceSS
                         double parameterOther = arrInterOther[i2];
                         Point3D pntOther = adaptorCurveOther.Value(parameterOther);
                         double dst = pnt.DistanceTo(pntOther);
-                        if ((dst < dstRef - eps) || (Math.Abs(dst - dstRef) < eps))
+                        if (NoFurther(dst, dstRef, eps))
                         {
                             if (mDstRef > dst)
                             {
@@ -669,8 +728,11 @@ internal sealed class DistanceSS
         _modif = false;
 
         double bbDist = box1.Distance(box2);
+        _boxDistance = bbDist;
+        _scale = Math.Max(Extent(box1), Extent(box2));
         if (bbDist - _dstRef > _eps)
         {
+            (_coversFirst, _coversSecond) = (true, true);
             // The Box-Box distance is greater than the start distance.
             // The solution cannot be improved further.
             return;
@@ -733,6 +795,7 @@ internal sealed class DistanceSS
                             e2 = trimEdge;
                         }
                         Perform(e1, e2, _seqSolShape1, _seqSolShape2);
+                        SearchPair(e1, e2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
                     case ShapeType.Face:
@@ -745,6 +808,7 @@ internal sealed class DistanceSS
                             f2 = trimFace;
                         }
                         Perform(e1, f2, _seqSolShape1, _seqSolShape2);
+                        SearchPair(e1, f2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
                     default:
@@ -773,12 +837,14 @@ internal sealed class DistanceSS
                             f1 = trimFace;
                         }
                         Perform(e2, f1, _seqSolShape2, _seqSolShape1);
+                        SearchPair(e2, f1, _seqSolShape2, _seqSolShape1);
                         break;
                     }
                     case ShapeType.Face:
                     {
                         Face f2 = ShapeCasts.Face(s2);
                         Perform(f1, f2, _seqSolShape1, _seqSolShape2);
+                        SearchPair(f1, f2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
                     default:
@@ -803,7 +869,7 @@ internal sealed class DistanceSS
         Point3D p2 = Tool.Pnt(s2);
 
         double dst = p1.DistanceTo(p2);
-        if ((dst < _dstRef - _eps) || (Math.Abs(dst - _dstRef) < _eps))
+        if (NoFurther(dst, _dstRef, _eps))
         {
             if (_dstRef > dst)
             {
@@ -831,35 +897,61 @@ internal sealed class DistanceSS
         }
 
         var ext = new ExtPC(s1, s2);
-        int nbExtrema = ext.IsDone ? ext.ExtCount : 0;
+        var feet = Feet(ext, s2, Tool.Pnt(s1));
+        // Kerf (decisions 2795 and 2853): a point's extrema on a line or a circle are closed forms; on another curve they
+        // are OCCT's sampled ones refined, so the edge is searched along for what it proves (a foot the extrema missed,
+        // nearer by more than the deflection, kept), and keeps the share only where no bound holds for its curve
+        if (new EdgeCurveAdaptor(s2).GetType() is not (CurveKind.Line or CurveKind.Circle))
+        {
+            double from = feet.Count > 0 ? feet.Min(f => f.Distance) : _dstRef + _eps;
+            double tolerance = Math.Max(_eps, global::Kerf.Engine.Foundation.Precision.Confusion());
+            double floor = double.NaN;
+            if (PairNearest.PointFloor(Tool.Pnt(s1), s2, from, tolerance) is { } near)
+            {
+                floor = near.Floor;
+                if (!double.IsNaN(near.T) && near.Distance < from - _eps)
+                {
+                    feet.Add((near.Distance, near.T, near.At));
+                    from = near.Distance;
+                }
+            }
+            else if (feet.Count > 0)
+            {
+                floor = from - Math.Max(_eps, PairNearest.Share * from);
+            }
+
+            // Kerf (decision 2750): and where the edge is a helix or on a helicoid, the screw's bound below it
+            if (feet.Count > 0 && PairNearest.ScrewFloor(Tool.Pnt(s1), s2, from) is { } screwed)
+            {
+                floor = double.IsNaN(floor) ? Math.Min(screwed, from) : Math.Max(floor, Math.Min(screwed, from));
+            }
+
+            if (!double.IsNaN(floor))
+            {
+                Credit(floor, from);
+            }
+        }
+
+        int nbExtrema = feet.Count;
         if (nbExtrema > 0)
         {
             // Search minimum distance Dstmin
             int i;
-            double dstmin = ext.SquareDistance(1);
-            for (i = 2; i <= nbExtrema; i++)
-            {
-                double sDst = ext.SquareDistance(i);
-                if (sDst < dstmin)
-                {
-                    dstmin = sDst;
-                }
-            }
-            dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            double dstmin = feet.Min(f => f.Distance);
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 Point3D pt, p1 = Tool.Pnt(s1);
                 double epsP = global::Kerf.Engine.Foundation.Precision.PConfusion();
 
-                for (i = 1; i <= nbExtrema; i++)
+                for (i = 0; i < nbExtrema; i++)
                 {
-                    if (Math.Abs(dstmin - Math.Sqrt(ext.SquareDistance(i))) < _eps)
+                    if (Math.Abs(dstmin - feet[i].Distance) < _eps)
                     {
-                        pt = ext.Point(i);
+                        pt = feet[i].Point;
                         if (TRI_SOLUTION(seqSolShape2, pt))
                         {
                             // Check if the parameter does not correspond to a vertex
-                            double t = ext.Parameter(i);
+                            double t = feet[i].T;
                             if (!IsOnBoundary(s2, pt, t, epsP))
                             {
                                 if (_dstRef > dstmin)
@@ -877,6 +969,57 @@ internal sealed class DistanceSS
                 }
             }
         }
+    }
+
+    // Kerf (decision 2733): the extrema of a point's distance to an edge, each foot refined by Newton's method within the
+    // edge's run and kept only inside it. OCCT's extrema take a foot within their parameter tolerance of an end to be the
+    // end (a point on a spline edge 5.7e-8 from its vertex measured 5.7e-8, not 0), and keep a line's foot past its end by
+    // as much (a point 5e-8 beyond a line's end measured 0, its solution the vertex 5e-8 away). An end's own distance is
+    // the vertices' pair's, measured before; a point within a vertex's tolerance isn't on the edge for this, as the
+    // distance is the geometry's and the allowance (decision 2727) covers the tolerance's 1e-7
+    private static List<(double Distance, double T, Point3D Point)> Feet(ExtPC ext, in Edge edge, in Point3D p)
+    {
+        var feet = new List<(double, double, Point3D)>();
+        if (!ext.IsDone || ext.ExtCount == 0)
+        {
+            return feet;
+        }
+
+        var curve = new EdgeCurveAdaptor(edge);
+        Tool.Range(edge, out double first, out double last);
+        for (int i = 1; i <= ext.ExtCount; i++)
+        {
+            double t = ext.Parameter(i);
+            Point3D at = ext.Point(i);
+            double d = at.DistanceTo(p);
+            for (int k = 0; k < 20; k++)
+            {
+                curve.D2(Math.Clamp(t, first, last), out Point3D c, out Vector3D d1, out Vector3D d2);
+                var r = new Vector3D(p, c);
+                double g = r.Dot(d1), h = d1.Dot(d1) + r.Dot(d2);
+                if (!(h > 0))
+                {
+                    break;
+                }
+
+                double next = Math.Clamp(t - g / h, first, last);
+                Point3D q = curve.Value(next);
+                double dq = q.DistanceTo(p);
+                if (!(dq < d))
+                {
+                    break;
+                }
+
+                (t, at, d) = (next, q, dq);
+            }
+
+            if (t >= first && t <= last)
+            {
+                feet.Add((d, t, at));
+            }
+        }
+
+        return feet;
     }
 
     //=================================================================================================
@@ -903,7 +1046,7 @@ internal sealed class DistanceSS
                 }
             }
             dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 double u, v;
                 Point3D pt, p1 = Tool.Pnt(s1);
@@ -938,6 +1081,108 @@ internal sealed class DistanceSS
                 }
             }
         }
+
+        if (!ext.IsExact)
+        {
+            SearchFace(s1, s2, seqSolShape1, seqSolShape2);
+        }
+    }
+
+    // Kerf (decision 2719): where a pair's extrema weren't worked out in closed form, both shapes' parameters are searched
+    // for a pair nearer than the distance found so far (to it, or to the vertices and edges before it, which bound its
+    // boundaries'), and a pair found replaces the extrema's. What the search couldn't settle is kept as a bound.
+    private void SearchPair(in Shape s1, in Shape s2, NCollection_Sequence<SolutionElem> seqSolShape1,
+                            NCollection_Sequence<SolutionElem> seqSolShape2)
+    {
+        if (PairNearest.IsLeft(s1, s2))
+        {
+            // Kerf (decisions 2795 and 2853): OCCT's iterative extrema of two skew circles prove nothing, so where the
+            // pair's box is near enough to matter both circles are searched for what that proves (and a pair nearer than
+            // the iteration's kept); where the search doesn't settle the pair keeps the share, as before
+            if (!(_boxDistance < _dstRef && PairNearest.IsIterativeLeft(s1, s2)))
+            {
+                return;
+            }
+
+            double within = Math.Max(_eps, global::Kerf.Engine.Foundation.Precision.Confusion());
+            if (PairNearest.SearchCurves(ShapeCasts.Edge(s1), ShapeCasts.Edge(s2), _dstRef, within) is not { Proven: true } circles)
+            {
+                Credit(Math.Max(_boxDistance, _dstRef - Math.Max(_eps, PairNearest.Share * _dstRef)), _dstRef);
+                return;
+            }
+
+            Keep(circles, s1, s2, seqSolShape1, seqSolShape2);
+            Credit(PairNearest.FloorOf(circles, within), circles.Distance);
+            return;
+        }
+
+        double tolerance = Math.Max(_eps, global::Kerf.Engine.Foundation.Precision.Confusion());
+        PairNearest.Outcome outcome = PairNearest.Search(s1, s2, _dstRef, tolerance, _boxDistance);
+        Keep(outcome, s1, s2, seqSolShape1, seqSolShape2);
+        if (outcome.Proven)
+        {
+            // Kerf (decision 2852): what the pair's proof shows, the share only where it shows nothing
+            Credit(PairNearest.FloorOf(outcome, tolerance), outcome.Distance);
+
+            // The pair's shapes in the tool's own order: a face–edge pair is searched edge first
+            bool firstIsS1 = ReferenceEquals(seqSolShape1, _seqSolShape1);
+            _coversFirst |= firstIsS1 ? outcome.CoversA : outcome.CoversB;
+            _coversSecond |= firstIsS1 ? outcome.CoversB : outcome.CoversA;
+            _whole |= outcome.Whole;
+        }
+
+        if (!outcome.Proven)
+        {
+            _unproven = Math.Min(_unproven, Math.Max(0, outcome.Lower));
+        }
+
+    }
+
+    // A pair a search found nearer than the extrema's replaces them: the pair's solutions so far are the extrema's, all further
+    private void Keep(in PairNearest.Outcome found, in Shape s1, in Shape s2, NCollection_Sequence<SolutionElem> seqSolShape1,
+                      NCollection_Sequence<SolutionElem> seqSolShape2)
+    {
+        if (found.OnA is { } a && found.OnB is { } b && found.Distance < _dstRef - _eps)
+        {
+            seqSolShape1.Clear();
+            seqSolShape2.Clear();
+            _dstRef = found.Distance;
+            _modif = true;
+            seqSolShape1.Append(Solution(found.Distance, a, s1));
+            seqSolShape2.Append(Solution(found.Distance, b, s2));
+        }
+
+        static SolutionElem Solution(double distance, PairNearest.Foot foot, in Shape shape) => shape.Type == ShapeType.Edge
+            ? new SolutionElem(distance, foot.Point, SupportType.IsOnEdge, ShapeCasts.Edge(shape), foot.U)
+            : new SolutionElem(distance, foot.Point, SupportType.IsInFace, ShapeCasts.Face(shape), foot.U, foot.V);
+    }
+
+    // Kerf (decision 2735): where the extrema were sampled, the face is searched for a point nearer than the distance
+    // found so far (to it, or to an edge or vertex before it, which bounds its boundary's), and a point found replaces the
+    // extrema's. What the search couldn't settle is kept as a bound.
+    private void SearchFace(in Vertex s1,
+                            in Face s2,
+                            NCollection_Sequence<SolutionElem> seqSolShape1,
+                            NCollection_Sequence<SolutionElem> seqSolShape2)
+    {
+        Point3D p1 = Tool.Pnt(s1);
+        double tolerance = Math.Max(_eps, global::Kerf.Engine.Foundation.Precision.Confusion());
+        FaceNearest.Outcome outcome = FaceNearest.Search(s2, p1, _dstRef, tolerance, _boxDistance);
+        if (outcome.Nearest is { } foot && foot.Distance < _dstRef - _eps)
+        {
+            // This pair's solutions so far are the extrema's, all further than the foot
+            seqSolShape1.Clear();
+            seqSolShape2.Clear();
+            _dstRef = foot.Distance;
+            _modif = true;
+            seqSolShape1.Append(new SolutionElem(foot.Distance, p1, SupportType.IsVertex, s1));
+            seqSolShape2.Append(new SolutionElem(foot.Distance, foot.Point, SupportType.IsInFace, s2, foot.U, foot.V));
+        }
+
+        if (!outcome.Proven)
+        {
+            _unproven = Math.Min(_unproven, outcome.Lower);
+        }
     }
 
     //=================================================================================================
@@ -971,7 +1216,7 @@ internal sealed class DistanceSS
                 }
             }
             dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 Point3D pt1, pt2;
                 double epsP = global::Kerf.Engine.Foundation.Precision.PConfusion();
@@ -1066,7 +1311,7 @@ internal sealed class DistanceSS
                 }
             }
             dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 double u, v;
                 double tol = Tool.Tolerance(s2);
@@ -1130,6 +1375,12 @@ internal sealed class DistanceSS
             double u, v;
             double tol = Tool.Tolerance(s2);
 
+            // Kerf (decision 2745): one extrema of the face for every interval's end, as ExtPF is made to be used (initialised
+            // with the face, then performed with each vertex); OCCT makes one for each end, whose sample grid of the face is
+            // the same each time, and Perform sets the rest afresh, so each end gets the same, bit for bit
+            var extPF = new ExtPF();
+            extPF.Initialize(s2);
+
             int i;
             for (i = 1; i <= arrInter.Length(); i++)
             {
@@ -1138,7 +1389,7 @@ internal sealed class DistanceSS
                 // a local vertex, never handed out: not frozen
                 Vertex v1 = new MakeVertex(pnt).InternalVertex();
 
-                var extPF = new ExtPF(v1, s2);
+                extPF.Perform(v1, s2);
                 int nbExtremaPF = extPF.IsDone ? extPF.ExtCount : 0;
                 if (nbExtremaPF > 0)
                 {
@@ -1155,7 +1406,7 @@ internal sealed class DistanceSS
                     }
                     dstmin = Math.Sqrt(dstmin);
 
-                    if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+                    if (NoFurther(dstmin, _dstRef, _eps))
                     {
                         for (ii = 1; ii <= nbExtremaPF; ii++)
                         {
@@ -1222,7 +1473,7 @@ internal sealed class DistanceSS
                 }
             }
             dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 double tol1 = Tool.Tolerance(s1);
                 double tol2 = Tool.Tolerance(s2);

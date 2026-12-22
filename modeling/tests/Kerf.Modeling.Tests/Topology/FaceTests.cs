@@ -74,8 +74,8 @@ public class FaceTests
     public void Center()
     {
         var testFace = Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0), new Point3D(0, 0, 0)]));
-        Check.AlmostEqual(new Point3D(2.0 / 3, 1.0 / 3, 0), testFace.Center(CenterOf.Mass), 1);
-        Check.AlmostEqual(new Point3D(0.5, 0.5, 0), testFace.Center(CenterOf.BoundingBox), 5);
+        Check.AlmostEqual(new Point3D(2.0 / 3, 1.0 / 3, 0), testFace.Center(CenterOf.Mass)!.Value, 1);
+        Check.AlmostEqual(new Point3D(0.5, 0.5, 0), testFace.Center(CenterOf.BoundingBox)!.Value, 5);
     }
 
     [Fact]
@@ -117,8 +117,8 @@ public class FaceTests
         var target3 = sphere.SingleFace();
         circle = Plane.YZ.Offset(15) * Obj.Circle(5);
         var projectedWire = Wire.Make(circle.ProjectToShape(sphere, new Vector3D(-1, 0, 0))[0].Edges().GroupBy(Axis.X)[0]);
-        var perimeter = Edge.MakeCircle(projectedWire.Edges()[0].Radius,
-                                        new Plane(projectedWire.Edges()[0].ArcCenter, zDir: new Vector3D(1, 0, 0)));
+        var perimeter = Edge.MakeCircle(projectedWire.Edges()[0].Radius!.Value,
+                                        new Plane(projectedWire.Edges()[0].ArcCenter!.Value, zDir: new Vector3D(1, 0, 0)));
 
         Assert.True(target3.Seams[0].DistanceTo(perimeter) < 1e-5);
         var (inside3, outside3) = target3.SplitByPerimeter(perimeter);
@@ -301,7 +301,7 @@ public class FaceTests
     {
         var box = new Box(20, 20, 5);
         var openBox = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z)[^1]] }).Value;
-        var filleted = Ops.Fillet(openBox.Edges(), 0.5).Value;
+        var filleted = Ops.Fillet(openBox, openBox.Edges(), 0.5).Value;
 
         var outsideFillets = filleted.Faces().Where(f => f.IsCircularConvex).ToShapeList();
         var insideFillets = filleted.Faces().Where(f => f.IsCircularConcave).ToShapeList();
@@ -335,7 +335,7 @@ public class FaceTests
 
         outer = Wire.Make(Edge.MakeCircle(10, endAngle: 180));
         Assert.Throws<ArgumentException>(() => Face.Make(outer, inners));
-        Assert.Throws<ArgumentException>(() => Face.Make(Wire.MakeCircle(10, Plane.XZ), inners));
+        Assert.Throws<ModelingException>(() => Face.Make(Wire.MakeCircle(10, Plane.XZ), inners));
 
         outer = Wire.MakeCircle(10);
         inners =
@@ -446,7 +446,7 @@ public class FaceTests
 
         Assert.Throws<ArgumentException>(() => Face.Make(top, [bottom], surface: default(Face)));
         Assert.Throws<ArgumentException>(() => Face.Make(Wire.Make(Edge.MakeLine(new Point3D(0, 0, 7), new Point3D(2, 0, 7))), surface: wall));
-        Assert.Throws<InvalidOperationException>(() => Face.Make(Wire.Make(Edge.MakeCircle(3, Plane.XY.Offset(7))), surface: wall));
+        Assert.Throws<ModelingException>(() => Face.Make(Wire.Make(Edge.MakeCircle(3, Plane.XY.Offset(7))), surface: wall));
     }
 
     [Fact]
@@ -596,14 +596,28 @@ public class FaceTests
         Assert.True(surface.IsValid);
         Assert.Equal(GeomType.BSpline, surface.GeomType);
         var bbox = surface.Bounds();
-        Check.AlmostEqual(new Point3D(-50.5, -24.5, -5.113393280136395), bbox.Min, 5);
-        Check.AlmostEqual(new Point3D(50.5, 24.5, 0), bbox.Max, 5);
+        // Kerf (decision 2977): build123d's −5.11339 is the face's lowest point; the filling surface's own lowest point, at
+        // −5.12766, lies inside the hole. A side of the optimal box is cut back towards the face's edges only where it is
+        // proved that no critical point beyond them lies inside the face's range, which this one does (in the hole), so the
+        // box is the surface's over that range until the face oracle (the next lane) proves the hole out of the face: then
+        // this returns to −5.11339. It holds the face either way
+        Assert.Equal(-50.5, bbox.Min.X, 5);
+        Assert.Equal(-24.5, bbox.Min.Y, 5);
+        Assert.InRange(bbox.Min.Z, -5.12767, -5.12765);
+        Assert.True(bbox.Min.Z <= -5.113393280136395, "the box doesn't hold the face's lowest point");
+        // Kerf (decision 2747): the face is its filling surface as its pcurves trim it, which the approximation leaves up
+        // to 3.5e-4 above the wire (and 6e-6 past it in x), within the edges' tolerance (3.9e-4); build123d's box reads
+        // the wire's 3D curves alone, (50.5, 24.5, 0), and below, (-50.5, -24.5, -3) with no surface point. The corners on
+        // the boundary are checked against the boundary itself, the surface sampled along the pcurves and the 3D curves
+        BoundingBox boundary = Boundary(surface);
+        AtTheBoundary(bbox.Max, boundary.Max, 1);
 
         // With no surface point
         surface = Face.MakeSurface(netExterior);
         bbox = surface.Bounds();
-        Check.AlmostEqual(new Point3D(-50.5, -24.5, -3), bbox.Min, 5);
-        Check.AlmostEqual(new Point3D(50.5, 24.5, 0), bbox.Max, 5);
+        boundary = Boundary(surface);
+        AtTheBoundary(bbox.Min, boundary.Min, -1);
+        AtTheBoundary(bbox.Max, boundary.Max, 1);
 
         // Exterior Edge
         surface = Face.MakeSurface([Edge.MakeCircle(50)], surfacePoints: [new Point3D(0, 0, -5)]);
@@ -612,13 +626,45 @@ public class FaceTests
         Check.AlmostEqual(new Point3D(50, 50, 0), bbox.Max, 5);
     }
 
+    // A box's corner where the boundary's is, outwards (`outward` +1 for the upper corner, −1 for the lower): short by no
+    // more than the sampling's rounding, over by no more than the 1e-7 a search's widening (Confusion) adds to a side
+    private static void AtTheBoundary(Point3D corner, Point3D boundary, int outward)
+    {
+        foreach (var (c, b) in new[] { (corner.X, boundary.X), (corner.Y, boundary.Y), (corner.Z, boundary.Z) })
+        {
+            Assert.InRange(outward * (c - b), -1e-9, 1.1e-7);
+        }
+    }
+
+    // A face's boundary, as an independent reference for its box's corners there: the surface sampled densely along each
+    // pcurve (4,001 points), and each edge's 3D curve alike
+    private static BoundingBox Boundary(Face face)
+    {
+        var kernelFace = face.AsShape().AllFaces().Single();
+        var surface = new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor(kernelFace);
+        var points = new List<Point3D>();
+        foreach (var edge in kernelFace.AllEdges())
+        {
+            var pcurve = Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge, kernelFace, out double f, out double l)!;
+            var curve = new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(edge);
+            double cf = curve.FirstParameter(), cl = curve.LastParameter();
+            for (int i = 0; i <= 4000; i++)
+            {
+                Point2D q = pcurve.Value(f + (l - f) * i / 4000);
+                points.Add(surface.EvalD0(q.X, q.Y));
+                points.Add(curve.EvalD0(cf + (cl - cf) * i / 4000));
+            }
+        }
+        return BoundingBox.Of([.. points]);
+    }
+
     [Fact]
     public void MakeSurfaceErrorChecking()
     {
-        Assert.Throws<InvalidOperationException>(() => Face.MakeSurface([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<ModelingException>(() => Face.MakeSurface([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
+        Assert.Throws<ModelingException>(() =>
             Face.MakeSurface([Edge.MakeCircle(50)], surfacePoints: [new Point3D(0, 0, -50), new Point3D(0, 0, 50)]));
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<ModelingException>(() =>
             Face.MakeSurface([Edge.MakeCircle(50)], interiorWires: [Wire.MakeCircle(5, Plane.XZ)]));
     }
 
@@ -681,9 +727,9 @@ public class FaceTests
     [Fact]
     public void MakeSurfacePatchErrorChecking()
     {
-        Assert.Throws<InvalidOperationException>(() => Face.MakeSurfacePatch(edgeConstraints: [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
-        Assert.Throws<InvalidOperationException>(() => Face.MakeSurfacePatch(edgeConstraints: []));
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<ModelingException>(() => Face.MakeSurfacePatch(edgeConstraints: [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
+        Assert.Throws<ArgumentException>(() => Face.MakeSurfacePatch(edgeConstraints: []));   // nothing to fill: misuse
+        Assert.Throws<ModelingException>(() =>
             Face.MakeSurfacePatch(edgeConstraints: [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 1, 0))]));
     }
 
@@ -784,7 +830,7 @@ public class FaceTests
 
         // Non planar
         var cylinder = Solid.MakeCylinder(1, 2).Faces().Where(GeomType.Cylinder)[0];
-        Assert.Throws<InvalidOperationException>(() => cylinder.AxesOfSymmetry);
+        Assert.Empty(cylinder.AxesOfSymmetry);   // no answer for a curved face: empty, not a throw
 
         // Test a variety of shapes
         var rectMin = Face.MakeRect(1, 2, new Plane(new Point3D(0.5, 1, 0)));
@@ -977,7 +1023,7 @@ public class FaceTests
         var w1 = Wire.Make([l1, l2]);
         var revolvedShell = Shell.Revolve(w1, 180, Axis.Y);
         Check.Is<Shell>(revolvedShell);
-        Check.AlmostEqual(2, revolvedShell.Edges().OrderBy(Axis.Y).Last().Radius, 5);
+        Check.AlmostEqual(2, revolvedShell.Edges().OrderBy(Axis.Y).Last().Radius!.Value, 5);
     }
 
     [Fact]
@@ -1067,7 +1113,7 @@ public class SurfaceOffsetTests
     public void CollapseIsRejected()
     {
         // Offsetting a cylinder by its own radius leaves nothing
-        var e = Assert.Throws<InvalidOperationException>(() => QuarterCylinder().Offset(5.0));
+        var e = Assert.Throws<ModelingException>(() => QuarterCylinder().Offset(5.0));
         Assert.Contains("collapsed", e.Message);
     }
 

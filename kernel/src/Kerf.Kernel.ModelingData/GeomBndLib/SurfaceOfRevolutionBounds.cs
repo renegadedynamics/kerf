@@ -108,27 +108,27 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
             // Propagate curve openness: open directions remain open after revolution.
             if (curveBox.IsOpenXmin)
             {
-                box.OpenXmin();
+                box.Open(BoxSides.XMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenXmax)
             {
-                box.OpenXmax();
+                box.Open(BoxSides.XMax, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenYmin)
             {
-                box.OpenYmin();
+                box.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenYmax)
             {
-                box.OpenYmax();
+                box.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenZmin)
             {
-                box.OpenZmin();
+                box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenZmax)
             {
-                box.OpenZmax();
+                box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
             box.Enlarge(tol);
             return box;
@@ -144,37 +144,32 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
         return box;
     }
 
-    /// <summary>Clamps the V range to the basis curve's bounds, as both of OCCT's methods do inline.</summary>
-    private static void ClampVRange(Curve3D aBasisCurve, double vMin, double vMax, out double aVMin, out double aVMax)
+    // Kerf (decision 2748): a trimmed curve is evaluated on past its trim, and a face's meridian may run past it: a valid face's
+    // pcurves often overshoot a trimmed curve in a STEP file, and a face with an edge it can't read is taken over its
+    // surface's whole range. So the box reads the curve beneath the trim, never clamped to any range (decision 2977): a trimmed
+    // curve's parameters are its basis's, so a range within the trim is boxed as before, and one past it isn't cut short
+    private static Curve3D Untrimmed(Curve3D curve)
     {
-        double vFirst = aBasisCurve.FirstParameter;
-        double vLast = aBasisCurve.LastParameter;
-        aVMin = global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMin) ? vFirst : vMin;
-        aVMax = global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax) ? vLast : vMax;
-        if (!aBasisCurve.IsPeriodic)
+        while (curve is TrimmedCurve3D trimmed)
         {
-            if (aVMin < vFirst)
-            {
-                aVMin = vFirst;
-            }
-            else if (aVMin > vLast)
-            {
-                aVMin = vLast;
-            }
-            if (aVMax < vFirst)
-            {
-                aVMax = vFirst;
-            }
-            else if (aVMax > vLast)
-            {
-                aVMax = vLast;
-            }
-            if (aVMin > aVMax)
-            {
-                double tmp = aVMin;
-                aVMin = aVMax;
-                aVMax = tmp;
-            }
+            curve = trimmed.BasisCurve;
+        }
+        return curve;
+    }
+
+    /// <summary>The V range, an infinite end taken as the basis curve's own; never clamped to the curve's range.</summary>
+    /// <remarks>Kerf (decision 2977): OCCT clamps the range to a non-periodic curve's bounds, as both of its methods do inline,
+    /// but every curve is evaluated on past its range as itself (a B-spline or Bézier continued past its knots, decision
+    /// 2683; a trimmed curve as its basis; an offset as its basis's offset), and a face's meridian may run there. A list of
+    /// the curves that continue missed an offset of a trimmed conic, clamping a face past it; no curve stops at its bounds,
+    /// so there is no list.</remarks>
+    private static void VRange(Curve3D aBasisCurve, double vMin, double vMax, out double aVMin, out double aVMax)
+    {
+        aVMin = global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMin) ? aBasisCurve.FirstParameter : vMin;
+        aVMax = global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax) ? aBasisCurve.LastParameter : vMax;
+        if (aVMin > aVMax)
+        {
+            (aVMin, aVMax) = (aVMax, aVMin);
         }
     }
 
@@ -190,13 +185,12 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
     {
         try
         {
-            Curve3D basisCurve = _geom.BasisCurve;
+            Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Axis3D axis = _geom.Axis;
             Point3D origin = axis.Location;
             Direction3D axisDir = axis.Direction;
 
-            // Clamp V range to basis curve bounds.
-            ClampVRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);
+            VRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);
 
             // Compute the basis curve bounding box, then revolve all 8 corners around the axis.
             CurveBounds curveEval = new(basisCurve);
@@ -231,13 +225,12 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
     {
         try
         {
-            Curve3D basisCurve = _geom.BasisCurve;
+            Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Axis3D axis = _geom.Axis;
             Point3D origin = axis.Location;
             Direction3D axisDir = axis.Direction;
 
-            // Clamp V range to basis curve bounds.
-            ClampVRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);
+            VRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);
 
             // Use the tight basis curve box for a more precise result.
             CurveBounds curveEval = new(basisCurve);

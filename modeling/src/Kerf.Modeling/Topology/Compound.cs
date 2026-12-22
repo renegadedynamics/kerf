@@ -120,13 +120,18 @@ public static partial class CompoundExtensions
             {
                 var dimension = TopoUtil.UnwrappedShapeType(self) switch
                 {
-                    ShapeType.Vertex =>
-                        throw new NotSupportedException("The centre of mass of a compound of vertices isn't defined"),
+                    // Points of equal weight: their mean
+                    ShapeType.Vertex => (Dimension?)null,
                     ShapeType.Edge or ShapeType.Wire => Dimension.Length,
                     ShapeType.Face or ShapeType.Shell => Dimension.Area,
                     _ => Dimension.Volume,
                 };
-                return TopoUtil.MassProperties(self, dimension).CentreOfMass;
+                if (dimension is not { } measured)
+                {
+                    var points = self.Vertices().Select(v => v.Point).ToList();
+                    return new Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+                }
+                return TopoUtil.MassProperties(self, measured).CentreOfMass;
             }
             default:
                 return self.Bounds().Center();
