@@ -336,12 +336,14 @@ public class SolidTests
         Assert.Contains("a plane it meets, inside its outline", guided.Error.Message, StringComparison.Ordinal);
 
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
-        var swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, Clean = false }).Value.Shape.Solids()[0];
-        // Known limit (kernel decision 93802): the path ends along x, in the circle's plane, so the sweep turns the circle
-        // edge-on there and folds through itself near (9.77, -0.98, 0), proved by Surfaces.Folds. It holds 6.981 where the
-        // sections square to the path, guided, held 23.862. It is made silently, as in 0.12.0: the fold passes through no
-        // cap, and proving every side costs past the 2x allowed. When it's refused, this turns over
-        Check.AlmostEqual(6.981, swept.Volume, 3);
+        // The path ends along x, in the circle's plane, so the sweep turns the circle edge-on there and folds through itself
+        // near (9.77, -0.98, 0), proved by Surfaces.Folds; it held 6.981 where the sections square to the path, guided,
+        // held 23.862, made silently until lane SCX (kernel decision 99401, placeholder): the cells there, whose triangles
+        // come within their sags of each other, are now asked whether their surfaces cross, and they do, near (9.20, -0.95,
+        // 0.06)
+        var swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, Clean = false });
+        Assert.Equal(global::Kerf.Construction.ConstructionDiagnostics.SweepFolds, swept.Error!.Code);
+        Assert.Contains("crosses itself", swept.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

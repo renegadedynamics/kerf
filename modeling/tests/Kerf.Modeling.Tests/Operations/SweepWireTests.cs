@@ -624,6 +624,105 @@ public class SweepWireTests
         Assert.Equal(tube, solid.Volume, 5e-4 * tube);
     }
 
+    // Lane SCX (kernel decision 99401, placeholder): the loft through 33 circles along the helix is checked alike at every
+    // size and place. Its grid followed its knots, and the same loft came out with one, two or three spans around by its
+    // place and size; 1e6 from the origin no foot on a surface settled within the coordinates' rounding; there its seam ran
+    // along the top of the coils. 2.4885 overlaps the next coil by 1.9e-3 (measured, x1 and 1e6) and is refused
+    // everywhere; 2.4872 is clear by 8.0e-4 (x1) and 6.6e-4 (1e6, where the loft is another surface) and builds everywhere
+    private static Result<ShapeWithHistory<global::Kerf.Topology.Shape>> HelixLoft(int sections, double radius, double scale, Point3D centre, bool ruled = false)
+    {
+        var helix = new Helix(5 * scale, 20 * scale, 8 * scale, centre);
+        return global::Kerf.Construction.Sweeps.Loft([.. Enumerable.Range(0, sections).Select(k =>
+        {
+            Frame3D frame = helix.PlacementAt(k / (sections - 1.0)) * Frame3D.XY;
+            return global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(frame, radius * scale)).Value]).Value;
+        })], new global::Kerf.Construction.LoftOptions { Ruled = ruled });
+    }
+
+    [Theory]
+    [InlineData(1.0, 0.0, false)]
+    [InlineData(1e-3, 0.0, false)]
+    [InlineData(1e3, 0.0, false)]
+    [InlineData(1.0, 1e4, false)]
+    [InlineData(1.0, 1e4, true)]
+    [InlineData(1.0, 1e6, false)]
+    [InlineData(1.0, 1e6, true)]
+    public void A_loft_reaching_its_next_coil_is_refused_at_every_size_and_place(double scale, double far, bool diagonal)
+    {
+        var centre = diagonal ? new Point3D(far, -far, far) : new Point3D(far, 0, 0);
+        Assert.Equal("construction.loft-folds", HelixLoft(33, 2.4885, scale, centre).Error?.Code.Value);
+        var clear = HelixLoft(33, 2.4872, scale, centre);
+        Assert.True(clear.IsSuccess, clear.Error?.Message);
+        Assert.True(((Solid)clear.Value.Shape).IsValid);
+    }
+
+    // ...and through 65 circles, where the grid's triangles never crossed: smooth at 2.4885 (overlapping by 1.4e-4 or
+    // more), ruled at 2.4885 and 2.4872 (by 2.8e-3 and 2.3e-4, measured: the ruled loft's straight rulings stand out of the
+    // tube between its sections), all refused; smooth at 2.4872 builds
+    [Fact]
+    public void A_loft_through_many_circles_reaching_its_next_coil_is_refused()
+    {
+        var origin = new Point3D(0, 0, 0);
+        Assert.Equal("construction.loft-folds", HelixLoft(65, 2.4885, 1, origin).Error?.Code.Value);
+        Assert.Equal("construction.loft-folds", HelixLoft(65, 2.4885, 1, origin, ruled: true).Error?.Code.Value);
+        Assert.Equal("construction.loft-folds", HelixLoft(65, 2.4872, 1, origin, ruled: true).Error?.Code.Value);
+        var clear = HelixLoft(65, 2.4872, 1, origin);
+        Assert.True(clear.IsSuccess, clear.Error?.Message);
+    }
+
+    // Two strands of a loft crossing in plan at 30° (k = 0.27), 0.6 apart where they cross: circles 1e-3 wider than that
+    // overlap and were built; now refused; 1e-3 narrower builds
+    [Theory]
+    [InlineData(0.27)]
+    [InlineData(0.04)]
+    public void A_loft_whose_strands_cross_by_a_thousandth_is_refused(double k)
+    {
+        Point3D P(double x, double y, double z) => new(x, y, z);
+        var path = new Spline([P(-15, -15 * k, 0.3), P(-7.5, -7.5 * k, 0.3), P(0, 0, 0.3), P(7.5, 7.5 * k, 0.3), P(15, 15 * k, 0.3),
+            P(24, 8, 0.15), P(28, 0, 0), P(24, -8, -0.15),
+            P(15, -15 * k, -0.3), P(7.5, -7.5 * k, -0.3), P(0, 0, -0.3), P(-7.5, 7.5 * k, -0.3), P(-15, 15 * k, -0.3)]);
+        Result<ShapeWithHistory<global::Kerf.Topology.Shape>> Loft(double radius) => global::Kerf.Construction.Sweeps.Loft([.. Enumerable.Range(0, 65).Select(i =>
+            global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(path.PlacementAt(i / 64.0) * Frame3D.XY, radius)).Value]).Value)]);
+        Assert.Equal("construction.loft-folds", Loft(0.3005).Error?.Code.Value);
+        var clear = Loft(0.2995);
+        Assert.True(clear.IsSuccess, clear.Error?.Message);
+    }
+
+    // Lane SCX, review 1: the loop's thin sweeps 1e6 from the origin, diagonally, where every foot now settles within the
+    // coordinates' rounding and the seams' cells are tested: none is refused (five offsets, three tolerances)
+    [Theory]
+    [InlineData("square")]
+    [InlineData("flat")]
+    [InlineData("tall")]
+    [InlineData("hexagon")]
+    [InlineData("triangle")]
+    [InlineData("circle")]
+    [InlineData("ellipse")]
+    public void Thin_sweeps_along_the_loop_far_from_the_origin_build(string profile)
+    {
+        Point3D F(double x, double y, double z) => new(x + 1e6, y - 1e6, z + 1e6);
+        IShape1D loop = new Spline([F(20, 0, 0), F(0, 10, 8), F(-20, 0, 3), F(0, -10, -6), F(5, -3, 10)], periodic: true);
+        Sketch section = profile switch
+        {
+            "square" => new Rectangle(0.2, 0.2),
+            "flat" => new Rectangle(0.3, 0.1),
+            "tall" => new Rectangle(0.1, 0.3),
+            "hexagon" => new RegularPolygon(0.12, 6),
+            "triangle" => new RegularPolygon(0.12, 3),
+            "circle" => new Circle(0.1),
+            _ => new Ellipse(0.15, 0.06),
+        };
+        foreach (double offset in new[] { 0.5, 0.55, 0.6, 0.65, 0.7 })
+        {
+            foreach (double? tolerance in new double?[] { null, 1e-6, 1e-4 })
+            {
+                var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset, 0) * section), loop, new ModelSweepOptions { Tolerance = tolerance });
+                Assert.True(swept.IsSuccess, $"offset {offset} tolerance {tolerance}: {swept.Error?.Message}");
+                Assert.True(swept.Value.Shape.IsValid);
+            }
+        }
+    }
+
     // A thin many-sided section along the loop takes minutes to check for crossings; a limit stops it there, promptly
     [Fact]
     public void A_long_crossing_check_stops_at_a_time_limit()
