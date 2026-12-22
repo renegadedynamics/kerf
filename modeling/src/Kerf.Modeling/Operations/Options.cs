@@ -60,8 +60,8 @@ public sealed record ModelExtrudeOptions
 
     /// <summary>
     /// For an extrusion up to a target that covers only part of the profile: end on the face reached carried on past its edges, as far as
-    /// the profile needs. It can be carried on where it is a plane, or the rest of a cylinder, cone or sphere, and where what the profile meets
-    /// is all one such surface; otherwise the extrusion is refused. A target that is a single face is carried on even where the profile
+    /// the profile needs. It can be carried on where it is a plane, or a cylinder, cone or sphere, of which only the side that is met is, and where what the
+    /// profile meets is all one such surface; otherwise the extrusion is refused. Where the target covers all of the profile it changes nothing. A target that is a single face is carried on even where the profile
     /// misses it. False, the default, refuses a target that doesn't cover the profile
     /// (<see cref="ModelingDiagnostics.ExtentNotReached"/>).
     /// </summary>

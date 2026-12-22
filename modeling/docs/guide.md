@@ -548,7 +548,8 @@ Every part of a rib must meet the part. One that hangs past an edge, or over a h
 `modeling.rib-not-reached` rather than stop short; a blind hole in its way is filled to its floor. The rib ends square where its line does.
 Where the wall it runs into is round or slanting, or the line stops short, `ModelRibOptions.ExtendEnds` runs the ends on to the
 part's faces; an end that stops within the rib's own thickness of the part is warned of (`modeling.rib-end-short`).
-`BothDirections` fills both ways. `Depth` ends the rib at a distance: it may then hang past an edge, but each rib has to touch the part.
+`BothDirections` fills both ways. `Depth` ends the rib at a distance: it may then hang past an edge, but each rib has to touch the part,
+or one of a web's that does.
 A rib fills straight along its direction, so it goes down a slot's neck and not into an undercut beside it.
 
 **Pipes and boxes.** `Pipe(path, radius, wall)` sweeps a tube along a path (a rod with no wall), with the sweep's own refusals
@@ -626,8 +627,9 @@ Revolve(face, axis, Until.Next, target);
 
 Each part of the profile stops at the first face it meets (`Until.Last`: the last). A target that covers only part of the
 profile, or has a hole over it, fails with `modeling.extent-not-reached`, for `Extrude` and `Revolve` alike. For an extrusion,
-`ExtendTarget` ends it on the face reached carried on past its edges instead, where that is a plane, cylinder, cone or sphere. A side
-that ends at a target takes no taper.
+`ExtendTarget` ends it on the face reached carried on past its edges instead, where that is a plane, cylinder, cone or sphere
+(of a round one, the side that is met); a target that covers the profile gives the same with or without it. A side that ends at a target takes
+no taper. Where something rests on the profile's plane along a line, the parts either side of it are two solids.
 
 ```csharp
 Extrude(face, Until.Next, narrowStep, new ModelExtrudeOptions { ExtendTarget = true });      // on the step's plane, all over
@@ -1364,8 +1366,9 @@ What each operation records:
 - **The objects** (`Box`, `Rectangle`, `Line`…): everything in them is new.
 - **Booleans** (`+ - &`, `Add`, `Subtract`, `Intersect`): a cut makes new only the edges where the tool met the part; the
   tool's faces it brought in are last.
-- **`Extrude`** (one way, both ways, or up to a face): the sides and the far end are new, the profile isn't.
-- **`Revolve`**: the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
+- **`Extrude`** (one way, both ways, or up to a target): the sides and the far end are new, the profile isn't. A thin wall has no record.
+- **`Revolve`** (by an angle or up to a target): the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
+- **`Rib`, `Web`**: the edges where the rib meets the part are new; its own faces and edges are last.
 - **`Fillet`, `Chamfer`, `Draft`**: the rounds, flats and drafted faces.
 - **`Loft`**: its sides and the edges along it; its ends are its first and last sections' faces, so aren't new. A loft of
   faces with holes, or one recovered, has a record that starts from nothing, and is all new.

@@ -116,7 +116,7 @@ internal abstract class Flow
             return [face];
         if (Grazing(face) is not { } plane)
             throw new Untold("a round or curved part of what is in its way stops some of it and lets the rest run on past, and where the one turns into the other isn't known");
-        var size = 4 * (face.BoxWithWarnings().Diagonal + plane.At.DistanceTo(face.PositionAt(0.5, 0.5)));
+        var size = 4 * (face.BoxWithWarnings(optimal: false).Diagonal + plane.At.DistanceTo(face.PositionAt(0.5, 0.5)));
         var parts = Try(() => TopoUtil.BoolOp([face], [Across(size)], BooleanKind.Split).Faces());
         if (parts is null && from is { } whole)
             parts = Try(() => Again(whole));
@@ -163,7 +163,7 @@ internal abstract class Flow
             return (along < -1e-9, along > 1e-9);
         }
         using var measuring = WarningLog.Trying();
-        var box = face.BoxWithWarnings();
+        var box = face.BoxWithWarnings(optimal: false);
         // Nearer than this to where the way only grazes it, a face counts as neither side: what lies behind so little of it is thinner than the tolerance
         var skin = 1e-6 + 1e-9 * box.Diagonal + 2 * face.Edges().Select(e => e.Tolerance).DefaultIfEmpty(0).Max();
         var (low, high) = (double.PositiveInfinity, double.NegativeInfinity);

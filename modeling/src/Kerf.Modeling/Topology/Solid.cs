@@ -786,52 +786,54 @@ public static partial class SolidExtensions
             if (Cells.On(piece, tip) > 0 || Math.Abs(Cells.On(piece, profile) - profile.Area) > 1e-9 * profile.Area)
                 return false;
             var frame = Frame3D.Of(profile);
-            BoundingBox Box(Shape shape) => frame.ToLocalCoordinates(shape).BoxWithWarnings();
-            var (box, stops) = (Box(piece), Box(limit!.AsShape()));
-            var within = 1e-6 + 1e-9 * box.Diagonal;
-            var (low, high) = (box.Minimum, box.Maximum);
+            BoundingBox Box(Shape shape, bool tight = true) => frame.ToLocalCoordinates(shape).BoxWithWarnings(optimal: tight);
+            var within = 1e-6 + 1e-9 * piece.BoxWithWarnings(optimal: false).Diagonal;
             if (until == Until.Last)
             {
-                // Beyond a flat surface square to the way there are no backs
+                if (limit!.AsShape().Faces().Any(f => !f.TryGetPlane(out _)))
+                    return PlainlyBeyond();
+                var (box, stops) = (Box(piece), Box(limit!.AsShape()));
                 if (stops.Maximum.Z - stops.Minimum.Z > within)
-                    return PlainlyBeyond(within);
-                var up = box.Maximum.Z > within;
-                (low, high) = up ? (new Point3D(low.X, low.Y, stops.Minimum.Z), new Point3D(high.X, high.Y, double.PositiveInfinity))
-                    : (new Point3D(low.X, low.Y, double.NegativeInfinity), new Point3D(high.X, high.Y, stops.Maximum.Z));
+                    return PlainlyBeyond();
+                // Beyond a flat surface square to the way there are no backs
+                return !Met(_ => box.Maximum.Z > within ? (new Point3D(box.Minimum.X, box.Minimum.Y, stops.Minimum.Z), new Point3D(box.Maximum.X, box.Maximum.Y, double.PositiveInfinity))
+                    : (new Point3D(box.Minimum.X, box.Minimum.Y, double.NegativeInfinity), new Point3D(box.Maximum.X, box.Maximum.Y, stops.Maximum.Z)));
             }
-            if (others.Select(Box).Any(o => o.Maximum.X > low.X + within && o.Minimum.X < high.X - within && o.Maximum.Y > low.Y + within && o.Minimum.Y < high.Y - within
-                                            && o.Maximum.Z > low.Z + within && o.Minimum.Z < high.Z - within))
-                return false;
-            try
+            return !Met(tight => Box(piece, tight) is var b ? (b.Minimum, b.Maximum) : default) && !Hidden(new Flow.Along(direction, 1), piece, profile);
+
+            // Whether another face of the target comes into a region, by their boxes: by loose ones first, as the tight box of a round face takes a while
+            bool Met(Func<bool, (Point3D Low, Point3D High)> region)
             {
-                return until == Until.Last || !new Flow.Along(direction, 1).Obstructed(piece, profile);
+                bool By(bool tight)
+                {
+                    var (low, high) = region(tight);
+                    return others.Select(o => Box(o, tight)).Any(o => o.Maximum.X > low.X + within && o.Minimum.X < high.X - within && o.Maximum.Y > low.Y + within && o.Minimum.Y < high.Y - within
+                                                                      && o.Maximum.Z > low.Z + within && o.Minimum.Z < high.Z - within);
+                }
+                return others.Count > 0 && By(false) && By(true);
             }
-            catch (Flow.Untold)
+
+            static bool Hidden(Flow way, Solid piece, Face start)
             {
-                return false;
+                try
+                {
+                    return way.Obstructed(piece, start);
+                }
+                catch (Flow.Untold)
+                {
+                    return true;
+                }
             }
 
             // A last face that isn't flat: it cuts the extrusion in two and no more, all of the far end goes back to it with no other face of the target on the
             // way, and what is left is the answer. A target closed about the extrusion (a ball as wide as the profile) leaves three pieces, and is taken the long way
-            bool PlainlyBeyond(double within)
+            bool PlainlyBeyond()
             {
                 if (parts.Count != 2 || Math.Abs(parts.Sum(p => p.Volume) - whole) > 1e-9 * whole)
                     return false;
                 var beyond = parts.Find(p => Cells.On(p, tip) > 0);
-                if (beyond.IsEmpty || Math.Abs(Cells.On(beyond, tip) - profile.Area) > 1e-9 * profile.Area || Cells.On(beyond, profile) > 0)
-                    return false;
-                var b = Box(beyond);
-                if (others.Select(Box).Any(o => o.Maximum.X > b.Minimum.X + within && o.Minimum.X < b.Maximum.X - within && o.Maximum.Y > b.Minimum.Y + within
-                                                && o.Minimum.Y < b.Maximum.Y - within && o.Maximum.Z > b.Minimum.Z + within && o.Minimum.Z < b.Maximum.Z - within))
-                    return false;
-                try
-                {
-                    return !new Flow.Along(-direction, 1).Obstructed(beyond, tip);
-                }
-                catch (Flow.Untold)
-                {
-                    return false;
-                }
+                return !beyond.IsEmpty && Math.Abs(Cells.On(beyond, tip) - profile.Area) <= 1e-9 * profile.Area && Cells.On(beyond, profile) == 0
+                    && !Met(tight => Box(beyond, tight) is var b ? (b.Minimum, b.Maximum) : default) && !Hidden(new Flow.Along(-direction, 1), beyond, tip);
             }
         }
 

@@ -320,4 +320,17 @@ public class StopsAtRoundFacesTests
             Assert.Equal(Strip(40, 0.03, degrees * Math.PI / 180, 6, 10, false), made.Volume - part.Volume, 0.02);
         }
     }
+
+    [Theory, InlineData(30, 0.5), InlineData(45, 0.8), InlineData(60, 0.5)]
+    public void A_long_thin_rib_goes_over_a_big_rod_lying_askew(int degrees, double thickness)
+    {
+        // 1000 long from 400 up, over a rod of radius 150 whose axis is 200 up
+        var part = (Part)(Box(-1000, 1000, -1000, 1000, -20, 0) + Rod(150, 200, 1900));
+        var line = Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(degrees)) * new Line(P(-500, 0, 400), P(500, 0, 400));
+        var made = Rib(part, line, new Vector3D(0, 0, -1), thickness).ValueOrFailure();
+        // Along the line the rod is passed over 300 / cos: 200 less its height there, half a circle's area in all
+        var expected = thickness * (400 * 1000 - (200 * 300 + Math.PI * 150 * 150 / 2) / Math.Cos(degrees * Math.PI / 180));
+        Assert.True(made.IsValid);
+        Assert.Equal(1, (made.Volume - part.Volume) / expected, 1e-4);
+    }
 }
