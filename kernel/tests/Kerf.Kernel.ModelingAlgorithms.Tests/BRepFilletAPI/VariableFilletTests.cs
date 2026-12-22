@@ -394,6 +394,30 @@ public class VariableFilletTests(ITestOutputHelper output)
         Assert.True(tapered.Value.Shape.Validate().IsValid);
     }
 
+    // A hole of 0.3 in the top beside the edge, wholly under the round's contact: where all of it is within what the round takes away it goes
+    // with it. Where it goes on into the part, or pokes out, it isn't lost silently
+    [Theory]
+    [InlineData(0.6, 0.3, true)]
+    [InlineData(2.4, 0.3, false)]
+    [InlineData(0.6, 20, false)]
+    [InlineData(1.4, 1.5, false)]
+    public void A_hole_within_the_round(double y, double deep, bool within)
+    {
+        Shape box = Box(40, 30, 20);
+        Shape hole = Solid.Cylinder(0.3, deep + 1, new Frame3D(new Point3D(20, y, 20 - deep), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        Shape holed = box.Cut(hole).Value.Shape;
+        EdgeFillet Asked(Shape s) => EdgeFillet.Along(EdgeAt(s, new Point3D(10, 0, 20)), RadiusLaw.Linear(2, 3));
+        double plain = Volume(box.Fillet([Asked(box)]).Value.Shape);
+        Result<ShapeWithHistory<Shape>> made = holed.Fillet([Asked(holed)]);
+        output.WriteLine(made.IsSuccess ? $"built, {Volume(made.Value.Shape) - plain:G4} off the plain round" : made.Diagnostics[0].Message);
+        Assert.True(made.IsSuccess || !within, made.IsSuccess ? "" : made.Diagnostics[0].Message);
+        if (made.IsSuccess)
+        {
+            double expected = Volume(box.Fillet([Asked(box)]).Value.Shape.Cut(hole).Value.Shape);
+            Assert.Equal(expected, Volume(made.Value.Shape), 1e-6);
+        }
+    }
+
     [Fact]
     public void Two_rounds_share_a_face()
     {

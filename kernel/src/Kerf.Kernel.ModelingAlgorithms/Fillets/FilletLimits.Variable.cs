@@ -211,7 +211,7 @@ internal static partial class FilletLimits
 
         static RollingRoom.Tightest Tightest(RollingRoom room, Func<double, double> radius)
         {
-            RollingRoom.Tightest within = room.Worst(radius), ends = room.Ends(radius);
+            RollingRoom.Tightest within = room.Worst(radius, rollsOver: true), ends = room.Ends(radius);
             return ends.Share < within.Share ? ends : within;
         }
 

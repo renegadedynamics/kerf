@@ -1,8 +1,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine;
+using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -150,6 +152,17 @@ internal sealed class RollingRoom
 
         public Func<Edge, double, double> Reach { get; init; } = static (_, _) => 0;
 
+        public Edge Edge => edge;
+
+        /// <summary>Whether the boundary is rounded too.</summary>
+        public bool Rounded => shared || other is not null;
+
+        /// <summary>The face's inner boundary the edge is of; null on its outer one, or the one the chain is on.</summary>
+        public Shape? Inner { get; init; }
+
+        /// <summary>How many edges that boundary has.</summary>
+        public int Edges { get; init; }
+
         private double OtherReach(double t) => Reach(edge, t);
     }
 
@@ -192,6 +205,7 @@ internal sealed class RollingRoom
             foreach (bool first in (ReadOnlySpan<bool>)[true, false])
             {
                 RollingChain.Side side = first ? link.One : link.Two;
+                Wire[] inners = [.. side.Face.AllWires().Where(w => !w.IsSame(BrepTools.OuterWire(side.Face)) && !w.AllEdges().Any(e => chain.Links.Any(l => l.Edge.IsSame(e))))];
                 foreach (Edge edge in neighbours.Edges(side.Face))
                 {
                     if (edge.IsSame(link.Edge) || Tool.Degenerated(edge) || Tool.CurveOnSurface(edge, side.Face, out double from, out double to) is not { } curve)
@@ -216,10 +230,13 @@ internal sealed class RollingRoom
                     }
                     Other? round = others.Where(o => o.Edge.IsSame(edge)).Select(static o => (Other?)o).FirstOrDefault();
                     Role role = atStart ? Role.Start : atEnd ? Role.End : Role.Wall;
+                    Wire? inner = inners.Where(w => w.AllEdges().Any(e => e.IsSame(edge))).Select(static w => (Wire?)w).FirstOrDefault();
                     _walls.Add(new Wall(link, first, edge, curve, from, to, role, round is { } r && role == Role.Wall ? r.Radius : null,
                                         round is { Radius: null } && role == Role.Wall)
                     {
                         Reach = (g, t) => Half(g, beside[0], beside[1], t),
+                        Inner = inner is { } loop ? (Shape)loop : null,
+                        Edges = inner?.AllEdges().Count(static e => !Tool.Degenerated(e)) ?? 0,
                     });
                 }
             }
@@ -478,8 +495,13 @@ internal sealed class RollingRoom
 
     /// <summary>Where the law <paramref name="radius"/> of the station stands closest to its room: every place read, and each
     /// that comes nearest among its neighbours refined.</summary>
-    public Tightest Worst(Func<double, double> radius, Func<double, bool>? within = null)
+    /// <param name="radius">The law.</param>
+    /// <param name="within">The stations asked about; all of them where null.</param>
+    /// <param name="rollsOver">Whether an inner boundary the law's contacts pass all round leaves the law its way: the round takes the
+    /// whole of what is there, as a dimple beside the edge, and whether it did is asked of its result.</param>
+    public Tightest Worst(Func<double, double> radius, Func<double, bool>? within = null, bool rollsOver = false)
     {
+        HashSet<Wall> passed = rollsOver ? Passed(radius) : [];
         var worst = new Tightest(0, 0, double.PositiveInfinity, Point3D.Origin);
         double Ratio(in Place p) => radius(p.Station) / Math.Max(p.Room, 1e-300);
         double most = 0;
@@ -502,7 +524,7 @@ internal sealed class RollingRoom
         foreach (Wall wall in _walls)
         {
             Cancellation.ThrowIfRequested();
-            if (wall.Role != Role.Wall)
+            if (wall.Role != Role.Wall || passed.Contains(wall))
             {
                 continue;
             }
@@ -546,6 +568,46 @@ internal sealed class RollingRoom
             }
         }
         return worst;
+    }
+
+    // The walls of the inner boundaries that lie wholly on the edge's side of a law's contacts: each of their points read is at a
+    // station of the chain where the law is above the ball that reaches it, by more than that ball changes to the next point read
+    private HashSet<Wall> Passed(Func<double, double> radius)
+    {
+        var passed = new HashSet<Wall>(ReferenceEqualityComparer.Instance);
+        foreach (IGrouping<Shape, Wall> inner in _walls.Where(static w => w.Inner is not null).GroupBy(static w => w.Inner!.Value, ShapeHasher.Instance))
+        {
+            // One boundary is read once for each edge of the chain its face is beside: a point counts by any of them
+            IGrouping<Shape, Wall>[] edges = [.. inner.GroupBy(static w => (Shape)w.Edge, ShapeHasher.Instance)];
+            bool all = edges.Length == inner.First().Edges;
+            foreach (IGrouping<Shape, Wall> edge in edges)
+            {
+                bool[]? over = null;
+                foreach (Wall wall in edge)
+                {
+                    List<Sample> samples = Samples(wall);
+                    over ??= new bool[samples.Count];
+                    for (int i = 0; i < samples.Count && samples.Count == over.Length; i++)
+                    {
+                        if (samples[i].Place is { } p && On(wall.Link, p.Station))
+                        {
+                            double step = Math.Max(Change(samples, i, -1), Change(samples, i, 1));
+                            over[i] |= wall.Role == Role.Wall && !wall.Rounded && radius(p.Station) - p.Radius > Math.Max(step, 1e-3 * p.Radius);
+                        }
+                    }
+                }
+                all &= over is not null && Array.TrueForAll(over, static o => o);
+            }
+            if (all)
+            {
+                passed.UnionWith(inner);
+            }
+        }
+        return passed;
+
+        double Change(List<Sample> samples, int i, int way) => i + way < 0 || i + way >= samples.Count ? 0
+            : samples[i + way].Place is { } next ? Math.Abs(next.Radius - samples[i].Place!.Value.Radius) + Math.Abs(radius(next.Station) - radius(samples[i].Place!.Value.Station))
+            : double.PositiveInfinity;
     }
 
     /// <summary>
