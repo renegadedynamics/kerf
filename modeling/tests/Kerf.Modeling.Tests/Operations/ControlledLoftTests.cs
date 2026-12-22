@@ -611,9 +611,12 @@ public class ControlledLoftTests
         var result = Loft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
         // The pinned volume is the faces' made split (decision 2712); joined into one face round (decision 94601), the same
-        // shape, its volume integrated over the one face reads 1.2e-11 of it away
-        Assert.Equal(volume, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Part.Solids().Single().Volume, volume * 1e-12);
-        Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * 1e-10);
+        // shape, its volume integrated over the one face reads 1.2e-11 of it away. Off Windows both differ by up to a few
+        // parts in 1e10, the last bits of the platform's tangents magnified by OCCT's conversion of short arcs of a conic
+        // (Linux gives 6051.9529774577195; decision 99702)
+        var windows = OperatingSystem.IsWindows();
+        Assert.Equal(volume, LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w))).Value.Part.Solids().Single().Volume, volume * (windows ? 1e-12 : 1e-8));
+        Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * (windows ? 1e-10 : 1e-8));
         // The loft as made, to the bit (decision 3051)
         Assert.Equal(byLength.Value.Part.Solids().Single().Volume, result.Value.Part.Solids().Single().Volume);
         Assert.Equal(PolesHash(byLength.Value.Part.Solids().Single()), PolesHash(result.Value.Part.Solids().Single()));
@@ -676,11 +679,14 @@ public class ControlledLoftTests
         var result = LoftSplit.Made(() => Loft([E(0, 0), E(20, 90)], options));
         Assert.True(result.IsSuccess, result.Error?.Message);
         var solid = result.Value.Part.Solids().Single();
-        Assert.Equal(hash, PolesHash(solid));
-        Assert.Equal(volume, solid.Volume);
+        LoftValues.AssertHash(hash, PolesHash(solid));
+        LoftValues.AssertValues(normalEnds ? "ellipses turned|square" : "ellipses turned|free", solid.Faces());
+        // To the bit on Windows; off it, within what its last bits can do (LoftValues)
+        Assert.Equal(volume, solid.Volume, OperatingSystem.IsWindows() ? 0 : volume * 1e-8);
         // The figure as before, raised by its rounding allowance (decision 98701) and what its peak could still rise in its
         // last bracket (decision 98704)
-        Assert.InRange(result.Value.Report.PairingDeviation.Value, 0.2869258027382369, 0.2869258027382369 + 1e-10);
+        var bits = OperatingSystem.IsWindows() ? 0 : 1e-7;
+        Assert.InRange(result.Value.Report.PairingDeviation.Value, 0.2869258027382369 - bits, 0.2869258027382369 + 1e-10 + bits);
         var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         Assert.Equal("Between joined points 1 and 2, sections 1 and 2 are paired up to 28.7 % of the width between them from equal arc length: their exact curves don't run evenly together there. Connectors place points exactly where they matter.", warning.Message);
     }

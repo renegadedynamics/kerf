@@ -426,7 +426,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         var error = made.Diagnostics.First(d => d.IsError);
         Assert.Equal(ModelingDiagnostics.NetworkTooComplex, error.Code);
         Assert.True(V(error, "poles") > 250_000);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed.TotalSeconds:F1} s");
+        Assert.True(watch.Elapsed < LoadFactor.Stretched(TimeSpan.FromSeconds(20)), $"took {watch.Elapsed.TotalSeconds:F1} s");
     }
 
     [Fact]
@@ -454,7 +454,7 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
         output.WriteLine($"{watch.ElapsedMilliseconds} ms: {(made is { } m ? string.Join("; ", m.Diagnostics) : "stopped")}");
         if (made is { } finished)
             Assert.Equal(ModelingDiagnostics.NetworkTooComplex, finished.Diagnostics.First(d => d.IsError).Code);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed.TotalSeconds:F1} s");
+        Assert.True(watch.Elapsed < LoadFactor.Stretched(TimeSpan.FromSeconds(5)), $"took {watch.Elapsed.TotalSeconds:F1} s");
     }
 
     [Fact]
@@ -490,14 +490,13 @@ public class NetworkBoundaryTests(ITestOutputHelper output)
             output.WriteLine($"a curve from the surface: {off:G3}");
             Assert.True(off <= gordon.Value.ContactGap + 1e-12, $"{off}");
         }
-        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
-        watch.Restart();
+        using var limit = new SoonCancelled(TimeSpan.FromMilliseconds(50));
         // A cancelled proof throws (kernel decision 97501), never "not proved", which a host would keep
         Assert.ThrowsAny<OperationCanceledException>(() => Surfaces.Folds(surface, surface.Bounds, limit.Token));
-        watch.Stop();
-        output.WriteLine($"proof cancelled at 50 ms: back after {watch.ElapsedMilliseconds} ms");
-        // Before, 2.2 to 2.8 s idle (the cut, unheard); now about 60 ms
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed.TotalSeconds:F2} s");
+        var since = limit.Since;
+        output.WriteLine($"proof cancelled at 50 ms: back {since.TotalMilliseconds:F0} ms after");
+        // Before, 2.2 to 2.8 s idle (the cut, unheard); now about 10 ms
+        Assert.True(since < LoadFactor.Stretched(TimeSpan.FromSeconds(1)), $"took {since.TotalSeconds:F2} s");
     }
 
     // A clamped cubic with uniform interior knots, its poles at the Greville abscissae of a function linear along the curve

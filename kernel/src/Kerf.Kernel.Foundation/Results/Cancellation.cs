@@ -82,7 +82,13 @@ public static class Cancellation
     /// }
     /// </code>
     /// </example>
-    public static Scope Within(TimeSpan limit)
+    public static Scope Within(TimeSpan limit) => WithinOn(limit, null);
+
+    /// <summary>
+    /// For tests: as <see cref="Within"/>, the limit read on <paramref name="clock"/> at every check and by no
+    /// timer, as where the thread pool is too busy to run one, so a test says at which check it passes (decision 99703).
+    /// </summary>
+    internal static Scope WithinOn(TimeSpan limit, TimeProvider? clock)
     {
         if (limit != Timeout.InfiniteTimeSpan && (limit <= TimeSpan.Zero || limit > LongestLimit))
         {
@@ -91,7 +97,7 @@ public static class Cancellation
         }
         CancellationToken outer = Current;
         CancellationTokenSource source = outer.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(outer) : new CancellationTokenSource();
-        var timed = new TimeLimit(limit, source, outer, NearestLimit);
+        var timed = new TimeLimit(limit, source, outer, NearestLimit, clock ?? TimeProvider.System);
         if (limit != Timeout.InfiniteTimeSpan)
         {
             // Under a millisecond the timer's due time rounds to none, but still goes by the thread pool's timer: cancelled
@@ -100,7 +106,7 @@ public static class Cancellation
             {
                 source.Cancel();
             }
-            else
+            else if (clock is null)
             {
                 source.CancelAfter(limit);
             }
@@ -129,12 +135,12 @@ public static class Cancellation
 
     /// <summary>
     /// A limit set by <see cref="Within"/>: how long, the source its timer cancels, the token in force outside it, the limit
-    /// outside it, and when it ends (a <see cref="System.Diagnostics.Stopwatch"/> timestamp, read at every check: decision 97501).
+    /// outside it, and when it ends (a timestamp of its clock, read at every check: decision 97501).
     /// </summary>
-    internal sealed class TimeLimit(TimeSpan span, CancellationTokenSource source, CancellationToken outer, TimeLimit? parent)
+    internal sealed class TimeLimit(TimeSpan span, CancellationTokenSource source, CancellationToken outer, TimeLimit? parent, TimeProvider clock)
     {
         private readonly long _ends = span == Timeout.InfiniteTimeSpan ? long.MaxValue
-            : System.Diagnostics.Stopwatch.GetTimestamp() + (long)Math.Ceiling(span.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
+            : clock.GetTimestamp() + (long)Math.Ceiling(span.TotalSeconds * clock.TimestampFrequency);
 
         private volatile bool _ended;
 
@@ -162,7 +168,7 @@ public static class Cancellation
                 {
                     return true;
                 }
-                if (_ends == long.MaxValue || System.Diagnostics.Stopwatch.GetTimestamp() < _ends)
+                if (_ends == long.MaxValue || clock.GetTimestamp() < _ends)
                 {
                     return false;
                 }

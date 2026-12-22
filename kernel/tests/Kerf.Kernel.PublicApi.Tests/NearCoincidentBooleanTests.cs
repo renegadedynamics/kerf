@@ -381,7 +381,9 @@ public class NearCoincidentBooleanTests
         Shape shape = made.Value.Shape;
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithSpheresTurned || d.Code == BooleanDiagnostics.NotSimplified);
         Assert.Equal((vertices, edges, faces), (shape.SubShapes<Vertex>().Count(), shape.SubShapes<Edge>().Count(), shape.SubShapes<Face>().Count()));
-        Assert.Equal(volume, shape.IntegrateVolume().Value);
+        // To the bit on Windows; off it the platform's sines may give another last bit (Linux gives 523.59877559829897 for the
+        // ball in a cylinder; kernel/docs/ci.md). A Boolean made again has other counts
+        Assert.Equal(volume, shape.IntegrateVolume().Value, OperatingSystem.IsWindows() ? 0 : volume * 1e-12);
     }
 
     // A sphere of radius 100 less its copy moved d along x fused with a cap (z < -90) cut from the first: the tool has a face on
