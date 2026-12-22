@@ -288,4 +288,147 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         Assert.True(measured >= dense * (1 - 1e-12), $"measured {measured:R}, dense {dense:R}");
         Assert.Equal(mirrored ? 1 - (KinkAt - 0.008) : KinkAt - 0.008, at, 1e-6);
     }
+
+    // The measure of a surface of heights along u (straight in v) under a straight line along it, x = t = u - start, and
+    // the same distance at the points given
+    private static double OfHeights(BSplineSurface surface, double start, double length, double scale, out double at, out SameParameter stated)
+    {
+        var line = new BSplineCurve3D(A(new Point3D(0, 0.5 * scale, 0), new Point3D(length * scale, 0.5 * scale, 0)), A(0.0, length), A(2, 2), 1);
+        var onSurface = new BSplineCurve2D(A(new Point2D(start, 0.5), new Point2D(start + length, 0.5)), A(0.0, length), A(2, 2), 1);
+        stated = new SameParameter(line, onSurface, surface, 1e-7);
+        return SameParameterDeviation.Of(new CurveAdaptor(line, 0, length), new CurveAdaptor2D(onSurface, 0, length), new SurfaceAdaptor(surface), 0, length, out at);
+    }
+
+    private static BSplineSurface Heights(double[] x, double[] z, double[] knots, int[] multiplicities, int degree, double scale = 1, bool periodic = false)
+    {
+        var poles = new NCollection_Array2<Point3D>(1, z.Length, 1, 2);
+        for (int i = 1; i <= z.Length; i++)
+        {
+            for (int j = 1; j <= 2; j++)
+            {
+                poles[i, j] = new Point3D(scale * x[i - 1], scale * (j - 1), scale * z[i - 1]);
+            }
+        }
+        return new BSplineSurface(poles, A(knots), A(0.0, 1.0), A(multiplicities), A(2, 2), degree, 1, periodic, false);
+    }
+
+    // Lane HMV, round 2 (decision 99801): a tooth 0.01 high between three knot lines where the surface is only C0, the lines
+    // closer together than a thousandth of a sample step (1/32 here): the sample a hair past the first line lay past the
+    // other two, whose own samples were dropped, and SameParameter stated 1e-7, done
+    [Theory]
+    [InlineData(1e-3, 1.4e-5)]
+    [InlineData(1e-3, 1e-6)]
+    [InlineData(1e-3, 1e-8)]
+    [InlineData(1.0, 1.4e-5)]
+    [InlineData(1.0, 1e-6)]
+    [InlineData(1.0, 1e-8)]
+    [InlineData(1e3, 1.4e-5)]
+    [InlineData(1e3, 1e-6)]
+    [InlineData(1e3, 1e-8)]
+    public void A_tooth_between_kink_lines_closer_than_a_hair_is_found(double scale, double width)
+    {
+        double a = 0.337;
+        double[] u = [0, a, a + width, a + 2 * width, 1];
+        BSplineSurface surface = Heights(u, [0, 0, 0.01, 0, 0], u, [2, 1, 1, 1, 2], 1, scale);
+        double tip = new Point3D(scale * u[2], 0.5 * scale, 0).DistanceTo(surface.Value(u[2], 0.5));
+        double measured = OfHeights(surface, 0, 1, scale, out double at, out SameParameter stated);
+        output.WriteLine($"scale {scale} width {width}: tip {tip:R}, measured {measured:R} at {at:R}, stated {stated.TolReached():R}");
+        Assert.Equal(0.01 * scale, tip, 1e-9 * scale);
+        Assert.True(measured >= tip * (1 - 1e-6), $"measured {measured:R}, tip {tip:R}");
+        Assert.True(stated.TolReached() >= tip, $"stated {stated.TolReached():R}, tip {tip:R}");
+        Assert.True(stated.TolReached() <= 1.06 * tip, $"stated {stated.TolReached():R}, tip {tip:R}");
+    }
+
+    // Round 2: two kink lines at 0.565 and 0.585, inside one sample step (0.5625 to 0.59375), the distance falling off the
+    // first and rising to its top, 0.02215, between them: the samples a hair either side of the lines saw only the fall,
+    // and the refinement of the first line's own peak stopped at its hair (0.01890, a lower top, was found). A random surface
+    // of the review
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1.0)]
+    [InlineData(1e3)]
+    public void A_top_between_two_kink_lines_in_one_sample_step_is_found(double scale)
+    {
+        double[] knots = [0, 0.5649724993924482, 0.585334121061179, 0.6850677030603717, 0.7934187254698103, 1];
+        int[] multiplicities = [4, 3, 3, 2, 1, 4];
+        double[] flat = [.. knots.Zip(multiplicities).SelectMany(k => Enumerable.Repeat(k.First, k.Second))];
+        double[] z = [0, 0.2650132823106895, 0, 0.3094714588064102, 0.2753861058854433, 0.7900146268261665, 0, 0, 0, 0.5024437110416795, 0, 0, 0];
+        double[] x = [.. Enumerable.Range(0, z.Length).Select(i => (flat[i + 1] + flat[i + 2] + flat[i + 3]) / 3)];
+        BSplineSurface surface = Heights(x, [.. z.Select(h => 0.05 * h)], knots, multiplicities, 3, scale);
+        double measured = OfHeights(surface, 0, 1, scale, out double at, out SameParameter stated);
+        double dense = Enumerable.Range(0, 20_001).Select(i => knots[1] + (knots[2] - knots[1]) * i / 20_000)
+                                 .Max(t => new Point3D(scale * t, 0.5 * scale, 0).DistanceTo(surface.Value(t, 0.5)));
+        output.WriteLine($"scale {scale}: dense {dense:R}, measured {measured:R} at {at:R}, stated {stated.TolReached():R}");
+        Assert.Equal(0.022148 * scale, dense, 1e-6 * scale);
+        Assert.True(measured >= dense * (1 - 1e-9), $"measured {measured:R}, dense {dense:R}");
+        Assert.True(stated.TolReached() >= dense, $"stated {stated.TolReached():R}, dense {dense:R}");
+        Assert.Equal(0.57636, at, 1e-5);
+    }
+
+    // Round 2: a cubic surface smooth (C1) at its only line inside, 0.98275, whose last span lies wholly inside one sample
+    // step (0.96875 to 1): nothing in it was sampled but its ends, and its top, 0.36679, was stepped over (0.15067, a
+    // lower one, was found). Mirrored, the span is the first
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_top_in_a_smooth_span_narrower_than_a_sample_step_is_found(bool mirrored)
+    {
+        double k = 0.98275;
+        double[] x = [0, k / 3, 2 * k / 3, (2 * k + 1) / 3, (k + 2) / 3, 1];
+        double[] z = [0.1, -0.2, 0.3, 0.1, 0.7, 0.1];
+        if (mirrored)
+        {
+            k = 1 - k;
+            x = [.. x.Reverse().Select(v => 1 - v)];
+            z = [.. z.Reverse()];
+        }
+        double measured = OfHeights(Heights(x, z, [0, k, 1], [4, 2, 4], 3), 0, 1, 1, out double at, out SameParameter stated);
+        output.WriteLine($"mirrored {mirrored}: measured {measured:R} at {at:R}, stated {stated.TolReached():R}");
+        Assert.Equal(0.3667946285, measured, 1e-9);
+        Assert.Equal(mirrored ? 1 - 0.994244 : 0.994244, at, 1e-5);
+        Assert.True(stated.TolReached() >= 0.3667946285);
+    }
+
+    // Round 2: a surface periodic in u, its poles' heights a tooth 0.01 high, on the seam itself or on a line the curve
+    // meets only past the seam: the lines were looked for in the surface's own range, so a curve running over the seam
+    // crossed none beyond it (nor the seam), and the tooth was stepped over
+    [Theory]
+    [InlineData(0.0, 0.5137)]
+    [InlineData(0.0, -0.4863)]
+    [InlineData(0.0, 2.5137)]
+    [InlineData(0.3371, 0.5)]
+    [InlineData(0.3371, -0.5)]
+    [InlineData(0.3371, 2.5)]
+    public void A_tooth_on_or_past_a_periodic_surfaces_seam_is_found(double tooth, double start)
+    {
+        const double w = 1e-4;
+        double[] knots = tooth == 0 ? [0, w, 0.5, 1 - w, 1] : [0, tooth - w, tooth, tooth + w, 1];
+        double[] z = tooth == 0 ? [0.01, 0, 0, 0] : [0, 0, 0.01, 0];
+        BSplineSurface surface = Heights([0, 0, 0, 0], z, knots, [1, 1, 1, 1, 1], 1, 1, periodic: true);
+        Assert.Equal(0.01, surface.Value(tooth, 0.5).Z, 1e-15);
+        // a short 3D curve: the distance is the height, but for up to 1e-6 along x
+        var line = new BSplineCurve3D(A(new Point3D(0, 0.5, 0), new Point3D(1e-6, 0.5, 0)), A(0.0, 1.0), A(2, 2), 1);
+        var onSurface = new BSplineCurve2D(A(new Point2D(start, 0.5), new Point2D(start + 1, 0.5)), A(0.0, 1.0), A(2, 2), 1);
+        double measured = SameParameterDeviation.Of(new CurveAdaptor(line, 0, 1), new CurveAdaptor2D(onSurface, 0, 1), new SurfaceAdaptor(surface), 0, 1, out double at);
+        double turns = Math.Ceiling(start - tooth);
+        output.WriteLine($"tooth {tooth} start {start}: measured {measured:R} at {at:R}");
+        Assert.Equal(0.01, measured, 1e-9);
+        Assert.Equal(tooth + turns - start, at, 1e-9);
+    }
+
+    // Round 2: 31 lines met exactly within one sample step (1/32 to 2/32, a line every 1/1024), the tooth on the last: a line
+    // met exactly takes two of the search's passes (to it and off it), and the search was given one a line
+    [Fact]
+    public void A_tooth_on_the_last_of_many_lines_met_exactly_in_one_step_is_found()
+    {
+        double[] u = [0, .. Enumerable.Range(33, 31).Select(i => i / 1024.0), 1];
+        double[] z = new double[u.Length];
+        z[^2] = 0.01;
+        int[] multiplicities = [2, .. Enumerable.Repeat(1, 31), 2];
+        double measured = OfHeights(Heights(u, z, u, multiplicities, 1), 0, 1, 1, out double at, out SameParameter stated);
+        output.WriteLine($"measured {measured:R} at {at:R}, stated {stated.TolReached():R}");
+        Assert.Equal(0.01, measured, 1e-12);
+        Assert.Equal(63 / 1024.0, at, 1e-9);
+        Assert.True(stated.TolReached() >= 0.01);
+    }
 }

@@ -89,7 +89,7 @@ public static class EdgeFigures
     }
 
     /// <summary>
-    /// The figures of many edges (lane HMV, decision 99802), the edge <paramref name="edges"/>[i] against the faces
+    /// The figures of many edges, the edge <paramref name="edges"/>[i] against the faces
     /// <paramref name="faces"/>[i], each exactly as <see cref="Of(Edge, IEnumerable{Face}, int)"/> gives it: worked out side
     /// by side on the machine's threads (on one in a runtime without threads), each into its own place, so the figures,
     /// in the edges' order, are the same on any number of threads. An audit of a large import spends most of its time
@@ -106,6 +106,7 @@ public static class EdgeFigures
     /// null.</exception>
     /// <exception cref="ArgumentException">The two lists' counts differ.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="budget"/> is under 1.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled, before it began or part way.</exception>
     public static ImmutableArray<Result<EdgeFigure>> Of(IReadOnlyList<Edge> edges, IReadOnlyList<IReadOnlyList<Face>> faces,
                                                         int budget = DefaultBudget)
     {
