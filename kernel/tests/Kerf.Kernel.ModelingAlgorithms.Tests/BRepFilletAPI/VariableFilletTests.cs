@@ -439,6 +439,96 @@ public class VariableFilletTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_law_of_many_spans()
+    {
+        // 60 radii from 1.5 to 3.5, no two neighbours alike: the round follows each span
+        const int N = 60;
+        double[] knots = [0, 0, 0, 0, .. Enumerable.Range(1, N - 4).Select(static i => i / (N - 3.0)), 1, 1, 1, 1];
+        RadiusLaw law = RadiusLaw.Spline(3, knots, Enumerable.Range(0, N).Select(static i => 2.5 + Math.Sin(2.4 * i) * 0.25));
+        Shape box = Box(400, 30, 20);
+        Check(box, 240000 - Off(law, 400), 2e-3, 1e-4, EdgeFillet.Along(EdgeAt(box, new Point3D(200, 0, 20)), law));
+    }
+
+    [Fact]
+    public void Nothing_at_both_ends()
+    {
+        Shape box = Box(40, 30, 20);
+        RadiusLaw law = RadiusLaw.Spline(2, [0, 0, 0, 1, 1, 1], [0, 6, 0]);
+        Shape made = Check(box, 24000 - Off(law, 40), 1e-3, 1e-4, EdgeFillet.Along(EdgeAt(box, new Point3D(20, 0, 20)), law));
+        Assert.Equal(7, made.AllFaces().Length);
+    }
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-4)]
+    [InlineData(1e-6)]
+    public void At_other_tolerances(double fit)
+    {
+        Shape box = Box(40, 30, 20);
+        FilletOptions options = new() { Tolerances = new FilletOptions().Tolerances with { Approximation3D = fit } };
+        Result<ShapeWithHistory<Shape>> made = box.Fillet([EdgeFillet.Along(EdgeAt(box, new Point3D(20, 0, 20)), Case81)], options);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics.Select(d => d.Message)));
+        double off = Value(Assert.Single(made.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured), "deviation");
+        output.WriteLine($"{fit}: {off:G3}, volume off {Volume(made.Value.Shape) - 24000 + Off(Case81, 40):G3}");
+        Assert.InRange(off, 0, Math.Max(2 * fit, 1e-5));
+        Assert.Equal(24000 - Off(Case81, 40), Volume(made.Value.Shape), 200 * Math.Max(fit, 1e-6));
+    }
+
+    [Fact]
+    public void Tapered_round_a_closed_rim()
+    {
+        // A disc with a hole near its rim: the round narrows beside the hole, and closes on itself
+        Shape disc = Solid.Cylinder(20, 10).Value.Shape.Cut(Solid.Cylinder(3, 10, new Frame3D(new Point3D(15, 0, 0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape).Value.Shape;
+        Edge rim = disc.AllEdges().Single(static e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle && c.Circle().Radius > 19 && c.Value(0).Z > 9);
+        double room = Value(Refused(disc, FilletDiagnostics.TooLarge, EdgeFillet.Along(rim, RadiusLaw.Spline(1, [0, 0, 0.5, 1, 1], [2.5, 3, 2.5]))), "room");
+        // The room s along the rim from the hole is 2 + 0.1125 s^2, the law 2.5 + s / (40 pi): the law passes it most at s = 0.0283, not at 0
+        Assert.Equal(2.00009005, room, 1e-7);
+        (Shape made, Result<ShapeWithHistory<Shape>> result) = Built(disc, EdgeFillet.Along(rim, RadiusLaw.TaperToFit(3)));
+        Diagnostic tapered = Assert.Single(result.Diagnostics, static d => d.Code == FilletDiagnostics.TaperedToFit);
+        double smallest = Value(tapered, "smallest-radius");
+        Assert.InRange(smallest, 1.5, 2);
+        // Between the rounds of the least radius and the one asked
+        static double Rim(double r) => 2 * Math.PI * ((1 - Math.PI / 4) * r * r * 20 - (5.0 / 6 - Math.PI / 4) * r * r * r);
+        double whole = Volume(disc);
+        Assert.InRange(whole - Volume(made), Rim(smallest), Rim(3));
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 0)]
+    public void Along_a_spline_edge(double from, double to)
+    {
+        // A prism on a spline: its top edge between the flat top and the swept side, against the balls worked out along the curve
+        BezierCurve3D spline = new([new(0, 0, 0), new(12, 9, 0), new(24, -9, 0), new(36, 0, 0)]);
+        Wire outline = Wire.FromEdges([Edge.FromCurve(spline).Value, Edge.Line(new Point3D(36, 0, 0), new Point3D(36, 30, 0)).Value,
+                                       Edge.Line(new Point3D(36, 30, 0), new Point3D(0, 30, 0)).Value, Edge.Line(new Point3D(0, 30, 0), new Point3D(0, 0, 0)).Value]).Value;
+        Shape prism = Face.FromWire(outline).Value.Extrude(new Vector3D(0, 0, 15)).Value.Shape;
+        Point3D middle = spline.Evaluate(0.5);
+        (Shape made, Result<ShapeWithHistory<Shape>> result) = Built(prism, new EdgeFillet(EdgeAt(prism, new Point3D(middle.X, middle.Y, 15)), from, to));
+        double off = Value(Assert.Single(result.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured), "deviation");
+        output.WriteLine($"{off:G3}, {made.AllFaces().Length} faces");
+        Assert.InRange(off, 0, 2e-5);
+    }
+
+    [Fact]
+    public void Beside_another_round_at_a_corner()
+    {
+        // Two edges of one corner, one with a law: built and valid, or refused, and measured where built
+        Shape box = Box(40, 30, 20);
+        Edge along = EdgeAt(box, new Point3D(20, 0, 20)), up = EdgeAt(box, new Point3D(40, 0, 10), new Vector3D(0, 0, 1)), back = EdgeAt(box, new Point3D(40, 15, 20), new Vector3D(0, 1, 0));
+        foreach (EdgeFillet[] specs in (EdgeFillet[][])[[new(along, 2, 3), new(up, 3)], [new(along, 2, 3), new(up, 3), new(back, 3)], [new(along, 3, 2), new(up, 3), new(back, 1, 2)]])
+        {
+            Result<ShapeWithHistory<Shape>> made = box.Fillet(specs);
+            output.WriteLine(made.IsSuccess ? $"built, volume {Volume(made.Value.Shape):R}, {made.Value.Shape.AllFaces().Length} faces: {string.Join("; ", made.Diagnostics.Select(static d => d.Message))}" : made.Error!.Message);
+            if (made.IsSuccess)
+            {
+                Assert.True(made.Value.Shape.Validate().IsValid);
+                Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.RoundMeasured);
+            }
+        }
+    }
+
+    [Fact]
     public void A_law_of_one_radius_is_the_fillet_of_the_radius()
     {
         Shape box = Box(40, 30, 20);

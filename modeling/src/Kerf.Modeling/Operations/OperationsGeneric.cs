@@ -554,7 +554,7 @@ public static partial class Operations
             throw new LayerArgumentException("A fillet by edges takes a 3D object.", nameof(target));
         double smallest = specs.Min(static s => Math.Max(s.Radius, s.EndRadius ?? 0));
         var newPart = TopoUtil.As3D(shape).FilletedByOrThrow(specs, (options ?? ModelFilletOptions.Default).KernelFor(shape, smallest) with { MeasureRounds = true });
-        return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
+        return (Part)new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
     }
 
     internal static Part LawFilletOrThrow(IShape target, IEnumerable<Edge> edges, Kerf.Fillets.RadiusLaw law, ModelFilletOptions? options = null)

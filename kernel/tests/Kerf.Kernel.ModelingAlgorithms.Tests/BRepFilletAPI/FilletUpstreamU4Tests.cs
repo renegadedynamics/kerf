@@ -191,9 +191,12 @@ public class FilletUpstreamU4Tests
     {
         (Shape prism, Edge[] top, _) = RoundedBox(5);
         Edge line = top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Line);
-        Result<ShapeWithHistory<Shape>> made = prism.Fillet([new EdgeFillet(line, 2, 6)]);
+        // The law runs round the whole loop (lane VRF), so one that ends where it began
+        Result<ShapeWithHistory<Shape>> made = prism.Fillet([EdgeFillet.Along(line, RadiusLaw.Spline(1, [0, 0, 0.5, 1, 1], [2, 6, 2]))]);
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
-        Assert.Contains("reaching a radius of 6", made.Error.Message, StringComparison.Ordinal);
+        Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double limit), made.Error.Message);
+        Assert.True(limit is > 4.5 and < 5.0 + 1e-6, made.Error.Message); // the loop's bends are 5
+        Assert.Equal(FilletDiagnostics.LawNotClosed, prism.Fillet([new EdgeFillet(line, 2, 6)]).Error!.Code);
     }
 
     [Theory]

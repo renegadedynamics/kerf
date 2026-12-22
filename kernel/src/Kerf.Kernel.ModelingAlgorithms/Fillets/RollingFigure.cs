@@ -13,11 +13,12 @@ namespace Kerf.Fillets;
 /// chain (<see cref="RollingChain"/>), apart from the round's construction, and at each point of the round's faces the
 /// distance to the boundary of the balls' union: the least over the stations of |x − c(w)| − r(w), which is nothing on it.
 /// </summary>
-/// <remarks>Measured, not proved: on every knot span of each face both ways, five points a span along the chain and seven across, every
-/// local peak within half of the largest refined.</remarks>
+/// <remarks>Measured, not proved: on every knot span of each face both ways, nine points a span along the chain and seven across, every
+/// local peak refined but those under a hundredth of the largest.</remarks>
 internal sealed class RollingFigure
 {
-    private const int Along = 4, Across = 6;
+    private const int Along = 8, Across = 6;
+    private const double Share = 0.01; // of the largest: a peak under it is not refined
 
     private readonly RollingChain _chain;
     private readonly Func<double, (double Radius, double Slope)> _law;
@@ -102,12 +103,12 @@ internal sealed class RollingFigure
                 }
             }
             // Only the face counts: its surface goes on past its boundary, and leaves the balls there past a crease. The greatest on it
-            // first, then the rest within half of that
+            // first, then the rest not far below that
             var within = new bool[us.Length, vs.Length];
             double most = 0;
             foreach ((int i, int j) in Enumerable.Range(0, us.Length).SelectMany(i => Enumerable.Range(0, vs.Length).Select(j => (i, j))).OrderByDescending(at => off[at.i, at.j]))
             {
-                if (off[i, j] < 0.5 * most)
+                if (off[i, j] < Share * most)
                 {
                     break;
                 }
@@ -123,7 +124,7 @@ internal sealed class RollingFigure
                 for (int j = 0; j < vs.Length; j++)
                 {
                     double here = off[i, j];
-                    bool peak = within[i, j] && here >= 0.5 * most && here > 0;
+                    bool peak = within[i, j] && here >= Share * most && here > 0;
                     for (int a = Math.Max(i - 1, 0); a <= Math.Min(i + 1, us.Length - 1) && peak; a++)
                     {
                         for (int b = Math.Max(j - 1, 0); b <= Math.Min(j + 1, vs.Length - 1) && peak; b++)

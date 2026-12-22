@@ -130,13 +130,22 @@ internal sealed class SpineLaw : LawsFunction
             // Past an end: the value and slope there, read from inside
             bool low = t < _a;
             double end = low ? _a : _b, x = t - end;
-            _inner.D1(low ? _a : _b, out double r0, out double m);
+            _inner.D2(end, out double r0, out double m, out d2);
             f = r0 + m * x;
             d = m;
-            d2 = 0;
-            if (r0 <= 0 || f <= 0)
+            double middle = _a + ((_first + _last) / 2 - _w0) * _k;
+            if (Math.Abs(x) <= 1e-9 * (_b - _a) && middle >= _a && middle <= _b)
             {
-                f = d = 0;
+                // The end itself but for rounding, read by a piece that comes to it from inside
+                f = r0;
+            }
+            else
+            {
+                d2 = 0;
+                if (r0 <= 0 || f <= 0)
+                {
+                    f = d = 0;
+                }
             }
         }
         f = Math.Max(f, _nothing);
@@ -270,8 +279,12 @@ internal sealed class SpineLaw : LawsFunction
             foreach (bool low in (ReadOnlySpan<bool>)[true, false])
             {
                 double end = low ? _a : _b;
-                _inner.D1(end, out double r0, out double m);
-                if (order >= 2 || (r0 <= 0 && m != 0))
+                _inner.D2(end, out double r0, out double m, out double bend);
+                // It goes on straight: smooth where it was straight already, at the end and half way to the law's first break
+                double inside = 0.5 * (end + (own.Count == 0 ? low ? _b : _a : low ? own.Min() : own.Max()));
+                _inner.D2(inside, out _, out _, out double turn);
+                bool straight = Math.Max(Math.Abs(bend), Math.Abs(turn)) * (_b - _a) * (_b - _a) <= 1e-9 * (Math.Abs(r0) + Math.Abs(m) * (_b - _a));
+                if ((order >= 2 && !straight) || (r0 <= 0 && m != 0))
                 {
                     Add(end);
                 }

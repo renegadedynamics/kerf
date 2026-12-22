@@ -39,8 +39,7 @@ internal sealed class RollingChain
     {
         public double Length => Last - First;
 
-        /// <summary>Whether it starts at an open chain's start, past which the chain goes on along its tangent; between two edges each
-        /// goes on along its own curve, so that it is as smooth past its end as before it.</summary>
+        /// <summary>Whether it starts at an open chain's start, past which its balls go on.</summary>
         public bool OpensStart { get; init; }
 
         /// <summary>Whether it ends at an open chain's end.</summary>
@@ -179,23 +178,58 @@ internal sealed class RollingChain
         return point.IsDone ? point.Parameter() : t;
     }
 
-    /// <summary>The chain's point at a station, its unit way on and its curvature vector; past an open end, along the tangent.</summary>
+    /// <summary>The chain's point at a station, its unit way on and its curvature vector. Past the link's ends its curve goes on, by its
+    /// length still, so that the station is as smooth there as inside.</summary>
     public static void Frame(Link link, double station, out Point3D point, out Vector3D way, out Vector3D bend)
     {
         double t = Parameter(link, station), past = station - Math.Clamp(station, link.First, link.Last);
         link.Curve.D2(t, out point, out Vector3D d1, out Vector3D d2);
-        bool open = past < 0 ? link.OpensStart : link.OpensEnd;
-        if (past != 0 && !open)
+        if (past != 0)
         {
-            link.Curve.D2(t + (link.Forward ? past : -past) / d1.Magnitude, out point, out d1, out d2);
+            link.Curve.D2(Beyond(link, t, link.Forward ? past : -past, d1.Magnitude), out point, out d1, out d2);
         }
         double speed = d1.Magnitude;
         way = (link.Forward ? 1 : -1) / speed * d1;
         bend = (d2 - d2.Dot(way) * way) / (speed * speed);
-        if (past != 0 && open)
+    }
+
+    // The parameter a length past an end of a link's curve, by Newton's method on the length, integrated by Gauss's five points
+    private static double Beyond(Link link, double t, double length, double speed)
+    {
+        double at = t + length / speed;
+        if (link.Curve.GetType() is CurveKind.Line or CurveKind.Circle)
         {
-            point = point.Translated(past * way);
-            bend = default;
+            return at;
+        }
+        ReadOnlySpan<double> x = [0, 0.538469310105683, 0.906179845938664], w = [0.568888888888889, 0.478628670499366, 0.236926885056189];
+        for (int i = 0; i < 6; i++)
+        {
+            double middle = (t + at) / 2, half = (at - t) / 2, sum = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                sum += w[k] * Speed(middle + half * x[k]);
+                if (k > 0)
+                {
+                    sum += w[k] * Speed(middle - half * x[k]);
+                }
+            }
+            double step = (length - half * sum) / Speed(at);
+            if (!(Math.Abs(step) <= 2 * Math.Abs(length / speed)))
+            {
+                return t + length / speed; // the curve stops there
+            }
+            at += step;
+            if (Math.Abs(step) <= 1e-14 * (Math.Abs(t) + Math.Abs(at)))
+            {
+                break;
+            }
+        }
+        return at;
+
+        double Speed(double u)
+        {
+            link.Curve.D1(u, out _, out Vector3D d);
+            return d.Magnitude;
         }
     }
 

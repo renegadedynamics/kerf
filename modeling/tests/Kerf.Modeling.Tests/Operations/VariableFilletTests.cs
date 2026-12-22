@@ -83,7 +83,7 @@ public class VariableFilletTests
         Assert.Equal(20, limit, 1e-6);
 
         var tapered = Fillet(block, [Front(block)], RadiusLaw.TaperToFit(25)).Value;
-        Assert.Contains(tapered.Diagnostics, d => d.Code == FilletDiagnostics.TaperedToFit);
+        Assert.Contains(tapered.Warnings, d => d.Code == FilletDiagnostics.TaperedToFit);
         Assert.Equal(24000 - (1 - Math.PI / 4) * 18 * 18 * 40, tapered.Volume, 1e-6);
     }
 

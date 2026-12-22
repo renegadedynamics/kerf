@@ -640,6 +640,26 @@ internal sealed class FilSpine : Spine
         double a = from + hair, b = to - hair, past = to - from;
         List<LawsFunction> pieces = _guidesMade && _rolling is not null && !(EdgeCount == 1 && GetType() == CurveKind.Line)
             && GuideLaw.Pieces(Given(a, b)!, els, _rolling, a, b) is { } read ? [.. read] : [.. Given(a, b)!.Pieces()];
+        // A piece too short to fit sections over, where a cut comes just inside an end of the surface: left to its neighbour, whose
+        // radius and slope it takes on from there, unless the slope turns there
+        for (int i = pieces.Count - 1; i >= 0 && pieces.Count > 1; i--)
+        {
+            pieces[i].Bounds(out double low, out double high);
+            if (high - low >= 1e-3 * past)
+            {
+                continue;
+            }
+            LawsFunction beside = pieces[i > 0 ? i - 1 : 1];
+            double at = i > 0 ? low : high;
+            pieces[i].D1(at, out double r, out double slope);
+            beside.D1(at, out _, out double other);
+            if (Math.Abs(slope - other) * past <= 1e-6 * r)
+            {
+                beside.Bounds(out double first, out double last);
+                pieces[i > 0 ? i - 1 : 1] = beside.Trim(i > 0 ? first : low, i > 0 ? high : last, 0);
+                pieces.RemoveAt(i);
+            }
+        }
         Composite whole = new();
         for (int i = 0; i < pieces.Count; i++)
         {

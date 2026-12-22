@@ -210,11 +210,11 @@ public static partial class Shape3DExtensions
         /// when an edge isn't this shape's own.
         /// </exception>
         internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges, Kerf.Fillets.FilletOptions? options = null) =>
-            FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options));
+            self.FilletedWithOrThrow([.. edges], $"a radius of {Formatting.Number(radius)}", items => self.AsShape().Fillet(items, radius, options));
 
         /// <summary>As <see cref="FilletedOrThrow"/>, each edge as its spec says; the rounds' figures the kernel measured are stated.</summary>
         internal Shape FilletedByOrThrow(IReadOnlyList<Kerf.Fillets.EdgeFillet> specs, Kerf.Fillets.FilletOptions options) =>
-            FilletedWithOrThrow([.. specs.Select(s => s.Edge)], specs.Any(s => s.Law is not null || s.EndRadius is not null) ? "a varying radius" : "these radii",
+            self.FilletedWithOrThrow([.. specs.Select(s => s.Edge)], specs.Any(s => s.Law is not null || s.EndRadius is not null) ? "a varying radius" : "these radii",
                                 _ => self.AsShape().Fillet(specs, options));
 
         private Shape FilletedWithOrThrow(List<Edge> edgeItems, string sized, Func<List<Edge>, Result<ShapeWithHistory<Shape>>> fillet) =>

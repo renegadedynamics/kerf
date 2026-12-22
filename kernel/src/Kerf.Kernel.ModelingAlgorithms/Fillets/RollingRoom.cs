@@ -72,6 +72,11 @@ internal sealed class RollingRoom
             {
                 return null;
             }
+            // The next edge of the chain itself, where it goes on from this one: the two share that point, and leave each other alone there
+            if (shared && radius <= 1e-9 * link.Length)
+            {
+                return null;
+            }
             double of = 1;
             Point3D at = (first ? link.One : link.Two).Surface.Value(uv.X, uv.Y);
             if (shared || other is not null)
@@ -92,6 +97,26 @@ internal sealed class RollingRoom
                 }
             }
             return new Place(station, radius, of, at);
+        }
+
+        private readonly Point3D[] _along = [.. Enumerable.Range(0, 33).Select(i => link.Curve.Value(
+            link.Curve.FirstParameter() + (link.Curve.LastParameter() - link.Curve.FirstParameter()) * (link.Forward ? i : 32 - i) / 32))];
+
+        /// <summary>About the station of the link's point nearest to the boundary's.</summary>
+        public double Nearest(double t)
+        {
+            Point2D uv = curve.Value(t);
+            Point3D at = (first ? link.One : link.Two).Surface.Value(uv.X, uv.Y);
+            int best = 0;
+            double least = double.PositiveInfinity;
+            for (int i = 0; i < _along.Length; i++)
+            {
+                if (_along[i].DistanceTo(at) is var d && d < least)
+                {
+                    (least, best) = (d, i);
+                }
+            }
+            return link.First + link.Length * best / 32;
         }
 
         /// <summary>The knots of the boundary's curves, between which it is smooth.</summary>
@@ -299,7 +324,14 @@ internal sealed class RollingRoom
     private static Place? Found(Wall wall, double t, ref double station)
     {
         double from = Math.Clamp(station, wall.Link.First, wall.Link.Last);
-        if (wall.At(t, ref from) is { } near)
+        Place? near = wall.At(t, ref from);
+        // And from the link's nearest point: across a round edge a point has a second ball, on the edge's far side, and the least counts
+        double other = wall.Nearest(t);
+        if (wall.At(t, ref other) is { } nearest && !(near is { } n && n.Radius <= nearest.Radius))
+        {
+            (near, from) = (nearest, other);
+        }
+        if (near is not null)
         {
             station = from;
             return near;
