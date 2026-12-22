@@ -313,8 +313,7 @@ public class PatchMeasureTests(ITestOutputHelper output)
             int[] multiplicities = [.. knots.Select((_, k) => k == 0 || k == spans ? 4 : 1)];
             return ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, 3)).Value;
         });
-        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var cancel = new SoonCancelled(TimeSpan.FromSeconds(2));
         Exception? thrown = null;
         try
         {
@@ -325,10 +324,10 @@ public class PatchMeasureTests(ITestOutputHelper output)
         {
             thrown = x;
         }
-        watch.Stop();
-        output.WriteLine(FormattableString.Invariant($"cancelled after {watch.Elapsed.TotalSeconds:F1} s"));
+        var since = cancel.Since;
+        output.WriteLine(FormattableString.Invariant($"stopped {since.TotalSeconds:F1} s after the cancel"));
         Assert.NotNull(thrown);
-        Assert.True(watch.Elapsed.TotalSeconds < 12, $"{watch.Elapsed.TotalSeconds}");
+        Assert.True(since < LoadFactor.Stretched(TimeSpan.FromSeconds(10)), $"{since.TotalSeconds}");
     }
 
     [Theory]

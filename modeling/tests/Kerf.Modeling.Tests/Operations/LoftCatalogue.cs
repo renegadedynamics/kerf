@@ -121,8 +121,19 @@ public static class LoftCatalogue
         using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
         using var plain = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
         var anyPlain = false;
-        void Add(double d) => sha.AppendData(BitConverter.GetBytes(d));
-        void AddPlain(double d) => plain.AppendData(BitConverter.GetBytes(d));
+        foreach (var (isPlain, _, value) in Values(faces))
+        {
+            anyPlain |= isPlain;
+            (isPlain ? plain : sha).AppendData(BitConverter.GetBytes(value));
+        }
+        var hash = Convert.ToHexString(sha.GetHashAndReset())[..16];
+        return anyPlain ? hash + "/" + Convert.ToHexString(plain.GetHashAndReset())[..16] : hash;
+    }
+
+    // Every number the hash takes, in its order: whether it is a plain face's, and whether it is a length (a pole's
+    // coordinate, an origin, a radius)
+    private static IEnumerable<(bool Plain, bool Length, double Value)> Values(IEnumerable<Face> faces)
+    {
         foreach (var face in faces)
             if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
             {
@@ -131,44 +142,79 @@ public static class LoftCatalogue
                     for (int j = 0; j < poles.ColumnCount; j++)
                     {
                         var p = poles[i, j];
-                        Add(p.X);
-                        Add(p.Y);
-                        Add(p.Z);
-                        Add(weights[i, j]);
+                        yield return (false, true, p.X);
+                        yield return (false, true, p.Y);
+                        yield return (false, true, p.Z);
+                        yield return (false, false, weights[i, j]);
                     }
                 foreach (var k in b.UKnotSequence)
-                    Add(k);
+                    yield return (false, false, k);
                 foreach (var k in b.VKnotSequence)
-                    Add(k);
+                    yield return (false, false, k);
             }
             else if (surface is ElementarySurface e and (PlaneSurface or CylindricalSurface or ConicalSurface))
             {
-                anyPlain = true;
-                AddPlain(e switch { PlaneSurface => 1, CylindricalSurface => 2, _ => 3 });
+                yield return (true, false, e switch { PlaneSurface => 1, CylindricalSurface => 2, _ => 3 });
                 var frame = e.CoordinateSystem;
-                foreach (var v in new[] { frame.Origin.X, frame.Origin.Y, frame.Origin.Z, frame.ZDirection.X, frame.ZDirection.Y, frame.ZDirection.Z,
+                foreach (var v in new[] { frame.Origin.X, frame.Origin.Y, frame.Origin.Z })
+                    yield return (true, true, v);
+                foreach (var v in new[] { frame.ZDirection.X, frame.ZDirection.Y, frame.ZDirection.Z,
                                           frame.XDirection.X, frame.XDirection.Y, frame.XDirection.Z, frame.IsRightHanded ? 1 : -1 })
-                    AddPlain(v);
-                AddPlain(e switch { CylindricalSurface c => c.Radius, ConicalSurface c => c.ReferenceRadius, _ => 0 });
-                AddPlain(e is ConicalSurface cone ? cone.SemiAngle.Radians : 0);
+                    yield return (true, false, v);
+                yield return (true, true, e switch { CylindricalSurface c => c.Radius, ConicalSurface c => c.ReferenceRadius, _ => 0 });
+                yield return (true, false, e is ConicalSurface cone ? cone.SemiAngle.Radians : 0);
             }
-        var hash = Convert.ToHexString(sha.GetHashAndReset())[..16];
-        return anyPlain ? hash + "/" + Convert.ToHexString(plain.GetHashAndReset())[..16] : hash;
+    }
+
+    /// <summary>
+    /// The numbers the hash takes, summed up by value so that they can be compared within a tolerance where their last bits
+    /// aren't Windows' (kernel/docs/ci.md): how many there are, and two sums of them, each number times a fixed number
+    /// between -1 and 1 of its own (weights, knots, directions and angles ten times over). A pole moved by d moves the sums
+    /// by up to d; a face, a pole or a knot more or less shifts all that follow.
+    /// </summary>
+    public static (int Count, double First, double Second) Sums(IEnumerable<Face> faces)
+    {
+        var state = 0x9E3779B97F4A7C15UL;
+        double Next()
+        {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            return (state >> 11) * (1.0 / (1UL << 53)) * 2 - 1;
+        }
+        var (count, first, second) = (0, 0.0, 0.0);
+        foreach (var (_, length, value) in Values(faces))
+        {
+            var v = length ? value : 10 * value;
+            count++;
+            first += Next() * v;
+            second += Next() * v;
+        }
+        return (count, first, second);
     }
 
     /// <summary>The case built: its hash, or the failure's code.</summary>
     // Made split (LoftSplit): the hashes pin the columns' poles face by face, as before the joins of decision 94601
-    public static string Outcome(Case c) => LoftSplit.Made(() => OutcomeOf(c));
+    public static string Outcome(Case c) => Outcome(c, out _);
 
-    private static string OutcomeOf(Case c)
+    /// <summary>The case built: its hash, or the failure's code, and its faces.</summary>
+    public static string Outcome(Case c, out IReadOnlyList<Face> faces)
+    {
+        (var outcome, faces) = LoftSplit.Made(() => (OutcomeOf(c, out var made), made));
+        return outcome;
+    }
+
+    private static string OutcomeOf(Case c, out IReadOnlyList<Face> faces)
     {
         var sections = c.Sections();
         if (c.Surface)
         {
             var s = global::Kerf.Modeling.Operations.SurfaceLoft(sections, c.Options);
-            return s.IsSuccess ? PolesHash(s.Value.Surface.Faces()) : "failed " + s.Error!.Code;
+            faces = s.IsSuccess ? [.. s.Value.Surface.Faces()] : [];
+            return s.IsSuccess ? PolesHash(faces) : "failed " + s.Error!.Code;
         }
         var made = global::Kerf.Modeling.Operations.Loft(sections, c.Options);
-        return made.IsSuccess ? PolesHash(made.Value.Part.Faces()) : "failed " + made.Error!.Code;
+        faces = made.IsSuccess ? [.. made.Value.Part.Faces()] : [];
+        return made.IsSuccess ? PolesHash(faces) : "failed " + made.Error!.Code;
     }
 }

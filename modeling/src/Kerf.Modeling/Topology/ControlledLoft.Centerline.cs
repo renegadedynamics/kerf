@@ -1681,8 +1681,8 @@ internal static partial class ControlledLoft
                         double lo = n > 0 ? samples[n - 1] : distinct[a], hi = n + 1 < samples.Count ? samples[n + 1] : distinct[a + 1];
                         double Bound(double x) => BoundAt(Targets(path, band, rows, local, [x], [0])[0], FramesAt(band, [band.LambdaAt(x)])[0].Origin, x);
                         // Its figure includes what it could still rise in Brent's last bracket at the samples' slope beside it
-                        double slope = Math.Max(n > 0 ? Math.Abs(bounds[n] - bounds[n - 1]) / (samples[n] - samples[n - 1]) : 0,
-                                                n + 1 < samples.Count ? Math.Abs(bounds[n + 1] - bounds[n]) / (samples[n + 1] - samples[n]) : 0);
+                        double slope = Math.Max(n > 0 ? DenseMeasure.Slope(samples[n], bounds[n], samples[n - 1], bounds[n - 1], hi - lo) : 0,
+                                                n + 1 < samples.Count ? DenseMeasure.Slope(samples[n], bounds[n], samples[n + 1], bounds[n + 1], hi - lo) : 0);
                         var (peak, at) = DenseMeasure.RefinePeak(Bound, lo, hi, samples[n], bounds[n], slope, 0, 60);
                         var span = Math.Clamp(Array.FindLastIndex(distinct, k => k <= at), 0, worst.Length - 1);
                         worst[span] = Math.Max(worst[span], peak);

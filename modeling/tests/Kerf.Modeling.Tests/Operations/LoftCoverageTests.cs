@@ -744,8 +744,8 @@ public class LoftCoverageTests
 
     private static readonly LoftInterpolation[] Rules = [LoftInterpolation.Smooth, LoftInterpolation.Straight, LoftInterpolation.NoOvershoot];
 
-    // Each variant under each rule, free and (open, not Straight) square at both ends: its key and its poles' hash
-    private static IEnumerable<(string Key, string Hash)> Unaffected()
+    // Each variant under each rule, free and (open, not Straight) square at both ends: its key, its poles' hash and its faces
+    private static IEnumerable<(string Key, string Hash, IReadOnlyList<Face> Faces)> Unaffected()
     {
         foreach (var name in Variants)
         {
@@ -761,7 +761,8 @@ public class LoftCoverageTests
                     // Made split (LoftSplit): the hashes pin the columns' poles, as before the joins of decision 94601
                     var result = LoftSplit.Made(() => Loft(sections.Select(w => (Shape)w), options));
                     var key = $"{name}|{rule}|{(square ? "square" : "free")}";
-                    yield return (key, result.IsSuccess ? ControlledLoftTests.PolesHash(result.Value.Part.Solids().Single()) : $"refused {result.Error!.Code}");
+                    IReadOnlyList<Face> faces = result.IsSuccess ? [.. result.Value.Part.Solids().Single().Faces()] : [];
+                    yield return (key, result.IsSuccess ? LoftCatalogue.PolesHash(faces) : $"refused {result.Error!.Code}", faces);
                 }
         }
     }
@@ -835,6 +836,10 @@ public class LoftCoverageTests
             return;
         }
         Assert.Equal(Before.Count, made.Count);
-        Assert.All(made, m => Assert.Equal(Before[m.Key], m.Hash));
+        Assert.All(made, m =>
+        {
+            LoftValues.AssertHash(Before[m.Key], m.Hash);
+            LoftValues.AssertValues("coverage|" + m.Key, m.Faces);
+        });
     }
 }

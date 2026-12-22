@@ -462,10 +462,10 @@ internal static partial class DenseMeasure
                     Cancellation.ThrowIfRequested(cancel);
                 double lo = sites[Math.Max(0, k - 1)], hi = sites[Math.Min(n, k + 1)];
                 double slope = 0;
-                if (k > 0 && sites[k] > sites[k - 1])
-                    slope = Math.Max(slope, Math.Abs(values[k] - values[k - 1]) / (sites[k] - sites[k - 1]));
-                if (k < n && sites[k + 1] > sites[k])
-                    slope = Math.Max(slope, Math.Abs(values[k + 1] - values[k]) / (sites[k + 1] - sites[k]));
+                if (k > 0)
+                    slope = Math.Max(slope, Slope(sites[k], values[k], sites[k - 1], values[k - 1], hi - lo));
+                if (k < n)
+                    slope = Math.Max(slope, Slope(sites[k], values[k], sites[k + 1], values[k + 1], hi - lo));
                 if (plateau.Contains(k))
                 {
                     var flat = RefinePeak(F, lo, hi, sites[k], values[k], slope, 0, CoarseSteps);
@@ -490,6 +490,17 @@ internal static partial class DenseMeasure
             }
         return unmeasured ? (double.PositiveInfinity, best.At) : best;
     }
+
+    // The least step a peak is sought by about x: Brent's own 1e-10 relative, 1e-12 absolute
+    private static double LeastStep(double x) => 1e-10 * Math.Abs(x) + 1e-12;
+
+    /// <summary>
+    /// How steeply a measure falls from its value at x to that at another place, for what a peak could still rise: over the
+    /// least step (1e-10 of x and 1e-12) at least, as the bracket it is multiplied by is a few least steps. Two breaks may
+    /// be one knot found two ways, 1e-16 to 1e-13 apart, and the values' rounding over that gap is no slope (decision 99704).
+    /// </summary>
+    internal static double Slope(double x, double fx, double at, double value, double bracket) =>
+        at == x ? 0 : Math.Abs(fx - value) / Math.Max(Math.Abs(at - x), Math.Min(LeastStep(x), 0.5 * bracket));
 
     // Brent's minimization of -f on [a, b] from x (golden sections and parabolic steps), returning the largest f seen
     internal static double BrentLargest(Func<double, double> f, double a, double b, double x, double fx) => BrentLargestAt(f, a, b, x, fx).Value;
@@ -518,11 +529,11 @@ internal static partial class DenseMeasure
     // and the steepest slope from its best point to the other two it keeps (its last points about the peak)
     internal static (double Value, double At, double Width, double Slope) BrentBracket(Func<double, double> f, double a, double b, double x, double fx, double absolute, int steps)
     {
-        const double golden = 0.3819660112501051, relative = 1e-10;
-        double w = x, v = x, fw = -fx, fv = -fx, fxm = -fx, d = 0, e = 0, largest = fx, at = x;
+        const double golden = 0.3819660112501051;
+        double given = b - a, w = x, v = x, fw = -fx, fv = -fx, fxm = -fx, d = 0, e = 0, largest = fx, at = x;
         for (int iteration = 0; iteration < steps; iteration++)
         {
-            double m = 0.5 * (a + b), tol1 = Math.Max(relative * Math.Abs(x) + 1e-12, 0.5 * absolute), tol2 = 2 * tol1;
+            double m = 0.5 * (a + b), tol1 = Math.Max(LeastStep(x), 0.5 * absolute), tol2 = 2 * tol1;
             if (Math.Abs(x - m) <= tol2 - 0.5 * (b - a))
                 break;
             bool goldenStep = true;
@@ -576,7 +587,7 @@ internal static partial class DenseMeasure
         double slope = 0;
         foreach (var (p, fp) in new[] { (w, fw), (v, fv) })
             if (p != x && double.IsFinite(fp))
-                slope = Math.Max(slope, Math.Abs(fp - fxm) / Math.Abs(p - x));
+                slope = Math.Max(slope, Slope(x, fxm, p, fp, given));
         return (largest, at, b - a, slope);
     }
 

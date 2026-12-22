@@ -144,7 +144,7 @@ public class NetworkFitTests(ITestOutputHelper output)
         }
         output.WriteLine(FormattableString.Invariant($"  {ms:F1} ms a network at best"));
         // About 50 ms in Release (on a busy machine) against the exact surface's 900 or more: the bound guards the order of magnitude
-        Assert.True(ms < 300 * DebugFactor, $"{ms} ms at best");
+        Assert.True(ms < 300 * DebugFactor * LoadFactor.Now(), $"{ms} ms at best");
     }
 
     [Fact]

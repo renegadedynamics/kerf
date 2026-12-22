@@ -109,12 +109,10 @@ public class ClassifierEveryLineStepTests
             classifier.Perform(Points[1], 1e-7);
             Assert.Equal(Containment.Unknown, classifier.StateOrUnknown());
 
-            using var cancel = new CancellationTokenSource();
+            using var cancel = new Kerf.Tests.Shared.SoonCancelled(TimeSpan.FromMilliseconds(50));
             using Cancellation.Scope scope = Cancellation.Use(cancel.Token);
-            var watch = Stopwatch.StartNew();
-            cancel.CancelAfter(TimeSpan.FromMilliseconds(50));
             Assert.ThrowsAny<OperationCanceledException>(() => classifier.Perform(Points[2], 1e-7));
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
+            Assert.True(cancel.Since < TimeSpan.FromSeconds(5), $"{cancel.Since}");
         }
         finally
         {

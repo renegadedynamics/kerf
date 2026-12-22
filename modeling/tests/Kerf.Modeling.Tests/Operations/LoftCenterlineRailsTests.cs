@@ -178,11 +178,15 @@ public class LoftCenterlineRailsTests
         Assert.True(Math.Abs(made.Value.Part.Volume - expected) <= 1e-7 * expected, $"{made.Value.Part.Volume} against {expected}");
     }
 
-    // Fitted rails at small and large scales, and far from the origin
+    // Fitted rails at small and large scales, and far from the origin: at 100,001 mm Windows refused the loft, at 100,000 and
+    // 110,000 Linux, for a rail 2.5e-8 mm off read as up to 5.9e-6 by the measure's own rounding (decision 99704)
     [Theory]
     [InlineData(1e-3, 0.0)]
     [InlineData(1e4, 0.0)]
+    [InlineData(1.0, 1e4)]
     [InlineData(1.0, 1e5)]
+    [InlineData(1.0, 100001.0)]
+    [InlineData(1.0, 1.1e5)]
     public void Fitted_rails_hold_at_scale_and_far_away(double scale, double offset)
     {
         var unit = PathOf("arc", scale);
@@ -193,6 +197,8 @@ public class LoftCenterlineRailsTests
         var rails = new[] { 0.3, 2.5 }.Select(a => move * RailOf(unit, 0, 1, fs, a, scale)).ToList();
         var made = Loft(path, sections, new ModelLoftOptions { Rails = [.. rails.Select(x => new LoftRail(x))] });
         Measured(made, path, rails, 60 * scale + offset, $"arc at {scale}, {offset} away");
+        if (scale == 1)
+            Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation.Value, 0, 2.6e-8));
     }
 
     // Review 1, M1: a rail that is a line but for one pole moved off it, a bump narrower than the even samples that once

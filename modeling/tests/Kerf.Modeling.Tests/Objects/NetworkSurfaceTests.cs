@@ -697,7 +697,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         // What this guards: the order of magnitude of the exact build, about 0.15 s a network unloaded in Release and some
         // nine times that in Debug (its unoptimized kernel). The time is the least of three builds, the one a busy machine
         // slowed least; the bound is 1.5 s in Release and 9 s in Debug, so a build ten times slower fails in either
-        Assert.True(ms < 1500 * DebugFactor, $"{ms} ms at best");
+        Assert.True(ms < 1500 * DebugFactor * LoadFactor.Now(), $"{ms} ms at best");
     }
 
 #if DEBUG

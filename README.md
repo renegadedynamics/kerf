@@ -68,12 +68,13 @@ The kernel's oracle tests compare the port with native OCCT's results as recorde
 
 ## Continuous integration
 
-Every pull request to `main`, and every push to it, is built and tested on GitHub's runners for Windows x64, Linux
-x64 and macOS arm64 ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Windows runs every suite and packs the
-packages; Linux and macOS build `Kerf.slnx`, run the suites that don't hang on the C runtime's last bits, and run
-the packages packed on Windows, checking that Kerf.Sketching solves the same numbers, to the bit, as on Windows. What
-each platform runs, and why some of the kernel's tests compare only on Windows, is in
-[kernel/docs/ci.md](kernel/docs/ci.md).
+Every pull request to `main` is built and tested on GitHub's runners for Windows x64, where every suite runs, and Linux
+x64, where the suites that don't hang on the C runtime's last bits do; a merge to `main` runs a short Linux check
+([.github/workflows/ci.yml](.github/workflows/ci.yml)). Before a release, macOS arm64 is tested too, and
+the packages are packed on Windows and run on Linux and macOS, checking that Kerf.Sketching solves the same numbers, to
+the bit, as on Windows ([.github/workflows/release-platforms.yml](.github/workflows/release-platforms.yml), run by hand).
+What each platform runs, and why some
+of the kernel's tests compare only on Windows, is in [kernel/docs/ci.md](kernel/docs/ci.md).
 
 ## Credits
 

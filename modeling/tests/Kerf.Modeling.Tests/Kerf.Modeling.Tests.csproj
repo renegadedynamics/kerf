@@ -25,6 +25,8 @@
     <Compile Include="..\..\..\kernel\tests\Shared\NativeStepText.cs" Link="Shared\NativeStepText.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\KerfAssert.cs" Link="Shared\KerfAssert.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\LoadFactor.cs" Link="Shared\LoadFactor.cs" />
+    <Compile Include="..\..\..\kernel\tests\Shared\LimitClock.cs" Link="Shared\LimitClock.cs" />
+    <Compile Include="..\..\..\kernel\tests\Shared\SoonCancelled.cs" Link="Shared\SoonCancelled.cs" />
   </ItemGroup>
 
   <ItemGroup>

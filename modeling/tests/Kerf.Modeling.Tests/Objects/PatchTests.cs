@@ -1325,31 +1325,34 @@ public class PatchTests(ITestOutputHelper output)
     public void A_slow_patch_stops_soon_after_its_time_limit_saying_so()
     {
         // Review 2 (S1), now with Cancellation.Within (decision 97501; a patch has no time option of its own, 97502): a
-        // plate that takes some tenths of a second (a waved ring, its finest rung), under a limit of a twentieth of a
-        // second, stops soon after it, throwing the limit reached; never a refusal
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        Result<Patch>? made = null;
-        TimeLimitExceededException? stopped = null;
-        using (Kerf.Cancellation.Within(TimeSpan.FromSeconds(0.05)))
+        // plate (a waved ring, its finest rung) stops at its limit, throwing the limit reached; never a refusal
+        StopsAtItsLimit(() => Patch.Make([Wave(2, 2)], new PatchOptions()));
+    }
+
+    // Stopped at the very check that finds the limit passed: at the first, in the midst and at the last. The limit is read on
+    // a clock of the test's own (decision 99703): on the machine's, one fast enough finished first, so a patch that didn't
+    // hear its limit passed too, and a busy one came late
+    private void StopsAtItsLimit(Func<Result<Patch>> make)
+    {
+        var limit = TimeSpan.FromSeconds(0.05);
+        var still = LimitClock.Still();
+        using (Kerf.Cancellation.WithinOn(limit, still))
+            make();
+        output.WriteLine($"{still.Readings} checks");
+        // Often enough to stop soon
+        Assert.True(still.Readings >= 6, $"{still.Readings}");
+        // And never long apart: a cancel or a limit is heard within the longest stretch between two checks (the last to the
+        // end too), in time (about 0.2 s here), stretched by the load now
+        var longest = still.LongestStretch();
+        TimeSpan soon = LoadFactor.Stretched(TimeSpan.FromSeconds(5));
+        output.WriteLine($"longest between two {longest.TotalMilliseconds:F0} ms, bound {soon.TotalMilliseconds:F0} ms");
+        Assert.True(longest < soon, $"{longest.TotalSeconds} s between two checks, against {soon.TotalSeconds} s");
+        foreach (int before in new[] { 1, still.Readings / 2, still.Readings - 1 })
         {
-            try
-            {
-                made = Patch.Make([Wave(2, 2)], new PatchOptions());
-            }
-            catch (TimeLimitExceededException e)
-            {
-                stopped = e;
-            }
-        }
-        watch.Stop();
-        output.WriteLine($"{(stopped?.Message ?? "made")} ({watch.ElapsedMilliseconds} ms)");
-        // A machine fast enough to finish within the limit has nothing to stop; else it is stopped, soon
-        if (made is { } finished)
-            Assert.True(finished.IsSuccess, finished.Error?.Message);
-        else
-        {
-            Assert.Equal(TimeSpan.FromSeconds(0.05), stopped!.Limit);
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.ElapsedMilliseconds} ms");
+            var clock = new LimitClock(before);
+            using (Kerf.Cancellation.WithinOn(limit, clock))
+                Assert.Equal(limit, Assert.Throws<TimeLimitExceededException>(() => make()).Limit);
+            Assert.InRange(clock.Readings, before + 1, before + 1 + Environment.ProcessorCount);
         }
     }
 
@@ -2136,5 +2139,7 @@ public class PatchTests(ITestOutputHelper output)
         // A limit of a tick has passed before the fill starts: it throws the limit reached (decision 97501), not a refusal
         using (Kerf.Cancellation.Within(TimeSpan.FromTicks(1)))
             Assert.Throws<TimeLimitExceededException>(() => Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill));
+        // And in the midst of it, and at its last check
+        StopsAtItsLimit(() => Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill));
     }
 }
