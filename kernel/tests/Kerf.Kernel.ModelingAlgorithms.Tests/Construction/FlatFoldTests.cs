@@ -87,9 +87,12 @@ public class FlatFoldTests
     {
         // Through closely spaced uneven rings the smooth loft's side runs below its first ring and back up through the cap
         // at z = 0 inside its rim: made, valid and silent on base (decision 93802)
+        // Lane SCX (decision 99401, placeholder): the side also crosses itself, which the crossing check now finds first
+        // (the coaxial rings' profile in (r, z) crosses itself: 9 rings at r 9.39, z 14.89; 16 rings five times, the
+        // first at r 7.05, z 4.67), so either reason may be given
         var loft = Sweeps.Loft(Rings(sections, wobble, height));
         Assert.Equal(ConstructionDiagnostics.LoftFolds, loft.Error!.Code);
-        Assert.Contains("a plane it meets, inside its outline", loft.Error.Message, StringComparison.Ordinal);
+        Assert.Matches("a plane it meets, inside its outline|crosses itself", loft.Error.Message);
         Assert.True(loft.TryGetInvalid(out ShapeWithHistory<Shape>? made));
         Assert.True(Lowest(made.Shape) < 0, $"the side's lowest point is at z = {Lowest(made.Shape)}");
         Assert.True(Sweeps.Loft(Rings(sections, wobble, height), new LoftOptions { CheckResult = false }).IsSuccess);

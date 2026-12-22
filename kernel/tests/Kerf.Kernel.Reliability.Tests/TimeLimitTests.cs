@@ -211,7 +211,9 @@ public class TimeLimitTests
             }
         }
 
-        return BooleanOperations.Cut([block], holes).Value.Shape;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Shape plate = BooleanOperations.Cut([block], holes).Value.Shape;
+        return Gate.Audited(plate, $"plate-{n}", "Cut", clock.Elapsed);
     }
 
     [Fact]

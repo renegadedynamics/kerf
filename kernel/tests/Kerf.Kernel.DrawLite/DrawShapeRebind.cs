@@ -23,7 +23,13 @@ internal static class DrawShapeRebind
     /// result's; the TShapes above it are copied with their flags and representations (DrawShapeCopy), so shared
     /// sub-shapes stay shared. The DrawShape objects are updated in place, so their names and protection are kept.
     /// </summary>
-    public static void Rebind(DrawInterpreter theDI, in Shape theOriginal, in Shape theResult)
+    /// <param name="theDI">The interpreter.</param>
+    /// <param name="theOriginal">The shape as it was.</param>
+    /// <param name="theResult">The shape changed.</param>
+    /// <param name="theIsResult">Whether the change is a result to observe (<see cref="DrawInterpreter.ShapeBound"/>, for each
+    /// variable rebound): a change to the shape's geometry or tolerances (the shape-fix commands' <c>InPlace</c>), not one to
+    /// its meshes or flags alone.</param>
+    public static void Rebind(DrawInterpreter theDI, in Shape theOriginal, in Shape theResult, bool theIsResult = false)
     {
         if (theOriginal.IsDefault || theResult.IsDefault || ReferenceEquals(theOriginal.TShape(), theResult.TShape()))
         {
@@ -34,13 +40,25 @@ internal static class DrawShapeRebind
         MapGraphs(theOriginal.TShape()!, theResult.TShape()!, aMap);
 
         var aVisited = new HashSet<DrawShape>(ReferenceEqualityComparer.Instance);
+        var aChangedShapes = new List<DrawShape>();
+        void Rebound(DrawShape theShape)
+        {
+            Shape aNew = Substitute(theShape.Shape, aMap);
+            if (!ReferenceEquals(aNew.TShape(), theShape.Shape.TShape()))
+            {
+                aChangedShapes.Add(theShape);
+            }
+
+            theShape.Shape = aNew;
+        }
+
         foreach (TclFrame aFrame in theDI.LiveFrames())
         {
             foreach (TclVar aVar in aFrame.Vars.Values)
             {
                 if (aVar.Drawable is DrawShape aShape && aVisited.Add(aShape))
                 {
-                    aShape.Shape = Substitute(aShape.Shape, aMap);
+                    Rebound(aShape);
                 }
 
                 if (aVar.ElementDrawables is { } anElements)
@@ -49,10 +67,18 @@ internal static class DrawShapeRebind
                     {
                         if (anElement is DrawShape anElementShape && aVisited.Add(anElementShape))
                         {
-                            anElementShape.Shape = Substitute(anElementShape.Shape, aMap);
+                            Rebound(anElementShape);
                         }
                     }
                 }
+            }
+        }
+
+        if (theIsResult && theDI.ShapeBound is { } anObserver)
+        {
+            foreach (DrawShape aChanged in aChangedShapes)
+            {
+                anObserver(theDI, aChanged.Name, aChanged.Shape);
             }
         }
 
