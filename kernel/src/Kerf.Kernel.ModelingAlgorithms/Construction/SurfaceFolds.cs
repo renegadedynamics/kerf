@@ -52,11 +52,6 @@ namespace Kerf.Construction;
 /// </remarks>
 internal static partial class SurfaceFolds
 {
-    // LECTRACE
-    private static readonly string? TraceTo = Environment.GetEnvironmentVariable("LEC_TRACE");
-    private static void Tr(string line) { if (TraceTo is not null) { lock (typeof(SurfaceFolds)) { System.IO.File.AppendAllText(TraceTo, line + "\n"); } } }
-    private static string Cs(Cell c) => FormattableString.Invariant($"f{c.Face}[{c.I},{c.J}{(c.Second ? "b" : "a")}{(c.Edge ? "e" : "")}]");
-
     // Samples across each direction of a face of a kind other than a B-spline or a Bézier
     private const int Grid = 25;
 
@@ -207,7 +202,7 @@ internal static partial class SurfaceFolds
             return crossing;
         }
 
-        if (!atEdges || Environment.GetEnvironmentVariable("LEC_OFF") == "1") // LECTRACE
+        if (!atEdges)
         {
             return null;
         }
@@ -1442,7 +1437,6 @@ internal static partial class SurfaceFolds
                     // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
                     // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing
                     var cx = Box.Within(boxes[ia], boxes[ib], 0) ? Cross(s.A, s.B, s.C, t.A, t.B, t.C) : null;
-                    if (cx is not null) Tr($"CX {Cs(s)} {Cs(t)} fine {ConfirmedCrossing(FineOf(ia), FineOf(ib)) is not null}");
                     if (cx is not null && ConfirmedCrossing(FineOf(ia), FineOf(ib)) is { } found && Confirms(s, t, ref found, shared, policy))
                     {
                         return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
@@ -1457,7 +1451,6 @@ internal static partial class SurfaceFolds
             }
         }
 
-        Tr(FormattableString.Invariant($"CROSSING grids {grids.Count} cells {all.Length} tried {tried.Count} near {near.Count} policy {policy:G4}; ") + string.Join(" ", grids.Select(g => $"f{g.Face}:{g.CellsU}x{g.CellsV} cu{g.ClosedU} cv{g.ClosedV} ru{g.RunsOnU} rv{g.RunsOnV}")));
         var asked = new HashSet<(int, int, int, int, int, int)>();
         foreach (var (si, ti, apart, ps, pt) in near.OrderBy(n => n.Apart))
         {
@@ -1489,9 +1482,7 @@ internal static partial class SurfaceFolds
             return true;
         }
 
-        bool ob = OnBoth(s, t, ref at, shared, policy);
-        Tr($"  ONBOTH {Cs(s)} {Cs(t)} -> {ob}");
-        return ob;
+        return OnBoth(s, t, ref at, shared, policy);
     }
 
     // Kerf (decision 99401, placeholder): whether two cells of one face are neighbours, across its seam too, or lie along the
@@ -1568,11 +1559,8 @@ internal static partial class SurfaceFolds
             if (Deepest(g, c, ref u, ref v, other, near, ref fu, ref fv) is not { } height)
             {
                 // No foot settled from this side: from the other
-                Tr($"  APP {Cs(c)} over {Cs(near)}: no foot");
                 continue;
             }
-
-            Tr(FormattableString.Invariant($"  APP {Cs(c)} over {Cs(near)}: deepest {height:E4} tol {tolerance:E2} at uv {u:G8},{v:G8} foot {fu:G8},{fv:G8}"));
 
             if (height < -tolerance
                 && (Straddles(g, c, u, v, other, near, fu, fv, Math.Max(-height, tolerance), tolerance)

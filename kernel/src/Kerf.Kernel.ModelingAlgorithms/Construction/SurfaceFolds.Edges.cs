@@ -543,6 +543,97 @@ internal static partial class SurfaceFolds
         }
     }
 
+    // The square of a point's distance from a triangle
+    private static double Apart(Point3D p, Point3D a, Point3D b, Point3D c)
+    {
+        Vector3D ab = new(a, b), ac = new(a, c), ap = new(a, p);
+        double d1 = ab.Dot(ap), d2 = ac.Dot(ap);
+        if (d1 <= 0 && d2 <= 0)
+        {
+            return ap.Dot(ap);
+        }
+
+        Vector3D bp = new(b, p);
+        double d3 = ab.Dot(bp), d4 = ac.Dot(bp);
+        if (d3 >= 0 && d4 <= d3)
+        {
+            return bp.Dot(bp);
+        }
+
+        double vc = d1 * d4 - d3 * d2;
+        if (vc <= 0 && d1 >= 0 && d3 <= 0)
+        {
+            Vector3D off = ap - ab * (d1 / (d1 - d3));
+            return off.Dot(off);
+        }
+
+        Vector3D cp = new(c, p);
+        double d5 = ab.Dot(cp), d6 = ac.Dot(cp);
+        if (d6 >= 0 && d5 <= d6)
+        {
+            return cp.Dot(cp);
+        }
+
+        double vb = d5 * d2 - d1 * d6;
+        if (vb <= 0 && d2 >= 0 && d6 <= 0)
+        {
+            Vector3D off = ap - ac * (d2 / (d2 - d6));
+            return off.Dot(off);
+        }
+
+        double va = d3 * d6 - d5 * d4;
+        if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
+        {
+            Vector3D off = bp - new Vector3D(b, c) * ((d4 - d3) / (d4 - d3 + (d5 - d6)));
+            return off.Dot(off);
+        }
+
+        double sum = va + vb + vc;
+        Vector3D inside = ap - ab * (vb / sum) - ac * (vc / sum);
+        return inside.Dot(inside);
+    }
+
+    // How many cells across from a side of a face, over the cells at `along` and the one before and after it, the face
+    // stays turned less than 60° from its normal at the side at the same place along it: so far each line across the
+    // face is seen whole from one direction, no part of it over another, and a point of the side can't be in or under
+    // those cells without the face folding along the side, which the fold and crossing tests look for
+    private static int Unturned(Sampled s, int side, int along)
+    {
+        bool alongV = side <= SideU1;
+        int acrossCells = alongV ? s.CellsU : s.CellsV, alongCells = alongV ? s.CellsV : s.CellsU;
+        int acrossLast = (alongV ? s.U.Length : s.V.Length) - 1, alongLast = (alongV ? s.V.Length : s.U.Length) - 1;
+        int a0 = Math.Max(0, along - 1) * Stride, a1 = Math.Min(alongLast, (Math.Min(alongCells - 1, along + 1) + 1) * Stride);
+        bool far = side is SideU1 or SideV1;
+        int edge = far ? acrossLast : 0;
+        for (int cross = 0; cross < acrossCells; cross++)
+        {
+            int cell = far ? acrossCells - 1 - cross : cross;
+            int c0 = cell * Stride, c1 = Math.Min(acrossLast, (cell + 1) * Stride);
+            for (int c = c0; c <= c1; c++)
+            {
+                for (int a = a0; a <= a1; a++)
+                {
+                    if (!(alongV ? s.Defined[c, a] && s.Defined[edge, a] : s.Defined[a, c] && s.Defined[a, edge])
+                        || !((alongV ? s.Normals[c, a].Dot(s.Normals[edge, a]) : s.Normals[a, c].Dot(s.Normals[a, edge])) > 0.5))
+                    {
+                        return cross - 1;
+                    }
+                }
+            }
+        }
+
+        return acrossCells - 1;
+    }
+
+    // Whether a cell of the face is among those Unturned vouches for: within `flat` cells across from the side, at `along`
+    // or the cell before or after it (not round a seam)
+    private static bool InUnturned(Sampled s, int side, int along, int flat, int i, int j)
+    {
+        bool alongV = side <= SideU1;
+        int cross = side switch { SideU0 => i, SideU1 => s.CellsU - 1 - i, SideV0 => j, _ => s.CellsV - 1 - j };
+        return cross <= flat && Math.Abs((alongV ? j : i) - along) <= 1;
+    }
+
     // The parameters a ridge is sampled at between lo and hi along a side: four to each span of the surface's knots, the
     // grid's samples and the middles between them
     private static double[] RidgeParameters(Sampled g, bool alongU, double lo, double hi)
@@ -641,107 +732,173 @@ internal static partial class SurfaceFolds
         }
 
         bool alongV = side <= SideU1;
+        int otherSide = joined.OtherSide;
         double at = side switch { SideU0 => g.U0, SideU1 => g.U1, SideV0 => g.V0, _ => g.V1 };
         double tolerance = Math.Max(Math.Max(policy, joined.Tolerance), Math.Max(g.Tolerance, other.Tolerance));
         double there = double.NaN;
-        double least = 0, most = 0;
-        Point3D leastAt = default, mostAt = default;
-        foreach (double t in RidgeParameters(g, !alongV, joined.Lo, joined.Hi))
+
+        // Where the edge's point at t is on each face, and whether the sheets fold back on each other there
+        (double T, bool Is, double U, double V, double OU, double OV) last = (double.NaN, false, 0, 0, 0, 0);
+        bool Folded(double t, out double u, out double v, out double ou, out double ov)
         {
-            double u = alongV ? at : t, v = alongV ? t : at;
-            bool feet = false;
-            if (Normal(g.Surface, u, v, out Point3D point, out Vector3D normal))
+            if (t == last.T)
             {
-                Point3D placed = g.Placed(point);
-                double along = ReferenceEquals(other, g) ? t : there;
-                double apart = AlongSide(other, joined.OtherSide, Local(other, placed), ref along);
-                there = along;
-                double ou = joined.OtherSide switch { SideU0 => other.U0, SideU1 => other.U1, _ => along };
-                double ov = joined.OtherSide switch { SideV0 => other.V0, SideV1 => other.V1, _ => along };
-                if (apart <= 2 * joined.Tolerance + 10 * policy && Normal(other.Surface, ou, ov, out _, out Vector3D otherNormal)
-                    && (Placed(g, normal) * g.Outward).Dot(Placed(other, otherNormal) * other.Outward) < 0)
+                (u, v, ou, ov) = (last.U, last.V, last.OU, last.OV);
+                return last.Is;
+            }
+
+            bool folded = Fold(t, out u, out v, out ou, out ov);
+            last = (t, folded, u, v, ou, ov);
+            return folded;
+        }
+
+        bool Fold(double t, out double u, out double v, out double ou, out double ov)
+        {
+            (u, v) = alongV ? (at, t) : (t, at);
+            (ou, ov) = (0, 0);
+            if (!Normal(g.Surface, u, v, out Point3D point, out Vector3D normal))
+            {
+                return false;
+            }
+
+            double along = ReferenceEquals(other, g) ? t : there;
+            double apart = AlongSide(other, otherSide, Local(other, g.Placed(point)), ref along);
+            there = along;
+            ou = otherSide switch { SideU0 => other.U0, SideU1 => other.U1, _ => along };
+            ov = otherSide switch { SideV0 => other.V0, SideV1 => other.V1, _ => along };
+            return apart <= 2 * joined.Tolerance + 10 * policy && Normal(other.Surface, ou, ov, out _, out Vector3D otherNormal)
+                   && (Placed(g, normal) * g.Outward).Dot(Placed(other, otherNormal) * other.Outward) < 0;
+        }
+
+        // One cell's width across, from the edge inwards (signed)
+        static double Width(Sampled a, int aSide) => aSide switch
+        {
+            SideU0 => a.U[Math.Min(Stride, a.U.Length - 1)] - a.U0,
+            SideU1 => a.U[(a.CellsU - 1) * Stride] - a.U1,
+            SideV0 => a.V[Math.Min(Stride, a.V.Length - 1)] - a.V0,
+            _ => a.V[(a.CellsV - 1) * Stride] - a.V1,
+        };
+
+        // The height of the first sheet's point, a share of its first cell from the edge, above the second sheet (the
+        // faces the other way round with `back`); null where it has no foot inside the second sheet's cells beside the edge
+        double? Height(bool back, double t, double share, out Point3D placed)
+        {
+            placed = default;
+            if (!Folded(t, out double u, out double v, out double ou, out double ov))
+            {
+                return null;
+            }
+
+            Sampled a = back ? other : g, b = back ? g : other;
+            int aSide = back ? otherSide : side, bSide = back ? side : otherSide;
+            double au = back ? ou : u, av = back ? ov : v, bu = back ? u : ou, bv = back ? v : ov;
+            double width = Width(a, aSide), bWidth = Width(b, bSide);
+            double pu = aSide <= SideU1 ? au + share * width : au, pv = aSide <= SideU1 ? av : av + share * width;
+            placed = a.Placed(a.Surface.Value(pu, pv));
+            double fu = bSide <= SideU1 ? bu + share * bWidth : bu, fv = bSide <= SideU1 ? bv : bv + share * bWidth;
+            Point3D q = Local(b, placed);
+            return Nearest(Beside(b, bSide, bSide <= SideU1 ? bv : bu), q, ref fu, ref fv, out _, out Point3D foot, out Vector3D footNormal) == Landed.Inside
+                ? new Vector3D(foot, q).Dot(footNormal) * b.Outward
+                : null;
+        }
+
+        // Whether the heights have feet all the way between a point below and a point above: halved between them, in the
+        // parameter along the edge and the logarithm of the share, to the last bits. A sheet that swings from a wedge to a
+        // slit between two samples does it by opening through a half turn, where there are no feet
+        bool Unbroken(bool back, (double T, double Share) low, (double T, double Share) high)
+        {
+            for (int k = 0; k < 60; k++)
+            {
+                double t = 0.5 * (low.T + high.T), share = Math.Sqrt(low.Share * high.Share);
+                if ((t == low.T || t == high.T) && Math.Abs(low.Share - high.Share) <= 1e-12 * share)
                 {
-                    feet |= Over(g, side, u, v, other, joined.OtherSide, ou, ov);
-                    feet |= Over(other, joined.OtherSide, ou, ov, g, side, u, v);
+                    break;
+                }
+
+                if (Height(back, t, share, out _) is not { } height)
+                {
+                    return false;
+                }
+
+                if (height < 0)
+                {
+                    low = (t, share);
+                }
+                else
+                {
+                    high = (t, share);
                 }
             }
 
-            if (!feet)
+            return true;
+        }
+
+        var below = new (double T, double Share, Point3D At, bool Has)[2];
+        var above = new (double T, double Share, Point3D At, bool Has)[2];
+        int asked = 0;
+        foreach (double t in RidgeParameters(g, !alongV, joined.Lo, joined.Hi))
+        {
+            if ((asked++ & 15) == 0)
             {
-                least = most = 0;
-                continue;
+                Cancellation.ThrowIfRequested();
             }
 
-            if (least < -tolerance && most > tolerance)
+            for (int way = 0; way < 2; way++)
             {
-                Point3D where = new(0.5 * (leastAt.X + mostAt.X), 0.5 * (leastAt.Y + mostAt.Y), 0.5 * (leastAt.Z + mostAt.Z));
-                return new Finding(g.Face, where,
-                    ReferenceEquals(other, g) ? "passes through itself beside the edge it closes at" : $"passes through face {other.Face} beside the edge they share",
-                    SidesAdvice);
+                bool back = way == 1, feet = false;
+                foreach (double share in SidesAt)
+                {
+                    if (Height(back, t, share, out Point3D placed) is not { } height)
+                    {
+                        continue;
+                    }
+
+                    feet = true;
+                    if (!(Math.Abs(height) > tolerance))
+                    {
+                        continue;
+                    }
+
+                    ref var mine = ref height < 0 ? ref below[way] : ref above[way];
+                    ref var opposite = ref height < 0 ? ref above[way] : ref below[way];
+                    mine = (t, share, placed, true);
+                    if (!opposite.Has)
+                    {
+                        continue;
+                    }
+
+                    if (Unbroken(back, (below[way].T, below[way].Share), (above[way].T, above[way].Share)))
+                    {
+                        Point3D p = below[way].At, q = above[way].At;
+                        return new Finding(g.Face, new Point3D(0.5 * (p.X + q.X), 0.5 * (p.Y + q.Y), 0.5 * (p.Z + q.Z)),
+                            ReferenceEquals(other, g) ? "passes through itself beside the edge it closes at" : $"passes through face {other.Face} beside the edge they share",
+                            SidesAdvice);
+                    }
+
+                    // No feet somewhere between: the older of the two is past a break
+                    opposite.Has = false;
+                }
+
+                if (!feet)
+                {
+                    below[way].Has = above[way].Has = false;
+                }
             }
         }
 
         return null;
-
-        // Heights of the first sheet's points near the edge above the second sheet; whether any had a foot
-        bool Over(Sampled a, int aSide, double au, double av, Sampled b, int bSide, double bu, double bv)
-        {
-            bool aAlongV = aSide <= SideU1;
-            Patch aCells = Beside(a, aSide, aAlongV ? av : au), bCells = Beside(b, bSide, bSide <= SideU1 ? bv : bu);
-            // One cell's width across, from the edge
-            double width = aSide switch
-            {
-                SideU0 => a.U[Math.Min(Stride, a.U.Length - 1)] - a.U0,
-                SideU1 => a.U[(a.CellsU - 1) * Stride] - a.U1,
-                SideV0 => a.V[Math.Min(Stride, a.V.Length - 1)] - a.V0,
-                _ => a.V[(a.CellsV - 1) * Stride] - a.V1,
-            };
-            double bWidth = bSide switch
-            {
-                SideU0 => b.U[Math.Min(Stride, b.U.Length - 1)] - b.U0,
-                SideU1 => b.U[(b.CellsU - 1) * Stride] - b.U1,
-                SideV0 => b.V[Math.Min(Stride, b.V.Length - 1)] - b.V0,
-                _ => b.V[(b.CellsV - 1) * Stride] - b.V1,
-            };
-            bool any = false;
-            foreach (double share in SidesAt)
-            {
-                double pu = aAlongV ? au + share * width : au, pv = aAlongV ? av : av + share * width;
-                Point3D placed = a.Placed(a.Surface.Value(pu, pv));
-                double fu = bSide <= SideU1 ? bu + share * bWidth : bu, fv = bSide <= SideU1 ? bv : bv + share * bWidth;
-                Point3D q = Local(b, placed);
-                if (Nearest(bCells, q, ref fu, ref fv, out _, out Point3D foot, out Vector3D footNormal) != Landed.Inside)
-                {
-                    continue;
-                }
-
-                any = true;
-                double height = new Vector3D(foot, q).Dot(footNormal) * b.Outward;
-                if (height < least)
-                {
-                    (least, leastAt) = (height, placed);
-                }
-
-                if (height > most)
-                {
-                    (most, mostAt) = (height, placed);
-                }
-            }
-
-            _ = aCells;
-            return any;
-        }
     }
 
     /// <summary>
     /// Kerf (decision 82401, placeholder): whether the edge along a side of a face passes into another part of the result.
     /// The edge's points (<see cref="RidgeParameters"/>) are each asked against the cells whose triangles come within
-    /// their sags of it, but for the cells of the edge's own two faces beside the point: by the height of
-    /// <see cref="Probe"/>. A height is a distance, so between two samples it falls by no more than their spacing: only a
-    /// sample lower than that above the tolerance is searched about for the least height (golden section between its
-    /// neighbours). A point below the part by more than the tolerance is inside it or behind a thin wall of it; it is
-    /// inside it where the edge, or one of its two faces, passes above the part by more than the tolerance nearby
-    /// (<see cref="Leaves"/>), as two sheets on either side of a wall never do.
+    /// their sag, and half the points' spacing, of it: but for the cells of the edge's own two faces beside the point,
+    /// those the faces reach from the edge without turning 60° (<see cref="Unturned"/>), and those that don't face the
+    /// triangles beside the edge (the far side of a thin wall). The height is <see cref="Probe"/>'s. A height is a
+    /// distance, so between two samples it falls by no more than their spacing: only a sample lower than that above the
+    /// tolerance is searched about for the least height (golden section between its neighbours). A point below the part
+    /// by more than the tolerance is inside it or behind a thin wall of it; it is inside it where the edge, or one of
+    /// its two faces, passes through the part nearby (<see cref="Leaves"/>).
     /// </summary>
     private static Finding? Ridge(Sampled g, int side, Beyond joined, CellSet cells, double policy)
     {
@@ -764,6 +921,17 @@ internal static partial class SurfaceFolds
         var seen = new HashSet<(int, int, int)>();
         var feet = new List<(Sampled G, double U, double V)>();
         var passed = new Dictionary<(int, int, int), double>();
+        // The edge's points are taken in runs of `block` for finding the cells near them; between two points the edge is no
+        // further from the nearer than `between` of the chord between them (half, and a tenth more for its bulge)
+        const int block = 8;
+        const double between = 0.55;
+        var candidates = new List<int>();
+        int[] stamps = new int[all.Length];
+        int[] faced = new int[all.Length];
+        int facedAt = 0;
+        int stamp = 0;
+        (int Own, int Other) flatAt = (-1, -1);
+        int flatOwn = -1, flatOther = -1;
         for (int k = 0; k < parameters.Length; k++)
         {
             if ((k & 15) == 0)
@@ -788,36 +956,112 @@ internal static partial class SurfaceFolds
                 second = new OwnCells(other, joined.OtherSide, joined.OtherSide <= SideU1 ? CellAt(other.V, other.CellsV, along) : CellAt(other.U, other.CellsU, along));
             }
 
-            double ownSag = cells.Sag(g, alongV ? (side == SideU0 ? 0 : g.CellsU - 1) : alongCell, alongV ? alongCell : (side == SideV0 ? 0 : g.CellsV - 1));
+            int ownI = alongV ? (side == SideU0 ? 0 : g.CellsU - 1) : alongCell, ownJ = alongV ? alongCell : (side == SideV0 ? 0 : g.CellsV - 1);
+            int ownFirst = cells.First[g] + 2 * (ownI * g.CellsV + ownJ), otherFirst = -1;
+            if (other is not null)
+            {
+                int oi = joined.OtherSide <= SideU1 ? (joined.OtherSide == SideU0 ? 0 : other.CellsU - 1) : second.Along;
+                int oj = joined.OtherSide <= SideU1 ? second.Along : (joined.OtherSide == SideV0 ? 0 : other.CellsV - 1);
+                otherFirst = cells.First[other] + 2 * (oi * other.CellsV + oj);
+            }
+            if (alongCell != flatAt.Own || second.Along != flatAt.Other)
+            {
+                facedAt++;
+                flatAt = (alongCell, second.Along);
+                flatOwn = Unturned(g, side, alongCell);
+                flatOther = other is null ? -1 : Unturned(other, joined.OtherSide, second.Along);
+            }
+
             double spacing = Math.Max(k > 0 ? p.DistanceTo(points[k - 1]) : 0, k + 1 < points.Length ? p.DistanceTo(points[k + 1]) : 0);
             seen.Clear();
             feet.Clear();
-            long kx = (long)Math.Floor(p.X / longest), ky = (long)Math.Floor(p.Y / longest), kz = (long)Math.Floor(p.Z / longest);
-            if (!cells.Hash!.TryGetValue((kx, ky, kz), out List<int>? bucket))
+            if (k % block == 0)
             {
-                continue;
+                // The cells near this run of the edge's points: those whose boxes, grown as the buckets hold them, come
+                // within the points' box grown by how far the edge can be from the nearest of them
+                int from = Math.Max(0, k - 1), to = Math.Min(points.Length - 1, k + block);
+                double x0 = double.MaxValue, y0 = double.MaxValue, z0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue, z1 = double.MinValue, chord = 0;
+                for (int m = from; m <= to; m++)
+                {
+                    Point3D q = points[m];
+                    (x0, y0, z0, x1, y1, z1) = (Math.Min(x0, q.X), Math.Min(y0, q.Y), Math.Min(z0, q.Z), Math.Max(x1, q.X), Math.Max(y1, q.Y), Math.Max(z1, q.Z));
+                    if (m > from)
+                    {
+                        chord = Math.Max(chord, q.DistanceTo(points[m - 1]));
+                    }
+                }
+
+                double grow = between * chord;
+                (x0, y0, z0, x1, y1, z1) = (x0 - grow, y0 - grow, z0 - grow, x1 + grow, y1 + grow, z1 + grow);
+                candidates.Clear();
+                stamp++;
+                for (long kx = (long)Math.Floor(x0 / longest); kx <= (long)Math.Floor(x1 / longest); kx++)
+                {
+                    for (long ky = (long)Math.Floor(y0 / longest); ky <= (long)Math.Floor(y1 / longest); ky++)
+                    {
+                        for (long kz = (long)Math.Floor(z0 / longest); kz <= (long)Math.Floor(z1 / longest); kz++)
+                        {
+                            if (!cells.Hash!.TryGetValue((kx, ky, kz), out List<int>? bucket))
+                            {
+                                continue;
+                            }
+
+                            foreach (int index in bucket)
+                            {
+                                if (stamps[index] == stamp)
+                                {
+                                    continue;
+                                }
+
+                                stamps[index] = stamp;
+                                ref readonly Box b = ref boxes[index];
+                                double more = all[index].Sag + policy;
+                                if (b.X0 - more <= x1 && b.X1 + more >= x0 && b.Y0 - more <= y1 && b.Y1 + more >= y0 && b.Z0 - more <= z1 && b.Z1 + more >= z0)
+                                {
+                                    candidates.Add(index);
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
-            foreach (int index in bucket)
+            foreach (int index in candidates)
             {
+                ref readonly Box box = ref boxes[index];
+                double reach = all[index].Sag + between * spacing + policy;
+                if (p.X < box.X0 - reach || p.X > box.X1 + reach || p.Y < box.Y0 - reach || p.Y > box.Y1 + reach || p.Z < box.Z0 - reach || p.Z > box.Z1 + reach)
+                {
+                    continue;
+                }
+
                 Cell c = all[index];
-                if (c.Grid is not { } on || first.Has(on, c.I, c.J) || second.Has(on, c.I, c.J))
+                if (c.Grid is not { } on || first.Has(on, c.I, c.J) || second.Has(on, c.I, c.J)
+                    || ReferenceEquals(on, g) && InUnturned(g, side, alongCell, flatOwn, c.I, c.J)
+                    || ReferenceEquals(on, other) && InUnturned(other!, joined.OtherSide, second.Along, flatOther, c.I, c.J)
+                    || seen.Contains((c.Face, c.I, c.J)) || passed.TryGetValue((c.Face, c.I, c.J), out double until) && t <= until
+                    || Apart(p, c.A, c.B, c.C) > reach * reach
+                    || !Faced())
                 {
                     continue;
                 }
 
-                double reach = c.Sag + ownSag + policy;
-                Box box = boxes[index];
-                if (p.X < box.X0 - reach || p.X > box.X1 + reach || p.Y < box.Y0 - reach || p.Y > box.Y1 + reach || p.Z < box.Z0 - reach || p.Z > box.Z1 + reach
-                    || !seen.Add((c.Face, c.I, c.J)))
+                // The cell's triangle faces one of the triangles beside the edge here across the gap between them, as the
+                // crossing test asks of near cells: two sides of a thin wall, each behind the other, are not asked
+                // Asked once for the points of the edge beside the same cells of its faces
+                bool Faced()
                 {
-                    continue;
+                    if (faced[index] >> 1 != facedAt)
+                    {
+                        bool faces = Faces(ownFirst) || Faces(ownFirst + 1) || otherFirst >= 0 && (Faces(otherFirst) || Faces(otherFirst + 1));
+                        faced[index] = facedAt << 1 | (faces ? 1 : 0);
+                    }
+
+                    return (faced[index] & 1) == 1;
                 }
 
-                if (passed.TryGetValue((c.Face, c.I, c.J), out double until) && t <= until)
-                {
-                    continue;
-                }
+                bool Faces(int own) => Closest(all[own], c, out Point3D ps, out Point3D pt) <= all[own].Sag + c.Sag + policy && Facing(all[own], c, ps, pt);
+                seen.Add((c.Face, c.I, c.J));
 
                 var probe = new Probe(on, c, first, second, policy);
                 bool again = false;
@@ -826,21 +1070,26 @@ internal static partial class SurfaceFolds
                     again |= ReferenceEquals(fg, on) && probe.Main.Holds(fu, fv);
                 }
 
-                if (again || probe.At(p) is not { } height)
+                if (again)
                 {
                     continue;
                 }
 
-                feet.Add((on, probe.Foot.U, probe.Foot.V));
+                if (probe.At(p) is not { } height)
+                {
+                    continue;
+                }
+
                 double tolerance = Math.Max(probe.Tolerance, ownTolerance);
+                feet.Add((on, probe.Foot.U, probe.Foot.V));
+                if (height > tolerance + spacing)
+                {
+                    continue;
+                }
+
                 double best = t;
                 if (!(height < -tolerance))
                 {
-                    if (height > tolerance + spacing)
-                    {
-                        continue;
-                    }
-
                     // The least height between the neighbouring samples, by golden section
                     double lo = parameters[Math.Max(0, k - 1)], hi = parameters[Math.Min(parameters.Length - 1, k + 1)];
                     const double golden = 0.6180339887498949;
@@ -870,7 +1119,6 @@ internal static partial class SurfaceFolds
                     }
                 }
 
-                Tr(FormattableString.Invariant($"RIDGE f{g.Face} side {side} t {best:G8} below f{c.Face}[{c.I},{c.J}] by {height:E4} tol {tolerance:E2}"));
                 if (Leaves(probe, g, side, other, joined.OtherSide, best, height, tolerance))
                 {
                     return new Finding(g.Face, PointAt(best), c.Face == g.Face ? "passes into another part of itself at an edge" : $"passes into face {c.Face} at an edge", EdgeAdvice);
@@ -893,9 +1141,11 @@ internal static partial class SurfaceFolds
     }
 
     /// <summary>
-    /// Whether the edge at <paramref name="t"/>, below a part by <paramref name="depth"/>, comes out above it nearby by
-    /// more than the tolerance: along the edge both ways, and into each of its two faces square to the edge and at 45° to
-    /// it, by steps from the depth growing by half each time, as far as two cells.
+    /// Whether the edge at <paramref name="t"/>, below a part by <paramref name="depth"/>, passes through it nearby:
+    /// along the edge both ways, and into each of its two faces square to the edge and at 45° to it, by steps from the
+    /// depth growing by half each time, as far as two cells, it comes out above the part by more than the tolerance, and
+    /// between there and the edge its height falls to nothing. Two sheets on either side of a wall never do the first;
+    /// a height that jumps from behind one wall of a thin part to in front of another does, without the second.
     /// </summary>
     private static bool Leaves(Probe probe, Sampled g, int side, Sampled? other, int otherSide, double t, double depth, double tolerance)
     {
@@ -945,17 +1195,56 @@ internal static partial class SurfaceFolds
             foreach (var (wa, wc) in ways)
             {
                 Cancellation.ThrowIfRequested();
-                for (double reach = first; ; reach *= Stride3D)
+                // The point of the face that far along the way, and whether it is as far as the way goes
+                Point3D Out(double reach, out bool last)
                 {
                     double da = reach * wa / la, dc = reach * wc / lc;
-                    bool last = da > on || -da > back || dc > deep;
+                    last = da > on || -da > back || dc > deep;
                     da = Math.Clamp(da, -back, on);
                     dc = Math.Min(dc, deep);
                     double pa = Math.Clamp(along + da, lowest, highest), pc = at + inward * dc;
-                    Point3D q = s.Placed(alongV ? s.Surface.Value(pc, pa) : s.Surface.Value(pa, pc));
+                    return s.Placed(alongV ? s.Surface.Value(pc, pa) : s.Surface.Value(pa, pc));
+                }
+
+                for (double reach = first; ; reach *= Stride3D)
+                {
+                    Point3D q = Out(reach, out bool last);
                     if (probe.At(q) is { } height && height > tolerance)
                     {
-                        return true;
+                        // Above the part here and below it at the edge: the face passes through the part between the
+                        // two only if its height falls to nothing there. Halved between them, a height that jumps
+                        // instead (from behind one wall of a thin part to in front of another) or has no foot is no
+                        // crossing
+                        double low = 0, high = reach, lowHeight = depth, highHeight = height;
+                        bool whole = true;
+                        for (int it = 0; it < 60 && whole && Math.Min(-lowHeight, highHeight) > tolerance; it++)
+                        {
+                            double middle = 0.5 * (low + high);
+                            if (middle <= low || middle >= high)
+                            {
+                                break;
+                            }
+
+                            if (probe.At(Out(middle, out _)) is not { } between)
+                            {
+                                whole = false;
+                            }
+                            else if (between < 0)
+                            {
+                                (low, lowHeight) = (middle, between);
+                            }
+                            else
+                            {
+                                (high, highHeight) = (middle, between);
+                            }
+                        }
+
+                        if (whole && Math.Min(-lowHeight, highHeight) <= tolerance)
+                        {
+                            return true;
+                        }
+
+                        break;
                     }
 
                     if (last)
