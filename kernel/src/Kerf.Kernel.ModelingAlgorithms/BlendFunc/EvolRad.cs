@@ -1297,6 +1297,25 @@ internal class EvolRad : BlendFunction, IEnvelopeSections
         return ok;
     }
 
+    /// <summary>
+    /// The walk's solution at <paramref name="prm"/>, found from the point <paramref name="near"/> it (Kerf, lane VRF); false where it
+    /// can't be had.
+    /// </summary>
+    public bool PointAt(in BlendPoint near, double prm, out BlendPoint point)
+    {
+        math_Vector y = new(1, 4);
+        near.ParametersOnS1(out y[1], out y[2]);
+        near.ParametersOnS2(out y[3], out y[4]);
+        point = near;
+        if (!SolveAt(y, prm) || !ComputeValues(y, 0, true, prm))
+        {
+            return false;
+        }
+
+        point = new BlendPoint(_pts1, _pts2, prm, y[1], y[2], y[3], y[4]);
+        return true;
+    }
+
     public bool SectionEnd(in BlendPoint at, out EnvelopeEnd end) => End(at, at.Parameter(), out end);
 
     public bool LeastAdvance(in BlendPoint near, double prm, out double advance)

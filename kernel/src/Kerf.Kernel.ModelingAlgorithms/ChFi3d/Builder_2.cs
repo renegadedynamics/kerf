@@ -1846,6 +1846,7 @@ internal partial class FilletBuilderBase
         {
             _guidesSmoothed += ChFi3d_PerformElSpine(iles.ChangeValue(), spine, _conti, _tolesp, guideTolerance: _guideTolerance, perLength: _guidePerLength);
         }
+        (spine as FilSpine)?.GuidesMade();
         if (spine.Mode() == ChamfMode.ConstThroatWithPenetrationChamfer)
         {
             NCollection_List<ElSpine> offsetll = spine.ChangeOffsetElSpines();

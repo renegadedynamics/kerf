@@ -130,6 +130,19 @@ public static class FilletDiagnostics
     /// chain comes back to the same point: <c>fillet.law-not-closed</c>.</summary>
     public static DiagnosticCode LawNotClosed { get; } = new("fillet.law-not-closed");
 
+    /// <summary>A warning: a radius asked to taper (<see cref="RadiusLaw.TaperToFit"/>) doesn't fit all along its chain of tangent
+    /// edges, and was made smaller where it doesn't: <c>fillet.tapered-to-fit</c>. The message says where along the chain and how
+    /// small it gets, its values <c>smallest-radius</c> and <c>position</c>.</summary>
+    public static DiagnosticCode TaperedToFit { get; } = new("fillet.tapered-to-fit");
+
+    /// <summary>
+    /// An information: how far a round of varying radius is from the surface its ball sweeps, measured on its faces against balls
+    /// solved apart from its construction: <c>fillet.round-measured</c>. Its shapes are the round's faces, and its value
+    /// <c>deviation</c> the largest distance found (<see cref="Kerf.FigureBasis.Measured"/>); for a round sized by its width
+    /// (<see cref="RadiusLaw.ChordWidth"/>) <c>width-deviation</c> is how far that is from the width asked, at most.
+    /// </summary>
+    public static DiagnosticCode RoundMeasured { get; } = new("fillet.round-measured");
+
     /// <summary>An error: no starting point was found for the fillet's surface: <c>fillet.no-starting-solution</c>.</summary>
     public static DiagnosticCode NoStartingSolution { get; } = new("fillet.no-starting-solution");
 

@@ -198,6 +198,13 @@ public sealed record FilletOptions
 
     /// <summary>The algorithm's tolerances.</summary>
     public FilletTolerances Tolerances { get; init; } = FilletTolerances.Default;
+
+    /// <summary>
+    /// Measure how far each round is from the surface its ball sweeps, and state it, chain by chain, as the information
+    /// <see cref="FilletDiagnostics.RoundMeasured"/>, or fail (<see cref="FilletDiagnostics.OffRound"/>) where one is further than its
+    /// tolerance and radius allow: false by default. A round whose radius varies by a law is always measured, whatever this says.
+    /// </summary>
+    public bool MeasureRounds { get; init; }
 }
 
 /// <summary>How a chamfer's distances are measured (OCCT's <c>ChFiDS_ChamfMode</c>).</summary>
@@ -437,27 +444,40 @@ public static class FilletOperations
             }
             return Here(solid, given);
 
-            // The fillet worked out where the shape is
+            // The fillet worked out where the shape is, and where a radius varies, what its round came to
             Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] given)
+            {
+                var laws = new FilletLimits.Settled();
+                Result<ShapeWithHistory<Shape>> made = Rounded(solid, given, laws);
+                (IReadOnlyList<FilletLimits.LawChain> chains, ImmutableArray<Diagnostic> said) = (laws.Laws.Chains, laws.Laws.Warnings);
+                if ((chains.Count == 0 && said.IsEmpty && !options.MeasureRounds) || !made.TryGetValue(out ShapeWithHistory<Shape>? value))
+                {
+                    return made;
+                }
+                using Cancellation.Scope cancellation = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+                (ImmutableArray<Diagnostic> stated, Diagnostic? problem) = FilletLimits.MeasureRounds(solid, laws, value, options);
+                return problem is not null ? Result<ShapeWithHistory<Shape>>.Failure(problem)
+                    : Result<ShapeWithHistory<Shape>>.Success(value, [.. made.Diagnostics, .. said, .. stated]);
+            }
+
+            Result<ShapeWithHistory<Shape>> Rounded(Shape solid, EdgeFillet[] given, FilletLimits.Settled laws)
             {
 
                 // What the geometry already settles (decision 1898): within tolerance of the limit is the limit, past it nothing fits
                 FilletLimits.Fit? fit = null;
                 EdgeFillet[] specs = given;
-                ImmutableArray<Diagnostic> lawWarnings = [];
                 EngineOutcome? built = null;
                 // The reaches the check by volume holds a result to, found when first asked (decision 3085)
                 var filletReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.FilletReaches(solid, given, options), LazyThreadSafetyMode.None);
                 Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
                 {
                     // Each radius that varies, on the chain it runs along: a spline law, or one radius (lane VRF)
-                    FilletLimits.Resolved laws = FilletLimits.ResolveLaws(solid, given, Contours);
-                    if (laws.Refused is { } unfit)
+                    laws.Laws = FilletLimits.ResolveLaws(solid, given, options, Contours);
+                    if (laws.Laws.Refused is { } unfit)
                     {
                         return new EngineOutcome(false, static () => default, Failure: unfit, MoreFailures: [unfit]);
                     }
-                    specs = given = laws.Specs;
-                    lawWarnings = laws.Warnings;
+                    specs = given = laws.Laws.Specs;
                     fit = FilletLimits.Judge(solid, given);
 
                     // A caller who has left the check out has asked for what the algorithm makes
@@ -492,7 +512,7 @@ public static class FilletOperations
                             return FilletLimits.AfterAlgorithm(solid, specs, options) ?? new EngineOutcome(false, static () => default, Failure: usedUp, MoreFailures: [usedUp]);
                         }
                     }
-                    MakeFillet fillet = Contours(specs);
+                    MakeFillet fillet = laws.Built = Contours(specs);
 
                     // An edge asked for in no contour would be left sharp in a result that says it's done (decision 2972)
                     if (PassedOver(fillet.InternalBuilder(), specs.Select(static s => (s.Edge, SmoothAngle(s))), "fillet") is { } passedOver)
@@ -505,14 +525,14 @@ public static class FilletOperations
                     // within the band above its limit, the limit, where ChFi3d is right (it was wrong at the band's edge)
                     if (options.CheckResult && FilletLimits.FilletBends(solid, fillet) is { Count: > 0 } bends)
                     {
-                        if (FilletLimits.JudgeBends(bends, fillet, specs, out EdgeFillet[] taken) is { } bent)
+                        if (FilletLimits.JudgeBends(bends, fillet, specs, laws.Laws.Chains, out EdgeFillet[] taken) is { } bent)
                         {
                             return new EngineOutcome(false, static () => default, Failure: bent, MoreFailures: [bent]);
                         }
                         if (taken != specs)
                         {
                             specs = taken;
-                            fillet = Contours(specs);
+                            fillet = laws.Built = Contours(specs);
                         }
                     }
                     EngineOutcome outcome = MakerOutcome.Of(fillet, range, [solid]);
@@ -679,7 +699,8 @@ public static class FilletOperations
                             // One law a chain, set once: the resolved specs of a chain's other edges are the same law
                             if (fillet.Contour(spec.Edge) == 0)
                             {
-                                fillet.AddAlong(law.Function(), spec.Edge);
+                                FilletLimits.LawChain chain = laws.Laws.Chains.First(c => c.Edges.Any(e => e.IsSame(spec.Edge)));
+                                fillet.AddAlong(law.Function(), spec.Edge, chain.Backwards, chain.Start);
                             }
                         }
                         else

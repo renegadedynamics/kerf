@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Fillets;
 using Kerf.Geometry;
@@ -68,8 +69,8 @@ public class VariableFilletTests(ITestOutputHelper output)
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
         Shape result = made.Value.Shape;
         Assert.True(result.Validate().IsValid);
-        double volume = result.IntegrateVolume().Value, area = result.IntegrateArea().Value;
-        output.WriteLine($"volume {volume:R} expected {expected:R} off {volume - expected:G3}; faces {result.AllFaces().Length}; warnings {string.Join("; ", made.Diagnostics.Select(d => d.Code))}");
+        double volume = result.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }).Value, area = result.IntegrateArea(new MassOptions { Tolerance = 1e-10 }).Value;
+        output.WriteLine($"volume {volume:R} expected {expected:R} off {volume - expected:G3}; faces {result.AllFaces().Length}; warnings {string.Join("; ", made.Diagnostics.Select(d => d.TryGetValue("deviation", out double off) ? $"measured {off:G3}" : $"{d.Code}: {d.Message}"))}");
         if (expected is { } e0 && Math.Abs(volume - e0) > 1)
         {
             foreach (Face f in made.Value.History.Generated(specs.First().Edge).Select(g => (Face)g))
@@ -88,6 +89,14 @@ public class VariableFilletTests(ITestOutputHelper output)
             }
         }
         return (volume, area);
+    }
+
+    private static readonly Shape Prism80 = Prism([(0, 0), (40, 0), (40, 2), (0, 20)], 15);
+
+    private static Shape Prism((double X, double Y)[] corners, double height)
+    {
+        Wire outline = Wire.Polygon([.. corners.Select(c => new Point3D(c.X, c.Y, 0))], closed: true).Value;
+        return Face.FromWire(outline).Value.Extrude(new Vector3D(0, 0, height)).Value.Shape;
     }
 
     [Fact]
@@ -128,6 +137,48 @@ public class VariableFilletTests(ITestOutputHelper output)
         Try("81", () => Built(box, [EdgeFillet.Along(edge, RadiusLaw.Spline(3, Case81Knots, Case81Radii))], 23934.448277244028));
         Try("smooth to 0", () => Built(box, [EdgeFillet.Along(edge, RadiusLaw.Smooth(4, 0))], 24000 - OfLaw(RadiusLaw.Smooth(4, 0), 40, Math.PI / 2)));
         Try("spline to 0 at both", () => Built(box, [EdgeFillet.Along(edge, RadiusLaw.Spline(2, [0, 0, 0, 1, 1, 1], [0, 5, 0]))], 24000 - OfLaw(RadiusLaw.Spline(2, [0, 0, 0, 1, 1, 1], [0, 5, 0]), 40, Math.PI / 2)));
+        // Scales and far off
+        foreach (double k in new[] { 1e-3, 1e3 })
+        {
+            Shape scaled = Box(40 * k, 30 * k, 20 * k);
+            Try($"77 x {k}", () => Built(scaled, [new EdgeFillet(EdgeAt(scaled, new Point3D(20 * k, 0, 20 * k)), 2 * k, 5 * k)], 23888.613525715446 * k * k * k));
+            Try($"78 x {k}", () => Built(scaled, [new EdgeFillet(EdgeAt(scaled, new Point3D(20 * k, 0, 20 * k)), 4 * k, 0)], 23954.36853310061 * k * k * k));
+            Try($"81 x {k}", () => Built(scaled, [EdgeFillet.Along(EdgeAt(scaled, new Point3D(20 * k, 0, 20 * k)), RadiusLaw.Spline(3, Case81Knots, Case81Radii.Select(r => r * k)))], 23934.448277244028 * k * k * k));
+        }
+        Shape far = Solid.Box(40, 30, 20, new Frame3D(new Point3D(1e6, -2e6, 3e6), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        Try("77 far", () => Built(far, [new EdgeFillet(EdgeAt(far, new Point3D(1e6 + 20, -2e6, 3e6 + 20)), 2, 5)], 23888.613525715446));
+        // Concave: a step's inner edge, at a right angle: the ball adds what it takes off a convex one
+        Shape step = Box(40, 30, 10).Fuse(Box(40, 10, 30)).Value.Shape;
+        Try("concave 2 to 5", () => Built(step, [new EdgeFillet(EdgeAt(step, new Point3D(20, 10, 10)), 2, 5)], 40 * 30 * 10 + 40 * 10 * 20 + VariableRound.Linear(2, 5, 40, Math.PI / 2).Volume));
+        Try("concave 4 to 0", () => Built(step, [new EdgeFillet(EdgeAt(step, new Point3D(20, 10, 10)), 4, 0)], 40 * 30 * 10 + 40 * 10 * 20 + VariableRound.Linear(4, 0, 40, Math.PI / 2).Volume));
+        // A disc's rim, all round
+        Shape disc = Solid.Cylinder(20, 10).Value.Shape;
+        RadiusLaw wave = RadiusLaw.Spline(3, [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1], [2, 2, 2.5, 4, 2.5, 2, 2]);
+        double length = 40 * Math.PI;
+        VariableRound.Frame Rim(double w) => new(new Point3D(20 * Math.Cos(w / 20), 20 * Math.Sin(w / 20), 10), new Vector3D(-Math.Cos(w / 20), -Math.Sin(w / 20), 0), new Vector3D(0, 0, -1), 1.0 / 20);
+        double Around(double w) => wave.RadiusAt(Math.Clamp(w / length - Math.Floor(w / length), 0, 1))!.Value;
+        double rim = VariableRound.Chain(Rim, Around, [0, length / 4, length / 2, 3 * length / 4, length], -length, 2 * length);
+        Try("rim", () => Built(disc, [EdgeFillet.Along(EdgeAt(disc, new Point3D(20, 0, 10), new Vector3D(0, 1, 0)), wave)], Math.PI * 4000 - rim));
+        // A box with one upright edge rounded at 5: line, arc, line
+        Shape rounded = Box(20, 15, 10);
+        rounded = rounded.Fillet([EdgeAt(rounded, new Point3D(20, 15, 5), new Vector3D(0, 0, 1))], 5).Value.Shape;
+        double all = 15 + 2.5 * Math.PI + 10;
+        VariableRound.Frame Bend(double w) => w < 15 ? new(new Point3D(w, 15, 10), new Vector3D(0, -1, 0), new Vector3D(0, 0, -1), 0)
+            : w < 15 + 2.5 * Math.PI ? new(new Point3D(15 + 5 * Math.Sin((w - 15) / 5), 10 + 5 * Math.Cos((w - 15) / 5), 10), new Vector3D(-Math.Sin((w - 15) / 5), -Math.Cos((w - 15) / 5), 0), new Vector3D(0, 0, -1), 0.2)
+            : new(new Point3D(20, 10 - (w - 15 - 2.5 * Math.PI), 10), new Vector3D(-1, 0, 0), new Vector3D(0, 0, -1), 0);
+        foreach ((double a, double b) in new[] { (1.0, 2.0), (1.0, 4.0), (3.0, 0.0), (0.0, 3.0) })
+        {
+            double off = VariableRound.Chain(Bend, w => Math.Max(a + (b - a) * w / all, 0), [0, 7.5, 13, 15, 17, 15 + 1.25 * Math.PI, 13 + 2.5 * Math.PI, 15 + 2.5 * Math.PI, 17 + 2.5 * Math.PI, all], -10, all + 10);
+            Try($"bend {a} {b}", () => Built(rounded, [new EdgeFillet(EdgeAt(rounded, new Point3D(7.5, 15, 10)), a, b)], 3000 - (1 - Math.PI / 4) * 25 * 10 - off));
+            // From the chain's other edge, running the other way
+            Try($"bend {b} {a} from the far edge", () => Built(rounded, [new EdgeFillet(EdgeAt(rounded, new Point3D(20, 5, 10), new Vector3D(0, 1, 0)), b, a)], 3000 - (1 - Math.PI / 4) * 25 * 10 - off));
+        }
+        Try("79", () => Built(box, [EdgeFillet.Along(edge, RadiusLaw.ChordWidth(4))], 23931.327412287184));
+        Try("80", () => Built(Prism80, [EdgeFillet.Along(EdgeAt(Prism80, new Point3D(20, 0, 15)), RadiusLaw.TaperToFit(3))], 6526.062879846153));
+        Try("taper that fits", () => Built(box, [EdgeFillet.Along(edge, RadiusLaw.TaperToFit(3))], 24000 - (1 - Math.PI / 4) * 9 * 40));
+        Try("too large", () => Built(Prism80, [new EdgeFillet(EdgeAt(Prism80, new Point3D(20, 0, 15)), 2, 3)]));
+        Try("just fits", () => Built(Prism80, [new EdgeFillet(EdgeAt(Prism80, new Point3D(20, 0, 15)), 2, 1.999)]));
+        Try("too large too", () => Built(box, [new EdgeFillet(edge, 2, 21)]));
         Try("polyline law", () => Built(box, [EdgeFillet.Along(edge, RadiusLaw.Spline(1, [0, 0, 0.5, 1, 1], [2, 4, 1]))], 24000 - OfLaw(RadiusLaw.Spline(1, [0, 0, 0.5, 1, 1], [2, 4, 1]), 40, Math.PI / 2)));
     }
 }

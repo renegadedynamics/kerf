@@ -143,15 +143,15 @@ internal static partial class FilletLimits
     /// and wrong at the band's edge; a radius that varies or differs along the contour isn't, and is refused past the limit.
     /// </summary>
     /// <returns>The refusal, or null and the specs to build (the same array where nothing is taken as a limit).</returns>
-    public static Diagnostic? JudgeBends(IReadOnlyList<FilletBend> bends, MakeFillet fillet, EdgeFillet[] specs, out EdgeFillet[] taken)
+    public static Diagnostic? JudgeBends(IReadOnlyList<FilletBend> bends, MakeFillet fillet, EdgeFillet[] specs, IReadOnlyList<LawChain> chains, out EdgeFillet[] taken)
     {
         taken = specs;
         foreach (IGrouping<int, FilletBend> contour in bends.GroupBy(static b => b.Contour))
         {
             int[] own = [.. Enumerable.Range(0, specs.Length).Where(i => fillet.Contour(specs[i].Edge) == contour.Key)];
-            if (own.Length == 0)
+            if (own.Length == 0 || chains.Any(c => c.Chain is not null && c.Contour == contour.Key))
             {
-                continue;
+                continue; // a radius law has been judged by its radius on each edge (ResolveLaws)
             }
             double radius = own.Max(i => specs[i].Largest);
             bool constant = own.All(i => !specs[i].Varies && specs[i].Radius == radius);

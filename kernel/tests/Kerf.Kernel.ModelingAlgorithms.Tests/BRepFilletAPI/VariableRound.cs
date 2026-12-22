@@ -1,5 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Geometry;
+
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
@@ -112,6 +114,73 @@ internal static class VariableRound
             area += 2 * w * dBeta * best * best / 2;
         }
         return area;
+    }
+
+    /// <summary>Where a chain is at the station w: the point, the ways into the two faces (square to one another and to the chain),
+    /// and the chain's curvature in the first face, positive where the face is on the inside of the bend.</summary>
+    public readonly record struct Frame(Point3D At, Vector3D Into, Vector3D Down, double Curvature);
+
+    /// <summary>
+    /// The volume balls of radius r(w) take off along a chain of lines and arcs in a plane, where a face square to that plane
+    /// stands along it: the ball at w is centred at the point of the chain + r (Into + Down). The solid taken is each section's,
+    /// from the edge to the first ball the ray meets; about a bend a point ρ cos t in from the edge goes round 1 − κρ cos t as far.
+    /// </summary>
+    public static double Chain(Func<double, Frame> frame, Func<double, double> r, double[] pieces, double before, double after, int nodes = 24)
+    {
+        double total = 0;
+        for (int i = 0; i + 1 < pieces.Length; i++)
+        {
+            foreach ((double w, double weight) in Gauss(pieces[i], pieces[i + 1], nodes))
+            {
+                Frame f = frame(w);
+                double rw = r(w);
+                foreach ((double q, double wq) in Gauss(0, 1, nodes))
+                {
+                    double t = Math.PI / 4 * (1 - Math.Cos(Math.PI * q)), dt = Math.PI * Math.PI / 4 * Math.Sin(Math.PI * q);
+                    Vector3D way = Math.Cos(t) * f.Into + Math.Sin(t) * f.Down;
+                    double Entry(double s)
+                    {
+                        if (s < before || s > after)
+                        {
+                            return double.PositiveInfinity;
+                        }
+                        double rs = r(s);
+                        Frame g = frame(s);
+                        Vector3D to = new Vector3D(f.At, g.At) + rs * (g.Into + g.Down);
+                        double p = to.Dot(way), disc = p * p - to.MagnitudeSquared + rs * rs;
+                        return rs <= 0 || disc < 0 ? double.PositiveInfinity : p - Math.Sqrt(disc);
+                    }
+                    double best = Entry(w), at = w;
+                    for (double span = 0.02 * rw; span < 4 * rw; span *= 1.12)
+                    {
+                        foreach (double s in (ReadOnlySpan<double>)[w - span, w + span])
+                        {
+                            double e = Entry(s);
+                            if (e < best)
+                            {
+                                (best, at) = (e, s);
+                            }
+                        }
+                    }
+                    double half = Math.Max(0.02 * rw, 0.2 * Math.Abs(at - w)), lo = at - half, hi = at + half, g1 = (Math.Sqrt(5) - 1) / 2;
+                    for (int k = 0; k < 60; k++)
+                    {
+                        double c = hi - g1 * (hi - lo), d = lo + g1 * (hi - lo);
+                        if (Entry(c) < Entry(d))
+                        {
+                            hi = d;
+                        }
+                        else
+                        {
+                            lo = c;
+                        }
+                    }
+                    best = Math.Min(best, Entry((lo + hi) / 2));
+                    total += weight * wq * dt * (best * best / 2 - f.Curvature * best * best * best * Math.Cos(t) / 3);
+                }
+            }
+        }
+        return total;
     }
 
     /// <summary>Gauss-Legendre's points and weights on [a, b].</summary>

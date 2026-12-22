@@ -9,10 +9,10 @@ namespace Kerf.Engine.Construction.Laws;
 /// VRF). The law's range [a, b] is laid on the spine's abscissae [w0, w1] (w1 below w0 runs it backwards).
 /// </summary>
 /// <remarks>
-/// <para>Past the spine's ends, where ChFi3d carries a contour on to cut it, the law goes on along its end slope where
-/// that grows outwards, and decays towards nothing (r0·exp(m·x/r0), which has the same value and slope at the end) where
-/// it shrinks, so a radius never turns negative; a law that ends at nothing stays at nothing. So the law is C1 across an
-/// end, and C0 across an end it reaches nothing at with a slope. On a closed spine the law is read round and round.</para>
+/// <para>Past the spine's ends, where ChFi3d carries a contour on to cut it, the law goes on along its end slope, as
+/// SolidCore's does, down to nothing where it shrinks and no further, so a radius never turns negative; a law that ends at
+/// nothing stays at nothing. So the law is C1 across an end, and C0 where it reaches nothing with a slope. On a closed spine
+/// the law is read round and round.</para>
 /// <para>Nothing is read as a radius so small that it is nothing in any part (1e-14 of the law's greatest), so that a section
 /// there still has a circle to make its weights from.</para>
 /// <para>Within a hair of either end of the range it is trimmed to, it is read just inside the range, so a piece that
@@ -119,22 +119,12 @@ internal sealed class SpineLaw : LawsFunction
             bool low = t < _a;
             double end = low ? _a : _b, x = t - end;
             _inner.D1(low ? _a : _b, out double r0, out double m);
-            if (r0 <= 0)
+            f = r0 + m * x;
+            d = m;
+            d2 = 0;
+            if (r0 <= 0 || f <= 0)
             {
-                f = d = d2 = 0;
-            }
-            else if (m * x >= 0)
-            {
-                f = r0 + m * x;
-                d = m;
-                d2 = 0;
-            }
-            else
-            {
-                double rate = m / r0;
-                f = r0 * Math.Exp(rate * x);
-                d = f * rate;
-                d2 = d * rate;
+                f = d = 0;
             }
         }
         f = Math.Max(f, _nothing);
@@ -267,11 +257,15 @@ internal sealed class SpineLaw : LawsFunction
             // The ends, past which the law is carried on: C1 there, and C0 where it reaches nothing with a slope
             foreach (bool low in (ReadOnlySpan<bool>)[true, false])
             {
-                _inner.D1(low ? _a : _b, out double r0, out double m);
-                bool pointed = r0 <= 0 && m != 0;
-                if (order >= 2 || pointed)
+                double end = low ? _a : _b;
+                _inner.D1(end, out double r0, out double m);
+                if (order >= 2 || (r0 <= 0 && m != 0))
                 {
-                    Add(low ? _a : _b);
+                    Add(end);
+                }
+                if (r0 > 0 && (low ? m > 0 : m < 0))
+                {
+                    Add(end - r0 / m);
                 }
             }
         }

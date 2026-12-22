@@ -31,6 +31,7 @@ internal sealed class FilSpine : Spine
     private LawsFunction? _given;
     private bool _givenBackwards;
     private double _givenStart;
+    private bool _guidesMade;
 
     public FilSpine()
     {
@@ -45,6 +46,7 @@ internal sealed class FilSpine : Spine
     {
         base.Reset(allData);
         _laws.Clear();
+        _guidesMade = false;
         if (allData)
         {
             _parandrad.Clear();
@@ -609,6 +611,24 @@ internal sealed class FilSpine : Spine
         }
     }
 
+    /// <summary>
+    /// Kerf (lane VRF): the elementary spines have their guides, so a law given is read over the guides' parameters
+    /// (<see cref="GuideLaw"/>), where it was laid on the edges' lengths.
+    /// </summary>
+    internal void GuidesMade()
+    {
+        if (_given is null)
+        {
+            return;
+        }
+        _guidesMade = true;
+        _laws.Clear();
+        for (NCollection_List<ElSpine>.Iterator it = new(_elspines); it.More(); it.Next())
+        {
+            AppendLaw(it.Value());
+        }
+    }
+
     private Composite ComputeLaw(ElSpine els)
     {
         double tol3d = global::Kerf.Engine.Foundation.Precision.Confusion();
@@ -623,6 +643,14 @@ internal sealed class FilSpine : Spine
             if (els.IsPeriodic)
             {
                 whole.SetPeriodic();
+            }
+            if (_guidesMade && !(EdgeCount == 1 && GetType() == CurveKind.Line))
+            {
+                foreach (GuideLaw piece in GuideLaw.Pieces(given, els, this, deb, fin))
+                {
+                    whole.ChangeLaws().Append(piece);
+                }
+                return whole;
             }
             foreach (SpineLaw piece in given.Pieces())
             {
