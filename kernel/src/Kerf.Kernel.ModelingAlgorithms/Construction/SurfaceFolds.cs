@@ -160,6 +160,7 @@ internal static class SurfaceFolds
                 };
             }
 
+            grid.FindCreases(basis);
             sampled.Add(grid);
         }
 
@@ -1069,6 +1070,90 @@ internal static class SurfaceFolds
         public double AroundU { get; init; }
         public double AroundV { get; init; }
 
+        // Kerf (decision 99901, placeholder; review 1, F1): for each cell along the seam the face closes across u (v) at,
+        // whether the surface runs on across it there, its normals on the two sides within 60 degrees (Turning). Heights
+        // go on across a seam only there: a loft whose last section is its first can close in a crease, and past a crease
+        // turning by more than a right angle a point's foot falls back on the other side's own sheet, beside the edge
+        // where the two sheets only meet, and tells the solid's thickness there as an overlap
+        private bool[] _runsOnU = [], _runsOnV = [];
+
+        // Whether the face runs on across u (v) all along its seam
+        public bool RunsOnU { get; private set; }
+        public bool RunsOnV { get; private set; }
+
+        // Whether the face runs on across u (v) beside the cell: along the cell and the next one each way
+        public bool RunsOnUAt(in Cell c) => RunsOn(_runsOnU, c.J, ClosedV);
+        public bool RunsOnVAt(in Cell c) => RunsOn(_runsOnV, c.I, ClosedU);
+
+        private static bool RunsOn(bool[] cells, int k, bool closed)
+        {
+            int n = cells.Length;
+            return n > 0 && cells[k]
+                   && (k > 0 ? cells[k - 1] : !closed || cells[n - 1])
+                   && (k < n - 1 ? cells[k + 1] : !closed || cells[0]);
+        }
+
+        // Compares the normals either side of the seams, along each cell: at every knot, at three points between each two and
+        // at the grid's samples. A point where a side has no normal (a loft's end in a point) says nothing; a cell with no
+        // normals to compare isn't run across
+        public void FindCreases(Surface basis)
+        {
+            var spline = basis as BSplineSurface;
+            if (AroundU > 0)
+            {
+                _runsOnU = Along(V, CellsV, spline?.VKnotCount ?? 0, i => spline!.VKnot(i), v => (FirstU, v), v => (FirstU + AroundU, v));
+                RunsOnU = Array.TrueForAll(_runsOnU, runs => runs);
+            }
+
+            if (AroundV > 0)
+            {
+                _runsOnV = Along(U, CellsU, spline?.UKnotCount ?? 0, i => spline!.UKnot(i), u => (u, FirstV), u => (u, FirstV + AroundV));
+                RunsOnV = Array.TrueForAll(_runsOnV, runs => runs);
+            }
+        }
+
+        private bool[] Along(double[] samples, int cells, int knots, Func<int, double> knot, Func<double, (double U, double V)> first, Func<double, (double U, double V)> last)
+        {
+            var at = new List<double>(samples);
+            double lo = samples[0], hi = samples[^1];
+            for (int i = 1; i < knots; i++)
+            {
+                double from = knot(i), span = knot(i + 1) - from;
+                for (int k = 0; k < 4; k++)
+                {
+                    at.Add(from + span * k / 4);
+                }
+            }
+
+            at.Sort();
+            var compared = new bool[cells];
+            var creased = new bool[cells];
+            int cell = 0;
+            foreach (double t in at)
+            {
+                if (t < lo || t > hi)
+                {
+                    continue;
+                }
+
+                while (cell < cells - 1 && t > samples[(cell + 1) * Stride])
+                {
+                    cell++;
+                }
+
+                var (ua, va) = first(t);
+                var (ub, vb) = last(t);
+                if (Normal(Surface, ua, va, out _, out Vector3D na) && Normal(Surface, ub, vb, out _, out Vector3D nb))
+                {
+                    compared[cell] = true;
+                    creased[cell] |= na.Dot(nb) < Turning;
+                }
+            }
+
+            return [.. compared.Select((had, k) => had && !creased[k])];
+        }
+
+
         // The parameters brought back within the face, round the seam it closes across; untouched within it
         public (double U, double V) Within(double u, double v)
         {
@@ -1951,9 +2036,15 @@ internal static class SurfaceFolds
     {
         crossing = default;
         // Kerf (decision 99901, placeholder): a turn on past a seam the face closes across, either way (Sampled.Within
-        // brings the parameters back): the band was followed to the seam only
-        var faceBox = (g.U[0] - g.AroundU, g.U[^1] + g.AroundU, g.V[0] - g.AroundV, g.V[^1] + g.AroundV);
-        var otherBox = (other.U[0] - other.AroundU, other.U[^1] + other.AroundU, other.V[0] - other.AroundV, other.V[^1] + other.AroundV);
+        // brings the parameters back), where it runs on across it all along: the band was followed to the seam only
+        static (double, double, double, double) Whole(Sampled s)
+        {
+            double du = s.RunsOnU ? s.AroundU : 0, dv = s.RunsOnV ? s.AroundV : 0;
+            return (s.U[0] - du, s.U[^1] + du, s.V[0] - dv, s.V[^1] + dv);
+        }
+
+        var faceBox = Whole(g);
+        var otherBox = Whole(other);
 
         // The height of the first surface's point at (pu, pv) above the second, its foot followed from (qu, qv)
         double? Height(double pu, double pv, ref double qu, ref double qv)
@@ -2078,13 +2169,13 @@ internal static class SurfaceFolds
         int i0 = Math.Max(0, (c.I - 1) * Stride), j0 = Math.Max(0, (c.J - 1) * Stride);
         int i1 = Math.Min(g.U.Length - 1, (c.I + 2) * Stride), j1 = Math.Min(g.V.Length - 1, (c.J + 2) * Stride);
         double u0 = g.U[i0], u1 = g.U[i1], v0 = g.V[j0], v1 = g.V[j1];
-        if (round && g.AroundU > 0 && g.CellsU > 3)
+        if (round && g.CellsU > 3 && (c.I == 0 || c.I == g.CellsU - 1) && g.RunsOnUAt(c))
         {
             u0 = c.I == 0 ? g.U[(g.CellsU - 1) * Stride] - g.AroundU : u0;
             u1 = c.I == g.CellsU - 1 ? g.U[Math.Min(Stride, g.U.Length - 1)] + g.AroundU : u1;
         }
 
-        if (round && g.AroundV > 0 && g.CellsV > 3)
+        if (round && g.CellsV > 3 && (c.J == 0 || c.J == g.CellsV - 1) && g.RunsOnVAt(c))
         {
             v0 = c.J == 0 ? g.V[(g.CellsV - 1) * Stride] - g.AroundV : v0;
             v1 = c.J == g.CellsV - 1 ? g.V[Math.Min(Stride, g.V.Length - 1)] + g.AroundV : v1;
