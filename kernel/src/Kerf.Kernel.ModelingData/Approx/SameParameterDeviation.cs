@@ -18,9 +18,10 @@ namespace Kerf.Engine.Approximation;
 /// kink, each peak refined past samples that say nothing): the figure is the largest either finds, so never under the
 /// base pass's. The supplement's work is bounded: past the bound the measure refuses (the infinite distance).
 /// Decision 99803: a narrow piece whose largest distance is proved within what is found already (bounded from points
-/// read from its spans' poles, or found on its polynomial) isn't sampled; everything else is, as before, so the figure is
-/// never under decision 99801's. Still the largest found and no proved bound of the whole edge, except that an edge
-/// with more than a few pieces that may each hold its largest distance is stated by those pieces' bound.
+/// read from its spans' poles, or found on its polynomial) isn't sampled; everything else is, as before, so the figure isn't
+/// under decision 99801's but for the rounding of the points and of their parameters. Still the largest found and no proved bound of the whole edge, except that an edge
+/// with more than a few pieces that may each hold its largest distance is stated by those pieces' bound where that
+/// stands no more than 1e-10 over what is found.
 /// </summary>
 internal static class SameParameterDeviation
 {
@@ -243,6 +244,8 @@ internal static class SameParameterDeviation
         Bounded? bounded = null;
         double sure = 0.0, sureAt = first;
         List<(double From, double To)>? proved = null;
+        // Whether a piece too narrow to be proved lies since the last proved one
+        bool apart = false;
         var kinks = new HashSet<double>();
         AddKinks(kinks, curve, first, last);
         AddKinks(kinks, onSurface, first, last);
@@ -386,6 +389,12 @@ internal static class SameParameterDeviation
                 double reach = 2.1 * KinkSide * Math.Max(b - a, Math.Max(span > 0 ? a - breaks[span - 1] : 0.0, span + 1 < spans ? breaks[span + 2] - b : 0.0)) / perSpan;
                 double Sample((double Start, double Width, int After, bool Sampled) piece, int k)
                     => k == 0 ? piece.Start + KinkSide * piece.Width : k == perPiece ? piece.Start + (1.0 - KinkSide) * piece.Width : piece.Start + piece.Width * k / perPiece;
+                // Whether a parameter lies on a knot line of the surface itself (a line is a cell of its own, an odd one)
+                bool OnLine(double t)
+                {
+                    (long U, long V) cell = run.CellAt(uLines, vLines, t);
+                    return ((cell.U | cell.V) & 1) == 1;
+                }
                 void Pair(int crossing)
                 {
                     if (crossing >= 0 && found[crossing].Sampled)
@@ -482,13 +491,46 @@ internal static class SameParameterDeviation
                     // another way: bounded from three or five of its points within what is found already, or, the
                     // distance being a polynomial of known degree on it, found on that polynomial from the degree's count
                     // of points. No sample of the piece passes either
-                    // (A piece no wider than a crossing's own pair has no samples of its own: in a row of proved pieces it
-                    // is one of them, its points within the pair's rounding of theirs)
+                    // (A piece no wider than a crossing's own pair has no samples of its own. Where it is one parameter
+                    // and no more, a span's very end or a parameter that lies on a knot line itself (the line is
+                    // crossed there: into it and out of it), it is one of a row of proved pieces, and between two
+                    // crossings that parameter's distance is taken. Otherwise, with parameters inside it (a few
+                    // rounding steps of them) or between the crossings of two lines, nothing is proved of it: the
+                    // surface may hold anything in that width, a tooth between two knots as close as that. It ends the
+                    // row, so the pairs either side of it and the samples of the pieces beside it are taken as they
+                    // were, and no proved stretch runs over it: the refinement of a peak there has the bracket it
+                    // had, and does land in such a piece)
                     run.Pieces++;
-                    bool provedHere = !wide && provedBefore;
+                    bool between = c > 0 && c < found.Count;
+                    bool narrow = !wide && (width > 0.0 || (between && !OnLine(start)));
+                    bool provedHere = !wide && provedBefore && !narrow;
                     if (provedHere)
                     {
                         proved![^1] = (proved[^1].From, Math.Max(end, proved[^1].To));
+                        for (int k = 0; between && k < (end == start ? 1 : 2); k++)
+                        {
+                            if (++run.Work > MaxWork)
+                            {
+                                at = first;
+                                pastBound = true;
+                                return global::Kerf.Engine.Foundation.Precision.Infinite();
+                            }
+                            double on = k == 0 ? start : end, d = run.Distance(on);
+                            if (!double.IsFinite(d))
+                            {
+                                at = on;
+                                return global::Kerf.Engine.Foundation.Precision.Infinite();
+                            }
+                            if (d > best)
+                            {
+                                best = d;
+                                at = on;
+                            }
+                        }
+                    }
+                    else if (narrow)
+                    {
+                        apart = true;
                     }
                     if (wide && past - inside + 1 < perPiece && (bounded is not null || exact is not null))
                     {
@@ -542,12 +584,16 @@ internal static class SameParameterDeviation
                                 at = where;
                                 return global::Kerf.Engine.Foundation.Precision.Infinite();
                             }
-                            if (outcome == Polynomial.Outcome.Proved && exact.Near && near < NearPieces)
+                            if (outcome == Polynomial.Outcome.Proved && exact.Near
+                                && (near < NearPieces || !(largest - Math.Max(best, exact.Sure) <= NegligibleExcess)))
                             {
                                 // The piece may hold the largest distance of all, which a bound would state a few
                                 // rounding steps of its points over: the first few such of an edge are sampled as they
                                 // were instead (so the figure is a distance met, the very one before), and what the
-                                // polynomial is sure of on them is kept (below): a top the samples miss isn't lost
+                                // polynomial is sure of on them is kept (below): a top the samples miss isn't lost. So
+                                // is every such piece whose bound is over what is found and what is sure by more than
+                                // is negligible beside the tolerances the figure is held against (far from the origin,
+                                // where the rounding of the points is large)
                                 near++;
                                 if (exact.Sure > sure)
                                 {
@@ -569,7 +615,7 @@ internal static class SameParameterDeviation
                         {
                             run.Proved++;
                             proved ??= [];
-                            if (proved.Count > 0 && start - proved[^1].To <= TwinGap * Math.Max(Math.Abs(start), 1.0))
+                            if (!apart && proved.Count > 0 && start - proved[^1].To <= TwinGap * Math.Max(Math.Abs(start), 1.0))
                             {
                                 proved[^1] = (proved[^1].From, end);
                             }
@@ -577,6 +623,7 @@ internal static class SameParameterDeviation
                             {
                                 proved.Add((start, end));
                             }
+                            apart = false;
                         }
                     }
                     // The crossing's own pair is sampled between two pieces not both proved
@@ -780,14 +827,14 @@ internal static class SameParameterDeviation
             at = sureAt;
         }
         t_last = new WorkDone(baseDistances, baseLocations, run.Distances - baseDistances, run.Locations - baseLocations, run.Locals, run.Arithmetic,
-                              run.Pieces, run.Proved);
+                              run.Pieces, run.Proved, run.Refused);
         return best;
     }
 
     /// <summary>The work of a measure: the distances its base pass evaluated and the points of the curve on the surface it
     /// placed besides, the same of its supplement, and the supplement's steps of arithmetic on pieces' polynomials.</summary>
     internal readonly record struct WorkDone(long BaseDistances, long BaseLocations, long Distances, long Locations, long Locals, long Arithmetic,
-                                             long Pieces, long Proved);
+                                             long Pieces, long Proved, long Refused);
 
     [ThreadStatic]
     private static WorkDone t_last;
@@ -795,6 +842,11 @@ internal static class SameParameterDeviation
     // The pieces of an edge that are sampled as before decision 99803 although proved, each one that may hold the largest
     // distance of all: past them such a piece is stated by its bound
     private const int NearPieces = 4;
+
+    // How far the bound of such a piece may stand over the largest distance found and the one sure on it and still be
+    // stated: a thousandth of Precision.Confusion, under which no tolerance is held. (The bound's excess is some 5e-14 of
+    // the coordinates: past coordinates of a few thousand such pieces are sampled, as before decision 99803)
+    private const double NegligibleExcess = 1.0e-10;
 
     // The merged samples' lists of the last measure on this thread, where no longer than this
     private const int KeptSamples = 1 << 17;
@@ -1756,6 +1808,7 @@ internal static class SameParameterDeviation
             {
                 if (!(Math.Abs(length[0] - distances[k]) <= near))
                 {
+                    run.Refused++;
                     return null;
                 }
                 known = true;
@@ -1770,6 +1823,7 @@ internal static class SameParameterDeviation
             {
                 if (!(Math.Abs(length[2] - distances[k]) <= near))
                 {
+                    run.Refused++;
                     return null;
                 }
                 known = true;
@@ -1779,6 +1833,7 @@ internal static class SameParameterDeviation
                 if (inner < 0 || !Local(run, samples[inner], out double x, out double y, out double z, out _, out _)
                     || !(Math.Abs(Math.Sqrt(x * x + y * y + z * z) - distances[inner]) <= near))
                 {
+                    run.Refused += inner < 0 ? 0 : 1;
                     return null;
                 }
             }
@@ -2433,7 +2488,7 @@ internal static class SameParameterDeviation
 
         // The work done (decision 99801): distances evaluated (a point of each curve and of the surface), points of the
         // curve on the surface alone (the searches for crossings), and steps of arithmetic on a piece's polynomial
-        public long Distances, Locations, Arithmetic, Locals, Pieces, Proved;
+        public long Distances, Locations, Arithmetic, Locals, Pieces, Proved, Refused;
 
         public Point2D On(double t)
         {

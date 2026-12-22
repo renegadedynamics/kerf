@@ -10,7 +10,8 @@ namespace Kerf.Kernel.ModelingData.Tests;
 /// The measure of an edge's distance from its faces as decision 99801 left it, before decision 99803 (lane HMV's
 /// 021777fbc <c>SameParameterSampledMeasure</c>, word for word but for its name and namespace), kept here so that the tests can
 /// hold the measure to what decision 99803 promises: a piece that is proved isn't sampled, and nothing else changes, so
-/// the measure never reads under this one, by any amount. Not to be improved: it is the thing compared against.
+/// the measure doesn't read under this one but for the rounding of the points and of their parameters (on the tests'
+/// shapes, with parameters in [0, 1], not at all). Not to be improved: it is the thing compared against.
 /// </summary>
 internal static class SameParameterSampledMeasure
 {

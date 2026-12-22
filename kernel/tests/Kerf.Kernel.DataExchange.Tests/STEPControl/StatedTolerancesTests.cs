@@ -599,4 +599,95 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         get(a);
         return [.. Enumerable.Range(1, count + 1).Select(i => a[i])];
     }
+
+    // A face on a tilted flat patch of cubic splines, 10 lines each way, far from the origin, bounded by four straight
+    // edges across its knot lines, each with its line on the patch, the edges the height given off the patch
+    private static Shape FarFace(double far, double height)
+    {
+        const int lines = 10;
+        double[] knots = [.. Enumerable.Range(0, lines + 1).Select(i => (double)i / lines)];
+        int[] multiplicities = [.. knots.Select((_, i) => i == 0 || i == lines ? 4 : 1)];
+        // (poles at the knots' averages: the patch is the plane itself, straight in u and v)
+        double At(int i) => Enumerable.Range(1, 3).Sum(j => Math.Clamp(i + j - 3, 0, lines)) / (3.0 * lines);
+        var poles = new NCollection_Array2<Point3D>(1, lines + 3, 1, lines + 3);
+        for (int i = 0; i < lines + 3; i++)
+        {
+            for (int j = 0; j < lines + 3; j++)
+            {
+                poles[i + 1, j + 1] = new Point3D(far + 100 * At(i), far + 100 * At(j), far + 30 * At(i) + 17 * At(j));
+            }
+        }
+        var patch = new BSplineSurface(poles, A(knots), A(knots), A(multiplicities), A(multiplicities), 3, 3, false, false);
+        Point2D[] corners = [new(0.03, 0.05), new(0.93, 0.12), new(0.88, 0.87), new(0.07, 0.8)];
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, patch, 1e-7);
+        var vertices = new Vertex[4];
+        var points = new Point3D[4];
+        for (int i = 0; i < 4; i++)
+        {
+            Point3D on = patch.Value(corners[i].X, corners[i].Y);
+            points[i] = new Point3D(on.X, on.Y, on.Z + height);
+            builder.MakeVertex(ref vertices[i], points[i], 1e-7);
+        }
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        for (int i = 0; i < 4; i++)
+        {
+            int next = (i + 1) % 4;
+            Edge edge = new();
+            builder.MakeEdge(ref edge, new BSplineCurve3D(A(points[i], points[next]), A(0.0, 1.0), A(2, 2), 1), 1e-7);
+            builder.Add(edge, vertices[i].Oriented(Orientation.Forward));
+            builder.Add(edge, vertices[next].Oriented(Orientation.Reversed));
+            builder.UpdateEdge(edge, new BSplineCurve2D(A(corners[i], corners[next]), A(0.0, 1.0), A(2, 2), 1), face, 1e-7);
+            builder.Range(edge, 0, 1);
+            builder.SameRange(edge, true);
+            builder.SameParameter(edge, true);
+            builder.Add(wire, edge);
+        }
+        builder.Add(face, wire);
+        return face;
+    }
+
+    // Review 4 of lane HMV (decision 99803): far from the origin the bound a piece is proved by stands over the distance
+    // there by the rounding of the points, 5e-14 of the coordinates, and the measure stated it on an edge with more than
+    // four such pieces: 4.9e-7 over at 1e7, 4.8e-8 at 1e6, 4.9e-9 at 1e5. Written to STEP and read back, healing and
+    // check on, each edge states its distance from its face as an independent dense measure finds it (the read's own
+    // rounding puts the edges up to 2.7e-6 off at 1e7 and 2.7e-7 at 1e6), 5% over as the healing states it, or the
+    // 1e-7 it had, and no more; and none is listed as raised
+    [Theory]
+    [InlineData(1e7, 0.0)]
+    [InlineData(1e6, 8e-8)]
+    [InlineData(1e5, 9.7e-8)]
+    public void Far_from_the_origin_an_edge_read_from_STEP_states_its_distance_and_no_more(double far, double height)
+    {
+        using var stream = new MemoryStream();
+        Result written = Step.Write(FarFace(far, height), stream);
+        Assert.True(written.IsSuccess, written.Error?.Message);
+        stream.Position = 0;
+        Result<ModelNode> read = Step.Read(stream);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Shape shape = read.Value.ToShape().Value;
+        Assert.DoesNotContain(read.Diagnostics, d => d.Code == ExchangeDiagnostics.ToleranceRaised || d.Code == ExchangeDiagnostics.ToleranceUnderstated);
+        int edges = 0;
+        for (var fx = new Explorer(shape, ShapeKind.Face); fx.More(); fx.Next())
+        {
+            Face face = ShapeCasts.Face(fx.Current());
+            for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
+            {
+                Edge edge = ShapeCasts.Edge(ex.Current());
+                var c = new EdgeCurveAdaptor(edge);
+                double dense = Dense(c, new EdgeCurve2DAdaptor(edge, face), new FaceSurfaceAdaptor(face, false), c.FirstParameter(), c.LastParameter());
+                double stated = Tool.Tolerance(edge);
+                output.WriteLine($"at {far}, {height} off: an edge states {stated:G6}, lies {dense:G6} off");
+                Assert.True(Tool.SameParameter(edge));
+                // (a point that far from the origin is itself only known to a rounding step of its coordinates, 1.9e-9
+                // at 1e7, and the dense measure is the largest of thousands of them)
+                Assert.True(stated >= dense - 4e-16 * far, $"states {stated:R}, lies {dense:R} off");
+                Assert.True(stated <= Math.Max(1e-7, 1.06 * dense), $"states {stated:R}, lies {dense:R} off");
+                edges++;
+            }
+        }
+        Assert.Equal(4, edges);
+    }
 }
