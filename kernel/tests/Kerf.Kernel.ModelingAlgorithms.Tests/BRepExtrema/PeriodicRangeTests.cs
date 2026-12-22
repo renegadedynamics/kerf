@@ -289,6 +289,14 @@ public class PeriodicRangeTests
                     sheet.D1(at, beside, out Point3D p, out _, out _);
                     Assert.True(p.DistanceTo(surface.Evaluate(first, over[0])) < tolerance, where + " with derivatives");
 
+                    // Where the other parameter is at the face's end, its span's side is looked for first (decision 83103)
+                    sheet.D1(at, over[0], out p, out _, out _);
+                    Assert.True(p.DistanceTo(surface.Evaluate(first, over[0])) < tolerance, where + " in u, at v's end");
+                    sheet.D1(first, beside, out p, out _, out _);
+                    Assert.True(p.DistanceTo(surface.Evaluate(first, over[0])) < tolerance, where + " in v, at u's end");
+                    new SurfaceAdaptor(surface, at, at + (0.4 * period), over[0], over[^1]).D1(at, middle, out p, out _, out _);
+                    Assert.True(p.DistanceTo(surface.Evaluate(first, middle)) < tolerance, where + " start of a face's range");
+
                     // And as the start and the end of a range (decision 83103)
                     Assert.True(new CurveAdaptor(curve, at, at + (0.4 * period)).Value(at).DistanceTo(curve.Evaluate(first)) < tolerance, where + " start");
                     Assert.True(new CurveAdaptor(curve, at - (0.4 * period), at).Value(at).DistanceTo(curve.Evaluate(first)) < tolerance, where + " end");

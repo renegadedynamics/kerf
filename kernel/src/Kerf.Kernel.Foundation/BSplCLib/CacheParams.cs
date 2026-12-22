@@ -81,6 +81,14 @@ internal sealed class CacheParams
     }
 
     /// <summary>
+    /// Kerf (decision 83103): the parameter as <see cref="ElCLib.InPeriod"/> brings it into [first, last], which is how a
+    /// B-spline is evaluated on a span given to it; never past the last knot, as rounding can leave it, since the span a
+    /// Locate then finds is the first's. A parameter already within isn't touched.
+    /// </summary>
+    internal static double Within(double parameter, double first, double last) =>
+        parameter < first || parameter > last ? Math.Min(last, global::Kerf.Engine.Geometry.ElCLib.InPeriod(parameter, first, last)) : parameter;
+
+    /// <summary>
     /// Kerf (decision 3168): true if the parameter lies outside the cached span's [start, end], which, the cache being
     /// valid for it, only an end span of a non-periodic B-spline or a Bezier asked for a parameter off its domain does
     /// (a periodic parameter is brought into the period, so it is never off).
