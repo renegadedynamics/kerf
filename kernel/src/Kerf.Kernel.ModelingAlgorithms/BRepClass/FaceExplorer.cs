@@ -34,6 +34,11 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     // length of 1e8, every ray to an edge up the surface does
     private const double TouchingAngle = 1e-7;
 
+    // Kerf (decision 89555): where OCCT's three points of each edge leave no half-line, three more of each are aimed at, up to four
+    // times, each time the golden section on; and no more than so many refused, so a face of thousands of edges isn't slow
+    private const double Golden = 0.6180339887498949;
+    private const int MorePasses = 4, MostMore = 300;
+
     private Face _face;
     private Explorer _wExplorer = new();
     private Explorer _eExplorer = new();
@@ -43,6 +48,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     private bool _useBndBox;
     private bool _raysLeft; // Kerf: see AvoidCorners
     private bool _raysUsedUp;
+    private int _pass, _refused;
     private Boundary? _boundary;
 
     private readonly IndexedMap<Shape, NCollection_List<Shape>> _mapVE =
@@ -135,6 +141,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
         _curEdgePar = Probing_Start;
         _raysLeft = false;
         _raysUsedUp = false;
+        (_pass, _refused) = (0, 0);
 
         return OtherSegment(p, out l, out par);
     }
@@ -295,7 +302,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             bound.Tolerance = Math.Max(Math.Min(onU * bound.ScaleU, onV * bound.ScaleV), 1e-12 * to);
         }
 
-        Corners(used, bound);
+        Corners(_face, used, bound);
         return bound;
     }
 
@@ -401,7 +408,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     // parameter and up to 600 steps added one by one, whose rounding can leave the last short of the curve's end. On a
     // cylinder of radius 17 km cut aslant the 8 roundings it was short by were 2e-6 of length, and a ray that crossed the
     // cut's edge there went on to the next edge as if the point were inside
-    private static void Corners(List<Used> used, Boundary bound)
+    private static void Corners(Face face, List<Used> used, Boundary bound)
     {
         var ends = new List<End>(2 * used.Count);
         List<Corner> corners = bound.Corners;
@@ -416,17 +423,33 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             Add(head, first, 1);
             Add(tail, last, -1);
 
-            // A spline's knots where it need not be smooth: the intersector samples it across them, and a ray by a kink can
-            // meet both sides or neither
             if (basis is BSplineCurve2D spline)
             {
-                for (int i = 1; i <= spline.KnotCount; i++)
+                Kinks(spline, first, last);
+            }
+
+            // A spline's knots where it turns sharply: the intersector samples it across them, and a ray by a kink can meet both
+            // sides or neither. One of full multiplicity may; at any other the tangent is one, and turns only where the speed
+            // is nothing, as where a control point is repeated: under a thousandth of the mean speed of the span on one side
+            void Kinks(BSplineCurve2D curve, double from, double to)
+            {
+                double period = curve.IsPeriodic ? curve.LastParameter - curve.FirstParameter : 0;
+                double shift = period > 0 ? period * Math.Floor((from - curve.FirstParameter) / period) : 0;
+                for (; ; shift += period)
                 {
-                    double knot = spline.Knot(i);
-                    if (knot > first && knot < last && spline.Multiplicity(i) >= spline.Degree)
+                    for (int i = 1; i <= curve.KnotCount; i++)
                     {
-                        End kink = At(default, knot, 1);
-                        corners.Add(new Corner(null, kink.Point, kink.MarginU, kink.MarginV));
+                        double knot = curve.Knot(i) + shift;
+                        if (knot > from && knot < to && (curve.Multiplicity(i) >= curve.Degree || Stops(curve, i, shift)))
+                        {
+                            End kink = At(default, knot, 1);
+                            corners.Add(new Corner(null, kink.Point, kink.MarginU, kink.MarginV));
+                        }
+                    }
+
+                    if (!(period > 0) || curve.LastParameter + shift >= to)
+                    {
+                        return;
                     }
                 }
             }
@@ -483,7 +506,26 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
         }
 
         // One corner for the ends at a vertex near one another: within a hundredth of the ends' extent, or a hundred times
-        // the nearest two's distance. The others are a seam's or a pole's, whole periods apart
+        // the nearest two's distance, but not half a turn of the surface. The others are a seam's or a pole's, whole periods apart
+        (double U, double V)? round = null;
+        bool IsRoundApart(Point2D a, Point2D b)
+        {
+            double u = Math.Abs(a.X - b.X), v = Math.Abs(a.Y - b.Y);
+            if (u <= bound.NearU && v <= bound.NearV)
+            {
+                return false;
+            }
+
+            if (round is null)
+            {
+                var surface = new FaceSurfaceAdaptor(face, false);
+                round = (bound.ScaleU * (surface.IsUPeriodic ? surface.UPeriod() : surface.IsUClosed ? surface.LastUParameter() - surface.FirstUParameter() : double.PositiveInfinity),
+                         bound.ScaleV * (surface.IsVPeriodic ? surface.VPeriod() : surface.IsVClosed ? surface.LastVParameter() - surface.FirstVParameter() : double.PositiveInfinity));
+            }
+
+            return u >= 0.5 * round.Value.U || v >= 0.5 * round.Value.V;
+        }
+
         var taken = new bool[ends.Count];
         var cluster = new List<int>();
         for (int i = 0; i < ends.Count; i++)
@@ -508,7 +550,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                 for (int j = next[cluster[c]]; j != cluster[c]; j = next[j])
                 {
                     if (!taken[j]
-                        && (ends[j].Point.DistanceTo(from) <= 100 * nearest
+                        && ((ends[j].Point.DistanceTo(from) <= 100 * nearest && !IsRoundApart(ends[j].Point, from))
                             || (Math.Abs(ends[j].Point.X - from.X) <= 0.01 * (u1 - u0) && Math.Abs(ends[j].Point.Y - from.Y) <= 0.01 * (v1 - v0))))
                     {
                         taken[j] = true;
@@ -519,6 +561,25 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
 
             corners.Add(Joined(ends, cluster));
         }
+    }
+
+    // Whether a curve's speed at a knot is under a thousandth of its mean speed over the span before or after it
+    private static bool Stops(BSplineCurve2D curve, int i, double shift)
+    {
+        double knot = curve.Knot(i) + shift;
+        curve.D1(knot, out Point2D at, out Vector2D speed);
+        double period = curve.IsPeriodic ? curve.LastParameter - curve.FirstParameter : 0, most = 0;
+        double before = i > 1 ? curve.Knot(i - 1) + shift : period > 0 ? curve.Knot(curve.KnotCount - 1) + shift - period : knot;
+        double after = i < curve.KnotCount ? curve.Knot(i + 1) + shift : period > 0 ? curve.Knot(2) + shift + period : knot;
+        foreach (double other in (ReadOnlySpan<double>)[before, after])
+        {
+            if (other != knot)
+            {
+                most = Math.Max(most, curve.Evaluate(other).DistanceTo(at) / Math.Abs(other - knot));
+            }
+        }
+
+        return speed.Magnitude <= 1e-3 * most;
     }
 
     // The ends of a cluster as one corner, with the points where two of them cross before their ends
@@ -558,13 +619,28 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     /// <summary>Another half-line from <paramref name="p"/> (see <see cref="Segment"/>): each call gives another one.</summary>
     public bool OtherSegment(in Point2D p, out Line2D l, out double par)
     {
-        if (NextSegment(p, out l, out par))
+        while (!NextSegment(p, out l, out par))
         {
-            return true;
+            if (!AvoidCorners || !_raysLeft || _pass == MorePasses || _refused >= MostMore)
+            {
+                _raysUsedUp = true;
+                return false;
+            }
+
+            _pass++;
+            _curEdgeInd = 1;
+            _curEdgePar = Probing_Start;
         }
 
-        _raysUsedUp = true;
-        return false;
+        return true;
+    }
+
+    // On to the edge's next point, the last having given no half-line, for whatever reason
+    private void Refuse()
+    {
+        _raysLeft = true;
+        _refused += _pass == 0 ? 0 : 1;
+        _curEdgePar = StepLimit.Moved(_curEdgePar, _curEdgePar + Probing_Step);
     }
 
     private bool NextSegment(in Point2D p, out Line2D l, out double par)
@@ -617,9 +693,10 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                         lPar = fPar + 1.0;
                     }
 
-                    for (; _curEdgePar < Probing_End; _curEdgePar = StepLimit.Moved(_curEdgePar, _curEdgePar + Probing_Step))
+                    for (; _curEdgePar < Probing_End && _refused < MostMore; Refuse())
                     {
-                        paramIn = _curEdgePar * fPar + (1.0 - _curEdgePar) * lPar;
+                        double part = _pass == 0 ? _curEdgePar : (_curEdgePar + _pass * Golden) % 1;
+                        paramIn = part * fPar + (1.0 - part) * lPar;
 
                         c2d.D1(paramIn, out pOnC, out Vector2D tanVec);
                         par = pOnC.DistanceSquaredTo(p);
@@ -706,7 +783,6 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
 
                                     if (AvoidCorners && (Math.Abs(sinA) <= TouchingAngle || PassesCorner(l, Math.Sqrt(par))))
                                     {
-                                        _raysLeft = true;
                                         continue;
                                     }
 

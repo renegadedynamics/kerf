@@ -730,4 +730,194 @@ public class FootSideTests
         Edge edge = new Kerf.Engine.Construction.Api.MakeEdge(new Point3D(0, at.Y, 0), new Point3D(0, at.Y, 4)).Edge();
         Assert.Equal(0, edge.Distance(plane).Value.Value);
     }
+
+    // A face of the plane whose boundary is one closed edge over the pcurve's range
+    private static Face OneEdge(Curve2D curve, double first, double last)
+    {
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, OnKind("plane", 100), 1e-7);
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        Point2D at = curve.Evaluate(first);
+        Vertex v = new();
+        builder.MakeVertex(ref v, new Point3D(at.X, at.Y, 0), 1e-6);
+        Edge edge = new();
+        builder.MakeEdge(ref edge);
+        builder.UpdateEdge(edge, curve, face, 1e-6);
+        builder.Range(edge, first, last);
+        builder.Add(edge, v.Oriented(Orientation.Forward));
+        builder.Add(edge, v.Oriented(Orientation.Reversed));
+        Kerf.Engine.Construction.Library.BrepLibrary.BuildCurve3d(edge);
+        builder.Add(wire, edge);
+        wire.Closed(true);
+        builder.Add(face, wire);
+        return face;
+    }
+
+    private static Point2D[] Star(int seed, int count)
+    {
+        var random = new Random(seed * 3 + 1);
+        return [.. Enumerable.Range(0, count).Select(i =>
+        {
+            double angle = 2 * Math.PI * (i + 0.6 * random.NextDouble()) / count, radius = 12 + 38 * random.NextDouble();
+            return new Point2D(radius * Math.Cos(angle), radius * Math.Sin(angle));
+        })];
+    }
+
+    // Points past each corner on the lines from where OCCT aims on the edge, on them or a little off, told by a polygon of the curve
+    private static void ToldPastCorners(BSplineCurve2D curve, double first, double last, Point2D[] corners, int seed)
+    {
+        Face face = OneEdge(curve, first, last);
+        const int N = 4000;
+        (double X, double Y)[] outline = [.. Enumerable.Range(0, N).Select(i => curve.Evaluate(first + (last - first) * i / N)).Select(p => (p.X, p.Y))];
+        var random = new Random(seed);
+        foreach (Point2D corner in corners)
+        {
+            foreach (double part in new[] { 0.123, 0.3341, 0.5452 })
+            {
+                foreach (double off in new[] { 0, 1e-14, 1e-13, -1e-12, -1e-11, 1e-10, 1e-9, -1e-8 })
+                {
+                    Vector2D along = new(curve.Evaluate(part * first + (1 - part) * last), corner);
+                    if (along.Magnitude < 0.1)
+                    {
+                        continue;
+                    }
+
+                    along /= along.Magnitude;
+                    double far = 0.3 + 15 * random.NextDouble();
+                    double x = corner.X + along.X * far - along.Y * off, y = corner.Y + along.Y * far + along.X * off;
+                    if (ToOutline(outline, x, y) > 0.2)
+                    {
+                        Assert.True((InOutline(outline, x, y) ? Containment.In : Containment.Out) == Side(face, x, y), $"seed {seed} ({x:R}, {y:R}) is told {Side(face, x, y)}");
+                    }
+                }
+            }
+        }
+    }
+
+    // Round 2's finding 1: a control point repeated degree times at simple knots is a corner where the curve stops, not a knot of
+    // full multiplicity
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void ARepeatedControlPointIsACorner(int degree)
+    {
+        for (int seed = 0; seed < 8; seed++)
+        {
+            Point2D[] corners = Star(seed, 8);
+            Point2D[] poles = [corners[0], .. corners.Skip(1).SelectMany(c => Enumerable.Repeat(c, degree)), corners[0]];
+            int spans = poles.Length - degree;
+            double[] knots = [.. Enumerable.Range(0, spans + 1).Select(i => -3.3 + 0.7 * i)];
+            int[] multiplicities = [.. knots.Select((_, i) => i == 0 || i == spans ? degree + 1 : 1)];
+            ToldPastCorners(new BSplineCurve2D(poles, knots, multiplicities, degree), knots[0], knots[^1], corners, seed);
+        }
+    }
+
+    // The same finding: the corners of a periodic spline whose edge starts part way round are a period on from its knots
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.37)]
+    [InlineData(-1.63)]
+    public void APeriodicSplinesCornersAreFoundRoundItsStart(double start)
+    {
+        for (int seed = 0; seed < 40; seed++)
+        {
+            Point2D[] corners = Star(seed, 8);
+            Point2D[] poles = [.. corners.SelectMany((c, i) => new[] { c, new Point2D((c.X + corners[(i + 1) % 8].X) / 2, (c.Y + corners[(i + 1) % 8].Y) / 2) })];
+            double[] knots = [.. Enumerable.Range(0, 9).Select(i => (double)i)];
+            ToldPastCorners(new BSplineCurve2D(poles, knots, [.. knots.Select(_ => 2)], 2, true), 8 * start, 8 * start + 8, corners, seed);
+        }
+    }
+
+    // Finding 2: a band right round a cylinder with no seam has a vertex on each edge whose two ends are a turn apart. They are not
+    // one corner, as wide as the face, which refused every ray
+    [Fact]
+    public void ABandWithoutASeamIsTold()
+    {
+        Surface surface = OnKind("cylinder", 100);
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, surface, 1e-7);
+        foreach (var (v, way) in new[] { (10.0, 1), (90.0, -1) })
+        {
+            Wire wire = new();
+            builder.MakeWire(ref wire);
+            Vertex vertex = new();
+            builder.MakeVertex(ref vertex, surface.Evaluate(0, v), 1e-7);
+            Edge edge = new();
+            builder.MakeEdge(ref edge);
+            builder.UpdateEdge(edge, new LineCurve2D(new Point2D(way > 0 ? 0 : 2 * Math.PI, v), new Direction2D(way, 0)), face, 1e-7);
+            builder.Range(edge, 0, 2 * Math.PI);
+            builder.Add(edge, vertex.Oriented(Orientation.Forward));
+            builder.Add(edge, vertex.Oriented(Orientation.Reversed));
+            Kerf.Engine.Construction.Library.BrepLibrary.BuildCurve3d(edge);
+            builder.Add(wire, edge);
+            wire.Closed(true);
+            builder.Add(face, wire);
+        }
+
+        for (int i = 0; i < 50; i++)
+        {
+            double u = 0.1257 * i + 0.01;
+            Result<DistanceResult> d = face.Distance(Vertex.VertexAt(new Point3D(31 * Math.Cos(u), 31 * Math.Sin(u), 50)));
+            Assert.Empty(d.Diagnostics);
+            Assert.Equal(1, d.Value.Value, 1e-9);
+        }
+    }
+
+    // Finding 2 also: OCCT's three points of a uniform polyline of 10,000 spans are its own corners, so every ray to them is
+    // refused; the points aimed at after them tell the side
+    [Fact]
+    public void WhereItsThreePointsAreCornersAnEdgeIsAimedAtElsewhere()
+    {
+        const int N = 10000;
+        Point2D At(int i) => new(50 * Math.Cos(2 * Math.PI * (i % N) / N), 40 * Math.Sin(2 * Math.PI * (i % N) / N));
+        double[] knots = [.. Enumerable.Range(0, N + 1).Select(i => (double)i)];
+        Face face = OneEdge(new BSplineCurve2D([.. Enumerable.Range(0, N + 1).Select(At)], knots, [.. knots.Select((_, i) => i is 0 or N ? 2 : 1)], 1), 0, N);
+        foreach (var (x, y) in new[] { (0.0, 0.0), (3.0, 7.0), (-30.0, 11.0), (12.5, -33.0), (48.0, 35.0), (-60.0, 1.0) })
+        {
+            Assert.Equal(x * x / 2500 + y * y / 1600 < 1 ? Containment.In : Containment.Out, Side(face, x, y));
+        }
+    }
+
+    // Finding 3: pcurves run over so great a range that no point of them is aimed at (the speed under 1e-9). The face was taken for
+    // one without edges, all inside; now its side isn't told, and a distance outside it is warned of
+    [Fact]
+    public void AFaceNoPointOfWhichIsAimedAtIsNotAllInside()
+    {
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, OnKind("plane", 100), 1e-7);
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        Point2D[] corners = [new(0, 0), new(100, 0), new(100, 100), new(0, 100)];
+        Vertex[] vertices = [.. corners.Select(c =>
+        {
+            Vertex v = new();
+            builder.MakeVertex(ref v, new Point3D(c.X, c.Y, 0), 1e-7);
+            return v;
+        })];
+        for (int i = 0; i < 4; i++)
+        {
+            Edge edge = new();
+            builder.MakeEdge(ref edge);
+            builder.UpdateEdge(edge, new BSplineCurve2D([corners[i], corners[(i + 1) % 4]], [0, 1e12], [2, 2], 1), face, 1e-7);
+            builder.Range(edge, 0, 1e12);
+            builder.Add(edge, vertices[i].Oriented(Orientation.Forward));
+            builder.Add(edge, vertices[(i + 1) % 4].Oriented(Orientation.Reversed));
+            Kerf.Engine.Construction.Library.BrepLibrary.BuildCurve3d(edge);
+            builder.Add(wire, edge);
+        }
+
+        wire.Closed(true);
+        builder.Add(face, wire);
+        FaceClassifier classifier = FootSide.Classifier();
+        classifier.Perform(face, new Point2D(130, 50), FootSide.Tolerance(face));
+        Assert.Equal(Containment.On, classifier.State());
+        Assert.True(classifier.IsUndecided);
+        Result<DistanceResult> d = face.Distance(Vertex.VertexAt(new Point3D(130, 50, 0.1)));
+        Assert.True(!d.Diagnostics.IsEmpty || Math.Abs(d.Value.Value - Math.Sqrt(900.01)) <= d.Value.Uncertainty);
+    }
 }
