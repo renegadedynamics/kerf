@@ -1162,7 +1162,7 @@ public static class FilletOperations
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                 ?? FilletLimits.RolledChordsProblem(made, angled, "The chamfer's result")
                 ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)
-                ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths");
+                ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths", flatFacesOnly: true);
 
             // ChFi3d said it was done but what it made is broken, or failed a check, on a straight edge between a plane and a cylinder
             // along it (with the wall as the edge's first face, the knife edge's chamfer was "Bad orientation of subshape" where with

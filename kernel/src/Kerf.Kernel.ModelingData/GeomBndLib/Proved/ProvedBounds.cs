@@ -454,6 +454,11 @@ internal static class ProvedBounds
                 {
                     continue;
                 }
+                // A curve of thousands of spans stops when asked (decision 89402)
+                if ((items.Count & 63) == 63)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
                 double f0 = (s0 - pa) / (pb - pa), f1 = (s1 - pa) / (pb - pa);
                 BernsteinPatch patch = piece.Patch.RestrictU(f0, f1);
                 BernsteinPatch companion = piece.Companion.RestrictU(f0, f1);

@@ -158,28 +158,142 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// A failure if <paramref name="made"/>'s volume differs from <paramref name="solid"/>'s by more than the points within each
-    /// edge's reach of it can hold (a tube of that radius along it, and a ball's worth at its ends); null if not, or if there's no
+    /// edge's reach of it can hold (a tube of that radius along it, and a ball's worth at its ends), or the wrong way: a loss
+    /// is held to the tubes of the edges that aren't concave, a gain to those that aren't convex; null if not, or if there's no
     /// volume to compare: an open shell, or a volume that couldn't be confirmed. One edge whose reach is unbounded (its faces
     /// folded shut) skips the whole check: what changes near it can't be bounded, and leaving it out of the sum would refuse right
-    /// results, not let wrong ones through.
+    /// results, not let wrong ones through. With <paramref name="flatFacesOnly"/> (a chamfer) an edge has a way only where
+    /// both its faces are planes: a chamfer's cut is straight from face to face, and between faces that curve away from it
+    /// it takes material on a concave edge and adds it on a convex one.
     /// </summary>
-    internal static Diagnostic? VolumeChangeProblem(Shape solid, Shape made, IReadOnlyList<(Edge Edge, double Reach)> reaches, string what, string size)
+    internal static Diagnostic? VolumeChangeProblem(Shape solid, Shape made, IReadOnlyList<(Edge Edge, double Reach)> reaches, string what, string size,
+                                                    bool flatFacesOnly = false)
     {
         if (solid.AllSolids().Length == 0 || made.AllSolids().Length == 0)
         {
             return null;
         }
-        double most = 0;
+        // Which way the volume may go (decision 89404): rounding a convex edge only takes material, a concave edge's only
+        // adds it, so each edge's tube bounds the loss or the gain, not both. An edge whose bend isn't one way at every
+        // point asked bounds both, as before; and so does a chamfer's edge unless both its faces are planes: the ball of a
+        // round lies wholly on one side of both faces however they curve, but a chamfer's straight cut doesn't (two
+        // cylinders of radius 10 fused with their axes 2 apart: a chamfer of 2 on the concave crease takes 2.67)
+        double mostLost = 0, mostGained = 0;
+        Neighbours? neighbours = null;
         foreach ((Edge edge, double reach) in reaches)
         {
             if (!double.IsFinite(reach))
             {
                 return null;
             }
-            most += Math.PI * reach * reach * MeasureOperations.IntegrateLengthOrThrow(edge) + 4.0 / 3.0 * Math.PI * reach * reach * reach;
+            double tube = Math.PI * reach * reach * MeasureOperations.IntegrateLengthOrThrow(edge) + 4.0 / 3.0 * Math.PI * reach * reach * reach;
+            neighbours ??= new Neighbours(solid);
+            int bend = flatFacesOnly && !BetweenPlanes(neighbours, edge) ? 0 : Turn(neighbours, edge);
+            if (bend <= 0)
+            {
+                mostLost += tube;
+            }
+            if (bend >= 0)
+            {
+                mostGained += tube;
+            }
         }
         // The comparison every local operation's check shares (decision 3139)
-        return ResultVolumes.ChangeProblem(solid, made, most, what, $"{size} on these edges");
+        return ResultVolumes.ChangeProblem(solid, made, mostLost, mostGained, what, $"{size} on these edges");
+    }
+
+    // An edge's faces closer to flat than this (the sine of the angle the surface turns by across the edge) have no bend
+    // to speak of
+    private const double NoBend = 1e-3;
+
+    // An edge that would be asked for its bend at more points than this isn't read: it bounds both ways
+    private const int MostPointsRead = 4096;
+
+    // True if the edge lies between two faces and both are planes
+    private static bool BetweenPlanes(Neighbours neighbours, Edge edge)
+    {
+        IReadOnlyList<Face> faces = neighbours.Faces(edge);
+        return faces.Count == 2 && !faces[0].IsSame(faces[1])
+            && new FaceSurfaceAdaptor(faces[0]).GetType() == SurfaceKind.Plane && new FaceSurfaceAdaptor(faces[1]).GetType() == SurfaceKind.Plane;
+    }
+
+    /// <summary>Which way an edge between two faces bends: 1 concave at every point asked (a round on it adds material),
+    /// −1 convex at every one (it takes material), 0 otherwise: the bend changes along it, is under <see cref="NoBend"/>
+    /// somewhere, or the edge isn't between two faces. It is asked at four points or more on every CN interval of the
+    /// edge's curve, sixteen or more in all, and four for every such interval of its two faces' surfaces, so that a bend
+    /// that changes and changes back between the five points of <see cref="Openings"/> is less likely to be passed over.
+    /// The CN intervals are the adaptor's: a spline's spans, but one interval for the whole of a spline with four
+    /// continuous derivatives or more at its knots (degree 5 and up with simple knots), however many spans it has.
+    /// Sampling, not a proof: but a misreading can only narrow a bound (a right result refused, aloud), and 0 is always
+    /// the safe answer (the edge then bounds both ways, as before decision 89404).</summary>
+    internal static int Turn(Neighbours neighbours, Edge edge)
+    {
+        IReadOnlyList<Face> faces = neighbours.Faces(edge);
+        if (faces.Count != 2 || faces[0].IsSame(faces[1]) || Tool.Degenerated(edge))
+        {
+            return 0;
+        }
+        Tool.Range(edge, out double first, out double last);
+        Curve2D? c1 = Tool.CurveOnSurface(edge, faces[0], out _, out _);
+        Curve2D? c2 = Tool.CurveOnSurface(edge, faces[1], out _, out _);
+        if (c1 is null || c2 is null || !(last > first))
+        {
+            return 0;
+        }
+        var s1 = new FaceSurfaceAdaptor(faces[0]);
+        var s2 = new FaceSurfaceAdaptor(faces[1]);
+        var curve = new EdgeCurveAdaptor(edge);
+        int spans = curve.GetType() == CurveKind.BSplineCurve ? Math.Max(1, curve.NbIntervals(Continuity.CN)) : 1;
+        // The spans of the faces' surfaces the edge may cross, beyond one each way
+        int across = s1.NbUIntervals(Continuity.CN) + s1.NbVIntervals(Continuity.CN) + s2.NbUIntervals(Continuity.CN) + s2.NbVIntervals(Continuity.CN) - 4;
+        int points = Math.Max(16, 4 * (1 + Math.Max(0, across)));
+        if (points > MostPointsRead || 4 * spans > MostPointsRead)
+        {
+            return 0;
+        }
+        var bounds = new global::Kerf.Engine.NCollection_Array1<double>(1, spans + 1);
+        if (spans > 1)
+        {
+            curve.Intervals(bounds, Continuity.CN);
+        }
+        else
+        {
+            bounds[1] = first;
+            bounds[2] = last;
+        }
+        int each = Math.Max(4, (points + spans - 1) / spans);
+
+        // Into the first face, square to the edge: the edge as the face holds it runs with the face on its left (IsConcave)
+        bool reversed = neighbours.Oriented(faces[0], edge).Orientation == Orientation.Reversed;
+        int bend = 0;
+        for (int span = 1; span <= spans; span++)
+        {
+            double from = Math.Max(first, bounds[span]), to = Math.Min(last, bounds[span + 1]);
+            if (!(to > from))
+            {
+                continue;
+            }
+            for (int i = 0; i < each; i++)
+            {
+                double t = from + (to - from) * (i + 0.5) / each;
+                curve.D1(t, out _, out Vector3D tangent);
+                Vector3D n1 = OutwardAt(faces[0], c1, s1, t), n2 = OutwardAt(faces[1], c2, s2, t);
+                Vector3D inward = n1.Cross(reversed ? tangent.Reversed() : tangent);
+                double size = inward.Magnitude * n2.Magnitude;
+                if (!(size > 0))
+                {
+                    return 0;
+                }
+                double sine = inward.Dot(n2) / size;
+                int here = sine > NoBend ? 1 : sine < -NoBend ? -1 : 0;
+                if (here == 0 || (bend != 0 && here != bend))
+                {
+                    return 0;
+                }
+                bend = here;
+            }
+        }
+        return bend;
     }
 
     // The cosines of the angle between an edge's faces' outward normals at five points along it (−1 folded shut, 1 flat); none

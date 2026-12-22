@@ -527,6 +527,9 @@ internal static partial class BrepTools
         // Refined to a few units in the last place of the surface's parameters, not the default ε (Confusion), so a pcurve
         // that touches a bound isn't read past it by the search's slack (decision 2685)
         var budget = new global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBudget(Epsilon: 4 * (Math.BitIncrement(scale) - scale));
+        // Kerf (decision 89402): a face's box asks every pcurve of the face, and a pcurve of thousands of spans takes a
+        // tenth of a second: a Boolean's classifying of such faces stops when asked, between two of them
+        Cancellation.ThrowIfRequested();
         while (c is TrimmedCurve2D trimmed)
         {
             c = trimmed.BasisCurve;

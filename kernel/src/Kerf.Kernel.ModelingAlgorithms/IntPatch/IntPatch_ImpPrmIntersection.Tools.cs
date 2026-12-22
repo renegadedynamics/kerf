@@ -1698,6 +1698,10 @@ internal partial class ImpPrmIntersection
             // analyze other points
             for (int k = findex; k <= lindex; k++)
             {
+                if ((k & 0xFFF) == 0)
+                {
+                    Cancellation.ThrowIfRequested(); // Kerf: a long line stops when asked (decision 89402)
+                }
                 if (k == findex)
                 {
                     prePoint = ssLine.Value(k);
