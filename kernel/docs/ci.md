@@ -1,21 +1,48 @@
 # Continuous integration
 
-`.github/workflows/ci.yml` (unit 19B, decisions 2587 to 2591) runs on every pull request to `main` and every push to
-`main`, on GitHub's hosted runners: Windows x64 (`windows-latest`), Linux x64 (`ubuntu-latest`) and macOS arm64
-(`macos-latest`). A newer push to a pull request cancels its older run; runs on `main` each finish.
+Two workflows, on GitHub's hosted runners: `.github/workflows/ci.yml` on every pull request to `main` and every merge to
+it, on Windows x64 and Linux x64; and `.github/workflows/release-platforms.yml`, run by hand for a release, for what is too
+costly to run each time, macOS arm64 above all. (Unit 19B, decisions 2587 to 2591; decision 2587 ran all of it, on all
+three, every time.)
+
+## Usage
+
+The runners are shared and free to a public repository, so a change to either workflow keeps to these rules:
+
+- a newer push cancels the older run, on `main` too;
+- the full tests run only on pull requests and `main`; a push to any other branch runs nothing;
+- macOS runs only for a release, never on a push;
+- changes to documentation alone (Markdown, and pictures under `docs/`) run nothing, except to the `diagnostics.md` pages,
+  which tests read; NuGet packages and OCCT's files are cached; every job has a time limit.
+
+A push to a pull request now starts 6 jobs, where it started 27, 3 of them on macOS; a merge to `main` starts 1, where it
+started 27. Push a pull request when it is ready, not for each commit.
+
+## For a release
+
+`release-platforms.yml` runs only when someone starts it. Nothing on `main` or a pull request shows a fault on macOS or in
+the packages, so a release isn't ready until it has passed:
+
+1. For a large release, run it once when the last of its work is in, so that there is time to mend what it finds.
+2. When the release's branch is final, run it on that branch: Actions, "Release platforms", "Run workflow", choosing the
+   branch; or `gh workflow run release-platforms.yml --ref release/<version>-prep`.
+3. If it fails, mend the branch and run it again. Read Linux's drift report too: it warns and doesn't fail.
+4. Pack, publish and tag the commit it passed on, and name the run in the release's decision ("*version* prepared").
+
+GitHub offers a workflow to run by hand only once its file is on `main`.
 
 ## What it checks
 
-| Job | Platform | What |
-|---|---|---|
-| Build | Windows, Linux | `dotnet build Kerf.slnx -c Release`, warnings as errors |
-| *suite* (windows) | Windows | every suite, a job each, whole: Foundation, ModelingData, ModelingAlgorithms, DataExchange, DrawLite, Oracle, PublicApi, Reliability, Kerf.Modeling, Kerf.Sketching |
-| *suite* (linux) | Linux | Foundation, ModelingData, PublicApi, Reliability, Kerf.Modeling and Kerf.Sketching, less the tests listed below |
-| *suite* (linux, report) | Linux | ModelingAlgorithms, DataExchange, DrawLite and Oracle, as a report (below): the job fails only if the suite doesn't build or run |
-| Build and suites (macos) | macOS | `Kerf.slnx` built, then Kerf.Sketching, Foundation, ModelingData, PublicApi and Reliability, less the tests listed below |
-| Kerf.Modeling (macos) | macOS | Kerf.Modeling, less the tests listed below |
-| Pack (windows) | Windows | `kernel/tools/pack-nuget.ps1`, whole: the six packages packed and read back, and its smoke test in each of its six builds, Kerf.Sketching's solved bits alike in all |
-| Packages (linux, macos) | Linux, macOS | `.github/scripts/package-smoke.ps1`: the packages packed on Windows restored into a project of their own and its smoke test run, built for no runtime (the packages' IL byte for byte) and published ReadyToRun for `linux-x64` or `osx-arm64`; the bits Kerf.Sketching solved must be Windows' |
+| Workflow | Job | Platform | What |
+|---|---|---|---|
+| CI | Build and short suites (linux) | Linux | `Kerf.slnx` built in Release, warnings as errors; then Kerf.Sketching, Foundation, Reliability, PublicApi and ModelingData, less the tests listed below. The only job a merge to `main` runs |
+| CI | Kerf.Modeling (linux) | Linux | Kerf.Modeling, less the tests listed below |
+| CI | *four jobs* (windows) | Windows | `Kerf.slnx` built, and every suite, whole: the six short ones in a job; DataExchange and DrawLite in one; ModelingAlgorithms; Kerf.Modeling |
+| Release platforms | *suite* (linux, report) | Linux | ModelingAlgorithms, DataExchange, DrawLite and Oracle, as a report (below): the job fails only if the suite doesn't build or run |
+| Release platforms | Build and suites (macos) | macOS | `Kerf.slnx` built, then Kerf.Sketching, Foundation, ModelingData, PublicApi and Reliability, less the tests listed below |
+| Release platforms | Kerf.Modeling (macos) | macOS | Kerf.Modeling, less the tests listed below |
+| Release platforms | Pack (windows) | Windows | `kernel/tools/pack-nuget.ps1`, whole: the six packages packed and read back, and its smoke test in each of its six builds, Kerf.Sketching's solved bits alike in all |
+| Release platforms | Packages (linux, macos) | Linux, macOS | `.github/scripts/package-smoke.ps1`: the packages packed on Windows restored into a project of their own and its smoke test run, built for no runtime (the packages' IL byte for byte) and published ReadyToRun for `linux-x64` or `osx-arm64`; the bits Kerf.Sketching solved must be Windows' |
 
 Windows is the reference: its jobs are the merge gate's suites (`dotnet test Kerf.slnx -c Release`, without
 `KERF_CORPUS_FULL`), on a clean checkout. The suites run in Release, as the gate does.
@@ -58,7 +85,7 @@ TODOs of their own for Linux and for Windows, as native OCCT's results differ be
 fifth: `DrawCaseProcessTests.A_cycle_that_holds_on_to_what_it_made_fails`, a check of memory growth, once. That wasn't
 the platform's arithmetic but the heap reading, which failed the same way on Windows too; see below.) On macOS they don't
 run, for want of runners. The tests below are left out of the suites that otherwise pass off Windows, by name, in
-`ci.yml`'s `LINUX_FILTER` and `MACOS_FILTER`:
+`ci.yml`'s `LINUX_FILTER` and `release-platforms.yml`'s `MACOS_FILTER`:
 
 | Test | Linux | macOS | Why |
 |---|---|---|---|
@@ -104,14 +131,7 @@ exactly at their limit, so they matter little in practice, but they are recorded
 
 ## Time and runners
 
-A run takes about 20 minutes (20 on 16 November 2026, from the first job's start to the last's end). On Windows the
-longest jobs bound it: ModelingAlgorithms and Kerf.Modeling, about 16 minutes each with the build; on macOS,
-Kerf.Modeling, about 15. macOS arm64 runners are scarce: a free account has 5 at a time, and jobs have waited 30
-minutes for one and been cancelled ("not acquired"), so macOS has two jobs of suites and one of packages, not one a
-suite. Actions minutes are free for a public repository.
-
-## Changing it
-
-`kernel/tools/merge/choose-suites.pl` runs no suite for a change under `.github/`: GitHub runs it on the pull request.
-A test that starts to fail off Windows for a reason of the platform's arithmetic goes in the filters and the table
-above, with its reason; anything else off Windows is a finding to report.
+The longest jobs are Windows' ModelingAlgorithms and Kerf.Modeling: about 16 minutes each with the build on 16 November
+2026, and more now, as the suites have grown (not yet timed on the runners). A job is stopped at 45 to 90 minutes. macOS
+arm64 runners are scarce: a free account has 5 at a time, and jobs have waited 30 minutes for one and been cancelled ("not
+acquired"), so macOS has two jobs of suites and one of packages, not one a suite.
