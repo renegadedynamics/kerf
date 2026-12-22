@@ -373,13 +373,14 @@ internal partial class FaceFace
         Tolerances(_hs1, _hs2, ref tolTang);
 
         {
-            double uvMaxStep = PatchIntersection.DefineUVMaxStep(_hs1, dom1, _hs2, dom2);
+            double uvMaxStep = PatchIntersection.DefineUVMaxStep(_hs1, dom1, _hs2, dom2, out double beforeCylinderCap);
             double deflection = 0.1;
             if (type1 == SurfaceKind.BSplineSurface && type2 == SurfaceKind.BSplineSurface)
             {
                 deflection /= 10.0;
             }
             _intersector.SetTolerances(tolArc, tolTang, uvMaxStep, deflection);
+            _intersector.SetStepBeforeCylinderCap(beforeCylinderCap); // Kerf (decision 89401)
         }
 
         if ((type1 != SurfaceKind.BSplineSurface) && (type1 != SurfaceKind.BezierSurface)

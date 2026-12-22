@@ -359,6 +359,172 @@ public class IntPatch_IntersectionTests
         Assert.Equal(0.001, PatchIntersection.DefineUVMaxStep(aWide, new TopolTool(aWide), aLong, new TopolTool(aLong)));
     }
 
+    // Lane RH1 (decision 89401): the shortened step holds along the parameter the face is long in, and the other keeps
+    // the step it had before. LongPatch is long along U and 1 across V.
+    [Fact]
+    public void StepsOnCylinder_holds_each_parameter_by_the_isolines_along_it()
+    {
+        SurfaceAdaptor aLong = LongPatch(1000, 2.5), aShort = LongPatch(100, 2.5);
+        (double aU, double aV) = PatchIntersection.StepsOnCylinder(aLong, 3, 0.001);
+        Assert.Equal(0.05 * 3 / 1000, aU, 1e-15);
+        Assert.Equal(0.001, aV);
+        Assert.Equal((0.001, 0.001), PatchIntersection.StepsOnCylinder(aShort, 3, 0.001));
+        // Long both ways: both held; the smaller of the two is the one step of decision 2653
+        (aU, aV) = PatchIntersection.StepsOnCylinder(aLong, 3e-4, 0.001);
+        Assert.Equal(0.05 * 3e-4 / 1000, aU, 1e-18);
+        Assert.Equal(0.05 * 3e-4 / 1, aV, 1e-18);
+
+        var aCyl = new SurfaceAdaptor(new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), 3),
+                                      0, 2 * M_PI, -10, 1010);
+        Assert.Equal(0.05 * 3 / 1000, PatchIntersection.DefineUVMaxStep(aCyl, new TopolTool(aCyl), aLong, new TopolTool(aLong), out double aBefore), 1e-15);
+        Assert.Equal(0.001, aBefore);
+        Assert.Equal(0.001, PatchIntersection.DefineUVMaxStep(aCyl, new TopolTool(aCyl), aShort, new TopolTool(aShort), out aBefore));
+        Assert.Equal(0.0, aBefore);
+    }
+
+    // A flat strip theLength along U (x) and theWidth across V (y), in the plane z = 0
+    private static SurfaceAdaptor Strip(double theLength, double theWidth, Vector3D theAt)
+    {
+        var aPoles = new NCollection_Array2<Point3D>(1, 2, 1, 2);
+        aPoles[1, 1] = new Point3D(0, 0, 0) + theAt;
+        aPoles[2, 1] = new Point3D(theLength, 0, 0) + theAt;
+        aPoles[1, 2] = new Point3D(0, theWidth, 0) + theAt;
+        aPoles[2, 2] = new Point3D(theLength, theWidth, 0) + theAt;
+        var aKnots = new NCollection_Array1<double>(1, 2);
+        aKnots[1] = 0;
+        aKnots[2] = 1;
+        var aMults = new NCollection_Array1<int>(1, 2);
+        aMults[1] = 2;
+        aMults[2] = 2;
+        return new SurfaceAdaptor(new BSplineSurface(aPoles, aKnots, aKnots, aMults, aMults, 1, 1));
+    }
+
+    // The section of a cylinder of radius r standing on the strip, its axis 0.3 r inside the strip's far side: the
+    // lines' points, with the steps as IntTools_FaceFace gives them
+    private static (int Points, double Length, double LongestChord) AcrossTheStrip(double theScale, Vector3D theAt, bool theDirectional = true)
+    {
+        double r = 0.05 * theScale, aLength = 3000 * theScale, aWidth = 0.08 * theScale;
+        SurfaceAdaptor aStrip = Strip(aLength, aWidth, theAt);
+        var aCyl = new SurfaceAdaptor(new CylindricalSurface(new CoordinateSystem(new Point3D(aLength / 2, aWidth - 0.3 * r, 0) + theAt, new Direction3D(0, 0, 1)), r),
+                                      0, 2 * M_PI, -r, r);
+        var aD1 = new TopolTool(aCyl);
+        var aD2 = new TopolTool(aStrip);
+        var anInt = new PatchIntersection();
+        double aStep = PatchIntersection.DefineUVMaxStep(aCyl, aD1, aStrip, aD2, out double aBefore);
+        Assert.Equal(0.05 * r / aLength, aStep, 1e-15);
+        anInt.SetTolerances(Tol, Tol, aStep, 0.1);
+        if (theDirectional)
+        {
+            anInt.SetStepBeforeCylinderCap(aBefore);
+        }
+        anInt.Perform(aCyl, aD1, aStrip, aD2, Tol, Tol);
+        Assert.True(anInt.IsDone);
+        Assert.True(CheckWalkingLines(anInt, aCyl, aStrip, 1.0e-5 * Math.Max(1, theScale)) >= 1);
+        int aPoints = 0;
+        double aLen = 0, aChord = 0;
+        for (int i = 1; i <= anInt.LineCount; i++)
+        {
+            var aWL = (WLine)anInt.Line(i);
+            aPoints += aWL.NbPnts();
+            for (int k = 2; k <= aWL.NbPnts(); k++)
+            {
+                double d = aWL.Point(k - 1).Value().DistanceTo(aWL.Point(k).Value());
+                aLen += d;
+                aChord = Math.Max(aChord, d);
+            }
+        }
+        return (aPoints, aLen, aChord);
+    }
+
+    // Lane RH1, the cause of the rig's hang (decision 89401): a face long one way and short the other, walked against a
+    // small cylinder across its short way. With one step for both parameters the section, 0.19 long, took over a million
+    // points 6e-8 apart; with a step each way it takes a few thousand at most, and none further apart than 2653's
+    // twentieth of the radius. At 1e3 times the size, and away from the origin (a thousandth of the size is the next test).
+    [Theory]
+    [InlineData(1.0, 0, 0, 0)]
+    [InlineData(1e3, 0, 0, 0)]
+    [InlineData(1.0, 12345.0, -6789.0, 4321.0)]
+    [InlineData(1e3, 1.2e6, -3.4e6, 5.6e5)]
+    public void A_cylinder_across_a_long_narrow_face_is_walked_in_few_points(double theScale, double x, double y, double z)
+    {
+        (int aPoints, double aLength, double aChord) = AcrossTheStrip(theScale, new Vector3D(x, y, z));
+        // The arc of the circle inside the strip: the circle's centre is 0.3 r inside the side y = width, so the arc
+        // outside it subtends 2 acos(0.3), and the strip's other side, 1.3 r away, is clear
+        double r = 0.05 * theScale;
+        Assert.Equal((2 * M_PI - 2 * Math.Acos(0.3)) * r, aLength, 2e-3 * r);
+        Assert.InRange(aPoints, 20, 5000);
+        Assert.True(aChord <= 0.05 * r * 1.5, $"chord {aChord:G4} against a twentieth of the radius {0.05 * r:G4}");
+    }
+
+    // At a thousandth of the size the cylinder's radius is 5e-5, 500 times the tolerance, and this walking, called bare as
+    // here, stops at the lowest point of the circle and gives half the arc: with the one step as with a step each way (an
+    // open finding of the lane, on its base as after it). What this holds is that the step each way finds all the one step
+    // finds there.
+    [Fact]
+    public void A_step_each_way_finds_what_the_one_step_finds_at_a_thousandth_of_the_size()
+    {
+        const double r = 0.05e-3;
+        (int aOne, double aLengthOne, _) = AcrossTheStrip(1e-3, new Vector3D(0, 0, 0), false);
+        (int aEach, double aLengthEach, double aChord) = AcrossTheStrip(1e-3, new Vector3D(0, 0, 0));
+        Assert.True(aLengthEach >= aLengthOne - 1e-2 * r, $"{aLengthEach:G6} with a step each way, {aLengthOne:G6} with one step");
+        Assert.True(aEach <= aOne, $"{aOne} points with one step, {aEach} with a step each way");
+        Assert.True(aChord <= 0.05 * r * 1.5, $"chord {aChord:G4} against a twentieth of the radius {0.05 * r:G4}");
+    }
+
+    // The same without the step each way is the walking as it was: right, in several times the points (4,696 against 797
+    // on this strip of 100; it grows with the strip's length, to the rig's million). The two walks give the same curve.
+    [Fact]
+    public void A_step_each_way_gives_the_curve_of_the_one_step_in_far_fewer_points()
+    {
+        (int aOne, double aLengthOne, _) = AcrossTheStripShort(false);
+        (int aEach, double aLengthEach, _) = AcrossTheStripShort(true);
+        Assert.True(aOne > 4 * aEach, $"{aOne} points with one step, {aEach} with a step each way");
+        Assert.Equal(aLengthOne, aLengthEach, 1e-4);
+
+        static (int, double, double) AcrossTheStripShort(bool theDirectional)
+        {
+            const double r = 0.05, aLength = 100, aWidth = 0.08;
+            SurfaceAdaptor aStrip = Strip(aLength, aWidth, new Vector3D(0, 0, 0));
+            var aCyl = new SurfaceAdaptor(new CylindricalSurface(new CoordinateSystem(new Point3D(aLength / 2, aWidth - 0.3 * r, 0), new Direction3D(0, 0, 1)), r),
+                                          0, 2 * M_PI, -r, r);
+            var aD1 = new TopolTool(aCyl);
+            var aD2 = new TopolTool(aStrip);
+            var anInt = new PatchIntersection();
+            double aStep = PatchIntersection.DefineUVMaxStep(aCyl, aD1, aStrip, aD2, out double aBefore);
+            anInt.SetTolerances(Tol, Tol, aStep, 0.1);
+            if (theDirectional)
+            {
+                anInt.SetStepBeforeCylinderCap(aBefore);
+            }
+            anInt.Perform(aCyl, aD1, aStrip, aD2, Tol, Tol);
+            int aPoints = 0;
+            double aLen = 0;
+            for (int i = 1; i <= anInt.LineCount; i++)
+            {
+                var aWL = (WLine)anInt.Line(i);
+                aPoints += aWL.NbPnts();
+                for (int k = 2; k <= aWL.NbPnts(); k++)
+                {
+                    aLen += aWL.Point(k - 1).Value().DistanceTo(aWL.Point(k).Value());
+                }
+            }
+            return (aPoints, aLen, 0.0);
+        }
+    }
+
+    // Never hang Swarf (decision 89402): the walking reads the cancellation in force as it steps, so a line of any length
+    // stops when asked. A token cancelled before the walk stops it within its first 64 steps.
+    [Fact]
+    public void The_walking_against_a_quadric_hears_a_cancellation()
+    {
+        using var aCancelled = new CancellationTokenSource();
+        aCancelled.Cancel();
+        using (Cancellation.Use(aCancelled.Token))
+        {
+            Assert.Throws<OperationCanceledException>(() => AcrossTheStrip(1.0, new Vector3D(0, 0, 0)));
+        }
+    }
+
     [Fact]
     public void PrepareSurfaces_splits_a_flat_cone_at_its_apex()
     {

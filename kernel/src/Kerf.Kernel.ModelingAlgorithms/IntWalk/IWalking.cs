@@ -44,6 +44,14 @@ internal class IWalking<TheIWFunction, TheIWLine>
     private readonly NCollection_Sequence<PathPoint> _seqSingle = new();
     private double _fleche;
     private double _pas;
+
+    // Kerf (decision 89401): the step each way, as a share of that parameter's range. Both are _pas, as OCCT's one step,
+    // unless SetDirectionalSteps gave them
+    private double _pasU;
+    private double _pasV;
+
+    // Kerf: the steps the walking has tried since it last read the cancellation in force
+    private int _looks;
     private readonly math_Vector _tolerance = new(1, 2);
     private double _epsilon;
     private bool _reversed;
@@ -76,6 +84,8 @@ internal class IWalking<TheIWFunction, TheIWLine>
         _done = false;
         _fleche = deflection;
         _pas = step;
+        _pasU = step;
+        _pasV = step;
         _epsilon = epsilon * epsilon;
         _reversed = false;
         _uMin = 0.0;
@@ -89,7 +99,35 @@ internal class IWalking<TheIWFunction, TheIWLine>
     {
         _fleche = deflection;
         _pas = step;
+        _pasU = step;
+        _pasV = step;
         _epsilon = epsilon * epsilon;
+    }
+
+    /// <summary>
+    /// Kerf (decision 89401): the largest step along each parameter, each a share of that parameter's range, in place of
+    /// the one step of the constructor for both. A surface far longer one way than the other is then walked by a step that
+    /// suits each way.
+    /// </summary>
+    public void SetDirectionalSteps(double stepU, double stepV)
+    {
+        _pasU = stepU;
+        _pasV = stepV;
+    }
+
+    // The first step of a line: OCCT's expression, to the bit, where the two steps are one
+    private double FirstStepBothWays(double d2dx, double d2dy) => _pasU == _pasV
+        ? _pas * Math.Min((_uMax - _uMin) / d2dx, (_vMax - _vMin) / d2dy)
+        : Math.Min(_pasU * (_uMax - _uMin) / d2dx, _pasV * (_vMax - _vMin) / d2dy);
+
+    // Kerf: every 64 steps tried, the cancellation in force is read, so a line of any length stops when asked (never hang
+    // Swarf; decision 89402)
+    private void Look()
+    {
+        if ((++_looks & 63) == 0)
+        {
+            Cancellation.ThrowIfRequested();
+        }
     }
 
     /// <summary>True if the computation succeeded.</summary>
@@ -278,7 +316,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
             _vMin = vtemp;
         }
 
-        double stepU = _pas * (_uMax - _uMin), stepV = _pas * (_vMax - _vMin);
+        double stepU = _pasU * (_uMax - _uMin), stepV = _pasV * (_vMax - _vMin);
 
         // Loading of etat1 and etat2  as well as  ustart and vstart.
 
@@ -1592,15 +1630,15 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 double d2dy = Math.Abs(_previousd2d.Y);
                 if (d2dx < _tolerance[1])
                 {
-                    pasC = _pas * (_vMax - _vMin) / d2dy;
+                    pasC = _pasV * (_vMax - _vMin) / d2dy;
                 }
                 else if (d2dy < _tolerance[2])
                 {
-                    pasC = _pas * (_uMax - _uMin) / d2dx;
+                    pasC = _pasU * (_uMax - _uMin) / d2dx;
                 }
                 else
                 {
-                    pasC = _pas * Math.Min((_uMax - _uMin) / d2dx, (_vMax - _vMin) / d2dy);
+                    pasC = FirstStepBothWays(d2dx, d2dy);
                 }
 
                 arrive = false;
@@ -1613,6 +1651,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 int nbBadRootIter = 0; // consecutive iterations where Root > Tolerance
                 while (!arrive)
                 {
+                    Look();
                     cadre = Cadrage(bornInf, bornSup, uVap, ref pasC, stepSign);
                     //  Border?
 
@@ -2164,15 +2203,15 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 double d2dy = Math.Abs(_previousd2d.Y);
                 if (d2dx < _tolerance[1])
                 {
-                    pasC = _pas * (_vMax - _vMin) / d2dy;
+                    pasC = _pasV * (_vMax - _vMin) / d2dy;
                 }
                 else if (d2dy < _tolerance[2])
                 {
-                    pasC = _pas * (_uMax - _uMin) / d2dx;
+                    pasC = _pasU * (_uMax - _uMin) / d2dx;
                 }
                 else
                 {
-                    pasC = _pas * Math.Min((_uMax - _uMin) / d2dx, (_vMax - _vMin) / d2dy);
+                    pasC = FirstStepBothWays(d2dx, d2dy);
                 }
 
                 pasSav = pasC;
@@ -2185,6 +2224,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 int nbBadRootIter = 0; // consecutive iterations where Root > Tolerance
                 while (!arrive)
                 { // as no test of stop is passed
+                    Look();
                     cadre = Cadrage(bornInf, bornSup, uvap, ref pasC, stepSign); // border?
 
                     rsnld.Perform(func, uvap, bornInf, bornSup);
@@ -2843,8 +2883,8 @@ internal class IWalking<TheIWFunction, TheIWLine>
         {
             if (status == StatusDeflection.PointConfondu)
             {
-                double stepU = Math.Min(Math.Abs(1.5 * du), _pas * (_uMax - _uMin)),
-                       stepV = Math.Min(Math.Abs(1.5 * dv), _pas * (_vMax - _vMin));
+                double stepU = Math.Min(Math.Abs(1.5 * du), _pasU * (_uMax - _uMin)),
+                       stepV = Math.Min(Math.Abs(1.5 * dv), _pasV * (_vMax - _vMin));
 
                 double d2dx = Math.Abs(_previousd2d.X);
                 double d2dy = Math.Abs(_previousd2d.Y);
@@ -2890,8 +2930,8 @@ internal class IWalking<TheIWFunction, TheIWLine>
                     double d2dx = Math.Abs(sp.Direction2d().X);
                     double d2dy = Math.Abs(sp.Direction2d().Y);
 
-                    double stepU = Math.Min(Math.Abs(1.5 * du), _pas * (_uMax - _uMin)),
-                           stepV = Math.Min(Math.Abs(1.5 * dv), _pas * (_vMax - _vMin));
+                    double stepU = Math.Min(Math.Abs(1.5 * du), _pasU * (_uMax - _uMin)),
+                           stepV = Math.Min(Math.Abs(1.5 * dv), _pasV * (_vMax - _vMin));
 
                     if (d2dx < _tolerance[1])
                     {
@@ -2928,8 +2968,8 @@ internal class IWalking<TheIWFunction, TheIWLine>
                         double d2dx = Math.Abs(sp.Direction2d().X);
                         double d2dy = Math.Abs(sp.Direction2d().Y);
 
-                        double stepU = Math.Min(Math.Abs(1.5 * du), _pas * (_uMax - _uMin)),
-                               stepV = Math.Min(Math.Abs(1.5 * dv), _pas * (_vMax - _vMin));
+                        double stepU = Math.Min(Math.Abs(1.5 * du), _pasU * (_uMax - _uMin)),
+                               stepV = Math.Min(Math.Abs(1.5 * dv), _pasV * (_vMax - _vMin));
 
                         if (d2dx < _tolerance[1])
                         {
