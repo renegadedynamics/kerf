@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using Kerf.Construction;
 using Kerf.Meshing;
 using Ops = Kerf.Modeling.Operations;
@@ -18,7 +19,7 @@ using Kerf.Modeling;
 /// line of the base is here; a line here that isn't there is one <c>warnings-carried.intended.txt</c> lists, a warning
 /// the base lost (Split's Boolean's, gap G7).
 /// </summary>
-public class WarningsCarriedTests
+public partial class WarningsCarriedTests
 {
     private static T Fixture<T>(Type type, string name, params object[] args) =>
         (T)type.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, args)!;
@@ -157,6 +158,47 @@ public class WarningsCarriedTests
     private static List<string> Beyond(Dictionary<string, int> more, Dictionary<string, int> than) =>
         [.. more.SelectMany(p => Enumerable.Repeat(p.Key, Math.Max(0, p.Value - than.GetValueOrDefault(p.Key))))];
 
+    // Whether two lines are one but for their messages' decimal figures (those with a point), each within a thousandth of the
+    // larger or one unit of its last digit. Counts, indices, codes and the words must be the same
+    private static bool SameButForFigures(string one, string other)
+    {
+        var (a, b) = (Decimals().Matches(one), Decimals().Matches(other));
+        if (a.Count != b.Count || Decimals().Replace(one, "#") != Decimals().Replace(other, "#"))
+            return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            var (x, y) = (double.Parse(a[i].Value, CultureInfo.InvariantCulture), double.Parse(b[i].Value, CultureInfo.InvariantCulture));
+            if (!(Math.Abs(x - y) <= Math.Max(1e-3 * Math.Max(Math.Abs(x), Math.Abs(y)), 1.001 * Math.Min(LastDigit(a[i].Value), LastDigit(b[i].Value)))))
+                return false;
+        }
+        return true;
+    }
+
+    // One unit of a printed figure's last digit
+    private static double LastDigit(string figure)
+    {
+        var parts = figure.Split('E');
+        var digits = parts[0].Length - parts[0].IndexOf('.') - 1;
+        return Math.Pow(10, (parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 0) - digits);
+    }
+
+    [GeneratedRegex(@"-?\d+\.\d+(E[+-]?\d+)?")]
+    private static partial Regex Decimals();
+
+    [Fact]
+    public void Lines_are_one_only_where_their_figures_nearly_agree()
+    {
+        const string line = "loft\tcode\tstrays between sections 4 and 5 by 0.161 of its size, at (1.78776, -0.648239, 35.3444), past 0.05\t0";
+        Assert.True(SameButForFigures(line, line.Replace("35.3444", "35.3437")));
+        Assert.True(SameButForFigures(line, line.Replace("0.161", "0.162")));
+        Assert.False(SameButForFigures(line, line.Replace("0.161", "0.163")));
+        Assert.False(SameButForFigures(line, line.Replace("35.3444", "35.4")));
+        Assert.False(SameButForFigures(line, line.Replace("-0.648239", "0.648239")));
+        Assert.False(SameButForFigures(line, line.Replace("sections 4", "sections 3")));
+        Assert.False(SameButForFigures(line, line.Replace("strays", "runs")));
+        Assert.False(SameButForFigures(line, line + "\tx2"));
+    }
+
     [Fact]
     public void No_scenarios_warning_is_lost()
     {
@@ -195,6 +237,15 @@ public class WarningsCarriedTests
         var now = Counted(after);
         var lost = Beyond(expected, now);
         var added = Beyond(now, expected);
+        // Off Windows a figure's last printed digits may be others (ci.md: the platform's sines): a line lost and one added
+        // that say the same but for their figures, each within a thousandth or a last digit, are one line. On Windows every digit counts
+        if (!OperatingSystem.IsWindows())
+            foreach (var line in lost.ToList())
+                if (added.FindIndex(a => SameButForFigures(line, a)) is >= 0 and var match)
+                {
+                    lost.Remove(line);
+                    added.RemoveAt(match);
+                }
         Assert.True(lost.Count == 0, "Lost:" + (char)10 + string.Join((char)10, lost));
         Assert.True(added.Count == 0, "Not intended:" + (char)10 + string.Join((char)10, added));
         Assert.True(apart.Count == 0, string.Join((char)10, apart));

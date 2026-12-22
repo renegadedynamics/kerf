@@ -111,6 +111,8 @@ compares exactly on Windows and by value, within a stated tolerance, everywhere 
   (`NearCoincidentBooleanTests`).
 - **A hash of an evaluation** (`LowDegreeEvaluationBitsTests`) needs only inputs that are the same everywhere: its random
   weights now come from square roots and products, which are, and its hash is compared on all three.
+- **Messages** recorded whole (`WarningsCarriedTests`) are compared to the letter on Windows. Off it a line may differ in
+  its decimal figures, each by a thousandth or a unit of its last digit: where a flat largest lies moves with the last bits.
 
 To record a new value, or see how far a change moves one, run on Windows with `KERF_LOFTVALUES_RECORD` naming a file.
 

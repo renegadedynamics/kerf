@@ -494,6 +494,29 @@ public class MeasuredFiguresTests(ITestOutputHelper output)
         Assert.True(worst <= Figure.RoundingAllowance(1, 1), $"{worst:G3}");
     }
 
+    [Theory]
+    [InlineData(1e4)]
+    [InlineData(1e5)]
+    [InlineData(1e6)]
+    public void Rounding_between_two_breaks_that_are_one_knot_is_not_stated_as_rise(double reach)
+    {
+        // Decision 99704: a smooth measure of 2.45e-8 mm at most whose values round as distances between points `reach` out do,
+        // with a break found twice, 1e-16 to 1e-13 apart. The rounding over that gap is no slope the peak could rise by
+        double allowance = Figure.RoundingAllowance(0, reach), most = double.NegativeInfinity, least = double.PositiveInfinity;
+        foreach (double gap in new[] { 1.2e-16, 1e-15, 1e-14, 1e-13 })
+            for (int pos = 0; pos < 200; pos++)
+            {
+                double knot = 0.3 + pos * 0.002;
+                double F(double t) => 2.45e-8 * (1 - (t - 0.5) * (t - 0.5)) + 5e-17 * reach * Math.Sin(1e17 * t);
+                var sites = DenseMeasure.Sites(0, 1, [knot, knot + gap], 8);
+                double found = DenseMeasure.LargestAt(F, sites, allowance).Value - 2.45e-8;
+                (most, least) = (Math.Max(most, found), Math.Min(least, found));
+            }
+        output.WriteLine($"{reach}: {least:G3} to {most:G3} from the peak; the allowance {allowance:G3}");
+        Assert.InRange(most, -allowance, allowance);
+        Assert.InRange(least, -allowance, allowance);
+    }
+
     [Fact]
     public void A_plateau_of_equal_samples_hiding_bumps_is_refined()
     {
