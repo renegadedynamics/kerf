@@ -165,6 +165,40 @@ internal class LineOn2S : Transient
         _bxyz.Open(BoxSides.Whole, BoxOpening.Everything);
     }
 
+    /// <summary>
+    /// Kerf (decision 89402): removes every point nearer the point kept before it than the square root of
+    /// <paramref name="squareDistance"/>, from the second on, while more than two are left: what removing them one at a
+    /// time does, in one pass over the line (one at a time, each removal moves every point after it, and a line of a
+    /// million points with a tenth of them confused never ended). Returns the index each removed point had when it was
+    /// removed, in order (never decreasing), for the vertices' parameters to follow.
+    /// </summary>
+    public List<int> RemoveConfusedPoints(double squareDistance)
+    {
+        var removedAt = new List<int>();
+        int count = _seq.Length(), kept = 1;
+        for (int read = 2; read <= count; read++)
+        {
+            if (count - removedAt.Count > 2 && _seq[kept].Value().DistanceSquaredTo(_seq[read].Value()) < squareDistance)
+            {
+                removedAt.Add(kept + 1);
+                continue;
+            }
+            kept++;
+            if (kept != read)
+            {
+                _seq[kept] = _seq[read];
+            }
+        }
+        if (removedAt.Count > 0)
+        {
+            _seq.Remove(kept + 1, count);
+            _buv1.Open(BoxSides.Whole, BoxOpening.Everything);
+            _buv2.Open(BoxSides.Whole, BoxOpening.Everything);
+            _bxyz.Open(BoxSides.Whole, BoxOpening.Everything);
+        }
+        return removedAt;
+    }
+
     /// <summary>True if <paramref name="p"/> is out of the box of the parameters on the first surface.</summary>
     public bool IsOutSurf1Box(in Point2D p)
     {

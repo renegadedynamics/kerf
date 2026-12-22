@@ -156,6 +156,68 @@ public class IntPatch_WLineTests
                      Enumerable.Range(1, aW.VertexCount).Select(i => aW.Vertex(i).ParameterOnLine()));
     }
 
+    // Lane RH1 (decision 89402): runs of confused points before, between and after the vertices, removed in one pass: the
+    // vertices' parameters follow as they did when each removal moved them, checked against the points they sit on.
+    [Fact]
+    public void ComputeVertexParameters_renumbers_the_vertices_past_runs_of_coincident_points()
+    {
+        // Along X: 0 0 0 1 2 2 3 4 4 4 5 6 (12 points, 5 of them confused)
+        double[] aXs = [0, 0, 0, 1, 2, 2, 3, 4, 4, 4, 5, 6];
+        LineOn2S aCurve = new();
+        foreach (double x in aXs)
+        {
+            PntOn2S aP = new();
+            aP.SetValue(new Point3D(x, 0, 0), x, 0, x, 1);
+            aCurve.Add(aP);
+        }
+        WLine aW = new(aCurve, false);
+        aW.AddVertex(Vtx(1, 4)); // on the point at x = 1
+        aW.AddVertex(Vtx(3, 7)); // x = 3
+        aW.AddVertex(Vtx(5, 11)); // x = 5
+        aW.ComputeVertexParameters(1e-7);
+
+        Assert.Equal(7, aW.NbPnts());
+        Assert.Equal(new[] { 0.0, 1, 2, 3, 4, 5, 6 }, Enumerable.Range(1, 7).Select(i => aW.Point(i).Value().X));
+        Assert.Equal(new[] { 1.0, 2.0, 4.0, 6.0, 7.0 },
+                     Enumerable.Range(1, aW.VertexCount).Select(i => aW.Vertex(i).ParameterOnLine()));
+        for (int i = 1; i <= aW.VertexCount; i++)
+        {
+            Assert.Equal(aW.Vertex(i).Value(), aW.Point((int)aW.Vertex(i).ParameterOnLine()).Value());
+        }
+    }
+
+    // A long line with a tenth of its points confused: the removals took time as the square of its length (the rig's
+    // hang, 1.2 million points); in one pass 400,000 points are nothing. And it stops when asked.
+    [Fact]
+    public void ComputeVertexParameters_is_linear_in_confused_points_and_hears_a_cancellation()
+    {
+        static WLine Long()
+        {
+            LineOn2S aCurve = new();
+            double x = 0;
+            for (int k = 0; k < 400_000; k++)
+            {
+                x += k % 10 == 9 ? 0.0 : 1.0;
+                PntOn2S aP = new();
+                aP.SetValue(new Point3D(x, 0, 0), x, 0, x, 1);
+                aCurve.Add(aP);
+            }
+            return new WLine(aCurve, false);
+        }
+
+        WLine aW = Long();
+        aW.ComputeVertexParameters(1e-7);
+        Assert.Equal(360_000, aW.NbPnts());
+        Assert.Equal(new[] { 1.0, 360_000.0 }, Enumerable.Range(1, aW.VertexCount).Select(i => aW.Vertex(i).ParameterOnLine()));
+
+        using var aCancelled = new CancellationTokenSource();
+        aCancelled.Cancel();
+        using (Cancellation.Use(aCancelled.Token))
+        {
+            Assert.Throws<OperationCanceledException>(() => Long().ComputeVertexParameters(1e-7));
+        }
+    }
+
     [Fact]
     public void ComputeVertexParameters_merges_a_free_vertex_into_an_arc_vertex()
     {
