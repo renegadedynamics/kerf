@@ -43,7 +43,7 @@ internal sealed class ExtPF
     }
 
     /// <summary>
-    /// Kerf (decisions 89502 and 89503): whether the feet are a distance's, told in or out of the face as <see cref="FaceSide"/>
+    /// Kerf (decisions 89552 and 89553): whether the feet are a distance's, told in or out of the face as <see cref="FootSide"/>
     /// does. Off by default: the fillets, features and hidden lines that also project on faces take a foot as OCCT does, on
     /// the face within the face's tolerance.
     /// </summary>
@@ -51,6 +51,11 @@ internal sealed class ExtPF
 
     /// <summary>Kerf: the tolerance in the face's parameters the feet were told on the boundary by.</summary>
     internal double BoundaryTolerance { get; private set; }
+
+    /// <summary>Kerf: the classifier the feet were told by, for the distance to tell them by again.</summary>
+    internal FaceClassifier Classifier => _classifier ??= ForDistance ? FootSide.Classifier() : new FaceClassifier();
+
+    private FaceClassifier? _classifier;
 
     public void Initialize(in Face theFace,
                            ExtFlag theFlag = ExtFlag_MINMAX,
@@ -71,7 +76,7 @@ internal sealed class ExtPF
         double tolU, tolV;
         tolU = Max(_surf.UResolution(tol), global::Kerf.Engine.Foundation.Precision.PConfusion());
         tolV = Max(_surf.VResolution(tol), global::Kerf.Engine.Foundation.Precision.PConfusion());
-        BoundaryTolerance = ForDistance ? FaceSide.Tolerance(theFace, _surf) : Tool.Tolerance(theFace);
+        BoundaryTolerance = ForDistance ? FootSide.Tolerance(theFace, _surf) : Tool.Tolerance(theFace);
         double u1, u2, v1, v2;
         BrepTools.UVBounds(theFace, out u1, out u2, out v1, out v2);
         _extPS.SetFlag(theFlag);
@@ -99,7 +104,7 @@ internal sealed class ExtPF
         // Exploration of points and classification
         if (_extPS.IsDone)
         {
-            FaceClassifier classifier = ForDistance ? FaceSide.Classifier() : new FaceClassifier();
+            FaceClassifier classifier = Classifier;
             double u1, u2;
             double tol = BoundaryTolerance;
             for (int i = 1; i <= _extPS.ExtCount; i++)

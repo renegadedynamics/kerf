@@ -61,7 +61,9 @@ public static class MeasurementDiagnostics
     /// surface's derivatives can't be bounded, an offset surface for one, or the search didn't settle within its budget),
     /// and the least distance is at least the value <c>lower</c>. The value <c>found</c> is the distance returned. It is
     /// also given, with <c>lower</c> 0, where a vertex of one shape within 0.001 of a solid's boundary couldn't be
-    /// classified in the solid, so the shapes may overlap (decision 2792).
+    /// classified in the solid, so the shapes may overlap (decision 2792); and, with <c>lower</c> 0 and the value
+    /// <c>across</c>, where a curved face is more than 1 km across, as the side of its boundary a point lies on isn't always
+    /// told right there: only then may the least distance be greater than the one found (decision 89554).
     /// </summary>
     public static DiagnosticCode DistanceUnproven { get; } = new("measurement.distance-unproven");
 

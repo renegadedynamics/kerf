@@ -27,7 +27,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     private const double Probing_End = 0.7;
     private const double Probing_Step = 0.2111;
 
-    // Kerf (decision 89502): a ray that meets its edge at no more than this only touches it to the intersector, whose limit is
+    // Kerf (decision 89552): a ray that meets its edge at no more than this only touches it to the intersector, whose limit is
     // 1e-8 (IntImpParGen's TOLERANCE_ANGULAIRE), and tells nothing of the point's side; where parameters are an angle and a
     // length of 1e8, every ray to an edge up the surface does
     private const double TouchingAngle = 1e-7;
@@ -135,14 +135,17 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     }
 
     /// <summary>
-    /// Kerf (decision 89502): takes a half-line that passes a corner of the boundary between the ends of the pcurves that share
-    /// the vertex (or by one within its rounding), or that only touches the edge it aims at, where there is no other alone. Two pcurves need meet only within their vertex's
-    /// tolerance: a ray between their ends misses both, and a point is then IN however far outside the face it is. OCCT aims
-    /// there whenever the point lies just off an edge's line, past the edge's end, and its own check for such a gap
-    /// (Intersector.CheckSkip) runs only for a ray that misses the edge altogether. Off by default, as the ray decides which
-    /// edge a classification names.
+    /// Kerf (decision 89552): takes a half-line that passes a corner of the boundary between the ends of the pcurves that share
+    /// the vertex (or by one within its rounding), or that only touches the edge it aims at, only where there is no other. Two
+    /// pcurves need meet only within their vertex's tolerance: a ray between their ends misses both, and a point is then IN
+    /// however far outside the face it is. OCCT aims there whenever the point lies just off an edge's line, past the edge's end, and its own check for such a gap
+    /// (Intersector.CheckSkip) runs only for a ray that misses the edge altogether. Off by default: the ray decides which
+    /// edge a classification names, and the other users are compared with OCCT.
     /// </summary>
     internal bool AvoidCorners { get; init; }
+
+    /// <summary>Kerf: takes the corners another explorer of the same face found, so they are found once for all of its points.</summary>
+    internal void ShareCorners(FaceExplorer other) => _corners ??= other._corners;
 
     // Whether the half-line up to par passes a corner between its two pcurves' ends, or by one within the ends' rounding
     private bool PassesCorner(in Line2D l, double par)
@@ -175,7 +178,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     // cut's edge there went on to the next edge as if the point were inside
     private List<(Point2D A, Point2D B, double Rounding)> Corners()
     {
-        var ends = new Dictionary<Shape, List<(Point2D At, double Rounding)>>(ShapeHasher.Instance);
+        var ends = new List<(Vertex At, Point2D End, double Rounding)>();
         for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More(); edges.Next())
         {
             Edge edge = ShapeCasts.Edge(edges.Current());
@@ -185,6 +188,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             }
 
             Exploration.Vertices(edge, out Vertex head, out Vertex tail);
+            double largest = 300 * Math.Max(Math.Abs(first), Math.Abs(last));
             Add(head, first);
             Add(tail, last);
 
@@ -195,33 +199,43 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                     return;
                 }
 
-                if (!ends.TryGetValue(vertex, out List<(Point2D At, double Rounding)>? there))
-                {
-                    ends.Add(vertex, there = []);
-                }
-
                 curve.D1(at, out Point2D end, out Vector2D speed);
-                there.Add((end, RealEpsilon() * (50 * Math.Max(Math.Abs(end.X), Math.Abs(end.Y))
-                                                 + 300 * Math.Max(Math.Abs(first), Math.Abs(last)) * speed.Magnitude)));
+                ends.Add((vertex, end, RealEpsilon() * (50 * Math.Max(Math.Abs(end.X), Math.Abs(end.Y)) + largest * speed.Magnitude)));
             }
         }
 
-        var corners = new List<(Point2D, Point2D, double)>();
-        foreach (List<(Point2D At, double Rounding)> there in ends.Values)
+        // The ends at each vertex: compared one with another on the few edges most faces have, by their hashes on more
+        Dictionary<Shape, List<int>>? byVertex = null;
+        if (ends.Count > 32)
         {
-            for (int i = 0; i < there.Count; i++)
+            byVertex = new(ShapeHasher.Instance);
+            for (int i = 0; i < ends.Count; i++)
             {
-                int nearest = i;
-                for (int j = 0; j < there.Count; j++)
+                if (!byVertex.TryGetValue(ends[i].At, out List<int>? there))
                 {
-                    if (j != i && (nearest == i || there[i].At.DistanceSquaredTo(there[j].At) < there[i].At.DistanceSquaredTo(there[nearest].At)))
-                    {
-                        nearest = j;
-                    }
+                    byVertex.Add(ends[i].At, there = []);
                 }
 
-                corners.Add((there[i].At, there[nearest].At, Math.Max(there[i].Rounding, there[nearest].Rounding)));
+                there.Add(i);
             }
+        }
+
+        var corners = new List<(Point2D, Point2D, double)>(ends.Count);
+        for (int i = 0; i < ends.Count; i++)
+        {
+            List<int>? there = byVertex?[ends[i].At];
+            int nearest = i;
+            double least = double.PositiveInfinity;
+            for (int k = 0; k < (there?.Count ?? ends.Count); k++)
+            {
+                int j = there?[k] ?? k;
+                if (j != i && (there is not null || ends[j].At.IsSame(ends[i].At)) && ends[i].End.DistanceSquaredTo(ends[j].End) is var apart && apart < least)
+                {
+                    (nearest, least) = (j, apart);
+                }
+            }
+
+            corners.Add((ends[i].End, ends[nearest].End, Math.Max(ends[i].Rounding, ends[nearest].Rounding)));
         }
 
         return corners;

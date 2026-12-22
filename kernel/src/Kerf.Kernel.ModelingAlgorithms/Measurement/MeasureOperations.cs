@@ -1245,7 +1245,7 @@ public static class MeasureOperations
             allowance = Math.Max(allowance, 2 * Math.Max(Tolerances.Linear, calc.ClassifierMargin));
         }
 
-        // Kerf (decision 89503): a foot nearer than the value that the classifier could tell only as on a face's boundary may be
+        // Kerf (decision 89553): a foot nearer than the value that the classifier could tell only as on a face's boundary may be
         // inside the face, within 1e-9 of its parameters (3e-6 on a radius of 3000): the allowance covers it
         double beside = calc.InnerSolution() ? 0 : calc.Value() - calc.OnBoundary;
         if (beside > allowance)
@@ -1275,6 +1275,16 @@ public static class MeasureOperations
             var warning = Diagnostic.Warning(MeasurementDiagnostics.DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"The distance {result.Value:G6} isn't proved the least: a face couldn't be searched to the end for a nearer point, and the least distance may be as low as {lower:G6}."))
                 .WithValue("found", result.Value).WithValue("lower", lower);
+            return Result<DistanceResult>.Success(result, [warning]);
+        }
+
+        // Kerf (decision 89554): past FootSide.SureAcross a foot's side of a curved face's boundary isn't always told right
+        double across = calc.LargestCurvedFace();
+        if (across > FootSide.SureAcross)
+        {
+            var warning = Diagnostic.Warning(MeasurementDiagnostics.DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The distance {result.Value:G6} isn't proved: a curved face is {across:G3} across, and past {FootSide.SureAcross:G3} which side of a face's boundary a point lies on isn't always told right, so the distance may be shorter or longer. Measure a copy of both shapes scaled down below that size."))
+                .WithValue("found", result.Value).WithValue("lower", 0.0).WithValue("across", across);
             return Result<DistanceResult>.Success(result, [warning]);
         }
 

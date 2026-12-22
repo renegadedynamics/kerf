@@ -3,6 +3,7 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 1996-1999 Matra Datavision; 1999-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Extrema;
 using Kerf.Engine.Geometry.Adaptors;
@@ -93,7 +94,7 @@ internal sealed class DistanceSS
     public double ProvedFloor => _provedFloor;
 
     /// <summary>
-    /// Kerf (decision 89503): the nearest foot that the classifier put on a face's boundary, whose distance isn't taken for the
+    /// Kerf (decision 89553): the nearest foot that the classifier put on a face's boundary, whose distance isn't taken for the
     /// face's (the boundary's own is its edges'); infinity where there was none.
     /// </summary>
     public double OnBoundary => _onBoundary;
@@ -151,7 +152,7 @@ internal sealed class DistanceSS
     // a point on a line 1e-7 past its first vertex, with the deflection 1e-7, lost its foot to the vertex's distance
     private static bool NoFurther(double d, double dstRef, double eps) => d < dstRef + eps;
 
-    // Kerf (decision 89503)
+    // Kerf (decision 89553)
     private void NoteBoundary(Containment side, double distance)
     {
         if (side == On)
@@ -1081,7 +1082,7 @@ internal sealed class DistanceSS
             {
                 double u, v;
                 Point3D pt, p1 = Tool.Pnt(s1);
-                var classifier = FaceSide.Classifier();
+                FaceClassifier classifier = ext.Classifier;
                 double tol = ext.BoundaryTolerance;
 
                 for (i = 1; i <= nbExtrema; i++)
@@ -1327,7 +1328,7 @@ internal sealed class DistanceSS
             return;
         }
 
-        var classifier = FaceSide.Classifier();
+        var classifier = FootSide.Classifier();
 
         var ext = new ExtCF(s1, s2);
         int nbExtrema = ext.IsDone ? (ext.IsParallel ? 0 : ext.ExtCount) : 0;
@@ -1348,7 +1349,7 @@ internal sealed class DistanceSS
             if (NoFurther(dstmin, _dstRef, _eps))
             {
                 double u, v;
-                double tol = FaceSide.Tolerance(s2);
+                double tol = FootSide.Tolerance(s2);
 
                 Point3D pt1, pt2;
                 double epsP = global::Kerf.Engine.Foundation.Precision.PConfusion();
@@ -1408,7 +1409,7 @@ internal sealed class DistanceSS
             adaptorCurve.Intervals(arrInter, C1);
 
             double u, v;
-            double tol = FaceSide.Tolerance(s2);
+            double tol = FootSide.Tolerance(s2);
 
             // Kerf (decision 2745): one extrema of the face for every interval's end, as ExtPF is made to be used (initialised
             // with the face, then performed with each vertex); OCCT makes one for each end, whose sample grid of the face is
@@ -1510,13 +1511,13 @@ internal sealed class DistanceSS
             dstmin = Math.Sqrt(dstmin);
             if (NoFurther(dstmin, _dstRef, _eps))
             {
-                double tol1 = FaceSide.Tolerance(s1);
-                double tol2 = FaceSide.Tolerance(s2);
+                double tol1 = FootSide.Tolerance(s1);
+                double tol2 = FootSide.Tolerance(s2);
 
                 Point3D pt1, pt2;
                 Point2D puv;
                 double u1, v1, u2, v2;
-                var classifier = FaceSide.Classifier();
+                var classifier = FootSide.Classifier();
 
                 for (i = 1; i <= nbExtrema; i++)
                 {

@@ -92,8 +92,8 @@ internal sealed class ExtFF
         else
         {
             // Exploration of points and classification
-            FaceClassifier classifier = FaceSide.Classifier();
-            double side1 = FaceSide.Tolerance(f1, surf1), side2 = FaceSide.Tolerance(f2);
+            FaceClassifier classifier = FootSide.Classifier();
+            double side1 = FootSide.Tolerance(f1, surf1), side2 = FootSide.Tolerance(f2);
 
             int i;
             for (i = 1; i <= _extSS.ExtCount; i++)
