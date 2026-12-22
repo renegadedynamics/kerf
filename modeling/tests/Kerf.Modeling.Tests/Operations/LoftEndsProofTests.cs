@@ -713,12 +713,20 @@ public class LoftEndsProofTests
 
     [Theory]
     [InlineData(0.4)]
+    [InlineData(0.2)]
+    [InlineData(0.3)]
+    [InlineData(0.41)]
+    [InlineData(0.8)]
     public void A_closed_section_off_a_periodic_patch_face_is_brought_onto_it_and_capped(double lift)
     {
         // A periodic B-spline tube (8 poles round, oval), its rim at z = 0 the section, drawn moved a fraction of the hold
         // across its plane: brought back onto the face within the plane, seam and all, the solid capped and proved. (Without the snap
         // 19cf2dc75 refused it loft-not-proved after a minute. The rim given on the face itself, and 0.05 of the hold
         // off, is refused before the proof, its oblique curvature not fitted near (−6.46, 6.30, 0): not this decision's)
+        // The circle's vertex lands on the rim a hair (3e-8 of a face) from a knot of it. The face that starts there started
+        // with a span as thin as the hair, which turned over in it or not by the last bits of the platform's sines: at 0.4 the
+        // loft was refused as folding on Linux and built on Windows, and at the other four it was refused on Windows. The
+        // breakpoint is now put at the knot (decision 3428)
         var (face, tube) = PeriodicTube();
         var rim = tube.VIsoCurve(1);
         var given = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(rim).Value]).Value;
