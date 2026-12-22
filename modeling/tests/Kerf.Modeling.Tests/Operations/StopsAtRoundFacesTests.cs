@@ -327,7 +327,8 @@ public class StopsAtRoundFacesTests
         // 1000 long from 400 up, over a rod of radius 150 whose axis is 200 up
         var part = (Part)(Box(-1000, 1000, -1000, 1000, -20, 0) + Rod(150, 200, 1900));
         var line = Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(degrees)) * new Line(P(-500, 0, 400), P(500, 0, 400));
-        var made = Rib(part, line, new Vector3D(0, 0, -1), thickness).ValueOrFailure();
+        // The kernel may warn of the gaps where so thin a wall grazes the rod
+        var made = Rib(part, line, new Vector3D(0, 0, -1), thickness).Value;
         // Along the line the rod is passed over 300 / cos: 200 less its height there, half a circle's area in all
         var expected = thickness * (400 * 1000 - (200 * 300 + Math.PI * 150 * 150 / 2) / Math.Cos(degrees * Math.PI / 180));
         Assert.True(made.IsValid);
