@@ -31,6 +31,11 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
 {
     private const string LooseBoxes = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690)";
 
+    // A section edge states at least its measured distance from its faces, where OCCT's search missed the peak: the edge, its
+    // pieces and their ends state more, and a vertex OCCT places by its vertices' tolerances (BRepLib::BoundingVertex) moves by
+    // some 1e-11
+    private const string Covered = "lane KMU's covered section tolerances (fix/understated-made-tolerances)";
+
     // Kerf's differences from native's recording, each written down by the hash of its whole text (KnownDifferences,
     // decision 2994), the text beside it: where, and the port's cells' figures to the last digit
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
@@ -375,44 +380,6 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         // 55.57813316488634, 194.37356235512775); 109395015.97333565 at (-229.20422847763362, -49.28307881492741,
         // -162.6284131029466)
         ["29EEA0E9F5BACD17"] = LooseBoxes,
-        // boolean/volumemaker/G8 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 43 cells, volume
-        // 671088551.1752863 in all; from native's, volumes up to 2.45E-017 of the total, centres up to 7.83E-015 of its cube
-        // root; 540203.6412811832 at (483.73868149945866, -101.51229649218166, 41.596767022616106); 329384.8252457329 at
-        // (478.85633838178785, 124.87564249934631, 64.85833245869297); 479834.71298792993 at (432.58301020842384,
-        // -86.16729995777705, 228.19062891765742); 357630.4175892442 at (431.20237816308975, 115.6111438398426,
-        // 222.41878874697943); 1621845.4934010087 at (465.08584790401363, -67.71499277909454, 52.4853018735885);
-        // 989477.5751191003 at (461.58879282482775, 96.82475900809393, 64.49892308076531); 91676.07018311172 at
-        // (493.2951872628252, -34.63589789871975, -93.13045074472063); 150449.88774465176 at (485.445034970279,
-        // 112.19984135164006, -56.38378974981561); 679611.8289002997 at (400.4655148413017, 377.0523137787543,
-        // 98.13502615576073); 115306.20670753246 at (395.1979629523925, 297.0315153744899, 85.29333802054536);
-        // 2049932.0645061661 at (240.78694309137745, -274.11615705460594, 281.40263033928267); 1696335.378542008 at
-        // (254.57619591817317, 270.51758426847954, 294.0447560162569); 1161082.5655875348 at (427.02893995251276,
-        // -61.47427693372375, 201.42883541115526); 768290.4069129552 at (426.4155480350077, 92.90329611159734,
-        // 197.91647689447487); 1277176.2489720925 at (258.11466310030534, -394.65538431656455, -21.696154055532993);
-        // 28621029.649752904 at (227.08754450771775, -234.5633495904303, 2.50435322778713); 5781844.255259917 at
-        // (325.1310399010415, 138.2425282572888, 59.69893014138931); 98724.6806659376 at (483.14447775471837,
-        // -18.681661139955732, -75.17449675074378); 171604.99056576865 at (476.7631910184901, 92.43128120594184,
-        // -46.21956641946337); 4454440.061745862 at (146.98937629590523, -222.45928673844955, -336.2346535012416);
-        // 5132146.286687118 at (165.49447420824407, 284.62285953833555, -261.23741666931494); 114761732.52464789 at
-        // (260.09316233987994, 840.485361223253, 432.79365969963794); 4899038.546213942 at (-191.51871316358876,
-        // -244.07985996217582, 289.1118493677072); 3242649.7252206365 at (-158.42921229751423, 231.93409842969152,
-        // 348.6906494141145); 41116247.260843 at (194.209422814507, -175.13070923072482, 206.0450611013096); 31386453.22381962
-        // at (204.4594417981488, 188.2217823950721, 216.73669972921772); 215931.57947040856 at (109.25743541107171,
-        // 477.14628634443613, 96.59529479993458); 170493.8112296361 at (-133.80528525205108, -480.1783129938818,
-        // -42.158140651918266); 80439882.06006394 at (109.9866898773736, -156.1649341410751, -236.9121696949827);
-        // 87334660.77092683 at (125.9951969884052, 211.55445096187768, -184.5358469234628); 2359272.9684944972 at
-        // (-324.15638023171084, -220.9994936167351, -244.98064197649896); 2269897.375853535 at (-302.7420199020576,
-        // 265.7677691167256, -223.97860946242773); 568382.1710805718 at (-468.479149886142, -139.48133264407326,
-        // -10.633185936042882); 1648250.9798359422 at (-324.2224927589466, 317.27835155293894, 58.560105765205634);
-        // 78056258.75890236 at (-145.32239685354534, -178.16681220969613, 220.52355652708638); 48270373.490253 at
-        // (-121.471021931637, 178.72714723383726, 268.3642121952093); 5502.523608658197 at (-7.919068391096526,
-        // 13.063017576864167, 29.66761844079287); 3722803.8054403123 at (76.31123742966172, 347.3273263886505,
-        // 77.77457567498732); 2606421.899523844 at (-104.31684323419833, -363.9809474396718, -25.312641940328415);
-        // 39676410.465771385 at (-243.30507279459212, -159.37264462733953, -175.13307949748858); 35877547.44269623 at
-        // (-230.07638943906602, 202.69006364796917, -161.91685981608225); 9816051.352195872 at (-342.4022087770895,
-        // -97.50012792554413, 0.3411799817750057); 26076261.19083609 at (-242.86776595316627, 239.17827084338055,
-        // 50.86111956203641)
-        ["09B704440BEC752D"] = LooseBoxes,
         // boolean/volumemaker/G9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 24 cells, volume
         // 641431014.8282455 in all; from native's, volumes up to 9.29E-017 of the total, centres up to 2.68E-015 of its cube
         // root; 160485.20444302587 at (-69.02311811602058, 489.91112222196375, -173.96774862273764); 411033.50410700624 at
@@ -757,6 +724,100 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         // -0.200520669953831, -0.7214490010835952); 0.06749391686173416 at (-0.46471060568572353, 0.09326800205652043,
         // -1.0547549778386844)
         ["980B01E364621FCA"] = LooseBoxes,
+        // boolean/cells_test/A1 call 7 (bcadd result s1 1 s2 0): the same shape to the last digit but for 4 tolerances: a
+        // vertex's 1.41598196268594e-07 to 1.42059824647116e-07, a vertex's 1.41598205066075e-07 to 1.42059833444597e-07, an
+        // edge's 1.41597869071572e-07 to 1.42059497450094e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07
+        ["71969C07D22A2025"] = Covered,
+        // boolean/cells_test/A3 call 7 (bcadd result s1 1 s2 0): the same shape to the last digit but for 4 tolerances: a
+        // vertex's 1.41598196268594e-07 to 1.42059824647116e-07, a vertex's 1.41598205066075e-07 to 1.42059833444597e-07, an
+        // edge's 1.41597869071572e-07 to 1.42059497450094e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07
+        ["4B704724E7DFCC40"] = Covered,
+        // boolean/cells_test/A8 call 7 (bcadd result s1 0 s2 0): the same shape to the last digit but for 6 tolerances: a
+        // vertex's 1.41598205066075e-07 to 1.42059833444597e-07, a vertex's 1.41597881094262e-07 to 1.42059508018799e-07, an
+        // edge's 1.41597870630972e-07 to 1.42059497555509e-07, a vertex's 1.41598196268594e-07 to 1.42059824647116e-07, an
+        // edge's 1.41597869071572e-07 to 1.42059497450094e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07
+        ["6B6372671010C68C"] = Covered,
+        // boolean/cells_test/A9 call 7 (bcadd result s2 0 s3 1): the same shape to the last digit but for 7 tolerances: a
+        // vertex's 1.41598196268594e-07 to 1.42059824647116e-07, a vertex's 1.41598205066075e-07 to 1.42059833444597e-07, an
+        // edge's 1.41597869071572e-07 to 1.42059497450094e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07, a
+        // vertex's 1.41597881094262e-07 to 1.42059508018799e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07, an
+        // edge's 1.41597870630972e-07 to 1.42059497555509e-07
+        ["DBE3A1BF984186E5"] = Covered,
+        // boolean/cells_test/B2 call 7 (bcadd result s2 0 s3 1): the same shape to the last digit but for 7 tolerances: a
+        // vertex's 1.41598196268594e-07 to 1.42059824647116e-07, a vertex's 1.41598205066075e-07 to 1.42059833444597e-07, an
+        // edge's 1.41597869071572e-07 to 1.42059497450094e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07, a
+        // vertex's 1.41597881094262e-07 to 1.42059508018799e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07, an
+        // edge's 1.41597870630972e-07 to 1.42059497555509e-07
+        ["1B73A7A4CFFF6B89"] = Covered,
+        // boolean/cells_test/B5 call 7 (bcadd result s1 1 s2 0): the same shape to the last digit but for 4 tolerances: a
+        // vertex's 1.41598196268594e-07 to 1.42059824647116e-07, a vertex's 1.41598205066075e-07 to 1.42059833444597e-07, an
+        // edge's 1.41597869071572e-07 to 1.42059497450094e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07
+        ["853BF883BB0888B4"] = Covered,
+        // boolean/cells_test/B5 call 8 (bcadd result s1 1 s2 0): the same shape to the last digit but for 4 tolerances: a
+        // vertex's 1.41598196268594e-07 to 1.42059824647116e-07, a vertex's 1.41598205066075e-07 to 1.42059833444597e-07, an
+        // edge's 1.41597869071572e-07 to 1.42059497450094e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07
+        ["52FBADD4D8F8D796"] = Covered,
+        // boolean/cells_test/B6 call 7 (bcadd result s1 1 s2 0): the same shape to the last digit but for 4 tolerances: a
+        // vertex's 1.41598196268594e-07 to 1.42059824647116e-07, a vertex's 1.41598205066075e-07 to 1.42059833444597e-07, an
+        // edge's 1.41597869071572e-07 to 1.42059497450094e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07
+        ["AD769E2FBCEE1679"] = Covered,
+        // boolean/cells_test/B6 call 8 (bcadd result s1 1 s2 0): the same shape to the last digit but for 4 tolerances: a
+        // vertex's 1.41598196268594e-07 to 1.42059824647116e-07, a vertex's 1.41598205066075e-07 to 1.42059833444597e-07, an
+        // edge's 1.41597869071572e-07 to 1.42059497450094e-07, an edge's 1.41597870630972e-07 to 1.42059497555509e-07
+        ["78EF6EF4BA80C78A"] = Covered,
+        // boolean/volumemaker/E4 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 14 cells, volume
+        // 113938738.11845131 in all; from native's, volumes up to 2.96E-015 of the total, centres up to 1.35E-014 of its cube
+        // root; 4533882.276521888 at (-44.76953573226946, -680.9585796291519, -7.894077064795483); 13376458.633966178 at
+        // (-50.49160823340771, -682.1172723446034, 159.89711013580032); 17143374.950775694 at (-24.090845934059818,
+        // -366.12220876051185, -4.247866125707064); 28470360.146324437 at (-34.661522530844536, -448.92955980258307,
+        // 121.80347822825219); 726335.1058450905 at (279.4575161514299, -681.2211549558427, 49.2759000573777);
+        // 1075485.3083532017 at (249.78219249793494, -682.6428446885762, 156.212171535191); 13376458.633567017 at
+        // (7.241440859930485, -682.1172723452089, -167.52328156538326); 2104067.6903943066 at (196.28570252286542,
+        // -422.37051543891477, 34.61046527903485); 1747949.8363539553 at (192.93718054836816, -486.20282253342083,
+        // 123.67114199513621); 28470360.14677208 at (9.088066135637444, -448.9295597955157, -126.31276858033512);
+        // 6495.082503593521 at (323.46366155382975, -679.0046976874154, 57.03537081159813); 1075485.308267307 at
+        // (288.1461923882607, -682.6428446817465, -61.36088359108937); 84075.1625725698 at (154.3756538762583,
+        // -242.9386024484399, 27.220592963837248); 1747949.8362340103 at (223.5996665479249, -486.2028225366172,
+        // -50.22445739377365)
+        ["2F1C04A01C0A3522"] = Covered,
+        // boolean/volumemaker/G8 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 43 cells, volume
+        // 671088551.1752881 in all; from native's, volumes up to 5.68E-015 of the total, centres up to 3.99E-013 of its cube
+        // root; 540203.6412811722 at (483.73868149945935, -101.51229649217977, 41.596767022616255); 329384.82524573564 at
+        // (478.8563383817874, 124.87564249934704, 64.85833245869324); 479834.7129879292 at (432.5830102084238,
+        // -86.16729995777678, 228.1906289176576); 357630.41758924595 at (431.20237816308975, 115.611143839843,
+        // 222.4187887469791); 1621845.4934010087 at (465.08584790401363, -67.71499277909454, 52.4853018735885);
+        // 989477.5751191003 at (461.58879282482775, 96.82475900809393, 64.49892308076531); 91676.07018311172 at
+        // (493.2951872628252, -34.63589789871975, -93.13045074472063); 150449.88774465176 at (485.445034970279,
+        // 112.19984135164006, -56.38378974981561); 679611.8289003364 at (400.4655148412994, 377.0523137787552,
+        // 98.13502615576128); 115306.20670752879 at (395.1979629523944, 297.03151537448133, 85.29333802054336);
+        // 2049932.0645061904 at (240.78694309137686, -274.11615705460736, 281.4026303392805); 1696335.3785418672 at
+        // (254.5761959181621, 270.5175842684831, 294.0447560162699); 1161082.5655875348 at (427.02893995251276,
+        // -61.47427693372375, 201.42883541115526); 768290.4069129552 at (426.4155480350077, 92.90329611159734,
+        // 197.91647689447487); 1277176.248972029 at (258.1146631002935, -394.65538431657336, -21.696154055535192);
+        // 28621029.649752904 at (227.08754450771775, -234.5633495904303, 2.50435322778713); 5781844.255259917 at
+        // (325.1310399010415, 138.2425282572888, 59.69893014138931); 98724.6806659376 at (483.14447775471837,
+        // -18.681661139955732, -75.17449675074378); 171604.99056576865 at (476.7631910184901, 92.43128120594184,
+        // -46.21956641946337); 4454440.061745862 at (146.98937629590523, -222.45928673844955, -336.2346535012416);
+        // 5132146.286686381 at (165.49447420822506, 284.6228595383357, -261.23741666935354); 114761732.52464667 at
+        // (260.09316233987954, 840.4853612232483, 432.7936596996382); 4899038.5462177545 at (-191.51871316347783,
+        // -244.0798599618893, 289.1118493675408); 3242649.7252206365 at (-158.42921229751423, 231.93409842969152,
+        // 348.6906494141145); 41116247.260843 at (194.209422814507, -175.13070923072482, 206.0450611013096); 31386453.22381962
+        // at (204.4594417981488, 188.2217823950721, 216.73669972921772); 215931.57947046147 at (109.25743541108616,
+        // 477.14628634443307, 96.59529479992551); 170493.81122960584 at (-133.80528525204653, -480.17831299388325,
+        // -42.15814065192737); 80439882.06006394 at (109.9866898773736, -156.1649341410751, -236.9121696949827);
+        // 87334660.77092683 at (125.9951969884052, 211.55445096187768, -184.5358469234628); 2359272.9684945466 at
+        // (-324.1563802317122, -220.99949361673407, -244.98064197649558); 2269897.3758535217 at (-302.74201990205876,
+        // 265.7677691167252, -223.97860946242818); 568382.1710805006 at (-468.4791498861554, -139.48133264406835,
+        // -10.633185936043978); 1648250.9798358977 at (-324.22249275895376, 317.2783515529355, 58.56010576520646);
+        // 78056258.75890236 at (-145.32239685354534, -178.16681220969613, 220.52355652708638); 48270373.490253 at
+        // (-121.471021931637, 178.72714723383726, 268.3642121952093); 5502.523608658197 at (-7.919068391096526,
+        // 13.063017576864167, 29.66761844079287); 3722803.8054403123 at (76.31123742966172, 347.3273263886505,
+        // 77.77457567498732); 2606421.899523844 at (-104.31684323419833, -363.9809474396718, -25.312641940328415);
+        // 39676410.465771385 at (-243.30507279459212, -159.37264462733953, -175.13307949748858); 35877547.44269623 at
+        // (-230.07638943906602, 202.69006364796917, -161.91685981608225); 9816051.352195872 at (-342.4022087770895,
+        // -97.50012792554413, 0.3411799817750057); 26076261.19083609 at (-242.86776595316627, 239.17827084338055,
+        // 50.86111956203641)
+        ["35C46555B442CED1"] = Covered,
     };
 
     internal sealed record Call(List<string> Words, Dictionary<string, string> Shapes, string Native);
@@ -1224,6 +1285,12 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
                     aDifferences.Add($"{aWhere}: canonically identical; history {(aNT == aPT ? "equal" : DeterminismHarness.FirstDifference(aNT, aPT))}");
                     continue;
                 }
+                if (aNT == aPT && OnlyTolerances(aNS, aPS) is { } aTolerances)
+                {
+                    // Nothing is split otherwise: the texts are one but for the tolerances listed
+                    aSameCells.Add($"{aWhere}: the same shape to the last digit but for {aTolerances}");
+                    continue;
+                }
                 if (aNT == aPT && SameCells(Read(aNS), Read(aPS)) is { } aCells)
                 {
                     // Decision 2950's boxes: the same cells, each of the same volume and centre, split otherwise (decision 2994);
@@ -1286,6 +1353,36 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         return aChanged ? aB.ToString() : theNative;
     }
 
+    // Where two results' texts are the same, line for line, but for the tolerances of edges and vertices, an edge's among them:
+    // each of those, native's and the port's to the last digit of the text; null where anything else differs. (Vertices' alone
+    // are decision 2950's boxes' last digits, which stay listed by their cells.)
+    private static string? OnlyTolerances(string theNative, string thePort)
+    {
+        string[] aN = theNative.Split('\n'), aP = thePort.Split('\n');
+        if (aN.Length != aP.Length)
+        {
+            return null;
+        }
+        List<string> aMoved = [];
+        bool isEdgeMoved = false;
+        for (int i = 0; i < aN.Length; ++i)
+        {
+            if (aN[i] == aP[i])
+            {
+                continue;
+            }
+            string aKind = i > 0 ? aN[i - 1].Trim() : "";
+            string[] aTN = aN[i].Split(' ', StringSplitOptions.RemoveEmptyEntries), aTP = aP[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (aKind is not ("Ve" or "Ed") || aTN.Length != aTP.Length || !aTN.Skip(1).SequenceEqual(aTP.Skip(1)))
+            {
+                return null;
+            }
+            isEdgeMoved |= aKind == "Ed";
+            aMoved.Add($"{(aKind == "Ve" ? "a vertex's" : "an edge's")} {aTN[0]} to {aTP[0]}");
+        }
+        return !isEdgeMoved ? null : $"{aMoved.Count} tolerances: {string.Join(", ", aMoved)}";
+    }
+
     // Whether two results hold the same cells: as many solids, matched one to one by volume (to a millionth of the total)
     // and centre (to 1e-5 of the total's cube root). Measured on Windows (decision 2994): the 80 calls decision 2950's
     // boxes moved all hold native's cells, a vertex one unit in the last place off and circles split at other points.
@@ -1327,6 +1424,42 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         return string.Create(CultureInfo.InvariantCulture,
             $"{aP.Count} cells, volume {aP.Sum(c => c.V):R} in all; from native's, volumes up to {aLargestV:E2} of the total, centres up to {aLargestC:E2} of its cube root; ")
             + string.Join("; ", aP.Select(c => string.Create(CultureInfo.InvariantCulture, $"{c.V:R} at ({c.C.X:R}, {c.C.Y:R}, {c.C.Z:R})")));
+    }
+
+    /// <summary>
+    /// The calls listed as <see cref="Covered"/> differ from native's by the section edges' stated tolerances alone, and by what
+    /// OCCT's algorithm makes of them: with those stated as OCCT states them, each is native's to the byte, but volumemaker/G8,
+    /// which keeps the difference decision 2950's boxes make (its cells' figures to the last digit, by their hash).
+    /// </summary>
+    [Theory]
+    [InlineData("boolean/cells_test/A1", new[] { 7 })]
+    [InlineData("boolean/cells_test/A3", new[] { 7 })]
+    [InlineData("boolean/cells_test/A8", new[] { 7 })]
+    [InlineData("boolean/cells_test/A9", new[] { 7 })]
+    [InlineData("boolean/cells_test/B2", new[] { 7 })]
+    [InlineData("boolean/cells_test/B5", new[] { 7, 8 })]
+    [InlineData("boolean/cells_test/B6", new[] { 7, 8 })]
+    [InlineData("boolean/volumemaker/E4", new[] { 1 })]
+    [InlineData("boolean/volumemaker/G8", new[] { 1 }, "09B704440BEC752D")]
+    public void Covered_calls_are_native_s_where_the_sections_state_as_OCCT(string theCase, int[] theCalls, string? theBoxes = null)
+    {
+        Case aCase = Cases.Value.Single(c => c.Name == theCase);
+        List<string> anOutputs;
+        using (global::Kerf.Engine.Approximation.SameParameterDeviation.NativeScope())
+        {
+            anOutputs = RunCase(aCase);
+        }
+        foreach (int i in theCalls)
+        {
+            string aNative = WithoutOrientWarnings(aCase.Calls[i - 1].Native), aPort = anOutputs[i - 1];
+            if (theBoxes is null)
+            {
+                Assert.True(aNative == aPort, $"{theCase} call {i}: {DeterminismHarness.FirstDifference(aNative, aPort)}");
+                continue;
+            }
+            string? aCells = SameCells(Read(Split(aNative).Shape!), Read(Split(aPort).Shape!));
+            Assert.Equal(theBoxes, KnownDifferences.Hash($"{theCase} call {i} ({string.Join(' ', aCase.Calls[i - 1].Words.Take(6))}): the same cells, split otherwise: {aCells}"));
+        }
     }
 
     /// <summary>Every fourth case also in parallel: the port's parallel outputs are its serial ones.</summary>

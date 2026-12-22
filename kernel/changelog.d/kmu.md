@@ -7,7 +7,9 @@
   stating twice what its samples find, as OCCT does, and the measure only where that falls short of it. Tolerances move
   by up to 0.8% in the Booleans of OCCT's corpus (cells_test, bug31850); by more in sweeps and pipes, whose samples can
   miss a peak (bug32444's edge 8.01e-6 to 9.79e-6; edges of pipe3 OCCT states 1e-7, up to 1.7e-4); and from 1e-7 to 3.9e-7
-  on offset/H3's face, whose check reports two faults where OCCT's script expects ten.
+  on offset/H3's face, whose check reports two faults where OCCT's script expects ten. A vertex a Boolean places by those
+  tolerances can move within its own: volumemaker/G8's by 1e-11, and one of volumemaker/E4's by 0.0042, to the other of
+  the two crossings its tolerance of 0.0042 covers (decision 99508).
 - **The curve on a plane of an edge placed with a scale runs at the edge's parameter** (decision 99501): it ran at the
   placement's scale times it (OCCT's `BRep_Tool::CurveOnPlane`), 1.26e-3 off a 1.26e-3 edge of bug26330's loft; the
   every-span measures read such edges point by point, as the proof does.
