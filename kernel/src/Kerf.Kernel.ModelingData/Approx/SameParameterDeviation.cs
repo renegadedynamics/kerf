@@ -1724,6 +1724,7 @@ internal static class SameParameterDeviation
             double near = 2.0 * Check * size;
             bool known = false;
             int k = from, inner = -1;
+            double sampled = 0.0;
             if (k < samples.Count && samples[k] == start)
             {
                 if (!(Math.Abs(length[0] - distances[k]) <= near))
@@ -1736,6 +1737,7 @@ internal static class SameParameterDeviation
             for (; k < samples.Count && samples[k] < end; k++)
             {
                 inner = inner < 0 && samples[k] > start ? k : inner;
+                sampled = Math.Max(sampled, distances[k]);
             }
             if (k < samples.Count && samples[k] == end)
             {
@@ -1764,26 +1766,38 @@ internal static class SameParameterDeviation
             {
                 return null;
             }
-            return Within(run, d[..9], start, end, rest, noise, best, 3) ? Outcome.Proved : Outcome.Unsettled;
+            // (A piece with a point as far as the largest found, but for what three halvings leave of the rest, can't be
+            // bounded under it: its polynomial's, without the halvings)
+            if (!(Math.Max(sampled, Math.Max(length[1], Math.Max(length[0], length[2]))) + rest / 512.0 + noise <= best))
+            {
+                return Outcome.Unsettled;
+            }
+            return Within(run, d[..9], start, end, rest, noise, best, Halvings) ? Outcome.Proved : Outcome.Unsettled;
         }
 
         // Whether no point of the parabola through the three vectors (at the two ends and the middle of [start, end], read
         // from the poles) is longer than best less the rest (what the piece's third derivative may add) and the noise; or,
         // where that isn't so and it looks to be enough, the same of its two halves, each through its own middle and its
         // rest an eighth
+        private const int Halvings = 3;
+
         private bool Within(Run run, ReadOnlySpan<double> d, double start, double end, double rest, double noise, double best, int halvings)
         {
-            double whole = Parabola(d, 0, 1, 2, best - rest - noise);
-            if (whole + rest + noise <= best)
-            {
-                return true;
-            }
-            double ends = 0.0;
+            Span<double> lengths = stackalloc double[3];
             for (int j = 0; j < 3; j++)
             {
-                ends = Math.Max(ends, d[3 * j] * d[3 * j] + d[3 * j + 1] * d[3 * j + 1] + d[3 * j + 2] * d[3 * j + 2]);
+                lengths[j] = Math.Sqrt(d[3 * j] * d[3 * j] + d[3 * j + 1] * d[3 * j + 1] + d[3 * j + 2] * d[3 * j + 2]);
             }
-            ends = Math.Sqrt(ends);
+            // (The parabola is no shorter than its three vectors: where they don't fit under, it isn't asked)
+            double ends = Math.Max(lengths[1], Math.Max(lengths[0], lengths[2])), whole = ends;
+            if (ends + rest + noise <= best)
+            {
+                whole = Parabola(d, 0, 1, 2, best - rest - noise);
+                if (whole + rest + noise <= best)
+                {
+                    return true;
+                }
+            }
             if (halvings == 0 || !(ends + 0.25 * (whole - ends) + 0.125 * rest + noise <= best))
             {
                 return false;
