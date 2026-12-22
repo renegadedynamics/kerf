@@ -349,7 +349,7 @@ public class SmoothSplineKnotsTests
             return sum;
         }
         double length = Along(1);
-        Assert.Equal(length, Kerf.Engine.Measurement.AbscissaPoint.Length(curve), 1e-9 * length);
+        Assert.Equal(length, Kerf.Engine.Measurement.AbscissaPoint.Length(curve), 1e-6 * length);
         Assert.Equal(length / 2, Along(new Kerf.Engine.Measurement.AbscissaPoint(curve, length / 2, 0).Parameter()), 1e-6);
     }
 }

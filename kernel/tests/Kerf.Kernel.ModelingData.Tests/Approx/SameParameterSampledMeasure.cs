@@ -8,7 +8,7 @@ namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
 /// The measure of an edge's distance from its faces as decision 99801 left it, before decision 99803 (lane HMV's
-/// 021777fbc <c>SameParameterSampledMeasure</c>, word for word but for its name and namespace), kept here so that the tests can
+/// 021777fbc <c>SameParameterSampledMeasure</c>, word for word but for its name, its namespace and the knots it asks for, decision 83401's), kept here so that the tests can
 /// hold the measure to what decision 99803 promises: a piece that is proved isn't sampled, and nothing else changes, so
 /// the measure doesn't read under this one but for the rounding of the points and of their parameters (on the tests'
 /// shapes, with parameters in [0, 1], not at all). Not to be improved: it is the thing compared against.
@@ -135,8 +135,8 @@ internal static class SameParameterSampledMeasure
         int spans = breaks.Count - 1;
         int degree = Degree(curve) + Degree(onSurface) * Math.Max(Degree(surface, true), Degree(surface, false));
         int perSpan = Math.Max(Math.Min(MaxSamplesPerSpan, 2 * degree + 2), Math.Max(MinSamplesPerSpan, (SamplesOverall + spans - 1) / spans));
-        KnotLines uLines = SurfaceBreaks(surface, true, Continuity.CN);
-        KnotLines vLines = SurfaceBreaks(surface, false, Continuity.CN);
+        KnotLines uLines = SurfaceBreaks(surface, true, KnotSpans.EveryKnot);
+        KnotLines vLines = SurfaceBreaks(surface, false, KnotSpans.EveryKnot);
         var run = new Run(curve, onSurface, surface);
 
         // Kerf (decision 99801): the measure is in two parts, and its figure the largest value either meets. The base
@@ -927,7 +927,7 @@ internal static class SameParameterSampledMeasure
         int count;
         try
         {
-            count = curve.NbIntervals(Continuity.CN);
+            count = curve.NbIntervals(KnotSpans.EveryKnot);
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
         {
@@ -938,7 +938,7 @@ internal static class SameParameterSampledMeasure
             return;
         }
         var intervals = new NCollection_Array1<double>(1, count + 1);
-        curve.Intervals(intervals, Continuity.CN);
+        curve.Intervals(intervals, KnotSpans.EveryKnot);
         for (int i = 1; i <= count + 1; i++)
         {
             double t = intervals[i];
@@ -954,7 +954,7 @@ internal static class SameParameterSampledMeasure
         int count;
         try
         {
-            count = curve.NbIntervals(Continuity.CN);
+            count = curve.NbIntervals(KnotSpans.EveryKnot);
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
         {
@@ -965,7 +965,7 @@ internal static class SameParameterSampledMeasure
             return;
         }
         var intervals = new NCollection_Array1<double>(1, count + 1);
-        curve.Intervals(intervals, Continuity.CN);
+        curve.Intervals(intervals, KnotSpans.EveryKnot);
         for (int i = 1; i <= count + 1; i++)
         {
             double t = intervals[i];
