@@ -511,6 +511,49 @@ public class ScxRevProbeTests
             }
     }
 
+    // SFO: the hairpin with its rings turned about the path, so the seam is off the contact line by 'turn' degrees
+    [Theory]
+    [InlineData("x1")]
+    [InlineData("x1e3")]
+    [InlineData("1e6diag")]
+    [InlineData("x1e-3")]
+    public void HairpinTurned(string place)
+    {
+        var (s, o) = place switch { "x1" => (1.0, new Point3D(0, 0, 0)), "x1e3" => (1e3, new Point3D(0, 0, 0)), "x1e-3" => (1e-3, new Point3D(0, 0, 0)), _ => (1.0, new Point3D(1e6, -1e6, 1e6)) };
+        string? only = Environment.GetEnvironmentVariable("SFO_CASE");
+        foreach (double turn in new[] { 0.0, 0.01, 1.0, 7.5, 15.0, 30.0, 37.0, 90.0, 180.0, 359.0 })
+            foreach (bool ruled in new[] { false, true })
+            foreach (double clear in new[] { 1e-3, 1e-4, 7e-5, 5.5e-5, 4.5e-5, 3e-5, 1e-5, -1e-4, -1e-2 })
+            {
+                if (ruled && turn != 0.0 && turn != 37.0) continue;
+                if (only is not null && only != FormattableString.Invariant($"{place},{turn},{ruled},{clear}")) continue;
+                Point3D P(double x, double y, double z) => new(s * x + o.X, s * y + o.Y, s * z + o.Z);
+                var path = new Spline([P(-10, -1, 0), P(-5, -1, 0), P(0, -1, 0), P(6, -5, 0), P(10, 0, 0), P(6, 5, 0), P(0, 1, 0), P(-5, 1, 0), P(-10, 1, 0)]);
+                double gap = double.MaxValue;
+                var a = Enumerable.Range(0, 4001).Select(i => path.PositionAt(i / 4000.0)).ToArray();
+                var lo = a.Where(p => (p.X - o.X) / s < -1 && (p.X - o.X) / s > -9 && (p.Y - o.Y) < 0).ToArray();
+                var hi = a.Where(p => (p.X - o.X) / s < -1 && (p.X - o.X) / s > -9 && (p.Y - o.Y) > 0).ToArray();
+                foreach (var p in lo) foreach (var q in hi) gap = Math.Min(gap, p.DistanceTo(q));
+                double r = gap / 2 - clear * s / 2;
+                var secs = Enumerable.Range(0, 49).Select(i => Ring(path.PlacementAt(i / 48.0) * Placement.Rotation(z: Angle.FromDegrees(turn)), r)).ToList();
+                var (v, ms, raw) = KLoft(secs, ruled, true);
+                string m = "";
+                if (raw is not null)
+                {
+                    var f = Frame.Of(o, new Vector3D(0, 1, 0)); // local (z, x, y)
+                    Classify c = (x, y, z, along) =>
+                    {
+                        if (y > -1.5 * s || y < -8.5 * s) return (0, 0);
+                        if (along < 0.35) return (0, z > -1.0 * s ? 1 : 0);
+                        if (along > 0.65) return (1, z < 1.0 * s ? -1 : 0);
+                        return (0, 0);
+                    };
+                    m = FormattableString.Invariant($" | overlap/scale {Vertical(raw.Value, f, c, 0.05 * s, 3000, 360).Overlap / s:E3} facetol/scale {FaceTol(raw.Value) / s:E2}");
+                }
+                Log("hairpinturned", FormattableString.Invariant($"{place} turn {turn} ruled {ruled} clear {clear}: {v}{m} | {ms}ms"));
+            }
+    }
+
     // Springs: a circle swept along a helix, clear of the next coil by a little (Modeling Sweep), at scales and places
     [Fact]
     public void Springs()

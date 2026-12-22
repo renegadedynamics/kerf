@@ -688,6 +688,69 @@ public class SweepWireTests
         Assert.True(clear.IsSuccess, clear.Error?.Message);
     }
 
+    // Lane SFO (kernel decision 99901, placeholder): a loft through 49 circles along a hairpin whose legs run side by side.
+    // Each circle starts on the path's normal, which points from each leg at the other, so the loft's seam runs along the
+    // line where its legs touch. The heights of one cell's surface above another's were taken within boxes of parameters
+    // that stopped at the seam: no foot settled there, and legs overlapping by 4e-5 of the size (at x1) to 1.5e-4 (at x1e3)
+    // built. `clear` is the legs' nominal gap as a share of the size; the loft bulges 5e-5 past its circles at the seam,
+    // so 1e-5 overlaps by 2.9e-5 to 4.2e-5 (measured along rays across the legs) and 1e-4 is clear by 4.9e-5 to 6.1e-5
+    private static Result<ShapeWithHistory<global::Kerf.Topology.Shape>> HairpinLoft(double clear, double scale, Point3D origin, double turn = 0, bool ruled = false)
+    {
+        Point3D P(double x, double y) => new(scale * x + origin.X, scale * y + origin.Y, origin.Z);
+        var path = new Spline([P(-10, -1), P(-5, -1), P(0, -1), P(6, -5), P(10, 0), P(6, 5), P(0, 1), P(-5, 1), P(-10, 1)]);
+        // The legs' least distance apart, over x from -9 to -1
+        var along = Enumerable.Range(0, 4001).Select(i => path.PositionAt(i / 4000.0)).Where(p => (p.X - origin.X) / scale is < -1 and > -9).ToList();
+        var lower = along.Where(p => p.Y < origin.Y).ToList();
+        var upper = along.Where(p => p.Y > origin.Y).ToList();
+        double gap = double.MaxValue;
+        foreach (Point3D p in lower)
+        {
+            foreach (Point3D q in upper)
+            {
+                gap = Math.Min(gap, p.DistanceTo(q));
+            }
+        }
+
+        double radius = 0.5 * (gap - clear * scale);
+        return global::Kerf.Construction.Sweeps.Loft([.. Enumerable.Range(0, 49).Select(i =>
+        {
+            Frame3D frame = path.PlacementAt(i / 48.0) * Placement.Rotation(z: Angle.FromDegrees(turn)) * Frame3D.XY;
+            return global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(frame, radius)).Value]).Value;
+        })], new global::Kerf.Construction.LoftOptions { Ruled = ruled });
+    }
+
+    [Theory]
+    [InlineData(1.0, 0.0, false)]
+    [InlineData(30.0, 0.0, false)]
+    [InlineData(1e3, 0.0, false)]
+    [InlineData(1.0, 1e4, false)]
+    [InlineData(1.0, 1e6, true)]
+    [InlineData(1e3, 1e6, true)]
+    public void A_hairpin_loft_whose_legs_overlap_along_its_seam_is_refused_at_every_size_and_place(double scale, double far, bool diagonal)
+    {
+        var origin = diagonal ? new Point3D(far, -far, far) : new Point3D(far, 0, 0);
+        Assert.Equal("construction.loft-folds", HairpinLoft(1e-5, scale, origin).Error?.Code.Value);
+        Assert.Equal("construction.loft-folds", HairpinLoft(-1e-4, scale, origin).Error?.Code.Value);
+        var clear = HairpinLoft(1e-4, scale, origin);
+        Assert.True(clear.IsSuccess, clear.Error?.Message);
+        Assert.True(((Solid)clear.Value.Shape).IsValid);
+    }
+
+    // ...and at a thousandth of the size, where the tolerance policy's 1e-7 is 1e-4 of the size: legs overlapping by
+    // 1.05e-6 (nominally 1e-3 of the size) are refused; by 3.7e-8 (nominally clear by 1e-5), within the tolerance, it builds
+    [Fact]
+    public void A_small_hairpin_loft_is_refused_where_its_legs_overlap_by_more_than_the_tolerance()
+    {
+        var origin = new Point3D(0, 0, 0);
+        Assert.Equal("construction.loft-folds", HairpinLoft(-1e-3, 1e-3, origin).Error?.Code.Value);
+        foreach (double within in new[] { 1e-5, 1e-4 })
+        {
+            var clear = HairpinLoft(within, 1e-3, origin);
+            Assert.True(clear.IsSuccess, clear.Error?.Message);
+            Assert.True(((Solid)clear.Value.Shape).IsValid);
+        }
+    }
+
     // Lane SCX, review 1: the loop's thin sweeps 1e6 from the origin, diagonally, where every foot now settles within the
     // coordinates' rounding and the seams' cells are tested: none is refused (five offsets, three tolerances)
     [Theory]
