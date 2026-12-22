@@ -96,6 +96,7 @@ internal static class SweepMeasures
             LargestTilt = Angle.FromRadians(tilt),
             TiltPoint = tiltPoint,
             UpClearance = clearance,
+            Through = SweepBetween.Through(pipe, location),
         };
     }
 

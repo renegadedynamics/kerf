@@ -86,17 +86,18 @@ internal static class SweepChecks
     /// would be wrong.
     /// </summary>
     public static SweepReport Measured(IReadOnlyList<Shape> profiles, Wire path, ModelSweepOptions options, SweepOptions kernel) =>
-        Measured(profiles, path, options, kernel, out _);
+        Measured(profiles, path, options, kernel, out _, out _);
 
     /// <summary>As <see cref="Measured(IReadOnlyList{Shape}, Wire, ModelSweepOptions, SweepOptions)"/>, with the sections'
-    /// reach from the path, <paramref name="reach"/>.</summary>
-    public static SweepReport Measured(IReadOnlyList<Shape> profiles, Wire path, ModelSweepOptions options, SweepOptions kernel, out double reach)
+    /// reach from the path, <paramref name="reach"/>, and the kernel's measure.</summary>
+    public static SweepReport Measured(IReadOnlyList<Shape> profiles, Wire path, ModelSweepOptions options, SweepOptions kernel,
+                                       out double reach, out SweepMeasure measure)
     {
         if (options.Frame is ModelSweepFrame.UpFrame up)
             UpAcrossPath(path, up.Direction);
         Reversals(path);
         // The measure lays the sweep's own laws, so where it fails the sweep would: said as the sweep's failure
-        var measure = Failures.Get(Sweeps.Measure(profiles, path, kernel), () => "sweep");
+        measure = Failures.Get(Sweeps.Measure(profiles, path, kernel), () => "sweep");
         reach = measure.Reach;
         var corners = Corners(measure, options.Corners);
         var bend = measure.Tightest;

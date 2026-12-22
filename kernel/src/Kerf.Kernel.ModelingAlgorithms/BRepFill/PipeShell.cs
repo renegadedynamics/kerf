@@ -1655,6 +1655,38 @@ internal sealed class PipeShell : Transient
     internal LocationLaw? Location => _location;
 
     /// <summary>
+    /// Kerf (decision 83202): once prepared, the law through several sections, and for each place in it, in order along
+    /// the path, the section standing there (from 0, as added; -1 for one made to close the path); null for one section.
+    /// </summary>
+    internal (NSections Law, int[] Given)? ThroughSections
+    {
+        get
+        {
+            if (_section is not NSections { IsDone: true } law)
+            {
+                return null;
+            }
+
+            int[] given = [.. Enumerable.Repeat(-1, law.Places.Count)];
+            for (int i = 1; i <= _seq.Length(); i++)
+            {
+                if (_indOfSec[i] <= given.Length)
+                {
+                    given[_indOfSec[i] - 1] = i - 1;
+                }
+            }
+
+            // The first section stands again where a closed path closes
+            if (given[^1] < 0 && _wSeq[given.Length].IsSame(_wSeq[1]))
+            {
+                given[^1] = given[0];
+            }
+
+            return (law, given);
+        }
+    }
+
+    /// <summary>
     /// Kerf (decision 3384): each section in the coordinates of the location law's frame it is carried in (x along the
     /// frame's normal, y its binormal, z the tangent), as the sweep carries it.
     /// </summary>

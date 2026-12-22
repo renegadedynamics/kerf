@@ -1737,12 +1737,14 @@ public static partial class Operations
 
     /// <summary>
     /// One solid through the sections <paramref name="sections"/>, faces and a point at either end, their holes swept as the
-    /// outlines are, each through its partners, and taken away (kernel decision 83205).
+    /// outlines are, each through its partners, and taken away (kernel decision 83205); what it does past its sections is
+    /// said first. <paramref name="measure"/> is the outlines' own measure, where it was made of all of them.
     /// </summary>
-    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up)
+    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, SweepMeasure? measure)
     {
         List<Shape> outlines = [.. sections.Select(s => s.IsVertex() ? s : ((Face)s).OuterWire().ValueOrFailure())];
         var chains = SweepThroughChecks.HoleChains(sections, path, kernel);
+        SweepThroughChecks.Say(measure ?? Failures.Get(Sweeps.Measure(outlines, path, kernel), () => "sweep"));
         var outer = SolidExtensions.SweepMultiCore(outlines, path, kernel, up);
         return chains.Count == 0 ? outer
             : SolidExtensions.WithHoles(outer, [.. chains.Select(c => SolidExtensions.SweepMultiCore(c.Select(w => (Shape)w), path, kernel, up))], path);
@@ -1801,7 +1803,8 @@ public static partial class Operations
         Vector3D? up = options.Frame is ModelSweepFrame.UpFrame u ? u.Direction : null;
         List<Shape> measured = [.. faceList.Select(f => (Shape)f.OuterWire().ValueOrFailure()), .. edgeList.Select(e => (Shape)WireExtensions.MakeWire([e]))];
         double reach = 0;
-        var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach));
+        SweepMeasure? measure = null;
+        var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach, out measure));
         // Fitted as closely for their size as sections of size 1 are (review 1, M1), or saying not
         var (part, extent) = ToleranceSizes.Of([.. measured, pathWire]);
         var (kernel, applied) = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach, part, extent,
@@ -1817,7 +1820,7 @@ public static partial class Operations
                 if (multisection && (faceList.Count > 1 || tips))
                     newSolids.Add(Failures.Doing(() => "multi-section sweep", () => SweepThrough(
                         tips ? [.. sectionList.SelectMany(s => s.IsVertex() ? [s] : s.Faces().Select(f => (Shape)f))] : [.. faceList],
-                        pathWire, kernel, up)));
+                        pathWire, kernel, up, tips || edgeList.Count > 0 ? null : measure)));
                 else
                     newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, kernel, up, face)));
             }

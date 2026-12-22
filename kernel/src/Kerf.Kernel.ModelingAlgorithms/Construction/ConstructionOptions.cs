@@ -203,7 +203,19 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
     /// couldn't be shown to stay off the binormal (a bound, not the least angle itself); null for other frames.
     /// </summary>
     public Angle? UpClearance { get; init; }
+
+    /// <summary>
+    /// Kerf (decision 83202): what the sweep does past its first section and its last; null for one
+    /// section, or where the sections can't be laid along the spine (two at one place).
+    /// </summary>
+    public SweepThrough? Through { get; init; }
 }
+
+/// <summary>Kerf (decision 83202): what a sweep through several sections does past them.</summary>
+/// <param name="Before">How far along the spine the sweep runs before its first section, from the spine's start; 0 round a
+/// closed spine.</param>
+/// <param name="After">How far it runs past its last section, to the spine's end; 0 round a closed spine.</param>
+public sealed record SweepThrough(double Before, double After);
 
 /// <summary>A bend of a sweep's spine against its sections' reach.</summary>
 /// <param name="Ratio">κ times <paramref name="Extent"/>: 1 or more folds the sweep back through itself, unless the bend

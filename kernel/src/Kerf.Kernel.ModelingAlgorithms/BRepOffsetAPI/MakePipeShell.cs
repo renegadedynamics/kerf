@@ -290,6 +290,9 @@ internal class MakePipeShell : MakeSweep
     /// <summary>Kerf (decision 3384): the location law, once prepared.</summary>
     internal LocationLaw? Location => _pipe.Location;
 
+    /// <summary>Kerf (decision 83202): <see cref="PipeShell.ThroughSections"/>.</summary>
+    internal (NSections Law, int[] Given)? ThroughSections => _pipe.ThroughSections;
+
     /// <summary>Kerf (decision 3384): each section in the coordinates of the frame it is carried in.</summary>
     internal List<Shape> LocalSections() => _pipe.LocalSections();
 

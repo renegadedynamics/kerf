@@ -69,6 +69,13 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 
     /// <summary>
+    /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) runs on past its first or
+    /// last section to the path's ends, by more than 1e-4 of the path's length, carrying on as the sections were changing:
+    /// <c>modeling.sweep-runs-on</c>, its values <c>before</c> and <c>after</c>, the lengths of path (kernel decision 83202).
+    /// </summary>
+    public static DiagnosticCode SweepRunsOn { get; } = new("modeling.sweep-runs-on");
+
+    /// <summary>
     /// The sections of a sweep through several (<see cref="ModelSweepOptions.Multisection"/>) have different numbers of
     /// holes, or one with holes ends at a point: <c>modeling.sweep-holes-differ</c>, its values <c>section</c> (from 0),
     /// <c>holes</c> and <c>first-holes</c>, the two sections its shapes (kernel decision 83205).

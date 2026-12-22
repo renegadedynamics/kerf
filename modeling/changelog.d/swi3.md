@@ -8,3 +8,5 @@
   a tube of 4 and 2 came out a full bar. Each hole is now swept through its partners in every section. Sections whose holes
   differ in number, or a section with holes running to a point, are refused (`modeling.sweep-holes-differ`), as are holes
   that can't be told apart (`modeling.sweep-holes-ambiguous`); they were swept as though they had none.
+- **New warning `modeling.sweep-runs-on`** (kernel decision 83202; issue 116): a sweep through several sections runs on past
+  its first and last to the path's ends, and now says how far at each. The shape is as it was.

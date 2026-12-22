@@ -4,12 +4,33 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Which hole of each section of a sweep through several is which (kernel decision 83205).
+/// What a sweep through several sections says of itself: how far it runs on past them (kernel decision 83202); and which
+/// hole of each section is which (83205).
 /// </summary>
 internal static class SweepThroughChecks
 {
+    /// <summary>The share of the path's length a sweep may run past its end sections without saying so.</summary>
+    internal const double RunsOn = 1e-4;
+
     // A hole's partner must lie nearer its place than this share of the next nearest, both ways, as a loft's (decision 3249)
     private const double HoleRatio = 0.5;
+
+    /// <summary>Says how far the sweep runs on past its sections.</summary>
+    public static void Say(SweepMeasure measure)
+    {
+        if (measure.Through is not { } through)
+            return;
+        double length = measure.EdgeLengths.Sum();
+        bool before = through.Before > RunsOn * length, after = through.After > RunsOn * length;
+        if (before || after)
+        {
+            string ends = before && after ? $"{Number(through.Before)} before its first section and {Number(through.After)} past its last"
+                : before ? $"{Number(through.Before)} before its first section" : $"{Number(through.After)} past its last section";
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepRunsOn,
+                $"The sweep runs on {ends}, to the {(before && after ? "ends" : before ? "start" : "end")} of the path, carrying on as its sections were changing, so it ends at a size no section gave. To end it at its sections, end the path there (Trim), or put sections at the path's ends.")
+                .WithValue("before", through.Before).WithValue("after", through.After));
+        }
+    }
 
     /// <summary>
     /// The sections' holes, each followed through every section: a hole's partner in the next section is the one nearest its

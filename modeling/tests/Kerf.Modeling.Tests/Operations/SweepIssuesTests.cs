@@ -29,6 +29,18 @@ public class SweepIssuesTests
 
     private static double Cone(double a, double b, double height) => Math.PI * height / 3 * (a * a + a * b + b * b);
 
+    private static double Value(Diagnostic d, string name) => d.Values.Single(v => v.Name == name).Value;
+
+    private static Diagnostic Only(Result<Swept<ModelShape>> swept, string code)
+    {
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var said = Assert.Single(swept.Diagnostics, d => d.Code.Value == code);
+        Assert.False(said.IsError);
+        // The shape carries it too
+        Assert.Contains(swept.Value.Shape.Warnings, d => ReferenceEquals(d, said));
+        return said;
+    }
+
     private static void Quiet(Result<Swept<ModelShape>> swept)
     {
         Assert.True(swept.IsSuccess, swept.Error?.Message);
@@ -152,5 +164,32 @@ public class SweepIssuesTests
         // Four holes turned by an eighth of a turn: each stands half-way between two
         var four = (Sketch)new Rectangle(20, 20) - Disc(2, 5, 5) - Disc(2, -5, 5) - Disc(2, -5, -5) - Disc(2, 5, -5);
         Assert.Equal("modeling.sweep-holes-ambiguous", Through([Up(0, four), Up(30, four, 45)]).Error?.Code.Value);
+    }
+
+    // ---- 116: past the first and last sections ----
+
+    [Fact]
+    public void A_sweep_that_runs_on_past_its_sections_says_how_far()
+    {
+        var swept = Through([Up(6, Disc(2)), Up(24, Disc(4))]);
+        var said = Only(swept, "modeling.sweep-runs-on");
+        Assert.Equal(6, Value(said, "before"), 1e-6);
+        Assert.Equal(6, Value(said, "after"), 1e-6);
+        // The shape is as it was
+        Assert.Equal(935.50, swept.Value.Shape.Volume, 0.01);
+        var one = Only(Through([Up(0, Disc(2)), Up(24, Disc(2))]), "modeling.sweep-runs-on");
+        Assert.Equal(0, Value(one, "before"), 1e-6);
+        Assert.Contains("past its last section", one.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("before its first", one.Message, StringComparison.Ordinal);
+        // A hair short of the end is no size to speak of
+        Quiet(Through([Up(0, Disc(2)), Up(30 - 1e-3, Disc(2))]));
+    }
+
+    // Round a closed path the sweep goes on to its first section again
+    [Fact]
+    public void Round_a_closed_path_nothing_runs_on()
+    {
+        var round = new CenterArc(P(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(360));
+        Quiet(Through([.. new[] { 0.1, 0.4, 0.7 }.Select(t => (IShape)(Sketch)(round.PlacementAt(t) * new Circle(5)))], path: round));
     }
 }

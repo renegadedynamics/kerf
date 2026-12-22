@@ -326,6 +326,7 @@ Kerf.Construction.SweepMeasure.Joins			member	new in 0.12.0 (decisions 3381 to 3
 Kerf.Construction.SweepMeasure.LargestTilt			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepMeasure.LargestTwist			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepMeasure.Reach			member	new in 0.12.0 (decisions 3381 to 3394)
+Kerf.Construction.SweepMeasure.Through			member	new in 0.13.0 (decision 83202)
 Kerf.Construction.SweepMeasure.Tightest			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepMeasure.TiltPoint			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepMeasure.ToString			member	new in 0.12.0 (decisions 3381 to 3394)
@@ -356,6 +357,13 @@ Kerf.Construction.SweepPathFrames.Equals			member	new in 0.12.0 (decisions 3381 
 Kerf.Construction.SweepPathFrames.GetHashCode			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepPathFrames.Length			member	new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Construction.SweepPathFrames.ToString			member	new in 0.12.0 (decisions 3381 to 3394)
+Kerf.Construction.SweepThrough			type	new in 0.13.0 (decision 83202)
+Kerf.Construction.SweepThrough.After			member	new in 0.13.0 (decision 83202)
+Kerf.Construction.SweepThrough.Before			member	new in 0.13.0 (decision 83202)
+Kerf.Construction.SweepThrough.Deconstruct			member	new in 0.13.0 (decision 83202)
+Kerf.Construction.SweepThrough.Equals			member	new in 0.13.0 (decision 83202)
+Kerf.Construction.SweepThrough.GetHashCode			member	new in 0.13.0 (decision 83202)
+Kerf.Construction.SweepThrough.ToString			member	new in 0.13.0 (decision 83202)
 Kerf.Construction.Sweeps			type	
 Kerf.Construction.Sweeps.Extrude			member	
 Kerf.Construction.Sweeps.Helix			member	
@@ -4458,6 +4466,7 @@ Kerf.Modeling.ModelingDiagnostics.SweepCorner			diagnostic	code modeling.sweep-c
 Kerf.Modeling.ModelingDiagnostics.SweepCornerTooTight			diagnostic	code modeling.sweep-corner-too-tight; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.SweepHolesAmbiguous			diagnostic	code modeling.sweep-holes-ambiguous; new in 0.13.0 (decision 83205)
 Kerf.Modeling.ModelingDiagnostics.SweepHolesDiffer			diagnostic	code modeling.sweep-holes-differ; new in 0.13.0 (decision 83205)
+Kerf.Modeling.ModelingDiagnostics.SweepRunsOn			diagnostic	code modeling.sweep-runs-on; new in 0.13.0 (decision 83202)
 Kerf.Modeling.ModelingDiagnostics.SweepTilted			diagnostic	code modeling.sweep-tilted; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.SweepTooTight			diagnostic	code modeling.sweep-too-tight; new in 0.12.0 (decisions 3381 to 3394)
 Kerf.Modeling.ModelingDiagnostics.SweepUpAlongPath			diagnostic	code modeling.sweep-up-along-path; new in 0.12.0 (decisions 3381 to 3394)

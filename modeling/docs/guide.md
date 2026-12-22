@@ -587,6 +587,10 @@ Sketch wider = Placement.Translation(new Vector3D(0, 0, 30)) * (new Circle(6) - 
 Sweep([tube, wider], pipe, new ModelSweepOptions { Multisection = true });
 ```
 
+The sweep covers the whole path. Sections placed short of the path's ends don't end it: it runs on past them, still
+changing as it was, and says how far (`modeling.sweep-runs-on`); end the path where the sections do, or put sections at
+its ends.
+
 A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its own
 normal, and where a corner opens so that its sides must be carried on past their ends to meet, each is carried on along
 its end's osculating circle: a line along itself, an arc round its circle, a free-form curve round its circle of

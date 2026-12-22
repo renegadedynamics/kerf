@@ -2028,6 +2028,7 @@ public sealed record Kerf.Construction.SweepMeasure : IEquatable<SweepMeasure>
   public ImmutableArray<double> EdgeLengths { get; init; }
   public Point3D TiltPoint { get; init; }
   public SweepBend Tightest { get; init; }
+  public SweepThrough? Through { get; init; }
   public double Reach { get; init; }
 public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
   public SweepOptions()
@@ -2050,6 +2051,10 @@ public sealed record Kerf.Construction.SweepPathFrames : IEquatable<SweepPathFra
   public Angle? ClosingTwist { get; init; }
   public ImmutableArray<ImmutableArray<CurveFrame>> Edges { get; init; }
   public double Length { get; init; }
+public sealed record Kerf.Construction.SweepThrough : IEquatable<SweepThrough>
+  public SweepThrough(double Before, double After)
+  public double After { get; init; }
+  public double Before { get; init; }
 public static class Kerf.Construction.Sweeps
   public static Result<ShapeWithHistory<Face>> Ruled(Edge first, Edge second)
   public static Result<ShapeWithHistory<Shape>> Extrude<TShape>(this TShape profile, Vector3D direction, ExtrudeOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
