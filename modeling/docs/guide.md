@@ -591,6 +591,12 @@ The sweep covers the whole path. Sections placed short of the path's ends don't 
 changing as it was, and says how far (`modeling.sweep-runs-on`); end the path where the sections do, or put sections at
 its ends.
 
+Between the sections it runs smoothly through them all, so where their sizes change sharply it can swell past the larger
+of two neighbors or narrow below the smaller: discs of 5, 5, 5, 1, 5 and 5 reach 8.4 between the last two. Past 5% that is
+said, with the size and where (`modeling.sweep-overshoot`), and past 1% where a rail's frame turns between two sections
+alike. Put more sections there, or loft them along the path with `ModelLoftOptions.Centerline` and
+`LoftInterpolation.NoOvershoot`.
+
 Along a `Rail`, each point of the path faces the rail's point at the same fraction of its length. A rail shorter or longer
 than the path, or bending elsewhere, leans the section off square (`modeling.sweep-tilted`, with the angle), and one that
 passes close by the path turns the section over there (`modeling.sweep-turns-over`). Both are warnings: the shape is made

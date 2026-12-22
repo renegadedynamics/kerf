@@ -205,7 +205,7 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
     public Angle? UpClearance { get; init; }
 
     /// <summary>
-    /// Kerf (decision 83202): what the sweep does past its first section and its last; null for one
+    /// Kerf (decision 83202): what the sweep does between its sections and past the first and the last; null for one
     /// section, or where the sections can't be laid along the spine (two at one place).
     /// </summary>
     public SweepThrough? Through { get; init; }
@@ -218,11 +218,50 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
     public SweepRailPass? RailPass { get; init; }
 }
 
-/// <summary>Kerf (decision 83202): what a sweep through several sections does past them.</summary>
+/// <summary>
+/// Kerf (decisions 83202, 83203): what a sweep through several sections does between them and past them, measured on the
+/// surface through the sections it carries, before it is built.
+/// </summary>
 /// <param name="Before">How far along the spine the sweep runs before its first section, from the spine's start; 0 round a
 /// closed spine.</param>
 /// <param name="After">How far it runs past its last section, to the spine's end; 0 round a closed spine.</param>
-public sealed record SweepThrough(double Before, double After);
+/// <param name="Spans">Each two neighboring sections, in order along the spine; empty for open sections, which enclose
+/// nothing to measure.</param>
+/// <param name="LargestLean">The furthest the outline between two sections leans off square to the spine, past the more
+/// tilted of the two as they were given: 0 in the minimal-twist frame.</param>
+/// <param name="LeanPoint">Where <paramref name="LargestLean"/> is, on the spine.</param>
+public sealed record SweepThrough(double Before, double After, ImmutableArray<SweepSpan> Spans, Angle LargestLean, Point3D LeanPoint);
+
+/// <summary>A sweep between two neighboring sections. Sampled between every two knots, each peak refined: measured, not
+/// proved.</summary>
+/// <param name="First">The section the span starts at, from 0, as given; -1 for one made where a closed spine closes.</param>
+/// <param name="Second">The section it ends at.</param>
+/// <param name="Swell">The furthest the sweep swells past the larger of the two.</param>
+/// <param name="Pinch">The furthest it narrows below the smaller of the two.</param>
+/// <param name="Turn">How far the second section is turned against the first in the frame that carries them, paired as the
+/// sweep pairs them: a straight blend between two alike turned by θ narrows by 1 − cos(θ/2).</param>
+public sealed record SweepSpan(int First, int Second, SweepStray Swell, SweepStray Pinch, Angle Turn);
+
+/// <summary>How far a sweep strays between two sections.</summary>
+/// <param name="Share">The share by which it passes the larger section's size, or falls short of the smaller's: 0 for a
+/// sweep that keeps between them; for an area, of the side of a square as large.</param>
+/// <param name="Measure">The size that strays the most.</param>
+/// <param name="Size">That size where the sweep strays the most, across the spine.</param>
+/// <param name="FirstSize">That size of the first section.</param>
+/// <param name="SecondSize">That size of the second.</param>
+/// <param name="Abscissa">The distance along the spine.</param>
+/// <param name="Point">The spine's point.</param>
+public sealed record SweepStray(double Share, SweepSize Measure, double Size, double FirstSize, double SecondSize, double Abscissa, Point3D Point);
+
+/// <summary>A size of a section, as <see cref="SweepStray"/> measures it.</summary>
+public enum SweepSize
+{
+    /// <summary>The area enclosed.</summary>
+    Area,
+
+    /// <summary>The width: the greatest for a swell, the least for a pinch.</summary>
+    Width,
+}
 
 /// <summary>A place where a sweep's auxiliary spine passes so near its spine that the sections turn over.</summary>
 /// <param name="Turn">How far the sections turn there, against the least turning the spine's bends make.</param>

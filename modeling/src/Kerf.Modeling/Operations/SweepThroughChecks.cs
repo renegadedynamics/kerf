@@ -4,25 +4,39 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// What a sweep through several sections says of itself: how far it runs on past them (kernel decision 83202), and that
-/// its rail leans the section or turns it over (83204); and which hole of each section is which (83205).
+/// What a sweep through several sections says of itself: that it strays between its sections or runs on past them (kernel
+/// decisions 83202, 83203), and that its rail leans the section or turns it over (83204); and which hole of each section
+/// is which (83205).
 /// </summary>
 internal static class SweepThroughChecks
 {
+    /// <summary>The share of its sections' size past which a sweep says it swells or pinches between them, a smooth loft's
+    /// (<see cref="ModelingDiagnostics.LoftOvershoot"/>): three circles swept bulge by a few per cent as a matter of course.</summary>
+    internal const double Strays = 5e-2;
+
+    /// <summary>The share in a frame that turns by itself, along a rail or about a direction, between two sections of one
+    /// size, or where the turn makes the pinch: the sections as given needn't be turned or changed at all.</summary>
+    internal const double FrameStrays = 1e-2;
+
     /// <summary>The share of the path's length a sweep may run past its end sections without saying so.</summary>
     internal const double RunsOn = 1e-4;
 
     // A hole's partner must lie nearer its place than this share of the next nearest, both ways, as a loft's (decision 3249)
     private const double HoleRatio = 0.5;
 
-    /// <summary>Says how far the sweep runs on past its sections.</summary>
-    public static void Say(SweepMeasure measure)
+    /// <summary>
+    /// Says where the sweep strays between its sections, how far it runs on past them and how far its rail leans it between
+    /// them. <paramref name="what"/> names what is swept: null for the sections' outlines, "hole 2" for a hole.
+    /// </summary>
+    public static void Say(SweepMeasure measure, ModelSweepOptions options, string? what = null)
     {
+        string named = what is null ? "The sweep" : $"The sweep's {what}";
         if (measure.Through is not { } through)
             return;
         double length = measure.EdgeLengths.Sum();
         bool before = through.Before > RunsOn * length, after = through.After > RunsOn * length;
-        if (before || after)
+        // The holes stand where their sections do
+        if (what is null && (before || after))
         {
             string ends = before && after ? $"{Number(through.Before)} before its first section and {Number(through.After)} past its last"
                 : before ? $"{Number(through.Before)} before its first section" : $"{Number(through.After)} past its last section";
@@ -30,6 +44,53 @@ internal static class SweepThroughChecks
                 $"The sweep runs on {ends}, to the {(before && after ? "ends" : before ? "start" : "end")} of the path, carrying on as its sections were changing, so it ends at a size no section gave. To end it at its sections, end the path there (Trim), or put sections at the path's ends.")
                 .WithValue("before", through.Before).WithValue("after", through.After));
         }
+
+        // The frame turns by itself along a rail or about an up direction; in the minimal-twist frame only the sections do
+        bool turning = options.Frame is not ModelSweepFrame.MinimalTwistFrame;
+        string blends = " The frame turns between the two, and the sweep blends one outline straight into the other as the frame sees it, turned: put more sections between them, or use ModelSweepFrame.MinimalTwist.";
+        Say(named, through, s => s.Swell, s => turning && Alike(s.Swell) ? FrameStrays : Strays, "swells", "larger",
+            _ => turning && through.Spans.Length == 1 ? blends : "");
+        Say(named, through, s => s.Pinch, Limit, "narrows", "smaller", s => Turned(s)
+            ? $" The two are turned {Number(s.Turn.Degrees)}° to each other {(turning ? "in the frame, which turns between them" : "as they were given")}, and the sweep blends straight from one to the other, which cuts inside the turn: put more sections between them, each turned part of the way{(turning ? ", or use ModelSweepFrame.MinimalTwist" : "")}."
+            : turning && through.Spans.Length == 1 ? blends : "");
+        if (options.Frame is ModelSweepFrame.RailFrame && what is null && through.LargestLean.Radians > SweepChecks.TiltSaid.Radians)
+            RailLeans(through.LargestLean, through.LeanPoint, ", between its sections, further than they do");
+        return;
+
+        // The turn accounts for half the pinch or more
+        static bool Turned(SweepSpan s) => 1 - Math.Cos(s.Turn.Radians / 2) >= s.Pinch.Share / 2;
+
+        static bool Alike(SweepStray s) => Math.Abs(s.FirstSize - s.SecondSize) <= 1e-3 * s.FirstSize;
+
+        double Limit(SweepSpan s) => turning && (Turned(s) || Alike(s.Pinch)) ? FrameStrays : Strays;
+    }
+
+    private static void Say(string named, SweepThrough through, Func<SweepSpan, SweepStray> stray, Func<SweepSpan, double> limit,
+                            string does, string than, Func<SweepSpan, string> why)
+    {
+        SweepSpan? worst = null;
+        foreach (var span in through.Spans)
+            if (stray(span).Share > limit(span) && (worst is null || stray(span).Share > stray(worst).Share))
+                worst = span;
+        if (worst is null)
+            return;
+        var s = stray(worst);
+        string size = s.Measure == SweepSize.Area ? "in area" : "across";
+        string cause = why(worst);
+        if (cause.Length == 0)
+            cause = " It runs smoothly through every section, so where their sizes change sharply it strays between their neighbors. Put sections between them, or loft them along the path with ModelLoftOptions.Centerline and LoftInterpolation.NoOvershoot.";
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepOvershoot,
+            $"{named} {does} between {Sections(worst)} to {Number(s.Size, "G4")} {size} at ({Number(s.Point.X)}, {Number(s.Point.Y)}, {Number(s.Point.Z)}), where they are {Number(s.FirstSize, "G4")} and {Number(s.SecondSize, "G4")}: {(s.Share * 100).ToString("G3", CultureInfo.InvariantCulture)}% {than} than either{(s.Measure == SweepSize.Area ? " (as the side of a square of its area)" : "")}.{cause}")
+            .WithValue("largest", s.Share).WithValue("size", s.Size).WithValue("first-size", s.FirstSize).WithValue("second-size", s.SecondSize)
+            .WithValue("span", worst.First).WithValue("next", worst.Second).WithValue("at", s.Abscissa)
+            .WithValue("x", s.Point.X).WithValue("y", s.Point.Y).WithValue("z", s.Point.Z).WithValue("threshold", limit(worst)));
+
+        static string Sections(SweepSpan span) => (span.First, span.Second) switch
+        {
+            ( >= 0, >= 0) => $"sections {span.First + 1} and {span.Second + 1}",
+            ( >= 0, _) => $"section {span.First + 1} and the path's closing point",
+            _ => $"the path's closing point and section {span.Second + 1}",
+        };
     }
 
     /// <summary>Says a rail's frame leans the section off square to the path, and by how much.</summary>

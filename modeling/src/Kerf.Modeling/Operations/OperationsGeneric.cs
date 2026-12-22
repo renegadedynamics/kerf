@@ -1737,14 +1737,17 @@ public static partial class Operations
 
     /// <summary>
     /// One solid through the sections <paramref name="sections"/>, faces and a point at either end, their holes swept as the
-    /// outlines are, each through its partners, and taken away (kernel decision 83205); what it does past its sections is
-    /// said first. <paramref name="measure"/> is the outlines' own measure, where it was made of all of them.
+    /// outlines are, each through its partners, and taken away (kernel decision 83205); what it does between its sections and
+    /// past them is said first. <paramref name="measure"/> is the outlines' own measure, where it was made of all of them.
     /// </summary>
-    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, SweepMeasure? measure)
+    private static Shape SweepThrough(IReadOnlyList<Shape> sections, Wire path, SweepOptions kernel, Vector3D? up, ModelSweepOptions options, SweepMeasure? measure)
     {
+        SweepMeasure Of(IReadOnlyList<Shape> wires) => Failures.Get(Sweeps.Measure(wires, path, kernel), () => "sweep");
         List<Shape> outlines = [.. sections.Select(s => s.IsVertex() ? s : ((Face)s).OuterWire().ValueOrFailure())];
         var chains = SweepThroughChecks.HoleChains(sections, path, kernel);
-        SweepThroughChecks.Say(measure ?? Failures.Get(Sweeps.Measure(outlines, path, kernel), () => "sweep"));
+        SweepThroughChecks.Say(measure ?? Of(outlines), options);
+        for (int h = 0; h < chains.Count; h++)
+            SweepThroughChecks.Say(Of([.. chains[h].Select(w => (Shape)w)]), options, $"hole {h + 1}");
         var outer = SolidExtensions.SweepMultiCore(outlines, path, kernel, up);
         return chains.Count == 0 ? outer
             : SolidExtensions.WithHoles(outer, [.. chains.Select(c => SolidExtensions.SweepMultiCore(c.Select(w => (Shape)w), path, kernel, up))], path);
@@ -1820,7 +1823,7 @@ public static partial class Operations
                 if (multisection && (faceList.Count > 1 || tips))
                     newSolids.Add(Failures.Doing(() => "multi-section sweep", () => SweepThrough(
                         tips ? [.. sectionList.SelectMany(s => s.IsVertex() ? [s] : s.Faces().Select(f => (Shape)f))] : [.. faceList],
-                        pathWire, kernel, up, tips || edgeList.Count > 0 ? null : measure)));
+                        pathWire, kernel, up, options, tips || edgeList.Count > 0 ? null : measure)));
                 else
                     newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, kernel, up, face)));
             }

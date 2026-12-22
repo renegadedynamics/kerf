@@ -2059,8 +2059,30 @@ public sealed record Kerf.Construction.SweepRailPass : IEquatable<SweepRailPass>
   public double Abscissa { get; init; }
   public double Distance { get; init; }
   public double Within { get; init; }
+public enum Kerf.Construction.SweepSize
+  Area = 0
+  Width = 1
+public sealed record Kerf.Construction.SweepSpan : IEquatable<SweepSpan>
+  public SweepSpan(int First, int Second, SweepStray Swell, SweepStray Pinch, Angle Turn)
+  public Angle Turn { get; init; }
+  public SweepStray Pinch { get; init; }
+  public SweepStray Swell { get; init; }
+  public int First { get; init; }
+  public int Second { get; init; }
+public sealed record Kerf.Construction.SweepStray : IEquatable<SweepStray>
+  public SweepStray(double Share, SweepSize Measure, double Size, double FirstSize, double SecondSize, double Abscissa, Point3D Point)
+  public Point3D Point { get; init; }
+  public SweepSize Measure { get; init; }
+  public double Abscissa { get; init; }
+  public double FirstSize { get; init; }
+  public double SecondSize { get; init; }
+  public double Share { get; init; }
+  public double Size { get; init; }
 public sealed record Kerf.Construction.SweepThrough : IEquatable<SweepThrough>
-  public SweepThrough(double Before, double After)
+  public SweepThrough(double Before, double After, ImmutableArray<SweepSpan> Spans, Angle LargestLean, Point3D LeanPoint)
+  public Angle LargestLean { get; init; }
+  public ImmutableArray<SweepSpan> Spans { get; init; }
+  public Point3D LeanPoint { get; init; }
   public double After { get; init; }
   public double Before { get; init; }
 public static class Kerf.Construction.Sweeps

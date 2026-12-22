@@ -9,3 +9,5 @@
   last (decision 83202; issue 116).
 - **New: `SweepMeasure.RailPass`** (`SweepRailPass`): where an auxiliary spine passes so near the spine that the sections
   turn over (decision 83204; issue 117).
+- **New: `SweepThrough.Spans`** (`SweepSpan`, `SweepStray`, `SweepSize`): how far it swells, narrows and turns between each
+  two sections, and `SweepThrough.LargestLean`, how far it leans between them (decision 83203; issue 115).

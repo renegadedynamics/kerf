@@ -65,8 +65,8 @@ public static class ModelingDiagnostics
     /// tilts off square by more than 1° where the path's slope against the direction changes, so the sweep holds less than
     /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
     /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4). And along a
-    /// <see cref="ModelSweepFrame.Rail(IShape1D)"/>, where the rail's point the section faces lies ahead or behind (kernel
-    /// decision 83204).
+    /// <see cref="ModelSweepFrame.Rail(IShape1D)"/>, where the rail's point the section faces lies ahead or behind; through
+    /// several sections, past the more tilted of the two it lies between (kernel decision 83204).
     /// </summary>
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 
@@ -78,6 +78,17 @@ public static class ModelingDiagnostics
     /// decision 83204).
     /// </summary>
     public static DiagnosticCode SweepTurnsOver { get; } = new("modeling.sweep-turns-over");
+
+    /// <summary>
+    /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) swells past the larger of
+    /// two neighboring sections, or narrows below the smaller, by more than 5%, or by 1% where the frame of a rail or an up
+    /// direction turning between them narrows it: <c>modeling.sweep-overshoot</c>, its values <c>largest</c> (the share),
+    /// <c>size</c>, <c>first-size</c> and <c>second-size</c> (the width, or the area, there and at the two sections),
+    /// <c>span</c> and <c>next</c> (the two sections, from 0; -1 for one made where a closed path closes), <c>at</c> (the
+    /// distance along the path), the point and <c>threshold</c>. Measured on the surface the sweep carries, sampled between
+    /// every two of its knots with each peak refined, not proved (kernel decision 83203).
+    /// </summary>
+    public static DiagnosticCode SweepOvershoot { get; } = new("modeling.sweep-overshoot");
 
     /// <summary>
     /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) runs on past its first or

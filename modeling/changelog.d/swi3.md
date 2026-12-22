@@ -13,3 +13,6 @@
 - **New warnings along a rail** (kernel decision 83204; issue 117): `modeling.sweep-tilted`, with the angle, where a `Rail`
   leans the section by more than 1°, as under `Up`; and `modeling.sweep-turns-over` where the rail passes so near the path
   that the section turns by 90° or more within a quarter of its reach. The shapes are as they were.
+- **New warning `modeling.sweep-overshoot`** (kernel decision 83203; issue 115): a sweep through several sections swells past
+  the larger of two neighbors, or narrows below the smaller, by more than 5%, or by more than 1% where a rail's or an up
+  direction's frame turns between two alike, with the size and where. The shape is as it was.

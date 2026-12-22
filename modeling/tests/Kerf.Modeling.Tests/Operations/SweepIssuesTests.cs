@@ -1,5 +1,6 @@
-// GitHub issues 114 to 118: sweeps that came out wrong, or not as their sections, with nothing said (kernel decisions
-// 83201 to 83205).
+// GitHub issues 114 to 118: sweeps that came out wrong, or not as their sections, with nothing said. A sweep through
+// several sections keeps their holes, pairs circles without a twist, and says where it strays between its sections and runs
+// on past them; a sweep along a rail says where the rail leans its section or turns it over (kernel decisions 83201 to 83205).
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 
@@ -191,6 +192,72 @@ public class SweepIssuesTests
     {
         var round = new CenterArc(P(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(360));
         Quiet(Through([.. new[] { 0.1, 0.4, 0.7 }.Select(t => (IShape)(Sketch)(round.PlacementAt(t) * new Circle(5)))], path: round));
+    }
+
+    // ---- 115: between the sections ----
+
+    [Fact]
+    public void Discs_that_swell_between_two_alike_say_so()
+    {
+        var swept = Spaced(null, [.. new[] { 5.0, 5, 5, 1, 5, 5 }.Select(r => Disc(r))]);
+        var swell = Assert.Single(swept.Diagnostics, d => d.Code.Value == "modeling.sweep-overshoot" && d.Message.Contains("swells", StringComparison.Ordinal));
+        Assert.Equal(4, Value(swell, "span"));
+        Assert.Equal(5, Value(swell, "next"));
+        // As measured on the solid itself, where it says
+        double radius = Math.Sqrt(AreaAt(swept, Value(swell, "at")) / Math.PI);
+        Assert.Equal(2 * radius, Value(swell, "size"), 0.01);
+        Assert.Equal(radius / 5 - 1, Value(swell, "largest"), 1e-3);
+        Assert.InRange(radius, 8.44, 8.45);
+
+        var slight = Only(Spaced(null, Disc(2), Disc(4), Disc(4)), "modeling.sweep-overshoot");
+        Assert.Equal(0.0625, Value(slight, "largest"), 1e-3);
+    }
+
+    [Fact]
+    public void A_thin_strip_that_pinches_between_two_alike_says_so()
+    {
+        var swept = Spaced(null, [.. new[] { 6.0, 6, 1, 1, 6 }.Select(t => (Sketch)new Rectangle(40, t))]);
+        var pinch = Assert.Single(swept.Diagnostics, d => d.Code.Value == "modeling.sweep-overshoot" && d.Message.Contains("narrows", StringComparison.Ordinal));
+        Assert.Equal(2, Value(pinch, "span"));
+        Assert.Equal(AreaAt(swept, Value(pinch, "at")) / 40, Value(pinch, "size"), 1e-3);
+        Assert.InRange(Value(pinch, "size"), 0.1406, 0.1407);
+    }
+
+    public static TheoryData<string> Varied() => ["cone", "vase", "steps", "square to disc", "bar turned", "wide to tall", "ellipse to ellipse", "off to one side"];
+
+    // Sections that vary as they were meant to: nothing said
+    [Theory]
+    [MemberData(nameof(Varied))]
+    public void Sections_that_vary_smoothly_are_quiet(string name)
+    {
+        static Sketch Turned(double degrees, Sketch s) => Up(0, s, degrees);
+        Sketch[] sections = name switch
+        {
+            "cone" => [Disc(5), Disc(2)],
+            "vase" => [Disc(3), Disc(5), Disc(3)],
+            "steps" => [.. Enumerable.Range(1, 5).Select(r => Disc(r))],
+            "square to disc" => [new Rectangle(8, 8), Disc(5)],
+            "bar turned" => [.. Enumerable.Range(0, 5).Select(k => Turned(15 * k, new Rectangle(20, 5)))],
+            "wide to tall" => [new Rectangle(20, 5), new Rectangle(5, 20)],
+            "ellipse to ellipse" => [new Ellipse(5, 3), new Ellipse(3, 5)],
+            _ => [Disc(5), Disc(5, 5), Disc(5)],
+        };
+        Quiet(Spaced(null, sections));
+    }
+
+    // A frame that turns between two upright squares narrows the blend between them by 1 - cos(θ/2): 118's fault in a
+    // section with corners, which no choice of seam cures
+    [Fact]
+    public void Upright_squares_along_a_turning_rail_say_how_far_they_narrow()
+    {
+        var swept = Spaced(Turning(30), new Rectangle(8, 8), new Rectangle(8, 8));
+        var pinch = Only(swept, "modeling.sweep-overshoot");
+        Assert.Equal(1 - Math.Cos(Math.PI / 12), Value(pinch, "largest"), 1e-4);
+        Assert.Equal(0.01, Value(pinch, "threshold"));
+        Assert.Contains("the frame, which turns between them", pinch.Message, StringComparison.Ordinal);
+        Quiet(Spaced(Turning(5), new Rectangle(8, 8), new Rectangle(8, 8)));
+        // Turned with the frame, they are carried whole
+        Quiet(Through([Up(0, new Rectangle(8, 8)), Up(30, new Rectangle(8, 8), 30)], Turning(30)));
     }
 
     // ---- 117: along a rail ----
