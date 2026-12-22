@@ -237,6 +237,7 @@ internal static class SameParameterDeviation
         long baseDistances = run.Distances, baseLocations = run.Locations;
         Polynomial? exact = null;
         Bounded? bounded = null;
+        double sure = 0.0, sureAt = first;
         List<(double From, double To)>? proved = null;
         var kinks = new HashSet<double>();
         AddKinks(kinks, curve, first, last);
@@ -273,7 +274,7 @@ internal static class SameParameterDeviation
             List<double> added = extra = [];
             double lastExtra = first;
             var found = new List<(double Low, double High, bool Sampled)>();
-            int next = 0, firstOfSpan = 0, baseAt = 0;
+            int next = 0, firstOfSpan = 0, baseAt = 0, near = 0;
             bool Held((long U, long V) cell) => uLines.Holds(cell.U) && vLines.Holds(cell.V);
             // The base pass's crossings in a grid step, and any it had no passes left for
             void Take(int step, double a, double b, int firstOfSpan)
@@ -537,7 +538,20 @@ internal static class SameParameterDeviation
                                 at = where;
                                 return global::Kerf.Engine.Foundation.Precision.Infinite();
                             }
-                            if (outcome == Polynomial.Outcome.Proved)
+                            if (outcome == Polynomial.Outcome.Proved && exact.Near && near < NearPieces)
+                            {
+                                // The piece may hold the largest distance of all, which a bound would state a few
+                                // rounding steps of its points over: the first few such of an edge are sampled as they
+                                // were instead (so the figure is a distance met, the very one before), and what the
+                                // polynomial is sure of on them is kept (below): a top the samples miss isn't lost
+                                near++;
+                                if (exact.Sure > sure)
+                                {
+                                    sure = exact.Sure;
+                                    sureAt = where;
+                                }
+                            }
+                            else if (outcome == Polynomial.Outcome.Proved)
                             {
                                 provedHere = true;
                                 if (largest > best)
@@ -756,6 +770,11 @@ internal static class SameParameterDeviation
         {
             (t_times, t_values, t_origin) = (mt, md, origin);
         }
+        if (sure > best)
+        {
+            best = sure;
+            at = sureAt;
+        }
         t_last = new WorkDone(baseDistances, baseLocations, run.Distances - baseDistances, run.Locations - baseLocations, run.Locals, run.Arithmetic,
                               run.Pieces, run.Proved);
         return best;
@@ -768,6 +787,10 @@ internal static class SameParameterDeviation
 
     [ThreadStatic]
     private static WorkDone t_last;
+
+    // The pieces of an edge that are sampled as before decision 99803 although proved, each one that may hold the largest
+    // distance of all: past them such a piece is stated by its bound
+    private const int NearPieces = 4;
 
     // The merged samples' lists of the last measure on this thread, where no longer than this
     private const int KeptSamples = 1 << 17;
@@ -2125,10 +2148,17 @@ internal static class SameParameterDeviation
             return true;
         }
 
+        /// <summary>Whether the last piece proved was stated over what was found already, and a distance that the curves' own
+        /// points reach on it.</summary>
+        public bool Near { get; private set; }
+
+        public double Sure { get; private set; }
+
         // The largest distance on the piece [start, end], where, and whether it is proved: no point of the piece lies
         // further than the larger of it and best, but for 1e-12 of it and the rounding of the points
         public Outcome Largest(Run run, double start, double end, double best, Bounded? local, bool known, out double largest, out double where)
         {
+            Near = false;
             int n = _n;
             if (_node.Length == 0)
             {
@@ -2300,6 +2330,10 @@ internal static class SameParameterDeviation
             double stated = Math.Max(ceiling, largest) + 2.0 * noise;
             if (stated > best)
             {
+                // (Near: the piece may hold the largest distance of all. A distance of the curves' own no smaller than
+                // Sure lies on it)
+                Near = true;
+                Sure = largest - 2.0 * noise;
                 largest = stated;
             }
             return Outcome.Proved;
