@@ -79,9 +79,17 @@ internal sealed class RollingFigure
                 }
             }
             double most = 0;
-            foreach (double d in off)
+            for (int i = 0; i < us.Length; i++)
             {
-                most = Math.Max(most, d);
+                for (int j = 0; j < vs.Length; j++)
+                {
+                    // Past the limit, only where the face is: its surface goes on past its boundary, and may leave the balls there
+                    if (off[i, j] > limit && !Within(face, new Point2D(us[i], vs[j])))
+                    {
+                        off[i, j] = 0;
+                    }
+                    most = Math.Max(most, off[i, j]);
+                }
             }
             var peaks = new List<(double Off, double U, double V)>();
             for (int i = 0; i < us.Length; i++)

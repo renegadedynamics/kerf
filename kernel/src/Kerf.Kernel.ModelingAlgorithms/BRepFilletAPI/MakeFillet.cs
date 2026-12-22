@@ -141,13 +141,13 @@ internal class MakeFillet : LocalOperation
     }
 
     /// <summary>As <see cref="AddAlong(LawsFunction, in Edge)"/>, laid on the contour as said.</summary>
-    internal void AddAlong(LawsFunction law, in Edge e, bool backwards, double start)
+    internal void AddAlong(LawsFunction law, in Edge e, bool backwards, double start, Kerf.Fillets.RollingChain? rolling)
     {
         _builder.Add(e);
         int ic = _builder.Contains(e);
         if (ic != 0)
         {
-            ((FilSpine)_builder.Value(ic)!).SetRadius(law, backwards, start);
+            ((FilSpine)_builder.Value(ic)!).SetRadius(law, backwards, start, rolling);
         }
     }
 

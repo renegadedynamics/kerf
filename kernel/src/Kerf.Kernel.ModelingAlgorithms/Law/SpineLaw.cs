@@ -69,13 +69,22 @@ internal sealed class SpineLaw : LawsFunction
     public IEnumerable<SpineLaw> Pieces()
     {
         double from = _first;
-        foreach (double at in Breaks(global::Kerf.Geometry.Continuity.C3))
+        foreach (double at in Cuts())
         {
             yield return new SpineLaw(this, from, at);
             from = at;
         }
         yield return new SpineLaw(this, from, _last);
     }
+
+    /// <summary>The abscissae inside its range where the law isn't of class C3, in order.</summary>
+    public IReadOnlyList<double> Cuts() => Breaks(global::Kerf.Geometry.Continuity.C3);
+
+    /// <summary>The law read over part of its range, on that part's side of its ends.</summary>
+    public SpineLaw Piece(double first, double last) => new(this, first, last);
+
+    /// <summary>The radius that stands for none.</summary>
+    public double Nothing => _nothing;
 
     // The law's parameter at the abscissa w, an end of the range read just inside it
     private double Parameter(double w)

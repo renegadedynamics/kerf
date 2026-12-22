@@ -146,26 +146,47 @@ internal static partial class FilletLimits
                 return Refusal(misfit);
             }
         }
-        for (int c = 0; c < chains.Count; c++)
+        // Those that fit beside one another as they are first, and then the rest, each for itself beside the same others, so that the
+        // order they are given in doesn't matter
+        foreach (LawChain chain in chains.Where(static c => c.Law.Kind == RadiusLawKind.TaperToFit).ToArray())
         {
-            if (chains[c].Law.Kind == RadiusLawKind.TaperToFit)
+            double radius = chain.Law.Size;
+            if (Tightest(Room(chain, radius, chain.Chain!.Length / 8), _ => radius).Share >= 1 - 1e-9)
             {
-                LawChain chain = chains[c];
-                double radius = chain.Law.Size;
-                RollingRoom room = Room(chain, radius, chain.Chain!.Length / 8);
-                RollingRoom.Tightest tightest = Tightest(room, _ => radius);
-                if (tightest.Share >= 1 - 1e-9)
-                {
-                    Plain(chain.Own, radius);
-                    chains.RemoveAt(c--);
-                    continue;
-                }
-                if (room.Ends(_ => radius).Share < 1 || Tapered(chain, room) is not { } tapered)
-                {
-                    return Refusal(TooLargeAlong(chain, tightest, 0));
-                }
-                chains[c] = tapered;
+                Plain(chain.Own, radius);
+                chains.Remove(chain);
+            }
+        }
+        var tapers = new List<(LawChain From, LawChain To)>();
+        foreach (LawChain chain in chains.Where(static c => c.Law.Kind == RadiusLawKind.TaperToFit))
+        {
+            double radius = chain.Law.Size;
+            RollingRoom room = Room(chain, radius, chain.Chain!.Length / 8);
+            RollingRoom.Tightest tightest = Tightest(room, _ => radius);
+            if (tightest.Share >= 1 - 1e-9)
+            {
+                tapers.Add((chain, chain with { Law = RadiusLaw.Linear(radius, radius) }));
+            }
+            else if (room.Ends(_ => radius).Share < 1 || Tapered(chain, room) is not { } tapered)
+            {
+                return Refusal(TooLargeAlong(chain, tightest, 0));
+            }
+            else
+            {
+                tapers.Add((chain, tapered));
                 warnings.Add(TaperWarning(tapered));
+            }
+        }
+        foreach ((LawChain from, LawChain to) in tapers)
+        {
+            if (to.Law.IsConstant)
+            {
+                Plain(to.Own, to.Law.Radii[0]); // one radius all along
+                chains.Remove(from);
+            }
+            else
+            {
+                chains[chains.IndexOf(from)] = to;
             }
         }
         foreach (LawChain chain in chains)

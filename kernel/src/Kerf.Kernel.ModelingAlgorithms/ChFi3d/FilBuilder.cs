@@ -1228,6 +1228,11 @@ internal partial class FilBuilder : FilletBuilderBase
             }
 
 
+            if (fsp.HasLaw)
+            {
+                CarryOn(data, func, lin, fsp);
+            }
+
             // Kerf (lane VRF): cut where the radius's law has a corner of its own, each piece ending on its own side's circle
             if (LawCorners(func, lin) is { Count: > 1 } pieces)
             {
@@ -1314,6 +1319,88 @@ internal partial class FilBuilder : FilletBuilderBase
     /// </summary>
     internal IReadOnlyList<(Point3D At, double Off, double Gap, double Radius)> EnvelopeCorners => _envelopeCorners;
 
+    // Kerf (lane VRF): where the walk's contacts leave the faces at an end of the spine, ChFi3d carries the surface on along its tangents to
+    // cut it there. That isn't the surface the balls sweep where the radius's law bends or is steep at the end: the balls themselves
+    // are carried on instead, the law going on along its slope. Where one can't be (a surface that ends), ChFi3d's way stands
+    private void CarryOn(SurfData data, EvolRad func, global::Kerf.Engine.Fillets.Blend.Line lin, FilSpine spine)
+    {
+        const int Points = 4;
+        LawsFunction law = spine.LawAlong();
+        foreach (bool atStart in (ReadOnlySpan<bool>)[true, false])
+        {
+            double by = atStart ? data.FirstExtensionValue() : data.LastExtensionValue();
+            BlendPoint end = lin.Point(atStart ? 1 : lin.NbPoints());
+            law.D1(atStart ? spine.FirstParameter(1) : spine.LastParameter(spine.EdgeCount), out double radius, out double slope);
+            slope = atStart ? -slope : slope;
+            if (slope < 0)
+            {
+                by = Math.Min(by, -0.9 * radius / slope); // not down to nothing
+            }
+
+            if (by <= _tolesp || radius <= _tolapp3d)
+            {
+                continue;
+            }
+
+            List<BlendPoint> more = [];
+            BlendPoint near = end;
+            for (int i = 1; i <= Points; i++)
+            {
+                if (!func.PointAt(near, end.Parameter() + (atStart ? -by : by) * i / Points, out BlendPoint next))
+                {
+                    break;
+                }
+
+                more.Add(next);
+                near = next;
+            }
+
+            if (more.Count < Points)
+            {
+                continue;
+            }
+
+            foreach (BlendPoint p in more)
+            {
+                if (atStart)
+                {
+                    lin.Prepend(p);
+                }
+                else
+                {
+                    lin.Append(p);
+                }
+            }
+
+            if (atStart)
+            {
+                lin.SetStartPoints(CutEnd(near, true), CutEnd(near, false));
+                data.FirstExtensionValue(0);
+            }
+            else
+            {
+                lin.SetEndPoints(CutEnd(near, true), CutEnd(near, false));
+                data.LastExtensionValue(0);
+            }
+        }
+    }
+
+    // A line's end at a point of it inside the faces
+    private Extremity CutEnd(in BlendPoint p, bool onFirst)
+    {
+        double u, v;
+        if (onFirst)
+        {
+            p.ParametersOnS1(out u, out v);
+        }
+        else
+        {
+            p.ParametersOnS2(out u, out v);
+        }
+
+        return new Extremity(onFirst ? p.PointOnS1() : p.PointOnS2(), u, v, p.Parameter(), _tolapp3d);
+    }
+
     // Kerf (lane VRF): the walk cut where the sections jump between its ends, as at a corner of the radius's own law (a law of
     // straight pieces, say): the line of each piece, its points the walk's between and one solved at each cut. One line, or
     // none, where nothing jumps by enough for the approximation to be off by a hundredth of its tolerance
@@ -1386,27 +1473,12 @@ internal partial class FilBuilder : FilletBuilderBase
                 piece.Append(cuts[i]);
             }
 
-            piece.SetStartPoints(i == 0 ? lin.StartPointOnFirst() : Cut(cuts[i - 1], true), i == 0 ? lin.StartPointOnSecond() : Cut(cuts[i - 1], false));
-            piece.SetEndPoints(i == cuts.Count ? lin.EndPointOnFirst() : Cut(cuts[i], true), i == cuts.Count ? lin.EndPointOnSecond() : Cut(cuts[i], false));
+            piece.SetStartPoints(i == 0 ? lin.StartPointOnFirst() : CutEnd(cuts[i - 1], true), i == 0 ? lin.StartPointOnSecond() : CutEnd(cuts[i - 1], false));
+            piece.SetEndPoints(i == cuts.Count ? lin.EndPointOnFirst() : CutEnd(cuts[i], true), i == cuts.Count ? lin.EndPointOnSecond() : CutEnd(cuts[i], false));
             pieces.Add(piece);
         }
 
         return pieces;
-
-        Extremity Cut(in BlendPoint p, bool onFirst)
-        {
-            double u, v;
-            if (onFirst)
-            {
-                p.ParametersOnS1(out u, out v);
-            }
-            else
-            {
-                p.ParametersOnS2(out u, out v);
-            }
-
-            return new Extremity(onFirst ? p.PointOnS1() : p.PointOnS2(), u, v, p.Parameter(), _tolapp3d);
-        }
     }
 
     // The surfaces of a walk cut by LawCorners, one after another; the corners between them are met or built as between two faces'

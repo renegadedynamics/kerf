@@ -49,7 +49,8 @@ internal sealed class RollingChain
     /// <param name="Normal1">The first face's outward normal there.</param>
     /// <param name="Normal2">The second's.</param>
     /// <param name="Speed">How the centre moves for each unit of station, with the radius changing at the slope asked.</param>
-    public readonly record struct Ball(Point3D Center, Point3D One, Point3D Two, Point2D Uv1, Point2D Uv2, Vector3D Normal1, Vector3D Normal2, Vector3D Speed);
+    /// <param name="MiddleSpeed">How the middle of the two contacts does.</param>
+    public readonly record struct Ball(Point3D Center, Point3D One, Point3D Two, Point2D Uv1, Point2D Uv2, Vector3D Normal1, Vector3D Normal2, Vector3D Speed, Vector3D MiddleSpeed);
 
     private RollingChain(IReadOnlyList<Link> links, bool closed)
     {
@@ -348,7 +349,8 @@ internal sealed class RollingChain
             return null;
         }
         Vector3D speed = f[0] * (one.Du + s * one.Nu) + f[1] * (one.Dv + s * one.Nv) + link.Into * slope * one.N;
-        return new Ball(one.P.Translated(s * one.N), one.P, two.P, new Point2D(x[0], x[1]), new Point2D(x[2], x[3]), one.N, two.N, speed);
+        return new Ball(one.P.Translated(s * one.N), one.P, two.P, new Point2D(x[0], x[1]), new Point2D(x[2], x[3]), one.N, two.N, speed,
+                        (f[0] * one.Du + f[1] * one.Dv + f[2] * two.Du + f[3] * two.Dv) / 2);
     }
 
     // Gauss's elimination with pivots; false where the matrix is singular to rounding

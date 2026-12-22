@@ -700,7 +700,7 @@ public static class FilletOperations
                             if (fillet.Contour(spec.Edge) == 0)
                             {
                                 FilletLimits.LawChain chain = laws.Laws.Chains.First(c => c.Edges.Any(e => e.IsSame(spec.Edge)));
-                                fillet.AddAlong(law.Function(), spec.Edge, chain.Backwards, chain.Start);
+                                fillet.AddAlong(law.Function(), spec.Edge, chain.Backwards, chain.Start, chain.Chain);
                             }
                         }
                         else

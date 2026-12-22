@@ -1,116 +1,228 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Construction.Laws;
+using Kerf.Fillets;
 using Kerf.Geometry;
 
 namespace Kerf.Engine.Fillets.Data;
 
 /// <summary>
 /// A radius law of the length along a chain of edges, read over the parameter of the guide ChFi3d walks along (Kerf's own; lane
-/// VRF). The guide joins the edges' curves into one B-spline and smooths it, and its parameter isn't a length: on a rim it runs
-/// up to a hundredth of the radius ahead of the arc or behind it. So the law is read where the guide's point is on the edges:
-/// at the station s with (G(w) − C(s)) · C'(s) = 0.
+/// VRF). The guide joins the edges' curves into one B-spline and smooths it, up to 1e-3 off them, and its parameter isn't a length:
+/// on a rim it runs up to a hundredth of the radius ahead of the arc or behind it. ChFi3d's section at the guide's parameter w is the
+/// ball whose two contacts' middle lies in the plane square to the guide there. So the law is read at the station s whose own ball,
+/// of the law's radius, has its middle M(s) in that plane, (M(s) − G(w)) · G'(w) = 0: the ball ChFi3d finds with that radius is
+/// then the ball of the station, whatever the guide does.
 /// </summary>
+/// <remarks>Not safe to share between threads, as the guide and the spine aren't: it keeps what it last worked out.</remarks>
 internal sealed class GuideLaw : LawsFunction
 {
     private readonly SpineLaw _law;
     private readonly ElSpine _guide;
-    private readonly FilSpine _spine;
+    private readonly RollingChain _chain;
     private readonly double _first;
     private readonly double _last;
+    private double _at = double.NaN;
+    private (double S, double S1, double S2) _known;
 
-    /// <summary>The law over the guide's parameters [<paramref name="first"/>, <paramref name="last"/>], <paramref name="law"/> the
-    /// piece of it over the stations those are at.</summary>
-    public GuideLaw(SpineLaw law, ElSpine guide, FilSpine spine, double first, double last)
+    // The stations of the piece, within which its balls are looked for on one edge
+    private readonly RollingChain.Link _link;
+
+    // The guide's parameter less the station of a point of the piece: where to look from
+    private double _shift;
+
+    private GuideLaw(SpineLaw law, ElSpine guide, RollingChain chain, RollingChain.Link link, double first, double last, double shift)
     {
         _law = law;
         _guide = guide;
-        _spine = spine;
+        _chain = chain;
+        _link = link;
         _first = first;
         _last = last;
+        _shift = shift;
     }
 
-    /// <summary>The pieces of <paramref name="law"/>, each over the guide's parameters its stations are at.</summary>
-    public static IEnumerable<GuideLaw> Pieces(SpineLaw law, ElSpine guide, FilSpine spine, double first, double last)
+    /// <summary>
+    /// The pieces of <paramref name="law"/> over the guide's parameters [<paramref name="first"/>, <paramref name="last"/>], cut where the
+    /// law isn't smooth and where one edge gives way to the next, each reading its own side of a cut; null where a ball of it can't be
+    /// solved, or its stations don't follow the guide's parameter.
+    /// </summary>
+    public static List<GuideLaw>? Pieces(SpineLaw law, ElSpine guide, RollingChain chain, double first, double last)
     {
-        double from = first;
-        SpineLaw[] pieces = [.. law.Pieces()];
-        for (int i = 0; i < pieces.Length; i++)
+        // The stations the guide runs over, a little past either end where a closed chain's stations don't start where the guide does
+        double period = chain.Length;
+        var cuts = new SortedSet<double>();
+        foreach (double at in law.Cuts())
         {
-            pieces[i].Bounds(out _, out double cut);
-            double to = i == pieces.Length - 1 ? last : Parameter(guide, spine, cut, first, last);
-            yield return new GuideLaw(pieces[i], guide, spine, from, to);
-            from = to;
+            cuts.Add(at);
         }
-    }
-
-    // The guide's parameter whose point is at a station: the inverse of Station, by the secant method inside the range
-    private static double Parameter(ElSpine guide, FilSpine spine, double station, double first, double last)
-    {
-        double a = first, b = last, w = Math.Clamp(station, first, last);
-        for (int i = 0; i < 60; i++)
+        int turns = chain.IsClosed ? 2 : 0;
+        for (int turn = -turns; turn <= turns; turn++)
         {
-            double off = Station(guide, spine, w, out double slope, out _) - station;
-            if (Math.Abs(off) <= 1e-13 * (last - first))
+            foreach (RollingChain.Link link in chain.Links)
+            {
+                if (link.First > 0 || chain.IsClosed)
+                {
+                    cuts.Add(link.First + turn * period);
+                }
+            }
+        }
+        var pieces = new List<GuideLaw>();
+        double from = first, start = double.NegativeInfinity, hair = 1e-9 * period;
+        double[] ends = [.. cuts, double.PositiveInfinity];
+        foreach (double end in ends)
+        {
+            if (end - start <= hair)
+            {
+                continue; // two cuts at one place
+            }
+            // A station inside the piece to find its edge by
+            double inside = double.IsInfinity(start) ? double.IsInfinity(end) ? 0.5 * period : end - 1e-6 * period
+                : double.IsInfinity(end) ? start + 1e-6 * period : 0.5 * (start + end);
+            RollingChain.Link link = chain.At(inside);
+            var piece = new GuideLaw(law.Piece(Math.Max(start, first - period), Math.Min(end, last + period)), guide, chain, link, from, last, 0);
+            double to = last;
+            if (!double.IsInfinity(end))
+            {
+                if (piece.ParameterOf(end) is not { } cut)
+                {
+                    return null;
+                }
+                to = Math.Min(cut, last);
+            }
+            if (to - from > hair)
+            {
+                var over = new GuideLaw(piece._law, guide, chain, link, from, to, piece._shift);
+                // Followed at both ends and the middle, or not at all
+                foreach (double w in (ReadOnlySpan<double>)[from, 0.5 * (from + to), to])
+                {
+                    if (over.Follow(w) is null)
+                    {
+                        return null;
+                    }
+                }
+                pieces.Add(over);
+                from = to;
+            }
+            if (to >= last)
             {
                 break;
             }
-            if (off > 0)
-            {
-                b = w;
-            }
-            else
-            {
-                a = w;
-            }
-            double next = w - off / slope;
-            w = next > a && next < b ? next : (a + b) / 2;
+            start = end;
         }
+        return pieces.Count == 0 ? null : pieces;
+    }
+
+    // The middle of the contacts of the ball at a station, and how it moves with it
+    private (Point3D Middle, Vector3D Speed)? Middle(double station)
+    {
+        double at = _chain.IsClosed ? _link.First + _chain.Wrapped(station - _link.First) : station;
+        if (_chain.IsClosed && at > _link.Last + 0.5 * (_chain.Length - _link.Length))
+        {
+            at -= _chain.Length; // just before the edge, round the seam
+        }
+        _law.D1(station, out double r, out double slope);
+        if (r <= _law.Nothing)
+        {
+            RollingChain.Frame(_link, at, out Point3D point, out Vector3D way, out _);
+            return (point, way);
+        }
+        return RollingChain.Solve(_link, at, r, slope) is { } ball
+            ? (ball.One.Translated(new Vector3D(ball.One, ball.Two) / 2), ball.MiddleSpeed) : null;
+    }
+
+    // The guide's parameter whose plane holds a station's middle: by Newton's method on (M − G(w)) . G'(w)
+    private double? ParameterOf(double station)
+    {
+        if (Middle(station) is not { } middle)
+        {
+            return null;
+        }
+        double w = station;
+        for (int i = 0; i < 40; i++)
+        {
+            _guide.D2(w, out Point3D g, out Vector3D g1, out Vector3D g2);
+            Vector3D to = new(g, middle.Middle);
+            double slope = g1.MagnitudeSquared - to.Dot(g2), step = to.Dot(g1) / slope;
+            if (!(slope > 1e-3 * g1.MagnitudeSquared))
+            {
+                return null;
+            }
+            w += step;
+            if (Math.Abs(step) <= 1e-14 * (1 + Math.Abs(w)))
+            {
+                break;
+            }
+        }
+        _shift = w - station;
         return w;
     }
 
-    // Where the guide's point at w is on the edges, with its first two derivatives; the edges go on along their tangents past an
-    // open spine's ends, as the spine does. The guide is within its tolerance of the edges, so w itself is near enough to start
-    private static double Station(ElSpine guide, FilSpine spine, double w, out double d, out double d2)
+    // The station whose ball is the section at w, with its derivative
+    private (double Station, double Slope)? Follow(double w)
     {
-        guide.D2(w, out Point3D g, out Vector3D g1, out Vector3D g2);
-        double s = w;
-        Vector3D way = default, bend = default, to = default;
-        for (int i = 0; i < 30; i++)
+        _guide.D2(w, out Point3D g, out Vector3D g1, out Vector3D g2);
+        double s = w - _shift, last = double.PositiveInfinity;
+        for (int i = 0; i < 40; i++)
         {
-            spine.D2(s, out Point3D c, out way, out bend);
-            to = new Vector3D(c, g);
-            double step = to.Dot(way) / Math.Max(1 - to.Dot(bend), 0.1);
-            s += step;
-            if (Math.Abs(step) <= 1e-13 * (1 + Math.Abs(s)))
+            if (Middle(s) is not { } middle)
             {
-                break;
+                return null;
             }
+            Vector3D to = new(g, middle.Middle);
+            double along = middle.Speed.Dot(g1);
+            if (!(along > 1e-3 * g1.Magnitude))
+            {
+                return null;
+            }
+            double step = -to.Dot(g1) / along;
+            if (Math.Abs(step) <= 1e-14 * (1 + Math.Abs(s)) || (Math.Abs(step) <= 1e-11 * (1 + Math.Abs(s)) && Math.Abs(step) >= last / 2))
+            {
+                return (s, (g1.MagnitudeSquared - to.Dot(g2)) / along);
+            }
+            last = Math.Abs(step);
+            s += step;
         }
-        double slope = 1 - to.Dot(bend);
-        d = g1.Dot(way) / slope;
-        d2 = (g2.Dot(way) + 2 * d * g1.Dot(bend)) / slope;
-        return s;
+        return null;
     }
 
-    public override double Value(double x) => _law.Value(Station(_guide, _spine, x, out _, out _));
+    private (double S, double S1, double S2) Station(double w)
+    {
+        if (w == _at)
+        {
+            return _known;
+        }
+        if (Follow(w) is not { } here)
+        {
+            // Followed where the piece was made, so only far outside it: the station moves on as the parameter does
+            return (w - _shift, 1, 0);
+        }
+        // The second derivative by differences, kept to the piece's own side of its ends
+        double h = 1e-5 * _chain.Length, a = Math.Max(w - h, Math.Min(_first, w)), b = Math.Min(w + h, Math.Max(_last, w));
+        double second = b > a && Follow(a) is { } before && Follow(b) is { } after ? (after.Slope - before.Slope) / (b - a) : 0;
+        _known = (here.Station, here.Slope, second);
+        _at = w;
+        return _known;
+    }
+
+    public override double Value(double x) => _law.Value(Station(x).S);
 
     public override void D1(double x, out double f, out double d)
     {
-        double s = Station(_guide, _spine, x, out double s1, out _);
+        (double s, double s1, _) = Station(x);
         _law.D1(s, out f, out d);
         d *= s1;
     }
 
     public override void D2(double x, out double f, out double d, out double d2)
     {
-        double s = Station(_guide, _spine, x, out double s1, out double s2);
+        (double s, double s1, double s2) = Station(x);
         _law.D2(s, out f, out d, out d2);
         d2 = d2 * s1 * s1 + d * s2;
         d *= s1;
     }
 
-    public override Continuity Continuity() => _law.Continuity();
+    public override Continuity Continuity() => global::Kerf.Geometry.Continuity.CN;
 
     public override int NbIntervals(Continuity s) => 1; // a piece has no breaks inside it
 
@@ -120,7 +232,7 @@ internal sealed class GuideLaw : LawsFunction
         t.SetValue(t.Lower() + 1, _last);
     }
 
-    public override LawsFunction Trim(double pFirst, double pLast, double tol) => new GuideLaw(_law, _guide, _spine, pFirst, pLast);
+    public override LawsFunction Trim(double pFirst, double pLast, double tol) => new GuideLaw(_law, _guide, _chain, _link, pFirst, pLast, _shift);
 
     public override void Bounds(out double pFirst, out double pLast)
     {

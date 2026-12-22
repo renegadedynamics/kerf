@@ -32,6 +32,7 @@ internal sealed class FilSpine : Spine
     private bool _givenBackwards;
     private double _givenStart;
     private bool _guidesMade;
+    private Kerf.Fillets.RollingChain? _rolling;
 
     public FilSpine()
     {
@@ -251,10 +252,12 @@ internal sealed class FilSpine : Spine
     /// <summary>
     /// As <see cref="SetRadius(LawsFunction, int)"/>, the law laid from the spine's last vertex to its first where
     /// <paramref name="backwards"/>, and on a closed spine starting at the abscissa <paramref name="start"/> (NaN for
-    /// the spine's own start).
+    /// the spine's own start). With the chain its ball rolls along (<paramref name="rolling"/>), the radius at each of
+    /// ChFi3d's sections is the law's at that section's own ball (<see cref="GuideLaw"/>).
     /// </summary>
-    internal void SetRadius(LawsFunction c, bool backwards, double start)
+    internal void SetRadius(LawsFunction c, bool backwards, double start, Kerf.Fillets.RollingChain? rolling = null)
     {
+        _rolling = rolling;
         _splitdone = false;
         _parandrad.Clear();
         _given = c;
@@ -291,6 +294,12 @@ internal sealed class FilSpine : Spine
         }
         return best;
     }
+
+    /// <summary>Whether the radius follows a law given for the whole spine.</summary>
+    internal bool HasLaw => _given is not null;
+
+    /// <summary>That law, over the lengths of the edges.</summary>
+    internal LawsFunction LawAlong() => Given(FirstParameter(1), LastParameter(EdgeCount))!;
 
     // The law given, over the abscissae first to last; null where none was
     private SpineLaw? Given(double first, double last)
@@ -644,9 +653,10 @@ internal sealed class FilSpine : Spine
             {
                 whole.SetPeriodic();
             }
-            if (_guidesMade && !(EdgeCount == 1 && GetType() == CurveKind.Line))
+            if (_guidesMade && _rolling is not null && !(EdgeCount == 1 && GetType() == CurveKind.Line)
+                && GuideLaw.Pieces(given, els, _rolling, deb, fin) is { } pieces)
             {
-                foreach (GuideLaw piece in GuideLaw.Pieces(given, els, this, deb, fin))
+                foreach (GuideLaw piece in pieces)
                 {
                     whole.ChangeLaws().Append(piece);
                 }

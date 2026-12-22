@@ -1,0 +1,104 @@
+// Fillets by a radius law and a radius for each edge (lane VRF): the kernel's, on Kerf.Modeling's objects, with their assurance.
+// The volumes are closed forms (a cone's between two planes, integrated in one angle), checked against SolidCore's cases in the
+// kernel's VariableFilletTests
+
+using Kerf.Fillets;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests;
+
+public class VariableFilletTests
+{
+    // 40 by 30 by 20, its top front edge along x at y = -15, z = 10
+    private static Box Block() => new(40, 30, 20);
+
+    private static Edge Front(Part part) => part.Edges().Single(e => e.Center().IsNear(new Point3D(0, -15, 10), 1e-6));
+
+    // SolidCore's case 77: 2 at x = 0 to 5 at x = 40
+    private const double Straight = 23888.613525715446, ToNothing = 23954.36853310061;
+
+    [Fact]
+    public void A_radius_from_one_to_another_and_to_nothing()
+    {
+        var block = Block();
+        var edge = Front(block);
+        // From the edge's own start: the narrow end is at its PositionAt(0)
+        var made = Fillet(block, [edge], RadiusLaw.Linear(2, 5)).Value;
+        Assert.Equal(Straight, made.Volume, 1e-3);
+        var start = edge.PositionAt(0);
+        Assert.Contains(made.Vertices(), v => Math.Abs((v.Center() - start).Magnitude - 2) < 5e-2);
+        Assert.Equal(ToNothing, block.Fillet([edge], RadiusLaw.Linear(4, 0)).Volume, 1e-3);
+        Assert.Equal(made.Volume, block.Fillet([new EdgeFillet(edge, 2, 5)]).Volume, 1e-9);
+        Assert.Equal(24000 - (1 - Math.PI / 4) * 8 * 40, block.Fillet([edge], RadiusLaw.ChordWidth(4)).Volume, 1e-6);
+    }
+
+    [Fact]
+    public void Its_assurance_is_measured_against_the_rolling_ball()
+    {
+        var block = Block();
+        var made = Fillet(block, [Front(block)], RadiusLaw.Linear(2, 5)).Value;
+        Assert.Equal(AssuranceClass.Measured, made.Assurance.Class);
+        var figure = Assert.Single(made.Assurance.Faces);
+        Assert.Equal(FigureReference.RollingBall, figure.Against);
+        Assert.Equal(FigureBasis.Measured, figure.Deviation.Basis);
+        Assert.InRange(figure.Deviation.Value, 0, 1e-6);
+        Assert.Contains(made.Faces(), f => f.IsSame(figure.Face));
+        Assert.Contains(made.Assurance.Checks, c => c.Code == FilletDiagnostics.OffRound.Value);
+        // Verify audits its edges and leaves the figure standing
+        Assert.True(made.Verify().Value.Class <= AssuranceClass.Measured);
+
+        // Under a requirement it is returned, where a fillet of one radius, which states nothing yet, isn't
+        using (AssuranceOptions.Use(new AssuranceOptions { Require = AssuranceClass.Measured }))
+        {
+            Assert.True(Fillet(block, [Front(block)], RadiusLaw.Smooth(2, 5)).IsSuccess);
+            Assert.True(Fillet(block, [new EdgeFillet(Front(block), 2)]).IsSuccess);
+        }
+    }
+
+    [Fact]
+    public void A_radius_for_each_edge()
+    {
+        var block = Block();
+        var front = Front(block);
+        var back = block.Edges().Single(e => e.Center().IsNear(new Point3D(0, 15, 10), 1e-6));
+        var made = Fillet(block, [new EdgeFillet(front, 2), new EdgeFillet(back, 5)]).Value;
+        Assert.Equal(24000 - (1 - Math.PI / 4) * (4 + 25) * 40, made.Volume, 1e-6);
+        Assert.Equal(2, made.Assurance.Faces.Length);
+        Assert.All(made.Assurance.Faces, f => Assert.InRange(f.Deviation.Value, 0, 1e-11));
+        // One of each kind in one call
+        var mixed = block.Fillet([new EdgeFillet(front, 2), EdgeFillet.Along(back, RadiusLaw.Linear(5, 0))]);
+        Assert.InRange(mixed.Volume, 24000 - (1 - Math.PI / 4) * (4 + 25) * 40, 24000 - (1 - Math.PI / 4) * 4 * 40);
+    }
+
+    [Fact]
+    public void What_does_not_fit_says_where_and_what_does()
+    {
+        var block = Block();
+        var failed = Fillet(block, [Front(block)], RadiusLaw.Linear(2, 25));
+        Assert.True(failed.IsFailure);
+        Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error!.Code);
+        Assert.Contains("at position 1 along its chain", failed.Error.Message, StringComparison.Ordinal);
+        var tooLarge = failed.Diagnostics.First(d => d.Code == FilletDiagnostics.TooLarge);
+        Assert.True(tooLarge.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(20, limit, 1e-6);
+
+        var tapered = Fillet(block, [Front(block)], RadiusLaw.TaperToFit(25)).Value;
+        Assert.Contains(tapered.Diagnostics, d => d.Code == FilletDiagnostics.TaperedToFit);
+        Assert.Equal(24000 - (1 - Math.PI / 4) * 18 * 18 * 40, tapered.Volume, 1e-6);
+    }
+
+    [Fact]
+    public void Misuse_throws()
+    {
+        var block = Block();
+        var edge = Front(block);
+        Assert.ThrowsAny<ArgumentNullException>(() => Fillet(block, [edge], (RadiusLaw)null!));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Fillet(block, Array.Empty<Edge>(), RadiusLaw.Linear(1, 2)));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Fillet(block, Array.Empty<EdgeFillet>()));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Fillet(block, [new EdgeFillet(edge, 0)]));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Fillet(block, [new EdgeFillet(edge, 1, -1)]));
+        Assert.ThrowsAny<ArgumentException>(() => Fillet(new Rectangle(3, 3), [edge], RadiusLaw.Linear(1, 2)));
+        var foreign = Fillet(block, [Front(new Box(40, 30, 20))], RadiusLaw.Linear(1, 2));
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, foreign.Error!.Code);
+    }
+}

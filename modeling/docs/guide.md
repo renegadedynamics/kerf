@@ -1524,6 +1524,30 @@ Result<Part> chamfered = Chamfer(box, vertical, 1.5);              // 9000 − 4
 Result<Part> cup = Offset(box, -1.5, new ModelOffsetOptions { Openings = [top] });   // 9000 − 27 · 27 · 8.5 = 2803.5
 ```
 
+**A radius for each edge, or one that varies.** `EdgeFillet` (in `Kerf.Fillets`) gives an edge its own radius, and a
+`RadiusLaw` runs a radius along an edge's whole chain of tangent edges, by length:
+
+```csharp
+using Kerf.Fillets;
+
+Edge front = box.Edges().GroupBy(Axis3D.ZAxis).Last()[0];
+Part each = Fillet(box, [new EdgeFillet(topEdges[0], 1), new EdgeFillet(topEdges[1], 2)]).Value;
+Part straight = Fillet(box, [front], RadiusLaw.Linear(1, 3)).Value;            // from 1 to 3
+Part closing = Fillet(box, [front], RadiusLaw.Linear(3, 0)).Value;             // to nothing at the corner
+Part level = Fillet(box, [front], RadiusLaw.Smooth(1, 3)).Value;               // level at both ends, steepest in the middle
+Part shaped = Fillet(box, [front], RadiusLaw.Spline(2, [0, 0, 0, 1, 1, 1], [1, 4, 1])).Value;
+Part tapered = Fillet(box, [front], RadiusLaw.TaperToFit(2)).Value;            // 2, less only where 2 doesn't fit
+Part wide = Fillet(box, [front], RadiusLaw.ChordWidth(2)).Value;               // 2 across from face to face
+```
+
+The law starts at the start of the first edge given on the chain (`edge.PositionAt(0)`) and ends at the chain's far end; round a
+closed chain it must end at the radius it starts at. All the edges of a chain take one law, or each its constant radius, not
+both (`fillet.conflicting-radii`). A law that doesn't fit is refused (`fillet.too-large`), its message saying where along the chain,
+the most that fits there, and the scale at which the whole law does (its `limit`, the greatest radius then); `TaperToFit` makes the radius smaller there instead, with
+the warning `fillet.tapered-to-fit`. A law with a corner in it (a `Spline` of degree 1, say) gives a round with a crease or a small
+spherical face there, as the ball sweeps it. These results state how far each round is from the ball's surface: their
+`Assurance` reads `Measured` (section 6).
+
 **A fillet or chamfer wider than a face beside its edge** runs past that face's end: on a straight edge between flat
 faces, where the face ends at an edge that turns away, it's the edge's round as if the face went on, cut where the part
 is, with the warning `fillet.past-face-end` (its `limit` the width that keeps the face). Past the ends of both faces at
@@ -2124,8 +2148,8 @@ Reading it costs nothing.
 |---|---|---|
 | `Exact` | exact by representation, up to rounding | primitives of lines, planes, conics and quadrics; an untapered, unfused extrusion along a line (a tapered one, one up to a shape, or two halves fused, state nothing: Unverified); a revolution; rigid moves and a uniform scale (its figures scaled) |
 | `Proved` | every figure exact or proved, rounding counted | `Verify()` of a Boolean or an import whose edges it proves |
-| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches, Gordon networks, lofts without rails (their figures measured on every span, decision 98702) |
-| `Unverified` | a figure coarser than that, or none stated | lofts with rails (a rail's `Strain` is an estimate), imports until verified, and every operation that states no figures yet (fillets, chamfers, offsets, sweeps, sewing) |
+| `Measured` | its figures are the largest a dense measure found (every knot span, every peak refined): **checked, not guaranteed** | Booleans (their new edges' tolerances as measured), patches, Gordon networks, fillets by a radius law or a radius for each edge (their rounds against the surface the ball sweeps), lofts without rails (their figures measured on every span, decision 98702) |
+| `Unverified` | a figure coarser than that, or none stated | lofts with rails (a rail's `Strain` is an estimate), imports until verified, and every operation that states no figures yet (fillets of one radius, chamfers, offsets, sweeps, sewing) |
 
 The class is the weakest of the step's own (`StepClass`, with its `Reason`) and its inputs' (`Inputs`): a Boolean of an
 imported part reads `Unverified`. A step's figures are in `Faces` (a `FaceFigure` per face that isn't exact: its
