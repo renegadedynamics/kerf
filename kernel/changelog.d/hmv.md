@@ -19,15 +19,27 @@
   fitted edges (BRepLib's SameParameter) and the shape assurance's edge figures. The corpus gate's inputs ledger loses
   bug33261's two rows, all its edges now proved.
 - **The measure's added work is bounded, and past the bound it refuses rather than thins** (decision 99801). The
-  supplement may add 2^20 samples and spend 2^24 evaluations; an edge whose pcurve crosses more knot lines than that
-  measures (about 100,000: a curve running thousands of turns round a periodic surface of many spans) is given the
-  infinite distance, which its callers read as not measured (SameParameter's tolerance infinite, the edge not
-  SameParameter, `EdgeFigures` stating no figure), within milliseconds. The measure before answered such an edge from
-  samples that met none of its crossings. Every loop of the measure checks for a cancel.
+  supplement may add 2^20 samples between crossings and spend 2^24 evaluations in all; an edge whose pcurve crosses more
+  knot lines than that measures (about 110,000 for a line on a ruled surface, 35,000 for a cubic on a bicubic one,
+  15,600 at high degrees: a curve running hundreds of turns round a periodic surface of many spans), or has millions of
+  kinks, is given the infinite distance within milliseconds. The measure before answered such an edge from samples
+  that met none of its crossings. An infinite distance, by this route or the older one of a point that can't be
+  evaluated, is never stored as a tolerance: BRepLib's SameParameter leaves the edge not SameParameter with its
+  tolerance and its vertices' as they were (it stored 2e100 and flagged the edge where the approximation was done at
+  a loose tolerance), the fillets treat it as a failed approximation, the healing leaves the edge not SameParameter.
+  `EdgeFigures` and the STEP read's warnings (`exchange.tolerance-understated`, `exchange.curve-off-edge`) say "a
+  curve on a face crosses more knot lines of the surface, or has more kinks, than are measured" for it, and a healed
+  read no longer says such an edge strayed ten times its size. Every loop of the measure checks for a cancel.
 - **Cost of the measure**: on six corpus files (50,143 uses) 1.13 to 1.16 times the measure before, on a loaded
-  machine (the worst file, bug33261, 1.16 to 1.22); an edge whose every knot is a kink 0.99 to 1.24; an edge crossing
-  20 or 500 kinked lines of a surface 1.7 and 1.9; a line across 1,000 to 20,000 smooth lines 1.4 to 2.5; the dearest
-  found, a pcurve of degree 11 flicking across 3,000 lines, 3.0 to 3.4.
+  machine (the worst file, bug33261, 1.16 to 1.22); an edge whose every knot is a kink 0.99 to 1.24. It costs more
+  wherever a pcurve crosses many knot lines of its surface, each crossing now a piece sampled by its own width: a
+  curve on a bicubic patch of 10 by 10 to 200 by 200 spans 1.4 to 3.1 times, a helix on a periodic cubic tube 1.4 to
+  5.5, an edge across 20 or 500 kinked lines 1.7 and 1.9, a contrived pcurve of degree 11 flicking across 1,000 lines
+  11.6. A pcurve running many turns round a periodic surface, whose lines past the seam the measure before didn't
+  look for, costs what its crossings cost: 1,000 lines by 100 turns 0.5 to 0.7 s where it took 4 to 9 ms.
+- **Known limit, the measure before the same**: the measure samples the intervals a curve reports, which for a smooth
+  B-spline of degree 5 or more is one for the whole curve, not one a knot span; a bump one span wide on such a curve of
+  200 spans can be missed whole (decision 99801). To be dealt with on its own.
 
 ### Added (lane HMV)
 

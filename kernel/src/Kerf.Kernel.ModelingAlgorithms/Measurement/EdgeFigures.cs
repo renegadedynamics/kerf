@@ -252,10 +252,12 @@ public static class EdgeFigures
                     continue;
                 }
 
-                double measured = SameParameterDeviation.Of(onCurve, new CurveAdaptor2D(pcurve, f2, l2), onSurface, first, last);
+                double measured = SameParameterDeviation.Of(onCurve, new CurveAdaptor2D(pcurve, f2, l2), onSurface, first, last, out _, out bool pastBound);
                 if (!(measured < InfiniteRange))
                 {
-                    missing = "a point of a curve on a face couldn't be evaluated";
+                    // Kerf (decision 99801): the bound of the measure's work has its own reason
+                    missing = pastBound ? "a curve on a face crosses more knot lines of the surface, or has more kinks, than are measured"
+                                        : "a point of a curve on a face couldn't be evaluated";
                     continue;
                 }
 

@@ -1683,6 +1683,13 @@ internal static partial class BrepLibrary
         }
         b.Range(ne, f3d, l3d);
         b.SameRange(ne, true);
+        // Kerf (decision 99801): a distance that couldn't be measured (a point that can't be evaluated, or a curve on a
+        // face crossing more knot lines than are measured) is no tolerance to state: the edge is left not SameParameter,
+        // its tolerance and its vertices' as they were, whichever of the routes above came to it
+        if (isSameP && !(maxdist < Kerf.Engine.Foundation.Precision.Infinite()))
+        {
+            isSameP = false;
+        }
         if (isSameP)
         {
             // Reduce eventually the tolerance of the edge, as

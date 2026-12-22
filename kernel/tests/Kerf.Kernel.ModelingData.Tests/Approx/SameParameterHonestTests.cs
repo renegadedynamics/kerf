@@ -620,7 +620,9 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         double measured;
         using (Kerf.Cancellation.Use(cancel.Token))
         {
-            measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+            measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1, out _, out bool pastBound);
+            // and it says why: the bound of its work, not a point that couldn't be evaluated
+            Assert.True(pastBound);
         }
         output.WriteLine($"{lines} lines, {turns} turns: {measured:R} in {watch.Elapsed.TotalMilliseconds:F0} ms");
         Assert.True(global::Kerf.Engine.Foundation.Precision.IsInfinite(measured), $"measured {measured:R}");
@@ -648,7 +650,8 @@ public class SameParameterHonestTests(ITestOutputHelper output)
         double measured, before;
         using (Kerf.Cancellation.Use(cancel.Token))
         {
-            measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
+            measured = SameParameterDeviation.Of(of.Curve, of.OnSurface, of.Surface, 0, 1, out _, out bool pastBound);
+            Assert.False(pastBound);
             before = SameParameterBaseMeasure.Of(of.Curve, of.OnSurface, of.Surface, 0, 1);
         }
         output.WriteLine($"{lines} lines, {turns} turns: {measured:R} (highest pole {highest:R}, before {before:R}) in {watch.Elapsed.TotalMilliseconds:F0} ms");

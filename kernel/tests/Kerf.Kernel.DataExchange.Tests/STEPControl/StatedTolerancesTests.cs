@@ -186,6 +186,102 @@ public class StatedTolerancesTests(ITestOutputHelper output)
         Assert.Equal(1e-7, Tool.Tolerance(OnlyEdge(result)));
     }
 
+    // A face on a ring periodic in u with the count of knot lines given, bounded (loosely) by an edge 1e-6 long whose
+    // curve on the ring runs the turns given round it, at the tolerance and flag given, frozen
+    private static (Shape Face, Edge Edge) Turning(int lines, double turns, double tol, bool sameParameter)
+    {
+        var random = new Random(5);
+        double[] knots = [.. Enumerable.Range(0, lines + 1).Select(i => (double)i / lines)];
+        var poles = new NCollection_Array2<Point3D>(1, lines, 1, 2);
+        for (int i = 1; i <= lines; i++)
+        {
+            for (int j = 1; j <= 2; j++)
+            {
+                poles[i, j] = new Point3D(0, j - 1.0, 0.01 * random.NextDouble());
+            }
+        }
+        var ring = new BSplineSurface(poles, A(knots), A(0.0, 1.0), A([.. knots.Select(_ => 1)]), A(2, 2), 1, 1, true, false);
+        var line = new BSplineCurve3D(A(new Point3D(0, 0.5, 0), new Point3D(1e-6, 0.5, 0)), A(0.0, 1.0), A(2, 2), 1);
+        var onRing = new BSplineCurve2D(A(new Point2D(0.1, 0.5), new Point2D(0.1 + turns, 0.5)), A(0.0, 1.0), A(2, 2), 1);
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, ring, 1e-7);
+        Edge edge = new();
+        builder.MakeEdge(ref edge, line, tol);
+        Vertex v1 = new(), v2 = new();
+        builder.MakeVertex(ref v1, new Point3D(0, 0.5, 0), tol);
+        builder.MakeVertex(ref v2, new Point3D(1e-6, 0.5, 0), tol);
+        builder.Add(edge, v1.Oriented(Orientation.Forward));
+        builder.Add(edge, v2.Oriented(Orientation.Reversed));
+        builder.UpdateEdge(edge, onRing, face, tol);
+        builder.Range(edge, 0, 1);
+        builder.SameParameter(edge, sameParameter);
+        builder.SameRange(edge, true);
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        builder.Add(wire, edge);
+        builder.Add(face, wire);
+        face.TShape()!.FreezeGraph();
+        return (face, edge);
+    }
+
+    // Review of HMV round 3 (decision 99801): an edge whose curve on a face crosses more knot lines than are measured
+    // (1,000 lines, 20,000 turns) is said to be so, not to have a point that couldn't be evaluated; and where the healing
+    // ran, the warning for edges left not SameParameter doesn't say such an edge strayed ten times its size
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_edge_past_the_measures_bound_is_said_to_be_so(bool flagged)
+    {
+        (Shape face, _) = Turning(1000, 20_000, 0.02, flagged);
+        var audit = new StatedTolerances(1.0);
+        Shape result = audit.Checked(face, "part");
+        Assert.Same(face.TShape(), result.TShape());
+        Assert.Empty(audit.Raised);
+        Assert.Equal(0.02, Tool.Tolerance(OnlyEdge(result)));
+        const string reason = "couldn't be measured: a curve of it on a face crosses more knot lines of the surface, or has more kinks, than are measured";
+        if (flagged)
+        {
+            var listed = Assert.Single(audit.Understated);
+            Assert.True(listed.PastBound && double.IsPositiveInfinity(listed.Measured));
+            Diagnostic warning = Step.ToleranceWarning(audit.Understated, raised: false, 1.0)!;
+            Assert.Contains(reason, warning.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("couldn't be evaluated", warning.Message, StringComparison.Ordinal);
+            return;
+        }
+        var off = Assert.Single(audit.OffEdge);
+        Assert.True(off.PastBound && double.IsPositiveInfinity(off.Measured));
+        foreach (bool heal in new[] { true, false })
+        {
+            Diagnostic warning = Step.CurveOffEdgeWarning(audit.OffEdge, audit.OffEdgeFaces, heal)!;
+            Assert.Contains(reason, warning.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("couldn't be evaluated", warning.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("ten times", warning.Message, StringComparison.Ordinal);
+            Assert.False(warning.TryGetValue("largest", out _));
+        }
+    }
+
+    // The other side: within the bound (100 turns) the same edge is measured and nothing is said of it; and an edge the
+    // healing left for straying is still said to have strayed
+    [Fact]
+    public void An_edge_within_the_measures_bound_is_measured_and_a_stray_one_is_still_said_to_stray()
+    {
+        (Shape face, _) = Turning(1000, 100, 0.02, true);
+        var audit = new StatedTolerances(1.0);
+        audit.Checked(face, "part");
+        Assert.Empty(audit.Raised);
+        Assert.Empty(audit.Understated);
+        Assert.Empty(audit.OffEdge);
+        (Shape toothed, _) = Toothed(50.0, 1e-7, sameParameter: false);
+        var stray = new StatedTolerances(1e9);
+        stray.Checked(toothed, "part");
+        Assert.False(Assert.Single(stray.OffEdge).PastBound);
+        Diagnostic warning = Step.CurveOffEdgeWarning(stray.OffEdge, stray.OffEdgeFaces, heal: true)!;
+        Assert.Contains("ten times its edge's size", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("can't measure", warning.Message, StringComparison.Ordinal);
+        Assert.True(warning.TryGetValue("largest", out double largest) && largest > 49);
+    }
+
     // Review of SFX (finding 4, decision 98104): an edge with no curve on a face that isn't a plane is listed (a read with
     // Heal off of a file giving only 3D curves); the same edge on a plane, which needs no stored curve, isn't
     [Theory]

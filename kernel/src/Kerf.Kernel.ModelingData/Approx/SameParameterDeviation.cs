@@ -53,15 +53,23 @@ internal static class SameParameterDeviation
     /// parameter where the largest distance was found.</summary>
     public static double Of(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
                             double first, double last, out double at)
+        => Of(curve, onSurface, surface, first, last, out at, out _);
+
+    /// <summary>As <see cref="Of(CurveAdaptorBase, Curve2DAdaptorBase, SurfaceAdaptorBase, double, double, out double)"/>,
+    /// with why a distance is infinite: <paramref name="pastBound"/> where the curve on the surface crosses more knot
+    /// lines than are measured (the bound of work, decision 99801), false where a point couldn't be evaluated.</summary>
+    public static double Of(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
+                            double first, double last, out double at, out bool pastBound)
     {
         at = first;
+        pastBound = false;
         if (!(last > first))
         {
             return Distance(curve, onSurface, surface, first);
         }
         try
         {
-            return Measure(curve, onSurface, surface, first, last, out at);
+            return Measure(curve, onSurface, surface, first, last, out at, out pastBound);
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
         {
@@ -70,8 +78,9 @@ internal static class SameParameterDeviation
     }
 
     private static double Measure(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
-                                  double first, double last, out double at)
+                                  double first, double last, out double at, out bool pastBound)
     {
+        pastBound = false;
         var breaks = new List<double> { first, last };
         AddBreaks(breaks, curve, first, last);
         AddBreaks(breaks, onSurface, first, last);
@@ -198,6 +207,7 @@ internal static class SameParameterDeviation
                 if (cells[g].U == KnotLines.Nowhere || cells[g].V == KnotLines.Nowhere)
                 {
                     at = first;
+                    pastBound = true;
                     return global::Kerf.Engine.Foundation.Precision.Infinite();
                 }
                 if (g > 0 && !(Held(cells[g - 1]) && Held(cells[g])))
@@ -208,6 +218,7 @@ internal static class SameParameterDeviation
             if (!(pieces * (perPiece + 3) <= MaxSamples))
             {
                 at = first;
+                pastBound = true;
                 return global::Kerf.Engine.Foundation.Precision.Infinite();
             }
             KnotLines uKinks = default, vKinks = default;
@@ -293,6 +304,7 @@ internal static class SameParameterDeviation
                 if (!((added.Count + (double)(found.Count + 1) * (perPiece + 3)) <= MaxSamples))
                 {
                     at = first;
+                    pastBound = true;
                     return global::Kerf.Engine.Foundation.Precision.Infinite();
                 }
                 if (!kinkLinesKnown)
@@ -384,8 +396,13 @@ internal static class SameParameterDeviation
                     i++;
                     continue;
                 }
+                if (++run.Work > MaxWork)
+                {
+                    at = first;
+                    pastBound = true;
+                    return global::Kerf.Engine.Foundation.Precision.Infinite();
+                }
                 double d = run.Distance(extra[j]);
-                run.Work++;
                 if (!double.IsFinite(d))
                 {
                     at = extra[j];
@@ -446,6 +463,7 @@ internal static class SameParameterDeviation
             if (run.Work > MaxWork)
             {
                 at = first;
+                pastBound = true;
                 return global::Kerf.Engine.Foundation.Precision.Infinite();
             }
             double value = run.RefinePeak(mt[before], mt[after], out double found);
@@ -463,11 +481,14 @@ internal static class SameParameterDeviation
         return best;
     }
 
-    // The samples the supplement may add to one measure, and the evaluations it may spend in all (its samples, and 34 for
-    // each peak it refines); the base pass is not counted. About 110,000 crossings of knot lines by a line on a ruled
-    // surface, 35,000 by a cubic on a bicubic one. A curve on a surface that would take more (one running thousands of
-    // turns round a periodic surface of many spans) is not measured: the measure returns the infinite distance, never a
-    // figure from thinner samples. The counts are of work, not of time: the same refusal on every machine
+    // The samples the supplement may add to one measure in the pieces between crossings (a piece takes up to
+    // 2 x degree + 5, at most 67), and the evaluations it may spend in all (every sample of its own, those beside kinks
+    // in spans with no crossing among them, at most two a knot span, and 34 for each peak it refines); the base pass is
+    // not counted. About 110,000 crossings of knot lines by a line on a ruled surface, 35,000 by a cubic on a bicubic
+    // one, 15,600 where the degree of the distance is 31 or more. A curve on a surface that would take more (one running
+    // thousands of turns round a periodic surface of many spans) is not measured: the measure returns the infinite
+    // distance, never a figure from thinner samples. The counts are of work, not of time: the same refusal on every
+    // machine
     private const int MaxSamples = 1 << 20;
     private const long MaxWork = 1L << 24;
 
