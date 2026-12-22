@@ -3579,7 +3579,7 @@ internal static partial class ControlledLoft
         {
             var (largest, at, alongEdge, alongAt, proved, bound) = CurvatureFromRequested(section, faces, columns, v, band, cache, loopSection);
             // Measured (decision 97601): searched on every span of every face, every local largest refined (decision 3271).
-            // The proved bound is Proved: the Taylor models' rounding is audited (ColumnsProved, decisions 3207 and 98203)
+            // The proved bound is Proved: the Taylor models' rounding is audited (decisions 3207 and 98203). Proof: ColumnsProved
             report = report with
             {
                 // Raised by their rounding (decision 98701): a relative curvature's (EndCurvatureScale)
