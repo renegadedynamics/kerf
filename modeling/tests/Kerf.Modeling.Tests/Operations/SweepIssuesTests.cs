@@ -192,4 +192,70 @@ public class SweepIssuesTests
         var round = new CenterArc(P(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(360));
         Quiet(Through([.. new[] { 0.1, 0.4, 0.7 }.Select(t => (IShape)(Sketch)(round.PlacementAt(t) * new Circle(5)))], path: round));
     }
+
+    // ---- 117: along a rail ----
+
+    private static Result<Swept<Part>> Along(IShape1D rail, Sketch? section = null, IShape1D? path = null) =>
+        Sweep(section ?? new Rectangle(10, 6), path ?? Straight, new ModelSweepOptions { Frame = ModelSweepFrame.Rail(rail), Corners = SweepCorners.Mitered });
+
+    [Fact]
+    public void A_rail_that_leans_the_section_says_by_how_much()
+    {
+        var half = Along(new Line(P(6, 0, 0), P(6, 0, 15)));
+        Assert.True(half.IsSuccess, half.Error?.Message);
+        var said = Assert.Single(half.Diagnostics);
+        Assert.Equal("modeling.sweep-tilted", said.Code.Value);
+        Assert.Equal(Math.Atan2(15, 6) * 180 / Math.PI, Value(said, "degrees"), 1e-6);
+        Assert.Contains(half.Value.Shape.Warnings, d => ReferenceEquals(d, said));
+
+        var bend = new Polyline(P(0, 0, 0), P(37.5, 0, 0), P(37.5, 37.5, 0));
+        var upright = (Sketch)(Placement.FromFrame(Frame3D.At(P(0, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))) * new Rectangle(6, 4));
+        var beside = Along(new Polyline(P(0, -5, 0), P(42.5, -5, 0), P(42.5, 37.5, 0)), upright, bend);
+        Assert.Equal(45, Value(Assert.Single(beside.Diagnostics), "degrees"), 1e-6);
+        Assert.Empty(Along(new Polyline(P(0, 0, 5), P(37.5, 0, 5), P(37.5, 37.5, 5)), upright, bend).Diagnostics);
+        // Level with the path, or within 1° of it
+        Assert.Empty(Along(new Line(P(6, 0, 0), P(6, 0, 30))).Diagnostics);
+        Assert.Empty(Along(new Line(P(6, 0, 0), P(6, 0, 29.9))).Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(0.005)]
+    [InlineData(0.3)]
+    public void A_rail_passing_near_the_path_says_the_section_turns_over(double distance)
+    {
+        var swept = Along(new Line(P(10, distance, 0), P(-10, distance, 30)));
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var said = Assert.Single(swept.Diagnostics);
+        Assert.Equal("modeling.sweep-turns-over", said.Code.Value);
+        Assert.Equal(distance, Value(said, "distance"), 1e-6);
+        Assert.Equal(15, Value(said, "z"), 1e-3);
+        Assert.InRange(Value(said, "degrees"), 90, 180);
+        // By hand, a quarter turn takes 3 times the distance; the stretch said is within twice the least
+        Assert.InRange(Value(said, "within"), 3 * distance * 0.99, 1.5);
+    }
+
+    [Fact]
+    public void A_rail_that_turns_the_section_steadily_is_quiet()
+    {
+        // Far enough past, steadily round, near the path all along, and from the path's own start
+        Assert.Empty(Along(new Line(P(10, 2, 0), P(-10, 2, 30))).Diagnostics);
+        Assert.Empty(Along(new Helix(30, 30, 10)).Diagnostics);
+        Assert.Empty(Along(new Helix(10, 30, 0.5)).Diagnostics);
+        Assert.Empty(Along(new Line(P(0.5, 0, 0), P(0.5, 0, 30))).Diagnostics);
+    }
+
+    // A rail wound so tightly that the section turns by 90° in 0.3 all along passes the path nowhere
+    [Fact]
+    public void A_tight_helix_is_no_rail_passing_the_path()
+    {
+        var path = Wired(Straight);
+        Assert.Null(Pass(new Helix(1.2, 30, 10)));
+        Assert.NotNull(Pass(new Line(P(10, 0.3, 0), P(-10, 0.3, 30))));
+
+        static Wire Wired(IShape1D curve) => ShapeFactory.FromEdges([curve.Edges()[0]]).Value;
+
+        SweepRailPass? Pass(IShape1D rail) => Sweeps.Measure([((Face)new Rectangle(10, 6).Faces()[0]).OuterWire().Value], path,
+            new SweepOptions { Frame = SweepFrame.Auxiliary, AuxiliaryPath = Wired(rail), MatchAuxiliaryPathByLength = true }).Value.RailPass;
+    }
 }

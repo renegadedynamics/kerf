@@ -10,3 +10,6 @@
   that can't be told apart (`modeling.sweep-holes-ambiguous`); they were swept as though they had none.
 - **New warning `modeling.sweep-runs-on`** (kernel decision 83202; issue 116): a sweep through several sections runs on past
   its first and last to the path's ends, and now says how far at each. The shape is as it was.
+- **New warnings along a rail** (kernel decision 83204; issue 117): `modeling.sweep-tilted`, with the angle, where a `Rail`
+  leans the section by more than 1°, as under `Up`; and `modeling.sweep-turns-over` where the rail passes so near the path
+  that the section turns by 90° or more within a quarter of its reach. The shapes are as they were.

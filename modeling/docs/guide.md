@@ -591,6 +591,11 @@ The sweep covers the whole path. Sections placed short of the path's ends don't 
 changing as it was, and says how far (`modeling.sweep-runs-on`); end the path where the sections do, or put sections at
 its ends.
 
+Along a `Rail`, each point of the path faces the rail's point at the same fraction of its length. A rail shorter or longer
+than the path, or bending elsewhere, leans the section off square (`modeling.sweep-tilted`, with the angle), and one that
+passes close by the path turns the section over there (`modeling.sweep-turns-over`). Both are warnings: the shape is made
+as asked.
+
 A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its own
 normal, and where a corner opens so that its sides must be carried on past their ends to meet, each is carried on along
 its end's osculating circle: a line along itself, an arc round its circle, a free-form curve round its circle of

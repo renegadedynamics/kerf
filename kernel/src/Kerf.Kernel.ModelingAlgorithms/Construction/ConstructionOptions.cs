@@ -209,6 +209,13 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
     /// section, or where the sections can't be laid along the spine (two at one place).
     /// </summary>
     public SweepThrough? Through { get; init; }
+
+    /// <summary>
+    /// Kerf (decision 83204): for <see cref="SweepFrame.Auxiliary"/> matched by length, the sharpest place where the
+    /// auxiliary spine passes so near the spine that the sections turn over: by 90° or more within a quarter of
+    /// <see cref="Reach"/>, the auxiliary spine there nearer than half its furthest; null for none.
+    /// </summary>
+    public SweepRailPass? RailPass { get; init; }
 }
 
 /// <summary>Kerf (decision 83202): what a sweep through several sections does past them.</summary>
@@ -216,6 +223,14 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
 /// closed spine.</param>
 /// <param name="After">How far it runs past its last section, to the spine's end; 0 round a closed spine.</param>
 public sealed record SweepThrough(double Before, double After);
+
+/// <summary>A place where a sweep's auxiliary spine passes so near its spine that the sections turn over.</summary>
+/// <param name="Turn">How far the sections turn there, against the least turning the spine's bends make.</param>
+/// <param name="Within">The length of the spine they turn that far in.</param>
+/// <param name="Distance">The auxiliary spine's distance from the spine at its nearest there.</param>
+/// <param name="Abscissa">The distance along the spine.</param>
+/// <param name="Point">The spine's point.</param>
+public sealed record SweepRailPass(Angle Turn, double Within, double Distance, double Abscissa, Point3D Point);
 
 /// <summary>A bend of a sweep's spine against its sections' reach.</summary>
 /// <param name="Ratio">κ times <paramref name="Extent"/>: 1 or more folds the sweep back through itself, unless the bend

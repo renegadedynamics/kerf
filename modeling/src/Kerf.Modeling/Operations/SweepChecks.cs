@@ -117,6 +117,12 @@ internal static class SweepChecks
         if (options.Frame is ModelSweepFrame.UpFrame && tilt.Radians > TiltSaid.Radians)
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepTilted, Text($"The section tilts {tilt.Degrees:G4}° off square to the path at ({measure.TiltPoint.X:G6}, {measure.TiltPoint.Y:G6}, {measure.TiltPoint.Z:G6}): the up direction keeps the attitude it starts with where the path's slope against it changes, so the sweep holds less than the section's area times the path's length. Use ModelSweepFrame.MinimalTwist to keep it square."))
                 .WithValue("degrees", tilt.Degrees).WithValue("x", measure.TiltPoint.X).WithValue("y", measure.TiltPoint.Y).WithValue("z", measure.TiltPoint.Z));
+        // A rail's frame leans the section where the rail's paired point lies ahead or behind (kernel decision 83204); through
+        // several sections, each given with its own attitude, it is measured against theirs (SweepThroughChecks)
+        if (options is { Frame: ModelSweepFrame.RailFrame } && !(options.Multisection && profiles.Count > 1) && tilt.Radians > TiltSaid.Radians)
+            SweepThroughChecks.RailLeans(tilt, measure.TiltPoint, ", placed square to it where it starts");
+        if (measure.RailPass is { } pass)
+            SweepThroughChecks.RailPasses(pass);
         return new SweepReport(options.Frame, measure.LargestTwist,
                                measure.ClosingTwist, bend.Ratio, bend.Radius, bend.Extent, bend.Abscissa,
                                bend.Point, corners, tilt, measure.TiltPoint);

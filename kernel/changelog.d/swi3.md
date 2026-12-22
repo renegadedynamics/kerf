@@ -7,3 +7,5 @@
   up however far apart their seams are: some of those were wrong too, or refused, and they may have fewer faces.
 - **New: `SweepMeasure.Through`** (`SweepThrough`): how far a sweep through several sections runs on past the first and the
   last (decision 83202; issue 116).
+- **New: `SweepMeasure.RailPass`** (`SweepRailPass`): where an auxiliary spine passes so near the spine that the sections
+  turn over (decision 83204; issue 117).

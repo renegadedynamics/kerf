@@ -64,9 +64,20 @@ public static class ModelingDiagnostics
     /// A warning: under <see cref="ModelSweepFrame.Up(Vector3D)"/> the section, placed square to the path where it starts,
     /// tilts off square by more than 1° where the path's slope against the direction changes, so the sweep holds less than
     /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
-    /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4).
+    /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4). And along a
+    /// <see cref="ModelSweepFrame.Rail(IShape1D)"/>, where the rail's point the section faces lies ahead or behind (kernel
+    /// decision 83204).
     /// </summary>
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
+
+    /// <summary>
+    /// A warning: along a <see cref="ModelSweepFrame.Rail(IShape1D)"/> the section turns over, by 90° or more within a
+    /// quarter of its reach from the path, where the rail passes near the path from one side to the other:
+    /// <c>modeling.sweep-turns-over</c>, its values <c>degrees</c> (the turn), <c>within</c> (the length of path it is made
+    /// in), <c>distance</c> (the rail's from the path there), <c>at</c> (the distance along the path) and the point (kernel
+    /// decision 83204).
+    /// </summary>
+    public static DiagnosticCode SweepTurnsOver { get; } = new("modeling.sweep-turns-over");
 
     /// <summary>
     /// A warning: a sweep through several sections (<see cref="ModelSweepOptions.Multisection"/>) runs on past its first or

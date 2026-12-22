@@ -97,6 +97,8 @@ internal static class SweepMeasures
             TiltPoint = tiltPoint,
             UpClearance = clearance,
             Through = SweepBetween.Through(pipe, location),
+            RailPass = options is { Frame: SweepFrame.Auxiliary, MatchAuxiliaryPathByLength: true, AuxiliaryPath: { } rail }
+                ? SweepBetween.RailPass(location, reach, AbscissaPoint.Length(new Kerf.Engine.Topology.Adaptors.WireCurveAdaptor(rail), Precision.Confusion())) : null,
         };
     }
 

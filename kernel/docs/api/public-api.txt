@@ -2028,6 +2028,7 @@ public sealed record Kerf.Construction.SweepMeasure : IEquatable<SweepMeasure>
   public ImmutableArray<double> EdgeLengths { get; init; }
   public Point3D TiltPoint { get; init; }
   public SweepBend Tightest { get; init; }
+  public SweepRailPass? RailPass { get; init; }
   public SweepThrough? Through { get; init; }
   public double Reach { get; init; }
 public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
@@ -2051,6 +2052,13 @@ public sealed record Kerf.Construction.SweepPathFrames : IEquatable<SweepPathFra
   public Angle? ClosingTwist { get; init; }
   public ImmutableArray<ImmutableArray<CurveFrame>> Edges { get; init; }
   public double Length { get; init; }
+public sealed record Kerf.Construction.SweepRailPass : IEquatable<SweepRailPass>
+  public SweepRailPass(Angle Turn, double Within, double Distance, double Abscissa, Point3D Point)
+  public Angle Turn { get; init; }
+  public Point3D Point { get; init; }
+  public double Abscissa { get; init; }
+  public double Distance { get; init; }
+  public double Within { get; init; }
 public sealed record Kerf.Construction.SweepThrough : IEquatable<SweepThrough>
   public SweepThrough(double Before, double After)
   public double After { get; init; }

@@ -4,8 +4,8 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// What a sweep through several sections says of itself: how far it runs on past them (kernel decision 83202); and which
-/// hole of each section is which (83205).
+/// What a sweep through several sections says of itself: how far it runs on past them (kernel decision 83202), and that
+/// its rail leans the section or turns it over (83204); and which hole of each section is which (83205).
 /// </summary>
 internal static class SweepThroughChecks
 {
@@ -31,6 +31,19 @@ internal static class SweepThroughChecks
                 .WithValue("before", through.Before).WithValue("after", through.After));
         }
     }
+
+    /// <summary>Says a rail's frame leans the section off square to the path, and by how much.</summary>
+    public static void RailLeans(Angle tilt, Point3D at, string where) =>
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepTilted,
+            $"The section tilts {Number(tilt.Degrees, "G4")}° off square to the path at ({Number(at.X)}, {Number(at.Y)}, {Number(at.Z)}){where}: each point of the path faces the rail's point at the same fraction of its length, which lies ahead or behind there, so the sweep holds less than the section's area times the path's length. Give a rail whose points keep level with the path's, or use ModelSweepFrame.MinimalTwist to keep it square.")
+            .WithValue("degrees", tilt.Degrees).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z));
+
+    /// <summary>Says where the rail passes so near the path that the section turns over.</summary>
+    public static void RailPasses(SweepRailPass pass) =>
+        WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepTurnsOver,
+            $"The section turns by {Number(pass.Turn.Degrees, "G4")}° within {Number(pass.Within, "G3")} of the path, at ({Number(pass.Point.X)}, {Number(pass.Point.Y)}, {Number(pass.Point.Z)}), where the rail passes {Number(pass.Distance, "G3")} from the path: it faces the rail, which goes from one side of the path to the other there, so the sweep is wrung. Keep the rail to one side of the path, further from it than the section reaches.")
+            .WithValue("degrees", pass.Turn.Degrees).WithValue("within", pass.Within).WithValue("distance", pass.Distance).WithValue("at", pass.Abscissa)
+            .WithValue("x", pass.Point.X).WithValue("y", pass.Point.Y).WithValue("z", pass.Point.Z));
 
     /// <summary>
     /// The sections' holes, each followed through every section: a hole's partner in the next section is the one nearest its
