@@ -148,8 +148,8 @@ internal static class SameParameterDeviation
                 at = ts[i];
             }
         }
-        // Every local peak refined between its neighbours
-        bool[] refined = new bool[ds.Count];
+        // Every local peak refined between its neighbours (and where each refinement ended, for the supplement)
+        var ended = new List<(int Peak, double At)>();
         for (int i = 0; i < ds.Count; i++)
         {
             if (ds[i] <= NegligiblePeak || (i > 0 && ds[i - 1] > ds[i]) || (i + 1 < ds.Count && ds[i + 1] > ds[i]))
@@ -158,7 +158,7 @@ internal static class SameParameterDeviation
             }
             double low = ts[Math.Max(i - 1, 0)], high = ts[Math.Min(i + 1, ds.Count - 1)];
             double value = run.RefinePeak(low, high, out double where);
-            refined[i] = true;
+            ended.Add((i, where));
             if (!double.IsFinite(value))
             {
                 at = where;
@@ -405,8 +405,10 @@ internal static class SameParameterDeviation
 
         // Every peak of the merged samples refined in its own bracket: past any twin of it (the pair a crossing is sampled
         // as) and, where a neighbor a hair away reads the same but for rounding, which of the two is the higher being
-        // chance, to the first sample that says more. A bracket that is the very one the base pass refined is done already
-        int spanAt = 0;
+        // chance, to the first sample that says more. Not refined again: a bracket that is the very one the base pass
+        // refined, or one inside the base pass's in which that refinement itself ended (a kink's own peak between the two
+        // samples a hair either side of it: the golden section that came down to the kink has searched there already)
+        int spanAt = 0, endedAt = 0;
         for (int i = 0; i < md.Count; i++)
         {
             if (md[i] <= NegligiblePeak || (i > 0 && md[i - 1] > md[i]) || (i + 1 < md.Count && md[i + 1] > md[i]))
@@ -428,9 +430,17 @@ internal static class SameParameterDeviation
                 after = Telling(mt, md, i, after, +1, hair, noise, run);
             }
             int own = origin is null ? i : origin[i];
-            if (own >= 0 && refined[own] && mt[before] == ts[Math.Max(own - 1, 0)] && mt[after] == ts[Math.Min(own + 1, ts.Count - 1)])
+            while (endedAt < ended.Count && ended[endedAt].Peak < own)
             {
-                continue;
+                endedAt++;
+            }
+            if (endedAt < ended.Count && ended[endedAt].Peak == own)
+            {
+                double low = ts[Math.Max(own - 1, 0)], high = ts[Math.Min(own + 1, ts.Count - 1)], where = ended[endedAt].At;
+                if ((mt[before] == low && mt[after] == high) || (mt[before] >= low && mt[after] <= high && where > mt[before] && where < mt[after]))
+                {
+                    continue;
+                }
             }
             run.Work += RefineSteps + 2;
             if (run.Work > MaxWork)
@@ -438,16 +448,16 @@ internal static class SameParameterDeviation
                 at = first;
                 return global::Kerf.Engine.Foundation.Precision.Infinite();
             }
-            double value = run.RefinePeak(mt[before], mt[after], out double where);
+            double value = run.RefinePeak(mt[before], mt[after], out double found);
             if (!double.IsFinite(value))
             {
-                at = where;
+                at = found;
                 return global::Kerf.Engine.Foundation.Precision.Infinite();
             }
             if (value > best)
             {
                 best = value;
-                at = where;
+                at = found;
             }
         }
         return best;
