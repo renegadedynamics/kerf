@@ -371,13 +371,40 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
                     if (!Tape.IsPortOnly)
                     {
                         Containment aState = new FaceClassifier(aFace, new Point2D(aU, aV), Math.Max(1e-7, Tool.Tolerance(aFace))).State();
-                        Assert.True(aState is Containment.In or Containment.On, $"{theWhat} solution {i}: face point ({aU:R}, {aV:R}) {aState}");
+                        // (a face narrower than the plain classifier's 1e-5 at an edge's end, pair 231's of 8e-7 a side, has every
+                        // point out by it, as by native's: there the face's own four sides tell, decision 89555)
+                        Assert.True(aState is Containment.In or Containment.On || InNarrowRectangle(aFace, aU, aV), $"{theWhat} solution {i}: face point ({aU:R}, {aV:R}) {aState}");
                     }
                 }
                 Assert.True(anAt.DistanceTo(aPoint) <= 1e-7 * aScale, $"{theWhat} solution {i}: point on shape {aSide} {anAt.DistanceTo(aPoint):R} off its support");
             }
         }
         Assert.True(Math.Abs(aLeast - aValue) <= 1e-9 * Math.Max(1.0, aValue), $"{theWhat}: the nearest solution's points {aLeast:R} apart, value {aValue:R}");
+    }
+
+    // Whether the face's boundary is four straight sides along its parameters, under 1e-5 long, with the point between them
+    private static bool InNarrowRectangle(Face theFace, double theU, double theV)
+    {
+        double aU0 = double.PositiveInfinity, aU1 = double.NegativeInfinity, aV0 = aU0, aV1 = aU1;
+        int aCount = 0;
+        for (var anExp = new Explorer(theFace, ShapeKind.Edge); anExp.More(); anExp.Next(), aCount++)
+        {
+            if (Tool.CurveOnSurface(ShapeCasts.Edge(anExp.Current()), theFace, out double aFirst, out double aLast) is not LineCurve2D aLine)
+            {
+                return false;
+            }
+
+            Point2D aP = aLine.Evaluate(aFirst), aQ = aLine.Evaluate(aLast);
+            if (aP.X != aQ.X && aP.Y != aQ.Y)
+            {
+                return false;
+            }
+
+            (aU0, aU1) = (Math.Min(aU0, Math.Min(aP.X, aQ.X)), Math.Max(aU1, Math.Max(aP.X, aQ.X)));
+            (aV0, aV1) = (Math.Min(aV0, Math.Min(aP.Y, aQ.Y)), Math.Max(aV1, Math.Max(aP.Y, aQ.Y)));
+        }
+
+        return aCount == 4 && aU1 - aU0 < 1e-5 && aV1 - aV0 < 1e-5 && theU >= aU0 && theU <= aU1 && theV >= aV0 && theV <= aV1;
     }
 
     private static void BRepToolsUV(Face theFace, out double theUMin, out double theVMin)
@@ -457,6 +484,7 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
         Tape.KnownItem("pair 52", new Tape.TapePoint(20941, 83792, 224227053, 11322, 6807), KnownCauses.DistancePairs);
         Tape.KnownItem("pair 117", new Tape.TapePoint(48544, 195324, 1772020502, 26063, 16273), KnownCauses.PointJustInside);
         Tape.KnownItem("pair 159", new Tape.TapePoint(67500, 264936, 1272787347, 36314, 22610), KnownCauses.DistancePairs);
+        Tape.KnownItem("pair 231", new Tape.TapePoint(95814, 375521, 2910344821, 51483, 32582), KnownCauses.NarrowFace);
         Tape.KnownItem("pair 291", new Tape.TapePoint(120929, 470559, 3817942847, 65159, 39180), KnownCauses.SearchCredit);
         Tape.KnownItem("pair 332", new Tape.TapePoint(140660, 542150, 2797696787, 75792, 45114), KnownCauses.DistancePairs);
         Tape.KnownItem("pair 408", new Tape.TapePoint(175368, 672878, 460000141, 94463, 55271), KnownCauses.NearerFoot);

@@ -57,6 +57,12 @@ internal class FaceClassifier : FClassifier
         Perform(f, p, tol, useBndBox, gapCheckTol);
     }
 
+    /// <summary>Kerf (decision 89552): as <see cref="FaceExplorer.AvoidCorners"/>, for the faces given to Perform.</summary>
+    internal bool AvoidCorners { get; init; }
+
+    private Face _last; // Kerf: the face last classified in and its explorer, whose corners the next point in it uses
+    private FaceExplorer? _lastExplorer;
+
     /// <summary>
     /// Classifies the 2D point <paramref name="p"/> with the tolerance <paramref name="tol"/> in the face
     /// <paramref name="f"/> (see the constructor).
@@ -67,9 +73,20 @@ internal class FaceClassifier : FClassifier
                         bool useBndBox = false,
                         double gapCheckTol = 0.1)
     {
-        var fex = new FaceExplorer(f);
+        var fex = new FaceExplorer(f) { AvoidCorners = AvoidCorners };
         fex.SetMaxTolerance(gapCheckTol);
         fex.SetUseBndBox(useBndBox);
+        if (AvoidCorners)
+        {
+            if (_lastExplorer is { } last && _last.IsSameAndOriented(f))
+            {
+                fex.ShareCorners(last);
+            }
+
+            _last = f;
+            _lastExplorer = fex;
+        }
+
         Perform(fex, p, tol);
     }
 

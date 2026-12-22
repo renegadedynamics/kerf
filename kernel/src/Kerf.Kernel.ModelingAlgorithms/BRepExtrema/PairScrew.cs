@@ -153,12 +153,12 @@ internal static partial class PairNearest
     /// </summary>
     private static Outcome? WithScrew(Element ea, Element eb, in Shape a, in Shape b, double limit, double tolerance, Func<Outcome> search)
     {
-        if (ByScrew(ea, eb, a, b, limit, tolerance, out double floor) is { } proved)
+        if (ByScrew(ea, eb, a, b, limit, tolerance, out double floor) is { } proved && !IsSideUndecided(ea, eb))
         {
             return proved;
         }
 
-        if (double.IsNaN(floor))
+        if (double.IsNaN(floor) || IsSideUndecided(ea, eb))
         {
             return null;
         }

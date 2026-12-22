@@ -123,7 +123,11 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
             Point2D pntExact = (extPC2d.Point(minInd)).Value();
             double par = (extPC2d.Point(minInd)).Parameter();
             //
-            RefineTolerance(f, cur, par, ref tolZ);
+            if (!f.IsDefault) // Kerf: no face for a rescaled pcurve, whose tolerance is already each parameter's own
+            {
+                RefineTolerance(f, cur, par, ref tolZ);
+            }
+
             //
             if (minDist <= tolZ)
             {
@@ -162,7 +166,8 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
                                   ref Point2D pdeb,
                                   ref Point2D pfin)
     {
-        if (e.Edge().IsDefault || e.Face().IsDefault)
+        // Kerf (decision 89556): a rescaled pcurve is only used where no ray passes an edge's end
+        if (e.Edge().IsDefault || e.Face().IsDefault || e.Rescaled is not null)
         {
             return;
         }
@@ -293,7 +298,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
         Face f = e.Face();
 
         //
-        c2D = Tool.CurveOnSurface(ee, f, out deb, out fin);
+        c2D = e.Pcurve(out deb, out fin);
         if (c2D is null)
         {
             _done = false; // !IsDone()
@@ -330,7 +335,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
 
             var curAdaptor = new CurveAdaptor2D(c2D, debTol, finTol);
 
-            statusOn = CheckOn(ref pntInter, f, l, curAdaptor, ref tolZ, fin, deb);
+            statusOn = CheckOn(ref pntInter, e.Rescaled is null ? f : default, l, curAdaptor, ref tolZ, fin, deb);
             if (statusOn)
             {
                 Append(pntInter);
@@ -356,7 +361,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
 
         c.D0(deb, out Point2D pdeb);
         c.D0(fin, out Point2D pfin);
-        double toldeb = 1.0e-5, tolfin = 1.0e-5;
+        double toldeb = e.EndTolerance, tolfin = e.EndTolerance; // OCCT: 1.0e-5 each
 
         TwoDDomain dl = new();
         //
@@ -410,7 +415,7 @@ internal class Intersector : IntConicCurveOfGInter, IIntersector<ClassifierEdge>
     {
         tang = new Direction2D();
         norm = new Direction2D();
-        Curve2D pCurve = Tool.CurveOnSurface(e.Edge(), e.Face(), out double fpar, out double lpar)!;
+        Curve2D pCurve = e.Pcurve(out double fpar, out double lpar)!;
         var prop = new CLProps2d(pCurve, u, 2, global::Kerf.Engine.Foundation.Precision.PConfusion());
 
         c = 0.0;
