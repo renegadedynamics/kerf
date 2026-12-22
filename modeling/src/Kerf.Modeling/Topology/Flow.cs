@@ -38,26 +38,43 @@ internal abstract class Flow
     /// <param name="start">Where the way starts: a face, or faces, some of the piece's own lie on.</param>
     /// <param name="sheets">The target's loose faces, which stop the way without having an inside.</param>
     /// <param name="hidden">Whether anything was cut away.</param>
+    /// <param name="from">The body the piece was cut from, and the solids it was cut by.</param>
     /// <exception cref="Untold">What is hidden can't be told.</exception>
-    internal List<Solid> Reached(Solid piece, Shape start, IReadOnlyList<Shape> sheets, out bool hidden)
+    internal List<Solid> Reached(Solid piece, Shape start, IReadOnlyList<Shape> sheets, out bool hidden, (Solid Body, IReadOnlyList<Shape> Solids)? from = null)
     {
         hidden = false;
-        var pieces = new List<Solid> { piece };
+        var (pieces, cast) = (new List<Solid> { piece }, new List<Shape>());
+        // Where the piece holds all of the start, the body less the target and the shadows together is another way to what is left of it
+        var alone = from is not null && Cells.On(piece, start) >= start.Faces().Sum(f => f.Area) * (1 - 1e-9);
         for (var round = 0; ; round++)
         {
             var shadows = new List<Shape>();
             foreach (var p in pieces)
-                shadows.AddRange(Backs(p, start, sheets).SelectMany(Swept));
+                shadows.AddRange(Told(() => Backs(p, start, sheets, from).SelectMany(Swept).ToList()));
             if (shadows.Count == 0)
                 return pieces;
             if (round == 3)
                 throw new Untold("what lies behind the obstacles in its way couldn't be told from what doesn't");
             hidden = true;
+            cast.AddRange(shadows);
             var held = pieces.Sum(p => Cells.On(p, start));
-            pieces = [.. pieces.SelectMany(p => TopoUtil.BoolOp([p], shadows, BooleanKind.Cut).Solids()).Where(p => Cells.On(p, start) > 0)];
+            pieces = [.. pieces.SelectMany(p => Told(() => Cells.Beside(p, shadows, alone && pieces.Count == 1 ? (from!.Value.Body, [.. from.Value.Solids, .. cast]) : null))).Where(p => Cells.On(p, start) > 0)];
             // Only going all the way round to where it started could what an obstacle hides take any of the start
             if (!(pieces.Sum(p => Cells.On(p, start)) >= held * (1 - 1e-6)))
                 throw new Untold("what lies behind an obstacle in its way reaches round to where it starts");
+        }
+    }
+
+    // What the kernel can't make of an obstacle's shadow leaves what it hides untold: its own reason, about shapes nobody drew, is said as that. A bug stays one
+    private static T Told<T>(Func<T> make)
+    {
+        try
+        {
+            return make();
+        }
+        catch (Exception e) when (Failures.IsFailure(e) && !Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
+        {
+            throw new Untold("something in its way stops some of it, and what lies behind that couldn't be cut away");
         }
     }
 
@@ -65,14 +82,14 @@ internal abstract class Flow
     internal bool Obstructed(Solid piece, Shape start) => Backs(piece, start, []).Count > 0;
 
     // The faces of a piece, or parts of them, that the way enters through, but for the start; and the sheets across it
-    private List<Face> Backs(Solid piece, Shape start, IReadOnlyList<Shape> sheets)
+    private List<Face> Backs(Solid piece, Shape start, IReadOnlyList<Shape> sheets, (Solid Body, IReadOnlyList<Shape> Solids)? from = null)
     {
         var backs = new List<Face>();
         var least = 1e-12 * piece.Area;
         var skin = piece.Faces().Where(f => ((Shape)f).Orientation is Orientation.Forward or Orientation.Reversed).ToList();
         foreach (var face in skin)
             if (face.Area > least)
-                backs.AddRange(Entered(face, either: false).Where(f => !Cells.Lies(f, start)));
+                backs.AddRange(Entered(face, either: false, from).Where(f => !Cells.Lies(f, start)));
         foreach (var sheet in sheets)
         {
             var across = TopoUtil.BoolOp([sheet], [piece], BooleanKind.Common).Faces();
@@ -87,61 +104,161 @@ internal abstract class Flow
     }
 
     // The parts of a face the way enters through, or for a sheet (either) passes through at all
-    private List<Face> Entered(Face face, bool either)
+    private List<Face> Entered(Face face, bool either, (Solid Body, IReadOnlyList<Shape> Solids)? from = null) => Parted(face, true, either, from);
+
+    // The parts of a face the way enters through, leaves through, or both, a face it does both to divided where it is only grazed
+    private List<Face> Parted(Face face, bool entered, bool left, (Solid Body, IReadOnlyList<Shape> Solids)? from = null)
     {
         var (enters, leaves) = Sides(face);
-        if (either ? !enters && !leaves : !enters)
+        if (!(entered && enters || left && leaves))
             return [];
         if (!(enters && leaves))
             return [face];
         if (Grazing(face) is not { } plane)
-            throw new Untold("a curved face in its way is met on one side and passed on the other, and where it turns isn't known");
+            throw new Untold("a round or curved part of what is in its way stops some of it and lets the rest run on past, and where the one turns into the other isn't known");
         var size = 4 * (face.BoxWithWarnings().Diagonal + plane.At.DistanceTo(face.PositionAt(0.5, 0.5)));
-        var parts = TopoUtil.BoolOp([face], [ShapeBuilders.RectangleFace(size, size, Frame3D.At(plane.At, zDirection: plane.Normal))], BooleanKind.Split).Faces();
-        var entered = new List<Face>();
-        foreach (var part in parts)
+        var parts = Try(() => TopoUtil.BoolOp([face], [Across(size)], BooleanKind.Split).Faces());
+        if (parts is null && from is { } whole)
+            parts = Try(() => Again(whole));
+        if (parts is null)
+            throw new Untold("a face in its way couldn't be divided where it is only grazed");
+        return [.. parts.Where(p => Sides(p) is var (into, outOf) && (entered && into || left && outOf))];
+
+        Shape Across(double wide) => ShapeBuilders.RectangleFace(wide, wide, Frame3D.At(plane.At, zDirection: plane.Normal));
+
+        // The parts, if they are the face divided: all of it, and each met from one side only
+        ShapeList<Face>? Try(Func<ShapeList<Face>> divide)
         {
-            var (into, outOf) = Sides(part);
-            if (into && outOf)
-                throw new Untold("a face in its way couldn't be divided where it is only grazed");
-            if (into || either && outOf)
-                entered.Add(part);
+            using var measuring = WarningLog.Trying();
+            try
+            {
+                var made = divide();
+                return Math.Abs(made.Sum(p => p.Area) - face.Area) <= 1e-5 * face.Area && made.All(p => Sides(p) is not (true, true)) ? made : null;
+            }
+            catch (Exception e) when (Failures.IsFailure(e))
+            {
+                return null;
+            }
         }
-        return entered;
+
+        // The kernel can't always divide a face that runs right round a rod askew (decision 81216). The body divided first, before the target is cut from
+        // it, leaves the same face in two
+        ShapeList<Face> Again((Solid Body, IReadOnlyList<Shape> Solids) of)
+        {
+            var skin = 1e-6 + 1e-9 * size;
+            var halves = TopoUtil.BoolOp([of.Body], [Across(size + 4 * of.Body.BoxWithWarnings().Diagonal)], BooleanKind.Split).Solids();
+            return new(halves.SelectMany(h => Cells.Outside(h, of.Solids)).SelectMany(h => h.Faces())
+                             .Where(f => f.GeometryKind == face.GeometryKind && SolidExtensions.SameSurface(f, face) && Edges(f).All(p => face.DistanceTo(p) <= skin)));
+        }
     }
 
-    // Whether the way enters through any of a face, and whether it leaves through any
+    // Whether the way enters through any of a face, and whether it leaves through any (decision 81216). Never read from points spread over the face, which a
+    // strip narrower than their spacing falls between
     private (bool Enters, bool Leaves) Sides(Face face)
     {
-        var (enters, leaves) = (false, false);
-        if (face.TryGetPlane(out _))
+        var flat = face.TryGetPlane(out _);
+        if (flat && Constant is { } way)
         {
-            var normal = face.NormalAt();
-            foreach (var p in Edges(face))
-                Say(normal.Dot(Way(p)), 1e-9);
-            return (enters, leaves);
+            var along = face.NormalAt().Dot(way);
+            return (along < -1e-9, along > 1e-9);
         }
         using var measuring = WarningLog.Trying();
-        // Its surface over the square it lies in, and only those points that would say something new asked whether they are on it
-        var within = 1e-6 + 1e-9 * face.BoxWithWarnings().Diagonal;
-        const int n = 16;
-        for (int i = 0; i <= n; i++)
-            for (int j = 0; j <= n; j++)
+        var box = face.BoxWithWarnings();
+        // Nearer than this to where the way only grazes it, a face counts as neither side: what lies behind so little of it is thinner than the tolerance
+        var skin = 1e-6 + 1e-9 * box.Diagonal + 2 * face.Edges().Select(e => e.Tolerance).DefaultIfEmpty(0).Max();
+        var (low, high) = (double.PositiveInfinity, double.NegativeInfinity);
+        if (Grazing(face) is { } plane)
+        {
+            // On a plane, cylinder, cone or sphere the way crosses to the one side of its grazing plane one way and to the other the other way, and how far
+            // past that plane it goes is most at its edges, or at a sphere's own two farthest points
+            var normal = plane.Normal.Normalized();
+            double Past(Point3D p) => normal.Dot(p - plane.At);
+            foreach (var edge in face.Edges().Where(e => !e.IsDegenerate))
             {
-                var (u, v) = ((i + 0.013) / (n + 0.026), (j + 0.013) / (n + 0.026));
-                var p = face.PositionAt(u, v);
-                var along = face.NormalAt(u, v).Dot(Way(p));
-                if ((along < -1e-7 && !enters || along > 1e-7 && !leaves) && face.DistanceTo(p) <= within)
-                    Say(along, 1e-7);
+                if (!edge.TryGetCurve(out var curve, out var range))
+                    throw new Untold("an edge of a face in its way has no curve");
+                (low, high) = (Math.Min(low, Math.Min(Past(edge.PositionAt(0)), Past(edge.PositionAt(1)))), Math.Max(high, Math.Max(Past(edge.PositionAt(0)), Past(edge.PositionAt(1)))));
+                if (edge.GeometryKind == GeometryKind.Line || low < -skin && high > skin)
+                    continue;
+                var (knots, each) = DenseMeasure.Stretches(curve, range);
+                var sites = DenseMeasure.Sites(range.Minimum, range.Maximum, knots, each);
+                high = Math.Max(high, DenseMeasure.Largest(t => Past(curve.Evaluate(t)), sites));
+                low = Math.Min(low, -DenseMeasure.Largest(t => -Past(curve.Evaluate(t)), sites));
             }
+            if (face.ToSurface().ValueOrFailure().TryGetSphere(out var sphere))
+                foreach (var side in new[] { sphere.Radius, -sphere.Radius })
+                {
+                    var p = sphere.CoordinateSystem.Origin + normal * side;
+                    if ((side > 0 ? high < Past(p) : low > Past(p)) && face.DistanceTo(p) <= skin)
+                        (low, high) = (Math.Min(low, Past(p)), Math.Max(high, Past(p)));
+                }
+            // Which way it crosses past the plane, at a point well clear of it: the face's own normal, turned about if the point is this side of it
+            var (at, facing) = Clear(face, Past);
+            var turned = Math.Sign(facing.Dot(Way(at)) * Past(at));
+            return turned > 0 ? (low < -skin, high > skin) : (high > skin, low < -skin);
+        }
+        if (NeverCrosses(face))
+            return (false, false);
+        // Any other surface: over all of the square the face lies in, on every span of it with every peak refined. If the way goes only one way through
+        // that, so it does through the face; if both, its edges are asked, and the points of the square themselves, whether they are on it
+        var spans = DenseMeasure.SurfaceSpans.Of(face);
+        var (u0, u1, v0, v1) = face.ParameterRange();
+        double Crossing(double u, double v) => face.NormalAtParameters(u, v).Dot(Way(TopoUtil.FacePosition(face, (u - u0) / (u1 - u0), (v - v0) / (v1 - v0))));
+        var count = Math.Max(16, spans?.Each ?? 0);
+        var (us, vs) = (DenseMeasure.Sites(u0, u1, spans?.Between(true, u0, u1) ?? [], count), DenseMeasure.Sites(v0, v1, spans?.Between(false, v0, v1) ?? [], count));
+        var (most, mu, mv) = DenseMeasure.LargestAt(Crossing, us, vs);
+        var (least, lu, lv) = DenseMeasure.LargestAt((u, v) => -Crossing(u, v), us, vs);
+        const double some = 1e-7;
+        if (!(most > some) || !(least > some))
+            return (least > some, most > some);
+        var (enters, leaves) = (false, false);
+        foreach (var edge in face.Edges().Where(e => !e.IsDegenerate))
+            for (int i = 0; i <= 64 && !(enters && leaves); i++)
+            {
+                var p = edge.PositionAt(i / 64.0);
+                Say(face.NormalAt(p).Dot(Way(p)));
+            }
+        if (!enters && OnFace(lu, lv))
+            enters = true;
+        if (!leaves && OnFace(mu, mv))
+            leaves = true;
+        foreach (var u in us)
+            foreach (var v in vs)
+                if (!(enters && leaves) && Crossing(u, v) is var along && (along < -some && !enters || along > some && !leaves) && OnFace(u, v))
+                    Say(along);
         return (enters, leaves);
 
-        void Say(double along, double least)
+        void Say(double along)
         {
-            enters |= along < -least;
-            leaves |= along > least;
+            enters |= along < -some;
+            leaves |= along > some;
         }
+
+        bool OnFace(double u, double v) => face.DistanceTo(TopoUtil.FacePosition(face, (u - u0) / (u1 - u0), (v - v0) / (v1 - v0))) <= skin;
     }
+
+    // A point of a face's surface, on the face or not, far from its grazing plane, and the face's normal there
+    private static (Point3D At, Vector3D Normal) Clear(Face face, Func<Point3D, double> past)
+    {
+        var (u, v) = (from i in new[] { 0.07, 0.29, 0.5, 0.71, 0.93 } from j in new[] { 0.11, 0.5, 0.89 } select (U: i, V: j)).MaxBy(at => Math.Abs(past(face.PositionAt(at.U, at.V))));
+        return (face.PositionAt(u, v), face.NormalAt(u, v));
+    }
+
+    /// <summary>The parts of a face on the side of it the way leaves (<paramref name="leaving"/>) a body bounded by all of its surface through, or enters it.</summary>
+    /// <exception cref="Untold">Where the way only grazes it isn't known.</exception>
+    internal List<Face> Half(Face face, bool leaving) => leaving ? Parted(face, false, true) : Parted(face, true, false);
+
+    /// <summary>Whether the way enters a body through any of a face, and leaves it through any.</summary>
+    internal (bool Enters, bool Leaves) Through(Face face) => Sides(face);
+
+    // The way where it is the same everywhere
+    protected virtual Vector3D? Constant => null;
+
+    // Whether a face runs along the way all over, so that it is neither entered nor left
+    protected virtual bool NeverCrosses(Face face) => false;
+
+    /// <summary>Where the way takes a point of its start, to past everything.</summary>
+    internal abstract Edge Path(Point3D from);
 
     protected static IEnumerable<Point3D> Edges(Face face) =>
         face.Edges().Where(e => !e.IsDegenerate).SelectMany(e => Enumerable.Range(0, 17).Select(i => e.PositionAt(i / 16.0)));
@@ -152,6 +269,10 @@ internal abstract class Flow
         private readonly Vector3D _d = direction.Normalized();
 
         protected override Vector3D Way(Point3D p) => _d;
+
+        protected override Vector3D? Constant => _d;
+
+        internal override Edge Path(Point3D from) => ShapeBuilders.LineEdge(from, from + _d * length);
 
         protected override IEnumerable<Shape> Swept(Face face) => [Failures.Doing(() => "extrude", () => TopoUtil.Extrude(face, _d * length))];
 
@@ -168,6 +289,10 @@ internal abstract class Flow
             var normal = _d - axis * (_d.Dot(axis) * (1 + tan * tan));
             return normal.Magnitude > 1e-9 ? (at, normal) : null;
         }
+
+        // A cylinder along the way
+        protected override bool NeverCrosses(Face face) =>
+            face.ToSurface().ValueOrFailure().TryGetCylinder(out var cylinder) && cylinder.Axis.Direction.ToVector().Cross(_d).Magnitude <= 1e-9;
     }
 
     /// <summary>About an axis, as a positive angle turns or (<c>way</c> -1) the other way, from <c>start</c>.</summary>
@@ -184,6 +309,13 @@ internal abstract class Flow
         {
             var v = _w.Cross(p - _axis.Origin);
             return v.Magnitude > 1e-12 ? v.Normalized() : Vector3D.Zero;
+        }
+
+        // As far round as the body turns, just short of a full turn
+        internal override Edge Path(Point3D from)
+        {
+            Point3D At(double degrees) => ((Shape)Kerf.Construction.ShapeFactory.VertexAt(from)).Moved(Placement.Rotation(_axis, Angle.FromDegrees(_turn * degrees))).Vertices()[0].Point;
+            return ShapeBuilders.ThreePointArcEdge(from, At(179.8), At(359.6));
         }
 
         // Round to just short of where it started: any further would hide what comes before the obstacle
@@ -226,8 +358,11 @@ internal abstract class Flow
         protected override (Point3D, Vector3D)? Grazing(Face face)
         {
             if (face.TryGetPlane(out _))
-                return (_axis.Origin, face.NormalAt().Cross(_w));
-            throw new Untold("a round or curved part of the target stops some of the profile and lets the rest run on past it");
+                return face.NormalAt().Cross(_w) is { Magnitude: > 1e-9 } normal ? (_axis.Origin, normal) : null;
+            return null;
         }
+
+        // A plane square to the axis
+        protected override bool NeverCrosses(Face face) => face.TryGetPlane(out _);
     }
 }

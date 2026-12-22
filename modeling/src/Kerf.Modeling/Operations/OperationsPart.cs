@@ -362,7 +362,7 @@ public static partial class Operations
         Solid By(double along, double length, double degrees) => degrees == 0
             ? Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(from, normal * (along * length)))
             : SolidExtensions.ExtrudeTaperOf(from, normal * (along * length), degrees, options.MaxTaperDeviation, index, corners, flipInner: !options.ReverseHoleTaper);
-        Solid UpTo(Vector3D along, Until to)
+        Shape UpTo(Vector3D along, Until to)
         {
             if (target!.Value.IsEmpty)
                 throw new LayerArgumentException("The target to extrude up to is empty.", nameof(target));
@@ -549,7 +549,7 @@ public static partial class Operations
             if (sides.Count == 2 && TopoUtil.BoolOp([sides[0]], [sides[1]], BooleanKind.Common).Solids().Sum(s => s.Volume) > 1e-9 * sides[1].Solids().Sum(s => s.Volume))
                 throw Failures.Expected(ModelingDiagnostics.RevolveFailed,
                     "The second side runs on past where the first stops at the target: together they are more than a full turn.", shapes: target);
-            solids.Add(sides.Count == 1 ? sides[0] : TopoUtil.BoolOp([sides[0]], sides.Skip(1), BooleanKind.Fuse));
+            solids.Add(sides.Count == 1 ? sides[0] : sides[0].Fuse(sides.Skip(1)).AfterSteps(sides));
         }
         if (options.Clean)
             solids = [.. solids.Select(s => s.Clean())];
@@ -590,7 +590,7 @@ public static partial class Operations
         var kept = stop.Kept;
         if (!(Math.Abs(kept.Sum(p => Cells.On(p, face)) - face.Area) <= 1e-6 * face.Area))
             throw Unreached("the profile lies in one of its faces, or partly inside it, so where it starts from isn't told.");
-        return kept.Count == 1 ? kept[0] : TopoUtil.BoolOp([kept[0]], kept.Skip(1).Select(p => (Shape)p), BooleanKind.Fuse);
+        return Cells.Joined(kept);
     }
 
     /// <summary>

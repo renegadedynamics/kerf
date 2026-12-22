@@ -27,8 +27,8 @@ public static partial class Operations
     /// thickness, is said with the warning <see cref="ModelingDiagnostics.RibEndShort"/>: <see cref="ModelRibOptions.ExtendEnds"/> runs the ends on to
     /// the part, which also closes the wedge between a square end and a wall that is curved or at an angle.
     /// </para>
-    /// <para>The rib is joined to the part by one Boolean, so <see cref="Select.New"/> gives its edges there and
-    /// <see cref="ModelShape.History"/> is that Boolean's.</para>
+    /// <para>The rib is joined to the part by one Boolean: <see cref="Select.New"/> gives the edges where it meets the part, and <see cref="Select.Last"/> its own faces
+    /// and edges besides.</para>
     /// </remarks>
     /// <param name="part">The part to stiffen.</param>
     /// <param name="line">The open line, or joined lines and curves in a plane, the rib starts from.</param>
@@ -84,29 +84,49 @@ public static partial class Operations
         if (part.IsEmpty || !(part.Volume > 0))
             throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The part has no volume, so there is nothing for a {what} to meet.");
         var along = direction.Normalized();
+        using var log = HistoryLog.Open();
         var added = new List<Shape>();
+        var loose = new List<(string Which, Shape Line, Shape Piece)>();
+        // Given as one shape, not face by face: faces of a scaled solid given apart make the kernel's Boolean fail (decision 81218)
+        var skin = Skin(part.Shape);
+        bool Joins(Shape piece) => Area(TopoUtil.BoolOp([Skin(piece)], [skin], BooleanKind.Common)) > 1e-9 * thickness * thickness;
         for (int i = 0; i < lines.Count; i++)
         {
             var which = lines.Count == 1 ? $"The {what}" : $"Rib {(i + 1).ToString(CultureInfo.InvariantCulture)} of the {what}";
             var pieces = RibPieces(part.Shape, lines[i], along, thickness, options, which);
             if (options.BothDirections)
                 pieces.AddRange(RibPieces(part.Shape, lines[i], -along, thickness, options, $"{which}'s other side"));
-            // Without a depth the part stopped it. With one, each rib by itself, in all its pieces, has to lie against the part: how many solids
-            // the whole makes doesn't say so, as one rib can join two bodies while another hangs loose
+            // Without a depth the part stopped it. With one, each rib by itself, in all its pieces, has to lie against the part, or against ribs that do: how
+            // many solids the whole makes doesn't say so, as one rib can join two bodies while another hangs loose
             if (options.Depth is not null)
-            {
-                var skin = part.Shape.Faces().Select(f => (Shape)f).ToList();
-                var joined = pieces.Count == 1 ? pieces : TopoUtil.BoolOp([pieces[0]], pieces.Skip(1), BooleanKind.Fuse).Solids().Select(s => (Shape)s).ToList();
-                if (joined.Count(p => Area(TopoUtil.BoolOp([.. p.Faces().Select(f => (Shape)f)], skin, BooleanKind.Common)) <= 1e-9 * thickness * thickness) is > 0 and var loose)
-                    throw Failures.Expected(ModelingDiagnostics.RibNotReached, $"{which} doesn't join the part: it would be left as {N(loose)} loose "
-                                            + (loose == 1 ? "piece" : "pieces") + " beside it. Give more depth, or none to fill to the part's faces.", shapes: lines[i]);
-            }
+                loose.AddRange(TopoUtil.TopLevelShapes(Fused(pieces)).Where(p => !Joins(p)).Select(p => (which, lines[i], p)));
             added.AddRange(pieces);
         }
-        var made = part.Add(added).ValueOrFailure();
+        if (loose.Count > 0)
+        {
+            var standing = lines.Count == 1 ? [] : TopoUtil.TopLevelShapes(Fused(added)).Where(Joins).ToList();
+            foreach (var rib in loose.GroupBy(l => l.Which))
+                if (rib.Count(l => standing.Count == 0 || !(TopoUtil.BoolOp([l.Piece], standing, BooleanKind.Common).Solids().Sum(s => s.Volume) >= l.Piece.Solids().Sum(s => s.Volume) * (1 - 1e-6))) is > 0 and var left)
+                    throw Failures.Expected(ModelingDiagnostics.RibNotReached, $"{rib.Key} doesn't join the part{(lines.Count == 1 ? "" : ", by itself or by the others")}: it would be left as {N(left)} loose "
+                                            + (left == 1 ? "piece" : "pieces") + " beside it. Give more depth, or none to fill to the part's faces.", shapes: rib.First().Line);
+        }
+        Part made;
+        try
+        {
+            made = part.With([.. added.Select(a => (a, a.History))], what == "web" ? "Web" : "Rib");
+        }
+        catch (ModelingException e) when (!Failures.DiagnosticsOf(e).Any(d => d.Code == DiagnosticCode.EngineFault))
+        {
+            throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The {what} was made up to the part's faces, but couldn't be joined to the part: {e.Error.Message} A thicker {what}, "
+                                    + "or a line that crosses round faces more squarely, may build.", Failures.DiagnosticsOf(e), shapes: [.. lines]);
+        }
         if (!(made.Volume > part.Volume))
             throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The {what} adds nothing to the part.", shapes: [.. lines]);
         return made;
+
+        static Shape Skin(Shape of) => TopoUtil.MakeCompound(of.Faces().Select(f => (Shape)f));
+
+        static Shape Fused(List<Shape> pieces) => pieces.Count == 1 ? pieces[0] : TopoUtil.BoolOp([pieces[0]], pieces.Skip(1), BooleanKind.Fuse);
     }
 
     // One side of one rib: what the part leaves of a wall too long for it, where the wall still holds the line
@@ -206,7 +226,7 @@ public static partial class Operations
         List<Solid> pieces;
         try
         {
-            pieces = [.. Cells.Outside(wall, TopLevelSolids(part)).Where(Held).SelectMany(p => flow.Reached(p, full, [], out _)).Where(Held)];
+            pieces = [.. Cells.Outside(wall, TopLevelSolids(part), brought: true).Where(Held).SelectMany(p => flow.Reached(p, full, [], out _, (wall, [.. TopLevelSolids(part)]))).Where(Held)];
         }
         catch (Flow.Untold e)
         {
