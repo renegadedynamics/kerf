@@ -141,6 +141,7 @@ From decision 1809, which fixed the sweep's: a `Solid.Extrude` in the profile's 
 | #1618 | NaN and infinite directions accepted | 1820 |
 | #1461 | A nearly horn torus written as a torus or a revolution by noise | 1821 |
 | `53706f78a8` | A closed polygon's self-intersections lost | 1822 |
+| GitHub issue 107 (Kerf's) | `Geom_OffsetSurfaceUtils.pxx`: an offset surface's `EvalDN` with nu > nv left out part or all of the offset, giving its basis's derivative on a cylinder | 82805 |
 
 ## The corpus's 502 BAD cases, by group
 
