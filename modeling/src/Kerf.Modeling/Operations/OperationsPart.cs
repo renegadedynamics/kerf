@@ -136,16 +136,17 @@ public static partial class Operations
     /// <summary>
     /// The faces of a face or sketch extruded up to a face of <paramref name="target"/>: the next or last one along each
     /// face's normal (or <see cref="ModelExtrudeOptions.Direction"/>), or with <see cref="Until.Previous"/> and
-    /// <see cref="Until.First"/> the other way. <see cref="ModelExtrudeOptions.Taper"/> doesn't apply.
+    /// <see cref="Until.First"/> the other way. Each part of the face stops at the first (or last) face of the target it meets.
     /// </summary>
     /// <param name="profile">The face or sketch to extrude.</param>
     /// <param name="until">Which face of the target to extrude up to.</param>
     /// <param name="target">The object to extrude up to.</param>
     /// <param name="options">The direction, both ways, a start or end offset, a thin wall and the clean; null for the defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="profile"/> or <paramref name="target"/> is null.</exception>
-    /// <exception cref="ArgumentException">The target is empty, or the extrusion doesn't reach it.</exception>
-    /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> and <see cref="ModelingDiagnostics.NotPlanar"/>
-    /// as for the extrusion by an amount.</returns>
+    /// <exception cref="ArgumentException">The target is empty, or a taper is given for a side that ends at it.</exception>
+    /// <returns>The part, or a failure: <see cref="ModelingDiagnostics.ExtentNotReached"/> where the target covers only part of the profile, or none
+    /// (<see cref="ModelExtrudeOptions.ExtendTarget"/> carries its face on past its edges instead); <see cref="ModelingDiagnostics.NoFaces"/> and
+    /// <see cref="ModelingDiagnostics.NotPlanar"/> as for the extrusion by an amount.</returns>
     public static Result<Part> Extrude(IShape profile, Until until, Shape target, ModelExtrudeOptions? options = null)
     {
         LayerArgumentNullException.ThrowIfNull(profile);
@@ -268,7 +269,7 @@ public static partial class Operations
                 {
                     if (target!.Value.IsEmpty)
                         throw new LayerArgumentException("The target to extrude up to is empty.", nameof(target));
-                    newSolids.Add(Failures.Doing(() => "extrude until", () => SolidExtensions.ExtrudeUntilCore(face, target.Value, normal * sign, until!.Value, options.EndOffset)));
+                    newSolids.Add(Failures.Doing(() => "extrude until", () => SolidExtensions.ExtrudeUntilCore(face, target.Value, normal * sign, until!.Value, options.EndOffset, options.ExtendTarget)));
                 }
             }
         }
@@ -323,6 +324,15 @@ public static partial class Operations
             throw new LayerArgumentException("SecondTaper was given for an extrusion with one side: give the second a length with SecondAmount, or extrude BothDirections.", nameof(options));
         if (options.EndOffset != 0 && !until)
             throw new LayerArgumentException("EndOffset is from the face an extrusion runs up to, and this one is by an amount: change the amount instead.", nameof(options));
+        if (options.ExtendTarget && !until)
+            throw new LayerArgumentException("ExtendTarget is for an extrusion up to a target, and this one is by an amount.", nameof(options));
+        // A side that ends at a target has no length to taper by: it came out straight, without a word (decision 81214)
+        if (until && options.Taper.Degrees != 0 && options.SecondAmount is null)
+            throw new LayerArgumentException("An extrusion up to a target isn't tapered: leave Taper out, or extrude by an amount.", nameof(options));
+        if (until && options.Taper.Degrees != 0)
+            throw new LayerArgumentException("The side of an extrusion that ends at a target isn't tapered: leave Taper out, and give the side with a length SecondTaper.", nameof(options));
+        if (until && options.SecondTaper is { Degrees: not 0 } && options.BothDirections)
+            throw new LayerArgumentException("Both sides of the extrusion end at the target, and such a side isn't tapered: leave SecondTaper out.", nameof(options));
     }
 
     // One face's sides: each from the face moved by the start offset, the first up to its amount or its target, the second the other
@@ -356,7 +366,7 @@ public static partial class Operations
         {
             if (target!.Value.IsEmpty)
                 throw new LayerArgumentException("The target to extrude up to is empty.", nameof(target));
-            return Failures.Doing(() => "extrude until", () => SolidExtensions.ExtrudeUntilCore(from, target.Value, along, to, options.EndOffset, whole: true));
+            return Failures.Doing(() => "extrude until", () => SolidExtensions.ExtrudeUntilCore(from, target.Value, along, to, options.EndOffset, options.ExtendTarget));
         }
         var sides = new List<Shape>();
         if (until is { } stop)
@@ -560,25 +570,27 @@ public static partial class Operations
         var turn = Angle.FromDegrees(way * NearlyATurn);
         var body = RevolvedSolid(face, turn, axis);
         var end = (Face)((Shape)face).Moved(Placement.Rotation(axis, turn));
-        var pieces = Cells.Of(body, target);
         ModelingException Unreached(string why) => Failures.Expected(ModelingDiagnostics.ExtentNotReached, $"The revolution isn't stopped by the target: {why}", shapes: target);
-        if (pieces.Count < 2)
-            throw Unreached("it passes beside it, or only touches it.");
-        var running = pieces.Where(p => Cells.On(p, end) > 0).ToList();
-        if (last)
+        // Any point of the profile off the axis tells how far round another is
+        var from = face.Edges().SelectMany(e => new[] { e.PositionAt(0), e.PositionAt(0.5) }).MaxBy(p => (p - axis.Origin).Cross(axis.Direction.ToVector()).Magnitude);
+        var to = ((Shape)Kerf.Construction.ShapeFactory.VertexAt(from)).Moved(Placement.Rotation(axis, turn)).Vertices()[0].Point;
+        Cells.Stop? stop;
+        try
         {
-            var kept = pieces.Except(running).ToList();
-            if (kept.Sum(p => Cells.On(p, face)) is var held && !(Math.Abs(held - face.Area) <= 1e-6 * face.Area))
-                throw Unreached("part of the profile passes beside it, or through a hole in it, all the way round.");
-            return kept.Count == 1 ? kept[0] : TopoUtil.BoolOp([kept[0]], kept.Skip(1).Select(p => (Shape)p), BooleanKind.Fuse);
+            stop = Cells.UpTo(body, target, face, end, new Flow.About(axis, way, from), new Flow.About(axis, -way, to), last);
         }
-        // Next: one piece must hold the whole profile
-        var holding = pieces.Where(p => Cells.On(p, face) > 0).ToList();
-        if (holding.Count != 1 || !(Math.Abs(Cells.On(holding[0], face) - face.Area) <= 1e-6 * face.Area))
+        catch (Flow.Untold e)
+        {
+            throw Failures.Expected(ModelingDiagnostics.RevolveFailed, $"Where the revolution stops at the target can't be told: {e.Message}. Revolve up to one of its faces, or by an angle.", shapes: target);
+        }
+        if (stop is null)
             throw Unreached("the profile lies partly inside it, so where it starts from isn't told. Give a profile wholly inside or outside.");
-        if (running.Contains(holding[0]))
-            throw Unreached("part of the profile passes beside it, or through a hole in it, all the way round.");
-        return holding[0];
+        if (!stop.Whole)
+            throw Unreached(string.Create(CultureInfo.InvariantCulture, $"some or all of the profile passes beside it, or through a hole in it, all the way round. (Its faces are looked for up to {NearlyATurn}° round: one further on, just behind the profile, isn't seen.)"));
+        var kept = stop.Kept;
+        if (!(Math.Abs(kept.Sum(p => Cells.On(p, face)) - face.Area) <= 1e-6 * face.Area))
+            throw Unreached("the profile lies in one of its faces, or partly inside it, so where it starts from isn't told.");
+        return kept.Count == 1 ? kept[0] : TopoUtil.BoolOp([kept[0]], kept.Skip(1).Select(p => (Shape)p), BooleanKind.Fuse);
     }
 
     /// <summary>

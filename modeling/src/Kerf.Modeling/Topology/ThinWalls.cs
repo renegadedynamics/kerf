@@ -156,7 +156,7 @@ internal static class ThinWalls
         {
             try
             {
-                faces.Add(Band(run, wall, WarningLog.Raise, ref deviation));
+                faces.Add(Band(run, wall, WarningLog.Raise, false, ref deviation));
             }
             catch (WallMeetsItself e)
             {
@@ -169,7 +169,8 @@ internal static class ThinWalls
     // What isn't the wall asked for: too thick for its curve
     private sealed class WallMeetsItself(string why) : Exception(why);
 
-    private static Face Band(Run run, ThinWall wall, Action<Diagnostic> warn, ref double deviation)
+    // A trial, whose reason to fail nobody reads, is measured first where a wall too thick goes wrong first
+    private static Face Band(Run run, ThinWall wall, Action<Diagnostic> warn, bool trial, ref double deviation)
     {
         var chain = new Chain(run);
         var (inside, outside) = (wall.InsideThickness, wall.OutsideThickness);
@@ -220,13 +221,13 @@ internal static class ThinWalls
             try
             {
                 made = Offset(wall.Join);
-                deviation = Math.Max(deviation, chain.Measure(made, left, wall.Join));
+                deviation = Math.Max(deviation, chain.Measure(made, left, wall.Join, trial));
             }
             catch (WallMeetsItself) when (wall.Join == JoinKind.Intersection)
             {
                 // The kernel often can't join a free-form curve to its neighbor sharply; it rounds the corners, and the rounds are made sharp here
                 made = Offsetting(() => chain.Sharpened(Offset(JoinKind.Arc), left), "a corner of the wall can't be made sharp");
-                deviation = Math.Max(deviation, chain.Measure(made, left, wall.Join));
+                deviation = Math.Max(deviation, chain.Measure(made, left, wall.Join, trial));
             }
             return made;
         }
@@ -250,7 +251,7 @@ internal static class ThinWalls
             double unused = 0;
             try
             {
-                var bands = runs.Select(r => Band(r, tried, _ => { }, ref unused)).ToList();
+                var bands = runs.Select(r => Band(r, tried, _ => { }, true, ref unused)).ToList();
                 return !alsoApart || Joined(bands).Sum(f => f.Area) >= bands.Sum(b => b.Area) * (1 - 1e-9);
             }
             catch (Exception e) when (e is WallMeetsItself || Failures.IsFailure(e))
@@ -633,12 +634,15 @@ internal static class ThinWalls
         /// How far a parallel strays from <paramref name="left"/> to the curve's left, or 0 where its edges are all lines and arcs;
         /// refused where it isn't the curve's parallel.
         /// </summary>
-        public double Measure(Wire side, double left, JoinKind join)
+        public double Measure(Wire side, double left, JoinKind join, bool trial)
         {
             var d = Math.Abs(left);
             // A fitted side may be off by a hundred-thousandth of its distance, as a sweep's surfaces may of their reach; how far is stated
             var fit = Math.Max(_within, 1e-5 * d);
             double largest = 0;
+            // A few points of the curve, against thousands of the side
+            if (trial)
+                NoneMissing();
             foreach (var edge in side.Edges())
             {
                 if (!edge.TryGetCurve(out var curve, out var range))
@@ -648,7 +652,10 @@ internal static class ThinWalls
                 {
                     var p = curve.Evaluate(t);
                     var off = Math.Abs(Distance(p) - d);
-                    return off > _within && join == JoinKind.Intersection && PastCorner(p, left) ? 0 : off;
+                    if (off > _within && join == JoinKind.Intersection && PastCorner(p, left))
+                        return 0;
+                    // One point too far off decides it
+                    return off <= (exact ? _within : fit) ? off : throw Strays();
                 }
                 double worst;
                 if (exact)
@@ -662,21 +669,29 @@ internal static class ThinWalls
                 if (!exact || worst > 1e-9 * _size)
                     largest = Math.Max(largest, worst);
                 if (!(worst <= (exact ? _within : fit)))
-                    throw new WallMeetsItself("the wall meets itself, or a stretch of the curve is too short or too tightly curved for it");
+                    throw Strays();
             }
+            if (!trial)
+                NoneMissing();
+            return largest;
+
+            static WallMeetsItself Strays() => new("the wall meets itself, or a stretch of the curve is too short or too tightly curved for it");
+
             // None of the curve's own parallel missing: a point of the curve moved across by the distance is on the side made, or
             // another stretch of the curve is nearer to it
-            var made = side.Edges().ToList();
-            foreach (var l in _links)
-                foreach (var t in new[] { 0.02, 0.25, 0.5, 0.75, 0.98 })
-                {
-                    var p = At(l, t) + _up.Cross(TangentAt(l, t)).Normalized() * left;
-                    if (Distance(p) < d - _within)
-                        continue;
-                    if (made.Min(e => e.DistanceTo(p)) > 4 * fit)
-                        throw new WallMeetsItself("a stretch of the wall's side is missing");
-                }
-            return largest;
+            void NoneMissing()
+            {
+                var made = side.Edges().ToList();
+                foreach (var l in _links)
+                    foreach (var t in new[] { 0.02, 0.25, 0.5, 0.75, 0.98 })
+                    {
+                        var p = At(l, t) + _up.Cross(TangentAt(l, t)).Normalized() * left;
+                        if (Distance(p) < d - _within)
+                            continue;
+                        if (made.Min(e => e.DistanceTo(p)) > 4 * fit)
+                            throw new WallMeetsItself("a stretch of the wall's side is missing");
+                    }
+            }
         }
 
         // Whether two of the wall's edges that don't share an end come together, which its validity needn't say

@@ -59,6 +59,15 @@ public sealed record ModelExtrudeOptions
     }
 
     /// <summary>
+    /// For an extrusion up to a target that covers only part of the profile: end on the face reached carried on past its edges, as far as
+    /// the profile needs. It can be carried on where it is a plane, or the rest of a cylinder, cone or sphere, and where what the profile meets
+    /// is all one such surface; otherwise the extrusion is refused. A target that is a single face is carried on even where the profile
+    /// misses it. False, the default, refuses a target that doesn't cover the profile
+    /// (<see cref="ModelingDiagnostics.ExtentNotReached"/>).
+    /// </summary>
+    public bool ExtendTarget { get; init; }
+
+    /// <summary>
     /// Extrude a wall along the profile's curves instead of filling them, the profile then being open or closed curves in a plane, or
     /// faces, whose outlines are walled; null (the default) to extrude the faces. Curves are extruded along the normal of their plane, on
     /// the side of their own placement's Z (or +Z), or along <see cref="Direction"/>, which curves in a plane seen from either side need.
@@ -69,8 +78,8 @@ public sealed record ModelExtrudeOptions
     /// <summary>
     /// A taper angle: positive narrows the extrusion away from the face, negative widens it. The sides are
     /// drafted where they are planes, cylinders or cones, which keeps sharp corners sharp, and otherwise ruled exactly,
-    /// each edge's side to its own offset (decision 2927), or lofted where they can't be. Only applied when extruding by
-    /// an amount. Each section is the face's outline moved in (or out) with sharp corners (or rounded where they open,
+    /// each edge's side to its own offset (decision 2927), or lofted where they can't be. A side extruded up to a
+    /// target takes none, and is misuse with one. Each section is the face's outline moved in (or out) with sharp corners (or rounded where they open,
     /// with <see cref="TaperCorners"/>), so a taper past where that
     /// changes the outline's shape fails, as does a solid further from the taper than
     /// <see cref="MaxTaperDeviation"/> (<see cref="ModelingDiagnostics.TaperChangesShape"/>,

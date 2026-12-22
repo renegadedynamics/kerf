@@ -4150,6 +4150,7 @@ Kerf.Modeling.ModelExtrudeOptions.DefaultMaxTaperDeviation		default_taper_deviat
 Kerf.Modeling.ModelExtrudeOptions.Direction		direction	member	b123d derived (verify); was Kerf.Modeling.Operations.ExtrudeOptions.Direction
 Kerf.Modeling.ModelExtrudeOptions.EndOffset			member	new in 0.14.0 (decision 81203)
 Kerf.Modeling.ModelExtrudeOptions.Equals			member	to fill
+Kerf.Modeling.ModelExtrudeOptions.ExtendTarget			member	new in 0.14.0 (decision 81214)
 Kerf.Modeling.ModelExtrudeOptions.GetHashCode			member	to fill
 Kerf.Modeling.ModelExtrudeOptions.MaxTaperDeviation		taper_deviation_limit	member	b123d derived (verify); was Kerf.Modeling.Operations.ExtrudeOptions.TaperDeviationLimit
 Kerf.Modeling.ModelExtrudeOptions.ReverseHoleTaper			member	decision 3045; was ExtrudeTaper(flipInner: false)

@@ -311,9 +311,12 @@ public static partial class Operations
         var said = Diagnostic.Warning(ModelingDiagnostics.HolePointBreaksThrough, $"{start.Where} is blind to its full width, but its drill point, {N(point.Height)} longer, comes "
             + "out of the part or into a hole in it.");
         var leaves = Crossings(shape, p, -z, Constants.Tolerance).Where(t => t > depth).FirstOrDefault(double.NaN);
-        if (leaves - point.Height > 0)
-            said = (said with { Message = $"{said.Message} Along its axis the most depth that keeps the point in is {N(leaves - point.Height)}." })
-                .WithValue(DiagnosticValue.Limit, leaves - point.Height);
+        // Along its axis only: said as a limit where the whole point is in the part at that depth
+        var most = leaves - point.Height;
+        if (most > 0 && most < depth && TopoUtil.BoolOp([((Shape)tip).Moved(Placement.Translation(z * (depth - most)))], shape.Solids().Select(s => (Shape)s), BooleanKind.Cut)
+                                                .Solids().Sum(s => s.Volume) <= 1e-9 * Math.PI * point.Radius * point.Radius * point.Height / 3)
+            said = (said with { Message = $"{said.Message} Along its axis the most depth that keeps the point in is {N(most)}." })
+                .WithValue(DiagnosticValue.Limit, most);
         WarningLog.Raise(said);
     }
 

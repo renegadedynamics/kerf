@@ -65,6 +65,13 @@ public class HoleOptionsTests
         var crossed = plate.Subtract(Placement.FromFrame(Frame3D.At(new Point3D(-30, 0, -2), zDirection: new Vector3D(1, 0, 0))) * new Cylinder(1, 200)).Value;
         Assert.Equal(ModelingDiagnostics.HolePointBreaksThrough, Assert.Single(CutHole(crossed, [At(0, 0, 5)], 2, 5.5, Drilled).Diagnostics).Code);
         Assert.Empty(CutHole(crossed, [At(0, 0, 5)], 2, 6.5, Drilled).Diagnostics);
+        // Into a fine hole beside the axis, which leaves the part 10 down: going deeper to keep the point 10 up the axis would break through too,
+        // so no depth is given
+        var beside = plate.Subtract(Placement.Translation(0.5, 0, -2.25) * new Cylinder(0.1, 5.5)).Value;
+        var broken = Assert.Single(CutHole(beside, [At(0, 0, 5)], 2, 3.9, Drilled).Diagnostics);
+        Assert.Equal(ModelingDiagnostics.HolePointBreaksThrough, broken.Code);
+        Assert.False(broken.TryGetValue(DiagnosticValue.Limit, out double _), broken.Message);
+        Assert.DoesNotContain("most depth", broken.Message);
     }
 
     [Fact]

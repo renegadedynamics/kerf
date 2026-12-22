@@ -708,99 +708,279 @@ public static partial class SolidExtensions
         return images;
     }
 
-    // The profile extruded up to a surface of the target. endOffset: how far past the surface reached to end, along the extrusion
-    // (negative short of it). whole: the surface must stop the whole of the profile; a target that covers part of it leaves the
-    // piece returned running past it to the end of the extrusion made to find it, which without this is returned as it always was
-    // (decision 81204)
-    internal static Solid ExtrudeUntilCore(Face profile, Shape target, Vector3D direction, Until until, double endOffset = 0, bool whole = false)
+    // The profile extruded up to the target: each part of it to the first (or last) face it meets (decision 81213). endOffset: how far past
+    // the surface reached to end, along the extrusion (negative short of it). extend: end on the face reached carried on past its edges
+    internal static Solid ExtrudeUntilCore(Face profile, Shape target, Vector3D direction, Until until, double endOffset = 0, bool extend = false)
     {
-        whole |= endOffset != 0;
         if (until is Until.Previous or Until.First)
         {
             direction = -direction;
             until = until == Until.Previous ? Until.Next : Until.Last;
         }
-        // 1: an extrusion as long as the profile and target are far apart
+        // The surface reached, as it was always found: the same solid, faces and record. It is the answer where that one surface stops all of
+        // the profile with nothing in front of it, which mostly the boxes of the target's other faces say at once
         var maxDimension = TopologyUtils.FindMaxDimension([profile, target]);
-        // Twice as long where a piece that runs past the target must be told from one the target stops
-        var length = whole ? 2 * maxDimension + Math.Max(0, endOffset) : maxDimension;
-        var extrusion = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * length));
+        IShape2D? limit = null;
+        Solid? reached = null;
+        ModelingException? refused = null;
+        var others = new List<Shape>();
+        if (!extend)
+            try
+            {
+                var extrusion = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * maxDimension));
+                limit = SurfaceLimiting(extrusion, target, profile, until, others);
+                reached = PieceStoppedAt(extrusion, limit.AsShape(), profile);
+                if (endOffset == 0 && Plainly(reached.Value))
+                    return reached.Value;
+            }
+            catch (ModelingException e)
+            {
+                refused = e;   // no one surface, though each part of the profile may be stopped
+            }
 
-        // 2: the target's faces the extrusion modified
-        // Non-destructive, so the target's tolerances are left alone
+        // An extrusion twice as long as the profile and target are far apart, to tell what runs past the target from what it stops
+        var length = 2 * maxDimension + Math.Max(0, endOffset);
+        var body = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * length));
+        var end = (Face)((Shape)profile).Moved(Placement.Translation(direction * length));
+        var reach = 2 * length * direction.Magnitude;
+        Cells.Stop? stop;
+        try
+        {
+            stop = Cells.UpTo(body, target, profile, end, new Flow.Along(direction, reach), new Flow.Along(-direction, reach), until == Until.Last);
+        }
+        catch (Flow.Untold e)
+        {
+            throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, $"Where the extrusion stops at the target can't be told: {e.Message}. Extrude up to one of its faces, or by an amount.", shapes: target);
+        }
+        if (extend)
+        {
+            var surface = Extended(ReachedFace(stop, target, profile, end), profile, direction, maxDimension);
+            var far = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * (10 * length)));
+            return Offset(far, surface, 10 * length, Covers);
+        }
+        if (stop is { Whole: false })
+            throw Partly(stop.Free);
+
+        if (refused is not null && (stop is null || stop.Inside))
+            throw refused;
+        if (stop is null)
+        {
+            // Partly inside the target and partly out: up to the surface nearest, as long as it stops all of it
+            reached = PieceStoppedAt(body, limit!.AsShape(), profile);
+            if (Cells.On(reached.Value, end) > 0)
+                throw Partly([reached.Value]);
+            return Offset(body, limit, length, Covers);
+        }
+        var volume = stop.Kept.Sum(p => p.Volume);
+        if (!stop.Hidden && reached is { } one && Math.Abs(one.Volume - volume) <= 1e-7 * volume)
+            return endOffset == 0 ? one : Offset(body, limit!, length, Covers);
+        if (endOffset != 0)
+            throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, "The profile is stopped by faces of the target that don't join into one, so there is no one surface to end "
+                                    + $"{N(endOffset)} from. Leave EndOffset out, or extrude up to one face.", shapes: target);
+        return stop.Kept.Count == 1 ? stop.Kept[0] : (Solid)TopoUtil.BoolOp([stop.Kept[0]], stop.Kept.Skip(1).Select(p => (Shape)p), BooleanKind.Fuse);
+
+        static string N(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
+
+        // Whether what one surface stopped is plainly all the profile reaches: it holds the profile and not the far end, no other face of the target
+        // comes into it (or for the last face, beyond it), and none of its own faces is the back of an obstacle
+        bool Plainly(Solid piece)
+        {
+            if (!profile.TryGetPlane(out _))
+                return false;
+            var tip = (Face)((Shape)profile).Moved(Placement.Translation(direction * maxDimension));
+            if (Cells.On(piece, tip) > 0 || Math.Abs(Cells.On(piece, profile) - profile.Area) > 1e-9 * profile.Area)
+                return false;
+            var frame = Frame3D.Of(profile);
+            BoundingBox Box(Shape shape) => frame.ToLocalCoordinates(shape).BoxWithWarnings();
+            var (box, stops) = (Box(piece), Box(limit!.AsShape()));
+            var within = 1e-6 + 1e-9 * box.Diagonal;
+            var (low, high) = (box.Minimum, box.Maximum);
+            if (until == Until.Last)
+            {
+                // Beyond a flat surface square to the way there are no backs
+                if (stops.Maximum.Z - stops.Minimum.Z > within)
+                    return false;
+                var up = box.Maximum.Z > within;
+                (low, high) = up ? (new Point3D(low.X, low.Y, stops.Minimum.Z), new Point3D(high.X, high.Y, double.PositiveInfinity))
+                    : (new Point3D(low.X, low.Y, double.NegativeInfinity), new Point3D(high.X, high.Y, stops.Maximum.Z));
+            }
+            if (others.Select(Box).Any(o => o.Maximum.X > low.X + within && o.Minimum.X < high.X - within && o.Maximum.Y > low.Y + within && o.Minimum.Y < high.Y - within
+                                            && o.Maximum.Z > low.Z + within && o.Minimum.Z < high.Z - within))
+                return false;
+            try
+            {
+                return until == Until.Last || !new Flow.Along(direction, 1).Obstructed(piece, profile);
+            }
+            catch (Flow.Untold)
+            {
+                return false;
+            }
+        }
+
+        ModelingException Partly(List<Solid> free) => Failures.Expected(ModelingDiagnostics.ExtentNotReached,
+            until == Until.Next && free.All(p => Cells.On(p, end) >= profile.Area * (1 - 1e-9))
+                ? "The extrusion doesn't reach the target: it passes beside it or runs away from it."
+                : "The target covers only part of the profile: the rest passes beside it, or through a hole in it, with nothing to end on. Set ExtendTarget in the options "
+                  + "to end on the target's face carried on past its edges, or extrude up to something that covers the whole profile, or by an amount.", shapes: target);
+
+        void Covers(Solid piece, bool far)
+        {
+            if (far)
+                throw Partly([piece]);
+        }
+
+        // The extrusion up to a surface that stops all of it, moved along by the offset
+        Solid Offset(Solid extrusion, IShape2D surface, double span, Action<Solid, bool> covers)
+        {
+            var tip = (Face)((Shape)profile).Moved(Placement.Translation(direction * span));
+            var onto = PieceStoppedAt(extrusion, surface.AsShape(), profile);
+            covers(onto, Cells.On(onto, tip) > 0);
+            if (endOffset == 0)
+                return onto;
+            // Short of the surface, no further than the profile. The box is about the surface that stops it, so the room found is never more than there is
+            if (endOffset < 0 && profile.TryGetPlane(out _))
+            {
+                var frame = Frame3D.Of(profile);
+                var along = direction.Normalized().Dot(frame.ZDirection.ToVector());
+                var stops = onto.Faces().Where(f => Math.Abs(f.NormalAt().Dot(direction.Normalized())) > 1e-9 && !Cells.Lies(f, profile)).Select(f => (Shape)f).ToList();
+                var box = frame.ToLocalCoordinates(TopoUtil.MakeCompound(stops)).BoxWithWarnings();
+                var room = (along > 0 ? box.Minimum.Z : -box.Maximum.Z) / Math.Abs(along);
+                if (-endOffset >= room)
+                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.ExtentNotReached,
+                        $"The extrusion can't end {N(-endOffset)} short of the target: the target is only {N(room)} from the profile "
+                        + $"at its nearest. An EndOffset above {N(-room)} builds.").WithShapes([target]).WithValue(DiagnosticValue.Limit, -room)]);
+            }
+            // The surface moved along the extrusion still spans it, so what it stops is longer by the offset all over: its volume says so
+            var moved = PieceStoppedAt(extrusion, surface.AsShape().Moved(Placement.Translation(direction.Normalized() * endOffset)), profile);
+            covers(moved, Cells.On(moved, tip) > 0);
+            var expected = onto.Volume + endOffset * extrusion.Volume / (span * direction.Magnitude);
+            if (!(Math.Abs(moved.Volume - expected) <= 1e-6 * Math.Max(expected, onto.Volume)))
+                throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, $"The extrusion ending {N(endOffset)} from the target came out wrong: it holds "
+                                        + $"{N(moved.Volume)}, and should hold {N(expected)}.", shapes: target);
+            return moved;
+        }
+    }
+
+    // The surface of the target nearest the profile along the extrusion, or farthest: its faces the extrusion runs through, joined into one
+    // shell for each surface passed
+    private static IShape2D SurfaceLimiting(Solid extrusion, Shape target, Face profile, Until until, List<Shape> others)
+    {
+        // The target's faces the extrusion modified. Non-destructive, so the target's tolerances are left alone
         var intersectOp = Failures.Get(TopoUtil.Boolean(BooleanKind.Common, [target], [extrusion]), () => "intersect");
-        var intersection = intersectOp.Shape;
-        if (!intersection.SubShapes<Face>().Any())
+        if (!intersectOp.Shape.SubShapes<Face>().Any())
             throw Failures.Expected(ModelingDiagnostics.ExtentNotReached,
                                     "The extrusion doesn't reach the target: it passes beside it or runs away from it.", shapes: target);
         var history = intersectOp.History;
         var modifiedTargetFaces = new List<Shape>();
         foreach (var targetFace in target.SubShapes<Face>())
-            modifiedTargetFaces.AddRange(history.Modified(targetFace).Select(m => (Shape)(Face)m));
+        {
+            var parts = history.Modified(targetFace).Select(m => (Shape)(Face)m).ToList();
+            modifiedTargetFaces.AddRange(parts);
+            if (parts.Count == 0)
+                others.Add(targetFace);   // whole within the extrusion, or beside it
+        }
 
-        // 3: sewn into one shell per surface passed through, sorted by distance from the profile
+        // Sewn into one shell per surface passed through, sorted by distance from the profile
         var sewn = TopoUtil.SewFaces(modifiedTargetFaces);
         var surfaces = TopoUtil.TopLevelShapes(sewn).Select(s =>
             s.IsFace() ? (IShape2D)(Face)s
             : s.IsShell() ? (Shell)s
             : throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed,
                                      $"Where the extrusion meets the target it made a {TopoUtil.TypeName(s)}, not faces it could stop at.", shapes: s)).ToList();
-        var limit = SolidExtensions.SurfaceReached(surfaces, profile, until == Until.Next);
+        var reached = SolidExtensions.SurfaceReached(surfaces, profile, until == Until.Next);
+        others.AddRange(surfaces.Where(o => !ReferenceEquals(o, reached)).Select(o => o.AsShape()));
+        return reached;
+    }
 
-        if (endOffset == 0)
+    // The one face of the target an extrusion ends on where it meets it, to be carried on: any of several in one surface
+    private static Face ReachedFace(Cells.Stop? stop, Shape target, Face profile, Face end)
+    {
+        if (target.Faces() is { Count: 1 } only)
+            return only[0];
+        if (stop is null)
+            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, "The profile lies partly inside the target, so which of its faces to carry on isn't told. Give the face itself as the target.", shapes: target);
+        // What was reached ends on the target, but for the profile, the far end and its sides, which run along the way
+        var met = new List<Face>();
+        using var measuring = WarningLog.Trying();
+        foreach (var piece in stop.Free)
+            foreach (var face in piece.Faces())
+                if (!Cells.Lies(face, profile) && !Cells.Lies(face, end)
+                    && target.Faces().Any(t => t.DistanceTo(face) <= 1e-6 && SameSurface(t, face)) && !RunsAlong(face))
+                    met.Add(face);
+        if (met.Count == 0)
+            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, "The extrusion doesn't reach the target: it passes beside it or runs away from it. To end on one of its faces carried on, give the face itself as the target.", shapes: target);
+        if (met.Find(f => !CarriesOn(f)) is { IsEmpty: false } other)
+            return other;   // to be refused by its kind
+        if (met.Skip(1).Any(f => !SameSurface(met[0], f)))
+            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, "The profile meets faces of the target that don't lie in one surface, so which to carry on isn't told. Give the one to end on as the target.", shapes: target);
+        return met[0];
+
+        // Whether a face is a side of the extrusion, which could only touch the target
+        bool RunsAlong(Face face)
         {
-            var reached = PieceStoppedAt(extrusion, limit.AsShape(), profile, whole);
-            if (whole)
-                StopsWholly(reached);
-            return reached;
-        }
-
-        // Short of the surface, no further than the profile. The box is about the surface, so the room found is never more than there is
-        if (endOffset < 0 && profile.TryGetPlane(out _))
-        {
-            var frame = Frame3D.Of(profile);
-            var along = direction.Normalized().Dot(frame.ZDirection.ToVector());
-            var box = frame.ToLocalCoordinates(limit.AsShape()).BoxWithWarnings();
-            var room = (along > 0 ? box.Minimum.Z : -box.Maximum.Z) / Math.Abs(along);
-            if (-endOffset >= room)
-                throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.ExtentNotReached,
-                    $"The extrusion can't end {N(-endOffset)} short of the target: the target is only {N(room)} from the profile "
-                    + $"at its nearest. An EndOffset above {N(-room)} builds.").WithShapes([target]).WithValue(DiagnosticValue.Limit, -room)]);
-        }
-        // The surface moved along the extrusion still spans it, so what it stops is longer by the offset all over: its volume says so
-        var onto = PieceStoppedAt(extrusion, limit.AsShape(), profile, whole);
-        StopsWholly(onto);
-        var moved = PieceStoppedAt(extrusion, limit.AsShape().Moved(Placement.Translation(direction.Normalized() * endOffset)), profile, whole);
-        StopsWholly(moved);
-        var expected = onto.Volume + endOffset * extrusion.Volume / (length * direction.Magnitude);
-        if (!(Math.Abs(moved.Volume - expected) <= 1e-6 * Math.Max(expected, onto.Volume)))
-            throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, $"The extrusion ending {N(endOffset)} from the target came out wrong: it holds "
-                                    + $"{N(moved.Volume)}, and should hold {N(expected)}.", shapes: target);
-        return moved;
-
-        static string N(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
-
-        // Nothing of a piece that is stopped is near the extrusion's far end, as every part of the target is within the first half
-        void StopsWholly(Solid piece)
-        {
-            var d = direction.Normalized();
-            var start = profile.Center().ToVector().Dot(d);
-            if (piece.Vertices().Any(v => v.Point.ToVector().Dot(d) - start > (1.5 * maxDimension + Math.Max(0, endOffset)) * direction.Magnitude))
-                throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, "The target stops only part of the extrusion: the rest of the profile passes beside "
-                                        + "it, or through a hole in it, with nothing to end on. Extrude to a face that covers the whole profile, or by an amount.",
-                                        shapes: target);
+            var way = (end.PositionAt(0.5, 0.5) - profile.PositionAt(0.5, 0.5)).Normalized();
+            return new[] { 0.2, 0.5, 0.8 }.All(u => new[] { 0.2, 0.5, 0.8 }.All(v => Math.Abs(face.NormalAt(u, v).Dot(way)) < 1e-9));
         }
     }
 
+    private static bool SameSurface(Face a, Face b)
+    {
+        if (a.TryGetPlane(out var p))
+            return b.TryGetPlane(out var q) && p.ZDirection.ToVector().Cross(q.ZDirection.ToVector()).Magnitude <= 1e-9 && Math.Abs((q.Origin - p.Origin).Dot(p.ZDirection.ToVector())) <= 1e-6;
+        var (s, t) = (a.ToSurface().ValueOrFailure(), b.ToSurface().ValueOrFailure());
+        bool OneAxis(Axis3D m, Axis3D n) => m.Direction.ToVector().Cross(n.Direction.ToVector()).Magnitude <= 1e-9 && (n.Origin - m.Origin).Cross(m.Direction.ToVector()).Magnitude <= 1e-6;
+        if (s.TryGetCylinder(out var c))
+            return t.TryGetCylinder(out var d) && Math.Abs(c.Radius - d.Radius) <= 1e-6 && OneAxis(c.Axis, d.Axis);
+        if (s.TryGetSphere(out var e))
+            return t.TryGetSphere(out var f) && Math.Abs(e.Radius - f.Radius) <= 1e-6 && e.CoordinateSystem.Origin.DistanceTo(f.CoordinateSystem.Origin) <= 1e-6;
+        if (s.TryGetCone(out var g))
+            return t.TryGetCone(out var h) && g.Apex.DistanceTo(h.Apex) <= 1e-6 && OneAxis(g.Axis, h.Axis) && Math.Abs(Math.Abs(g.SemiAngle.Radians) - Math.Abs(h.SemiAngle.Radians)) <= 1e-9;
+        // Of any other surface: where points of the one lie on the other
+        return new[] { 0.23, 0.5, 0.71 }.All(u => new[] { 0.31, 0.5, 0.83 }.All(v => b.PositionAt(u, v) is var p && (b.DistanceTo(p) > 1e-9 || a.DistanceTo(p) <= 1e-6)));
+    }
+
+    private static bool CarriesOn(Face face) =>
+        face.TryGetPlane(out _) || face.ToSurface().ValueOrFailure() is var s && (s.TryGetCylinder(out _) || s.TryGetSphere(out _) || s.TryGetCone(out _));
+
+    // A face carried on past its edges, as far as an extrusion of the profile could need: all of its plane, cylinder, cone (to its tip) or sphere
+    private static IShape2D Extended(Face face, Face profile, Vector3D direction, double size)
+    {
+        var far = 100 * (size + face.BoxWithWarnings().Diagonal);
+        if (face.TryGetPlane(out var plane))
+        {
+            // About where the profile's middle meets it
+            var (d, n, c) = (direction.Normalized(), plane.ZDirection.ToVector(), profile.Center());
+            if (Math.Abs(d.Dot(n)) < 1e-9)
+                throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, "The target's face runs along the extrusion, so carried on it still ends nothing.", shapes: face);
+            return ShapeBuilders.RectangleFace(far, far, Frame3D.At(c + d * ((plane.Origin - c).Dot(n) / d.Dot(n)), plane.XDirection, plane.ZDirection));
+        }
+        var surface = face.ToSurface().ValueOrFailure();
+        Solid whole;
+        if (surface.TryGetCylinder(out var cylinder))
+            whole = ShapeBuilders.CylinderSolid(cylinder.Radius, 2 * far, Frame3D.At(cylinder.Axis.Origin - cylinder.Axis.Direction.ToVector() * far, zDirection: cylinder.Axis.Direction.ToVector()));
+        else if (surface.TryGetSphere(out var sphere))
+            whole = ShapeBuilders.SphereSolid(sphere.Radius, Frame3D.At(sphere.CoordinateSystem.Origin));
+        else if (surface.TryGetCone(out var cone))
+        {
+            // The side of the tip the face is on
+            var axis = cone.Axis.Direction.ToVector();
+            var out_ = axis * Math.Sign((face.PositionAt(0.5, 0.5) - cone.Apex).Dot(axis));
+            whole = ShapeBuilders.ConeSolid(0, far * Math.Tan(Math.Abs(cone.SemiAngle.Radians)), far, Frame3D.At(cone.Apex, zDirection: out_));
+        }
+        else
+            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, $"The target's face is a {face.GeometryKind} surface, which isn't carried on past its edges: only planes, cylinders, cones and spheres are. "
+                                    + "Extrude up to something that covers the whole profile.", shapes: face);
+        return whole.Faces().First(f => !f.TryGetPlane(out _));
+    }
+
     // The piece of an extrusion that holds the profile once split by the surface that stops it
-    private static Solid PieceStoppedAt(Solid extrusion, Shape limit, Face profile, bool whole)
+    private static Solid PieceStoppedAt(Solid extrusion, Shape limit, Face profile)
     {
         // 4: split the extrusion by that surface
         var pieces = extrusion.Split(limit, Keep.All);
         if (pieces.Count < 2)
-            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, whole
-                                    ? "The surface the extrusion reaches doesn't stop it: it covers only part of the profile, or has a hole in it, or the profile lies in it."
-                                    : "The surface the extrusion reaches doesn't cut it: the profile lies in it, or only touches it.", shapes: limit);
+            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached,
+                                    "The surface the extrusion reaches doesn't cut it: the profile lies in it, or only touches it.", shapes: limit);
 
         // 5: the profile is the extrusion's own base face and survives the split, so return the piece that holds it, its
         // record the extrusion's then the split's

@@ -88,15 +88,22 @@ public static partial class Operations
         for (int i = 0; i < lines.Count; i++)
         {
             var which = lines.Count == 1 ? $"The {what}" : $"Rib {(i + 1).ToString(CultureInfo.InvariantCulture)} of the {what}";
-            added.AddRange(RibPieces(part.Shape, lines[i], along, thickness, options, which));
+            var pieces = RibPieces(part.Shape, lines[i], along, thickness, options, which);
             if (options.BothDirections)
-                added.AddRange(RibPieces(part.Shape, lines[i], -along, thickness, options, $"{which}'s other side"));
+                pieces.AddRange(RibPieces(part.Shape, lines[i], -along, thickness, options, $"{which}'s other side"));
+            // Without a depth the part stopped it. With one, each rib by itself, in all its pieces, has to lie against the part: how many solids
+            // the whole makes doesn't say so, as one rib can join two bodies while another hangs loose
+            if (options.Depth is not null)
+            {
+                var skin = part.Shape.Faces().Select(f => (Shape)f).ToList();
+                var joined = pieces.Count == 1 ? pieces : TopoUtil.BoolOp([pieces[0]], pieces.Skip(1), BooleanKind.Fuse).Solids().Select(s => (Shape)s).ToList();
+                if (joined.Count(p => Area(TopoUtil.BoolOp([.. p.Faces().Select(f => (Shape)f)], skin, BooleanKind.Common)) <= 1e-9 * thickness * thickness) is > 0 and var loose)
+                    throw Failures.Expected(ModelingDiagnostics.RibNotReached, $"{which} doesn't join the part: it would be left as {N(loose)} loose "
+                                            + (loose == 1 ? "piece" : "pieces") + " beside it. Give more depth, or none to fill to the part's faces.", shapes: lines[i]);
+            }
+            added.AddRange(pieces);
         }
         var made = part.Add(added).ValueOrFailure();
-        var (before, after) = (part.Solids().Count, made.Solids().Count);
-        if (after > before)
-            throw Failures.Expected(ModelingDiagnostics.RibNotReached, $"The {what} doesn't join the part: it would be left as {after - before} loose "
-                                    + (after - before == 1 ? "piece" : "pieces") + " beside it. Give more depth, or none to fill to the part's faces.", shapes: [.. lines]);
         if (!(made.Volume > part.Volume))
             throw Failures.Expected(ModelingDiagnostics.RibFailed, $"The {what} adds nothing to the part.", shapes: [.. lines]);
         return made;
@@ -191,9 +198,20 @@ public static partial class Operations
         }
 
         var wall = Wall(line, out var strip);
+        var full = strip;
         if (options.ExtendEnds)
-            wall = Wall(whole, out _);
-        var pieces = Cells.Outside(wall, TopLevelSolids(part)).Where(p => Cells.On(p, strip) > 0).ToList();
+            wall = Wall(whole, out full);
+        // Of what the part leaves of the wall, what its way reaches from the line with nothing between (decision 81206)
+        var flow = new Flow.Along(along, 2 * (length + reach));
+        List<Solid> pieces;
+        try
+        {
+            pieces = [.. Cells.Outside(wall, TopLevelSolids(part)).Where(Held).SelectMany(p => flow.Reached(p, full, [], out _)).Where(Held)];
+        }
+        catch (Flow.Untold e)
+        {
+            throw Refused(ModelingDiagnostics.RibFailed, $"can't be told where to stop: {e.Message}. Draw the line clear of what is in the way.");
+        }
         if (pieces.Count == 0)
             throw Refused(ModelingDiagnostics.RibFailed, "has nowhere to start: its line lies inside the part.");
         foreach (var piece in pieces)
@@ -209,7 +227,13 @@ public static partial class Operations
                   + "where all of the rib meets the part, turn the direction, or give a Depth to end it at.");
         }
         return [.. pieces.Select(p => (Shape)p)];
+
+        // Whether a piece starts on the line as drawn, not only on an end run on past it
+        bool Held(Solid piece) => Cells.Lying(piece.Faces(), full) is { Count: > 0 } starts
+            && (!options.ExtendEnds || Area(TopoUtil.BoolOp([.. starts.Select(f => (Shape)f)], [strip], BooleanKind.Common)) > 1e-9 * thickness * line.Length);
     }
+
+    private static double Area(Shape shape) => shape.Faces().Sum(f => f.Area);
 
     private static IEnumerable<Shape> TopLevelSolids(Shape part) => part.Solids().Select(s => (Shape)s);
 }

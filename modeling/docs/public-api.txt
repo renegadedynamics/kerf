@@ -850,6 +850,7 @@ public sealed record Kerf.Modeling.ModelExtrudeOptions : IEquatable<ModelExtrude
   public Vector3D? Direction { get; init; }
   public bool BothDirections { get; init; }
   public bool Clean { get; init; }
+  public bool ExtendTarget { get; init; }
   public bool ReverseHoleTaper { get; init; }
   public double EndOffset { get; init; }
   public double MaxTaperDeviation { get; init; }

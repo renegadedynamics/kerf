@@ -321,6 +321,27 @@ public class ThinExtrudeTests
         Assert.Equal((1.5, 1.5, 3.0), (ThinWall.Centered(3).InsideThickness, ThinWall.Centered(3).OutsideThickness, ThinWall.Centered(3).Thickness));
     }
 
+    [Theory, MemberData(nameof(Names), MemberType = typeof(PartFeatureWorlds))]
+    public void A_short_tooth_on_a_long_line_is_in_its_plane(string world)
+    {
+        // 202 long with a tooth 1 high in the middle, which points spaced along it step over
+        var (s, at) = Of(world);
+        Point3D Q(double x, double y, double z = 0) => new(x * s, y * s, z * s);
+        IShape toothed = at * new Polyline([Q(0, 0), Q(100, 0), Q(101, 1), Q(102, 0), Q(202, 0)]);
+        var plane = ((Wire)toothed.AsShape().Wires()[0]).CommonPlane();
+        Assert.NotNull(plane);
+        Assert.Equal(1, Math.Abs(plane.Value.ZDirection.Dot(at.Frame.ZDirection)), 9);
+        var length = 200 + 2 * Math.Sqrt(2);
+        Made(Extrude(toothed, 5 * s, new ModelExtrudeOptions { Thin = ThinWall.Centered(0.4 * s) }), length * 0.4 * 5 * s * s * s, 1e-6);
+        // Placements along it are turned in its plane, and a rib stands on it
+        Assert.True(CurvePlacements.ByCount((Wire)toothed.AsShape().Wires()[0], 9).IsSuccess);
+        var block = (Part)(at * (Placement.Translation(101 * s, 0, -5 * s) * new Box(220 * s, 20 * s, 4 * s)));
+        Made(Rib(block, toothed, -at.Frame.ZDirection.ToVector(), 0.4 * s), (220 * 20 * 4 + length * 0.4 * 3) * s * s * s, 1e-6);
+        // One corner out of the plane of the rest by a hundredth
+        IShape bent = at * new Polyline([Q(0, 0), Q(100, 0), Q(101, 1, 0.01), Q(102, 0), Q(150, 1), Q(202, 0)]);
+        Assert.Null(((Wire)bent.AsShape().Wires()[0]).CommonPlane());
+    }
+
     [Fact]
     public void A_curve_without_a_thin_wall_still_has_nothing_to_extrude() =>
         Refused(Extrude(new Polyline([P(0, 0), P(10, 0), P(10, 10)]), 5), ModelingDiagnostics.NoFaces);
