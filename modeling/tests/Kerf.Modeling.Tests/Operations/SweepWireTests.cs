@@ -767,6 +767,75 @@ public class SweepWireTests
         }
     }
 
+    // Lane SFO, review 1, F1 (kernel decision 99901, placeholder): lofts whose last section is their first close in a
+    // crease where the path comes round to its start at another angle. The faces meet there in position only, and heights
+    // carried on round the crease, as if the surface ran on, told these valid lofts' thickness beside it as an overlap
+    private static Result<ShapeWithHistory<global::Kerf.Topology.Shape>> ClosedLoft(IShape1D path, Point3D start, Frame3D first, int sections, double radius, double turn)
+    {
+        global::Kerf.Topology.Shape Ring(Frame3D frame) => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(frame, radius)).Value]).Value;
+        var rings = Enumerable.Range(0, sections - 1).Select(j => Ring(j == 0
+            ? first
+            : path.PlacementAt(j / (sections - 1.0)) * Placement.Rotation(z: Angle.FromDegrees(turn)) * Frame3D.XY)).ToList();
+        return global::Kerf.Construction.Sweeps.Loft([.. rings, rings[0]]);
+    }
+
+    // A loop whose path turns by `corner` at its start, where the section stands across the corner; its faces turn by 163
+    // to 180 degrees there. The mesh of each, 360 by 1800 a face, doesn't cross itself
+    [Theory]
+    [InlineData(1e3, 0.0, 7, 0.280, 0.0, 67.6)]
+    [InlineData(1.0, 1e6, 9, 0.410, 0.0, 125.9)]
+    [InlineData(1.0, 0.0, 7, 0.470, 0.0, 76.2)]
+    public void A_loft_closing_in_a_crease_builds(double scale, double far, int sections, double radius, double turn, double corner)
+    {
+        Point3D P(double x, double y) => new(scale * x + far, scale * y - far, far);
+        double wide = (180 - corner) / 2 * Math.PI / 180;
+        var path = new Spline(Enumerable.Range(0, 17).Select(j =>
+        {
+            double angle = Math.PI - wide + 2 * wide * j / 16, reach = 6 * Math.Sin(Math.PI * j / 16);
+            return j is 0 or 16 ? P(6, 0) : P(6 + reach * Math.Cos(angle), reach * Math.Sin(angle));
+        }));
+        var across = new Frame3D(path.PositionAt(0), new Direction3D(0, 1, 0), new Direction3D(Math.Cos(turn), 0, Math.Sin(turn)));
+        var loft = ClosedLoft(path, P(6, 0), across, sections, radius * scale, turn);
+        Assert.True(loft.IsSuccess, loft.Error?.Message);
+        Assert.True(((Solid)loft.Value.Shape).IsValid);
+    }
+
+    // ...and round a longer closed path, two legs 2 apart, the seam across it between two bends
+    [Fact]
+    public void A_loft_round_a_closed_path_closing_in_a_crease_builds()
+    {
+        Point3D P(double x, double y) => new(1e3 * x, 1e3 * y, 0);
+        var path = new Spline([P(-5, -1), P(0, -1), P(5, -1), P(9, -4), P(13, 0), P(9, 4), P(5, 1), P(0, 1), P(-5, 1), P(-9, 4), P(-13, 0), P(-9, -4)], periodic: true);
+        var loft = ClosedLoft(path, P(-5, -1), path.PlacementAt(0) * Placement.Rotation(z: Angle.FromDegrees(135.1)) * Frame3D.XY, 26, 598, 135.1);
+        Assert.True(loft.IsSuccess, loft.Error?.Message);
+        Assert.True(((Solid)loft.Value.Shape).IsValid);
+    }
+
+    // ...while a crease along part of a seam leaves the rest of it as it was: round sections along the hairpin, the first
+    // two notched at the seam (the faces turn by up to 110 degrees across it there, by next to nothing further on), whose
+    // legs touch along the seam's smooth part, 8 sections on. Overlapping there by 2.5e-5 (measured) the loft is refused;
+    // 1.4e-4 less across, clear by 1.1e-4, it builds. Taken as creased all along its seam, the overlapping one built
+    [Fact]
+    public void A_hairpin_loft_creased_at_one_end_of_its_seam_is_refused_where_its_legs_overlap()
+    {
+        var path = new Spline([new(-10, -1, 0), new(-5, -1, 0), new(0, -1, 0), new(6, -5, 0), new(10, 0, 0), new(6, 5, 0), new(0, 1, 0), new(-5, 1, 0), new(-10, 1, 0)]);
+        Result<ShapeWithHistory<global::Kerf.Topology.Shape>> Notched(double radius) => global::Kerf.Construction.Sweeps.Loft([.. Enumerable.Range(0, 46).Select(j =>
+        {
+            double slope = j < 2 ? Math.Tan(-37 * Math.PI / 180) : 0, depth = 0.25 * slope / (1 - 0.25 * slope);
+            var outline = new Spline(Enumerable.Range(0, 21).Select(i =>
+            {
+                double share = i % 20 / 20.0, t = 2 * Math.PI * share - 0.8 * Math.Sin(2 * Math.PI * share);
+                double reach = radius * (1 + depth * Math.Exp(-4 * Math.Min(t, 2 * Math.PI - t))) / (1 + depth);
+                return new Point3D(reach * Math.Cos(t), reach * Math.Sin(t), 0);
+            }));
+            return (global::Kerf.Topology.Shape)global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([.. ((IShape)(path.PlacementAt(j / 45.0) * outline)).AsShape().Edges()]).Value;
+        })]);
+        Assert.Equal("construction.loft-folds", Notched(0.664468).Error?.Code.Value);
+        var clear = Notched(0.6644);
+        Assert.True(clear.IsSuccess, clear.Error?.Message);
+        Assert.True(((Solid)clear.Value.Shape).IsValid);
+    }
+
     // Lane SCX, review 1: the loop's thin sweeps 1e6 from the origin, diagonally, where every foot now settles within the
     // coordinates' rounding and the seams' cells are tested: none is refused (five offsets, three tolerances)
     [Theory]
