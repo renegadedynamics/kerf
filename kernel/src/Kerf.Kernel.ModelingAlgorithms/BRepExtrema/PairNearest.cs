@@ -164,6 +164,19 @@ internal static partial class PairNearest
             PoleBounds.Sizes sizes = e.Over(box.T0, box.T1, 0, 0, out Point3D[]? poles);
             double reach = d + sizes.U * h;
             double square = g - 2 * Math.Abs(r.Dot(d1)) * h - (sizes.U * sizes.U + reach * sizes.UU) * h * h;
+            double? crease = e.Creases?.InsideU(box.T0, box.T1);
+            if (crease is { } corner)
+            {
+                // The second derivative's bound doesn't hold across a corner (decision 83601): divided there, once it is a
+                // candidate itself, which Newton's method stops short of
+                (square, c) = (0, corner);
+                Point3D there = curve.Value(corner);
+                if (there.DistanceTo(p) is var away && away < best - tolerance)
+                {
+                    (best, bestT, bestAt) = (away, corner, there);
+                }
+            }
+
             double lower = Math.Max(d - sizes.U * h, Math.Sqrt(Math.Max(0, square)));
             if (poles is { Length: > 0 })
             {
@@ -426,6 +439,7 @@ internal static partial class PairNearest
                         Func<double, double, double, double, PoleBounds.Sizes>? closed, double shift, SurfaceAdaptorBase? analytic)
         {
             (IsFace, Face, _surface, _own, _poles, _closed, Shift, Analytic) = (true, face, surface, own, poles, closed, shift, analytic);
+            Creases = poles?.Creases;
             BrepTools.UVBounds(face, out U0, out U1, out V0, out V1);
             _faceTolerance = FootSide.Tolerance(face, own);
         }
@@ -433,6 +447,7 @@ internal static partial class PairNearest
         private Element(CurveAdaptorBase curve, PoleBounds? poles, Func<double, double, double, double, PoleBounds.Sizes>? closed)
         {
             (IsFace, _curve, _poles, _closed) = (false, curve, poles, closed);
+            Creases = poles?.Creases;
             (U0, U1, V0, V1) = (curve.FirstParameter(), curve.LastParameter(), 0, 0);
         }
 
@@ -445,11 +460,15 @@ internal static partial class PairNearest
 
         public static Element OfProjected(CurveAdaptorBase curve, PoleBounds poles) => new(curve, poles, null);
 
-        public static Element OfProjected(CurveAdaptorBase curve, Func<double, double, double, double, PoleBounds.Sizes> sizes) => new(curve, null, sizes);
+        public static Element OfProjected(CurveAdaptorBase curve, Func<double, double, double, double, PoleBounds.Sizes> sizes, Creases? creases) =>
+            new(curve, null, sizes) { Creases = creases };
 
         public CurveAdaptorBase? OwnCurve => IsFace ? null : _curve;
 
         public PoleBounds? Poles => _poles;
+
+        /// <summary>Where the searched shape is only continuous (decision 83601); null where nowhere, as every closed form is.</summary>
+        public Creases? Creases { get; private init; }
 
         public static Element? Of(in Shape shape)
         {
@@ -593,7 +612,10 @@ internal static partial class PairNearest
         public Point3D Own(double u, double v) => IsFace ? _own!.Value(u, v) : _curve!.Value(u);
 
         // The nearest point of the shape's own geometry to a point, by Newton's method from (u, v), within its parameters
-        public (double U, double V) Project(in Point3D target, double u, double v)
+        public (double U, double V) Project(in Point3D target, double u, double v) => Project(target, u, v, (U0, U1, V0, V1));
+
+        // Within a part of them: a crease, where one of the ranges is a point
+        public (double U, double V) Project(in Point3D target, double u, double v, (double U0, double U1, double V0, double V1) within)
         {
             if (!IsFace)
             {
@@ -607,7 +629,7 @@ internal static partial class PairNearest
                     double scale = 1, nu = u, nf = f;
                     for (int halving = 0; halving < 30; halving++)
                     {
-                        nu = Math.Clamp(u + scale * du, U0, U1);
+                        nu = Math.Clamp(u + scale * du, within.U0, within.U1);
                         nf = _curve.Value(nu).DistanceSquaredTo(target);
                         if (nf <= f)
                         {
@@ -659,7 +681,13 @@ internal static partial class PairNearest
                 double gu = r.Dot(su), gv = r.Dot(sv);
                 double huu = su.Dot(su) + r.Dot(suu), hvv = sv.Dot(sv) + r.Dot(svv), huv = su.Dot(sv) + r.Dot(suv);
                 double det = huu * hvv - huv * huv, du, dv;
-                if (det > 0 && huu > 0)
+                if (within.U0 == within.U1 || within.V0 == within.V1)
+                {
+                    // Along one parameter only (or none): the other's slope and bend are a crease's one side's
+                    du = within.U0 == within.U1 ? 0 : -gu / (huu > 0 ? huu : Math.Max(1e-300, su.Dot(su)));
+                    dv = within.V0 == within.V1 ? 0 : -gv / (hvv > 0 ? hvv : Math.Max(1e-300, sv.Dot(sv)));
+                }
+                else if (det > 0 && huu > 0)
                 {
                     (du, dv) = (-(hvv * gu - huv * gv) / det, -(huu * gv - huv * gu) / det);
                 }
@@ -672,8 +700,8 @@ internal static partial class PairNearest
                 double scale = 1, nu = u, nv = v, nf = fs;
                 for (int halving = 0; halving < 30; halving++)
                 {
-                    nu = Math.Clamp(u + scale * du, U0, U1);
-                    nv = Math.Clamp(v + scale * dv, V0, V1);
+                    nu = Math.Clamp(u + scale * du, within.U0, within.U1);
+                    nv = Math.Clamp(v + scale * dv, within.V0, within.V1);
                     nf = _own.Value(nu, nv).DistanceSquaredTo(target);
                     if (nf <= fs)
                     {
@@ -904,7 +932,40 @@ internal static partial class PairNearest
         public double CV => 0.5 * (V0 + V1);
         public double HU => 0.5 * (U1 - U0);
         public double HV => 0.5 * (V1 - V0);
-        public double Measure => (U1 - U0) * Math.Max(V1 - V0, 1e-300);
+        public double Measure => (Along.U ? 1 : U1 - U0) * Math.Max(V1 - V0, 1e-300);
+
+        // Whether it is a crease's (decision 83601), of no width in U, or in V: a point or a line of the shape, not a part
+        public (bool U, bool V) Along { get; init; }
+
+        public bool IsCrease => Along.U || Along.V;
+
+        // The parameters a search from it may move in: the shape's, but along a crease the crease's
+        public (double U0, double U1, double V0, double V1) Free(Element e) =>
+            (Along.U ? U0 : e.U0, Along.U ? U1 : e.U1, Along.V ? V0 : e.V0, Along.V ? V1 : e.V1);
+
+        // Its creases inside it, where it is to be divided, and across which no bound with a second derivative holds
+        public (double? U, double? V) Inside(Element e) => e.Creases is { } c
+            ? (c.InsideU(U0, U1), e.IsFace ? c.InsideV(V0, V1) : null) : default;
+
+        // Where the distance slopes all across it, down in U and V as given (0: it doesn't): the crease it slopes to, on
+        // which its least then is, as past a crease the distance can rise again; null where a side it slopes to is
+        // none, or the shape's own end, so its nearest isn't in it
+        public Box? Down(Element e, int u, int v)
+        {
+            if (e.Creases is not { } c)
+            {
+                return u == 0 && v == 0 ? this : null;
+            }
+
+            double toU = u < 0 ? U0 : U1, toV = v < 0 ? V0 : V1;
+            if ((u != 0 && !(toU > e.U0 && toU < e.U1 && c.AtU(toU))) || (v != 0 && !(toV > e.V0 && toV < e.V1 && c.AtV(toV))))
+            {
+                return null;
+            }
+
+            Box box = u != 0 ? this with { U0 = toU, U1 = toU, Area = double.NaN, Along = (true, Along.V) } : this;
+            return v != 0 ? box with { V0 = toV, V1 = toV, Area = double.NaN, Along = (box.Along.U, true) } : box;
+        }
     }
 
     private sealed class State(Element a, Element b, double limit, double tolerance, Func<Foot, Foot, (Foot A, Foot B)?>? realise = null,
@@ -1063,6 +1124,9 @@ internal static partial class PairNearest
                 var r = new Vector3D(pa, pb);
                 double d = r.Magnitude;
                 double reachA = sa.U * hau + sa.V * hav, reachB = sb.U * hbu + sb.V * hbv;
+                var (creaseAU, creaseAV) = ba.Inside(a);
+                var (creaseBU, creaseBV) = bb.Inside(b);
+                bool sharpA = (creaseAU ?? creaseAV) is not null, sharpB = (creaseBU ?? creaseBV) is not null;
                 double lower = d - reachA - reachB;
                 if (d > 1e-300)
                 {
@@ -1071,6 +1135,7 @@ internal static partial class PairNearest
                     Vector3D e = r / d;
                     double towardsA = Math.Abs(au.Dot(e)) * hau + Math.Abs(av.Dot(e)) * hav + 0.5 * (sa.UU * hau * hau + 2 * sa.UV * hau * hav + sa.VV * hav * hav);
                     double towardsB = Math.Abs(bu.Dot(e)) * hbu + Math.Abs(bv.Dot(e)) * hbv + 0.5 * (sb.UU * hbu * hbu + 2 * sb.UV * hbu * hbv + sb.VV * hbv * hbv);
+                    (towardsA, towardsB) = (sharpA ? reachA : towardsA, sharpB ? reachB : towardsB);
                     lower = Math.Max(lower, d - towardsA - towardsB);
                     // A shape's box with its poles cut to it lies in their convex hull: it comes no further along the line
                     // than its furthest pole
@@ -1100,6 +1165,7 @@ internal static partial class PairNearest
                 m[10] += 2 * far * sb.UU; m[11] += 2 * far * sb.UV; m[14] += 2 * far * sb.UV; m[15] += 2 * far * sb.VV;
                 double linear = 0, quadratic = 0;
                 bool sloping = false;
+                int slopes = 0; // the parameters it slopes in, a bit each
                 for (int i = 0; i < 4; i++)
                 {
                     double row = 0;
@@ -1110,10 +1176,17 @@ internal static partial class PairNearest
 
                     linear += g[i] * h[i];
                     quadratic += row * h[i];
-                    sloping |= h[i] > 0 && g[i] > row;
+                    if (h[i] > 0 && g[i] > row && !(i < 2 ? sharpA : sharpB))
+                    {
+                        (sloping, slopes) = (true, slopes | 1 << i);
+                    }
                 }
 
-                lower = Math.Max(lower, Math.Sqrt(Math.Max(0, d * d - linear - 0.5 * quadratic)));
+                if (!sharpA && !sharpB)
+                {
+                    lower = Math.Max(lower, Math.Sqrt(Math.Max(0, d * d - linear - 0.5 * quadratic)));
+                }
+
                 // Seen along a direction, the pair is also apart along it by at least the gap between their heights
                 if (apart?.Invoke(ba, bb) is > 0 and var gap)
                 {
@@ -1150,6 +1223,14 @@ internal static partial class PairNearest
 
                 if (sloping)
                 {
+                    // The way down: g's derivatives are -2 r·A_i and 2 r·B_i
+                    int Way(int i, double slope) => (slopes >> i & 1) == 0 ? 0 : slope > 0 ? 1 : -1;
+                    if ((a.Creases ?? b.Creases) is not null
+                        && ba.Down(a, Way(0, r.Dot(au)), Way(1, r.Dot(av))) is { } downA && bb.Down(b, Way(2, -r.Dot(bu)), Way(3, -r.Dot(bv))) is { } downB)
+                    {
+                        boxes.Enqueue((downA, downB), lower);
+                    }
+
                     continue;
                 }
 
@@ -1172,7 +1253,8 @@ internal static partial class PairNearest
                 // normals (or a tangent and a normal) can't be parallel (perpendicular) the box holds none
                 // (Two faces crossing inside both are looked for after the search, decision 1926, so a face pair needn't be
                 // apart for this; a curve's crossing a face isn't, so it must)
-                if ((lower - _shift > 0 || (a.IsFace && b.IsFace)) && Apart(a, b, au, av, bu, bv, sa, sb, hau, hav, hbu, hbv, planar))
+                // (On a crease a nearest pair is square to the crease only)
+                if ((lower - _shift > 0 || (a.IsFace && b.IsFace)) && !sharpA && !sharpB && !ba.IsCrease && !bb.IsCrease && Apart(a, b, au, av, bu, bv, sa, sb, hau, hav, hbu, hbv, planar))
                 {
                     continue;
                 }
@@ -1196,6 +1278,9 @@ internal static partial class PairNearest
                     spread[1] = Math.Abs(av.Dot(e)) * hav + 0.5 * sa.VV * hav * hav + 1e-3 * sa.V * hav;
                     spread[2] = Math.Abs(bu.Dot(e)) * hbu + 0.5 * sb.UU * hbu * hbu + 1e-3 * sb.U * hbu;
                     spread[3] = Math.Abs(bv.Dot(e)) * hbv + 0.5 * sb.VV * hbv * hbv + 1e-3 * sb.V * hbv;
+                    // Across a crease the bound is its first derivative's
+                    (spread[0], spread[1]) = (creaseAU is null ? spread[0] : sa.U * hau, creaseAV is null ? spread[1] : sa.V * hav);
+                    (spread[2], spread[3]) = (creaseBU is null ? spread[2] : sb.U * hbu, creaseBV is null ? spread[3] : sb.V * hbv);
                 }
                 else
                 {
@@ -1217,8 +1302,9 @@ internal static partial class PairNearest
                     {
                         _setAside = Math.Min(_setAside, lower);
                     }
-                    else
+                    else if (h[at] > 0 || realise is not null || _shift > 0)
                     {
+                        // (Two points of creases' are one pair, which Candidate has taken if it is inside both)
                         Unsettled = Math.Min(Unsettled, lower - _shift);
                     }
 
@@ -1229,20 +1315,20 @@ internal static partial class PairNearest
                 switch (at)
                 {
                     case 0:
-                        boxes.Enqueue((ba with { U1 = ba.CU }, bb), lower);
-                        boxes.Enqueue((ba with { U0 = ba.CU }, bb), lower);
+                        boxes.Enqueue((ba with { U1 = creaseAU ?? ba.CU }, bb), lower);
+                        boxes.Enqueue((ba with { U0 = creaseAU ?? ba.CU }, bb), lower);
                         break;
                     case 1:
-                        boxes.Enqueue((ba with { V1 = ba.CV }, bb), lower);
-                        boxes.Enqueue((ba with { V0 = ba.CV }, bb), lower);
+                        boxes.Enqueue((ba with { V1 = creaseAV ?? ba.CV }, bb), lower);
+                        boxes.Enqueue((ba with { V0 = creaseAV ?? ba.CV }, bb), lower);
                         break;
                     case 2:
-                        boxes.Enqueue((ba, bb with { U1 = bb.CU }), lower);
-                        boxes.Enqueue((ba, bb with { U0 = bb.CU }), lower);
+                        boxes.Enqueue((ba, bb with { U1 = creaseBU ?? bb.CU }), lower);
+                        boxes.Enqueue((ba, bb with { U0 = creaseBU ?? bb.CU }), lower);
                         break;
                     default:
-                        boxes.Enqueue((ba, bb with { V1 = bb.CV }), lower);
-                        boxes.Enqueue((ba, bb with { V0 = bb.CV }), lower);
+                        boxes.Enqueue((ba, bb with { V1 = creaseBV ?? bb.CV }), lower);
+                        boxes.Enqueue((ba, bb with { V0 = creaseBV ?? bb.CV }), lower);
                         break;
                 }
             }
@@ -1255,13 +1341,14 @@ internal static partial class PairNearest
         // Joint's derivatives, kept for the search rather than made for each candidate
         private readonly Vector3D[] _da = new Vector3D[2], _db = new Vector3D[2], _dda = new Vector3D[3], _ddb = new Vector3D[3];
 
-        private void Joint(ref double ua, ref double va, ref double ub, ref double vb)
+        private void Joint(ref double ua, ref double va, ref double ub, ref double vb, Box ba, Box bb)
         {
             int n = (a.IsFace ? 2 : 1) + (b.IsFace ? 2 : 1);
             double f = a.Own(ua, va).DistanceSquaredTo(b.Own(ub, vb));
             double damping = 0;
             Span<double> grad = stackalloc double[4], step = stackalloc double[4], hess = stackalloc double[16], work = stackalloc double[20];
             Vector3D[] da = _da, db = _db, dda = _dda, ddb = _ddb;
+            var (freeA, freeB) = (ba.Free(a), bb.Free(b));
             for (int iteration = 0; iteration < 40 && f > 0; iteration++)
             {
                 if (!a.D2Own(ua, va, out Point3D pa, da, dda) || !b.D2Own(ub, vb, out Point3D pb, db, ddb))
@@ -1292,6 +1379,23 @@ internal static partial class PairNearest
                     }
                 }
 
+                if (ba.IsCrease || bb.IsCrease)
+                {
+                    // Along a crease the parameter across it stays
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (i == 0 ? ba.Along.U : i < na ? ba.Along.V : i == na ? bb.Along.U : bb.Along.V)
+                        {
+                            for (int j = 0; j < n; j++)
+                            {
+                                hess[i * 4 + j] = hess[j * 4 + i] = 0;
+                            }
+
+                            (grad[i], hess[i * 5]) = (0, 1);
+                        }
+                    }
+                }
+
                 bool moved = false;
                 for (int attempt = 0; attempt < 12 && !moved; attempt++)
                 {
@@ -1301,8 +1405,8 @@ internal static partial class PairNearest
                         continue;
                     }
 
-                    double nua = Math.Clamp(ua - step[0], a.U0, a.U1), nva = a.IsFace ? Math.Clamp(va - step[1], a.V0, a.V1) : va;
-                    double nub = Math.Clamp(ub - step[na], b.U0, b.U1), nvb = b.IsFace ? Math.Clamp(vb - step[na + 1], b.V0, b.V1) : vb;
+                    double nua = Math.Clamp(ua - step[0], freeA.U0, freeA.U1), nva = a.IsFace ? Math.Clamp(va - step[1], freeA.V0, freeA.V1) : va;
+                    double nub = Math.Clamp(ub - step[na], freeB.U0, freeB.U1), nvb = b.IsFace ? Math.Clamp(vb - step[na + 1], freeB.V0, freeB.V1) : vb;
                     double nf = a.Own(nua, nva).DistanceSquaredTo(b.Own(nub, nvb));
                     if (nf < f)
                     {
@@ -1481,8 +1585,8 @@ internal static partial class PairNearest
             double d = distance;
             for (int turn = 0; turn < 8; turn++)
             {
-                (ub, vb) = b.Project(a.Own(ua, va), ub, vb);
-                (ua, va) = a.Project(b.Own(ub, vb), ua, va);
+                (ub, vb) = b.Project(a.Own(ua, va), ub, vb, bb.Free(b));
+                (ua, va) = a.Project(b.Own(ub, vb), ua, va, ba.Free(a));
                 double next = a.Own(ua, va).DistanceTo(b.Own(ub, vb));
                 bool settled = next >= d - 1e-15 * (1 + d);
                 d = Math.Min(d, next);
@@ -1493,7 +1597,7 @@ internal static partial class PairNearest
             }
 
             // Then Newton's method on both at once, as turns close on a nearest pair only slowly where the shapes bend alike
-            Joint(ref ua, ref va, ref ub, ref vb);
+            Joint(ref ua, ref va, ref ub, ref vb, ba, bb);
 
             Point3D onA = a.Own(ua, va), onB = b.Own(ub, vb);
             double refined = onA.DistanceTo(onB);
@@ -1537,18 +1641,18 @@ internal static partial class PairNearest
                 && a.OwnCurve is { } ca && Projected(b, sweep, along) is { } pf)
             {
                 var d1 = new Vector3D(along);
-                var pe = Element.OfProjected(new ProjectedEdge(ca, d1), (u0, u1, v0, v1) => a.Over(u0, u1, v0, v1));
+                var pe = Element.OfProjected(new ProjectedEdge(ca, d1), (u0, u1, v0, v1) => a.Over(u0, u1, v0, v1), a.Creases);
                 return (pe, pf, (fe, ff) => RealiseEdge(ca, b, sweep, d1, fe.U, ff.U) is var (re, rf) ? (re, rf) : null,
-                        (x, y) => Gap(EdgeHeights(ca, d1, x), FaceHeights(b, sweep, d1, y)));
+                        (x, y) => Gap(EdgeHeights(a, ca, d1, x), FaceHeights(b, sweep, d1, y)));
             }
 
             if (!b.IsFace && a.OwnSurface is { } sweepA && a.Shift == 0 && Direction(sweepA) is { } alongA
                 && b.OwnCurve is { } cb && Projected(a, sweepA, alongA) is { } pfa)
             {
                 var d2 = new Vector3D(alongA);
-                var pe = Element.OfProjected(new ProjectedEdge(cb, d2), (u0, u1, v0, v1) => b.Over(u0, u1, v0, v1));
+                var pe = Element.OfProjected(new ProjectedEdge(cb, d2), (u0, u1, v0, v1) => b.Over(u0, u1, v0, v1), b.Creases);
                 return (pfa, pe, (ff, fe) => RealiseEdge(cb, a, sweepA, d2, fe.U, ff.U) is var (re, rf) ? (rf, re) : null,
-                        (x, y) => Gap(FaceHeights(a, sweepA, d2, x), EdgeHeights(cb, d2, y)));
+                        (x, y) => Gap(FaceHeights(a, sweepA, d2, x), EdgeHeights(b, cb, d2, y)));
             }
 
             if (a.OwnSurface is not { } sa || b.OwnSurface is not { } sb || a.Shift != 0 || b.Shift != 0
@@ -1571,12 +1675,16 @@ internal static partial class PairNearest
 
         // The heights along d an edge's box reaches: its centre's less its first derivative along d times the half-width
         // and its bend (the box's bounds are the edge's own, its sizes carried by the projected box)
-        private static (double Low, double High) EdgeHeights(CurveAdaptorBase curve, Vector3D d, Box box)
+        private static (double Low, double High) EdgeHeights(Element e, CurveAdaptorBase curve, Vector3D d, Box box)
         {
             curve.D1(box.CU, out Point3D p, out Vector3D d1);
-            double h = new Vector3D(p.XYZ()).Dot(d), spread = Math.Abs(d1.Dot(d)) * box.HU + 0.5 * box.Sizes.UU * box.HU * box.HU;
+            double h = new Vector3D(p.XYZ()).Dot(d), spread = Spread(e, d1.Dot(d), box);
             return (h - spread, h + spread);
         }
+
+        // Across a crease (decision 83601), no more than its speed allows
+        private static double Spread(Element e, double along, Box box) => e.Creases?.InsideU(box.U0, box.U1) is not null
+            ? box.Sizes.U * box.HU : Math.Abs(along) * box.HU + 0.5 * box.Sizes.UU * box.HU * box.HU;
 
         // The heights a sweep's face reaches over a box of its u, all of its v: at each end of v, as an edge's
         private static (double Low, double High) FaceHeights(Element e, SurfaceAdaptorBase s, Vector3D d, Box box)
@@ -1585,7 +1693,7 @@ internal static partial class PairNearest
             for (int end = 0; end < 2; end++)
             {
                 s.D1(box.CU, end == 0 ? e.V0 : e.V1, out Point3D p, out Vector3D du, out _);
-                double h = new Vector3D(p.XYZ()).Dot(d), spread = Math.Abs(du.Dot(d)) * box.HU + 0.5 * box.Sizes.UU * box.HU * box.HU;
+                double h = new Vector3D(p.XYZ()).Dot(d), spread = Spread(e, du.Dot(d), box);
                 (low, high) = (Math.Min(low, h - spread), Math.Max(high, h + spread));
             }
 
@@ -1925,9 +2033,11 @@ internal static partial class PairNearest
                 double height = r.Dot(n);
                 // The height moves over the box by at most its first derivatives along n times the half-widths and the bend
                 double moves = Math.Abs(su.Dot(n)) * hu + Math.Abs(sv.Dot(n)) * hv + 0.5 * (s.UU * hu * hu + 2 * s.UV * hu * hv + s.VV * hv * hv);
-                double low = Math.Max(0, Math.Abs(height) - moves);
                 // In the plane, the point is at least its centre's distance from the face's box less how far it can move
                 double reach = s.U * hu + s.V * hv;
+                var (creaseU, creaseV) = box.Inside(other);
+                bool sharp = (creaseU ?? creaseV) is not null;
+                double low = Math.Max(0, Math.Abs(height) - (sharp ? reach : moves));
                 double pu = r.Dot(x), pv = r.Dot(y);
                 double du = Math.Max(0, Math.Max(pu0 - pu, pu - pu1)), dv = Math.Max(0, Math.Max(pv0 - pv, pv - pv1));
                 double across = Math.Max(0, Math.Sqrt(du * du + dv * dv) - reach);
@@ -1940,7 +2050,7 @@ internal static partial class PairNearest
                 // A candidate: the point's foot on the plane, inside the face, the pair's distance its height
                 if (Math.Abs(height) < best - tolerance && du == 0 && dv == 0)
                 {
-                    var (ru, rv) = Lowest(other, n, o, cu, cv);
+                    var (ru, rv) = Lowest(other, n, o, cu, cv, box.Free(other));
                     Point3D q = other.Own(ru, rv);
                     double h = new Vector3D(o, q).Dot(n);
                     Point3D foot = q.Translated(n * -h);
@@ -1961,25 +2071,41 @@ internal static partial class PairNearest
                 // edge's): its height is then stationary. A box over which the height slopes all across holds none; where it
                 // crosses the plane the faces cross, looked for after (an edge's crossing isn't, so it must be apart)
                 double gu = Math.Abs(su.Dot(n)), gv = Math.Abs(sv.Dot(n));
-                bool sloping = gu > s.UU * hu + s.UV * hv || (other.IsFace && gv > s.UV * hu + s.VV * hv);
+                bool slopingU = gu > s.UU * hu + s.UV * hv, slopingV = other.IsFace && gv > s.UV * hu + s.VV * hv;
+                if (other.Creases is not null)
+                {
+                    (slopingU, slopingV) = (slopingU && !sharp && hu > 0, slopingV && !sharp && hv > 0);
+                }
+
+                bool sloping = slopingU || slopingV;
                 if (sloping && (other.IsFace || low > 0))
                 {
+                    // Its height is least on a crease it slopes to
+                    int towards = height > 0 ? -1 : 1;
+                    if (other.Creases is not null && box.Down(other, slopingU ? towards * Math.Sign(su.Dot(n)) : 0, slopingV ? towards * Math.Sign(sv.Dot(n)) : 0) is { } down)
+                    {
+                        boxes.Enqueue(down, lower);
+                    }
+
                     continue;
                 }
 
                 if (hu <= 1e-15 * (1 + Math.Abs(cu)) && hv <= 1e-15 * (1 + Math.Abs(cv)))
                 {
-                    unsettled = Math.Min(unsettled, lower);
+                    // (A point of creases' is no more than its candidate)
+                    unsettled = hu == 0 && hv == 0 ? unsettled : Math.Min(unsettled, lower);
                     continue;
                 }
 
                 if (!other.IsFace || s.U * hu >= s.V * hv)
                 {
+                    cu = creaseU ?? cu;
                     boxes.Enqueue(box with { U1 = cu }, lower);
                     boxes.Enqueue(box with { U0 = cu }, lower);
                 }
                 else
                 {
+                    cv = creaseV ?? cv;
                     boxes.Enqueue(box with { V1 = cv }, lower);
                     boxes.Enqueue(box with { V0 = cv }, lower);
                 }
@@ -1998,14 +2124,15 @@ internal static partial class PairNearest
         }
 
         // The point of the other shape where its height over the plane is least in size, by Newton's method from (u, v)
-        private static (double U, double V) Lowest(Element other, Vector3D n, Point3D o, double u, double v)
+        private static (double U, double V) Lowest(Element other, Vector3D n, Point3D o, double u, double v,
+            (double U0, double U1, double V0, double V1) within)
         {
             // The nearest point to the plane is the nearest to the point's own foot, taken again until it settles
             for (int turn = 0; turn < 20; turn++)
             {
                 Point3D q = other.Own(u, v);
                 Point3D foot = q.Translated(n * -new Vector3D(o, q).Dot(n));
-                var (nu, nv) = other.Project(foot, u, v);
+                var (nu, nv) = other.Project(foot, u, v, within);
                 bool settled = Math.Abs(nu - u) <= 1e-14 * (1 + Math.Abs(u)) && Math.Abs(nv - v) <= 1e-14 * (1 + Math.Abs(v));
                 (u, v) = (nu, nv);
                 if (settled)
