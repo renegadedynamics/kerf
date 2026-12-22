@@ -49,6 +49,49 @@ internal static class SameParameterDeviation
                             double first, double last)
         => Of(curve, onSurface, surface, first, last, out _);
 
+    /// <summary>The margin a measure is stated with where it is the figure (decision 98103: a measure isn't a bound).</summary>
+    public const double Margin = 1.001;
+
+    /// <summary>
+    /// Kerf (lane KMU): the figure a sampled or optimized distance is stated by: <paramref name="figure"/> itself where the
+    /// measure (<paramref name="measured"/>, this class's) finds no more; else the measure with <see cref="Margin"/>, as the
+    /// samples or the search missed the peak. A measure that couldn't be made (<c>Precision.Infinite</c> or past it, as
+    /// <see cref="Of(CurveAdaptorBase, Curve2DAdaptorBase, SurfaceAdaptorBase, double, double)"/> and
+    /// <c>EdgeAnalysis.MeasuredSameParameterDeviation</c> say it, +∞ or NaN) leaves the figure.
+    /// </summary>
+    public static double Covering(double figure, double measured)
+        => !NativeStatement.Value && IsMeasured(measured) && measured > figure ? Margin * measured : figure;
+
+    // For tests only: the makers state OCCT's figures (Covering leaves every figure), for the native comparisons, as
+    // NativeSameParameterStatement does for the healing; an AsyncLocal, so parallel tests don't affect each other
+    private static readonly AsyncLocal<bool> NativeStatement = new();
+
+    /// <summary>For tests only: a scope in which <see cref="Covering"/> leaves every figure as the maker states it (OCCT
+    /// 8.0.1's statement), for the native comparisons; dispose it to restore the previous setting.</summary>
+    internal static IDisposable NativeScope()
+    {
+        bool previous = NativeStatement.Value;
+        NativeStatement.Value = true;
+        return new Restore(previous);
+    }
+
+    private sealed class Restore(bool thePrevious) : IDisposable
+    {
+        private bool _isDisposed;
+
+        public void Dispose()
+        {
+            if (!_isDisposed)
+            {
+                NativeStatement.Value = thePrevious;
+                _isDisposed = true;
+            }
+        }
+    }
+
+    /// <summary>Whether <paramref name="measured"/> is a measure, not the mark of one that couldn't be made.</summary>
+    public static bool IsMeasured(double measured) => measured < global::Kerf.Engine.Foundation.Precision.Infinite();
+
     /// <summary>As <see cref="Of(CurveAdaptorBase, Curve2DAdaptorBase, SurfaceAdaptorBase, double, double)"/>, with the
     /// parameter where the largest distance was found.</summary>
     public static double Of(CurveAdaptorBase curve, Curve2DAdaptorBase onSurface, SurfaceAdaptorBase surface,
