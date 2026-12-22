@@ -30,13 +30,21 @@
   `EdgeFigures` and the STEP read's warnings (`exchange.tolerance-understated`, `exchange.curve-off-edge`) say "a
   curve on a face crosses more knot lines of the surface, or has more kinks, than are measured" for it, and a healed
   read no longer says such an edge strayed ten times its size. Every loop of the measure checks for a cancel.
-- **Cost of the measure**: on six corpus files (50,143 uses) 1.13 to 1.16 times the measure before, on a loaded
-  machine (the worst file, bug33261, 1.16 to 1.22); an edge whose every knot is a kink 0.99 to 1.24. It costs more
-  wherever a pcurve crosses many knot lines of its surface, each crossing now a piece sampled by its own width: a
-  curve on a bicubic patch of 10 by 10 to 200 by 200 spans 1.4 to 3.1 times, a helix on a periodic cubic tube 1.4 to
-  5.5, an edge across 20 or 500 kinked lines 1.7 and 1.9, a contrived pcurve of degree 11 flicking across 1,000 lines
-  11.6. A pcurve running many turns round a periodic surface, whose lines past the seam the measure before didn't
-  look for, costs what its crossings cost: 1,000 lines by 100 turns 0.5 to 0.7 s where it took 4 to 9 ms.
+- **Cost of the measure** (decision 99803): under twice the measure before on every kind of edge measured, each
+  edge timed against it in the same process. On six corpus files (50,143 uses) 1.08 to 1.17 times over four runs on a
+  loaded machine; a curve on a bicubic patch of 10 by 10 to 200 by 200 spans 1.11 to 1.42 (it was 1.4 to 3.1 with the
+  supplement as first written); a helix on a periodic cubic tube 1.27 to 1.90, the dearest a coarse curve over a tube
+  of 40 lines at 1.8 to 2.0 (1.4 to 5.5); a contrived pcurve of degree 11 flicking across 5 to 1,000 lines 1.07 to
+  1.32 (2.6 to 11.6); an edge across 20 or 500 kinked lines 1.1 and 1.0 (1.7 and 1.9); an edge whose every knot is a
+  kink 1.0 to 1.3. A narrow piece between two crossings is no longer sampled where its largest distance is proved
+  within what is found already: bounded from three to seventeen points read from the poles of the spans it lies in
+  (lines and non-rational Bezier and B-spline curves on planes and non-rational Bezier and B-spline surfaces), or found
+  on its polynomial. Everything else is sampled as before, and every sample and bracket outside proved pieces is the
+  same, so the figure is never under the supplement's as first written: over the corpus's 149,484 stated tolerances
+  none differs from it. An edge whose distance is rounding alone and that has more than four such pieces is stated by
+  the proved bound, about 1e-13 where the samples read 1e-15; no tolerance moves by it. The crossings of a straight
+  pcurve many turns round a periodic surface are placed by about five points of the pcurve each, where the bisection
+  took forty.
 - **Known limit, the measure before the same**: the measure samples the intervals a curve reports, which for a smooth
   B-spline of degree 5 or more is one for the whole curve, not one a knot span; a bump one span wide on such a curve of
   200 spans can be missed whole (decision 99801). To be dealt with on its own.

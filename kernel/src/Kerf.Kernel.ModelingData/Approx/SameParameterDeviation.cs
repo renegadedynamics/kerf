@@ -17,6 +17,10 @@ namespace Kerf.Engine.Approximation;
 /// of the surface's knot lines sampled by its own width, the lines past a periodic surface's seam, a hair beside each
 /// kink, each peak refined past samples that say nothing): the figure is the largest either finds, so never under the
 /// base pass's. The supplement's work is bounded: past the bound the measure refuses (the infinite distance).
+/// Decision 99803: a narrow piece whose largest distance is proved within what is found already (bounded from points
+/// read from its spans' poles, or found on its polynomial) isn't sampled; everything else is, as before, so the figure is
+/// never under decision 99801's. Still the largest found and no proved bound of the whole edge, except that an edge
+/// with more than a few pieces that may each hold its largest distance is stated by those pieces' bound.
 /// </summary>
 internal static class SameParameterDeviation
 {
