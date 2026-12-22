@@ -833,8 +833,10 @@ internal class BuilderFace : BuilderArea
             // outer wire at one point is inside it, and where that point was the middle of the hole's edge OCCT
             // answered "not inside" and the hole was lost (a boss's foot round tangent to the round of a pocket's
             // floor: the boss went with it, in silence). Other points of the edge are asked, then the next edge; a
-            // wire that is on the boundary wherever asked is not inside, as before
-            if (state == On)
+            // wire that is on the boundary wherever asked is not inside, as before. Only for a hole: a lone edge (an
+            // internal one, PerformInternalShapes) may run along the boundary or across it, and one point of it inside
+            // doesn't put it in the face, so its middle alone decides, as in OCCT
+            if (state == On && wire.Type != ShapeKind.Edge)
             {
                 foreach (double share in s_otherShares)
                 {

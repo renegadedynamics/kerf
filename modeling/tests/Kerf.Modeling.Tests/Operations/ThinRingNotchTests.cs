@@ -172,15 +172,16 @@ public class ThinRingNotchTests
         { 0.5, 0.05, 0.23 },
     };
 
-    private static void Cut(double s, Vector3D at, double dc, double n, double h, double quietSeconds, double notchWithin = 1e-3)
+    private static void Cut(double s, Vector3D at, double dc, double n, double h, double notchWithin = 1e-3)
     {
         Part ring = Ring(s, at);
         double cube = s * s * s, ringWant = RingVolume() * cube, notchWant = NotchVolume(dc, n, h) * cube;
         Assert.Equal(ringWant, ring.Volume, 1e-9 * ringWant);
 
-        // The work is counted nowhere a test can read, so its cost is guarded in time, stretched by the load (LoadFactor):
-        // it never ended before
-        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(quietSeconds));
+        // A guard against the hang, not a measure of the cost: the cut never ended before (still running at 330 s). The
+        // slowest case here, the notch of radius 0.049, takes 46 to 93 s with the machine busy, and the load factor, a
+        // short piece of arithmetic timed as the cut starts, doesn't see that load: a bound of 60 s failed on it
+        TimeSpan bound = LoadFactor.Stretched(TimeSpan.FromSeconds(300));
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Result<Part> cut = ring.Subtract(Notch(s, at, dc, n, h));
         Assert.True(watch.Elapsed < bound, $"the cut took {watch.Elapsed.TotalSeconds:F1} s against {bound.TotalSeconds:F1} s");
@@ -196,7 +197,7 @@ public class ThinRingNotchTests
 
     [Theory]
     [MemberData(nameof(Notches))]
-    public void A_notch_in_the_rims_round_is_cut(double dc, double n, double h) => Cut(1, default, dc, n, h, 60);
+    public void A_notch_in_the_rims_round_is_cut(double dc, double n, double h) => Cut(1, default, dc, n, h);
 
     // A thousand times the size, and far from the origin. There the ring's own measured volume is off its closed form by
     // 1.2e-10 of itself, a third of a thousandth of the notch, so the notch is held to five thousandths (measured: 1.1e-3).
@@ -208,7 +209,7 @@ public class ThinRingNotchTests
     [InlineData(1, 12345, -6789, 4321)]
     [InlineData(1e3, 1.2e6, -3.4e6, 5.6e5)]
     public void The_rigs_notch_is_cut_at_other_sizes_and_places(double s, double x, double y, double z) =>
-        Cut(s, new Vector3D(x, y, z), 0.5, 0.05, 0.25, 120, 5e-3);
+        Cut(s, new Vector3D(x, y, z), 0.5, 0.05, 0.25, 5e-3);
 
     // Never hang Swarf: the cut stops when asked. A limit of a tick has passed as its scope opens (the kernel's decision
     // 97501), so the first check the cut reaches ends it; the checks in the loops it sat in are the kernel's tests'
