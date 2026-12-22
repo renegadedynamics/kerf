@@ -44,6 +44,127 @@ internal sealed class RollingChain
 
         /// <summary>Whether it ends at an open chain's end.</summary>
         public bool OpensEnd { get; init; }
+
+        /// <summary>The lengths along its curve, where that is neither a line nor a circle.</summary>
+        internal Lengths? Along { get; } = Curve.GetType() is CurveKind.Line or CurveKind.Circle ? null : new Lengths(Curve);
+    }
+
+    /// <summary>
+    /// The parameter of a curve at a length along it, as smooth as the curve itself (review 3's H2; decision 81117). The engine's
+    /// <see cref="AbscissaPoint"/> answers with a knot of a B-spline for every length within 1e-7 of that knot's own, sometimes
+    /// 1e-9: the parameter stood still across each knot and jumped at either side of it, so a ball's place wasn't a continuous
+    /// function of its station there, and a station looked for by Newton's method inside such a step wasn't found. Here the length
+    /// from the curve's start to a parameter is one fixed rule's: Gauss's sixteen points on each piece between two breaks (the
+    /// knots, and each span between them in four) and on the part of the last piece up to the parameter. That is continuous across
+    /// every break, smooth between them, and its own inverse by Newton's method to rounding.
+    /// </summary>
+    internal sealed class Lengths
+    {
+        private static ReadOnlySpan<double> Nodes =>
+        [
+            0.0950125098376374, 0.2816035507792589, 0.4580167776572274, 0.6178762444026438,
+            0.7554044083550030, 0.8656312023878318, 0.9445750230732326, 0.9894009349916499,
+        ];
+
+        private static ReadOnlySpan<double> Weights =>
+        [
+            0.1894506104550685, 0.1826034150449236, 0.1691565193950025, 0.1495959888165767,
+            0.1246289712555339, 0.0951585116824928, 0.0622535239386479, 0.0271524594117541,
+        ];
+
+        private readonly EdgeCurveAdaptor _curve;
+        private readonly double[] _breaks;
+        private readonly double[] _upTo;
+
+        public Lengths(EdgeCurveAdaptor curve)
+        {
+            _curve = curve;
+            double a = curve.FirstParameter(), b = curve.LastParameter();
+            var ends = new List<double> { a };
+            if (curve.GetType() == CurveKind.BSplineCurve)
+            {
+                foreach (double knot in curve.BSpline().Knots)
+                {
+                    if (knot > ends[^1] + 1e-12 * (b - a) && knot < b - 1e-12 * (b - a))
+                    {
+                        ends.Add(knot);
+                    }
+                }
+            }
+            ends.Add(b);
+            int pieces = curve.GetType() == CurveKind.BSplineCurve ? 4 : 16;
+            _breaks = new double[(ends.Count - 1) * pieces + 1];
+            for (int i = 0; i + 1 < ends.Count; i++)
+            {
+                for (int k = 0; k < pieces; k++)
+                {
+                    _breaks[i * pieces + k] = ends[i] + (ends[i + 1] - ends[i]) * k / pieces;
+                }
+            }
+            _breaks[^1] = b;
+            _upTo = new double[_breaks.Length];
+            for (int i = 1; i < _breaks.Length; i++)
+            {
+                _upTo[i] = _upTo[i - 1] + Piece(_breaks[i - 1], _breaks[i]);
+            }
+        }
+
+        /// <summary>The curve's whole length by this rule.</summary>
+        public double Whole => _upTo[^1];
+
+        private double Speed(double t)
+        {
+            _curve.D1(t, out _, out Vector3D d);
+            return d.Magnitude;
+        }
+
+        // The length between two parameters of one piece
+        private double Piece(double from, double to)
+        {
+            double middle = (from + to) / 2, half = (to - from) / 2, sum = 0;
+            for (int k = 0; k < Nodes.Length; k++)
+            {
+                sum += Weights[k] * (Speed(middle + half * Nodes[k]) + Speed(middle - half * Nodes[k]));
+            }
+            return half * sum;
+        }
+
+        /// <summary>The parameter at a share of the curve's whole length from its start, between 0 and 1.</summary>
+        public double Parameter(double share)
+        {
+            double length = share * Whole;
+            int low = 0, high = _breaks.Length - 2;
+            while (low < high)
+            {
+                int middle = (low + high + 1) / 2;
+                if (_upTo[middle] <= length)
+                {
+                    low = middle;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+            double from = _breaks[low], to = _breaks[low + 1], rest = length - _upTo[low], whole = _upTo[low + 1] - _upTo[low];
+            double t = from + (to - from) * (whole > 0 ? rest / whole : 0);
+            for (int i = 0; i < 20; i++)
+            {
+                double speed = Speed(t);
+                if (!(speed > 0))
+                {
+                    break;
+                }
+                double step = (rest - Piece(from, t)) / speed, next = Math.Clamp(t + step, from, to);
+                bool settled = Math.Abs(next - t) <= 4e-16 * (Math.Abs(from) + Math.Abs(to));
+                t = next;
+                if (settled)
+                {
+                    break;
+                }
+            }
+            return t;
+        }
     }
 
     /// <summary>A ball at rest on both faces.</summary>
@@ -183,12 +304,11 @@ internal sealed class RollingChain
             along = link.Length - along;
         }
         double t = a + (b - a) * along / link.Length;
-        if (link.Curve.GetType() is CurveKind.Line or CurveKind.Circle || along <= 0 || along >= link.Length)
+        if (link.Along is not { } lengths || along <= 0 || along >= link.Length)
         {
             return t;
         }
-        var point = new AbscissaPoint(link.Curve, along, a, t);
-        return point.IsDone ? point.Parameter() : t;
+        return lengths.Parameter(along / link.Length);
     }
 
     /// <summary>The chain's point at a station, its unit way on and its curvature vector. Past the link's ends its curve goes on, by its

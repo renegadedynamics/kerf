@@ -115,18 +115,21 @@ internal static partial class FilletLimits
     /// edges and at their ends, which every fillet changes) aren't asked. False where nothing was deleted, at the cost of a lookup a face.
     /// True with pastBoth set where the size runs past both faces' ends somewhere along an edge: refused as such, not as a lost feature.
     /// </summary>
-    public static bool LostBeside(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, bool> isDeleted, Shape result, out bool pastBoth) =>
-        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, FilletCutters(shape, specs, options), result, out pastBoth);
+    // runs: The chains ChFi3d laid the edges out in, whose faces and ends bound what the round may take (decision 81116).
+    // stands: Whether what was lost stands outside the round's region, as a boss or a lug, and not in its way, as a hole.
+    public static bool LostBeside(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, bool> isDeleted, Shape result, IReadOnlyList<EdgeRun> runs,
+                                  out bool pastBoth, out bool stands) =>
+        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, FilletCutters(shape, specs, options), result, runs, out pastBoth, out stands);
 
-    /// <inheritdoc cref="LostBeside(Shape, EdgeFillet[], FilletOptions, Func{Shape, bool}, Shape, out bool)"/>
+    /// <inheritdoc cref="LostBeside(Shape, EdgeFillet[], FilletOptions, Func{Shape, bool}, Shape, IReadOnlyList{EdgeRun}, out bool, out bool)"/>
     public static bool LostBeside(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, Func<Shape, bool> isDeleted, Shape result,
-                                  out bool pastBoth) =>
-        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, ChamferCutters(shape, specs, referenceFaces, options), result, out pastBoth);
+                                  IReadOnlyList<EdgeRun> runs, out bool pastBoth, out bool stands) =>
+        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, ChamferCutters(shape, specs, referenceFaces, options), result, runs, out pastBoth, out stands);
 
     private static bool LostBeside(Shape shape, IEnumerable<Edge> edges, Func<Shape, bool> isDeleted, Func<Blocked, Cutter[]?> cutters, Shape result,
-                                   out bool pastBoth)
+                                   IReadOnlyList<EdgeRun> runs, out bool pastBoth, out bool stands)
     {
-        pastBoth = false;
+        pastBoth = stands = false;
         Edge[] own = [.. edges];
         var local = new HashSet<Shape>(ShapeHasher.Instance);
         List<Face>? lost = null;
@@ -182,7 +185,18 @@ internal static partial class FilletLimits
         // result instead (review 7's B1). One the result took away lies outside it; a pocket it filled in has its walls in it
         // Nor is one that stands out of a face beside the edges what a round or a chamfer takes away, though it lies outside the result
         // too: a boss or a rib whose foot the contacts pass all round (lane VRF, review 2's blocker)
-        return cuts is null ? lost.Any(face => !OutsideResult(face, result)) || StandsProud(shape, own, lost) : lost.Any(face => !WhollyRemoved(face, cuts));
+        if (cuts is not null)
+        {
+            return lost.Any(face => !WhollyRemoved(face, cuts));
+        }
+        if (lost.Any(face => !OutsideResult(face, result)))
+        {
+            return true;
+        }
+        // And nothing that stands outside the round's own region is its to take, wherever on the part it stands: on a face beside the
+        // edges, on a face that ends the chain, on any other (review 3's H1; decision 81116, FilletLimits.Region.cs)
+        stands = StandsProud(shape, own, lost) || OutsideRegion(shape, runs, lost, result) != Standing.Within;
+        return stands;
     }
 
     // Whether any of the faces deleted stands out of a face beside the edges that it, or a deleted face it is joined to through others,
@@ -321,7 +335,10 @@ internal static partial class FilletLimits
         blocked => options.Mode != ChamferMode.ByDistances ? null
             : ChamferSizes(shape, specs) is { } sizes ? StraightCuts(shape, sizes, referenceFaces, blocked) : null;
 
-    // Whether every point of the face, at its vertices and on a 5 x 5 grid of points inside it, lies in what one of the cuts takes away
+    // Whether every point of the face asked lies in what one of the cuts takes away: its vertices, seventeen points along each of its
+    // edges and a 9 x 9 grid inside it. Before review 3 of lane VRF, the vertices and a 5 x 5 grid: a dimple in the face at an edge's end,
+    // a fifth of its wall inside the round and the rest in what the round takes, had none of those points in the part kept, and the
+    // result that had deleted it, filling the dimple in, was let through (on the base too)
     private static bool WhollyRemoved(Face face, Cutter[] cuts)
     {
         double tolerance = Math.Max(Tolerance, 2 * Tool.Tolerance(face));
@@ -333,13 +350,30 @@ internal static partial class FilletLimits
                 return false;
             }
         }
+        foreach (Edge edge in face.AllEdges())
+        {
+            if (Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            var curve = new EdgeCurveAdaptor(edge);
+            double a = curve.FirstParameter(), b = curve.LastParameter();
+            for (int i = 0; i <= 16; i++)
+            {
+                Point3D p = curve.Value(a + (b - a) * i / 16);
+                if (!cuts.Any(c => c.Removes(p, tolerance)))
+                {
+                    return false;
+                }
+            }
+        }
         BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
         var surface = new FaceSurfaceAdaptor(face);
-        for (int i = 0; i <= 4; i++)
+        for (int i = 0; i <= 8; i++)
         {
-            for (int j = 0; j <= 4; j++)
+            for (int j = 0; j <= 8; j++)
             {
-                Point2D uv = new(u1 + (u2 - u1) * i / 4, v1 + (v2 - v1) * j / 4);
+                Point2D uv = new(u1 + (u2 - u1) * i / 8, v1 + (v2 - v1) * j / 8);
                 if (!PointInFace(face, uv))
                 {
                     continue;
@@ -356,10 +390,15 @@ internal static partial class FilletLimits
 
     /// <summary>The failure where ChFi3d deleted a face of the part away from the edges that the fillet or chamfer isn't shown to take
     /// away (by its cut's region where that's known, else by lying outside the result), and no cut was built in its place.</summary>
-    public static Diagnostic LostFailure(Edge[] edges, double value, string what, string size) =>
+    // stands: What was lost stands outside the round's or chamfer's own region (decision 81116), as a boss beside the edge or a lug on
+    // the face at its end, and isn't a hole or a pocket in its way.
+    public static Diagnostic LostFailure(Edge[] edges, double value, string what, string size, bool stands = false) =>
         Diagnostic.Error(FilletDiagnostics.OffRound,
-            $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs into a feature beside the edge, such as a hole or a pocket, which the algorithm "
-            + $"removed where the edge's {(what == "fillet" ? "round" : "chamfer")} isn't shown to take it all away, and it couldn't be cut there in its place.")
+            stands
+                ? $"The {what} with a {size} of {value:G6} on {Edges(edges)} reaches something that stands on the part where it runs, such as a boss, a rib or a lug on "
+                  + $"a face beside the edge or on the face at its end, which the algorithm removed: no {(what == "fillet" ? "round" : "chamfer")} takes away what stands outside the space between the edge's two faces and its own surface. A smaller {size}, or one that ends before it, keeps clear."
+                : $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs into a feature beside the edge, such as a hole or a pocket, which the algorithm "
+                  + $"removed where the edge's {(what == "fillet" ? "round" : "chamfer")} isn't shown to take it all away, and it couldn't be cut there in its place.")
             .WithShapes(edges.Select(static e => (Shape)e));
 
     /// <summary>

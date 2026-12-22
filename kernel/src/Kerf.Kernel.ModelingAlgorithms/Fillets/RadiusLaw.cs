@@ -176,6 +176,14 @@ public sealed class RadiusLaw : IEquatable<RadiusLaw>
         return new RadiusLaw(Kind, Degree, [.. Knots.Reverse().Select(static u => 1 - u)], [.. Radii.Reverse()], Size);
     }
 
+    /// <summary>The law with every radius of it, or its width, multiplied by <paramref name="by"/>.</summary>
+    internal RadiusLaw Scaled(double by) => Kind switch
+    {
+        RadiusLawKind.ChordWidth => ChordWidth(Size * by),
+        RadiusLawKind.TaperToFit => TaperToFit(Size * by),
+        _ => Spline(Degree, Knots, Radii.Select(r => r * by)),
+    };
+
     /// <summary>A spline law's radius at <paramref name="position"/>, from 0 to 1; null for a law that takes its radius
     /// from the part (<see cref="TaperToFit"/>, <see cref="ChordWidth"/>).</summary>
     /// <exception cref="ArgumentOutOfRangeException">A position outside 0 to 1.</exception>

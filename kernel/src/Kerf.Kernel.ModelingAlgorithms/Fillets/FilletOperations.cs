@@ -472,10 +472,11 @@ public static class FilletOperations
             return Here(solid, given);
 
             // The fillet worked out where the shape is, and where a radius varies, what its round came to
-            Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] given)
+            // asking: Whether this is a law scaled to fit, built to see that it does before it is said to (decision 81118)
+            Result<ShapeWithHistory<Shape>> Here(Shape solid, EdgeFillet[] given, bool asking = false)
             {
                 var laws = new FilletLimits.Settled();
-                Result<ShapeWithHistory<Shape>> made = Rounded(solid, given, laws);
+                Result<ShapeWithHistory<Shape>> made = Rounded(solid, given, laws, asking);
                 (IReadOnlyList<FilletLimits.LawChain> chains, ImmutableArray<Diagnostic> said) = (laws.Laws.Chains, laws.Laws.Warnings);
                 if ((chains.Count == 0 && said.IsEmpty && !options.MeasureRounds) || !made.TryGetValue(out ShapeWithHistory<Shape>? value))
                 {
@@ -491,7 +492,7 @@ public static class FilletOperations
                 });
             }
 
-            Result<ShapeWithHistory<Shape>> Rounded(Shape solid, EdgeFillet[] given, FilletLimits.Settled laws)
+            Result<ShapeWithHistory<Shape>> Rounded(Shape solid, EdgeFillet[] given, FilletLimits.Settled laws, bool asking)
             {
 
                 // What the geometry already settles (decision 1898): within tolerance of the limit is the limit, past it nothing fits
@@ -503,7 +504,7 @@ public static class FilletOperations
                 Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
                 {
                     // Each radius that varies, on the chain it runs along: a spline law, or one radius (lane VRF)
-                    laws.Laws = FilletLimits.ResolveLaws(solid, given, options, Contours);
+                    laws.Laws = FilletLimits.ResolveLaws(solid, given, options, Contours, asking || !options.CheckResult ? null : scaled => Here(solid, scaled, asking: true).IsSuccess);
                     if (laws.Laws.Refused is { } unfit)
                     {
                         return new EngineOutcome(false, static () => default, Failure: unfit, MoreFailures: [unfit]);
@@ -600,7 +601,7 @@ public static class FilletOperations
                         // Where ChFi3d deleted a face beside the edge that the round doesn't wholly take away, as a hole or a bore whose rim
                         // the round reaches, its result isn't the round: the cut in its place, or a failure saying so (review 1's S1;
                         // decision 3189). A lookup a face where nothing was deleted
-                        if (options.CheckResult && FilletLimits.LostBeside(solid, specs, options, f => fillet.IsDeleted(f), outcome.Shape(), out bool filletPastBoth))
+                        if (options.CheckResult && FilletLimits.LostBeside(solid, specs, options, f => fillet.IsDeleted(f), outcome.Shape(), FilletLimits.EdgeRuns(fillet), out bool filletPastBoth, out bool filletStands))
                         {
                             // Past both faces' ends at the same place: ChFi3d's own result, where it's proved the round as if both faces
                             // went on, with the warning; else refused (decision 93504, placeholder; the owner's ruling)
@@ -617,7 +618,7 @@ public static class FilletOperations
                             {
                                 return lostOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : recut;
                             }
-                            Diagnostic lost = FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
+                            Diagnostic lost = FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius", filletStands);
                             return new EngineOutcome(false, static () => default, Failure: lost);
                         }
 
@@ -1149,7 +1150,7 @@ public static class FilletOperations
                 }
                 // Where ChFi3d deleted a face beside the edge that the chamfer doesn't wholly take away, as a bore whose rim it
                 // reaches: the cut in its place, or a failure saying so, as a fillet's (review 1's S1; decision 3189)
-                if (outcome.IsDone && options.CheckResult && FilletLimits.LostBeside(solid, specs, faces, options, f => chamfer.IsDeleted(f), outcome.Shape(), out bool chamferPastBoth))
+                if (outcome.IsDone && options.CheckResult && FilletLimits.LostBeside(solid, specs, faces, options, f => chamfer.IsDeleted(f), outcome.Shape(), FilletLimits.EdgeRuns(chamfer), out bool chamferPastBoth, out bool chamferStands))
                 {
                     // As a fillet's (decision 93504, placeholder)
                     if (chamferPastBoth)
@@ -1165,7 +1166,7 @@ public static class FilletOperations
                     {
                         return lostOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length")] } : recut;
                     }
-                    Diagnostic lost = FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length");
+                    Diagnostic lost = FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length", chamferStands);
                     return new EngineOutcome(false, static () => default, Failure: lost);
                 }
                 if (outcome.IsDone)

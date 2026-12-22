@@ -65,7 +65,10 @@ internal static partial class FilletLimits
     /// it (its other edges must have the same law); one that closes on a closed chain; a width's radii found from the faces; a
     /// radius that tapers, tapered where it doesn't fit; and any other refused where it doesn't fit, with how much of it does, and where.
     /// </summary>
-    public static Resolved ResolveLaws(Shape solid, EdgeFillet[] specs, FilletOptions options, Func<EdgeFillet[], MakeFillet> contours)
+    // builds: Whether the specs given build, asked of a law scaled to fit before it is said to (review 3's M1; decision 81118); null
+    // where nothing is to be asked, as while such a law is itself being built.
+    public static Resolved ResolveLaws(Shape solid, EdgeFillet[] specs, FilletOptions options, Func<EdgeFillet[], MakeFillet> contours,
+                                       Func<EdgeFillet[], bool>? builds = null)
     {
         if (!specs.Any(static s => s.Law is not null))
         {
@@ -264,15 +267,44 @@ internal static partial class FilletLimits
             if (!chain.Chain.IsClosed && (tightest.Station <= 1e-6 * length || tightest.Station >= (1 - 1e-6) * length))
             {
                 // At an open chain's end the round is cut off, and may use the room up
-                return tightest.Radius - tightest.Room > Tolerance ? TooLargeAlong(chain, tightest, tightest.Share) : null;
+                return tightest.Radius - tightest.Room > Tolerance ? TooLargeAlong(chain, tightest, Built(chain, tightest, tightest.Share)) : null;
             }
             // In the middle of a chain a round that comes just to the room touches the face's end at a point, the face left in
             // two parts that meet there: not a solid's face, and what ChFi3d made of it wasn't valid (review 2: at the limit said,
             // and a hair either side, the answer was that the result wasn't valid). The law has to clear the room by the
             // tolerance, and the share said to fit clears it by twice that, so that the law scaled as said is built
             return tightest.Radius > tightest.Room - Tolerance
-                ? TooLargeAlong(chain, tightest, Math.Max((tightest.Room - 2 * Tolerance) / tightest.Radius, 0), tightest.Radius <= tightest.Room + Tolerance)
+                ? TooLargeAlong(chain, tightest, Built(chain, tightest, Math.Max((tightest.Room - 2 * Tolerance) / tightest.Radius, 0)), tightest.Radius <= tightest.Room + Tolerance)
                 : null;
+        }
+
+        // The share of a law that is said to fit, which is one that builds (review 3's M1; decision 81118): the share the room gives
+        // where the law scaled by it builds, and where it doesn't, the largest that does of those that clear the room by the fit's
+        // tolerance and by 4, 16, 64 and 512 times it; nothing where none does. The room is exact, but the round's edge on a face is a
+        // fitted curve, within the fit's tolerance of the contact it stands for: beside a straight wall that the contact runs
+        // along both are straight and the share the room gives builds, and beside a round one, which the contact touches at a
+        // point, the fitted edge crossed the wall's (38 of the review's 38, each refused as crossing itself)
+        double Built(LawChain chain, RollingRoom.Tightest tightest, double share)
+        {
+            if (builds is null || !(share > 0))
+            {
+                return share;
+            }
+            double clear = Math.Max(options.Tolerances.Approximation3D, 2 * Tolerance);
+            foreach (double margin in (ReadOnlySpan<double>)[0, clear, 4 * clear, 16 * clear, 64 * clear, 512 * clear])
+            {
+                double less = margin == 0 ? share : Math.Min(share, (tightest.Room - margin) / tightest.Radius);
+                if (!(less > 0))
+                {
+                    break;
+                }
+                RadiusLaw scaled = chain.Asked.Scaled(less);
+                if (builds([.. specs.Select((s, i) => Array.IndexOf(chain.Own, i) >= 0 ? EdgeFillet.Along(s.Edge, scaled) : s)]))
+                {
+                    return less;
+                }
+            }
+            return 0;
         }
     }
 
