@@ -84,6 +84,9 @@ internal sealed class ExtPF
         _extPS.Initialize(_surf, u1, u2, v1, v2, tolU, tolV);
     }
 
+    /// <summary>Kerf (decision 89555): whether a foot of the last vertex was kept without its side of the boundary being told.</summary>
+    internal bool IsSideUndecided { get; private set; }
+
     /// <summary>
     /// Computes the extrema for the vertex. The face is used only to classify the points, not for the surface (which
     /// is the one given to Initialize).
@@ -92,6 +95,7 @@ internal sealed class ExtPF
     {
         _sqDist.Clear();
         _points.Clear();
+        IsSideUndecided = false;
 
         Point3D p = Tool.Pnt(theVertex);
         if (_surf.GetType() == OtherSurface)
@@ -113,6 +117,7 @@ internal sealed class ExtPF
                 var puv = new Point2D(u1, u2);
                 classifier.Perform(theFace, puv, tol);
                 Containment state = classifier.State();
+                IsSideUndecided |= classifier.IsUndecided;
                 if (state == On || state == In)
                 {
                     _sqDist.Append(_extPS.SquareDistance(i));

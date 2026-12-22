@@ -1278,16 +1278,6 @@ public static class MeasureOperations
             return Result<DistanceResult>.Success(result, [warning]);
         }
 
-        // Kerf (decision 89554): past FootSide.SureAcross a foot's side of a curved face's boundary isn't always told right
-        double across = calc.LargestCurvedFace();
-        if (across > FootSide.SureAcross)
-        {
-            var warning = Diagnostic.Warning(MeasurementDiagnostics.DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"The distance {result.Value:G6} isn't proved: a curved face is {across:G3} across, and past {FootSide.SureAcross:G3} which side of a face's boundary a point lies on isn't always told right, so the distance may be shorter or longer. Measure a copy of both shapes scaled down below that size."))
-                .WithValue("found", result.Value).WithValue("lower", 0.0).WithValue("across", across);
-            return Result<DistanceResult>.Success(result, [warning]);
-        }
-
         return result;
     }
 

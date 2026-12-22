@@ -781,6 +781,7 @@ internal static partial class PairNearest
         {
             var ext = new ExtPF(centre, ShapeCasts.Face(otherShape), forDistance: true);
             done = ext.IsDone;
+            other.IsSideUndecided |= ext.IsSideUndecided;
             for (int i = 1; ext.IsDone && i <= ext.ExtCount; i++)
             {
                 ext.Parameter(i, out double u, out double v);

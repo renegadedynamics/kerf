@@ -92,7 +92,8 @@ internal sealed class ExtFF
         else
         {
             // Exploration of points and classification
-            FaceClassifier classifier = FootSide.Classifier();
+            // One for each face: a classifier keeps what it read of the face it last classified in
+            FaceClassifier classifier = FootSide.Classifier(), classifier2 = FootSide.Classifier();
             double side1 = FootSide.Tolerance(f1, surf1), side2 = FootSide.Tolerance(f2);
 
             int i;
@@ -107,8 +108,8 @@ internal sealed class ExtFF
                 {
                     p2.Parameter(out u1, out u2);
                     var puv2 = new Point2D(u1, u2);
-                    classifier.Perform(f2, puv2, side2);
-                    Containment state2 = classifier.State();
+                    classifier2.Perform(f2, puv2, side2);
+                    Containment state2 = classifier2.State();
                     if (state2 == On || state2 == In)
                     {
                         _sqDist.Append(_extSS.SquareDistance(i));

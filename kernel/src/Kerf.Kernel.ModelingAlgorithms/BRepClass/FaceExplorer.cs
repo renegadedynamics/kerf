@@ -7,7 +7,9 @@ using Kerf.Engine.Classification.Topological;
 using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Api;
+using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -39,9 +41,9 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     private double _curEdgePar;
     private double _maxTolerance;
     private bool _useBndBox;
-    private bool _cornersToo; // Kerf: see AvoidCorners
-    private bool _cornersLeft;
-    private List<(Point2D A, Point2D B, double Rounding)>? _corners;
+    private bool _raysLeft; // Kerf: see AvoidCorners
+    private bool _raysUsedUp;
+    private Boundary? _boundary;
 
     private readonly IndexedMap<Shape, NCollection_List<Shape>> _mapVE =
         new(ShapeHasher.Instance);
@@ -82,7 +84,10 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     /// Checks the point, and moves it if it is too far from the face's UV box: to the line from the box's centre to
     /// the point. Returns true if the point was not changed.
     /// </summary>
-    public bool CheckPoint(ref Point2D point)
+    /// <remarks>Kerf: a point in the explorer's own units (see <see cref="Rescale"/>) was checked before.</remarks>
+    public bool CheckPoint(ref Point2D point) => _boundary?.Curves is not null || MovedNearer(ref point);
+
+    private bool MovedNearer(ref Point2D point)
     {
         if (_uMin > _uMax)
         {
@@ -128,40 +133,227 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     {
         _curEdgeInd = 1;
         _curEdgePar = Probing_Start;
-        _cornersToo = !AvoidCorners;
-        _cornersLeft = false;
+        _raysLeft = false;
+        _raysUsedUp = false;
 
         return OtherSegment(p, out l, out par);
     }
 
     /// <summary>
-    /// Kerf (decision 89552): takes a half-line that passes a corner of the boundary between the ends of the pcurves that share
-    /// the vertex (or by one within its rounding), or that only touches the edge it aims at, only where there is no other. Two
-    /// pcurves need meet only within their vertex's tolerance: a ray between their ends misses both, and a point is then IN
-    /// however far outside the face it is. OCCT aims there whenever the point lies just off an edge's line, past the edge's end, and its own check for such a gap
-    /// (Intersector.CheckSkip) runs only for a ray that misses the edge altogether. Off by default: the ray decides which
-    /// edge a classification names, and the other users are compared with OCCT.
+    /// Kerf (decisions 89552 and 89555): takes no half-line that passes a corner of the boundary, or that only touches the edge
+    /// it aims at. Two pcurves need meet only within their vertex's tolerance, so a ray between their ends can miss both, or
+    /// cross both where they overlap, and the point is then on the wrong side however far from the boundary it is; and by a
+    /// clean corner the intersector gives an edge's end up to <see cref="ClassifierEdge.EndTolerance"/> past it. OCCT aims
+    /// there whenever the point lies just off an edge's line, past the edge's end, and its own check for such a gap
+    /// (Intersector.CheckSkip) runs only for a ray that misses the edge altogether. Where no half-line is left the side isn't
+    /// told (<see cref="IsUndecided"/>). Off by default: the ray decides which edge a classification names, and the other
+    /// users are compared with OCCT.
     /// </summary>
     internal bool AvoidCorners { get; init; }
 
-    /// <summary>Kerf: takes the corners another explorer of the same face found, so they are found once for all of its points.</summary>
-    internal void ShareCorners(FaceExplorer other) => _corners ??= other._corners;
+    /// <summary>
+    /// Kerf (decision 89555): the half-lines were used up and none told the point's side. Only with <see cref="AvoidCorners"/>;
+    /// false for a face without edges to aim at, which is all inside.
+    /// </summary>
+    internal bool IsUndecided(bool noWires) => AvoidCorners && _raysUsedUp && (_raysLeft || !noWires);
 
-    // Whether the half-line up to par passes a corner between its two pcurves' ends, or by one within the ends' rounding
-    private bool PassesCorner(in Line2D l, double par)
+    /// <summary>Kerf: takes the corners another explorer of the same face found, so they are found once for all of its points.</summary>
+    internal void ShareCorners(FaceExplorer other) => _boundary ??= other._boundary;
+
+    // Kerf (decision 89555): the end tolerance of the intersector where corners are avoided, a tenth of a thousandth of
+    // OCCT's 1e-5: no crossing near an edge's end is asked for, so it is only to be above the intersector's own 1e-9, and the
+    // less it is the narrower the faces that can be told
+    private const double EndTolerance = 1e-8;
+
+    // Kerf: a place on the boundary no ray may pass by: the pcurves' ends at a vertex, near one another, with the points where
+    // they cross before their ends, or a kink inside a pcurve; and how near a ray may pass in each parameter
+    private readonly record struct Corner(Point2D[]? More, Point2D At, double MarginU, double MarginV);
+
+    // Kerf: what the rays are kept off and, in a face classified in other units, its pcurves in them (each edge's FORWARD and
+    // REVERSED, a seam's being two), the units and the tolerance on the boundary
+    private sealed class Boundary
     {
-        var along = new Vector2D(l.Direction);
-        foreach (var (a, b, rounding) in _corners ??= Corners())
+        public List<Corner> Corners = [];
+        public Dictionary<Shape, (Rescaled? Forward, Rescaled? Reversed)>? Curves;
+        public double ScaleU = 1, ScaleV = 1, Tolerance;
+
+        public Rescaled? Of(in Edge edge) =>
+            Curves!.TryGetValue(edge, out var both) ? edge.Orientation == Forward ? both.Forward : both.Reversed : null;
+    }
+
+    private sealed record Rescaled(Curve2D Curve, double First, double Last);
+
+    /// <summary>
+    /// Kerf (decision 89556): takes a point and tolerance of the face's parameters into the units the explorer classifies in.
+    /// The intersector's tolerances are absolute, and a crossing at an angle under 1e-8 is a touch to it: on a face 1e-6 of a
+    /// parameter wide or whose parameters run to a million times one another, nearly every ray meets an edge so. Where a
+    /// face's parameters differ by over a hundred times, or run under 1 or over 10000, both are taken to one extent between.
+    /// Only with <see cref="AvoidCorners"/>, and for pcurves that are lines and splines, which any units leave lines and splines.
+    /// </summary>
+    internal void Rescale(ref Point2D point, ref double tolerance)
+    {
+        if (!AvoidCorners || (_boundary ??= Bound()).Curves is null)
         {
-            Vector2D toA = new(l.Origin, a), toB = new(l.Origin, b);
-            double sideA = along.Cross(toA), sideB = along.Cross(toB);
-            if ((sideA > rounding && sideB > rounding) || (sideA < -rounding && sideB < -rounding))
+            return;
+        }
+
+        // OCCT's check of a point far off the face, in the face's own parameters
+        while (!MovedNearer(ref point))
+        {
+        }
+
+        point = new Point2D(point.X * _boundary.ScaleU, point.Y * _boundary.ScaleV);
+        tolerance = _boundary.Tolerance;
+    }
+
+    private Curve2D? Pcurve(in Edge edge, out double first, out double last)
+    {
+        if (_boundary?.Curves is null)
+        {
+            return Tool.CurveOnSurface(edge, _face, out first, out last);
+        }
+
+        Rescaled? curve = _boundary.Of(edge);
+        (first, last) = curve is null ? (0, 0) : (curve.First, curve.Last);
+        return curve?.Curve;
+    }
+
+    private Boundary Bound()
+    {
+        var bound = new Boundary();
+        double u0 = double.PositiveInfinity, u1 = double.NegativeInfinity, v0 = u0, v1 = u1;
+        bool splines = true;
+        for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More() && splines; edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (edge.Orientation is not (Forward or Reversed) || Tool.CurveOnSurface(edge, _face, out double first, out double last) is not { } curve)
             {
                 continue;
             }
 
-            double atA = along.Dot(toA), atB = along.Dot(toB);
-            if (Math.Max(atA, atB) >= -rounding && Math.Min(atA, atB) <= par + rounding)
+            Curve2D basis = Basis(curve);
+            splines = basis is LineCurve2D or BSplineCurve2D or BezierCurve2D
+                      && !global::Kerf.Engine.Foundation.Precision.IsInfinite(first) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(last);
+            for (int i = 0; i <= 4 && splines; i++)
+            {
+                Point2D at = curve.Evaluate(i == 4 ? last : first + 0.25 * i * (last - first));
+                (u0, u1) = (Math.Min(u0, at.X), Math.Max(u1, at.X));
+                (v0, v1) = (Math.Min(v0, at.Y), Math.Max(v1, at.Y));
+            }
+        }
+
+        double wide = u1 - u0, high = v1 - v0, most = Math.Max(wide, high), least = Math.Min(wide, high);
+        if (splines && least > 0 && (most > 100 * least || most < 1 || most > 1e4))
+        {
+            double to = Math.Clamp(most, 1, 1e4);
+            (bound.ScaleU, bound.ScaleV) = (to / wide, to / high);
+            bound.Curves = new(ShapeHasher.Instance);
+            for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                Edge edge = ShapeCasts.Edge(edges.Current());
+                if (edge.Orientation is Forward or Reversed && Tool.CurveOnSurface(edge, _face, out double first, out double last) is { } curve)
+                {
+                    bound.Curves.TryGetValue(edge, out var both);
+                    Rescaled made = InUnits(Basis(curve), first, last, bound.ScaleU, bound.ScaleV);
+                    bound.Curves[edge] = edge.Orientation == Forward ? (made, both.Reversed) : (both.Forward, made);
+                }
+            }
+
+            var surface = new FaceSurfaceAdaptor(_face, false);
+            var (onU, onV) = FootSide.Resolution(_face, surface, Math.Min(Tool.Tolerance(_face), global::Kerf.Engine.Foundation.Precision.Confusion()));
+            bound.Tolerance = Math.Max(Math.Min(onU * bound.ScaleU, onV * bound.ScaleV), 1e-12 * to);
+        }
+
+        _boundary = bound;
+        bound.Corners = Corners();
+        return bound;
+    }
+
+    private static Curve2D Basis(Curve2D curve)
+    {
+        while (curve is TrimmedCurve2D trimmed)
+        {
+            curve = trimmed.BasisCurve;
+        }
+
+        return curve;
+    }
+
+    private static Rescaled InUnits(Curve2D curve, double first, double last, double scaleU, double scaleV)
+    {
+        if (curve is BSplineCurve2D spline)
+        {
+            var copy = new BSplineCurve2D(spline);
+            for (int i = 1; i <= copy.ControlPointCount; i++)
+            {
+                Point2D pole = copy.Pole(i);
+                copy.SetPole(i, new Point2D(pole.X * scaleU, pole.Y * scaleV));
+            }
+
+            return new Rescaled(copy, first, last);
+        }
+
+        if (curve is BezierCurve2D bezier)
+        {
+            var copy = new BezierCurve2D(bezier);
+            for (int i = 1; i <= copy.ControlPointCount; i++)
+            {
+                Point2D pole = copy.Pole(i);
+                copy.SetPole(i, new Point2D(pole.X * scaleU, pole.Y * scaleV));
+            }
+
+            return new Rescaled(copy, first, last);
+        }
+
+        Point2D from = curve.Evaluate(first), to = curve.Evaluate(last);
+        var along = new Vector2D((to.X - from.X) * scaleU, (to.Y - from.Y) * scaleV);
+        if (along.Magnitude == 0)
+        {
+            along = new Vector2D(1, 0); // an edge of no length: a line run over nothing
+            last = first;
+        }
+
+        double length = last == first ? 0 : along.Magnitude;
+        return new Rescaled(new LineCurve2D(new Point2D(from.X * scaleU, from.Y * scaleV), new Direction2D(along)), 0, length);
+    }
+
+    // Whether the half-line up to par passes a corner between its points, or by one within the margin
+    private bool PassesCorner(in Line2D l, double par)
+    {
+        double ox = l.Origin.X, oy = l.Origin.Y, dx = l.Direction.X, dy = l.Direction.Y, ax = Math.Abs(dx), ay = Math.Abs(dy);
+        foreach (ref readonly Corner corner in System.Runtime.InteropServices.CollectionsMarshal.AsSpan((_boundary ??= Bound()).Corners))
+        {
+            double margin = ay * corner.MarginU + ax * corner.MarginV;
+            double x = corner.At.X - ox, y = corner.At.Y - oy;
+            double low = dx * y - dy * x, high = low;
+            if (corner.More is { } more)
+            {
+                foreach (Point2D point in more)
+                {
+                    double side = dx * (point.Y - oy) - dy * (point.X - ox);
+                    low = Math.Min(low, side);
+                    high = Math.Max(high, side);
+                }
+            }
+
+            if (low > margin || high < -margin)
+            {
+                continue;
+            }
+
+            double reach = ax * corner.MarginU + ay * corner.MarginV;
+            double near = dx * x + dy * y, far = near;
+            if (corner.More is { } others)
+            {
+                foreach (Point2D point in others)
+                {
+                    double along = dx * (point.X - ox) + dy * (point.Y - oy);
+                    near = Math.Min(near, along);
+                    far = Math.Max(far, along);
+                }
+            }
+
+            if (far >= -reach && near <= par + reach)
             {
                 return true;
             }
@@ -170,37 +362,72 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
         return false;
     }
 
-    // Each end of each edge's pcurve with the nearest other end at its vertex (itself where there is none), and how near the end
-    // the intersector can miss a crossing: 50 roundings of the largest coordinate (the size rule's, decision 97801), and 300 of
-    // the parameter at the curve's speed there. The second is what math_FunctionRoots leaves unsearched: its samples are the
-    // first parameter and up to 600 steps added one by one, whose rounding can leave the last short of the curve's end. On a
+    private readonly record struct End(Vertex At, Point2D Point, Vector2D Inward, double MarginU, double MarginV);
+
+    // The face's corners. The margin is what the intersector may miss a crossing by, or give an end by past it, in each
+    // parameter: twice its end tolerance, a distance in the parameters for lines and splines but a conic's own parameter,
+    // so times its speed; 50 roundings of the largest coordinate (the size rule's, decision 97801); and 300 roundings of the
+    // curve's parameter at its speed there. The last is what math_FunctionRoots leaves unsearched: its samples are the first
+    // parameter and up to 600 steps added one by one, whose rounding can leave the last short of the curve's end. On a
     // cylinder of radius 17 km cut aslant the 8 roundings it was short by were 2e-6 of length, and a ray that crossed the
     // cut's edge there went on to the next edge as if the point were inside
-    private List<(Point2D A, Point2D B, double Rounding)> Corners()
+    private List<Corner> Corners()
     {
-        var ends = new List<(Vertex At, Point2D End, double Rounding)>();
+        var ends = new List<End>();
+        var corners = new List<Corner>();
+        double u0 = double.PositiveInfinity, u1 = double.NegativeInfinity, v0 = u0, v1 = u1;
         for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More(); edges.Next())
         {
             Edge edge = ShapeCasts.Edge(edges.Current());
-            if (edge.Orientation is not (Forward or Reversed) || Tool.CurveOnSurface(edge, _face, out double first, out double last) is not { } curve)
+            if (edge.Orientation is not (Forward or Reversed) || Pcurve(edge, out double first, out double last) is not { } curve)
             {
                 continue;
             }
 
-            Exploration.Vertices(edge, out Vertex head, out Vertex tail);
-            double largest = 300 * Math.Max(Math.Abs(first), Math.Abs(last));
-            Add(head, first);
-            Add(tail, last);
+            Curve2D basis = Basis(curve);
 
-            void Add(in Vertex vertex, double at)
+            bool lengths = basis is LineCurve2D or BSplineCurve2D or BezierCurve2D;
+            // An edge with no end is met by its line, not by samples up to its end
+            double roundings = 300 * RealEpsilon() * Math.Max(global::Kerf.Engine.Foundation.Precision.IsInfinite(first) ? 0 : Math.Abs(first),
+                                                              global::Kerf.Engine.Foundation.Precision.IsInfinite(last) ? 0 : Math.Abs(last));
+            Exploration.Vertices(edge, out Vertex head, out Vertex tail);
+            Add(head, first, 1);
+            Add(tail, last, -1);
+
+            // A spline's knots where it need not be smooth: the intersector samples it across them, and a ray by a kink can
+            // meet both sides or neither
+            if (basis is BSplineCurve2D spline)
+            {
+                for (int i = 1; i <= spline.KnotCount; i++)
+                {
+                    double knot = spline.Knot(i);
+                    if (knot > first && knot < last && spline.Multiplicity(i) >= spline.Degree)
+                    {
+                        End kink = At(default, knot, 1);
+                        corners.Add(new Corner(null, kink.Point, kink.MarginU, kink.MarginV));
+                    }
+                }
+            }
+
+            End At(in Vertex vertex, double at, int inward)
+            {
+                curve.D1(at, out Point2D point, out Vector2D speed);
+                double end = 2 * EndTolerance * (lengths ? 1 : Math.Max(1, speed.Magnitude));
+                return new End(vertex, point, speed * inward, end + 50 * RealEpsilon() * Math.Abs(point.X) + roundings * Math.Abs(speed.X),
+                               end + 50 * RealEpsilon() * Math.Abs(point.Y) + roundings * Math.Abs(speed.Y));
+            }
+
+            void Add(in Vertex vertex, double at, int inward)
             {
                 if (vertex.IsDefault || global::Kerf.Engine.Foundation.Precision.IsInfinite(at))
                 {
                     return;
                 }
 
-                curve.D1(at, out Point2D end, out Vector2D speed);
-                ends.Add((vertex, end, RealEpsilon() * (50 * Math.Max(Math.Abs(end.X), Math.Abs(end.Y)) + largest * speed.Magnitude)));
+                End end = At(vertex, at, inward);
+                ends.Add(end);
+                (u0, u1) = (Math.Min(u0, end.Point.X), Math.Max(u1, end.Point.X));
+                (v0, v1) = (Math.Min(v0, end.Point.Y), Math.Max(v1, end.Point.Y));
             }
         }
 
@@ -220,25 +447,85 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             }
         }
 
-        var corners = new List<(Point2D, Point2D, double)>(ends.Count);
+        // One corner for the ends at a vertex near one another: within a hundredth of the ends' extent, or a hundred times
+        // the nearest two's distance. The others are a seam's or a pole's, whole periods apart
+        var taken = new bool[ends.Count];
+        var cluster = new List<int>();
         for (int i = 0; i < ends.Count; i++)
         {
-            List<int>? there = byVertex?[ends[i].At];
-            int nearest = i;
-            double least = double.PositiveInfinity;
-            for (int k = 0; k < (there?.Count ?? ends.Count); k++)
+            if (taken[i])
             {
-                int j = there?[k] ?? k;
-                if (j != i && (there is not null || ends[j].At.IsSame(ends[i].At)) && ends[i].End.DistanceSquaredTo(ends[j].End) is var apart && apart < least)
+                continue;
+            }
+
+            taken[i] = true;
+            cluster.Clear();
+            cluster.Add(i);
+            List<int>? there = byVertex?[ends[i].At];
+            for (int c = 0; c < cluster.Count; c++)
+            {
+                Point2D from = ends[cluster[c]].Point;
+                double nearest = double.PositiveInfinity;
+                for (int k = 0; k < (there?.Count ?? ends.Count); k++)
                 {
-                    (nearest, least) = (j, apart);
+                    int j = there?[k] ?? k;
+                    if (j != cluster[c] && (there is not null || ends[j].At.IsSame(ends[i].At)))
+                    {
+                        nearest = Math.Min(nearest, ends[j].Point.DistanceTo(from));
+                    }
+                }
+
+                for (int k = 0; k < (there?.Count ?? ends.Count) && nearest < double.PositiveInfinity; k++)
+                {
+                    int j = there?[k] ?? k;
+                    if (!taken[j] && (there is not null || ends[j].At.IsSame(ends[i].At))
+                        && (ends[j].Point.DistanceTo(from) <= 100 * nearest
+                            || (Math.Abs(ends[j].Point.X - from.X) <= 0.01 * (u1 - u0) && Math.Abs(ends[j].Point.Y - from.Y) <= 0.01 * (v1 - v0))))
+                    {
+                        taken[j] = true;
+                        cluster.Add(j);
+                    }
                 }
             }
 
-            corners.Add((ends[i].End, ends[nearest].End, Math.Max(ends[i].Rounding, ends[nearest].Rounding)));
+            corners.Add(Joined(ends, cluster));
         }
 
         return corners;
+    }
+
+    // The ends of a cluster as one corner, with the points where two of them cross before their ends
+    private static Corner Joined(List<End> ends, List<int> cluster)
+    {
+        End first = ends[cluster[0]];
+        double marginU = first.MarginU, marginV = first.MarginV;
+        List<Point2D>? more = null;
+        for (int k = 1; k < cluster.Count; k++)
+        {
+            End b = ends[cluster[k]];
+            marginU = Math.Max(marginU, b.MarginU);
+            marginV = Math.Max(marginV, b.MarginV);
+            for (int m = 0; m < k; m++)
+            {
+                // a + s·ta = b + t·tb, each tangent pointing into its edge
+                End a = ends[cluster[m]];
+                Vector2D between = new(a.Point, b.Point);
+                double across = a.Inward.Cross(b.Inward);
+                double s = between.Cross(b.Inward) / across, t = between.Cross(a.Inward) / across;
+                double apart = between.Magnitude;
+                if (apart > 0 && (s > 0 || t > 0) && Math.Abs(s) * a.Inward.Magnitude <= 1000 * apart && Math.Abs(t) * b.Inward.Magnitude <= 1000 * apart)
+                {
+                    (more ??= []).Add(a.Point.Translated(a.Inward * s));
+                }
+            }
+
+            if (b.Point.X != first.Point.X || b.Point.Y != first.Point.Y)
+            {
+                (more ??= []).Add(b.Point);
+            }
+        }
+
+        return new Corner(more?.ToArray(), first.Point, marginU, marginV);
     }
 
     /// <summary>Another half-line from <paramref name="p"/> (see <see cref="Segment"/>): each call gives another one.</summary>
@@ -249,16 +536,8 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             return true;
         }
 
-        if (_cornersToo || !_cornersLeft)
-        {
-            return false;
-        }
-
-        // Kerf: every other ray is used up, so those set aside are left
-        _cornersToo = true;
-        _curEdgeInd = 1;
-        _curEdgePar = Probing_Start;
-        return NextSegment(p, out l, out par);
+        _raysUsedUp = true;
+        return false;
     }
 
     private bool NextSegment(in Point2D p, out Line2D l, out double par)
@@ -289,7 +568,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
             {
                 Edge edge = ShapeCasts.Edge(localShape);
 
-                c2d = Tool.CurveOnSurface(edge, _face, out fPar, out lPar);
+                c2d = Pcurve(edge, out fPar, out lPar);
 
                 if (c2d is not null)
                 {
@@ -398,9 +677,9 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                                         }
                                     }
 
-                                    if (!_cornersToo && (Math.Abs(sinA) <= TouchingAngle || PassesCorner(l, Math.Sqrt(par))))
+                                    if (AvoidCorners && (Math.Abs(sinA) <= TouchingAngle || PassesCorner(l, Math.Sqrt(par))))
                                     {
-                                        _cornersLeft = true;
+                                        _raysLeft = true;
                                         continue;
                                     }
 
@@ -476,6 +755,19 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
         e.SetNextEdge(_mapVE);
         e.SetMaxTolerance(_maxTolerance);
         e.SetUseBndBox(_useBndBox);
+        if (AvoidCorners)
+        {
+            // The intersector's check for a gap at a loose vertex (Intersector.CheckSkip) puts a crossing between this edge's end
+            // and the next edge's, or, where there is no one next edge, a whole other edge's: no ray passes a gap here
+            e.SetMaxTolerance(double.PositiveInfinity);
+            e.EndTolerance = EndTolerance;
+            if (_boundary?.Curves is not null)
+            {
+                Rescaled? curve = _boundary.Of(e.Edge());
+                e.Rescaled = curve?.Curve;
+                e.RescaledRange = curve is null ? default : (curve.First, curve.Last);
+            }
+        }
     }
 
     /// <summary>The maximum tolerance given to the edges.</summary>

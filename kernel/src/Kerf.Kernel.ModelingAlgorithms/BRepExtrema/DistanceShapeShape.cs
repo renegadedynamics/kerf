@@ -700,30 +700,6 @@ internal sealed class DistanceShapeShape
     public double OnBoundary => _onBoundary;
 
     /// <summary>
-    /// Kerf (decision 89554): how far across the largest curved face of either shape is, by its box; 0 where every face is a
-    /// plane, or in a pair with no faces. A face with no end isn't counted: it has no side to tell.
-    /// </summary>
-    public double LargestCurvedFace()
-    {
-        return Math.Max(Largest(_mapF1, _bf1), Largest(_mapF2, _bf2));
-
-        static double Largest(IndexedSet<Shape> faces, NCollection_Array1<Box> boxes)
-        {
-            double most = 0;
-            for (int i = 1; i <= faces.Count && i <= boxes.Length(); i++)
-            {
-                double across = boxes[i].IsOpen ? 0 : Math.Sqrt(boxes[i].SquareExtent());
-                if (across > most && Tool.Surface(ShapeCasts.Face(faces[i - 1])) is not PlaneSurface)
-                {
-                    most = across;
-                }
-            }
-
-            return most;
-        }
-    }
-
-    /// <summary>
     /// Kerf (decision 2949): how much nearer than <see cref="Value"/> the shapes' faces may be at their boundaries, which
     /// are their pcurves' points on their surfaces while their edges' curves are measured in their place: each shape's
     /// largest gap between the two (<see cref="EdgeGaps.Band"/>) over the edges of its faces, in the pairs whose proof read

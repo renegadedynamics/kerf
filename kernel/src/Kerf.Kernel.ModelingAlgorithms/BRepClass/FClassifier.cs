@@ -22,6 +22,7 @@ internal class FClassifier
     protected Position2D _position;
     protected bool _rejected;
     protected bool _nowires;
+    private bool _undecided; // Kerf: see FaceExplorer.IsUndecided
 
     /// <summary>An undefined classifier.</summary>
     public FClassifier()
@@ -43,6 +44,8 @@ internal class FClassifier
     /// <summary>Classifies <paramref name="p"/> with the tolerance <paramref name="tol"/> in the face explored by <paramref name="f"/>.</summary>
     public void Perform(FaceExplorer f, in Point2D p, double tol)
     {
+        Point2D at = p;
+        f.Rescale(ref at, ref tol);
         TopologicalFaceClassifier.Perform(out _rejected,
                                         ref _nowires,
                                         _classifier,
@@ -50,12 +53,19 @@ internal class FClassifier
                                         ref _position,
                                         ref _edgeParameter,
                                         f,
-                                        p,
+                                        at,
                                         tol);
+        _undecided = f.IsUndecided(_nowires);
     }
 
-    /// <summary>The result of the classification.</summary>
-    public Containment State() => TopologicalFaceClassifier.State(_rejected, _nowires, _classifier);
+    /// <summary>
+    /// The result of the classification. Kerf (decision 89555): ON where corners are avoided and no half-line told the side,
+    /// never a side nothing showed.
+    /// </summary>
+    public Containment State() => _undecided ? Containment.On : TopologicalFaceClassifier.State(_rejected, _nowires, _classifier);
+
+    /// <summary>Kerf (decision 89555): the state is ON because no half-line told the side, not because the point is on an edge.</summary>
+    internal bool IsUndecided => _undecided;
 
     /// <summary>True when the state was found by a rejection: it is OUT.</summary>
     public bool Rejected() => _rejected;

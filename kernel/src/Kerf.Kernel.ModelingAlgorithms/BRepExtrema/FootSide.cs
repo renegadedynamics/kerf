@@ -5,6 +5,8 @@ using Kerf.Engine.Classification;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
 using Kerf.Topology;
 
 namespace Kerf.Engine.Measurement.Distance;
@@ -16,13 +18,6 @@ namespace Kerf.Engine.Measurement.Distance;
 /// </summary>
 internal static class FootSide
 {
-    /// <summary>
-    /// How far across a curved face may be for its feet's sides to be sure (decision 89554): 1 km in millimeters. Checked
-    /// against an independent count of crossings, parts with every kind of curved face were right to 2.5 km and more, and
-    /// some feet were told wrong from 8 km, on cones, tori and splines, and on cylinders from 100 km.
-    /// </summary>
-    public const double SureAcross = 1e6;
-
     /// <summary>A classifier for a distance's feet: its rays keep off the boundary's corners (decision 89552).</summary>
     public static FaceClassifier Classifier() => new() { AvoidCorners = true };
 
@@ -38,8 +33,41 @@ internal static class FootSide
     public static double Tolerance(in Face face, SurfaceAdaptorBase surface)
     {
         double own = Tool.Tolerance(face), length = Math.Min(own, global::Kerf.Engine.Foundation.Precision.Confusion());
-        double resolution = Math.Min(surface.UResolution(length), surface.VResolution(length));
+        var (u, v) = Resolution(face, surface, length);
+        double resolution = Math.Min(u, v);
         return resolution > 0 ? Math.Min(own, resolution) : length;
+    }
+
+    /// <summary>
+    /// What a length comes to in each of the surface's parameters. An offset surface's adaptor gives its basis's, which is
+    /// too much where the offset is the larger of the two (a cylinder of 1 offset by 9 runs ten times as far a radian): it is
+    /// taken from the offset's own speeds, at points over the face, where those are more.
+    /// </summary>
+    public static (double U, double V) Resolution(in Face face, SurfaceAdaptorBase surface, double length)
+    {
+        double u = surface.UResolution(length), v = surface.VResolution(length);
+        if (surface.GetType() != SurfaceKind.OffsetSurface)
+        {
+            return (u, v);
+        }
+
+        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        if (!(Math.Max(Math.Max(Math.Abs(u0), Math.Abs(u1)), Math.Max(Math.Abs(v0), Math.Abs(v1))) < global::Kerf.Engine.Foundation.Precision.Infinite()))
+        {
+            return (u, v);
+        }
+
+        for (int i = 0; i <= 4; i++)
+        {
+            for (int j = 0; j <= 4; j++)
+            {
+                surface.D1(u0 + 0.25 * i * (u1 - u0), v0 + 0.25 * j * (v1 - v0), out _, out Vector3D du, out Vector3D dv);
+                u = Math.Min(u, length / Math.Max(du.Magnitude, 1e-300));
+                v = Math.Min(v, length / Math.Max(dv.Magnitude, 1e-300));
+            }
+        }
+
+        return (u, v);
     }
 
     /// <summary>As above, for a face whose surface's adaptor isn't at hand.</summary>

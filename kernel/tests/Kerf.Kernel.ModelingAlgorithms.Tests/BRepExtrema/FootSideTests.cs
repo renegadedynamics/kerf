@@ -1,4 +1,4 @@
-// Kerf: tests of which side of a face's boundary a distance's foot lies (decisions 89552 and 89553).
+// Kerf: tests of which side of a face's boundary a distance's foot lies (decisions 89552, 89553, 89555 and 89556).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;
@@ -235,44 +235,457 @@ public class FootSideTests
         }
     }
 
-    // A face so small for its place that every ray passes a corner within its rounding is told as OCCT tells it, not refused
+    // A face so small for its place that every ray passes a corner within its rounding: the side isn't told, which is ON, never a
+    // side nothing showed; the distance is then the boundary's, a warning's `lower` the foot's
     [Fact]
-    public void WhereEveryRayPassesACornerTheyAreUsed()
+    public void WhereEveryRayPassesACornerTheSideIsNotTold()
     {
         const double At = 1e12;
         Face face = Polygon(new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))),
             [(At, At), (At + 0.015625, At), (At + 0.015625, At + 0.015625), (At, At + 0.015625)], 1e-7);
-        Assert.Equal(Containment.In, Side(face, At + 0.0078125, At + 0.0078125));
-        Assert.Equal(Containment.Out, Side(face, At + 0.0625, At + 0.0078125));
+        FaceClassifier classifier = FootSide.Classifier();
+        classifier.Perform(face, new Point2D(At + 0.0078125, At + 0.0078125), FootSide.Tolerance(face));
+        Assert.Equal(Containment.On, classifier.State());
+        Assert.True(classifier.IsUndecided);
+
+        Result<DistanceResult> d = face.Distance(Vertex.VertexAt(new Point3D(At + 0.0078125, At + 0.0078125, 1e-3)));
+        Diagnostic warning = Assert.Single(d.Diagnostics);
+        Assert.Equal(MeasurementDiagnostics.DistanceUnproven, warning.Code);
+        Assert.True(warning.TryGetValue("lower", out double lower));
+        Assert.InRange(lower, 0, 1.001e-3);
+        Assert.InRange(d.Value.Value, 1e-3, 0.03);
     }
 
-    // Past 1 km across a curved face's side isn't always told right, and the distance says so; planes, faces under it, and an
-    // ordinary part placed 10 km away don't
-    [Theory]
-    [InlineData("cylinder", 5e5, 0, false)]
-    [InlineData("cylinder", 2e6, 0, true)]
-    [InlineData("torus", 5e5, 0, false)]
-    [InlineData("torus", 5e6, 0, true)]
-    [InlineData("plane", 1e7, 0, false)]
-    [InlineData("cylinder", 100, 1e7, false)]
-    public void AVeryLargeCurvedFaceIsWarnedOf(string kind, double size, double away, bool warned)
+    // The same square at the origin is told, and so is a foot truly on the boundary: neither is undecided
+    [Fact]
+    public void AFaceItsRaysFitInIsTold()
     {
-        (double su, double sv) = Region(kind, size);
-        Surface surface = OnKind(kind, size);
-        Shape face = Polygon(surface, [(0, 0), (su, 0), (su, sv), (0, sv)], 1e-7);
-        Point3D p = surface.Evaluate(0.5 * su, 0.4 * sv);
-        if (away != 0)
+        Face face = Polygon(OnKind("plane", 1), [(0, 0), (0.015625, 0), (0.015625, 0.015625), (0, 0.015625)], 1e-7);
+        FaceClassifier classifier = FootSide.Classifier();
+        foreach (var (u, side) in new[] { (0.0078125, Containment.In), (0.0625, Containment.Out), (0.015625, Containment.On) })
         {
-            face = face.Transformed(Transform3D.Translation(new Vector3D(away, away, away)), copyGeometry: true).Value.Shape;
-            p = p.Translated(new Vector3D(away, away, away));
+            classifier.Perform(face, new Point2D(u, 0.0078125), FootSide.Tolerance(face));
+            Assert.Equal(side, classifier.State());
+            Assert.False(classifier.IsUndecided);
+        }
+    }
+
+    private static readonly (double, double)[] s_l = [(100, 0), (100, 40), (40, 40), (40, 100), (0, 100), (0, 0)];
+
+    // The review's finding 1: an ordinary L plate, its corners exact. A ray 1e-10 to 2e-5 from a corner was read as crossing the
+    // edge past its end, and 1 mm over the plate read 18.028, 12.042, 10.05 and, the outline started elsewhere, 14.345
+    [Theory]
+    [InlineData(0, 22, 41.475999)]
+    [InlineData(0, 28, 40.983999)]
+    [InlineData(0, 10, 42.459999)]
+    [InlineData(5, 25.689999, 51.999999)]
+    public void OverAPlateIsItsHeight(int start, double x, double y)
+    {
+        Face face = Polygon(OnKind("plane", 100), [.. s_l.Skip(start).Concat(s_l.Take(start))], 1e-7);
+        Assert.Equal(1, face.Distance(Vertex.VertexAt(new Point3D(x, y, 1))).Value.Value, 1e-12);
+        Shape plate = new Kerf.Engine.Construction.Api.ApiMakePrism(face, new Vector3D(0, 0, 10)).Shape();
+        Assert.Equal(1, plate.Distance(Vertex.VertexAt(new Point3D(x, y, 11))).Value.Value, 1e-12);
+    }
+
+    // A vertex's tolerance is no reason to put a crossing between its edges' ends: past 0.1 OCCT's check for a gap at a loose
+    // vertex took this for outside
+    [Theory]
+    [InlineData(1e-7)]
+    [InlineData(0.2)]
+    [InlineData(1)]
+    public void AnyOutlineIsToldFromEveryAimedPoint(double vertexTolerance)
+    {
+        (double X, double Y)[][] outlines =
+        [
+            s_l,
+            [(0, 0), (100, 0), (100, 30), (70, 30), (70, 90), (30, 90), (30, 30), (0, 30)],
+            [(0, 0), (100, 0), (100, 80), (70, 80), (70, 30), (30, 30), (30, 80), (0, 80)],
+            [(50, 0), (62, 35), (100, 38), (70, 60), (80, 95), (50, 75), (20, 95), (30, 60), (0, 38), (38, 35)],
+        ];
+        foreach (var outline in outlines)
+        {
+            AimedPointsAreTold(OnKind("plane", 100), outline, 1, 1, vertexTolerance, _ => (0, 0, 0, 0));
+        }
+    }
+
+    // Points past each corner on the line from an edge's probed points, 0 to 1e-4 of the size off it, against a count of crossings.
+    // The corners' pcurves end where `ends` moves them (of edge i, its start and its end), within the vertices' tolerance
+    private static void AimedPointsAreTold(Surface surface, (double X, double Y)[] outline, double scaleU, double scaleV, double vertexTolerance,
+                                           Func<int, (double StartU, double StartV, double EndU, double EndV)> ends, double clear = 1e-2)
+    {
+        Face face = Outline(surface, outline, scaleU, scaleV, vertexTolerance, ends);
+        FaceClassifier classifier = FootSide.Classifier();
+        double tolerance = FootSide.Tolerance(face);
+        int told = 0;
+        foreach (var corner in outline)
+        {
+            for (int e = 0; e < outline.Length; e++)
+            {
+                var (a, b) = (outline[e], outline[(e + 1) % outline.Length]);
+                foreach (double at in new[] { 0.123, 0.3341, 0.5452 })
+                {
+                    double dx = corner.X - (at * a.X + (1 - at) * b.X), dy = corner.Y - (at * a.Y + (1 - at) * b.Y), length = Math.Sqrt(dx * dx + dy * dy);
+                    foreach (double off in new[] { 0, 1e-12, 1e-9, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2 })
+                    {
+                        foreach (double far in new[] { 0.1, 0.3 })
+                        {
+                            foreach (int hand in new[] { 1, -1 })
+                            {
+                                double x = corner.X + far * dx - hand * off * dy / length, y = corner.Y + far * dy + hand * off * dx / length;
+                                if (length < 1 || ToOutline(outline, x, y) < clear)
+                                {
+                                    continue;
+                                }
+
+                                classifier.Perform(face, new Point2D(x * scaleU, y * scaleV), tolerance);
+                                Assert.True((InOutline(outline, x, y) ? Containment.In : Containment.Out) == classifier.State(), $"({x:R}, {y:R}) is told {classifier.State()}");
+                                told++;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        Result<DistanceResult> d = face.Distance(Vertex.VertexAt(p));
-        Assert.InRange(d.Value.Value, 0, 1e-7 + 1e-14 * (size + away));
-        Assert.Equal(warned, d.Diagnostics.Any(x => x.Code == MeasurementDiagnostics.DistanceUnproven));
-        if (warned)
+        Assert.True(told > 500, $"{told} points");
+    }
+
+    private static bool InOutline((double X, double Y)[] p, double x, double y)
+    {
+        bool inside = false;
+        for (int i = 0, j = p.Length - 1; i < p.Length; j = i++)
         {
-            Assert.True(d.Diagnostics[0].TryGetValue("across", out double across) && across > 1e6 && across < 3 * size);
+            if ((p[i].Y > y) != (p[j].Y > y) && x < (p[j].X - p[i].X) * (y - p[i].Y) / (p[j].Y - p[i].Y) + p[i].X)
+            {
+                inside = !inside;
+            }
         }
+
+        return inside;
+    }
+
+    private static double ToOutline((double X, double Y)[] p, double x, double y)
+    {
+        double least = double.PositiveInfinity;
+        for (int i = 0, j = p.Length - 1; i < p.Length; j = i++)
+        {
+            double dx = p[j].X - p[i].X, dy = p[j].Y - p[i].Y, t = Math.Clamp(((x - p[i].X) * dx + (y - p[i].Y) * dy) / (dx * dx + dy * dy), 0, 1);
+            least = Math.Min(least, Math.Sqrt(Math.Pow(x - p[i].X - t * dx, 2) + Math.Pow(y - p[i].Y - t * dy, 2)));
+        }
+
+        return least;
+    }
+
+    // As Polygon, each side a degree-1 spline or, where `perEdge` is more, that many sides in one edge with kinks inside it
+    private static Face Outline(Surface surface, (double X, double Y)[] outline, double scaleU, double scaleV, double vertexTolerance,
+                                Func<int, (double StartU, double StartV, double EndU, double EndV)> ends, int perEdge = 1)
+    {
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, surface, 1e-7);
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        int n = outline.Length, count = n / perEdge;
+        Vertex[] vertices = [.. Enumerable.Range(0, count).Select(i =>
+        {
+            Vertex v = new();
+            builder.MakeVertex(ref v, surface.Evaluate(outline[i * perEdge].X * scaleU, outline[i * perEdge].Y * scaleV), vertexTolerance);
+            return v;
+        })];
+        for (int i = 0; i < count; i++)
+        {
+            var (su, sv, eu, ev) = ends(i);
+            Point2D[] poles = [.. Enumerable.Range(i * perEdge, perEdge + 1).Select(k => (k - i * perEdge) switch
+            {
+                0 => new Point2D((outline[k % n].X + su) * scaleU, (outline[k % n].Y + sv) * scaleV),
+                var last when last == perEdge => new Point2D((outline[k % n].X + eu) * scaleU, (outline[k % n].Y + ev) * scaleV),
+                _ => new Point2D(outline[k % n].X * scaleU, outline[k % n].Y * scaleV),
+            })];
+            Curve2D curve;
+            if (perEdge == 1)
+            {
+                curve = new LineCurve2D(poles[0], new Direction2D(new Vector2D(poles[0], poles[1])));
+            }
+            else
+            {
+                int[] multiplicities = [.. Enumerable.Range(0, perEdge + 1).Select(k => k == 0 || k == perEdge ? 2 : 1)];
+                curve = new BSplineCurve2D(poles, [.. Enumerable.Range(0, perEdge + 1).Select(k => (double)k)], multiplicities, 1);
+            }
+
+            Edge edge = new();
+            builder.MakeEdge(ref edge);
+            builder.UpdateEdge(edge, curve, face, vertexTolerance);
+            builder.Range(edge, 0, perEdge == 1 ? poles[0].DistanceTo(poles[1]) : perEdge);
+            builder.Add(edge, vertices[i].Oriented(Orientation.Forward));
+            builder.Add(edge, vertices[(i + 1) % count].Oriented(Orientation.Reversed));
+            Kerf.Engine.Construction.Library.BrepLibrary.BuildCurve3d(edge);
+            builder.Add(wire, edge);
+        }
+
+        wire.Closed(true);
+        builder.Add(face, wire);
+        return face;
+    }
+
+    // The review's finding 2: ends that run past one another, not only short, and ends moved any way, within the vertex's
+    // tolerance
+    [Theory]
+    [InlineData("gap")]
+    [InlineData("overlap")]
+    [InlineData("any")]
+    public void EndsThatDoNotMeetLetNoPointThrough(string how)
+    {
+        (double X, double Y)[] outline = [(0, 0), (60, -10), (100, 20), (55, 35), (95, 80), (40, 60), (10, 90), (25, 40)];
+        foreach (double by in new[] { 1e-7, 1e-5, 1e-4, 1e-3, 1e-2 })
+        {
+            var random = new Random(5);
+            AimedPointsAreTold(OnKind("plane", 100), outline, 1, 1, 3 * by, i =>
+            {
+                var (a, b) = (outline[i], outline[(i + 1) % outline.Length]);
+                double dx = b.X - a.X, dy = b.Y - a.Y, l = Math.Sqrt(dx * dx + dy * dy), sign = how == "gap" ? 1 : -1;
+                double s = sign * by * random.NextDouble() / l, e = -sign * by * random.NextDouble() / l;
+                double R() => by * (2 * random.NextDouble() - 1);
+                return how == "any" ? (R(), R(), R(), R()) : (s * dx, s * dy, e * dx, e * dy);
+            }, clear: Math.Max(1e-2, 5 * by));
+        }
+    }
+
+    // Two holes and an outline that meet at one vertex, six ends to it
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-5)]
+    [InlineData(1e-3)]
+    public void ManyEndsAtAVertexLetNoPointThrough(double by)
+    {
+        var builder = new BrepBuilder();
+        Surface surface = OnKind("plane", 100);
+        Face face = new();
+        builder.MakeFace(ref face, surface, 1e-7);
+        (double X, double Y)[][] rings = [[(0, 0), (80, -30), (90, 60)], [(0, 0), (20, 8), (24, 1)], [(0, 0), (30, -6), (24, -7)]];
+        Vertex shared = new();
+        builder.MakeVertex(ref shared, new Point3D(0, 0, 0), 1e-7 + 3 * by);
+        var random = new Random(2);
+        double R() => by * (2 * random.NextDouble() - 1);
+        foreach (var ring in rings)
+        {
+            Wire wire = new();
+            builder.MakeWire(ref wire);
+            Vertex[] vertices = [.. ring.Select((c, i) =>
+            {
+                Vertex v = new();
+                builder.MakeVertex(ref v, new Point3D(c.X, c.Y, 0), 1e-7 + 3 * by);
+                return i == 0 ? shared : v;
+            })];
+            for (int i = 0; i < 3; i++)
+            {
+                var (from, to) = (new Point2D(ring[i].X + R(), ring[i].Y + R()), new Point2D(ring[(i + 1) % 3].X + R(), ring[(i + 1) % 3].Y + R()));
+                Edge edge = new();
+                builder.MakeEdge(ref edge);
+                builder.UpdateEdge(edge, new LineCurve2D(from, new Direction2D(new Vector2D(from, to))), face, 1e-7 + 3 * by);
+                builder.Range(edge, 0, from.DistanceTo(to));
+                builder.Add(edge, vertices[i].Oriented(Orientation.Forward));
+                builder.Add(edge, vertices[(i + 1) % 3].Oriented(Orientation.Reversed));
+                builder.Add(wire, edge);
+            }
+
+            wire.Closed(true);
+            builder.Add(face, wire);
+        }
+
+        FaceClassifier classifier = FootSide.Classifier();
+        for (int k = 0; k < 4000; k++)
+        {
+            // off the vertex on the lines from it to a probed point of an edge, on either side of it, and by it
+            var ring = rings[k % 3];
+            double at = new[] { 0.123, 0.3341, 0.5452 }[k / 3 % 3], length = 40 * random.NextDouble() * (k % 2 == 0 ? -1 : 0.6), off = Math.Max(by, 1e-9) * (2 * random.NextDouble() - 1);
+            double dx = at * ring[1].X + (1 - at) * ring[2].X, dy = at * ring[1].Y + (1 - at) * ring[2].Y, l = Math.Sqrt(dx * dx + dy * dy);
+            double x = dx / l * length - dy / l * off, y = dy / l * length + dx / l * off;
+            if (rings.Min(r => ToOutline(r, x, y)) < Math.Max(1e-2, 6 * by))
+            {
+                continue;
+            }
+
+            bool inside = rings.Count(r => InOutline(r, x, y)) % 2 == 1;
+            classifier.Perform(face, new Point2D(x, y), FootSide.Tolerance(face));
+            Assert.True((inside ? Containment.In : Containment.Out) == classifier.State(), $"({x:R}, {y:R}) is told {classifier.State()}");
+        }
+    }
+
+    // The review's finding 5: parameters that run a million times one another (a spline surface's knots may), so nearly every
+    // ray meets an edge at an angle the intersector takes for a touch; and a face 1e-4 to 1e-7 of a parameter wide
+    [Theory]
+    [InlineData(1e4, 1e-2)]
+    [InlineData(1e-8, 1e-2)]
+    [InlineData(1e-2, 1e4)]
+    [InlineData(1e-6, 1)]
+    [InlineData(1e-9, 1e-2)]
+    [InlineData(1e-9, 1e-9)]
+    [InlineData(1e6, 1e6)]
+    public void ParametersOfAnySizeAreTold(double scaleU, double scaleV)
+    {
+        AimedPointsAreTold(Stretched(scaleU, scaleV), s_l, scaleU, scaleV, 1e-7, _ => (0, 0, 0, 0));
+        (double X, double Y)[] slanted = [(0, 0), (60, -10), (100, 20), (55, 35), (95, 80), (40, 60), (10, 90), (25, 40)];
+        AimedPointsAreTold(Stretched(scaleU, scaleV), slanted, scaleU, scaleV, 1e-7, _ => (0, 0, 0, 0));
+    }
+
+    // A flat bilinear patch, 400 mm square about the origin, whose parameters are the lengths times the scales
+    private static BSplineSurface Stretched(double scaleU, double scaleV)
+    {
+        var poles = new Grid<Point3D>(new Point3D[] { new Point3D(-200, -200, 0), new Point3D(-200, 200, 0), new Point3D(200, -200, 0), new Point3D(200, 200, 0) }, 2, 2);
+        return new BSplineSurface(poles, [-200 * scaleU, 200 * scaleU], [-200 * scaleV, 200 * scaleV], [2, 2], [2, 2], 1, 1);
+    }
+
+    // Finding 5 also: corners inside one edge, its pcurve a spline with kinks. Three sides to an edge read 285 where 10 is right
+    // on a cylinder 10 m across
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e4)]
+    [InlineData(3e5)]
+    public void AKinkInsideAnEdgeIsACorner(double size)
+    {
+        Surface surface = OnKind("cylinder", size);
+        int told = 0;
+        for (int seed = 0; seed < 30; seed++)
+        {
+            var random = new Random(seed * 7 + 1);
+            (double X, double Y)[] outline = [.. Enumerable.Range(0, 9).Select(i =>
+            {
+                double angle = 2 * Math.PI * (i + 0.6 * random.NextDouble()) / 9, radius = 0.12 + 0.38 * random.NextDouble();
+                return (0.6 + radius * Math.Cos(angle), 0.6 + radius * Math.Sin(angle));
+            })];
+            Face face = Outline(surface, outline, 1, size, 1e-6, _ => (0, 0, 0, 0), perEdge: 3);
+            FaceClassifier classifier = FootSide.Classifier();
+            for (int i = 0; i < 100; i++)
+            {
+                double x = 0.05 + 1.1 * random.NextDouble(), y = 0.05 + 1.1 * random.NextDouble();
+                if (ToOutline(outline, x, y) > 1e-3)
+                {
+                    classifier.Perform(face, new Point2D(x, y * size), FootSide.Tolerance(face));
+                    Assert.True((InOutline(outline, x, y) ? Containment.In : Containment.Out) == classifier.State(), $"seed {seed} ({x:R}, {y:R}) is told {classifier.State()}");
+                    told++;
+                }
+            }
+        }
+
+        Assert.True(told > 2900);
+    }
+
+    // A slit with round ends: arcs, whose own parameter the intersector's end tolerance is, on a face down to 1e-6 of its length wide
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e-2)]
+    [InlineData(1e-4)]
+    public void ASlitWithRoundEndsIsTold(double wide)
+    {
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, OnKind("plane", 100), 1e-7);
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        double r = wide / 2;
+        Point2D[] corners = [new(0, 0), new(100, 0), new(100, wide), new(0, wide)];
+        Vertex[] vertices = [.. corners.Select(c =>
+        {
+            Vertex v = new();
+            builder.MakeVertex(ref v, new Point3D(c.X, c.Y, 0), 1e-7);
+            return v;
+        })];
+        for (int i = 0; i < 4; i++)
+        {
+            Edge edge = new();
+            builder.MakeEdge(ref edge);
+            if (i % 2 == 0)
+            {
+                builder.UpdateEdge(edge, new LineCurve2D(corners[i], new Direction2D(i == 0 ? 1 : -1, 0)), face, 1e-7);
+                builder.Range(edge, 0, 100);
+            }
+            else
+            {
+                builder.UpdateEdge(edge, new CircleCurve2D(new Axis2D(new Point2D(i == 1 ? 100 : 0, r), new Direction2D(1, 0)), r), face, 1e-7);
+                builder.Range(edge, i == 1 ? 1.5 * Math.PI : 0.5 * Math.PI, i == 1 ? 2.5 * Math.PI : 1.5 * Math.PI);
+            }
+
+            builder.Add(edge, vertices[i].Oriented(Orientation.Forward));
+            builder.Add(edge, vertices[(i + 1) % 4].Oriented(Orientation.Reversed));
+            Kerf.Engine.Construction.Library.BrepLibrary.BuildCurve3d(edge);
+            builder.Add(wire, edge);
+        }
+
+        wire.Closed(true);
+        builder.Add(face, wire);
+        var random = new Random(4);
+        for (int i = 0; i < 2000; i++)
+        {
+            double x = i % 3 == 0 ? r * (3 * random.NextDouble() - 1.5) : i % 3 == 1 ? 100 + r * (3 * random.NextDouble() - 1.5) : 100 * random.NextDouble(), y = r * (4 * random.NextDouble() - 1);
+            double out_ = x < 0 || x > 100 ? Math.Sqrt(Math.Pow(x < 0 ? x : x - 100, 2) + Math.Pow(y - r, 2)) - r : Math.Abs(y - r) - r;
+            if (Math.Abs(out_) > 1e-3 * wide + 2e-7)
+            {
+                DistanceResult d = face.Distance(Vertex.VertexAt(new Point3D(x, y, 1e-3))).Value;
+                Assert.InRange(Math.Abs(d.Value - Math.Sqrt(1e-6 + Math.Pow(Math.Max(0, out_), 2))), 0, d.Uncertainty + 1e-12);
+            }
+        }
+    }
+
+    // A half-infinite face, by its bottom corners and up it: told as before, no warning
+    [Theory]
+    [InlineData("plane", 1)]
+    [InlineData("cylinder", 1)]
+    [InlineData("cylinder", 1e7)]
+    public void AHalfInfiniteFaceIsTold(string kind, double size)
+    {
+        double wide = kind == "plane" ? size : 0.5, height = 1e-2 * size;
+        Surface surface = kind == "plane" ? OnKind(kind, size) : new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), size);
+        Face face = new Kerf.Engine.Construction.Api.MakeFace(surface, 0, wide, 0, Kerf.Engine.Foundation.Precision.Infinite(), 1e-7).Face();
+        var random = new Random(3);
+        for (int i = 0; i < 200; i++)
+        {
+            double u = wide * (1.6 * random.NextDouble() - 0.3), v = size * (i % 2 == 0 ? Math.Pow(10, -6 * random.NextDouble()) : 100 * random.NextDouble()) * (i % 3 == 0 ? -1 : 1);
+            Point3D at = kind == "plane" ? new Point3D(u, v, height) : new Point3D((size + height) * Math.Cos(u), (size + height) * Math.Sin(u), v);
+            Result<DistanceResult> d = face.Distance(Vertex.VertexAt(at));
+            Assert.Empty(d.Diagnostics);
+            Assert.InRange(Math.Abs(d.Value.Value - at.DistanceTo(surface.Evaluate(Math.Clamp(u, 0, wide), Math.Max(0, v)))), 0, d.Value.Uncertainty + 1e-9 * size);
+        }
+    }
+
+    // Past 1 km across, to 100 km, a curved face is told as at any size, and nothing is warned of (round 1 warned from 1 km)
+    [Theory]
+    [InlineData("cylinder")]
+    [InlineData("cone")]
+    [InlineData("sphere")]
+    [InlineData("torus")]
+    public void AVeryLargeCurvedFaceIsTold(string kind)
+    {
+        (double X, double Y)[] outline = [(0.1, 0.1), (0.7, 0), (1, 0.3), (0.55, 0.4), (0.95, 0.8), (0.4, 0.6), (0.1, 0.9), (0.25, 0.4)];
+        foreach (double size in new[] { 9e5, 1.1e6, 1e7, 1e8 })
+        {
+            (double su, double sv) = Region(kind, size);
+            Surface surface = OnKind(kind, size);
+            Face face = Polygon(surface, [.. outline.Select(c => (c.X * su, c.Y * sv))], 1e-7);
+            var random = new Random(6);
+            for (int i = 0; i < 60; i++)
+            {
+                double x = random.NextDouble(), y = random.NextDouble();
+                if (ToOutline(outline, x, y) < 1e-3)
+                {
+                    continue;
+                }
+
+                Vector3D normal = surface.Derivative(x * su, y * sv, 1, 0).Cross(surface.Derivative(x * su, y * sv, 0, 1));
+                Point3D p = surface.Evaluate(x * su, y * sv).Translated(normal.Multiplied(1e-3 * size / normal.Magnitude));
+                double truth = InOutline(outline, x, y) ? 1e-3 * size : ToEdges(face, p);
+                Result<DistanceResult> d = face.Distance(Vertex.VertexAt(p));
+                Assert.Empty(d.Diagnostics);
+                Assert.InRange(Math.Abs(d.Value.Value - truth), 0, d.Value.Uncertainty + 1e-9 * size);
+            }
+        }
+    }
+
+    // An offset surface's resolution is its own, not its basis's: a cylinder of 1 offset by 9 runs ten times as far a radian
+    [Fact]
+    public void AnOffsetFacesBandIsItsOwn()
+    {
+        var basis = new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 1);
+        Face face = Polygon(new OffsetSurface(basis, 9), [(0, 0), (1, 0), (1, 1), (0, 1)], 1e-7);
+        Assert.InRange(FootSide.Tolerance(face), 0.5e-8, 1.0001e-8);
     }
 }
