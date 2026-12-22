@@ -593,7 +593,9 @@ public class ControlledLoftTests
         var byLength = Loft(sections.Select(w => (Shape)w));
         var result = Loft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * 1e-12);
+        // Off Windows the volume differs by up to a few parts in 1e10, the last bits of the platform's tangents magnified by
+        // OCCT's conversion of short arcs of a conic (Linux gives 6051.9529774577195; decision 3429)
+        Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * (OperatingSystem.IsWindows() ? 1e-12 : 1e-8));
         // The loft as made, to the bit (decision 3051)
         Assert.Equal(byLength.Value.Part.Solids().Single().Volume, result.Value.Part.Solids().Single().Volume);
         Assert.Equal(PolesHash(byLength.Value.Part.Solids().Single()), PolesHash(result.Value.Part.Solids().Single()));
@@ -655,9 +657,11 @@ public class ControlledLoftTests
         var result = Loft([E(0, 0), E(20, 90)], options);
         Assert.True(result.IsSuccess, result.Error?.Message);
         var solid = result.Value.Part.Solids().Single();
-        Assert.Equal(hash, PolesHash(solid));
-        Assert.Equal(volume, solid.Volume);
-        Assert.Equal(0.2869258027382369, result.Value.Report.PairingDeviation);
+        LoftValues.AssertHash(hash, PolesHash(solid));
+        LoftValues.AssertValues(normalEnds ? "ellipses turned|square" : "ellipses turned|free", solid.Faces());
+        // To the bit on Windows; off it, within what its last bits can do (LoftValues)
+        Assert.Equal(volume, solid.Volume, OperatingSystem.IsWindows() ? 0 : volume * 1e-8);
+        Assert.Equal(0.2869258027382369, result.Value.Report.PairingDeviation, OperatingSystem.IsWindows() ? 0 : 1e-7);
         var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         Assert.Equal("In face 1, sections 1 and 2 are paired up to 28.7 % of the face's width from equal arc length: their exact curves don't run evenly together there. Connectors place points exactly where they matter.", warning.Message);
     }

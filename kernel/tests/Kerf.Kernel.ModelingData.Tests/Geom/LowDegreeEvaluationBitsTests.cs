@@ -60,7 +60,28 @@ public class LowDegreeEvaluationBitsTests
 
     private Point3D P() => new(20 * Next() - 10, 20 * Next() - 10, 20 * Next() - 10);
 
-    private double W(double spread) => Math.Pow(10, spread * Next());
+    // 10^(spread * random), by square roots and products alone, which round alike on every platform: Math.Pow's last bit is
+    // the C runtime's (kernel/docs/ci.md), and it gave Linux other weights, so another hash (decision 3429). (A spread of -1,
+    // not rational, takes its random number too)
+    private double W(double spread)
+    {
+        double exponent = spread * Next(), weight = 1;
+        if (exponent < 0)
+        {
+            return 1;
+        }
+        for (; exponent >= 1; exponent -= 1) weight *= 10;
+        for (double root = Math.Sqrt(10); exponent > 0 && root > 1; root = Math.Sqrt(root))
+        {
+            exponent *= 2;
+            if (exponent >= 1)
+            {
+                weight *= root;
+                exponent -= 1;
+            }
+        }
+        return weight;
+    }
 
     private IEnumerable<double> Params(double first, double last)
     {
@@ -190,7 +211,7 @@ public class LowDegreeEvaluationBitsTests
     }
 
     /// <summary>The hash of every value on integration aa9183011, before the stable path.</summary>
-    private const ulong Expected = 0x708F31CB050DC99AUL;
+    private const ulong Expected = 0x05CAC879FD15E7E6UL;
 
     [Fact]
     public void Low_degree_values_are_OCCTs_to_the_bit()

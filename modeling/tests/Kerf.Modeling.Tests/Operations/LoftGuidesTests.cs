@@ -1069,16 +1069,19 @@ public class LoftGuidesTests
     public void Lofts_without_tags_or_rails_build_the_same_poles_but_where_corner_counts_differ()
     {
         var record = Environment.GetEnvironmentVariable("KERF_LOFTGUIDES_RECORD");
-        var made = LoftCatalogue.All().Select(c => (c.Name, c.CornersDiffer, Hash: LoftCatalogue.Outcome(c))).ToList();
+        var made = LoftCatalogue.All().Select(c => (c.Name, c.CornersDiffer, Hash: LoftCatalogue.Outcome(c, out var faces), Faces: faces)).ToList();
         if (record is not null)
         {
             File.WriteAllLines(record, made.Select(m => $"        [\"{m.Name}\"] = \"{m.Hash}\","));
             return;
         }
-        foreach (var (name, differ, hash) in made)
+        foreach (var (name, differ, hash, faces) in made)
+        {
             if (differ)
                 Assert.NotEqual(Base[name], hash);
             else
-                Assert.Equal(Base[name], hash);
+                LoftValues.AssertHash(Base[name], hash);
+            LoftValues.AssertValues("catalogue|" + name, faces);
+        }
     }
 }
