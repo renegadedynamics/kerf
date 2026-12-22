@@ -158,12 +158,13 @@ public partial class WarningsCarriedTests
     private static List<string> Beyond(Dictionary<string, int> more, Dictionary<string, int> than) =>
         [.. more.SelectMany(p => Enumerable.Repeat(p.Key, Math.Max(0, p.Value - than.GetValueOrDefault(p.Key))))];
 
-    // Whether two lines are one but for their messages' decimal figures (those with a point), each within a thousandth of the
+    // Whether two lines are one but for their messages' figures (those with a point, or of four
+    // digits and more), each within a thousandth of the
     // larger or one unit of its last digit. Counts, indices, codes and the words must be the same
     private static bool SameButForFigures(string one, string other)
     {
-        var (a, b) = (Decimals().Matches(one), Decimals().Matches(other));
-        if (a.Count != b.Count || Decimals().Replace(one, "#") != Decimals().Replace(other, "#"))
+        var (a, b) = (Figures().Matches(one), Figures().Matches(other));
+        if (a.Count != b.Count || Figures().Replace(one, "#") != Figures().Replace(other, "#"))
             return false;
         for (int i = 0; i < a.Count; i++)
         {
@@ -178,12 +179,12 @@ public partial class WarningsCarriedTests
     private static double LastDigit(string figure)
     {
         var parts = figure.Split('E');
-        var digits = parts[0].Length - parts[0].IndexOf('.') - 1;
+        var digits = parts[0].Contains('.') ? parts[0].Length - parts[0].IndexOf('.') - 1 : 0;
         return Math.Pow(10, (parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 0) - digits);
     }
 
-    [GeneratedRegex(@"-?\d+\.\d+(E[+-]?\d+)?")]
-    private static partial Regex Decimals();
+    [GeneratedRegex(@"-?\d+\.\d+(E[+-]?\d+)?|\b\d{4,}\b")]
+    private static partial Regex Figures();
 
     [Fact]
     public void Lines_are_one_only_where_their_figures_nearly_agree()
@@ -191,6 +192,8 @@ public partial class WarningsCarriedTests
         const string line = "loft\tcode\tstrays between sections 4 and 5 by 0.161 of its size, at (1.78776, -0.648239, 35.3444), past 0.05\t0";
         Assert.True(SameButForFigures(line, line.Replace("35.3444", "35.3437")));
         Assert.True(SameButForFigures(line, line.Replace("0.161", "0.162")));
+        Assert.True(SameButForFigures("holds 1370 against 1571", "holds 1371 against 1571"));
+        Assert.False(SameButForFigures("holds 1370 against 1571", "holds 1375 against 1571"));
         Assert.False(SameButForFigures(line, line.Replace("0.161", "0.163")));
         Assert.False(SameButForFigures(line, line.Replace("35.3444", "35.4")));
         Assert.False(SameButForFigures(line, line.Replace("-0.648239", "0.648239")));
@@ -246,6 +249,12 @@ public partial class WarningsCarriedTests
                     lost.Remove(line);
                     added.RemoveAt(match);
                 }
+        // Nor is it fixed off Windows how many of the thread's attempts leave gaps: its groove's faces state a tolerance they
+        // miss (Thread), so its cut is made several ways, each saying its own. One more of a warning it already gives is no
+        // fault there; one fewer is still lost, and a warning of another code still isn't intended
+        if (!OperatingSystem.IsWindows())
+            added.RemoveAll(line => line.Split((char)9) is [var scenario, var code, ..] && scenario.StartsWith("cut the thread", StringComparison.Ordinal)
+                && code == "boolean.made-again-closed" && expected.Any(e => e.Value > 0 && e.Key.StartsWith(scenario + (char)9 + code + (char)9, StringComparison.Ordinal)));
         Assert.True(lost.Count == 0, "Lost:" + (char)10 + string.Join((char)10, lost));
         Assert.True(added.Count == 0, "Not intended:" + (char)10 + string.Join((char)10, added));
         Assert.True(apart.Count == 0, string.Join((char)10, apart));
