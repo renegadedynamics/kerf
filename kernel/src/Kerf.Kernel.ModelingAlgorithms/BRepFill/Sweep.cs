@@ -242,8 +242,7 @@ internal sealed class Sweep
                                            Curve2D pcurv,
                                            SurfaceAdaptorBase s,
                                            double tol3d,
-                                           out double tolreached,
-                                           bool isHonest)
+                                           out double tolreached)
     {
         tolreached = 0.0;
         double f = c3d.FirstParameter();
@@ -262,13 +261,10 @@ internal sealed class Sweep
             tolreached = Max(tolreached, d2);
         }
         tolreached = Math.Sqrt(tolreached);
-        if (isHonest)
-        {
-            // Kerf (lane KMU): 45 even points miss a peak between them; the every-span measure is the figure where it finds
-            // more (decision 97001, with 98103's margin)
-            tolreached = SameParameterDeviation.Covering(tolreached, SameParameterDeviation.Of(c3d, new CurveAdaptor2D(pcurv, c3d.FirstParameter(), c3d.LastParameter()), s,
-                                                                             c3d.FirstParameter(), c3d.LastParameter()));
-        }
+        // Kerf (lane KMU): 45 even points miss a peak between them; the every-span measure is the figure where it finds
+        // more (decision 97001, with 98103's margin)
+        tolreached = SameParameterDeviation.Covering(tolreached, SameParameterDeviation.Of(c3d, new CurveAdaptor2D(pcurv, c3d.FirstParameter(), c3d.LastParameter()), s,
+                                                                         c3d.FirstParameter(), c3d.LastParameter()));
         if (tolreached > tol3d)
         {
             tolreached *= 2.0;
@@ -287,15 +283,14 @@ internal sealed class Sweep
     private static bool CheckSameParameterExact(CurveAdaptorBase c3d,
                                                 CurveOnSurface curveOnSurface,
                                                 double tol3d,
-                                                out double tolreached,
-                                                bool isHonest)
+                                                out double tolreached)
     {
         CheckCurveOnSurface checkCurveOnSurface = new(c3d);
         checkCurveOnSurface.SetParallel(false);
         checkCurveOnSurface.Perform(curveOnSurface);
 
         tolreached = checkCurveOnSurface.MaxDistance();
-        if (isHonest && curveOnSurface?.GetCurve() is { } onSurface && curveOnSurface.GetSurface() is { } surface)
+        if (curveOnSurface?.GetCurve() is { } onSurface && curveOnSurface.GetSurface() is { } surface)
         {
             // Kerf (lane KMU): the optimizer's largest is a local search; the every-span measure where it finds more
             tolreached = SameParameterDeviation.Covering(tolreached, SameParameterDeviation.Of(c3d, onSurface, surface, c3d.FirstParameter(), c3d.LastParameter()));
@@ -324,8 +319,7 @@ internal sealed class Sweep
                                       ref Curve2D pcurv,
                                       Surface surf,
                                       double tol3d,
-                                      out double tolreached,
-                                      bool isHonest)
+                                      out double tolreached)
     {
         Curve3D? c3d = Tool.Curve(e, out double f, out double l);
         CurveAdaptor gac3d = new(c3d!, f, l);
@@ -333,7 +327,7 @@ internal sealed class Sweep
 
         SurfaceAdaptor s = new(surf);
 
-        if (CheckSameParameter(hc3d, pcurv, s, tol3d, out tolreached, isHonest))
+        if (CheckSameParameter(hc3d, pcurv, s, tol3d, out tolreached))
         {
             return true;
         }
@@ -371,7 +365,7 @@ internal sealed class Sweep
         CurveAdaptorBase curve3d = sp.Curve3d()!;
         CurveOnSurface curveOnSurface = sp.CurveOnSurface()!;
 
-        if (!CheckSameParameterExact(curve3d, curveOnSurface, tol3d, out double resTol, isHonest) && resTol > tolreached)
+        if (!CheckSameParameterExact(curve3d, curveOnSurface, tol3d, out double resTol) && resTol > tolreached)
         {
             return false;
         }
@@ -382,17 +376,14 @@ internal sealed class Sweep
             {
                 pcurv = sp.Curve2d()!;
             }
-            if (isHonest)
-            {
-                // Kerf (lane KMU): the curve on the surface kept, measured on every span against the 3D curve (the exact
-                // check above measures nothing where SameParameter had no curve on the surface to give back)
-                tolreached = SameParameterDeviation.Covering(tolreached, SameParameterDeviation.Of(hc3d, new CurveAdaptor2D(pcurv, f, l), s, f, l));
-            }
+            // Kerf (lane KMU): the curve on the surface kept, measured on every span against the 3D curve (the exact
+            // check above measures nothing where SameParameter had no curve on the surface to give back)
+            tolreached = SameParameterDeviation.Covering(tolreached, SameParameterDeviation.Of(hc3d, new CurveAdaptor2D(pcurv, f, l), s, f, l));
         }
         return true;
     }
 
-    private static void CorrectSameParameter(Edge edge, in Face face1, in Face face2, bool isHonest)
+    private static void CorrectSameParameter(Edge edge, in Face face1, in Face face2)
     {
         if (Tool.Degenerated(edge))
         {
@@ -442,21 +433,18 @@ internal sealed class Sweep
         }
 
         double tol = Math.Sqrt(maxSqDist);
-        if (isHonest)
+        // Kerf (lane KMU): 24 even points miss a peak between them (bug23706_3's pipe: an edge stated 0.079 lying 0.23
+        // from its face); the every-span measure is the figure where it finds more (decision 97001, 98103's margin)
+        double measured = 0.0;
+        for (int j = 0; j < 2; j++)
         {
-            // Kerf (lane KMU): 24 even points miss a peak between them (bug23706_3's pipe: an edge stated 0.079 lying 0.23
-            // from its face); the every-span measure is the figure where it finds more (decision 97001, 98103's margin)
-            double measured = 0.0;
-            for (int j = 0; j < 2; j++)
+            Face face = j == 0 ? face1 : face2;
+            if (pCurveExists[j] && !face.IsDefault)
             {
-                Face face = j == 0 ? face1 : face2;
-                if (pCurveExists[j] && !face.IsDefault)
-                {
-                    measured = Max(measured, global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.MeasuredSameParameterDeviation(edge, face));
-                }
+                measured = Max(measured, global::Kerf.Engine.Healing.Analysis.EdgeAnalysis.MeasuredSameParameterDeviation(edge, face));
             }
-            tol = SameParameterDeviation.Covering(tol, measured);
         }
+        tol = SameParameterDeviation.Covering(tol, measured);
         BrepBuilder bb = new();
         bb.UpdateEdge(edge, tol);
     }
@@ -1407,7 +1395,7 @@ internal sealed class Sweep
         CurveAdaptor gaHiso = gAiso;
         SurfaceAdaptor gAsurf = new(s);
         SurfaceAdaptor gaHsurf = gAsurf;
-        CheckSameParameter(gaHiso, l, gaHsurf, maxTol, out double theTol, isHonest: true);
+        CheckSameParameter(gaHiso, l, gaHsurf, maxTol, out double theTol);
         b.UpdateEdge(e, theTol);
 
         return e;
@@ -1419,7 +1407,7 @@ internal sealed class Sweep
     /// sweep's tolerance can't hold.</summary>
     internal sealed class CornerNearAxisException(string message) : Exception(message);
 
-    private static void UpdateEdge(in Edge E, Surface s, bool isUiso, double valIso, bool isHonest)
+    private static void UpdateEdge(in Edge E, Surface s, bool isUiso, double valIso)
     {
         BrepBuilder b = new();
         LineCurve2D l;
@@ -1574,7 +1562,7 @@ internal sealed class Sweep
         }
 
         // Update Edge
-        if (!sing && SameParameter(E, ref cl, s, Tol, out r, isHonest))
+        if (!sing && SameParameter(E, ref cl, s, Tol, out r))
         {
             b.UpdateEdge(E, r);
         }
@@ -2635,7 +2623,7 @@ internal sealed class Sweep
                         { // sweep failed
                             return false;
                         }
-                        UpdateEdge(ShapeCasts.Edge(uEdge[isec, ipath]), s, !exuv, uFirst, !StatesAsOcct);
+                        UpdateEdge(ShapeCasts.Edge(uEdge[isec, ipath]), s, !exuv, uFirst);
                     }
 
                     if (uclose && (isec == nbLaw))
@@ -2651,7 +2639,7 @@ internal sealed class Sweep
                         }
                         else
                         {
-                            UpdateEdge(ShapeCasts.Edge(uEdge[1, ipath]), s, !exuv, uLast, !StatesAsOcct);
+                            UpdateEdge(ShapeCasts.Edge(uEdge[1, ipath]), s, !exuv, uLast);
                             uEdge[isec + 1, ipath] = uEdge[1, ipath];
                         }
                     }
@@ -2668,7 +2656,7 @@ internal sealed class Sweep
                         }
                         else
                         {
-                            UpdateEdge(ShapeCasts.Edge(uEdge[isec + 1, ipath]), s, !exuv, uLast, !StatesAsOcct);
+                            UpdateEdge(ShapeCasts.Edge(uEdge[isec + 1, ipath]), s, !exuv, uLast);
                         }
                     }
 
@@ -2695,7 +2683,7 @@ internal sealed class Sweep
 
                     else
                     {
-                        UpdateEdge(ShapeCasts.Edge(vEdge[isec, ipath]), s, exuv, vFirst, !StatesAsOcct);
+                        UpdateEdge(ShapeCasts.Edge(vEdge[isec, ipath]), s, exuv, vFirst);
                     }
 
                     if (vclose && (ipath == nbPath))
@@ -2711,7 +2699,7 @@ internal sealed class Sweep
                         }
                         else
                         {
-                            UpdateEdge(ShapeCasts.Edge(vEdge[isec, 1]), s, exuv, vLast, !StatesAsOcct);
+                            UpdateEdge(ShapeCasts.Edge(vEdge[isec, 1]), s, exuv, vLast);
                             vEdge[isec, ipath + 1] = vEdge[isec, 1];
                         }
                     }
@@ -2728,7 +2716,7 @@ internal sealed class Sweep
                     {
                         if (ipath != nbPath || vclose || (global_vclose && iLast == _loc.LawCount + 1))
                         {
-                            UpdateEdge(ShapeCasts.Edge(vEdge[isec, ipath + 1]), s, exuv, vLast, !StatesAsOcct);
+                            UpdateEdge(ShapeCasts.Edge(vEdge[isec, ipath + 1]), s, exuv, vLast);
                         }
                         else // ipath == NbPath && !vclose => rebuild last edge
                         {
@@ -3226,7 +3214,7 @@ internal sealed class Sweep
                     }
                     if (!face1.IsDefault && !face2.IsDefault)
                     {
-                        CorrectSameParameter(edge, face1, face2, !StatesAsOcct);
+                        CorrectSameParameter(edge, face1, face2);
                     }
                 }
             }

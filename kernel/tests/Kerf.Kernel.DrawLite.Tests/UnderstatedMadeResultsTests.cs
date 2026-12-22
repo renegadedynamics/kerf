@@ -31,6 +31,9 @@ public class UnderstatedMadeResultsTests(ITestOutputHelper output)
         { "bugs/modalg_5/bug23706_3", "result" },
         // a face on the plane found through an offset wire kept its edges' 1e-7, 3.9e-7 off
         { "offset/wire_closed_outside_0_075/H3", "res_plane" },
+        // a sweep in Draw-lite, which states its faces as OCCT (decision 93202): an edge between two fitted faces stated by 45
+        // even points (8.01e-6) lying 9.78e-6 from the second
+        { "bugs/modalg_7/bug32444", "r" },
     };
 
     [Theory]
