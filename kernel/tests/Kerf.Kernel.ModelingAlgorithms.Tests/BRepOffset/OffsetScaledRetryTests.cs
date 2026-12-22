@@ -16,7 +16,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// A small part's offset that failed or came out not valid is made again on a copy scaled up by 2^k and scaled back
 /// (decision 99201). OCCT's CHE900 part scaled by 1e-3 (0.665 across), hollowed by 5e-3 with its first face open, came out a
-/// solid that isn't valid (0.0107 where the wall is 0.00213); scaled by 2^8 it is the wall. A box scaled by 1e-4 failed
+/// solid that isn't valid (0.0107 where the wall is 0.00213); scaled by 2^10 (2^8 before decision 99602) it is the wall. A box scaled by 1e-4 failed
 /// outright. The part is never scaled at 10 or more across, and never where the first run succeeds.
 /// </summary>
 public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
@@ -96,11 +96,11 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(OffsetDiagnostics.Scaled, note.Code);
         Assert.Equal(Severity.Info, note.Severity);
         Assert.True(note.TryGetValue("exponent", out double k));
-        Assert.Equal(8, k); // 0.665 across: 2^8 brings it to 170
+        Assert.Equal(10, k); // 0.665 across: 2^10 brings it to 681 (decision 99602: 400 to 800)
         Assert.True(note.TryGetValue("factor", out double factor));
-        Assert.Equal(256, factor);
+        Assert.Equal(1024, factor);
         Assert.DoesNotContain(wall.Diagnostics, d => d.IsError);
-        AssertTheWall(part, opening, wall.Value.Shape, 2.12816e6 * 1e-9, -5e-3, tolerance, 8);
+        AssertTheWall(part, opening, wall.Value.Shape, 2.12816e6 * 1e-9, -5e-3, tolerance, 10);
         // 20 faces, as at the part's own size (decision 98502)
         Assert.Equal(20, wall.Value.Shape.AllFaces().Length);
     }
@@ -151,13 +151,14 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
-    // At 10 across or more the retry never runs, whatever fails: a box with every edge rounded by 2, hollowed by 1, isn't
-    // valid at its own size, nor CHE900's offset outwards; neither is retried, and nothing says it was
+    // At 10 across or more a failure is retried too (decision 99602), once, checked; unchecked it never is (the result is the
+    // engine's, as asked), and never where the first run succeeds. A box with every edge rounded by 2, hollowed by 1, isn't
+    // valid at its own size nor on its copy, nor CHE900's offset outwards: refused as before, the note after the failure
     [Theory]
     [InlineData(1.0, 1.0)]
     [InlineData(1.0, 0.1)]
     [InlineData(0.6, 0.1)]
-    public void At_ten_across_or_more_the_retry_never_runs(double scale, double cheScale)
+    public void At_ten_across_or_more_a_failure_is_retried_once_and_only_checked(double scale, double cheScale)
     {
         // The box 17.3 across, or 10.4; CHE900 665, or 66.5
         Shape box = Solid.Box(10, 10, 10).Value.Shape;
@@ -169,38 +170,49 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
         using (OffsetOperations.Scaled.OnRetry(_ => runs++))
         {
             var hollow = rounded.Hollow([top], -scale);
+            output.WriteLine($"OFX ten across: hollow {Said(hollow)}");
             Assert.False(hollow.IsSuccess);
-            Assert.Null(Note(hollow));
+            Assert.Equal(1, runs);
+            Assert.Equal(OffsetDiagnostics.Scaled, hollow.Diagnostics[^1].Code);
+            Assert.Contains("failed too", hollow.Diagnostics[^1].Message, StringComparison.Ordinal);
             var unchecked_ = rounded.Hollow([top], -scale, new OffsetOptions { CheckResult = false });
             Assert.Null(Note(unchecked_));
+            Assert.Equal(1, runs);
             var offset = whole.Offset(5 * cheScale);
+            output.WriteLine($"OFX ten across: offset {Said(offset)}");
             Assert.False(offset.IsSuccess);
-            Assert.Null(Note(offset));
+            Assert.Equal(cheScale == 1.0 ? 1 : 2, runs); // CHE900 at its own size is 400 to 800 across already: no copy to make
             Assert.True(che.Hollow([opening], -5 * cheScale).IsSuccess);
         }
-        Assert.Equal(0, runs);
+        Assert.Equal(cheScale == 1.0 ? 1 : 2, runs);
     }
 
-    // CHE900 by 1e-2 and 1e-4 fails at its own size and scaled (2^4 and 2^11: the copy gives its input back at every pipe
-    // fit, decision 98502): refused as before, the first failure first, the note after it
+    // CHE900 by 1e-2 and 1e-4 failed at its own size and on decision 99201's copy (2^4 and 2^11: the copy gave its input back
+    // at every pipe fit); with decision 99601 and the copy 400 to 800 across (2^6 and 2^13) both are the wall at the offset
+    // rule's tolerance. At 1e-4, a fifth of the smaller one's wall, the smaller is still refused, the first failure first
     [Theory]
-    [InlineData(1e-2, 4)]
-    [InlineData(1e-4, 11)]
-    public void A_part_that_fails_scaled_too_stays_refused(double scale, int k)
+    [InlineData(1e-2, 6, 1e-6, true)]
+    [InlineData(1e-2, 6, 1e-4, true)]
+    [InlineData(1e-4, 13, 1e-6, true)]
+    [InlineData(1e-4, 13, 1e-4, false)]
+    public void A_part_that_failed_scaled_too_is_the_wall_now(double scale, int k, double tolerance, bool built)
     {
         (Solid part, Face opening) = Che(scale);
-        foreach (double tolerance in new[] { 1e-4, 1e-6 })
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var wall = part.Hollow([opening], -5 * scale, new OffsetOptions { Tolerance = tolerance });
+        output.WriteLine($"SHO CHE900 x{scale} tol {tolerance}: {sw.ElapsedMilliseconds} ms; {Said(wall)}");
+        Assert.Equal(built, wall.IsSuccess);
+        Diagnostic note = Note(wall)!;
+        Assert.Equal(Severity.Info, note.Severity);
+        Assert.True(note.TryGetValue("exponent", out double exponent));
+        Assert.Equal(k, exponent);
+        if (built)
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            var wall = part.Hollow([opening], -5 * scale, new OffsetOptions { Tolerance = tolerance });
-            output.WriteLine($"SHO CHE900 x{scale} tol {tolerance}: {sw.ElapsedMilliseconds} ms; {Said(wall)}");
-            Assert.False(wall.IsSuccess);
+            Assert.Null(OffsetPlacementTests.NotTheWall(part, opening, wall.Value.Shape, scale));
+        }
+        else
+        {
             Assert.True(wall.Diagnostics[0].IsError);
-            Diagnostic note = wall.Diagnostics[^1];
-            Assert.Equal(OffsetDiagnostics.Scaled, note.Code);
-            Assert.Equal(Severity.Info, note.Severity);
-            Assert.True(note.TryGetValue("exponent", out double exponent));
-            Assert.Equal(k, exponent);
             Assert.Contains("failed too", note.Message, StringComparison.Ordinal);
             // Unchecked the same: nothing made, said so
             var unchecked_ = part.Hollow([opening], -5 * scale, new OffsetOptions { Tolerance = tolerance, CheckResult = false });
@@ -324,23 +336,29 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.All(again, a => Assert.Equal(first, a));
     }
 
-    // The exponent: the least power of two that brings the diagonal to 100 or more, none at 10 or more
+    // The exponent: the least power of two that brings the diagonal to 400 or more; unchecked (not at any size), none at 10
+    // or more; at any size (decision 99602), of either sign, none only for a part already 400 to 800 across
     [Theory]
-    [InlineData(9.99, 4)]
-    [InlineData(6.25, 4)]
-    [InlineData(6.26, 4)]
-    [InlineData(1, 7)]
-    [InlineData(1e-3, 17)]
-    [InlineData(10, null)]
-    [InlineData(100, null)]
-    public void The_exponent_brings_the_part_to_100_or_more(double diagonal, int? k)
+    [InlineData(9.99, 6, 6)]
+    [InlineData(6.25, 6, 6)]
+    [InlineData(6.26, 6, 6)]
+    [InlineData(1, 9, 9)]
+    [InlineData(1e-3, 19, 19)]
+    [InlineData(10, null, 6)]
+    [InlineData(100, null, 2)]
+    [InlineData(400, null, null)]
+    [InlineData(799, null, null)]
+    [InlineData(801, null, -1)]
+    [InlineData(6.6e7, null, -17)]
+    public void The_exponent_brings_the_part_to_400_or_more(double diagonal, int? k, int? atAnySize)
     {
         double side = diagonal / Math.Sqrt(3);
         Shape cube = Solid.Box(side, side, side).Value.Shape;
         Assert.Equal(k, OffsetOperations.Scaled.Exponent(cube));
-        if (k is { } e)
+        Assert.Equal(atAnySize, OffsetOperations.Scaled.Exponent(cube, anySize: true));
+        if (atAnySize is { } e)
         {
-            Assert.InRange(diagonal * Math.ScaleB(1.0, e), 100 * (1 - 1e-9), 200);
+            Assert.InRange(diagonal * Math.ScaleB(1.0, e), 400 * (1 - 1e-9), 800);
         }
     }
 }
