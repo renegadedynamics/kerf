@@ -168,6 +168,7 @@ internal class ExtPC2d
                 NCollection_Array1<double> knots = bSpline.InternalKnots();
 
                 double periodJump = 0.0;
+                bool moved = false;
                 double tolCoeff = (_myusup - _myuinf) * global::Kerf.Engine.Foundation.Precision.PConfusion();
                 // Kerf (decision 3154): never more than half the least gap between two knots. Wider, every knot within it of
                 // the range's start (or end) was passed over, and the spans between them sampled as one: knots k⁸ from 0 put
@@ -185,6 +186,12 @@ internal class ExtPC2d
                         periodShift--;
                     }
                     periodJump = Curve2dTool.Period(curve) * periodShift;
+
+                    // Kerf (decision 83101): OCCT looks at one period's knots only, and samples all that the range has past them
+                    // as one span
+                    moved = periodJump != 0;
+                    moved |= KnotsOfRange.Unroll(ref knots, ref firstIdx, ref lastIdx, ref periodJump, Curve2dTool.Period(curve), _myuinf,
+                        _myusup, tolCoeff);
                 }
 
                 int idx;
@@ -381,6 +388,12 @@ internal class ExtPC2d
                         }
                     }
                 }
+
+                if (moved)
+                {
+                    AddMissed(p, knots, periodJump, firstUsedKnot, lastUsedKnot);
+                }
+
                 _mydone = true;
                 break;
             }
@@ -624,6 +637,33 @@ internal class ExtPC2d
                 }
             }
         }
+    }
+
+    // Kerf (decision 83101): a range that leaves the first period gets the nearest dip that the samples passed over, if it is nearer
+    // than all that was found, so no distance is longer than one period's samples used to give by luck
+    private void AddMissed(in Point2D p, NCollection_Array1<double> knots, double jump, int firstUsed, int lastUsed)
+    {
+        Curve2DAdaptorBase curve = _c!;
+        Point2D from = p;
+        double least = Min(_mydist1, _mydist2);
+        for (int i = 1; i <= _sqDist.Length(); i++)
+        {
+            least = Min(least, _sqDist.Value(i));
+        }
+
+        double nearer = Max(0.0, Math.Sqrt(least) - global::Kerf.Engine.Foundation.Precision.Confusion());
+        if (KnotsOfRange.Missed(knots, jump, firstUsed, lastUsed, _myuinf, _myusup, _mysample, nearer * nearer, Slope, Square) is { } u)
+        {
+            AddSol(global::Kerf.Engine.Geometry.ElCLib.InPeriod(u, _myuinf, _myuinf + Curve2dTool.Period(curve)), Curve2dTool.Value(curve, u), Square(u), true);
+        }
+
+        double Slope(double t)
+        {
+            Curve2dTool.D1(curve, t, out Point2D at, out Vector2D v);
+            return new Vector2D(from, at).Dot(v);
+        }
+
+        double Square(double t) => Curve2dTool.Value(curve, t).DistanceSquaredTo(from);
     }
 
     /// <summary>Adds a solution unless one with the same parameter (within the parametric tolerance) is there.</summary>
