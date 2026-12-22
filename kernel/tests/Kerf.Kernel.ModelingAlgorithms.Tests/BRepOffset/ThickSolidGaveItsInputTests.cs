@@ -15,8 +15,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A thick solid that came out as its input is refused, never a success (decision 98501), and made again with the arc join's
-/// pipes fitted more closely (decision 98502). OCCT's CHE900 part (offset/shape/A1, <c>offsetshape result s -5 s_1</c>) came
+/// A thick solid that came out as its input is refused, never a success (decision 98501). Its cause on the CHE900 part is
+/// cured (decision 99601), and decision 98502's retries with closer pipes are gone. OCCT's CHE900 part (offset/shape/A1, <c>offsetshape result s -5 s_1</c>) came
 /// out of the 3D offset as the restored solid itself, 9 faces and 2.80312e7, "performed successfully" (OCCT's own script holds
 /// that volume): with the pipes at OCCT's 1e-4 the offset's twelve faces made four shells with free edges, the 3D unwinding
 /// kept only the opening's face, and glued to the kept faces it closed the input again; OCCT took the count of faces equal to
@@ -49,10 +49,11 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
         return properties.Mass();
     }
 
-    // At OCCT's (and the public API's default) 1e-4 the pipes' first fit is 1e-4 (decision 97811), which gives the part back
-    private static MakeOffset ThickSolid(Shape part, Face opening, bool triesTighterPipes, double tolerance = 1.0e-4, double distance = -5)
+    // At OCCT's (and the public API's default) 1e-4 the pipes' fit is 1e-4 (decision 97811), which gave the part back until
+    // a point on a stretch two section edges share was told from a crossing (decision 99601)
+    private static MakeOffset ThickSolid(Shape part, Face opening, double tolerance = 1.0e-4, double distance = -5)
     {
-        var maker = new MakeOffset { TriesTighterPipes = triesTighterPipes };
+        var maker = new MakeOffset();
         maker.Initialize(part, distance, tolerance, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, JoinKind.Arc);
         maker.AddFace(opening);
         maker.MakeThickSolid();
@@ -82,45 +83,30 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
         Assert.Equal(volume, common, volume * 1e-4);
     }
 
-    [Fact]
-    public void The_CHE900_parts_wall_is_made_with_closer_pipes()
+    // The engine alone, at every tolerance and so every fit of the pipes (the tolerance, at most 1e-4, at least the part's own
+    // 1.73e-6): the wall. Before decision 99601 the fits 1e-4, 1e-6, 3e-7 and 1e-7 gave the part back and the others built
+    // it, by the noise of the section curves' fits; decision 98502's retries with closer pipes, which stepped round that,
+    // are gone
+    [Theory]
+    [InlineData(1e-4)]
+    [InlineData(3e-5)]
+    [InlineData(1e-5)]
+    [InlineData(3e-6)]
+    [InlineData(1e-7)]
+    public void The_CHE900_parts_wall_is_made_at_every_fit_of_the_pipes(double tolerance)
     {
         (Shape part, Face opening) = Part();
-        MakeOffset maker = ThickSolid(part, opening, triesTighterPipes: true);
+        MakeOffset maker = ThickSolid(part, opening, tolerance);
         Assert.True(maker.IsDone, maker.Error().ToString());
         Assert.False(maker.GaveItsInput);
-        Assert.Equal(1.0e-5, maker.LastPipeFit, 1e-12);
+        Assert.Empty(maker.SourcesWithoutLoops);
         Assert.Equal(20, BRepOffset_MakeOffsetTests.SubShapes(maker.Shape(), ShapeKind.Face).Count);
         AssertTheWall(part, opening, maker.Shape());
     }
 
+    // The faces' own offsets (offsetonface): moved -4 but every kept face -5 of its own, the wall is the 5 mm one
     [Fact]
-    public void The_CHE900_part_given_back_at_OCCTs_fit_is_refused()
-    {
-        (Shape part, Face opening) = Part();
-        MakeOffset maker = ThickSolid(part, opening, triesTighterPipes: false);
-        Assert.False(maker.IsDone);
-        Assert.True(maker.GaveItsInput);
-        Assert.Equal(global::Kerf.Engine.Offsets.Error.UnknownError, maker.Error());
-        Assert.Equal(1.0e-4, maker.LastPipeFit, 1e-12);
-    }
-
-    // At Draw's 1e-7, raised to the part's own largest vertex tolerance (EvalMax, 1.73e-6), the first fit is that, and builds
-    // the wall with no retry (decision 97811's result for offset/shape/A1)
-    [Fact]
-    public void At_the_parts_own_tolerance_the_first_fit_builds_the_wall()
-    {
-        (Shape part, Face opening) = Part();
-        MakeOffset maker = ThickSolid(part, opening, triesTighterPipes: false, tolerance: 1.0e-7);
-        Assert.True(maker.IsDone, maker.Error().ToString());
-        Assert.InRange(maker.LastPipeFit, 1.0e-6, 2.0e-6);
-        AssertTheWall(part, opening, maker.Shape());
-    }
-
-    // The retry starts again from the faces' own offsets (offsetonface): moved -4 but every kept face -5 of its own, the wall
-    // is the 5 mm one, made at the second fit; were the faces' offsets lost on the retry it would be 4 mm
-    [Fact]
-    public void The_retry_keeps_the_faces_own_offsets()
+    public void The_faces_own_offsets_make_the_wall()
     {
         (Shape part, Face opening) = Part();
         var maker = new MakeOffset();
@@ -132,7 +118,6 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
         }
         maker.MakeThickSolid();
         Assert.True(maker.IsDone, $"{maker.Error()} {maker.GaveItsInput}");
-        Assert.Equal(1.0e-5, maker.LastPipeFit, 1e-12);
         AssertTheWall(part, opening, maker.Shape());
     }
 
@@ -151,7 +136,7 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
         Face scaledOpening = ShapeCasts.Face(new Explorer(scaled, ShapeKind.Face).Current());
         double input = BRepOffset_MakeOffsetTests.Volume(scaled);
         Assert.Equal(2.80312e7 * scale * scale * scale, input, 2.80312e7 * scale * scale * scale * 1e-5);
-        MakeOffset maker = ThickSolid(scaled, scaledOpening, triesTighterPipes: true, tolerance, distance: -5 * scale);
+        MakeOffset maker = ThickSolid(scaled, scaledOpening, tolerance, distance: -5 * scale);
         bool valid = false;
         double volume = double.NaN;
         if (scale < 1)
@@ -162,18 +147,10 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
             // either: unchecked, the first invalid solid is given as before, now with the warning that it isn't valid
             Result<ShapeWithHistory<Solid>> unchecked_ = ((Solid)scaled.AllSolids()[0]).Hollow([scaledOpening], -5 * scale,
                                                                                                new OffsetOptions { Tolerance = tolerance, CheckResult = false });
+            // (with decision 99602's copy, 400 to 800 across, both tolerances give the wall)
             Assert.True(unchecked_.IsSuccess);
-            if (tolerance > 1e-6)
-            {
-                Assert.Equal(OffsetDiagnostics.Scaled, unchecked_.Diagnostics[0].Code);
-                AssertTheWall(scaled, scaledOpening, unchecked_.Value.Shape, scale);
-            }
-            else
-            {
-                Assert.False(new Analyzer(unchecked_.Value.Shape).IsValid());
-                Assert.Equal(OffsetDiagnostics.Scaled, unchecked_.Diagnostics[^1].Code);
-                Assert.Equal(Severity.Warning, unchecked_.Diagnostics[^1].Severity);
-            }
+            Assert.Contains(unchecked_.Diagnostics, d => d.Code == OffsetDiagnostics.Scaled && d.Severity == Severity.Info);
+            AssertTheWall(scaled, scaledOpening, unchecked_.Value.Shape, scale);
         }
         if (maker.IsDone)
         {
@@ -199,7 +176,7 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
             AssertTheWall(scaled, scaledOpening, hollow.Value.Shape, scale);
         }
         output.WriteLine(FormattableString.Invariant(
-            $"OFS scaled {scale:G3} tol {tolerance:G3}: engine done {maker.IsDone} (valid {valid}, volume {volume:G6} of {input:G6}), given back {maker.GaveItsInput}, last fit {maker.LastPipeFit:G3}; public hollow {(hollow.IsSuccess ? "the wall" : hollow.Error!.Code.ToString())}"));
+            $"OFS scaled {scale:G3} tol {tolerance:G3}: engine done {maker.IsDone} (valid {valid}, volume {volume:G6} of {input:G6}), given back {maker.GaveItsInput}; public hollow {(hollow.IsSuccess ? "the wall" : hollow.Error!.Code.ToString())}"));
     }
 
     [Fact]
@@ -275,7 +252,6 @@ public class ThickSolidGaveItsInputTests(Xunit.Abstractions.ITestOutputHelper ou
         maker.MakeThickSolid();
         Assert.True(maker.IsDone, $"{maker.Error()} {maker.GaveItsInput}");
         Assert.False(maker.GaveItsInput);
-        Assert.Equal(0, maker.LastPipeFit); // no pipe: a box's edges are convex, moved inwards
         Assert.Equal(expected, BRepOffset_MakeOffsetTests.Volume(maker.Shape()), 1e-6);
         Assert.True(new Analyzer(maker.Shape()).IsValid());
 
